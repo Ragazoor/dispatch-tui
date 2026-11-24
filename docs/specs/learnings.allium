@@ -542,9 +542,8 @@ rule ArchiveStaleLearning {
 --                fold-in task per repo carries it
 --   keep       — it is an outside-system fact with no repo home; it stays
 --                in the store at repo or user scope
---   propose    — it is the operator's personal preference: the curator
---                names a proposed line for the operator's global rules in
---                its report, and the entry waits for the operator's answer
+--   propose    — it is the operator's personal preference: one preferences
+--                task per run carries it to the operator
 --   delete     — it was true only for one epic or project, is stale or
 --                wrong, or its repo home already says it
 -- The type of EntrySorted's sort; trigger parameters carry no type, so the
@@ -568,7 +567,7 @@ rule SortAnEntry {
         if sort = keep:
             EntryKept(curator: curator, learning: learning)
         if sort = propose:
-            PreferenceLineProposed(curator: curator, learning: learning)
+            PreferenceListed(curator: curator, learning: learning)
         if sort = delete:
             McpDeleteLearning(learning_id: learning.id)
 
@@ -633,6 +632,34 @@ rule FileFoldInTasks {
         -- that repo (CuratorsFileTasks).
 }
 
+rule FilePreferencesTask {
+    when: CurationFinished(curator)
+
+    -- The entries sorted propose in this run.
+    let entries = proposed_entries(curator)
+
+    requires: entries.count > 0
+
+    ensures: PreferencesTaskFiled(
+        epic: fold_in_epic(curator),
+        learnings: entries,
+        ready: false
+    )
+
+    @guidance
+        -- task_create in the dispatch repo, titled as proposing the
+        -- operator's preferences, filed where a fold-in task goes. Its
+        -- description lists each entry's id and summary, the exact line
+        -- proposed for each, and names the operator's global rules file
+        -- (preferences.allium: config.preferences_file) as the one path
+        -- outside the repo the task may write. Its agent proposes the lines
+        -- (preferences.allium: ProposePersonalPreference), writes the ones
+        -- the operator approves, and deletes every listed entry at its
+        -- wrap-up on any path, approved or declined: the write lands
+        -- outside the repo, so nothing waits for a merge. The task is not
+        -- marked ready (MarksReadyOnlyWhatIsWanted).
+}
+
 rule MarkSortedViaMcp {
     when: McpMarkSorted(learning_ids)
 
@@ -646,8 +673,8 @@ rule MarkSortedViaMcp {
     @guidance
         -- The learning_sort tool. A curator marks each entry it sorted and
         -- that stays in the store for now: one it keeps, one a fold-in task
-        -- carries, and one whose proposed preference line waits for the
-        -- operator's answer (PreferencesAndDecisionsMove). An entry it deletes needs no mark.
+        -- carries, and one a preferences task carries
+        -- (PreferencesAndDecisionsMove). An entry it deletes needs no mark.
         -- The mark is how the next run tells sorted from unsorted, since an
         -- entry has no edit and a tag cannot be added later. sorted_at is
         -- not an embedding input and leaves updated_at alone, so marking
@@ -769,16 +796,12 @@ surface CurationSkill {
         -- curator sorts it by the one question of preferences.allium
         -- (SortPreference): would it still hold in another repo? No: it is a
         -- decision about a repo, sorted file_task to that repo's home. Yes:
-        -- it is a personal preference, sorted propose. The curator leaves
-        -- the entry, marks it sorted, and names in its report the exact line
-        -- proposed for the operator's global rules; an orchestrator raises
-        -- it to the operator as a waiting item. Once the operator answers,
-        -- the entry is deleted: the line is in the operator's file, written
-        -- on their yes (preferences.allium: OperatorApprovesPreference), or
-        -- it was declined.
+        -- it is a personal preference, sorted propose, and the curator
+        -- files a preferences task for it (FilePreferencesTask).
 
     @guarantee TheSummaryNamesWhatMoved
         -- A curator's report (the orchestrator's closing summary, the
         -- gardener's outcome) names the entries it moved, the fold-in tasks
-        -- it filed, the entries it kept and the ones it deleted.
+        -- and the preferences task it filed, the entries it kept and the
+        -- ones it deleted.
 }

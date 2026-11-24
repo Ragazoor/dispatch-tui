@@ -663,8 +663,11 @@ rule OrchestratorCuratesItsLearnings {
         --     never in the done epic, which a new task would reopen
         --     (learnings.allium: FileFoldInTasks). That task's agent writes
         --     the home and deletes the entries at its wrap-up;
-        --   - an operator's preference or decision: moved, never kept
-        --     (learnings.allium: PreferencesAndDecisionsMove);
+        --   - an operator's preference or decision: never kept. A decision
+        --     about a repo goes to that repo's fold-in task; a personal
+        --     preference goes to one preferences task
+        --     (learnings.allium: PreferencesAndDecisionsMove,
+        --     FilePreferencesTask);
         --   - an outside-system fact with no repo home: kept, or recorded,
         --     at repo or user scope, never epic scope;
         --   - true only for this epic, stale or wrong: deleted with

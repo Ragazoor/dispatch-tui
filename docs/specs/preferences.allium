@@ -16,6 +16,9 @@
 --           long lists for one kind of work (preference-review.allium,
 --           voice-skill.allium); the content of any preference.
 --
+-- Specified ahead of its code: the learnings and retro skills' copy still
+-- records a preference as a store entry until the build changes it.
+--
 -- Design decisions:
 --   - The sorting test is one question: would this still hold in another
 --     repo? No: it is a decision about this repo, and it lives in this repo.
@@ -152,9 +155,8 @@ rule ProposePersonalPreference {
         -- (ProposalsShowPathAndLines). An agent whose epic has an
         -- orchestrator reports the lines to it, and the orchestrator raises
         -- them to the operator as a waiting item. An agent with no
-        -- orchestrator asks the operator directly. A curator that runs
-        -- without the operator names the proposal in its report
-        -- (learnings.allium: Curation).
+        -- orchestrator asks the operator directly. A curator files its
+        -- proposals as one task (learnings.allium: FilePreferencesTask).
 }
 
 rule OperatorApprovesPreference {
@@ -167,8 +169,11 @@ rule OperatorApprovesPreference {
     ensures: PreferenceFileWritten(path: finding.path, lines: finding.lines)
 
     @guidance
-        -- The agent in the session where the operator said yes writes the
-        -- lines, or the operator adds them. The write is the only action in
+        -- The agent that proposed the lines writes them once the yes reaches
+        -- it: in its own session, or through its orchestrator, which passes
+        -- the answer back. An orchestrator edits no file, so a curator's
+        -- proposals travel in a task whose agent writes them
+        -- (learnings.allium: FilePreferencesTask). The write is the only action in
         -- the operator's file (NeverCommitsInTheOperatorsFiles).
 }
 
@@ -188,9 +193,9 @@ rule OperatorDeclinesPreference {
 -- Invariants
 ------------------------------------------------------------
 
--- A line reaches the operator's file only through a proposal the operator
--- approved.
-invariant NothingIsWrittenUnapproved {
+-- Only a personal preference, with its exact lines, reaches the operator's
+-- file; approval is the only way to written (OperatorApprovesPreference).
+invariant OnlyProposedLinesAreWritten {
     for finding in PreferenceFindings:
         finding.stage = written implies finding.is_personal and finding.lines != null
 }

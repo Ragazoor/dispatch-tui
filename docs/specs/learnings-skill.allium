@@ -78,7 +78,10 @@ enum Triage { lint | judgment | smell }
 --   inbox     — anything else: a home that needs more than a small edit, a
 --               home in another repo, no repo home at all, or a done
 --               wrap-up, where no edit lands
-enum Home { edit_here | inbox }
+-- operator: the finding is the operator's personal preference
+-- (preferences.allium: SortPreference); it is proposed to them, never
+-- recorded.
+enum Home { edit_here | inbox | operator }
 
 -- Why a candidate is not recorded, whatever its triage.
 enum Exclusion {
@@ -113,14 +116,15 @@ entity Candidate {
     -- and asks a human. Judged by the running agent, not by a mechanism.
     detail_names_boundary: Boolean
 
-    status: considered | recorded | dropped | routed | homed
+    status: considered | recorded | dropped | routed | homed | proposed
 
     transitions status {
         considered -> recorded
         considered -> dropped
         considered -> routed
         considered -> homed
-        terminal: recorded, dropped, routed, homed
+        considered -> proposed
+        terminal: recorded, dropped, routed, homed, proposed
     }
 
     -- Prose is the right home, nothing excludes it, and no repo home in this
@@ -191,6 +195,24 @@ rule EditTheRepoHome {
         -- (RepoHomeFirst). Nothing is recorded. A spec is a home only for
         -- behaviour the code already has; a finding that would make a spec
         -- describe more is recorded instead.
+}
+
+rule ProposeToTheOperator {
+    when: candidate: Candidate.created
+
+    requires: candidate.status = considered
+    requires: candidate.triage = judgment
+    requires: candidate.exclusion = null
+    requires: candidate.home = operator
+
+    ensures: candidate.status = proposed
+    ensures: PreferenceProposedToOperator(candidate: candidate)
+
+    @guidance
+        -- The agent proposes the exact line for the operator's global rules
+        -- by the route of preferences.allium: ProposePersonalPreference: to
+        -- its orchestrator when its epic has one, else to the operator
+        -- directly. Nothing is recorded.
 }
 
 rule RecordJudgment {
@@ -400,7 +422,7 @@ surface LearningsSkillSession {
         -- A decision about a repo goes into that repo, or is recorded as an
         -- inbox candidate when its home needs more than a small edit; a
         -- personal preference is proposed to the operator as a line for
-        -- their global rules and never recorded.
+        -- their global rules and never recorded (ProposeToTheOperator).
 
     @guarantee RecordingDetailIsReadFirst
         -- Before calling learning_record the agent reads

@@ -76,7 +76,7 @@ enum ContextSurface {
 }
 
 -- What a moment led to.
-enum Disposition { fixed | filed | flagged | recorded | dropped }
+enum Disposition { fixed | filed | flagged | recorded | proposed | dropped }
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -379,6 +379,26 @@ rule FlagForeignRootCause {
         -- still open (RootCauseOutsideTheRepoIsNotClosedByAWorkaround).
 }
 
+rule ProposePreference {
+    when: retro: Retrospective.stage transitions_to acting
+
+    for moment in retro.moments:
+        requires: moment.is_admitted
+        requires: moment.disposition = null
+        requires: moment.is_reusable_convention
+        requires: moment.is_personal_preference
+
+        ensures: moment.disposition = proposed
+        ensures: PreferenceProposedToOperator(event: moment.event)
+
+    @guidance
+        -- A personal preference the operator stated or confirmed is
+        -- proposed as an exact line for their global rules, by the route of
+        -- preferences.allium: ProposePersonalPreference, and never recorded.
+        -- The report names it on the line for what the operator corrected
+        -- or steered (ReportHasFiveLines).
+}
+
 rule RecordLearning {
     when: retro: Retrospective.stage transitions_to acting
 
@@ -430,7 +450,8 @@ rule ActingDone {
 
     @guidance
         -- A short summary under "## Session Retrospective" with five lines:
-        -- what went well, where the operator corrected or steered, what
+        -- what went well, where the operator corrected or steered (with the
+        -- preference line proposed for it, if any), what
         -- context was fixed and where (or none needed), which follow-up tasks
         -- were created (or none needed), and the root causes flagged
         -- elsewhere (or none) (ReportHasFiveLines). It is not the end of the
