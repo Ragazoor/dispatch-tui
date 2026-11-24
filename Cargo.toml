@@ -56,7 +56,7 @@ tui-tree-widget = "0.23"
 # Task #4447: `default-features = false` drops two-thirds of the build tree, so
 # keep it off when bumping the major — re-enabling defaults silently restores both:
 #   - `image-models`: we only ever construct a `TextEmbedding`
-#     (`src/service/embeddings.rs`), so the `image` crate and its encoder subtree
+#     (`src/embeddings.rs`), so the `image` crate and its encoder subtree
 #     (ravif/rav1e/…) is pure build-time weight.
 #   - `hf-hub-native-tls`: hf-hub's `native-tls` hard-enables `dep:reqwest`, which
 #     the model download never uses — it goes over `ureq`. The rustls variants

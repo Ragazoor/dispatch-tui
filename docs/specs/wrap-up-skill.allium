@@ -924,6 +924,19 @@ surface WrapUpSession {
         -- ExitSessionDidNotTakeEffect, ExitSessionTokenRefused,
         -- ExitSessionClosed).
 
+    @guarantee FindingsAreSummarisedInChatFirst
+        -- When the task's deliverable is findings (research, a progress
+        -- check), the agent gives a short summary of them in chat before it
+        -- starts the skill, whatever the path. A note written into the repo
+        -- does not replace the summary: the operator reads the chat.
+
+    @guarantee APublishedDeliverableIsTheTasksUrl
+        -- When the task's deliverable is a published link (an artifact, a
+        -- shared document), the agent sets it as the task's url with
+        -- task_update, url_type "other", before session_wrap-up
+        -- (tasks.allium covers the url field). A PR is not such a link: its
+        -- URL travels with session_exit (PrPathIsAuthoredByTheAgent).
+
     @guarantee PrPathIsAuthoredByTheAgent
         -- On the pr path the agent writes the PR itself, from its own diff: a
         -- title and a body that describe the work actually shipped, then

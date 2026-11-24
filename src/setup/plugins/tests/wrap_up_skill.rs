@@ -258,6 +258,14 @@ fn wrap_up_skill_text_holds_each_session_guarantee() {
             "If your task's prompt names an orchestrator, send it a short outcome report",
         ),
         (
+            "FindingsAreSummarisedInChatFirst",
+            "give a short summary of them in chat first",
+        ),
+        (
+            "APublishedDeliverableIsTheTasksUrl",
+            "set it as the task's url with `task_update` and `url_type: \"other\"` before Step 7",
+        ),
+        (
             "ReportsTheOutcomeToItsOrchestrator",
             "On the pr path, send it once the PR exists and name its URL",
         ),

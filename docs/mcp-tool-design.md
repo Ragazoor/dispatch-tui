@@ -18,6 +18,13 @@ and the checklist.
    filtered list. Keep apart what needs different annotations: a read and a
    write of the same config are two tools, and so are an update and a delete
    (ADR 0002). Keep create and update apart: their required fields differ.
+   Before you add a delete or reset, ask whether the thing has a create and
+   delete lifecycle of its own. A discrete entity with its own identity (a
+   work package) does. A sparse value, or a set of fields that update
+   independently, does not: clearing one is an ordinary write. When an
+   operation is already possible but agents cannot tell, the defect is
+   discoverability: fix the description and pin the behaviour with a test
+   instead of adding a tool.
 2. **Agents are first-class users.** A capability the TUI offers needs an MCP
    tool too.
 3. **Describe it like a briefing for a new colleague.** At least three

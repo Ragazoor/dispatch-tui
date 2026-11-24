@@ -263,6 +263,22 @@ The lit frame and the one-cell inset are both produced by `src/tui/ui/kanban/car
 
 Style claims are the usual gap: text is caught by the snapshots, colour and weight only by a test that reads them back. A new colour or weight claim in the spec arrives with its test, or with a line in this list.
 
+## Keybinding tests
+
+The drift gate, `src/tui/tests/keybindings.rs::pressing_each_key_of_each_board_row_records_the_rows_action`, builds a fresh board for each row (`apps_in`), presses each of the row's keys and requires the press to record the row's action (`KeybindingDriftGate` in `docs/specs/keybindings.allium`). A row that acts only in a sub-state, such as a board-filter key that works only on the Epics tab, needs that sub-state set up in `apps_in`'s arm for its namespace. Without it the press records nothing and the gate fails. Outside `board.normal`, a row context `apps_in` cannot set up panics instead.
+
+Recording the right action id does not prove a remapped key works. The table lookup alone makes a remapped key record its row's id, so a handler that still reads the pressed key to pick a direction passes `under_the_remapped_table_each_key_records_the_row_that_lists_it_now`. The effect test, `under_the_remapped_table_each_key_goes_the_way_its_row_says_on_the_board`, presses the row's default key under the default table and the remapped key under the remapped table, and compares what the two presses did (`RemappedTableDrivesDispatch`). When you write such a comparison (`effect_of` does all three):
+
+- Mask timestamps. Two boards built a moment apart differ in their fixture tasks' times.
+- Render before pressing. The tree-widget pickers move only over the rows the last render drew.
+- Compare cursor state, not only the drawn text. A one-row cursor move changes a style, not a symbol.
+
+## The embedding stub
+
+Every test, unit and integration alike, gets an embedding service that returns fixed vectors (`src/embeddings.rs::EmbeddingService`, `new_test` and `new_noop`). So a green `cargo test` proves nothing about loading and downloading the real model: a change to the `fastembed` version, its features or its TLS backend can break startup with the suite green. The same holds for any dependency whose only real use is at process startup.
+
+To exercise the real path, add a temporary test under `tests/`. Integration tests compile the library without `cfg(test)`, so `EmbeddingService::new` is reachable there. Change into a fresh temporary directory before you construct it: the model cache (`.fastembed_cache/`) is relative to the working directory, and a warm cache skips the download. Assert that the vector has 384 values. Delete the test afterwards; it needs the network and takes about ten seconds. If it fails in a way that looks like the environment (a proxy, a corporate CA, no network) rather than your change, ask before you revert anything.
+
 ## No wall-clock sleeps in tests
 
 Tests must never sleep on the wall clock — not to "wait for" `spawn_blocking` or detached `tokio::spawn` work, and not to cross a duration threshold — and must never measure it either. Instead await a deterministic completion signal (oneshot / `Notify` / an `BoardEvent`), inject a clock, or inject the threshold. `./scripts/check-no-test-sleep.sh` (in the pre-push hook, with its own self-test) enforces this: no `tokio::time::sleep`, `std::thread::sleep` or `.elapsed()` in test code — test files *and* top-level inline `#[cfg(test)] mod` blocks. Production use of all three is unaffected (the frame-wait deadline in `next_loop_event` is a production `tokio::time::sleep`). A deadline-bounded poll may carry an `// allow-test-sleep: <why>` marker on a `std::thread::sleep` or `.elapsed()`; the marker never exempts `tokio::time::sleep`. When a test's subject *is* a deadline, bound it structurally (`tokio::time::timeout`, `Receiver::recv_timeout`) rather than asserting on measured elapsed time. See the "No `tokio::time::sleep` in tests" section of `docs/conventions.md` for the exact scoping rule, its remaining blind spot, and the canonical patterns.

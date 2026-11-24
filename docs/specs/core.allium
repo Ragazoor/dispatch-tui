@@ -1111,6 +1111,10 @@ entity SavedRepoPath {
                              -- A delete names the calling host and removes that host's row or a null-host row;
                              -- a path only ANOTHER host has is refused with the owning host named (the TUI shows
                              -- it), and a path nobody has is not an error (a stale view).
+                             -- Reads that act on this machine's clones use this host's rows only: the feeds
+                             -- resolve repositories against them, and the verify lookup reads this host's row,
+                             -- else an unowned one, never another host's. The repo picker and `repo list` show
+                             -- every host's rows.
                              -- Authority: save, adopt, delete and set-verify-command each name a host and are
                              -- refused unless the caller owns that host (the same check as a setting write), so
                              -- no one can forge, delete or re-command another person's row. Setting a verify

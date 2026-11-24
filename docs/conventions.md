@@ -751,6 +751,34 @@ Until that lands, **grep the moved name across four surfaces, not one**: `src/`,
 
 The costliest uncaught shape is the **prose split**: a backticked symbol with its file in parentheses, `` `TmuxWindow::task_id` (src/models/tmux_window.rs) ``. Both halves pass independently — the path exists, the symbol resolves *somewhere* — but nothing ties them together, so moving the symbol leaves the citation stale with both checkers fully green. #4215 hit exactly this: the same rename left three `path::symbol` citations that the checker caught immediately, and two parenthesized-prose ones that survived a clean run of both gates and were only found by review. When you move a symbol, `grep` its bare name across `docs/` — a green hook is not evidence that prose citations followed it.
 
+## Prompt and skill copy
+
+These apply to the dispatch prompt (`src/dispatch/prompts/`) and the agent-facing skills (`plugin/skills/`).
+
+### Name a skill and stop
+
+When a prompt names a skill, it names it, says why, and stops. The behaviour comes from the skill once the agent loads it. A paraphrase in the prompt can only drift from the skill, and a step the prompt gives elsewhere (TDD has its own block) is not restated. `TheDesignStepNamesSkillsNotProcedure` in `docs/specs/dispatch-prompt.allium` holds this for the design step; it applies to every prompt addendum.
+
+### Fix the skill text before adding machinery
+
+When a dispatched agent misbehaves (it goes idle, skips a step, or asks when told not to), fix the skill copy first. Dispatch cannot make an agent act: runtime machinery here is a nudge with a guess about when to fire, and it competes with the instructions the agent already reads. Consider it only once the skill text is unambiguous and the agent still does not follow it. When the behaviour cannot be written as an instruction at all, for example when dispatch must observe something the agent has no way to report, ask the operator.
+
+### Sample live data before trusting a parser in a prompt
+
+A prompt step that parses, classifies or branches on the shape of external data can read well and still never match what arrives. Prose review cannot see that gap; only the data can. Before you reason about such a step, read real tasks from the epic that feeds it (`task_search`). The same holds for a step that names a command or a file layout. The dependency-bump runbook is the example: its title parsing expected Dependabot's form while the queue held Renovate PRs, and the classification is now code (`src/dispatch/bump.rs::classify`) specified against sampled PRs. When the data and the step disagree, find out which one is wrong (the feed's filter may have changed) before you rewrite either.
+
+### Enforce a prompt's claim, then gate the sentence
+
+When a prompt states a fact about how its task was created, enforce the fact where the data enters (the feed decode), and render the sentence only where the task's provenance shows the enforcement applied. Neither half is enough alone: enforcement does not stop an agent retagging a task over MCP, and gating alone leaves the claim unbacked. The review runbooks do both (`AReviewTaggedFeedItemNamesItsPr` in `docs/specs/feeds.allium`, `AReviewRunbookCarriesOnlyTheBranchThatApplies` in `docs/specs/dispatch-prompt.allium`). Watch for proxies: `Task.external_id` says that some feed created the task, not which one or with what filter. Ask before you add a `FeedItem` field to close the remaining case: that is a schema change.
+
+### Renaming a workflow sweeps the hint bar
+
+The kanban action-hint bar labels its keys with fixed words (`src/tui/ui/kanban/mod.rs`), and they tend to borrow the prompt's vocabulary. When you rename or retire a skill or phase the prompt names, grep `src/tui` for the old term as well as `src/dispatch`, `plugin/skills` and `docs/specs`, and expect hint-bar snapshots to change. Keep one user-facing verb per action: the label for starting a backlog task is "dispatch" whatever prompt it produces (`OneNameForStartingATask` in `docs/specs/dispatch.allium`).
+
+### Measure a guardrail before removing it
+
+Before you propose removing a lifecycle guardrail or a skill step, measure what it has caught, not only what it costs. Session transcripts (`~/.claude/projects/*dispatch--worktrees*/*.jsonl`) and the MCP trajectory files show what the step did on past runs. Wrap-up's simplify step is the example: it cost time and usually changed nothing, but on large diffs its edits caught real bugs, so it is gated on changed lines (`SimplifyOnlyForLargeChanges` in `docs/specs/wrap-up-skill.allium`) rather than removed. For a guardrail with no history to mine, say that the case rests on reasoning, not data.
+
 ## Conventional commits
 
 Commit subjects take the form `<type>[(scope)][!]: <description>`, with `<type>` one of `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf`, `ci`, `build`, `style`, `revert`. `!` (or a `BREAKING CHANGE:` footer) marks a breaking change. release-please reads the subjects on `main` to choose the next version and write the changelog, so a subject it cannot parse is a change it ignores.

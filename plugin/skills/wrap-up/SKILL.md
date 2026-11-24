@@ -15,6 +15,8 @@ choose the action → `/retro` → verify (rebase and pr only) → commit → `s
 
 **Announce at start:** "I'm using the wrap-up skill to complete this task."
 
+If the task's deliverable is findings (research, a progress check), give a short summary of them in chat first: a note written into the repo does not replace it. If the deliverable is a published link (an artifact, a shared document), set it as the task's url with `task_update` and `url_type: "other"` before Step 7. A PR's URL is different: it goes to `session_exit`.
+
 If invoked with an argument (`/wrap-up rebase`, `pr` or `done`), that is the chosen action: skip Step 4. Ignore any other argument.
 
 ## Step 1: Get the task ID from the current branch
