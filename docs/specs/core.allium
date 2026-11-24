@@ -45,7 +45,8 @@
 --     in the present tense in the same task, as its own commit, not left
 --     for a later task.
 --   - The actors (the operator, an MCP client, the system parties) are
---     declared once, at the end of this file, and every spec reuses them.
+--     declared once, under Actor Declarations in this file, and every spec
+--     reuses them.
 --   - Key presses enter through a small TUI surface in each spec, which
 --     provides that spec's triggers.
 --   - scripts/check-spec-style.sh rejects what a machine can see of history:

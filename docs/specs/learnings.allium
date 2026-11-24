@@ -186,8 +186,8 @@ rule AugmentDispatchPromptWithLearnings {
         -- not_applicable is spread thinly over many entries, so pruning
         -- cannot fix it. The mute removes the repeat misses while an entry
         -- stays available wherever it has fitted. Counted per repo alone it
-        -- missed both an entry spread over many repos and one that a single
-        -- helped verdict kept in for good.
+        -- would miss both an entry spread over many repos and one that a
+        -- single helped verdict keeps in for good.
         --
         -- The block's own header carries the rating instruction: it names
         -- the full call ("learning_rate(task_id, ratings=[{learning_id, verdict}, ...]) —

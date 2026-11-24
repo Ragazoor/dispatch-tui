@@ -57,7 +57,6 @@ while IFS=$'\t' read -r rule regex; do
         text="${text#"${text%%[![:space:]]*}"}"
         text="${text%"${text##*[![:space:]]}"}"
         key="$file"$'\t'"$rule"$'\t'"$text"
-        # One line can match two history phrases; count it once.
         if printf '%s' "$keys" | grep -qxF -- "$key"; then
             continue
         fi
