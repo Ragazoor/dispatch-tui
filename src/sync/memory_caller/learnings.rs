@@ -144,6 +144,32 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
+    /// Mirrors the module's `mark_learnings_sorted`.
+    pub(super) fn apply_mark_learnings_sorted(
+        &self,
+        ids: Vec<LearningId>,
+    ) -> Result<ReducerOutcome> {
+        let ids: Vec<i64> = ids.into_iter().map(|id| id.0).collect();
+        let mut tables = self.lock();
+        if let Some(why) =
+            module::mark_sorted_refusal(&ids, |id| tables.learnings.contains_key(&id))
+        {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        let now = self.now();
+        for id in ids {
+            if let Some(row) = tables.learnings.get(&id).cloned() {
+                let row = module::Learning {
+                    sorted_at: now.clone(),
+                    ..row
+                };
+                tables.learnings.insert(id, row.clone());
+                self.rows.upsert_learning(&row.into());
+            }
+        }
+        Ok(ReducerOutcome::Applied(vec![]))
+    }
+
     pub(super) fn apply_delete_learning(&self, id: LearningId) -> Result<ReducerOutcome> {
         let id = id.0;
         let mut tables = self.lock();

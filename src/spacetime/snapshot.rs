@@ -400,7 +400,8 @@ impl SharedTable {
             SharedTable::WorkPackages => &[("created_by", S), ("workspace_id", Z)],
             // A dead column (`spacetime-snapshot.allium: SentinelColumn`),
             // absent as 0.
-            SharedTable::Learnings => &[("workspace_id", Z)],
+            // Unsorted (`learnings.allium: MarkSortedViaMcp`).
+            SharedTable::Learnings => &[("workspace_id", Z), ("sorted_at", S)],
         }
     }
 

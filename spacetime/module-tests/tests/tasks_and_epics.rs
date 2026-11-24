@@ -161,6 +161,7 @@ fn blank_learning(id: i64, summary: &str, source_task_id: Option<i64>) -> Learni
         embedding: None,
         workspace_id: 0,
         author: String::new(),
+        sorted_at: String::new(),
     }
 }
 

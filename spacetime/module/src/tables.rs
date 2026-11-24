@@ -503,6 +503,10 @@ pub struct Learning {
     #[index(btree)]
     #[default("")]
     pub author: String,
+    /// When a curator last sorted it (`learnings.allium: MarkSortedViaMcp`),
+    /// or empty while it is unsorted.
+    #[default("")]
+    pub sorted_at: String,
 }
 
 /// One row per surfacing event of a learning to a task

@@ -55,6 +55,7 @@ fn row(scope: &str, scope_ref: Option<String>, source_task_id: Option<i64>) -> L
         embedding: None,
         workspace_id: 0,
         author: String::new(),
+        sorted_at: String::new(),
     }
 }
 
@@ -327,4 +328,45 @@ fn an_older_store_archives_the_epic_learnings_earlier_deletes_left_behind() {
         .expect("connect");
     assert_eq!(status_of(&store, 9_001), "archived");
     assert_eq!(status_of(&store, kept.id), "approved");
+}
+
+fn learning_row(store: &Store, id: i64) -> Learning {
+    store.db().learnings().id().find(id).expect("learning")
+}
+
+#[test]
+fn marking_learnings_sorted_stamps_each_and_leaves_updated_at() {
+    let store = world();
+    let a = record(&store, "alice", row("user", None, None)).expect("record");
+    let b = record(&store, "alice", row("user", None, None)).expect("record");
+    let c = record(&store, "alice", row("user", None, None)).expect("record");
+    store
+        .call("alice", |ctx| mark_learnings_sorted(ctx, vec![a.id, b.id]))
+        .expect("mark");
+    for l in [&a, &b] {
+        let now = learning_row(&store, l.id);
+        assert!(!now.sorted_at.is_empty(), "{} is marked", l.id);
+        assert_eq!(now.updated_at, l.updated_at);
+    }
+    assert_eq!(learning_row(&store, c.id).sorted_at, "");
+}
+
+#[test]
+fn marking_with_an_unknown_id_marks_none() {
+    let store = world();
+    let a = record(&store, "alice", row("user", None, None)).expect("record");
+    let err = store
+        .call("alice", |ctx| mark_learnings_sorted(ctx, vec![a.id, 9_999]))
+        .expect_err("refused");
+    assert_eq!(err, "learning 9999 not found");
+    assert_eq!(learning_row(&store, a.id).sorted_at, "");
+}
+
+#[test]
+fn marking_no_ids_is_refused() {
+    let store = world();
+    let err = store
+        .call("alice", |ctx| mark_learnings_sorted(ctx, vec![]))
+        .expect_err("refused");
+    assert_eq!(err, "learning_ids must hold at least one id");
 }

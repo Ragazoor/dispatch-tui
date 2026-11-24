@@ -666,6 +666,11 @@ macro_rules! learning_service_api {
                 cutoff: chrono::DateTime<chrono::Utc>
             ) -> Result<u64, $crate::service::ServiceError>;
 
+            async fn mark_sorted(
+                &self,
+                ids: Vec<$crate::models::LearningId>
+            ) -> Result<(), $crate::service::ServiceError>;
+
             async fn delete_learning(
                 &self,
                 id: $crate::models::LearningId

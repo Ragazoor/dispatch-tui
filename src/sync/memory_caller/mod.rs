@@ -763,6 +763,10 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_archive_stale_learnings(cutoff)
     }
 
+    async fn mark_learnings_sorted(&self, ids: Vec<LearningId>) -> Result<ReducerOutcome> {
+        self.apply_mark_learnings_sorted(ids)
+    }
+
     async fn record_usage_event(
         &self,
         row: bindings::UsageEvent,

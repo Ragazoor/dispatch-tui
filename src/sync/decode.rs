@@ -443,6 +443,10 @@ pub fn learning(row: &bindings::Learning) -> Decoded<Learning> {
         created_at: required_timestamp(T, row.id, "created_at", &row.created_at)?,
         updated_at: required_timestamp(T, row.id, "updated_at", &row.updated_at)?,
         author: row.author.clone(),
+        sorted_at: Some(row.sorted_at.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| required_timestamp(T, row.id, "sorted_at", s))
+            .transpose()?,
     })
 }
 

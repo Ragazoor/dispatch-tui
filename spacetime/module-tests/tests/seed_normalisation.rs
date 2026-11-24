@@ -27,6 +27,7 @@ fn learning(id: i64, scope: &str, scope_ref: Option<&str>, author: &str) -> Lear
         embedding: None,
         workspace_id: 7,
         author: author.into(),
+        sorted_at: String::new(),
     }
 }
 

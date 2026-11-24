@@ -388,8 +388,11 @@ use super::*;
 /// (`ORPHANED_EPIC_LEARNINGS_RULES_VERSION`). A board on an older build
 /// re-scopes only repo-group sub-epics in its mirror.
 ///
+/// Bumped: `mark_learnings_sorted` stamps `Learning.sorted_at`
+/// (`learnings.allium: MarkSortedViaMcp`). A reducer an old module lacks.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 72;
+pub const RULES_VERSION: i64 = 73;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

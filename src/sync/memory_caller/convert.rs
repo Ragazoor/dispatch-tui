@@ -461,6 +461,7 @@ mirror!(
         embedding,
         workspace_id,
         author,
+        sorted_at,
     }
 );
 

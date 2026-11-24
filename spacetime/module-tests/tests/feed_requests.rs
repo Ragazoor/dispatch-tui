@@ -627,6 +627,7 @@ fn a_stale_delete_archives_nothing_and_detaches_learnings() {
                     embedding: None,
                     workspace_id: 0,
                     author: String::new(),
+                    sorted_at: String::new(),
                 }],
             )
         })

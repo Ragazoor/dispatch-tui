@@ -346,6 +346,25 @@ impl LearningService {
         Ok(())
     }
 
+    /// `learnings.allium: MarkSortedViaMcp`. An empty list is invalid; an
+    /// unknown id is not found, and then none is marked.
+    pub async fn mark_sorted(&self, ids: Vec<LearningId>) -> Result<(), ServiceError> {
+        if ids.is_empty() {
+            return Err(ServiceError::Validation(
+                "learning_ids must hold at least one id".into(),
+            ));
+        }
+        self.db
+            .mark_learnings_sorted(&ids)
+            .await
+            .map_err(|e| match ServiceError::from(e) {
+                ServiceError::Validation(why) if why.ends_with("not found") => {
+                    ServiceError::NotFound(why)
+                }
+                other => other,
+            })
+    }
+
     /// Rank approved learnings against a task's context and record a retrieval
     /// for each one returned, so `rate_learning` can later validate a verdict
     /// against what was actually surfaced. Owns the fetch→embed→rank→record

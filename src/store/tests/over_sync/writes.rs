@@ -129,6 +129,7 @@ enum Sent {
     CreateLearning(Box<bindings::Learning>),
     PatchLearning(i64, Box<bindings::LearningPatch>),
     DeleteLearning(i64),
+    MarkLearningsSorted(Vec<i64>),
     RescopeEpicLearnings(i64, i64),
     RecordLearningRetrieval(i64, i64, String),
     ApplyLearningVerdicts(usize),
@@ -711,6 +712,15 @@ impl ReducerCaller for RecordingCaller {
     ) -> anyhow::Result<ReducerOutcome> {
         let cutoff = encode::stamp(cutoff);
         self.answer(Sent::ArchiveStaleLearnings(cutoff))
+    }
+
+    async fn mark_learnings_sorted(
+        &self,
+        ids: Vec<crate::models::LearningId>,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::MarkLearningsSorted(
+            ids.into_iter().map(|id| id.0).collect(),
+        ))
     }
 
     async fn record_usage_event(

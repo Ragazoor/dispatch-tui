@@ -733,6 +733,7 @@ fn deleting_an_epic_archives_its_subtasks_and_keeps_their_learnings() {
                     embedding: None,
                     workspace_id: 0,
                     author: String::new(),
+                    sorted_at: String::new(),
                 }],
             )
         })

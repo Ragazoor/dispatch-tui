@@ -27,6 +27,7 @@ fn learning(id: i64) -> Learning {
         embedding: None,
         workspace_id: 0,
         author: String::new(),
+        sorted_at: String::new(),
     }
 }
 

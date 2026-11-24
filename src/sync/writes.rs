@@ -403,6 +403,7 @@ pub trait ReducerCaller: Send + Sync {
         verdicts: Vec<(LearningId, LearningVerdict)>,
     ) -> Result<ReducerOutcome>;
     async fn archive_stale_learnings(&self, cutoff: DateTime<Utc>) -> Result<ReducerOutcome>;
+    async fn mark_learnings_sorted(&self, ids: Vec<LearningId>) -> Result<ReducerOutcome>;
 
     // -- Usage events (Phase 11, task #4915) ----------------------------------
     //

@@ -539,6 +539,7 @@ async fn every_store_mutation_reaches_the_transport() {
         .await
         .unwrap();
     db.archive_stale_learnings(now).await.unwrap();
+    db.mark_learnings_sorted(&[LearningId(1)]).await.unwrap();
     db.record_retrieval(TaskId(1), LearningId(1), RetrievalSource::QueryLearnings)
         .await
         .unwrap();
@@ -647,6 +648,7 @@ async fn every_store_mutation_reaches_the_transport() {
             "DeleteLearning",
             "RescopeEpicLearnings",
             "ArchiveStaleLearnings",
+            "MarkLearningsSorted",
             "RecordLearningRetrieval",
             "ApplyLearningVerdicts",
             "RecordUsageEvent",

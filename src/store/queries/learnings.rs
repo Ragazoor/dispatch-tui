@@ -46,6 +46,13 @@ impl super::super::LearningStore for Store {
         Ok(self.caller.delete_learning(id).await?.won())
     }
 
+    async fn mark_learnings_sorted(&self, ids: &[LearningId]) -> Result<()> {
+        self.caller
+            .mark_learnings_sorted(ids.to_vec())
+            .await?
+            .applied()
+    }
+
     async fn list_all_approved_learnings_with_embedding(&self) -> Result<Vec<(Learning, Vec<u8>)>> {
         Ok(self.rows.approved_learnings_with_embedding())
     }
@@ -131,6 +138,7 @@ mod tests {
             embedding: None,
             workspace_id,
             author: author.into(),
+            sorted_at: String::new(),
         }
     }
 

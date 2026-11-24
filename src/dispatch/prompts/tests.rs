@@ -22,6 +22,7 @@ pub(in crate::dispatch) fn seed(id: i64, scope: LearningScope, count: i64) -> Le
         created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
         updated_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
         author: String::new(),
+        sorted_at: None,
     }
 }
 

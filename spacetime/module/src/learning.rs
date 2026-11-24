@@ -539,6 +539,35 @@ pub fn apply_learning_verdicts(
     Ok(())
 }
 
+/// Why `mark_learnings_sorted` marks none of `ids`, if it refuses.
+pub fn mark_sorted_refusal(ids: &[i64], exists: impl Fn(i64) -> bool) -> Option<String> {
+    if ids.is_empty() {
+        return Some("learning_ids must hold at least one id".to_string());
+    }
+    ids.iter()
+        .find(|id| !exists(**id))
+        .map(|id| format!("learning {id} not found"))
+}
+
+/// `learnings.allium: MarkSortedViaMcp`. All or nothing; `updated_at` is
+/// left alone so a mark never postpones `ArchiveStaleLearning`.
+#[spacetimedb::reducer]
+pub fn mark_learnings_sorted(ctx: &ReducerContext, ids: Vec<i64>) -> Result<(), String> {
+    if let Some(why) = mark_sorted_refusal(&ids, |id| ctx.db.learnings().id().find(id).is_some()) {
+        return Err(why);
+    }
+    let now = now(ctx);
+    for id in ids {
+        if let Some(row) = ctx.db.learnings().id().find(id) {
+            ctx.db.learnings().id().update(Learning {
+                sorted_at: now.clone(),
+                ..row
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Archive every approved learning with a non-positive score that has gone
 /// untouched since before `cutoff`. Mirrors the SQLite bulk `UPDATE`
 /// `ArchiveStaleLearning` (`docs/specs/learnings.allium`) ran directly;

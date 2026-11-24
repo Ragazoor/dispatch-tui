@@ -168,6 +168,8 @@ pub struct Learning {
     /// Who recorded it, in the store's identity spelling; empty on a learning
     /// with no recorded author.
     pub author: String,
+    /// When a curator last sorted it; `None` while it is unsorted.
+    pub sorted_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -103,6 +103,7 @@ fn an_archived_task_keeps_its_learnings_retrievals_and_verdicts() {
                     embedding: None,
                     workspace_id: 0,
                     author: String::new(),
+                    sorted_at: String::new(),
                 }],
             )
         })

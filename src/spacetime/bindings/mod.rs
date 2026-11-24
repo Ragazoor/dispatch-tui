@@ -72,6 +72,7 @@ pub mod learning_verdict_input_type;
 pub mod learning_verdict_type;
 pub mod link_work_package_item_reducer;
 pub mod list_archived_tasks_procedure;
+pub mod mark_learnings_sorted_reducer;
 pub mod mark_pr_learnings_gate_shown_reducer;
 pub mod mark_task_ready_reducer;
 pub mod mark_task_seen_reducer;
@@ -291,6 +292,7 @@ pub use learning_verdict_input_type::LearningVerdictInput;
 pub use learning_verdict_type::LearningVerdict;
 pub use link_work_package_item_reducer::link_work_package_item;
 pub use list_archived_tasks_procedure::list_archived_tasks;
+pub use mark_learnings_sorted_reducer::mark_learnings_sorted;
 pub use mark_pr_learnings_gate_shown_reducer::mark_pr_learnings_gate_shown;
 pub use mark_task_ready_reducer::mark_task_ready;
 pub use mark_task_seen_reducer::mark_task_seen;
@@ -589,6 +591,9 @@ pub enum Reducer {
         work_package_id: i64,
         kind: String,
         item_id: i64,
+    },
+    MarkLearningsSorted {
+        ids: Vec<i64>,
     },
     MarkPrLearningsGateShown {
         id: i64,
@@ -1006,6 +1011,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::FlattenEpic { .. } => "flatten_epic",
             Reducer::IngestFeed { .. } => "ingest_feed",
             Reducer::LinkWorkPackageItem { .. } => "link_work_package_item",
+            Reducer::MarkLearningsSorted { .. } => "mark_learnings_sorted",
             Reducer::MarkPrLearningsGateShown { .. } => "mark_pr_learnings_gate_shown",
             Reducer::MarkTaskReady { .. } => "mark_task_ready",
             Reducer::MarkTaskSeen { .. } => "mark_task_seen",
@@ -1342,6 +1348,11 @@ Reducer::ClearReadyMark{
                 work_package_id: work_package_id.clone(),
                 kind: kind.clone(),
                 item_id: item_id.clone(),
+}),
+            Reducer::MarkLearningsSorted{
+                ids,
+}             => __sats::bsatn::to_vec(&mark_learnings_sorted_reducer::MarkLearningsSortedArgs {
+                ids: ids.clone(),
 }),
             Reducer::MarkPrLearningsGateShown{
                 id,

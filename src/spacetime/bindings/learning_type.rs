@@ -23,6 +23,7 @@ pub struct Learning {
     pub embedding: Option<Vec<u8>>,
     pub workspace_id: i64,
     pub author: String,
+    pub sorted_at: String,
 }
 
 impl __sdk::InModule for Learning {
@@ -49,6 +50,7 @@ pub struct LearningCols {
     pub embedding: __sdk::__query_builder::Col<Learning, Option<Vec<u8>>>,
     pub workspace_id: __sdk::__query_builder::Col<Learning, i64>,
     pub author: __sdk::__query_builder::Col<Learning, String>,
+    pub sorted_at: __sdk::__query_builder::Col<Learning, String>,
 }
 
 impl __sdk::__query_builder::HasCols for Learning {
@@ -71,6 +73,7 @@ impl __sdk::__query_builder::HasCols for Learning {
             embedding: __sdk::__query_builder::Col::new(table_name, "embedding"),
             workspace_id: __sdk::__query_builder::Col::new(table_name, "workspace_id"),
             author: __sdk::__query_builder::Col::new(table_name, "author"),
+            sorted_at: __sdk::__query_builder::Col::new(table_name, "sorted_at"),
         }
     }
 }

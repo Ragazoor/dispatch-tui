@@ -497,6 +497,7 @@ pub fn create_learning_row(
         // caller (`store-split.allium: IdentitiesAreTheCallers`).
         workspace_id: 0,
         author: String::new(),
+        sorted_at: String::new(),
     }
 }
 
