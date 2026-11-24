@@ -357,19 +357,18 @@ enum NotificationKind {
 }
 
 -- LearningScope identifies what context a learning applies to.
--- Dispatch retrieval unions: user + repo:<this_repo> + epic:<this_epic> (if set).
+-- A task's ranked search unions: user + repo:<this_repo> + epic:<this_epic> (if set).
 enum LearningScope { user | repo | epic }
 
 -- LearningKind categorises what was learned. kind does not affect retrieval or
--- rendering: every retrieved entry, procedural included, goes into the single
--- RAG-ranked "Validated knowledge" block (see learnings.allium: Ranking).
--- kind describes how an entry was authored and what it means.
+-- ranking (see learnings.allium: Ranking). kind describes how an entry was
+-- authored and what it means.
 enum LearningKind {
     pitfall              -- a failure mode; agents should avoid or handle carefully
     convention           -- preferred code pattern or style in this context
     preference           -- the user's explicit working preference
     tool_recommendation  -- recommended tool or library for a given problem
-    procedural           -- a how-to-work-here procedure; injected like any other kind
+    procedural           -- a how-to-work-here procedure; ranked like any other kind
     landscape            -- codebase/system overview (service maps, module responsibilities)
 }
 
@@ -379,7 +378,7 @@ enum LearningKind {
 -- learnings.allium: ArchiveStaleLearning), which is the only status change any
 -- behaviour produces. Nothing produces rejected, but stored rows may still
 -- hold it. Entries in rejected or archived are excluded from
--- prompt injection and learning_search results.
+-- learning_search results.
 enum LearningStatus { approved | rejected | archived }
 
 -- VerdictKind is an agent's evaluation of a retrieved learning, submitted via
@@ -395,11 +394,10 @@ enum LearningStatus { approved | rejected | archived }
 enum VerdictKind { helped | wrong | not_applicable }
 
 -- RetrievalSource records how a learning was surfaced to a task's agent.
---   prompt_injection — included in the single RAG-ranked "Validated knowledge"
---                      block prepended to the dispatch prompt
---   procedural       — never produced: procedural learnings are recorded as
---                      prompt_injection like every other kind (learnings.allium).
---                      Stored rows may still hold it.
+--   prompt_injection — never produced: nothing puts a learning into a
+--                      dispatch prompt. Stored rows may hold it, and a
+--                      verdict on such a row's learning stays valid.
+--   procedural       — never produced. Stored rows may hold it.
 --   query_learnings  — returned by an explicit learning_search MCP call (the stored value for a learning_search retrieval)
 enum RetrievalSource { prompt_injection | procedural | query_learnings }
 
@@ -1170,15 +1168,15 @@ entity Setting {
 }
 
 -- Learning captures knowledge a dispatched agent discovered. Entries land as
--- approved immediately (no human approval gate) and are injected into future
--- dispatch prompts for the matching scope. The active pool is curated entirely
--- without a human in the loop, and there is no human-facing surface for it at
--- all: agents up/downvote via learning_rate, delete entries outright via
--- learning_delete, and a background job archives stale entries with a
--- non-positive score (see learnings.allium: ArchiveStaleLearning).
+-- approved immediately (no human approval gate) and are found by
+-- learning_search for the matching scope. The store is an inbox that two
+-- curators sort (learnings.allium: Curation), and there is no human-facing
+-- surface for it at all: agents up/downvote via learning_rate, delete entries
+-- outright via learning_delete, and a background job archives stale entries
+-- with a non-positive score (see learnings.allium: ArchiveStaleLearning).
 entity Learning {
     kind: LearningKind
-    summary: String          -- one-sentence digest; injected into dispatch prompts
+    summary: String          -- one-sentence digest; what learning_search shows first
     detail: String?          -- extended context; returned by learning_search
     scope: LearningScope
     scope_ref: String?       -- qualifies the scope:
@@ -1192,6 +1190,7 @@ entity Learning {
                           -- verdict. May be negative. Feeds retrieval ranking and
                           -- the stale-cleanup eligibility check (upvote_count <= 0).
     last_upvoted_at: Timestamp?
+    sorted_at: Timestamp?    -- when a curator last sorted it and left it in the store; null while unsorted (learnings.allium: MarkSortedViaMcp). Specified ahead of its code
     author: UserIdentity?    -- who recorded it, stamped by the store with the caller (store-split.allium: IdentitiesAreTheCallers); null only on a learning with no recorded author. The store's learnings table also has a workspace_id column: dead schema, written as its default and never read
     created_at: Timestamp
     updated_at: Timestamp
@@ -1223,28 +1222,6 @@ entity Learning {
             or (scope = epic and task.epic != null and scope_ref in epic_and_ancestor_refs(task.epic))
         )
 
-    -- True when tasks have found this learning off-topic often enough to keep
-    -- it out of a dispatch in the given repo. Counted over the standing
-    -- verdicts of every task, whatever its repo: at least
-    -- config.off_topic_verdicts_to_mute not_applicable, and at least
-    -- config.off_topic_ratio_to_mute times as many not_applicable as helped.
-    -- A helped verdict from a task in the given repo keeps the learning in
-    -- that repo. wrong verdicts count neither way, and only verdicts on tasks
-    -- a board holds reach it, so an archived task's kept verdicts do not
-    -- count (LearningVerdict, ArchivedTask). Derived from the verdict rows
-    -- when asked, never stored. Dispatch injection leaves such a learning
-    -- out; learning_search ignores it (learnings.allium:
-    -- AugmentDispatchPromptWithLearnings).
-    -- The verdicts counted are those the dispatching board holds: the ones
-    -- on tasks its user holds (sync.allium: SubscribeOnceIdentityIsSettled,
-    -- "rows about a held task"), so two identities' boards can mute
-    -- different sets. Accepted: verdicts arrive through the same per-user
-    -- view as retrievals.
-    muted_for_repo(repo_path):
-        (LearningVerdicts where learning = this and verdict = not_applicable).count >= config.off_topic_verdicts_to_mute
-        and (LearningVerdicts where learning = this and verdict = not_applicable).count >= config.off_topic_ratio_to_mute * (LearningVerdicts where learning = this and verdict = helped).count
-        and (LearningVerdicts where learning = this and task.repo_path = repo_path and verdict = helped).count = 0
-
     invariant ScopeRefConsistency {
         (scope = user implies scope_ref = null)
         and (scope != user implies scope_ref != null)
@@ -1253,8 +1230,7 @@ entity Learning {
 
 -- Retrieval records a single occasion on which a Learning was surfaced for a
 -- task. One row is inserted per surfacing event, so repeated exposure
--- accumulates as separate rows (learnings.allium:
--- AugmentDispatchPromptWithLearnings, QueryLearningsViaMcp). A verdict's
+-- accumulates as separate rows (learnings.allium: QueryLearningsViaMcp). A verdict's
 -- learning must have a matching retrieval row for the same task
 -- (learnings.allium: RateLearningViaMcp).
 entity Retrieval {
@@ -1423,7 +1399,7 @@ entity ArchivedTask {
         -- the archived id, and its Retrieval and LearningVerdict rows are kept
         -- (tasks.allium: DeleteTask). A board receives those rows only for
         -- tasks its user holds, so the kept rows change nothing a board
-        -- computes (muted_for_repo included); they keep the history whole.
+        -- computes; they keep the history whole.
         --
         -- Read on demand, never subscribed: the record grows without bound,
         -- and no board needs it to draw anything.
@@ -1543,12 +1519,6 @@ config {
     stale_learning_cleanup_enabled: Boolean = true
     stale_learning_threshold: Duration = 90.days
 
-    -- The fewest standing not_applicable verdicts, from tasks in any repo,
-    -- that mute a learning from dispatch injection, and how many times its
-    -- helped verdicts they must outnumber (Learning.muted_for_repo;
-    -- learnings.allium: AugmentDispatchPromptWithLearnings).
-    off_topic_verdicts_to_mute: Integer = 3
-    off_topic_ratio_to_mute: Integer = 4
 
     -- How many levels below an epic the store's recursive delete reaches. An
     -- epic delete (single or batch) refuses a subtree nested deeper rather

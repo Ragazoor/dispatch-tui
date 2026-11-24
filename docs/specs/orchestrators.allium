@@ -17,8 +17,9 @@
 --           RequestDispatch) and its provisioning (dispatch.allium); how a
 --           task agent's trouble is detected (agent-health.allium); how a
 --           task finishes (pr-workflow.allium: wrap-up, and a review task's
---           own approve or merge); the knowledge base (learnings.allium),
---           which this spec leaves as it is.
+--           own approve or merge); the knowledge base's tools and its
+--           sorting rule (learnings.allium: Curation), of which this spec
+--           says only when the orchestrator curates and what it may do.
 -- Dependencies: Epic, Task, Agent, Host, TmuxWindow and core/local_host()
 --               from core.allium; DispatchRequested and DispatchRequest from
 --               store-split.allium.
@@ -107,12 +108,13 @@
 -- look board-visuals.allium's ("Orchestrator card"), its keys
 -- keybindings.allium's (on_orchestrator_card). The open question on
 -- reaching every epic is closed there.
--- Undecided, for the operator: learning_search, learning_record and
--- learning_rate take a task, and an orchestrator has none, so it cannot yet
--- rate or record a learning as GivenItsLearnings says. See the open question
--- on the knowledge base, and the review task for the learning system.
+-- Specified ahead of its code: the orchestrator's curation (O18,
+-- OrchestratorCuratesItsLearnings) and the learning tools taking it as a
+-- caller (learnings.allium: LearningCaller). Its prompt still carries a
+-- knowledge block until the build removes it.
 -- Everything else here is decided and not yet built, and every other spec
--- still describes the system as it runs. Each build step moves the facts it
+-- still describes the system as it runs, except where a spec says it is
+-- specified ahead of its code. Each build step moves the facts it
 -- implements into the specs that own them (the list is under "What the
 -- build changes elsewhere", at the end) in the same change as its code.
 --
@@ -122,7 +124,8 @@
 --     a person is needed or the epic is finished. It does not split an epic
 --     into tasks.
 --   - O2, it never does a task's work. It edits no code, has no worktree, and
---     never merges, rebases, approves, closes or deletes. Each task's own
+--     never merges, rebases, approves, closes or deletes a task or an epic
+--     (knowledge-base entries are O18's). Each task's own
 --     agent finishes its task, by wrap-up on any path, and a review task
 --     approves or merges its PR as it does without an orchestrator. How
 --     automatic an epic is follows from how its tasks are set up.
@@ -158,9 +161,18 @@
 --     the items that wait for the operator. It must work from a fresh start.
 --   - O17, notes and learnings. An epic note is the orchestrator's working
 --     memory: a to-do or a fact about this epic's work now, with a done tick.
---     A learning is what stays true and useful after the epic is done. The
---     orchestrator uses the knowledge base as any agent does: it is given the
---     learnings that fit its epic, and it may search, record and rate.
+--     What stays true and useful after the epic is done is lasting
+--     knowledge, and it becomes so in one of two ways: a change to the repo
+--     it concerns, or an entry in the knowledge base when it is an
+--     outside-system fact with no repo home. The orchestrator may search
+--     the knowledge base and record in it at repo or user scope, never at
+--     epic scope; it does not rate, since verdicts belong to a task
+--     (learnings.allium: QueryLearningsViaMcp, RecordLearningViaMcp).
+--   - O18, the orchestrator curates its epic's knowledge, once, when the
+--     epic is done and before its closing summary
+--     (OrchestratorCuratesItsLearnings). It may delete knowledge-base
+--     entries; that is the one delete it makes, and it covers no task and
+--     no epic.
 --   - O14, the board. Tab cycles flat, then flat and active only, then the
 --     orchestrator view; the board opens on flat. The orchestrator view
 --     replaces the epic-grouped view. In it an orchestrated epic has one
@@ -185,6 +197,9 @@ config {
     -- How long the orchestrator waits for a stale agent to answer its ping
     -- before it passes the task to the operator.
     orchestrator_ping_wait: Duration = 10.minutes
+    -- How long the board keeps a finished epic's orchestrator for its
+    -- curation and closing summary (BoardWaitsForTheSummary).
+    orchestrator_summary_wait: Duration = 30.minutes
     -- How long a task may wait in review before the orchestrator reminds the
     -- operator, once.
     orchestrator_review_reminder_after: Duration = 24.hours
@@ -583,10 +598,11 @@ rule BoardWaitsForTheSummary {
 
     @guidance
         -- HOST-SIDE. The ask is a wake message (agent-health.allium:
-        -- WakeTheOrchestrator): "the epic is done: record your closing
-        -- summary with orchestrator-summary_record". The board keeps the
-        -- window until a summary entry newer than the ask is in the log, or
-        -- until config.orchestrator_ping_wait has passed since the ask,
+        -- WakeTheOrchestrator): "the epic is done: curate its knowledge, then
+        -- record your closing summary with orchestrator-summary_record"
+        -- (OrchestratorCuratesItsLearnings). The board keeps the window until
+        -- a summary entry newer than the ask is in the log, or until
+        -- config.orchestrator_summary_wait has passed since the ask,
         -- whichever is first, and then ends the
         -- session as EndOrchestratorSession says. The ask is the board's own
         -- memory: a board that restarts while it waits asks again. When no
@@ -608,14 +624,54 @@ rule OrchestratorRecordsItsSummary {
     )
 
     @guidance
-        -- What the epic delivered, what is left open, and the notes that look
-        -- worth keeping as learnings (O17). Its prompt tells the orchestrator
+        -- What the epic delivered, what is left open, and what its curation
+        -- did: the entries and notes it moved, the fold-in tasks it filed,
+        -- the entries it kept and the ones it deleted
+        -- (OrchestratorCuratesItsLearnings). Its prompt tells the orchestrator
         -- to record it once it sees the epic done; the board's ask
         -- (OrchestratorAskedForItsSummary) is the reminder. A summary is
         -- refused while the epic is not done, so no tool writes a free line
         -- into the log (OnlyTheOrchestratorWritesItsLog). Decided by the
         -- epic's acting orchestrator while the operator was away; open to the
         -- operator's review.
+}
+
+rule OrchestratorCuratesItsLearnings {
+    when: OrchestratorCurates(orchestrator)
+
+    requires: orchestrator.epic.status = done
+
+    -- Three inputs: the notes worth keeping, the entries scoped to an epic of
+    -- the subtree, and the entries the subtree's tasks recorded
+    -- (learnings.allium: curation_set).
+    let notes = core/EpicNotes where epic = orchestrator.epic
+    let entries = curation_set(orchestrator.epic)
+
+    ensures: CurationRun(curator: orchestrator, notes: notes, entries: entries)
+
+    @guidance
+        -- O18. The orchestrator runs the curation skill (learnings.allium:
+        -- CurationSkill) before it records its closing summary, so the
+        -- summary can say what it did. It reads the entries with
+        -- learning_search's list form, epic_id its own epic.
+        --
+        -- Each entry, and each note it judges worth keeping, is sorted by
+        -- learnings.allium's SortAnEntry:
+        --   - a home in a repo: the orchestrator edits no file (O2), so it
+        --     lists the entry or note in one fold-in task per repo, filed in
+        --     the parent of its epic, or at the root when its epic is one,
+        --     never in the done epic, which a new task would reopen
+        --     (learnings.allium: FileFoldInTasks). That task's agent writes
+        --     the home and deletes the entries at its wrap-up;
+        --   - an operator's preference or decision: moved, never kept
+        --     (learnings.allium: PreferencesAndDecisionsMove);
+        --   - an outside-system fact with no repo home: kept, or recorded,
+        --     at repo or user scope, never epic scope;
+        --   - true only for this epic, stale or wrong: deleted with
+        --     learning_delete. A note of that kind is simply not carried on.
+        --
+        -- An epic that finishes with no live session is not curated here;
+        -- the gardener sorts its entries (learnings.allium: GardenerRun).
 }
 
 -- == Starting tasks ==
@@ -815,9 +871,9 @@ rule WriteEpicNote {
         -- decides whether it is a note.
         --
         -- O17: what will still be true and useful after the epic is done is
-        -- a learning, recorded in the knowledge base as any agent records
-        -- one; the rest is a note. The closing summary of a finished epic
-        -- names the notes that look worth keeping as learnings.
+        -- lasting knowledge, not a note. It is sorted when the epic is done
+        -- (OrchestratorCuratesItsLearnings), with the epic's knowledge-base
+        -- entries.
 }
 
 rule ChangeEpicNote {
@@ -1177,10 +1233,12 @@ surface OrchestratorPrompt {
         -- the answer line (OrchestratorAnswerLine), the start rule and the
         -- limit, and the trouble rules with their one retry (O10).
 
-    @guarantee GivenItsLearnings
-        -- O17. The prompt carries the learnings that fit the epic, chosen as
-        -- for a task of that epic, and the one sentence that tells a note
-        -- from a learning. It rates what it acts on, as a task agent does.
+    @guarantee ToldToCurateWhenDone
+        -- O17, O18. The prompt carries the one sentence that tells a note
+        -- from lasting knowledge, and tells the orchestrator to curate its
+        -- epic's knowledge once the epic is done, before its closing summary
+        -- (OrchestratorCuratesItsLearnings). It carries no knowledge-base
+        -- entries (dispatch-prompt.allium: TheKnowledgeBaseIsPulledNotPushed).
 
     @guarantee EnoughForAFreshStart
         -- Each task of the subtree with its id, title, status, sub-status,
@@ -1254,6 +1312,7 @@ surface OrchestratorMcpTools {
         OrchestratorStartsTask(orchestrator, task, reason)
         OrchestratorAnswered(orchestrator, task, question, answer, reason)
         OrchestratorSummaryRecorded(orchestrator, text)
+        OrchestratorCurates(orchestrator)
         OrchestratorActedOnTrouble(orchestrator, task, trouble, text)
         WaitingItemRaised(epic, host, task?, about, tried, recommendation)
         WaitingItemResolved(item)
@@ -1458,8 +1517,6 @@ surface OrchestratorNotifications {
 ------------------------------------------------------------
 
 open question "The limit counts running tasks per machine, since each machine has its own orchestrator. Two machines can then run twice the limit for one epic. Is that wanted, or should the limit hold across machines?"
-
-open question "The knowledge base has weak feedback, almost no epic-scoped entries and nothing that expires an entry. With an orchestrator that owns its epic's notes and reads its learnings, should it also curate the epic's learnings, and how is a note promoted to a learning when an epic ends?"
 
 open question "Should a managed epic (Bot PRs) come with its orchestrator switched on when it is provisioned, or does the operator switch it on once by hand?"
 

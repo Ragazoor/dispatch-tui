@@ -26,6 +26,10 @@
 --           each step (git, gh, AskUserQuestion) — those are the skill's
 --           mechanics, not what it promises.
 --
+-- Specified ahead of its code: the rating step without the prompt's
+-- knowledge block (RateBeforeClosing); the skill's copy still names the
+-- block until the build changes it.
+--
 -- Design decisions:
 --   - The path is the operator's and is settled before the retro, the
 --     commit and session_wrap-up (the simplify step only edits code and runs ahead of
@@ -495,9 +499,8 @@ rule RateKnowledgeAndWrapUp {
     ensures: run.stage = wrap_up_asked
 
     @guidance
-        -- Knowledge the agent acted on and has not rated is rated first, and
-        -- every injected entry that did not fit the task is rated
-        -- not_applicable, as the learnings skill describes (RateBeforeClosing).
+        -- learning_search results the agent acted on and has not rated are
+        -- rated first, as the learnings skill describes (RateBeforeClosing).
         -- Then session_wrap-up is
         -- called with the task and the action. The three steps of the
         -- closing sequence run back to back (ClosingSequenceRunsInOneTurn).
@@ -874,17 +877,10 @@ surface WrapUpSession {
         -- nothing in the store.
 
     @guarantee RateBeforeClosing
-        -- Before session_wrap-up is called, the agent rates knowledge it acted
-        -- on and has not rated yet (helped or wrong), and rates every entry
-        -- from "## Validated knowledge for this task" that did not fit the
-        -- task not_applicable, as the learnings skill describes
-        -- (RateKnowledgeAndWrapUp). The skill names the not_applicable case
-        -- itself, not only by reference: after its copy was cut to only
-        -- "knowledge you acted on", the share of wrapped-up tasks that rated
-        -- every injected entry fell from 90% to 51% over the next three days
-        -- (docs/plans/2026-11-18-99185-learnings-iteration-11.md). The
-        -- injection's not_applicable verdicts are what mute an off-topic
-        -- entry in a repo (learnings.allium), so a skipped rating keeps it in.
+        -- Before session_wrap-up is called, the agent rates the
+        -- learning_search results it acted on and has not rated yet (helped
+        -- or wrong), as the learnings skill describes
+        -- (RateKnowledgeAndWrapUp).
 
     @guarantee ClosingSequenceRunsInOneTurn
         -- Rating, session_wrap-up and session_exit run back to back in one turn. A

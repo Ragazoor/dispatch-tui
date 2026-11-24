@@ -2141,8 +2141,8 @@ rule ListContextResourcesViaMcp {
         --   3. one dispatch://learnings/<id> entry per validated learning, by
         --      id ascending — ALL of them, with no filtering by the caller's
         --      repo or epic. The scope a learning carries governs
-        --      dispatch-prompt injection (learnings.allium: Scope Model), not
-        --      this listing. Archived and rejected learnings are not listed.
+        --      learning_search's ranked form (learnings.allium: Scope Model),
+        --      not this listing. Archived and rejected learnings are not listed.
         --      mimeType text/plain; name a short title cut from the
         --      learning's summary; description the summary's first line.
         -- No other task appears in the listing. Everything listed is readable;
@@ -2392,8 +2392,8 @@ surface McpContextResources {
         -- Reading a learning as a context resource records no
         -- core/Retrieval, so it does not make that learning rateable:
         -- learning_rate still requires a retrieval (learnings.allium:
-        -- RateLearningViaMcp), which only the dispatch prompt's injection
-        -- and learning_search record. An agent that wants to rate a learning
+        -- RateLearningViaMcp), which only learning_search's ranked form
+        -- records. An agent that wants to rate a learning
         -- it found here reaches it through learning_search first.
 
     @guarantee NeverServedDataIsUnreachable

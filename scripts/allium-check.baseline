@@ -40,3 +40,5 @@ docs/specs/core.allium	allium.externalEntity.missingSourceHint	External entity '
 docs/specs/core.allium	allium.externalEntity.missingSourceHint	External entity 'TmuxWindow' has no obvious governing specification import in this module.
 docs/specs/core.allium	allium.externalEntity.missingSourceHint	External entity 'TmuxPane' has no obvious governing specification import in this module.
 docs/specs/core.allium	allium.externalEntity.missingSourceHint	External entity 'UserIdentity' has no obvious governing specification import in this module.
+docs/specs/learnings.allium	allium.definition.unused	Value 'LearningCaller' is declared but not referenced elsewhere.
+docs/specs/learnings.allium	allium.definition.unused	Value 'Sort' is declared but not referenced elsewhere.

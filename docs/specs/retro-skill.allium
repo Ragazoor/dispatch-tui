@@ -27,6 +27,10 @@
 --           the tools behind each step (task_search) — those are the
 --           skill's mechanics, not what it promises.
 --
+-- Specified ahead of its code: RepoHomeFirst and Moment.is_homed_in_place;
+-- the skill's copy still records every convention until the build changes
+-- it.
+--
 -- Design decisions:
 --   - The subject is feedback the operator actually gave. A stale spec is the
 --     weed skill's job and a command that failed until the right invocation
@@ -67,7 +71,7 @@ enum ContextSurface {
     spec               -- docs/specs/*.allium, the source of truth agents consult
     doc_page           -- docs/*.md, linked from CLAUDE.md, read on demand
     skill              -- plugin/skills/*/SKILL.md, the skill the next agent invokes
-    knowledge_base     -- injected into the prompt (learnings.allium)
+    knowledge_base     -- the store, an inbox found by learning_search and sorted by curators (learnings.allium)
     verify_command     -- shown by task_search and run by the agent
 }
 
@@ -136,6 +140,9 @@ entity Moment {
     -- A reusable pitfall, convention or preference: a design or style choice
     -- the operator corrected or confirmed.
     is_reusable_convention: Boolean
+    -- This repo has a home for the convention (CLAUDE.md, a spec, a skill or
+    -- a docs page) that a small edit covers.
+    has_repo_home: Boolean
 
     disposition: Disposition?
     -- Only bug or chore (OnlyBugAndChoreAreTags).
@@ -157,6 +164,16 @@ entity Moment {
 
     -- The cause lies in a tool or environment another repo owns.
     has_foreign_root_cause: root_cause_outside_repo and not owned_by_this_repo
+
+    -- A convention whose home is in this repo and small to edit: the agent
+    -- writes it there instead of recording it (RepoHomeFirst).
+    is_homed_in_place:
+        is_reusable_convention
+        and has_repo_home
+        and is_small_and_evident
+        and not needs_judgement
+        and not describes_unimplemented_behaviour
+        and not has_foreign_root_cause
 
     -- A moment retro may act on at all.
     is_admitted: next_agent_would_do_better
@@ -217,6 +234,7 @@ rule LookForMoments {
         is_unfixed_defect: is_defect_left_open(event),
         owned_by_this_repo: repo_owns_cause(event),
         is_reusable_convention: is_convention(event),
+        has_repo_home: repo_has_home_for(event),
         disposition: null,
         tag: null
     )
@@ -279,7 +297,7 @@ rule FixInPlace {
     for moment in retro.moments:
         requires: moment.is_admitted
         requires: moment.disposition = null
-        requires: moment.is_fixable_in_place
+        requires: moment.is_fixable_in_place or moment.is_homed_in_place
         requires: retro.action in {rebase, pr}
 
         ensures: moment.disposition = fixed
@@ -288,7 +306,8 @@ rule FixInPlace {
     @guidance
         -- The agent edits the surface now, in its worktree, and the edit
         -- travels with the session's own commit
-        -- (SmallDriftIsFixedNotFiled). A spec is edited only to describe
+        -- (SmallDriftIsFixedNotFiled). A convention with a small home in this
+        -- repo is written there, not recorded (RepoHomeFirst). A spec is edited only to describe
         -- behaviour this session already implemented
         -- (SpecEditsDescribeImplementedBehaviour).
 }
@@ -363,6 +382,7 @@ rule RecordLearning {
     for moment in retro.moments:
         requires: moment.is_admitted
         requires: moment.is_reusable_convention
+        requires: not (moment.is_homed_in_place and retro.action in {rebase, pr})
 
         ensures: LearningRecorded(event: moment.event)
         ensures:
@@ -371,10 +391,13 @@ rule RecordLearning {
 
     @guidance
         -- A reusable pitfall, convention or preference — a design or style
-        -- choice the operator corrected or confirmed — is recorded with
-        -- learning_record at once, without waiting to be asked
-        -- (LearningsAreRecordedWithoutBeingAsked). The learnings skill owns
-        -- how. A convention whose root cause lies in another repo's tool is
+        -- choice the operator corrected or confirmed — that FixInPlace does
+        -- not write into its home here is recorded with learning_record at
+        -- once, without waiting to be asked
+        -- (LearningsAreRecordedWithoutBeingAsked): its home needs more than a
+        -- small edit, lies in another repo, or does not exist, or the
+        -- wrap-up is done and no edit lands. A curator sorts it later
+        -- (learnings.allium: Curation). The learnings skill owns how. A convention whose root cause lies in another repo's tool is
         -- still recorded, but the moment is flagged, not recorded: the
         -- foreign root cause wins the disposition (FlagForeignRootCause,
         -- RootCauseOutsideTheRepoIsNotClosedByAWorkaround).
@@ -523,7 +546,9 @@ surface RetroSession {
         -- On a done wrap-up nothing rebases or pushes, so an edit would be
         -- stranded in the worktree. Retro files a task instead of fixing, for
         -- every moment it would otherwise fix or file (a root cause another
-        -- repo owns is still flagged, not filed) (FileInsteadOfFixing, DoneNeverFixes).
+        -- repo owns is still flagged, not filed), and records a convention it
+        -- would otherwise write into its repo home (FileInsteadOfFixing,
+        -- RecordLearning, DoneNeverFixes).
 
     @guarantee OnlyBugAndChoreAreFiled
         -- Retro files bug for a concrete defect with observable wrong
@@ -567,10 +592,19 @@ surface RetroSession {
         -- still open (FileInsteadOfFixing, FlagForeignRootCause,
         -- ForeignRootCauseIsNeverFiled).
 
+    @guarantee RepoHomeFirst
+        -- For a convention the operator corrected or confirmed, the agent
+        -- asks first whether this repo has a home for it: CLAUDE.md, a spec
+        -- for behaviour the code has, a skill or a docs page. When the edit
+        -- is small and the path is rebase or pr, it writes the convention
+        -- there and records nothing. Otherwise it records it
+        -- (FixInPlace, RecordLearning, Moment.is_homed_in_place).
+
     @guarantee LearningsAreRecordedWithoutBeingAsked
         -- A reusable pitfall, convention or preference the operator corrected
-        -- or confirmed is recorded with learning_record right away, and the
-        -- agent does not wait to be asked (RecordLearning).
+        -- or confirmed, and that has no small home in this repo, is recorded
+        -- with learning_record right away, and the agent does not wait to be
+        -- asked (RecordLearning).
 
     @guarantee ReportHasFiveLines
         -- The report is a short summary headed "## Session Retrospective" with

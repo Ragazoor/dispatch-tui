@@ -1,14 +1,33 @@
 -- allium: 3
 -- learnings.allium
 --
--- Scope: the knowledge base. Agents record entries that land approved at once
---        and reach later agents through the dispatch prompt and
---        learning_search. Curation is automatic: agents rate entries with
---        learning_rate, and a board sweep archives stale, unvalued ones. There
---        is no human approval step and no TUI surface.
+-- Scope: the knowledge base. The repo (its docs, specs, skills and checks) is
+--        the home of lasting agent knowledge; the store is an inbox. Agents
+--        record findings that land approved at once and reach later agents
+--        through learning_search; nothing pushes them into a prompt. Two
+--        curators sort the inbox: an epic's orchestrator when its epic is
+--        done, and a weekly gardener task for the rest. Each entry moves to
+--        a home in a repo, stays in the store, or is deleted. What stays is
+--        a fact with no repo home, such as how an outside system behaves.
+--        Agents rate the entries they act on with learning_rate, and a board
+--        sweep archives stale, unvalued ones. There is no TUI surface.
 -- Includes: the scope model, ranking, the MCP tools (learning_record,
---           learning_search, learning_rate, learning_delete), dispatch-prompt
---           injection, the wrap-up rating nudge and the stale sweep.
+--           learning_search, learning_rate, learning_delete) and who may
+--           call them, the wrap-up rating nudge, the stale sweep and
+--           curation: the sorting rule, the orchestrator's part and the
+--           gardener.
+-- Excludes (further): when the orchestrator curates and what its summary
+--           says of it (orchestrators.allium: OrchestratorCuratesItsLearnings,
+--           O18); how an agent decides between editing a repo home and
+--           recording an entry (learnings-skill.allium: RepoHomeFirst;
+--           retro-skill.allium: RecordLearning).
+--
+-- STATUS: SPECIFIED AHEAD OF ITS CODE. The list form of learning_search,
+-- learning_sort and Learning.sorted_at, the orchestrator as a caller of
+-- learning_search and learning_record, and the Curation section are not
+-- built. The dispatch prompt still carries a
+-- knowledge block and the off-topic mute until the build removes them; this
+-- spec describes the system without either.
 -- Excludes: the entity and enum definitions (core.allium: Learning,
 --           LearningScope, LearningKind, LearningStatus, Retrieval,
 --           LearningVerdict, VerdictKind, RetrievalSource); the author stamp
@@ -20,12 +39,28 @@ use "./epics.allium" as epics
 use "./store-split.allium" as split
 
 ------------------------------------------------------------
+-- Value Types
+------------------------------------------------------------
+
+-- Who calls learning_search or learning_record: a task's agent, or an epic's
+-- orchestrator. Exactly one of the two is set. The tools' task argument
+-- takes a task id, an agent name or an orchestrator's name; an
+-- orchestrator's name stands for its epic (agents.allium:
+-- OrchestratorNameIsNotATask names the exception). Trigger parameters
+-- carry no type, so the checker counts no use (definition.unused is
+-- expected).
+value LearningCaller {
+    task: core/Task?
+    orchestrator: core/Orchestrator?
+}
+
+------------------------------------------------------------
 -- Storage
 ------------------------------------------------------------
 
 -- core/Learning, core/Retrieval and core/LearningVerdict are shared store
 -- tables. A learning recorded on any host's board is visible, ranked and
--- rateable from every other board at once; which dispatches receive it is
+-- rateable from every other board at once; which searches find it is
 -- decided by the learning's own scope and scope_ref (see Scope Model), not by
 -- the machine it was recorded on.
 --
@@ -38,8 +73,8 @@ use "./store-split.allium" as split
 -- Scope Model
 ------------------------------------------------------------
 
--- A learning's scope decides which dispatches receive it. A dispatch takes
--- the union of the learnings that match any of the task's anchors:
+-- A learning's scope decides which tasks' ranked searches find it. A task's
+-- search takes the union of the learnings that match any of its anchors:
 --
 --   scope     scope_ref matches              included when
 --   --------  -----------------------------  ------------------------------
@@ -61,7 +96,7 @@ use "./store-split.allium" as split
 -- which reaches every repo.
 --
 -- There is no task scope. A learning scoped to one task would never reach a
--- dispatch prompt or a learning_search answer, not even for its own task: a
+-- learning_search answer, not even for its own task: a
 -- re-dispatch or phoenix copy gets a new task id. learning_record refuses
 -- scope=task and points the agent to repo or epic (RecordLearningViaMcp).
 -- A store stamped below rules version 48 archives each task-scoped row
@@ -70,21 +105,26 @@ use "./store-split.allium" as split
 --
 -- When learning_record omits scope_ref, the scope supplies it:
 --   scope=user    → null
---   scope=repo    → task.repo_path
---   scope=epic    → str(task.epic_id), refused when the task has no epic
+--   scope=repo    → task.repo_path; refused for an orchestrator, which has
+--                   no repo
+--   scope=epic    → str(task.epic_id), refused when the task has no epic.
+--                   An orchestrator cannot record at epic scope at all
+--                   (RecordLearningViaMcp).
 --
--- Every reader sees every learning: learning_search, the dispatch-prompt
--- injection, get_learning, learning_rate and learning_delete read all of
--- them. The store stamps the author on every new learning with the caller
+-- An orchestrator's scope union is the user scope, its epic and every epic
+-- above it, and the repo_path of every task in its epic's subtree.
+--
+-- Every reader sees every learning: learning_search, get_learning,
+-- learning_rate and learning_delete read all of them. The store stamps the author on every new learning with the caller
 -- (store-split.allium: IdentitiesAreTheCallers); a client cannot choose it.
 
 ------------------------------------------------------------
 -- Ranking
 ------------------------------------------------------------
 
--- Dispatch injection and learning_search rank candidates the same way.
--- Only approved entries inside the scope union are candidates; an entry
--- outside the union is never returned, however similar it is.
+-- learning_search's ranked form ranks candidates this way. Only approved
+-- entries inside the caller's scope union are candidates; an entry outside
+-- the union is never returned, however similar it is.
 --
 --   1. The query text is embedded and compared by cosine similarity with
 --      each candidate's stored embedding. A candidate below 0.25 is dropped.
@@ -97,13 +137,12 @@ use "./store-split.allium" as split
 --
 -- tag_filter raises a score; it never excludes an entry.
 --
--- These numbers, the dispatch injection cap of 5 and the learning_search
--- limit cap of 50 are fixed by design, not settings: they tune one ranking
--- that both paths share, and a per-host value would make two boards inject
--- different knowledge for the same task.
+-- These numbers and the learning_search limit cap of 50 are fixed by
+-- design, not settings: a per-host value would make two boards answer the
+-- same search differently.
 --
--- kind = procedural does not change the rank or where the entry renders.
--- It changes only how the entry is written (RecordLearningViaMcp).
+-- kind = procedural does not change the rank. It changes only how the entry
+-- is written (RecordLearningViaMcp).
 
 ------------------------------------------------------------
 -- Lifecycle
@@ -120,84 +159,17 @@ use "./store-split.allium" as split
 -- learning_record; a wrong entry is deleted (learning_delete) and recorded
 -- again, or left to be downvoted and swept. A verdict never changes status.
 --
--- Every surfacing of a learning to a task writes a core/Retrieval row: source
--- prompt_injection for the dispatch prompt and learning_search for that
--- tool. The enum's procedural value is never written. A repeat surfacing
--- writes another row. The write is best-effort: a failed one is logged and
+-- Every ranked learning_search answer to a task writes a core/Retrieval row
+-- per returned entry, source query_learnings. The enum's prompt_injection
+-- and procedural values are never written; stored rows may hold them. A
+-- repeat surfacing writes another row. The list form and an orchestrator's
+-- search write none (QueryLearningsViaMcp). The write is best-effort: a failed one is logged and
 -- the learning is still surfaced, and a later learning_rate for it is then
 -- refused as not retrieved.
 
 ------------------------------------------------------------
 -- Rules
 ------------------------------------------------------------
-
-rule AugmentDispatchPromptWithLearnings {
-    when: dispatch/AgentLaunched(task, mode)
-
-    -- A resume continues the agent's earlier conversation and builds no new
-    -- prompt, so it injects nothing.
-    requires: mode in {standard, quick, research}
-
-    let candidates = core/Learnings where applies_to_dispatch(task) and not muted_for_repo(task.repo_path)
-    -- The at most 5 best-ranked candidates (see Ranking), ranked against the
-    -- task's title and description.
-    let relevant = top_ranked_for_dispatch(candidates, task)
-
-    ensures:
-        for l in relevant:
-            core/Retrieval.created(task: task, learning: l, source: prompt_injection, retrieved_at: now)
-        if relevant.count > 0:
-            DispatchPromptAugmented(task: task, learnings: relevant)
-
-    @guidance
-        -- relevant renders as one "## Validated knowledge for this task"
-        -- block in the dispatch prompt of every mode it fires for, procedural
-        -- entries and others alike. With no relevant entry there is no block.
-        -- Every entry in the block gets a prompt_injection retrieval, which
-        -- is what lets the agent rate it.
-        --
-        -- Off-topic mute. candidates leaves out a learning that is
-        -- muted_for_repo(task.repo_path): among the standing
-        -- core/LearningVerdict rows on it, from tasks in any repo, at least
-        -- core/config.off_topic_verdicts_to_mute are not_applicable and they
-        -- number at least core/config.off_topic_ratio_to_mute times its
-        -- helped ones, and no task in this task's repo_path rated it helped.
-        -- wrong verdicts count neither way; an archived task's verdicts are
-        -- kept but never reach a board, since boards receive verdicts only
-        -- for tasks they hold.
-        --   - Dispatch injection only. QueryLearningsViaMcp does not apply the
-        --     mute, so an agent that asks can still find a muted entry.
-        --   - Counted across repos. Misses spread over a family of small
-        --     repos, one verdict in each, add up.
-        --   - A repo where it helped keeps it. One helped verdict from a task
-        --     in a repo keeps the entry in that repo's dispatches.
-        --   - One helped elsewhere does not save it. An entry missed far more
-        --     often than it helped is muted in every repo where it never
-        --     helped.
-        --   - Before ranking and the cap. A muted entry's slot goes to the
-        --     next-ranked candidate.
-        --   - Reversible. Later helped verdicts can bring the ratio back
-        --     under the line.
-        --   - Not a score change. upvote_count, status and updated_at are
-        --     untouched and the entry is not archived.
-        --   - Derived from the verdict rows at each dispatch; nothing new is
-        --     stored.
-        -- Why: similarity alone injects many entries that do not fit, and
-        -- not_applicable is spread thinly over many entries, so pruning
-        -- cannot fix it. The mute removes the repeat misses while an entry
-        -- stays available wherever it has fitted. Counted per repo alone it
-        -- would miss both an entry spread over many repos and one that a
-        -- single helped verdict keeps in for good.
-        --
-        -- The block's own header carries the rating instruction: it names
-        -- the full call ("learning_rate(task_id, ratings=[{learning_id, verdict}, ...]) —
-        -- helped if it applied, wrong if it misled you") and asks for
-        -- not_applicable on an entry the agent read but did not use because
-        -- it did not fit. The header renders only when entries were
-        -- injected, which is exactly when there is something to rate, so the
-        -- prompt's shared trailing line does not repeat it
-        -- (dispatch-prompt.allium: ThePromptNamesNoToolMerelyToSayItExists).
-}
 
 rule WrapUpRateLearningNudge {
     when: split/WrapUpRequested(task, host, action)
@@ -225,13 +197,21 @@ rule WrapUpRateLearningNudge {
 }
 
 rule RecordLearningViaMcp {
-    when: McpRecordLearning(task, kind, summary, scope, detail?, scope_ref?, tags?)
+    when: McpRecordLearning(caller, kind, summary, scope, detail?, scope_ref?, tags?)
+
+    let task = caller.task
 
     requires: summary != ""
     requires: scope = user implies scope_ref = null
-    -- An omitted scope_ref takes the scope's default (Scope Model). Only the
-    -- epic default can be missing: a task with no epic has none.
+    -- What an epic is done with is sorted when it ends, not kept at its
+    -- scope (Curation), so its orchestrator records only at repo or user
+    -- scope.
+    requires: caller.orchestrator != null implies scope in {repo, user}
+    -- An omitted scope_ref takes the scope's default (Scope Model). The
+    -- epic default is missing for a task with no epic, and the repo default
+    -- for an orchestrator.
     let ref = scope_ref ?? default_scope_ref(task, scope)
+    requires: scope = repo implies ref != null
     requires: scope = epic implies ref != null
     -- A blank repo ref would cover every repo (repo_ref_covers), so an
     -- explicit blank or whitespace-only one is refused.
@@ -280,8 +260,14 @@ rule RecordLearningViaMcp {
         -- nothing else (updated_at included, so the pass never postpones
         -- ArchiveStaleLearning), and only logs a failure.
         --
-        -- The reply says the entry is active and that matching
-        -- dispatches will receive it. It then lists up to
+        -- An orchestrator's entry has no source_task; its author stamp names
+        -- the orchestrator's caller identity. An orchestrator's epic scope is
+        -- refused with "an orchestrator records at repo or user scope; keep
+        -- an epic fact as an epic note", and its repo scope without a
+        -- scope_ref with "an orchestrator has no repo: pass scope_ref".
+        --
+        -- The reply says the entry is active and that learning_search finds
+        -- it. It then lists up to
         -- 5 approved learnings of the same kind, scope
         -- and scope_ref, and warns against keeping a duplicate when one of
         -- them already says the same thing. It does not suggest rating them:
@@ -331,18 +317,20 @@ rule RecordLearningViaMcp {
 }
 
 rule QueryLearningsViaMcp {
-    when: McpQueryLearnings(task, query?, tag_filter?, limit?)
+    when: McpQueryLearnings(caller, query?, tag_filter?, limit?)
 
-    -- The ranked entries the call returns: the scope union for task, ranked
+    -- The ranked entries the call returns: the caller's scope union, ranked
     -- as Ranking says against query, or against the task's title and
-    -- description when query is omitted; at most limit of them (default 10,
-    -- cap 50; a limit below 1 counts as 1).
-    let returned = ranked_learnings(task, query, tag_filter, limit)
+    -- description (the epic's, for an orchestrator) when query is omitted;
+    -- at most limit of them (default 10, cap 50; a limit below 1 counts as
+    -- 1).
+    let returned = ranked_learnings(caller, query, tag_filter, limit)
 
     ensures:
-        for l in returned:
-            core/Retrieval.created(task: task, learning: l, source: query_learnings, retrieved_at: now)
-        LearningsQueried(task: task, query: query, tag_filter: tag_filter, limit: limit)
+        if caller.task != null:
+            for l in returned:
+                core/Retrieval.created(task: caller.task, learning: l, source: query_learnings, retrieved_at: now)
+        LearningsQueried(caller: caller, query: query, tag_filter: tag_filter, limit: limit)
 
     @guidance
         -- The default is 10, not the cap: replies had a 90th percentile of
@@ -350,9 +338,39 @@ rule QueryLearningsViaMcp {
         -- wants more passes limit up to 50. When rows were cut, the last line
         -- says so and names limit. An empty result names the query and the
         -- tag_filter it applied.
-        -- Unlike dispatch injection, the off-topic mute does not apply here,
-        -- so an agent that asks can still find a muted entry. Every returned
-        -- entry gets a retrieval of source query_learnings (the stored name predates the rename), which makes it rateable.
+        -- Every entry returned to a task gets a retrieval of source
+        -- query_learnings (the stored name predates the rename), which makes
+        -- it rateable. An orchestrator's search records none: retrievals and
+        -- verdicts belong to a task, so an orchestrator does not rate.
+}
+
+rule ListLearningsViaMcp {
+    when: McpListLearnings(caller, epic?, include_sorted?, limit?)
+
+    -- Every unsorted approved learning (sorted_at null), oldest first; with
+    -- include_sorted, the sorted ones too; with epic, only that epic's
+    -- curation set (Curation: curation_set). At most limit (default 20, cap
+    -- 50).
+    let listed = listed_learnings(epic, include_sorted, limit)
+
+    ensures: LearningsListed(caller: caller, epic: epic, learnings: listed)
+
+    @guidance
+        -- learning_search's list form: list=true, with epic_id optional and
+        -- query and tag_filter refused beside it. It is the curators' read
+        -- (Curation): a ranked search drops entries below its similarity
+        -- floor and cannot say who recorded an entry. No similarity, no
+        -- scope union and no ranking apply; any caller sees every entry.
+        -- Skipping sorted entries is what moves a curator on: the next run
+        -- starts where the last one stopped. When rows were cut, the last
+        -- line says how many unsorted entries remain.
+        -- Each row carries the id, kind, scope, scope_ref, the summary, the
+        -- created_at time, upvote_count, sorted_at, and the source task's id, repo and
+        -- epic with that epic's status, or "gone" when the epic no longer
+        -- exists. The epic_id argument takes an epic id or an
+        -- orchestrator's name (agents.allium: OrchestratorNameResolvesToItsEpic).
+        -- It writes no retrieval, so a listed entry is not rateable; it is
+        -- read to sort it, not to act on it.
 }
 
 rule RateLearningViaMcp {
@@ -371,8 +389,8 @@ rule RateLearningViaMcp {
     -- Checked before the retrieval: a learning that does not exist is
     -- answered "not found", never "was not retrieved" and never "recorded".
     requires: exists learning
-    -- Only an entry surfaced to this task, by injection or learning_search,
-    -- can be rated. An unknown verdict string is refused too.
+    -- Only an entry a ranked learning_search returned to this task can be
+    -- rated. An unknown verdict string is refused too.
     requires: exists core/Retrieval{task: task, learning: learning}
 
     -- The verdict this task already gave this learning, if any.
@@ -398,10 +416,11 @@ rule RateLearningViaMcp {
         -- may go negative), not_applicable that the agent read it and it did
         -- not fit. not_applicable weighs 0: on a first verdict the learning
         -- row is not written at all, so it cannot keep a stale entry alive.
-        -- It feeds the per-repo dispatch mute
-        -- (AugmentDispatchPromptWithLearnings) instead.
-        -- One verdict stands per (task, learning), so the prompt's "rate when
+        -- It tells "read, did not fit" apart from "never rated" for whoever
+        -- reads the verdicts.
+        -- One verdict stands per (task, learning), so the skill's "rate when
         -- you act" and the wrap-up rating step cannot count one use twice.
+        -- The rater is always a task: an orchestrator has no retrievals.
         -- The same verdict again is a no-op; helped then wrong moves the
         -- score by -2. last_upvoted_at is not rolled back when a helped is
         -- replaced.
@@ -495,6 +514,167 @@ rule ArchiveStaleLearning {
 }
 
 ------------------------------------------------------------
+-- Curation
+------------------------------------------------------------
+
+-- The store is an inbox. A finding lives in the repo it is about when that
+-- repo has a place for it: a check or test, CLAUDE.md, a spec, a skill or a
+-- docs page. An operator's preference or decision moves too, to the home
+-- PreferencesAndDecisionsMove names. The store keeps only what has no home
+-- at all: how an outside system or tool behaves. Two curators sort
+-- the inbox with one sorting rule (SortAnEntry), in one plugin skill both
+-- run:
+--   - an epic's orchestrator, once, when its epic is done, over the epic's
+--     curation set (orchestrators.allium: OrchestratorCuratesItsLearnings);
+--   - the gardener, a weekly task in the dispatch repo, over the rest
+--     (GardenerRun).
+--
+-- curation_set(epic) is the approved entries scoped to an epic of the
+-- epic's subtree, together with the approved entries whose source_task is a
+-- task of that subtree, whatever their scope. learning_search's list form
+-- reads it (ListLearningsViaMcp).
+
+-- How a curator sorts one entry. No curator edits a home itself: the
+-- orchestrator edits no file (orchestrators.allium O2), and the gardener
+-- files a task for everything that should change (CuratorsFileTasks).
+--   file_task  — its home is in a repo, the curator's own included: one
+--                fold-in task per repo carries it
+--   keep       — it is an outside-system fact with no repo home; it stays
+--                in the store at repo or user scope
+--   delete     — it was true only for one epic or project, is stale or
+--                wrong, or its repo home already says it
+-- The type of EntrySorted's sort; trigger parameters carry no type, so the
+-- checker counts no use (definition.unused is expected).
+enum Sort { file_task | keep | delete }
+
+config {
+    -- How many entries one gardener run sorts.
+    gardener_batch: Integer = 20
+}
+
+rule SortAnEntry {
+    when: EntrySorted(curator, learning, sort, home?)
+
+    requires: learning.status = approved
+    requires: sort = file_task implies home != null
+
+    ensures:
+        if sort = file_task:
+            FoldInListed(curator: curator, learning: learning, home: home)
+        if sort = keep:
+            EntryKept(curator: curator, learning: learning)
+        if sort = delete:
+            McpDeleteLearning(learning_id: learning.id)
+
+    @guidance
+        -- curator is a LearningCaller: the gardener's task, or an
+        -- orchestrator. home names the repo and the file or check the entry
+        -- belongs in. The sort is the curator's judgement; this rule states
+        -- what each answer commits it to.
+        --
+        -- file_task. FileFoldInTasks gathers every entry the curator sorted
+        -- this way into one task per repo. That task's agent writes each
+        -- home in its own change, which passes the repo's gates like any
+        -- other, and deletes the entries (MovedEntriesGoWithTheChange).
+        --
+        -- Every entry left in the store is marked sorted (MarkSortedViaMcp).
+        -- A kept entry stays subject to ArchiveStaleLearning: with nothing
+        -- pushing it, it lasts while searches find it useful.
+        --
+        -- keep. Only an outside-system fact is kept. An operator preference
+        -- or decision is never kept: it moves (PreferencesAndDecisionsMove).
+        -- A kept
+        -- entry sits at repo scope (the repo it concerns) or user scope (it
+        -- concerns every repo). An epic-scoped entry that is kept is recorded
+        -- again at repo or user scope and the epic-scoped one deleted: there
+        -- is no edit (Lifecycle).
+        --
+        -- delete. What was true only for the epic or project that is done,
+        -- a duplicate of what its repo home already says, an entry that
+        -- describes something gone, and a wrong one.
+}
+
+rule FileFoldInTasks {
+    when: CurationFinished(curator)
+
+    -- The repos whose entries were sorted file_task in this run.
+    let repos = fold_in_repos(curator)
+
+    ensures:
+        for repo in repos:
+            FoldInTaskFiled(
+                repo_path: repo,
+                epic: fold_in_epic(curator),
+                learnings: fold_in_entries(curator, repo),
+                ready: false
+            )
+
+    @guidance
+        -- task_create, one per repo, titled as folding knowledge entries into
+        -- that repo. Its description lists each entry's id, its summary and
+        -- the home the curator names, and tells the agent to move each entry
+        -- into its home and delete the entry at its wrap-up
+        -- (MovedEntriesGoWithTheChange).
+        --
+        -- fold_in_epic(curator) is the parent of the orchestrator's epic, or
+        -- no epic when that epic is a root. Never the done epic itself: a
+        -- new task that is not done reopens it. The gardener files with no
+        -- epic.
+        --
+        -- The task is not marked ready: nobody asked for it yet, so the
+        -- operator decides whether it is wanted (orchestrators.allium:
+        -- MarksReadyOnlyWhatIsWanted). A home in a repo always means a task in
+        -- that repo (CuratorsFileTasks).
+}
+
+rule MarkSortedViaMcp {
+    when: McpMarkSorted(learning_ids)
+
+    requires: learning_ids.count > 0
+    requires: learning_ids.all(id => exists core/Learning{id: id})
+
+    ensures:
+        for id in learning_ids:
+            core/Learning{id: id}.sorted_at = now
+
+    @guidance
+        -- The learning_sort tool. A curator marks each entry it sorted and
+        -- that stays in the store for now: one it keeps, one a fold-in task
+        -- carries, and one waiting for its preference home
+        -- (PreferencesAndDecisionsMove). An entry it deletes needs no mark.
+        -- The mark is how the next run tells sorted from unsorted, since an
+        -- entry has no edit and a tag cannot be added later. sorted_at is
+        -- not an embedding input and leaves updated_at alone, so marking
+        -- never postpones ArchiveStaleLearning. All or nothing: an unknown
+        -- id answers not found (-32001) and marks none; an empty list is
+        -- invalid params (-32602).
+}
+
+rule GardenerRun {
+    when: GardenerStarted(task)
+
+    -- The oldest unsorted approved entries no live epic will curate: first
+    -- those with no epic (neither scoped to one nor recorded by a task of
+    -- one), then those whose epic is done or gone; oldest first within each.
+    let batch = gardener_batch_of(config.gardener_batch)
+
+    ensures:
+        for learning in batch:
+            GardenerSorts(task: task, learning: learning)
+
+    @guidance
+        -- The gardener is a phoenix task in the dispatch repo with a weekly
+        -- schedule (schedules.allium); its description names the curation
+        -- skill. It reads its batch with learning_search's list form.
+        --
+        -- An entry whose epic still has open work is left for that epic's
+        -- orchestrator, or for a later run once the epic is done. An epic
+        -- that finished with no live orchestrator session gets no curation
+        -- of its own (orchestrators.allium: BoardWaitsForTheSummary), so its
+        -- entries reach the gardener this way.
+}
+
+------------------------------------------------------------
 -- Invariants
 ------------------------------------------------------------
 
@@ -511,14 +691,17 @@ rule ArchiveStaleLearning {
 -- Surfaces
 ------------------------------------------------------------
 
--- The knowledge base's only interactive boundary: the four MCP tools.
--- Nothing in the TUI reads or writes learnings.
+-- The knowledge base's only interactive boundary: the five MCP tools.
+-- learning_search has two forms, ranked and list (McpQueryLearnings,
+-- McpListLearnings). Nothing in the TUI reads or writes learnings.
 surface LearningMcpTools {
     facing _: core/McpClient
 
     provides:
-        McpRecordLearning(task, kind, summary, scope, detail?, scope_ref?, tags?)
-        McpQueryLearnings(task, query?, tag_filter?, limit?)
+        McpRecordLearning(caller, kind, summary, scope, detail?, scope_ref?, tags?)
+        McpQueryLearnings(caller, query?, tag_filter?, limit?)
+        McpListLearnings(caller, epic?, include_sorted?, limit?)
+        McpMarkSorted(learning_ids)
         McpRateLearning(learning, task, verdict)
         McpDeleteLearning(learning_id)
 
@@ -542,3 +725,58 @@ surface LearningMcpTools {
         -- neither, the code is shaped wrong: a smell, fixed by a refactor
         -- (learnings-skill.allium: TriageDecidesTheHome).
 }
+
+-- What a curator running the curation skill guarantees, the orchestrator and
+-- the gardener alike.
+surface CurationSkill {
+    facing _: core/McpClient
+
+    provides:
+        EntrySorted(curator, learning, sort, home?)
+        CurationFinished(curator)
+        GardenerStarted(task)
+
+    @guarantee OneSortingRuleForBothCurators
+        -- The orchestrator and the gardener run the same skill and sort by
+        -- SortAnEntry. The skill asks of each entry, in order: does a check
+        -- or test make it needless; does its repo have a home for it; is it
+        -- true only for a finished epic or project; is it an operator
+        -- preference or decision (PreferencesAndDecisionsMove); else is it
+        -- about an outside system.
+
+    @guarantee MovedEntriesGoWithTheChange
+        -- An entry moved to a home is deleted by the agent whose change
+        -- writes the home, at that agent's wrap-up on the rebase or pr path.
+        -- On the done path nothing lands, so the entry stays.
+
+    @guarantee CuratorsFileTasks
+        -- A curator writes no home. The gardener files a fold-in task for
+        -- everything that should change, in the dispatch repo as in any
+        -- other, and edits no file itself; the orchestrator does the same
+        -- (SortAnEntry: file_task, FileFoldInTasks). Each fold-in task is
+        -- small and reviewed on its own. A curator's own deletes and keeps
+        -- are store calls, not repo edits.
+
+    @guarantee PreferencesAndDecisionsMove
+        -- An entry that records an operator's preference or decision is
+        -- sorted file_task, never keep: the store holds no
+        -- preference and no decision. Where such an entry goes is the one
+        -- open part of the sorting rule (see the open question at the end);
+        -- until it is decided, the curator leaves the entry in the store,
+        -- marks it sorted, and names it in its report as waiting for that
+        -- home. Intake has the same open part: until then the learnings and
+        -- retro skills still record a preference as an entry
+        -- (learnings-skill.allium: RecordingCasesAreListed; retro-skill.allium:
+        -- RecordLearning).
+
+    @guarantee TheSummaryNamesWhatMoved
+        -- A curator's report (the orchestrator's closing summary, the
+        -- gardener's outcome) names the entries it moved, the fold-in tasks
+        -- it filed, the entries it kept and the ones it deleted.
+}
+
+------------------------------------------------------------
+-- Open Questions
+------------------------------------------------------------
+
+open question "Where does an operator's preference or decision move to? A decision about one repo belongs in that repo; a personal working preference belongs outside every repo. The home, who moves an entry there, and where the learnings and retro skills put a new preference instead of the store are decided with the operator; PreferencesAndDecisionsMove takes that answer, and the two skills' recording cases follow it."

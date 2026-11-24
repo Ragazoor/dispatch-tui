@@ -415,6 +415,10 @@ rule OrchestratorNameIsNotATask {
         -- The refusal reads "'<name>' is the orchestrator of epic <id>
         -- (<title>), not a task". Resolved where agent names are, once,
         -- before any tool runs (src/mcp/handlers/task_refs.rs).
+        -- Specified ahead of its code: learning_search and learning_record
+        -- are the exception: their task
+        -- argument takes an orchestrator's name as the caller, standing for
+        -- its epic (learnings.allium: LearningCaller).
 }
 
 -- Where a tool takes an epic id, an orchestrator's name stands for its epic

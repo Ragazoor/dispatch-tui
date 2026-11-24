@@ -11,11 +11,11 @@
 --           entry.
 -- Excludes: what the four tools do and refuse (learnings.allium:
 --           RecordLearningViaMcp, QueryLearningsViaMcp, RateLearningViaMcp,
---           DeleteLearningViaMcp); how entries are ranked, scoped, muted and
+--           DeleteLearningViaMcp); how entries are ranked, scoped and
 --           swept (learnings.allium: Ranking, Scope Model, ArchiveStaleLearning);
---           the rating instruction in the dispatch prompt and the session_wrap-up
---           nudge (learnings.allium: AugmentDispatchPromptWithLearnings,
---           WrapUpRateLearningNudge); where /retro sits in a wrap-up
+--           the session_wrap-up rating nudge (learnings.allium:
+--           WrapUpRateLearningNudge); how curators sort the store
+--           (learnings.allium: Curation); where /retro sits in a wrap-up
 --           (retro-skill.allium); how the skill's copy reaches an agent
 --           (mcp-task-tools.allium: SkillCopyIsJustInTime); the tools'
 --           mechanics (the MCP calls) — those are the skill's means, not
@@ -44,6 +44,17 @@
 --     verdict lowers the score but leaves the entry retrievable.
 --   - A knowledge base entry carries what a machine cannot check. What a
 --     machine can check becomes a check.
+--
+-- Specified ahead of its code: RepoHomeFirst, EditTheRepoHome and the
+-- search-only rating; the skill's copy still names the prompt's knowledge
+-- block until the build changes it.
+--
+--   - The repo is the home of lasting knowledge and the store is an inbox.
+--     A judgment finding goes into its repo home in the agent's own change
+--     when that home is in this repo and the edit is small; otherwise it is
+--     recorded, and a curator moves it later (learnings.allium: Curation).
+--     The agent has the context now, and a home in the repo reaches the
+--     next agent without a search.
 
 use "./core.allium" as core
 use "./learnings.allium" as learnings
@@ -55,9 +66,19 @@ use "./learnings.allium" as learnings
 -- The answer to the triage question: could a failing check for a violation
 -- be written from the source alone, without knowing what the author meant?
 --   lint     — yes; the home is a lint, a test or a gate script.
---   judgment — no; the home is prose, in the knowledge base.
+--   judgment — no; the home is prose, in the repo first (RepoHomeFirst),
+--              else in the knowledge base.
 --   smell    — neither; the code is shaped wrong, so the home is a refactor.
 enum Triage { lint | judgment | smell }
+
+-- Where a judgment finding goes.
+--   edit_here — a home in this repo (CLAUDE.md, a spec, a skill, a docs
+--               page) that a small edit in this change covers, on a path
+--               where the change lands
+--   inbox     — anything else: a home that needs more than a small edit, a
+--               home in another repo, no repo home at all, or a done
+--               wrap-up, where no edit lands
+enum Home { edit_here | inbox }
 
 -- Why a candidate is not recorded, whatever its triage.
 enum Exclusion {
@@ -85,21 +106,26 @@ entity Candidate {
     kind: core/LearningKind?
     -- The entry's detail, when it has one.
     detail: String?
+    -- Where a judgment finding goes (RepoHomeFirst). Set only for a
+    -- judgment candidate that nothing excludes.
+    home: Home?
     -- The detail names the case where the agent stops following the entry
     -- and asks a human. Judged by the running agent, not by a mechanism.
     detail_names_boundary: Boolean
 
-    status: considered | recorded | dropped | routed
+    status: considered | recorded | dropped | routed | homed
 
     transitions status {
         considered -> recorded
         considered -> dropped
         considered -> routed
-        terminal: recorded, dropped, routed
+        considered -> homed
+        terminal: recorded, dropped, routed, homed
     }
 
-    -- Prose is the right home and nothing excludes it.
-    worth_recording: triage = judgment and exclusion = null
+    -- Prose is the right home, nothing excludes it, and no repo home in this
+    -- change takes it.
+    worth_recording: triage = judgment and exclusion = null and home = inbox
     is_procedural: kind = procedural
     -- A procedural entry is not ready to record until its detail names a
     -- boundary.
@@ -113,7 +139,7 @@ entity Candidate {
 -- == Record ==
 
 rule ConsiderRecording {
-    when: RecordingConsidered(task, triage, kind?, exclusion?, detail?, detail_names_boundary)
+    when: RecordingConsidered(task, triage, kind?, exclusion?, detail?, detail_names_boundary, home?)
 
     ensures: Candidate.created(
         task: task,
@@ -121,6 +147,7 @@ rule ConsiderRecording {
         kind: kind,
         exclusion: exclusion,
         detail: detail,
+        home: home,
         detail_names_boundary: detail_names_boundary,
         status: considered
     )
@@ -147,6 +174,25 @@ rule TriageFirst {
         -- a refactor and nothing is recorded.
 }
 
+rule EditTheRepoHome {
+    when: candidate: Candidate.created
+
+    requires: candidate.status = considered
+    requires: candidate.triage = judgment
+    requires: candidate.exclusion = null
+    requires: candidate.home = edit_here
+
+    ensures: candidate.status = homed
+    ensures: RepoHomeEdited(candidate: candidate)
+
+    @guidance
+        -- The agent writes the finding into its home in this repo, in its
+        -- worktree, and the edit travels with the task's own commit
+        -- (RepoHomeFirst). Nothing is recorded. A spec is a home only for
+        -- behaviour the code already has; a finding that would make a spec
+        -- describe more is recorded instead.
+}
+
 rule RecordJudgment {
     when: CandidateRecorded(candidate)
 
@@ -158,7 +204,8 @@ rule RecordJudgment {
     ensures: RecordLearningCalled(candidate: candidate)
 
     @guidance
-        -- The skill lists the cases where the agent records: an explicit user
+        -- An entry is recorded only when RepoHomeFirst answered inbox. The
+        -- skill lists the cases where the agent records: an explicit user
         -- preference not already in CLAUDE.md, a landscape understanding of
         -- a codebase area, a convention not visible from reading the code, a
         -- workflow pattern that solved a cross-repo or cross-task problem, or
@@ -216,7 +263,7 @@ rule RateWhenYouAct {
 
     @guidance
         -- The agent rates at the moment it acts on an entry surfaced to it,
-        -- by the dispatch prompt or by learning_search, and not at wrap-up
+        -- by learning_search, and not at wrap-up
         -- (RateAtTheMomentOfActing). helped: the entry saved the agent from
         -- a pitfall or guided a decision. wrong: it misled the agent or is
         -- out of date (VerdictsMeanWhatTheySay).
@@ -225,17 +272,15 @@ rule RateWhenYouAct {
 rule RateOffTopicEntry {
     when: EntryReadButUnfit(task, learning)
 
-    requires: exists core/Retrieval{task: task, learning: learning, source: prompt_injection}
+    requires: exists core/Retrieval{task: task, learning: learning, source: query_learnings}
 
     ensures: learnings/McpRateLearning(learning: learning, task: task, verdict: not_applicable)
 
     @guidance
-        -- An entry from "## Validated knowledge for this task" that the
-        -- agent read and that did not fit gets not_applicable
-        -- (NotApplicableForAnEntryThatDidNotFit). It leaves the score alone
-        -- and feeds the per-repo dispatch mute (learnings.allium:
-        -- AugmentDispatchPromptWithLearnings). A learning_search result the
-        -- agent skimmed and did not act on is not rated at all
+        -- A learning_search result the agent read closely because it looked
+        -- relevant, and that turned out not to fit, gets not_applicable
+        -- (NotApplicableForAnEntryThatDidNotFit). It leaves the score alone.
+        -- A result the agent skimmed and did not act on is not rated at all
         -- (SkimmedResultsAreNotRated).
 }
 
@@ -272,7 +317,7 @@ surface LearningsSkillSession {
     facing _: core/McpClient
 
     provides:
-        RecordingConsidered(task, triage, kind?, exclusion?, detail?, detail_names_boundary)
+        RecordingConsidered(task, triage, kind?, exclusion?, detail?, detail_names_boundary, home?)
         RecordingDeclined(candidate)
         CandidateRecorded(candidate)
         EntryActedOn(task, learning, verdict)
@@ -296,8 +341,8 @@ surface LearningsSkillSession {
         -- missed.
 
     @guarantee RateAtTheMomentOfActing
-        -- An entry surfaced to the agent (injected into its prompt or
-        -- returned by learning_search) is rated when the agent acts on it,
+        -- An entry learning_search returned to the agent is rated when the
+        -- agent acts on it,
         -- not deferred to wrap-up.
 
     @guarantee VerdictsMeanWhatTheySay
@@ -307,10 +352,9 @@ surface LearningsSkillSession {
         -- step.
 
     @guarantee NotApplicableForAnEntryThatDidNotFit
-        -- An entry from "## Validated knowledge for this task" that did not
-        -- fit the task gets not_applicable, which leaves the score alone and
-        -- tells the store the entry was off-topic here; enough of them from
-        -- one repo keep the entry out of that repo's dispatch prompts.
+        -- A search result the agent read closely and that did not fit the
+        -- task gets not_applicable, which leaves the score alone and tells
+        -- "read, did not fit" apart from "never rated".
 
     @guarantee SkimmedResultsAreNotRated
         -- A learning_search result the agent skimmed and did not act on gets
@@ -326,13 +370,23 @@ surface LearningsSkillSession {
         -- anything non-obvious that a future agent would benefit from
         -- knowing.
 
+    @guarantee RepoHomeFirst
+        -- Before recording a judgment finding the agent asks: is there a
+        -- home for this in the repo, a spec, a skill, CLAUDE.md or a docs
+        -- page, and is it small enough to edit now? When the home is in
+        -- this repo, the edit is small and the wrap-up path lands the change
+        -- (rebase or pr), the agent edits the home in this change and records
+        -- nothing (EditTheRepoHome). Otherwise it records the finding, and a
+        -- curator sorts it later (learnings.allium: Curation).
+
     @guarantee TriageDecidesTheHome
         -- Before writing prose about code the agent asks one question: could
         -- a failing check for a violation be written from the source alone,
         -- without knowing what the author meant? Yes: it is a lint rule and
         -- prose is the wrong home anywhere, so the agent writes the lint, the
         -- test or the gate script and records nothing. No: it is judgment
-        -- and prose is right. Neither, because the code is shaped wrong
+        -- and prose is right, in its repo home first (RepoHomeFirst).
+        -- Neither, because the code is shaped wrong
         -- rather than a rule existing: it is a smell, and the fix is a
         -- refactor, not a sentence.
 
@@ -355,9 +409,9 @@ surface LearningsSkillSession {
         -- The agent records none of: code patterns readable from the source,
         -- what CLAUDE.md, the README or existing docs say, anything every
         -- session already sees (the dispatch prompt, a loaded skill, the
-        -- operator's memory index — a copy takes an injection slot from an
-        -- entry the agent does not have, and its helped ratings prove
-        -- nothing), git history, a debugging fix that is in the commit,
+        -- operator's memory index — a copy competes in search with an entry
+        -- the agent does not have, and its helped ratings prove nothing),
+        -- git history, a debugging fix that is in the commit,
         -- anything too specific to generalise, how it fixed one specific problem,
         -- or a generic language idiom
         -- not tied to this repo.

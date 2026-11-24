@@ -13,14 +13,18 @@
 --           preambles, whose wording is decided by fresh-vs-reused and
 --           start-point selection rather than here (see dispatch.allium:
 --           WorktreeProvisioner, "Fresh vs reused decides how hard the fetch tries" and
---           "Start-point selection"); the validated-knowledge block and how it
---           is ranked (see learnings.allium:
---           AugmentDispatchPromptWithLearnings); the verify command this
+--           "Start-point selection"); the knowledge base, which reaches an
+--           agent through learning_search and never through the prompt (see
+--           learnings.allium); the verify command this
 --           prompt deliberately omits, and where it comes from instead (see
 --           mcp-task-tools.allium: GetTaskViaMcp and
 --           WrapUpRefusesUnfinishedWork); the MCP
 --           tool descriptions a prompt must not shadow (see
 --           mcp-task-tools.allium: ToolDescriptionsStateBehaviourAndNameNoCode).
+--
+-- Specified ahead of its code: TheKnowledgeBaseIsPulledNotPushed and the
+-- orchestrator prompt's curation part. The prompts still carry a knowledge
+-- block until the build removes it.
 
 use "./core.allium" as core
 use "./dispatch.allium" as dispatch
@@ -225,8 +229,8 @@ enum BumpKind {
 --
 -- Composing the text is not a separate step a launcher may skip: the prompt is
 -- a function of the task and the mode, and these rules are that function.
--- learnings.allium's AugmentDispatchPromptWithLearnings fires on the same event
--- and fills the {validated_knowledge} slot named in the skeleton below.
+-- No other rule adds to it: the prompt carries no knowledge-base entries
+-- (TheKnowledgeBaseIsPulledNotPushed).
 
 -- == The skeleton ==
 
@@ -617,8 +621,6 @@ surface AgentPrompt {
         --                                    row; see
         --                                    CoveredTaskAsksItsOrchestrator)
         --   <blank>
-        --   {validated_knowledge}          (tiered learnings; see
-        --                                    AugmentDispatchPromptWithLearnings)
         --   {mode_addendum}                (mode-specific block)
         --   <blank>
         --   {tdd_instruction}              (omitted when the prompt already
@@ -652,6 +654,15 @@ surface AgentPrompt {
         --                                   so the no-plan states drop it; see
         --                                   NoLineRestatesTheDesignStep)
         --   {wrap_up_instruction}          (shared verbatim, universal)
+
+    @guarantee TheKnowledgeBaseIsPulledNotPushed
+        -- No prompt carries knowledge-base entries. Lasting knowledge lives in
+        -- the repo, where CLAUDE.md, the specs, the skills and the checks
+        -- reach the agent; the store holds the rest, and the agent searches
+        -- it with learning_search when something is unclear (learnings.allium;
+        -- learnings-skill.allium: QueryDirectlyWhenUnclear). The one line
+        -- {learning_tools_instruction} names the /learnings skill, which says
+        -- so.
 
     @guarantee CoveredTaskAsksItsOrchestrator
         -- orchestrators.allium: TaskAgentUnderAnOrchestrator. When
@@ -1643,7 +1654,7 @@ surface OrchestratorSessionPrompt {
         --     starts the epic's tasks, watches their agents, answers their
         --     questions and tells the operator when a person is needed or the
         --     epic is finished; it edits no file, has no worktree, and never
-        --     merges, rebases, approves, closes or deletes;
+        --     merges, rebases, approves, closes or deletes a task or an epic;
         --   the epic's description, and its plan path when it has one;
         --   the answer line (orchestrators.allium: OrchestratorAnswerLine):
         --     what it may answer for the operator and what it must pass on,
@@ -1662,7 +1673,8 @@ surface OrchestratorSessionPrompt {
 --     of the task, and then answers or leaves it, and pings nothing; a
 --     failed start is retried by marking the task ready and starting it
 --     again; a review reminder raises an item; when the board says the epic
---     is done it records its closing summary;
+--     is done it curates the epic's knowledge, then records its closing
+--     summary;
         --   one line per task of the subtree, in board order: id, title,
         --     status, sub-status, ready (backlog only), agent name;
         --   its memory (orchestrators.allium, O13): every note of the epic,
@@ -1678,15 +1690,14 @@ surface OrchestratorSessionPrompt {
         --     epic is done;
         --   note or learning (O17): a note is a to-do or a fact about the
         --     epic's work now; what stays true and useful after the epic is
-        --     done is a learning, for the knowledge base;
-        --   the learnings that fit the epic (GivenItsLearnings), ranked as for
-        --     a task by the epic's title and description, the epic as its
-        --     scope and no repository, under "Validated knowledge for this
-        --     epic", with no instruction to rate them; left out when none
-        --     fits. No retrieval is recorded: there is no task to record it
-        --     on. (The ranking and the missing rating were decided by the
-        --     epic's acting orchestrator while the operator was away; open to
-        --     the operator's review.);
+        --     done goes to the repo it concerns, or to the knowledge base
+        --     when it is an outside-system fact with no repo home;
+        --   curation (O18, orchestrators.allium:
+        --     OrchestratorCuratesItsLearnings): once the epic is done, before
+        --     its closing summary, it sorts the epic's notes worth keeping
+        --     and the epic's curation set with the curation skill, and the
+        --     summary names what it moved, filed, kept and deleted; it may
+        --     delete knowledge-base entries, and no task or epic;
         --   the first-turn check (FirstTurnChecksTheBoard): look for what
         --     happened while no session ran before anything else.
         -- Under start rule everything, every other backlog task reads ready.
