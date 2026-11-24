@@ -351,6 +351,10 @@ pub(super) async fn handle_query_learnings(
         Ok(c) => c,
         Err(e) => return service_err_to_response(id, e),
     };
+    let whose = match caller {
+        LearningCaller::Task(_) => "task",
+        LearningCaller::Orchestrator(_) => "epic",
+    };
     let query_note = parsed.query.clone();
     let tag_note = parsed.tag_filter.clone().unwrap_or_default();
     let limit = parsed.limit.unwrap_or(DEFAULT_SEARCH_LIMIT).clamp(1, 50) as usize;
@@ -391,8 +395,8 @@ pub(super) async fn handle_query_learnings(
                 "content": [{
                     "type": "text",
                     "text": format!(
-                        "No approved learnings found for this task's context (query: {}; tag_filter: {}).",
-                        query_note.as_deref().unwrap_or("task title and description"),
+                        "No approved learnings found for this {whose}'s context (query: {}; tag_filter: {}).",
+                        query_note.unwrap_or_else(|| format!("{whose} title and description")),
                         if tag_note.is_empty() { "none".to_string() } else { tag_note.join(", ") }
                     )
                 }]

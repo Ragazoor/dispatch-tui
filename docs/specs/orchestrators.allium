@@ -60,7 +60,7 @@
 -- The tools are mcp-task-tools.allium's (OrchestratorMemoryViaMcp,
 -- DispatchTaskViaMcp's reason); the reads epics.allium's GetEpicViaMcp and
 -- mcp-task-tools.allium's GetTaskViaMcp; the prompt's notes, items, log and
--- learnings dispatch-prompt.allium's OrchestratorSessionPrompt. Built (step
+-- curation step dispatch-prompt.allium's OrchestratorSessionPrompt. Built (step
 -- 6): the task agent's side. TaskAgentUnderAnOrchestrator is the covered
 -- task's prompt (dispatch-prompt.allium: AgentPrompt's orchestrator
 -- section, CoveredTaskAsksItsOrchestrator) and the wrap-up skill's path

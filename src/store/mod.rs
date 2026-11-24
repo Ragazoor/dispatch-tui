@@ -1112,7 +1112,7 @@ pub trait LearningStore: Send + Sync {
 
     async fn delete_learning(&self, id: LearningId) -> Result<bool>;
 
-    /// `learnings.allium: MarkSortedViaMcp`: all or nothing.
+    /// `learnings.allium: MarkSortedViaMcp`.
     async fn mark_learnings_sorted(&self, ids: &[LearningId]) -> Result<()>;
 
     /// Returns all approved learnings that have embeddings stored,

@@ -549,8 +549,7 @@ pub fn mark_sorted_refusal(ids: &[i64], exists: impl Fn(i64) -> bool) -> Option<
         .map(|id| format!("learning {id} not found"))
 }
 
-/// `learnings.allium: MarkSortedViaMcp`. All or nothing; `updated_at` is
-/// left alone so a mark never postpones `ArchiveStaleLearning`.
+/// `learnings.allium: MarkSortedViaMcp`.
 #[spacetimedb::reducer]
 pub fn mark_learnings_sorted(ctx: &ReducerContext, ids: Vec<i64>) -> Result<(), String> {
     if let Some(why) = mark_sorted_refusal(&ids, |id| ctx.db.learnings().id().find(id).is_some()) {

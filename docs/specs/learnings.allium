@@ -367,6 +367,11 @@ rule ListLearningsViaMcp {
         -- orchestrator's name (agents.allium: OrchestratorNameResolvesToItsEpic).
         -- It writes no retrieval, so a listed entry is not rateable; it is
         -- read to sort it, not to act on it.
+        -- A query or tag_filter beside list=true is invalid params: "list=true
+        -- reads every entry: pass no query or tag_filter with it"; so is
+        -- epic_id or include_sorted without it: "epic_id and include_sorted
+        -- belong to the list form: pass list=true". An epic_id that names no
+        -- epic answers not found.
 }
 
 rule RateLearningViaMcp {

@@ -424,6 +424,22 @@ async fn the_list_form_refuses_a_query_or_tag_filter() {
 }
 
 #[tokio::test]
+async fn the_list_form_with_an_unknown_epic_answers_not_found() {
+    let state = test_state().await;
+    let t = task_in(&state, None, "/repo/a").await;
+
+    let resp = tool(
+        &state,
+        "learning_search",
+        json!({ "task_id": t.0, "list": true, "epic_id": 9999 }),
+    )
+    .await;
+
+    assert!(is_error(&resp));
+    assert_eq!(error_message(&resp), "epic 9999 not found");
+}
+
+#[tokio::test]
 async fn the_list_form_records_no_retrieval() {
     let state = test_state().await;
     let t = task_in(&state, None, "/repo/a").await;

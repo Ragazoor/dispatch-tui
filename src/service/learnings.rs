@@ -373,8 +373,7 @@ impl LearningService {
         Ok(())
     }
 
-    /// `learnings.allium: MarkSortedViaMcp`. An empty list is invalid; an
-    /// unknown id is not found, and then none is marked.
+    /// `learnings.allium: MarkSortedViaMcp`.
     pub async fn mark_sorted(&self, ids: Vec<LearningId>) -> Result<(), ServiceError> {
         if ids.is_empty() {
             return Err(ServiceError::Validation(
@@ -392,11 +391,7 @@ impl LearningService {
             })
     }
 
-    /// `learnings.allium: QueryLearningsViaMcp` for an orchestrator: ranked
-    /// over its scope union (the user scope, its epic and the epics above it,
-    /// the repo of every task of its subtree) against `query`, or the epic's
-    /// title and description. No retrieval is recorded: an orchestrator does
-    /// not rate.
+    /// `learnings.allium: QueryLearningsViaMcp` for an orchestrator.
     pub async fn query_learnings_for_epic(
         &self,
         epic_id: EpicId,
@@ -446,9 +441,7 @@ impl LearningService {
         Ok(ranked.into_iter().cloned().collect())
     }
 
-    /// `learnings.allium: ListLearningsViaMcp`: the approved entries, oldest
-    /// first, unsorted only unless `include_sorted`, only `epic`'s curation set
-    /// when it is given; at most `limit`, with how many unsorted ones were cut.
+    /// `learnings.allium: ListLearningsViaMcp`.
     pub async fn list_for_curation(
         &self,
         epic: Option<EpicId>,
@@ -465,6 +458,9 @@ impl LearningService {
         let tasks = self.db.list_all().await;
         let epics = self.db.list_epics().await;
         if let Some(root) = epic {
+            if !epics.iter().any(|e| e.id == root) {
+                return Err(ServiceError::NotFound(format!("epic {} not found", root.0)));
+            }
             let mut subtree = descendant_epic_ids(root, &epics);
             subtree.insert(root);
             let refs: std::collections::HashSet<String> =
