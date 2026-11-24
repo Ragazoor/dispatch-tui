@@ -126,7 +126,10 @@ rule EditRepoHome {
         -- The agent edits the home in its own change when the home is in its
         -- own repo, and the change reaches main by the task's wrap-up path.
         -- A home in another repo is a task filed in that repo, and that
-        -- task's agent edits it. A decision about what the system does goes
+        -- task's agent edits it. When the home needs more than a small edit,
+        -- the agent may record the decision as an inbox candidate, and a
+        -- curator files it to its repo (learnings.allium: Curation). A
+        -- decision about what the system does goes
         -- into the spec first (spec, then tests, then code). A choice between
         -- real alternatives is an ADR, one per decision whose alternatives
         -- differ.
@@ -215,10 +218,11 @@ surface PreferenceSorting {
         -- and retro skills, or a curator reading a store entry.
 
     @guarantee TheStoreKeepsNoPreference
-        -- No agent records a preference or a decision with learning_record.
-        -- A repo decision goes into the repo, and a personal preference is
-        -- proposed to the operator. The store keeps facts about outside
-        -- systems only (learnings.allium).
+        -- The store keeps no preference and no decision. A repo decision
+        -- goes into the repo, passing through the store only as an inbox
+        -- candidate on its way there. A personal preference is proposed to
+        -- the operator and never recorded with learning_record. The store
+        -- keeps facts about outside systems only (learnings.allium).
 }
 
 surface PreferenceApproval {

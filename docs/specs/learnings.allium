@@ -519,8 +519,9 @@ rule ArchiveStaleLearning {
 
 -- The store is an inbox. A finding lives in the repo it is about when that
 -- repo has a place for it: a check or test, CLAUDE.md, a spec, a skill or a
--- docs page. An operator's preference or decision moves too, to the home
--- PreferencesAndDecisionsMove names. The store keeps only what has no home
+-- docs page. An operator's decision about a repo moves to that repo like
+-- any finding; an operator's personal preference goes to the operator as a
+-- proposed line (PreferencesAndDecisionsMove). The store keeps only what has no home
 -- at all: how an outside system or tool behaves. Two curators sort
 -- the inbox with one sorting rule (SortAnEntry), in one plugin skill both
 -- run:
@@ -541,11 +542,14 @@ rule ArchiveStaleLearning {
 --                fold-in task per repo carries it
 --   keep       — it is an outside-system fact with no repo home; it stays
 --                in the store at repo or user scope
+--   propose    — it is the operator's personal preference: the curator
+--                names a proposed line for the operator's global rules in
+--                its report, and the entry waits for the operator's answer
 --   delete     — it was true only for one epic or project, is stale or
 --                wrong, or its repo home already says it
 -- The type of EntrySorted's sort; trigger parameters carry no type, so the
 -- checker counts no use (definition.unused is expected).
-enum Sort { file_task | keep | delete }
+enum Sort { file_task | keep | propose | delete }
 
 config {
     -- How many entries one gardener run sorts.
@@ -563,6 +567,8 @@ rule SortAnEntry {
             FoldInListed(curator: curator, learning: learning, home: home)
         if sort = keep:
             EntryKept(curator: curator, learning: learning)
+        if sort = propose:
+            PreferenceLineProposed(curator: curator, learning: learning)
         if sort = delete:
             McpDeleteLearning(learning_id: learning.id)
 
@@ -582,7 +588,7 @@ rule SortAnEntry {
         -- pushing it, it lasts while searches find it useful.
         --
         -- keep. Only an outside-system fact is kept. An operator preference
-        -- or decision is never kept: it moves (PreferencesAndDecisionsMove).
+        -- or decision is never kept (PreferencesAndDecisionsMove).
         -- A kept
         -- entry sits at repo scope (the repo it concerns) or user scope (it
         -- concerns every repo). An epic-scoped entry that is kept is recorded
@@ -640,8 +646,8 @@ rule MarkSortedViaMcp {
     @guidance
         -- The learning_sort tool. A curator marks each entry it sorted and
         -- that stays in the store for now: one it keeps, one a fold-in task
-        -- carries, and one waiting for its preference home
-        -- (PreferencesAndDecisionsMove). An entry it deletes needs no mark.
+        -- carries, and one whose proposed preference line waits for the
+        -- operator's answer (PreferencesAndDecisionsMove). An entry it deletes needs no mark.
         -- The mark is how the next run tells sorted from unsorted, since an
         -- entry has no edit and a tag cannot be added later. sorted_at is
         -- not an embedding input and leaves updated_at alone, so marking
@@ -759,24 +765,20 @@ surface CurationSkill {
 
     @guarantee PreferencesAndDecisionsMove
         -- An entry that records an operator's preference or decision is
-        -- sorted file_task, never keep: the store holds no
-        -- preference and no decision. Where such an entry goes is the one
-        -- open part of the sorting rule (see the open question at the end);
-        -- until it is decided, the curator leaves the entry in the store,
-        -- marks it sorted, and names it in its report as waiting for that
-        -- home. Intake has the same open part: until then the learnings and
-        -- retro skills still record a preference as an entry
-        -- (learnings-skill.allium: RecordingCasesAreListed; retro-skill.allium:
-        -- RecordLearning).
+        -- never kept: the store holds no preference and no decision. The
+        -- curator sorts it by the one question of preferences.allium
+        -- (SortPreference): would it still hold in another repo? No: it is a
+        -- decision about a repo, sorted file_task to that repo's home. Yes:
+        -- it is a personal preference, sorted propose. The curator leaves
+        -- the entry, marks it sorted, and names in its report the exact line
+        -- proposed for the operator's global rules; an orchestrator raises
+        -- it to the operator as a waiting item. Once the operator answers,
+        -- the entry is deleted: the line is in the operator's file, written
+        -- on their yes (preferences.allium: OperatorApprovesPreference), or
+        -- it was declined.
 
     @guarantee TheSummaryNamesWhatMoved
         -- A curator's report (the orchestrator's closing summary, the
         -- gardener's outcome) names the entries it moved, the fold-in tasks
         -- it filed, the entries it kept and the ones it deleted.
 }
-
-------------------------------------------------------------
--- Open Questions
-------------------------------------------------------------
-
-open question "Where does an operator's preference or decision move to? A decision about one repo belongs in that repo; a personal working preference belongs outside every repo. The home, who moves an entry there, and where the learnings and retro skills put a new preference instead of the store are decided with the operator; PreferencesAndDecisionsMove takes that answer, and the two skills' recording cases follow it."

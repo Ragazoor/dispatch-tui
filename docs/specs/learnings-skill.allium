@@ -205,8 +205,7 @@ rule RecordJudgment {
 
     @guidance
         -- An entry is recorded only when RepoHomeFirst answered inbox. The
-        -- skill lists the cases where the agent records: an explicit user
-        -- preference not already in CLAUDE.md, a landscape understanding of
+        -- skill lists the cases where the agent records: a landscape understanding of
         -- a codebase area, a convention not visible from reading the code, a
         -- workflow pattern that solved a cross-repo or cross-task problem, or
         -- a procedural step every agent working in the epic or project
@@ -391,13 +390,17 @@ surface LearningsSkillSession {
         -- refactor, not a sentence.
 
     @guarantee RecordingCasesAreListed
-        -- The agent records when the user stated a preference that is not
-        -- already in CLAUDE.md, when it built a landscape understanding of a
+        -- The agent records when it built a landscape understanding of a
         -- codebase area worth sharing, when it found a convention that
         -- applies broadly and cannot be seen from reading the code, when a
         -- workflow pattern solved a cross-repo or cross-task problem, or
         -- when the epic or project has a procedural step every agent working
-        -- there should follow.
+        -- there should follow. A preference or decision the operator states
+        -- is not one of them: it follows preferences.allium (SortPreference).
+        -- A decision about a repo goes into that repo, or is recorded as an
+        -- inbox candidate when its home needs more than a small edit; a
+        -- personal preference is proposed to the operator as a line for
+        -- their global rules and never recorded.
 
     @guarantee RecordingDetailIsReadFirst
         -- Before calling learning_record the agent reads
@@ -420,7 +423,7 @@ surface LearningsSkillSession {
         -- references/recording.md picks the kind from a table, picks the
         -- scope from a table (omit scope_ref except for a family of repos
         -- sharing a parent directory; repo for code conventions, user for
-        -- workflow preferences; never a task scope), and fixes the summary
+        -- facts that hold in every repo; never a task scope), and fixes the summary
         -- as one sentence about behaviour, leading with what a future agent
         -- should do differently. The tool checks none of this beyond shape.
 

@@ -140,6 +140,9 @@ entity Moment {
     -- A reusable pitfall, convention or preference: a design or style choice
     -- the operator corrected or confirmed.
     is_reusable_convention: Boolean
+    -- The convention is the operator's personal preference: it would still
+    -- hold in another repo (preferences.allium: SortPreference).
+    is_personal_preference: Boolean
     -- This repo has a home for the convention (CLAUDE.md, a spec, a skill or
     -- a docs page) that a small edit covers.
     has_repo_home: Boolean
@@ -382,6 +385,7 @@ rule RecordLearning {
     for moment in retro.moments:
         requires: moment.is_admitted
         requires: moment.is_reusable_convention
+        requires: not moment.is_personal_preference
         requires: not (moment.is_homed_in_place and retro.action in {rebase, pr})
 
         ensures: LearningRecorded(event: moment.event)
@@ -397,7 +401,10 @@ rule RecordLearning {
         -- (LearningsAreRecordedWithoutBeingAsked): its home needs more than a
         -- small edit, lies in another repo, or does not exist, or the
         -- wrap-up is done and no edit lands. A curator sorts it later
-        -- (learnings.allium: Curation). The learnings skill owns how. A convention whose root cause lies in another repo's tool is
+        -- (learnings.allium: Curation). The learnings skill owns how. A
+        -- personal preference is never recorded: it is proposed to the
+        -- operator as a line for their global rules
+        -- (preferences.allium: ProposePersonalPreference). A convention whose root cause lies in another repo's tool is
         -- still recorded, but the moment is flagged, not recorded: the
         -- foreign root cause wins the disposition (FlagForeignRootCause,
         -- RootCauseOutsideTheRepoIsNotClosedByAWorkaround).
@@ -604,7 +611,8 @@ surface RetroSession {
         -- A reusable pitfall, convention or preference the operator corrected
         -- or confirmed, and that has no small home in this repo, is recorded
         -- with learning_record right away, and the agent does not wait to be
-        -- asked (RecordLearning).
+        -- asked (RecordLearning). A personal preference is the exception: it
+        -- is proposed to the operator, not recorded.
 
     @guarantee ReportHasFiveLines
         -- The report is a short summary headed "## Session Retrospective" with
