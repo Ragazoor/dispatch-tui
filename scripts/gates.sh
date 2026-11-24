@@ -113,6 +113,12 @@ echo "retired-ids..."
 echo "retired-ids self-test..."
 bash ./scripts/test-check-retired-ids.sh
 
+echo "home-lookups..."
+./scripts/check-home-lookups.sh
+
+echo "home-lookups self-test..."
+bash ./scripts/test-check-home-lookups.sh
+
 echo "commit-msg self-test..."
 bash ./scripts/test-check-commit-msg.sh
 

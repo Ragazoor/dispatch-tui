@@ -446,6 +446,8 @@ The two compose: `claude_json_path` is a `TuiRuntime` field *and* comes from `St
 
 Getting this wrong is not a style problem. `TuiRuntime::bootstrap` resolved `$HOME/.claude` internally for a while, so every `cargo test` rewrote the developer's own Claude Code settings file. Nothing failed and nothing reported it. See docs/specs/startup.allium: OperatorConfigurationLocations, `SettingsLocationIsAnExplicitStartupInput`.
 
+`scripts/check-home-lookups.sh` (a gate) fails on a `$HOME` lookup in non-test `src/` outside the functions `scripts/home-lookups.allow` lists. Add a function there only when it is an entry edge, or when it reads `$HOME` to expand or display a path and writes nothing. A test can still reach a real file through a listed function, so before you finish, note the real file's modification time, run the suite and compare. When the outermost edge is not obvious, such as a path both a CLI subcommand and the TUI need, ask: two resolutions that disagree are worse than one lookup in the wrong place.
+
 ## `unsafe`
 
 Any `unsafe` block must have a `// SAFETY:` comment directly above it explaining why the invariant holds. Reviewer sign-off is required before merging. This policy is also stated in `CLAUDE.md`.

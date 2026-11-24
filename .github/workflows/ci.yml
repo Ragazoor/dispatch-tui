@@ -451,6 +451,12 @@ jobs:
       - name: Self-test the retired-ids checker
         run: bash ./scripts/test-check-retired-ids.sh
 
+      - name: Reject $HOME lookups outside the entry points
+        run: ./scripts/check-home-lookups.sh
+
+      - name: Self-test the home-lookups checker
+        run: bash ./scripts/test-check-home-lookups.sh
+
       - name: Reject cross-store generated-id assertions in conformance tests
         run: ./scripts/check-conformance-ids.sh
 

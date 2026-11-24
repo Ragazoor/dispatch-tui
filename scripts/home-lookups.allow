@@ -1,0 +1,17 @@
+# Functions that may look up $HOME: `path::fn  reason`
+# (see scripts/check-home-lookups.sh and docs/conventions.md, "Test-injectable paths").
+#
+# The reader and the entry edges.
+src/setup/mod.rs::home_dir  the one reader of $HOME; callers resolve through it at their edge
+src/runtime/mod.rs::resolve  StartupPaths::resolve, called once from main
+src/lib.rs::default_data_dir  the data directory's default, resolved at a command's edge
+src/setup/mod.rs::claude_dir  the setup and uninstall commands' edge
+src/setup/mod.rs::user_global_config_path  the setup and uninstall commands' edge
+#
+# Not edges. Each expands or displays a path and writes nothing under $HOME.
+# Candidates for threading the home directory inward.
+src/models/paths.rs::expand_tilde  expands ~ in a repo path the caller names
+src/mcp/handlers/learnings.rs::normalise_repo_scope_ref  expands ~ in a learning's repo scope_ref
+src/runtime/tasks.rs::exec_cleanup_queues  expands ~ to group teardowns by repo
+src/setup/config_update.rs::display_for  shortens a path to ~/ for a message
+src/process.rs::cargo_config_sets_jobs  finds cargo's home to read its config

@@ -129,6 +129,8 @@ fn pre_push_hook_runs_full_check_sequence() {
         "scripts/test-check-single-write-service.sh",
         "scripts/check-retired-ids.sh",
         "scripts/test-check-retired-ids.sh",
+        "scripts/check-home-lookups.sh",
+        "scripts/test-check-home-lookups.sh",
         "scripts/test-check-commit-msg.sh",
         "scripts/test-fetch-reviews.sh",
         "scripts/test-bots-conf.sh",
