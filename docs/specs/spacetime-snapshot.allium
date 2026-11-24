@@ -451,7 +451,7 @@ invariant SortOrderHasNoSentinel {
 -- (the store's own "no id supplied"; real ids start at 1) and for
 -- epics.feed_interval_secs (whose minimum is well above zero), the empty
 -- string for everything else. The one exception is tasks.live_shells, a dead
--- count whose zero is a real value; nothing writes it any more, so the
+-- count whose zero is a real value; nothing writes it, so the
 -- overlap is harmless (host labels lean on host.allium: RenameHost
 -- refusing an empty label). Changing a column's type later is not
 -- automigratable, which is why the list covers more columns than are filtered

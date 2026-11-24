@@ -129,12 +129,12 @@ rule PrLearningsGate {
         -- this is the same judgement made twice.
         --
         -- The reminder points at one skill, not at the knowledge base. A
-        -- learning_search at this point returned a mixed bag (a few PR
-        -- preferences among unrelated code entries), and agents still wrote
-        -- PR bodies that were hard for a human to parse. The skill
+        -- learning_search at this point returns a mixed bag (a few PR
+        -- preferences among unrelated code entries) and does not help an
+        -- agent write a PR body a human can parse. The skill
         -- (pull-request-skill.allium: PullRequestSession) is the one source
         -- for what a PR holds and how it reads, and it sends the agent to the
-        -- repo's own PR rules first. The gate no longer asks for a search
+        -- repo's own PR rules first. The gate does not ask for a search
         -- over the code in the diff: the knowledge relevant to the task is
         -- injected when it is dispatched, and the gate is about the PR.
         --

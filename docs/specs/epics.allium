@@ -1037,8 +1037,9 @@ rule ReadFeedConfigViaMcp {
     ensures: ManagedFeedConfigRetrieved()
 
     @guidance
-        -- The read half of the old managed_feed_config, split out so each tool
-        -- has one honest access class (docs/adr/0002, decision 4).
+        -- Reading and setting the feed config are two tools, feed-config_read
+        -- and feed-config_set, so each has one honest access class
+        -- (docs/adr/0002, decision 4).
 }
 
 rule ManagedFeedConfigViaMcp {

@@ -119,7 +119,7 @@ rule ToolNamesAreNounVerb {
     -- Every registered tool name is `<noun>_<verb>` and matches
     -- ^[a-z0-9-]+_[a-z0-9-]+$: the noun first and singular, one verb, a `-`
     -- only inside a word, and no `dispatch_` prefix (the server name already
-    -- gives the target). No name is exempt: the legacy allow-list is gone.
+    -- gives the target). No name is exempt.
     -- The title in a tool's annotations splits the name on `_` and on `-`,
     -- so `work-package_search` is titled "Work Package Search".
     ensures: ToolNamesMatchPattern()
@@ -1977,9 +1977,9 @@ rule ReadReviewCommandViaMcp {
     ensures: ReviewCommandShown(command: settings/review_command())
 
     @guidance
-        -- review-command_read is the read half of the old set_review_command,
-        -- split out so each tool has one honest access class (docs/adr/0002,
-        -- decision 4). It writes nothing. The reply is the saved command, or
+        -- Reading and setting the review command are two tools,
+        -- review-command_read and review-command_set, so each has one honest
+        -- access class (docs/adr/0002, decision 4). This one writes nothing. The reply is the saved command, or
         -- settings/config.default_review_command when none is saved or it is
         -- blank.
 }

@@ -497,7 +497,7 @@ rule UpdateWorkPackageViaMcp {
         -- linked, so the caller can tell that nothing changed for it.
         -- An empty list is the same as leaving the list out: a call whose
         -- only field is `link_task_ids: []` names no field.
-        -- The tool is declared idempotent: it no longer has a delete form
+        -- The tool is declared idempotent: it has no delete form
         -- (DeleteWorkPackageViaMcp is work-package_delete), so repeating the
         -- identical call leaves the same state (docs/adr/0002, decision 4).
         -- A delete flag in the arguments is an unknown field, refused like
