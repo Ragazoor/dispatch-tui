@@ -9,9 +9,8 @@ fn readme() -> String {
     std::fs::read_to_string(&path).expect("README.md exists")
 }
 
-/// The backticked spans of `text` outside fenced code blocks, each with the
-/// line it is on.
-fn spans(text: &str) -> Vec<(String, String)> {
+/// The backticked spans outside fenced code blocks, on the lines `keep` accepts.
+fn spans_on(text: &str, keep: impl Fn(&str) -> bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut fenced = false;
     for line in text.lines() {
@@ -19,16 +18,20 @@ fn spans(text: &str) -> Vec<(String, String)> {
             fenced = !fenced;
             continue;
         }
-        if fenced {
+        if fenced || !keep(line) {
             continue;
         }
         let mut parts = line.split('`');
         parts.next();
         while let (Some(span), Some(_)) = (parts.next(), parts.next()) {
-            out.push((span.to_string(), line.to_string()));
+            out.push(span.to_string());
         }
     }
     out
+}
+
+fn spans(text: &str) -> Vec<String> {
+    spans_on(text, |_| true)
 }
 
 /// A span written as a key: one character, a named key, or a tmux prefix key.
@@ -53,7 +56,6 @@ fn bad_keys(text: &str) -> Vec<String> {
         .collect();
     spans(text)
         .into_iter()
-        .map(|(span, _)| span)
         .filter(|span| is_key(span) && !bound.contains(span.as_str()))
         .collect()
 }
@@ -63,40 +65,18 @@ fn bad_tags(text: &str) -> Vec<String> {
         .iter()
         .map(|t| t.as_str())
         .collect();
-    spans(text)
+    spans_on(text, |line| line.starts_with("**Tags**"))
         .into_iter()
-        .filter(|(_, line)| line.starts_with("**Tags**"))
-        .map(|(span, _)| span)
         .filter(|span| !tags.contains(&span.as_str()))
         .collect()
 }
 
-/// A span shaped like an MCP tool name: a noun, an underscore and a verb; the
-/// noun may be hyphenated.
-fn is_tool_name(span: &str) -> bool {
-    let Some((noun, verb)) = span.split_once('_') else {
-        return false;
-    };
-    let word = |s: &str| {
-        !s.is_empty()
-            && s.chars()
-                .all(|c| c.is_ascii_lowercase() || c == '-' || c == '_')
-    };
-    word(noun) && word(verb) && noun.chars().next().is_some_and(|c| c.is_ascii_lowercase())
-}
-
 fn bad_tools(text: &str) -> Vec<String> {
-    let defs = tool_definitions();
-    let names: Vec<&str> = defs["tools"]
-        .as_array()
-        .expect("tool list")
-        .iter()
-        .filter_map(|t| t["name"].as_str())
-        .collect();
     spans(text)
         .into_iter()
-        .map(|(span, _)| span)
-        .filter(|span| is_tool_name(span) && !names.contains(&span.as_str()))
+        .filter(|span| {
+            is_noun_verb(span) && !crate::mcp::handlers::TOOL_NAMES.contains(&span.as_str())
+        })
         .collect()
 }
 
@@ -105,7 +85,6 @@ fn bad_skills(text: &str) -> Vec<String> {
     let skills = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("plugin/skills");
     spans(text)
         .into_iter()
-        .map(|(span, _)| span)
         .filter(|span| {
             span.strip_prefix('/').is_some_and(|name| {
                 !name.is_empty()

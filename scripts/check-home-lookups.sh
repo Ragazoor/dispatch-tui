@@ -28,42 +28,49 @@ root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$root"
 ALLOW=scripts/home-lookups.allow
 
+# The resolvers built on $HOME: calling one is a lookup too.
+RESOLVERS='home_dir|default_data_dir|claude_dir|user_global_config_path'
+
+files=()
+while IFS= read -r f; do
+    case "$f" in */tests.rs | */tests/* | *_tests.rs) continue ;; esac
+    files+=("$f")
+done < <(find src -name '*.rs' -type f 2>/dev/null | sort)
+
 hits=$(
-    find src -name '*.rs' -type f 2>/dev/null | sort | while IFS= read -r f; do
-        case "$f" in */tests.rs | */tests/* | *_tests.rs) continue ;; esac
-        awk -v file="$f" '
-            # The item after #[cfg(test)]: a braced block, or a statement up to ;.
-            function skip_line(l,    t, o, c) {
-                t = l
-                gsub(/"([^"\\]|\\.)*"/, "\"\"", t)
-                o = gsub(/[{]/, "{", t)
-                c = gsub(/[}]/, "}", t)
-                if (o > 0) braced = 1
-                depth += o - c
-                if (depth <= 0 && (braced || t ~ /;[ \t]*$/)) skipping = 0
-            }
-            skipping { skip_line($0); next }
-            /^[ \t]*#\[cfg\(test\)\]/ { armed = 1; next }
-            armed && /^[ \t]*(#\[.*)?$/ { next }
-            armed { armed = 0; skipping = 1; depth = 0; braced = 0; skip_line($0); next }
-            /^[ \t]*\/\// { next }
-            match($0, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z0-9_]+/) {
-                s = substr($0, RSTART, RLENGTH)
-                sub(/^.*fn[ \t]+/, "", s)
-                fn = s
-            }
-            /var(_os)?\("HOME"\)|(^|[^A-Za-z0-9_])(home_dir|default_data_dir|claude_dir|user_global_config_path)\(/ {
-                if ($0 ~ /fn[ \t]+(home_dir|default_data_dir|claude_dir|user_global_config_path)\(/) next
-                print file "::" (fn == "" ? "<top>" : fn)
-            }
-        ' "$f"
-    done | sort -u
+    [ "${#files[@]}" -eq 0 ] || awk -v resolvers="$RESOLVERS" '
+        FNR == 1 { fn = ""; armed = 0; skipping = 0 }
+        # The item after #[cfg(test)]: a braced block, or a statement up to ;.
+        function skip_line(l,    t, o, c) {
+            t = l
+            gsub(/"([^"\\]|\\.)*"/, "\"\"", t)
+            o = gsub(/[{]/, "{", t)
+            c = gsub(/[}]/, "}", t)
+            if (o > 0) braced = 1
+            depth += o - c
+            if (depth <= 0 && (braced || t ~ /;[ \t]*$/)) skipping = 0
+        }
+        skipping { skip_line($0); next }
+        /^[ \t]*#\[cfg\(test\)\]/ { armed = 1; next }
+        armed && /^[ \t]*(#\[.*)?$/ { next }
+        armed { armed = 0; skipping = 1; depth = 0; braced = 0; skip_line($0); next }
+        /^[ \t]*\/\// { next }
+        match($0, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z0-9_]+/) {
+            s = substr($0, RSTART, RLENGTH)
+            sub(/^.*fn[ \t]+/, "", s)
+            fn = s
+        }
+        $0 ~ ("var(_os)?\\(\"HOME\"\\)|(^|[^A-Za-z0-9_])(" resolvers ")\\(") {
+            if ($0 ~ ("fn[ \t]+(" resolvers ")\\(")) next
+            print FILENAME "::" (fn == "" ? "<top>" : fn)
+        }
+    ' "${files[@]}" | sort -u
 )
 
 allowed=$(sed -e 's/#.*//' "$ALLOW" 2>/dev/null | awk 'NF { print $1 }' | sort -u || true)
 
-unlisted=$(comm -23 <(printf '%s\n' "$hits" | sed '/^$/d') <(printf '%s\n' "$allowed" | sed '/^$/d'))
-stale=$(comm -13 <(printf '%s\n' "$hits" | sed '/^$/d') <(printf '%s\n' "$allowed" | sed '/^$/d'))
+unlisted=$(comm -23 <(printf '%s\n' "$hits") <(printf '%s\n' "$allowed") | sed '/^$/d')
+stale=$(comm -13 <(printf '%s\n' "$hits") <(printf '%s\n' "$allowed") | sed '/^$/d')
 
 if [ -n "$unlisted" ]; then
     echo "check-home-lookups: \$HOME looked up outside the entry points:" >&2

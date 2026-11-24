@@ -20,8 +20,7 @@ set -euo pipefail
 root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$root"
 
-# pattern<TAB>what to cite instead
-RETIRED='(^|[^[:alnum:]_])M[2-7]([^[:alnum:]_]|$)	a store-split rule, entity or decision id (store-split.allium) or the domain spec that owns the rule'
+RETIRED='(^|[^[:alnum:]_])M[2-7]([^[:alnum:]_]|$)'
 
 files=()
 while IFS= read -r f; do
@@ -37,18 +36,11 @@ if [ "${#files[@]}" -eq 0 ]; then
     exit 1
 fi
 
-bad=""
-while IFS=$'\t' read -r pattern instead; do
-    [ -z "$pattern" ] && continue
-    hits=$(grep -nHE -- "$pattern" "${files[@]}" | grep -v 'allow-retired-id:' || true)
-    if [ -n "$hits" ]; then
-        bad="${bad}${hits}\n  cite instead: ${instead}\n"
-    fi
-done <<<"$RETIRED"
-
-if [ -n "$bad" ]; then
-    echo "check-retired-ids: docs cite ids that no longer exist:" >&2
-    printf '%b' "$bad" >&2
+hits=$(grep -nHE -- "$RETIRED" "${files[@]}" | grep -v 'allow-retired-id:' || true)
+if [ -n "$hits" ]; then
+    echo "check-retired-ids: docs cite the retired store-split step ids M2-M7:" >&2
+    echo "$hits" >&2
+    echo "Cite a store-split rule, entity or decision id (store-split.allium) or the domain spec that owns the rule." >&2
     echo "Mark a deliberate mention with allow-retired-id: <why>." >&2
     exit 1
 fi
