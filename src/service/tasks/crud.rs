@@ -74,8 +74,8 @@ pub struct TaskService {
     /// The wide bundle, not the `TaskAndEpicStore` the CRUD methods alone would
     /// need: [`serve_dispatch_request`](Self::serve_dispatch_request) runs the
     /// dispatch prologue, which
-    /// reads the whole [`TaskReadStore`](store::TaskReadStore) surface (epic
-    /// banner, learning injections and their retrieval records). `TaskStore` is
+    /// reads the whole [`TaskReadStore`](store::TaskReadStore) surface (agent
+    /// name, epic banner and settings). `TaskStore` is
     /// the whole store plus that read bundle, so it is still the narrowest
     /// handle covering what this service actually calls — and one
     /// handle is what keeps the prologue's reads and the service's writes on

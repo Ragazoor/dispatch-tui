@@ -163,9 +163,9 @@ The Knowledge Base is an inbox: dispatched agents record findings that have no h
 
 ### Scope model
 
-Each learning has a `scope` that determines which tasks' searches rank it higher:
+Each learning has a `scope` that determines which tasks' searches can return it:
 
-| Scope | Boosted when | `scope_ref` |
+| Scope | Included when | `scope_ref` |
 |-------|---------------|-------------|
 | `user` | Always | `null` |
 | `repo` | Task's repo path matches | `repo_path` |

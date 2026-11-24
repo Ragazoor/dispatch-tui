@@ -989,7 +989,7 @@ Dispatch maintains a learning store — an inbox of findings with no home in a r
 
 ### Scopes
 
-Learnings are tagged with a scope that determines which tasks' searches boost them:
+Learnings are tagged with a scope that determines which tasks' searches can return them:
 
 | Scope     | Covers                        | Example use |
 |-----------|-------------------------------|-------------|
@@ -999,7 +999,7 @@ Learnings are tagged with a scope that determines which tasks' searches boost th
 
 ### Ranking
 
-`learning_search` ranks approved entries by embedding similarity to the query plus a scope boost (epic → repo → user) and an upvote boost; `kind` gives no precedence. It returns 10 entries by default and up to **50** with `limit`.
+`learning_search` returns only approved entries inside the task's scope union, ranked by embedding similarity to the query plus a scope boost (epic → repo → user) and an upvote boost; `kind` gives no precedence. It returns 10 entries by default and up to **50** with `limit`.
 
 ### Recording a Learning
 

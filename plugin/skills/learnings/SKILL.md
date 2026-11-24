@@ -39,16 +39,16 @@ Before writing prose about code, answer one question:
 
 A knowledge base entry earns its place by carrying something a machine cannot check. If a machine can check it, make the machine check it.
 
+### Repo home first
+
+Prose that passes the question above belongs in the repo first. Is there a home for it here — `CLAUDE.md`, a spec, a skill or a docs page — and is the edit small? If so, and your wrap-up path is rebase or pr, write it there in this change and record nothing: it then reaches the next agent without a search. A spec is a home only for behaviour the code already has. Otherwise — the home needs more than a small edit, it is in another repo, there is none, or the path is done and no edit lands — record it, in one of the cases below. The store is an inbox: a curator moves the entry to its home later.
+
 ### Record if:
 
 - You built a **landscape understanding** of a codebase area worth sharing
 - You found a **convention** that applies broadly but isn't visible from reading the code
 - A specific **workflow pattern** solved a cross-repo or cross-task problem elegantly
 - This epic or project has a **procedural step** every agent working here should follow
-
-### Repo home first
-
-Prose that passes the question above belongs in the repo first. Is there a home for it here — `CLAUDE.md`, a spec, a skill or a docs page — and is the edit small? If so, and your wrap-up path is rebase or pr, write it there in this change and record nothing: it then reaches the next agent without a search. A spec is a home only for behaviour the code already has. Otherwise — the home needs more than a small edit, it is in another repo, there is none, or the path is done and no edit lands — record it. The store is an inbox: a curator moves the entry to its home later.
 
 ### Preferences and decisions
 
