@@ -1,0 +1,247 @@
+-- allium: 3
+-- preferences.allium
+--
+-- Scope: Where an operator's working preference or decision is kept, how an
+--        agent sorts one it meets, and who writes it into its home. It
+--        applies to every agent that meets one: an agent at work, the
+--        learnings and retro skills, and a curator sorting store entries.
+-- Includes: PreferenceFinding (one per preference or decision met) and its
+--           path — sorted, then edited into a repo home, or proposed to the
+--           operator and written on their yes; the sorting test; the homes;
+--           the rule that the store keeps neither.
+-- Excludes: how a curator lists, sorts and marks store entries
+--           (learnings.allium: Curation); when the learnings and retro
+--           skills record a store entry (learnings-skill.allium,
+--           retro-skill.allium); the review and voice folders, which keep
+--           long lists for one kind of work (preference-review.allium,
+--           voice-skill.allium); the content of any preference.
+--
+-- STATUS: PROVISIONAL. The split, the personal home and the approval route
+-- wait for the operator's yes.
+--
+-- Design decisions:
+--   - The sorting test is one question: would this still hold in another
+--     repo? No: it is a decision about this repo, and it lives in this repo.
+--     Yes: it is the operator's personal preference, and it lives outside
+--     every repo.
+--   - A repo decision lives where it reaches the agents that work there and
+--     is reviewed like code: what the system does in the spec, a choice
+--     between real alternatives in an ADR under docs/adr/, how to work in
+--     the repo in docs/conventions.md or the skill for that work.
+--   - A personal preference holds in every repo and every session, so its
+--     home is the operator's global rules, which every session loads. They
+--     are always in context, so the file stays short: a preference is one
+--     line, and a new line that repeats an old one merges into it.
+--   - A personal preference that applies to one kind of work only, and grows
+--     a long list of its own, gets a personal folder read by the skill for
+--     that work, as reviews and voice have. No such folder is needed until a
+--     list outgrows the global rules.
+--   - The knowledge store keeps no preference and no decision, and no table
+--     of its own is added for them: a store entry reaches an agent only by
+--     search, and a table would bring back selection and staleness.
+--   - The operator's files belong to the operator. An agent writes a line
+--     there only after the operator approves the exact lines, and never
+--     commits there.
+
+use "./core.allium" as core
+
+------------------------------------------------------------
+-- Entities and Variants
+------------------------------------------------------------
+
+-- One preference or decision an agent met: stated by the operator in a
+-- session, found in a store entry, or noted by an agent.
+entity PreferenceFinding {
+    -- The preference or decision in one sentence.
+    text: String
+    -- The answer to the sorting test: it would still hold in another repo.
+    holds_in_other_repos: Boolean
+    home: spec | adr | repo_doc | skill | global_rules
+    -- For a personal preference: the absolute path of the file and the exact
+    -- lines proposed; absent for a repo decision.
+    path: String?
+    lines: String?
+
+    stage: sorted | edited_in_repo | proposed | written | declined
+
+    transitions stage {
+        sorted -> edited_in_repo
+        sorted -> proposed
+        proposed -> written
+        proposed -> declined
+        terminal: edited_in_repo, written, declined
+    }
+
+    is_personal: home = global_rules
+}
+
+------------------------------------------------------------
+-- Config
+------------------------------------------------------------
+
+config {
+    -- The operator's global rules, which every session loads.
+    global_rules_dir: String = "~/.claude/rules"
+    -- The file in it that holds the operator's working preferences.
+    preferences_file: String = "working-preferences.md"
+    -- Where a decision between alternatives is kept in a repo.
+    adr_dir: String = "docs/adr"
+}
+
+------------------------------------------------------------
+-- Rules
+------------------------------------------------------------
+
+rule SortPreference {
+    when: PreferenceMet(agent, text, holds_in_other_repos, home)
+
+    requires: holds_in_other_repos = (home = global_rules)
+
+    ensures: PreferenceFinding.created(
+        text: text,
+        holds_in_other_repos: holds_in_other_repos,
+        home: home,
+        path: null,
+        lines: null,
+        stage: sorted
+    )
+
+    @guidance
+        -- The agent asks whether the preference would still hold in another
+        -- repo (SortingIsOneQuestion). A preference that names this repo's
+        -- parts (its board, its tools, its skills, its specs) or makes sense
+        -- only here fails the test and is a repo decision. A preference
+        -- about how the operator likes to work, ask, decide or read passes
+        -- it. A statement about an outside system is neither: it is a fact
+        -- and follows the store's rules (learnings.allium).
+}
+
+rule EditRepoHome {
+    when: finding: PreferenceFinding.stage transitions_to sorted
+
+    requires: not finding.is_personal
+
+    ensures: finding.stage = edited_in_repo
+    -- observable output; no rule listens
+    ensures: RepoHomeEdited(finding: finding, home: finding.home)
+
+    @guidance
+        -- The agent edits the home in its own change when the home is in its
+        -- own repo, and the change reaches main by the task's wrap-up path.
+        -- A home in another repo is a task filed in that repo, and that
+        -- task's agent edits it. A decision about what the system does goes
+        -- into the spec first (spec, then tests, then code). A choice between
+        -- real alternatives is an ADR, one per decision whose alternatives
+        -- differ.
+}
+
+rule ProposePersonalPreference {
+    when: finding: PreferenceFinding.stage transitions_to sorted
+
+    requires: finding.is_personal
+
+    ensures: finding.path = preferences_path(config.global_rules_dir, config.preferences_file)
+    ensures: finding.lines = preference_line(finding.text)
+    ensures: finding.stage = proposed
+    -- observable output; no rule listens
+    ensures: PreferenceProposed(finding: finding, path: finding.path, lines: finding.lines)
+
+    @guidance
+        -- The proposal shows the absolute path and the exact lines, merged
+        -- with a line the file already holds when it says the same thing
+        -- (ProposalsShowPathAndLines). It reaches the operator by the agent's
+        -- usual route for a question: in the session when the operator is
+        -- there, else through the orchestrator of the agent's epic, which
+        -- passes it on as a waiting item. A curator that runs without the
+        -- operator names the proposal in its report (learnings.allium:
+        -- Curation).
+}
+
+rule OperatorApprovesPreference {
+    when: OperatorApprovedPreference(finding)
+
+    requires: finding.stage = proposed
+
+    ensures: finding.stage = written
+    -- observable output; no rule listens
+    ensures: PreferenceFileWritten(path: finding.path, lines: finding.lines)
+
+    @guidance
+        -- The agent in the session where the operator said yes writes the
+        -- lines, or the operator adds them. The write is the only action in
+        -- the operator's file (NeverCommitsInTheOperatorsFiles).
+}
+
+rule OperatorDeclinesPreference {
+    when: OperatorDeclinedPreference(finding)
+
+    requires: finding.stage = proposed
+
+    ensures: finding.stage = declined
+
+    @guidance
+        -- A declined preference is dropped. It is not recorded anywhere
+        -- else instead (TheStoreKeepsNoPreference).
+}
+
+------------------------------------------------------------
+-- Invariants
+------------------------------------------------------------
+
+-- A line reaches the operator's file only through a proposal the operator
+-- approved.
+invariant NothingIsWrittenUnapproved {
+    for finding in PreferenceFindings:
+        finding.stage = written implies finding.is_personal and finding.lines != null
+}
+
+-- A personal preference never goes into a repo, and a repo decision never
+-- goes into the operator's file.
+invariant HomeFollowsTheSortingTest {
+    for finding in PreferenceFindings:
+        finding.is_personal = finding.holds_in_other_repos
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+surface PreferenceSorting {
+    facing _: core/DispatchedAgent
+
+    provides:
+        PreferenceMet(agent, text, holds_in_other_repos, home)
+
+    @guarantee SortingIsOneQuestion
+        -- Every preference or decision is sorted by the one question in
+        -- SortPreference, whoever meets it: an agent at work, the learnings
+        -- and retro skills, or a curator reading a store entry.
+
+    @guarantee TheStoreKeepsNoPreference
+        -- No agent records a preference or a decision with learning_record.
+        -- A repo decision goes into the repo, and a personal preference is
+        -- proposed to the operator. The store keeps facts about outside
+        -- systems only (learnings.allium).
+}
+
+surface PreferenceApproval {
+    facing _: core/Operator
+
+    context finding: PreferenceFinding
+
+    exposes:
+        finding.path
+        finding.lines
+
+    provides:
+        OperatorApprovedPreference(finding) when finding.stage = proposed
+        OperatorDeclinedPreference(finding) when finding.stage = proposed
+
+    @guarantee ProposalsShowPathAndLines
+        -- Each proposal shows the file's absolute path and the exact lines
+        -- to write, so the operator approves what lands, not a summary.
+
+    @guarantee NeverCommitsInTheOperatorsFiles
+        -- The approved write is the only action in the operator's files. No
+        -- agent runs git there; the files belong to the operator.
+}
