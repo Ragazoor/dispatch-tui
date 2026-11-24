@@ -88,7 +88,7 @@ expect gates "untracked doc"
 fresh
 echo b >>README.md
 commit_all
-expect gates "README"
+expect full "README: tests read its names"
 
 fresh
 echo b >>docs/specs/core.allium

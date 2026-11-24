@@ -5,6 +5,7 @@ mod keybindings;
 mod learnings;
 mod managed_feeds;
 mod orchestration;
+mod readme;
 mod review_command;
 mod tasks;
 mod usage;
