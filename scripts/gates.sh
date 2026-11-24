@@ -107,6 +107,12 @@ echo "task-window-kills..."
 echo "task-window-kills self-test..."
 bash ./scripts/test-check-task-window-kills.sh
 
+echo "retired-ids..."
+./scripts/check-retired-ids.sh
+
+echo "retired-ids self-test..."
+bash ./scripts/test-check-retired-ids.sh
+
 echo "commit-msg self-test..."
 bash ./scripts/test-check-commit-msg.sh
 

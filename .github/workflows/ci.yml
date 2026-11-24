@@ -445,6 +445,12 @@ jobs:
       - name: Self-test the task-window-kills checker
         run: bash ./scripts/test-check-task-window-kills.sh
 
+      - name: Reject retired ids cited in docs
+        run: ./scripts/check-retired-ids.sh
+
+      - name: Self-test the retired-ids checker
+        run: bash ./scripts/test-check-retired-ids.sh
+
       - name: Reject cross-store generated-id assertions in conformance tests
         run: ./scripts/check-conformance-ids.sh
 
