@@ -169,10 +169,14 @@ impl StoreConnector for SpacetimeSdkConnector {
 
         let (answer, applied) = answer_once::<Result<(), String>>();
         let on_error = answer.clone();
+        let rows = Arc::clone(&self.rows);
 
         let handle: SubscriptionHandle = connection
             .subscription_builder()
-            .on_applied(move |_ctx| answer(Ok(())))
+            .on_applied(move |ctx| {
+                super::wiring::seed_rows(&rows, &ctx.db);
+                answer(Ok(()))
+            })
             .on_error(move |_ctx, error| on_error(Err(error.to_string())))
             .subscribe(queries);
         self.replace_subscription(handle);

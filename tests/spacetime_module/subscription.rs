@@ -141,6 +141,63 @@ fn a_row_written_elsewhere_arrives_through_the_subscription() {
     });
 }
 
+/// `sync.allium`: `InitialSubscriptionApplied` means the store's rows have
+/// arrived. The SDK answers `on_applied` before it runs the row callbacks for
+/// the same message, so `subscribe` must not return until every initial row
+/// is in `SharedRows`: a one-shot command reads right after it (`dispatch
+/// plan`, `dispatch repo list`) and has nothing to wait for. Enough rows
+/// that the callbacks take longer than the caller's wake-up.
+#[test]
+fn subscribe_returns_with_every_initial_row_in_shared_rows() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+    const TASKS: i64 = 2000;
+    let instance = Instance::start("module-test");
+    let published = instance.publish(&module_path(), None);
+    assert!(published.status.success(), "{}", describe(&published));
+
+    let rows = Arc::new(SharedRows::new());
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+
+    runtime.block_on(async {
+        let connector = SpacetimeSdkConnector::new(instance.database(), rows.clone());
+        let accepted = connector
+            .connect(&instance.host(), None)
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        follow(&instance, &accepted.identity, 1);
+        call_ok(
+            &instance,
+            "seed_epics",
+            serde_json::json!([shared_epic(1, "Followed", 0)]),
+        );
+        let ids: Vec<i64> = (1..=TASKS).collect();
+        for chunk in ids.chunks(100) {
+            let tasks: Vec<_> = chunk
+                .iter()
+                .map(|&id| task_json(id, "seeded", "backlog", 1, "host-b"))
+                .collect();
+            call_ok(&instance, "seed_tasks", serde_json::Value::Array(tasks));
+        }
+
+        connector
+            .subscribe(&SubscriptionRequest::new(
+                accepted.identity.clone(),
+                "host-a",
+            ))
+            .await
+            .unwrap_or_else(|e| panic!("subscribe: {e}"));
+
+        assert_eq!(rows.epics().len(), 1, "the followed epic, read at once");
+        assert_eq!(
+            rows.tasks().len(),
+            TASKS as usize,
+            "every task, read at once"
+        );
+    });
+}
+
 /// **Task #4927**: following an epic brings its whole sub-epic tree, at any
 /// depth, and keeps bringing it as the tree grows.
 ///
