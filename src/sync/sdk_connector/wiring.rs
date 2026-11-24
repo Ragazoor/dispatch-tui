@@ -119,7 +119,7 @@ impl SpacetimeSdkConnector {
 /// Upsert every row `db`'s client cache holds into `rows`, for every table
 /// [`SpacetimeSdkConnector::wire_rows`] wires.
 ///
-/// For a subscription's `on_applied`: the SDK (2.12, `apply_update`) calls it
+/// For a subscription's `on_applied`: the SDK (2.12, in its apply_update) calls it
 /// after the initial rows are in its cache but BEFORE their row callbacks run,
 /// so an answer sent from `on_applied` alone lets the caller read
 /// `SharedRows` before the rows are there (`sync.allium`:

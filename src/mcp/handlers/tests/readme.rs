@@ -71,7 +71,8 @@ fn bad_tags(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// A span shaped like an MCP tool name: `noun_verb`, the noun may be hyphenated.
+/// A span shaped like an MCP tool name: a noun, an underscore and a verb; the
+/// noun may be hyphenated.
 fn is_tool_name(span: &str) -> bool {
     let Some((noun, verb)) = span.split_once('_') else {
         return false;
