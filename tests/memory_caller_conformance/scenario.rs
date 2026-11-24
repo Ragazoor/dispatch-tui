@@ -638,9 +638,9 @@ fn memory_caller_matches_the_real_reducers() {
         ] {
             real.patch_task(real_id, done_patch()).await.unwrap();
             mem.patch_task(mem_id, done_patch()).await.unwrap();
-            real.delete_task(real_id).await.unwrap();
+            real.delete_task(real_id).await.unwrap().applied().unwrap();
             wait_for!(rows_real.task(real_id).is_none());
-            mem.delete_task(mem_id).await.unwrap();
+            mem.delete_task(mem_id).await.unwrap().applied().unwrap();
         }
 
         real.unsubscribe_from_epic(subscriber.into(), EpicId(epic2_id_real))
@@ -1479,7 +1479,7 @@ fn memory_caller_matches_the_real_reducers() {
         mem.patch_task(held_mem, mark_done()).await.unwrap();
         real.delete_task(held_real).await.unwrap().applied().unwrap();
         wait_for!(rows_real.task(held_real).is_none());
-        mem.delete_task(held_mem).await.unwrap();
+        mem.delete_task(held_mem).await.unwrap().applied().unwrap();
         assert!(rows_mem.task(held_mem).is_none());
 
         // -- work packages (`work-packages.allium`) -----------------------------
@@ -1983,9 +1983,9 @@ fn memory_caller_matches_the_real_reducers() {
             .task(retire_task_real)
             .is_some_and(|t| t.status == TaskStatus::Done));
         mem.patch_task(retire_task_mem, mark_done()).await.unwrap();
-        real.delete_task(retire_task_real).await.unwrap();
+        real.delete_task(retire_task_real).await.unwrap().applied().unwrap();
         wait_for!(rows_real.task(retire_task_real).is_none());
-        mem.delete_task(retire_task_mem).await.unwrap();
+        mem.delete_task(retire_task_mem).await.unwrap().applied().unwrap();
         // The retired record is private to the module (no view serves it), so
         // the pair is compared by what it does: ingesting the retired item
         // again inserts nothing.
@@ -2013,9 +2013,9 @@ fn memory_caller_matches_the_real_reducers() {
             "a retired feed item is not ingested again"
         );
 
-        real.delete_epic(EpicId(feed_epic_id_real)).await.unwrap();
+        real.delete_epic(EpicId(feed_epic_id_real)).await.unwrap().applied().unwrap();
         wait_for!(rows_real.epic(EpicId(feed_epic_id_real)).is_none());
-        mem.delete_epic(EpicId(feed_epic_id_mem)).await.unwrap();
+        mem.delete_epic(EpicId(feed_epic_id_mem)).await.unwrap().applied().unwrap();
 
         // -- delete_task's learnings cascade (learnings, task #5003) ----------------
         // `delete_task_side_effects`'s learnings half: a sourced learning is
@@ -2058,9 +2058,9 @@ fn memory_caller_matches_the_real_reducers() {
         compare_task(task_id_real.0);
         compare_epic(epic_id_real);
 
-        real.delete_task(task_id_real).await.unwrap();
+        real.delete_task(task_id_real).await.unwrap().applied().unwrap();
         wait_for!(rows_real.task(task_id_real).is_none());
-        mem.delete_task(task_id_mem).await.unwrap();
+        mem.delete_task(task_id_mem).await.unwrap().applied().unwrap();
         assert!(rows_mem.task(task_id_mem).is_none());
         compare_epic(epic_id_real);
 
@@ -2081,14 +2081,14 @@ fn memory_caller_matches_the_real_reducers() {
         assert!(rows_real.retrievals_for_task(task_id_real).is_empty());
         assert!(rows_mem.retrievals_for_task(task_id_mem).is_empty());
 
-        real.delete_epic(EpicId(epic_id_real)).await.unwrap();
+        real.delete_epic(EpicId(epic_id_real)).await.unwrap().applied().unwrap();
         wait_for!(rows_real.epic(EpicId(epic_id_real)).is_none());
-        mem.delete_epic(EpicId(epic_id_mem)).await.unwrap();
+        mem.delete_epic(EpicId(epic_id_mem)).await.unwrap().applied().unwrap();
         assert!(rows_mem.epic(EpicId(epic_id_mem)).is_none());
 
-        real.delete_epic(EpicId(epic2_id_real)).await.unwrap();
+        real.delete_epic(EpicId(epic2_id_real)).await.unwrap().applied().unwrap();
         wait_for!(rows_real.epic(EpicId(epic2_id_real)).is_none());
-        mem.delete_epic(EpicId(epic2_id_mem)).await.unwrap();
+        mem.delete_epic(EpicId(epic2_id_mem)).await.unwrap().applied().unwrap();
         assert!(rows_mem.epic(EpicId(epic2_id_mem)).is_none());
     });
 }
