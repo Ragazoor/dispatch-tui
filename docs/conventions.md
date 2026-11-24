@@ -798,6 +798,13 @@ and a later agent picks up and fixes any breakage the combination causes
 (`AgentsRunTheVerifyCommand` in `docs/specs/mcp-task-tools.allium`). Assume a
 function you did not write may have been rewritten since you read it.
 
+**On the rebase path, rebase rather than merge.** The wrap-up rebase is a plain
+`git rebase <base>` (`src/dispatch/finish.rs`), which drops merge commits and
+replays the commits under them. A conflict you resolved in a merge commit comes
+back as a wrap-up conflict, and any fix you made inside the merge commit is
+lost. When your branch is unpushed, run `git rebase main` yourself instead and
+resolve each conflict on the commit that causes it.
+
 **Compare against `main`, not `origin/main`.** A sibling agent wrapping up with
 the rebase path fast-forwards the *local* `main` in the parent checkout and does
 not push, so `HEAD..origin/main` can be empty while `HEAD..main` holds the very
