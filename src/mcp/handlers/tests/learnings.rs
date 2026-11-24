@@ -102,6 +102,16 @@ async fn record_learning_creates_proposed_entry() {
     assert!(resp.error.is_none(), "unexpected error: {:?}", resp.error);
     let text = extract_response_text(&resp);
     assert!(text.contains("active"), "expected 'active' in: {text}");
+    // RecordLearningViaMcp: the entry reaches later agents through
+    // learning_search, never through a prompt (TheKnowledgeBaseIsPulledNotPushed).
+    assert!(
+        text.contains("learning_search finds it"),
+        "the reply must say learning_search finds the entry: {text}"
+    );
+    assert!(
+        !text.contains("inject") && !text.contains("prompt"),
+        "the reply must not claim the entry reaches a prompt: {text}"
+    );
 
     let filter = crate::store::LearningFilter {
         status: Some(crate::models::LearningStatus::Approved),

@@ -57,8 +57,7 @@ mod dispatch_seam {
                 .unwrap(),
         );
         let row = svc.db.dispatch_request(id).await.unwrap();
-        svc.serve_dispatch_request(row, crate::embeddings::EmbeddingService::new_test())
-            .await
+        svc.serve_dispatch_request(row).await
     }
 
     /// The happy path end to end: the module, not the caller, records where
@@ -187,9 +186,7 @@ mod dispatch_seam {
         assert_eq!(db.dispatch_requests().await.len(), 1);
 
         let row = db.dispatch_request(won[0]).await.unwrap();
-        let outcome = svc
-            .serve_dispatch_request(row, crate::embeddings::EmbeddingService::new_test())
-            .await;
+        let outcome = svc.serve_dispatch_request(row).await;
         assert!(
             matches!(outcome, ServedDispatch::Dispatched(_)),
             "the one request is provisioned once: {outcome:?}"

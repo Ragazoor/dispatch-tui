@@ -153,30 +153,29 @@ Feed tasks appear in their own column on the kanban board (`SubStatus::Feed`). T
 
 ## Knowledge Base Flow
 
-The Knowledge Base lets dispatched agents record knowledge entries that are automatically injected into future dispatch prompts.
+The Knowledge Base is an inbox: dispatched agents record findings that have no home in the repo yet, and later agents find them with `learning_search`. No prompt carries its entries; lasting knowledge lives in the repo (`docs/specs/learnings.allium`).
 
 ### End-to-end lifecycle
 
-1. **Agent records** — calls `learning_record(task_id, kind, summary, scope, ...)` during a task or at wrap-up. The entry is immediately active and will appear in future dispatch prompts for agents working in the matching scope.
-2. **Future dispatches** — when an agent is launched, `dispatch_with_prompt()` queries approved entries for the task's context and prepends them to the prompt (see `docs/specs/learnings.allium`).
-3. **Agent rates** — calls `learning_rate(task_id, ratings)` when it acts on retrieved entries (`ratings` is a list of `{learning_id, verdict}`, applied all or nothing). `helped` increments `upvote_count` (raising the entry's priority in future results); `wrong` decrements `upvote_count` (a downvote; may go negative) and leaves the status unchanged; `not_applicable` (an injected entry the agent read that did not fit the task) leaves the entry untouched and records the verdict; three of them from tasks in one repo, with no `helped` there, leave the entry out of that repo's dispatch injection (it stays findable through `learning_search`). Only entries surfaced to the task (injected or returned by `learning_search`) can be rated. There is no human-approval step and no human-facing curation surface: entries land approved, and curation happens through MCP (`learning_rate`, `learning_delete`) plus a background job that archives approved entries with a non-positive score that have gone stale (see `docs/specs/learnings.allium`: `ArchiveStaleLearning`).
+1. **Agent records** — calls `learning_record(task_id, kind, summary, scope, ...)` during a task or at wrap-up. The entry is immediately active, and `learning_search` finds it for agents working in the matching scope.
+2. **Agent searches** — calls `learning_search(task_id, query)` when something is unclear. Each returned entry is recorded as a retrieval for the task, which makes it rateable.
+3. **Agent rates** — calls `learning_rate(task_id, ratings)` when it acts on retrieved entries (`ratings` is a list of `{learning_id, verdict}`, applied all or nothing). `helped` increments `upvote_count` (raising the entry's priority in future results); `wrong` decrements `upvote_count` (a downvote; may go negative) and leaves the status unchanged; `not_applicable` (a result the agent read closely that did not fit the task) leaves the entry untouched and records the verdict. Only entries `learning_search` returned to the task can be rated. There is no human-approval step and no human-facing curation surface: entries land approved, and curation happens through MCP (`learning_rate`, `learning_delete`) plus a background job that archives approved entries with a non-positive score that have gone stale (see `docs/specs/learnings.allium`: `ArchiveStaleLearning`).
 
 ### Scope model
 
-Each learning has a `scope` that determines which tasks receive it:
+Each learning has a `scope` that determines which tasks' searches rank it higher:
 
-| Scope | Included when | `scope_ref` |
+| Scope | Boosted when | `scope_ref` |
 |-------|---------------|-------------|
 | `user` | Always | `null` |
 | `repo` | Task's repo path matches | `repo_path` |
 | `epic` | Task belongs to this epic | `str(epic_id)` |
-| `task` | Only via explicit `learning_search` | `str(task_id)` |
 
-`scope_ref` is auto-derived from the task context when omitted. `task`-scoped entries are excluded from auto-injection (they capture task-specific outcomes and must be fetched on demand).
+`scope_ref` is auto-derived from the task context when omitted.
 
 ### Ordering
 
-Candidate entries are fetched from the store ordered by kind (`procedural` first), then scope specificity (`epic` → `repo` → `user`), then `upvote_count DESC`. That ordering only selects the candidate set: the injected block itself is RAG-ranked by relevance to the task, so `kind` confers no precedence in the final prompt. Procedural entries are **not** prepended as a verbatim prefix — every retrieved entry, procedural included, goes into the single ranked block.
+`learning_search` ranks entries by embedding similarity to the query plus a scope and upvote boost (`docs/specs/learnings.allium`: "Ranking"). `kind` confers no precedence.
 
 ### Status lifecycle
 
@@ -184,7 +183,7 @@ Candidate entries are fetched from the store ordered by kind (`procedural` first
 approved → archived (terminal)
 ```
 
-Approved entries affect dispatch; archived entries do not. `rejected` remains a valid `LearningStatus` because existing rows still carry it, but nothing writes it any more — the reject path was removed with the TUI overlay.
+Approved entries are searchable; archived entries are not. `rejected` remains a valid `LearningStatus` because existing rows still carry it, but nothing writes it any more — the reject path was removed with the TUI overlay.
 
 ### Implementation references
 

@@ -600,7 +600,7 @@ So every index after the fetch depends on choices the test made earlier, which i
 ```rust
 let script = DispatchScript::dispatch();      // reused worktree, fetch ok, full launch
 let mock = script.runner();
-dispatch_agent(&task, &mock, None, &LearningInjections::default(), None).unwrap();
+dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
 let calls = mock.recorded_calls();
 let arg = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
@@ -725,7 +725,7 @@ Bare PascalCase is unscannable for the same reason: an Allium block name and a R
 
 - `core.allium: "Interval literals"` — resolved against `docs/specs/core.allium`, whatever directory prefix the citation carries.
 - `see "Column Sections" in docs/specs/core.allium` — the largest population in the corpus. A bare name resolves under `docs/specs/` for `.allium` and `docs/` for `.md`.
-- a spec's own `see "Derived review sections" below` — **specs only**. In `CLAUDE.md` the same shape points *out* of the file: "Validated knowledge for this task" above names a block of the dispatch prompt, prepended at runtime and nowhere in the repo.
+- a spec's own `see "Derived review sections" below` — **specs only**. In `CLAUDE.md` the same shape points *out* of the file: "Your task is" above names the dispatch prompt, which is composed at runtime and is nowhere in the repo.
 
 **Resolution is occurrence, not heading equality**, and it is case-insensitive. Requiring the quoted text to equal a heading was measured against the real corpus at #4760: it flagged 4 citations, of which 1 was real rot. The corpus legitimately cites a heading **prefix**, a heading **substring**, a **bolded list item** that is not a heading at all (`- **Bulk reads skip and warn.**`), and plain **prose** — four different shapes that would all have to be reworded to make a strict gate green. Requiring the text merely to *occur* in the target file flagged 2 across the same 67 citations, both real, none false.
 

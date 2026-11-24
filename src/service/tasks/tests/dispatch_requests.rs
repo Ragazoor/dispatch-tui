@@ -143,10 +143,6 @@ fn ready<F: Future>(f: F) -> F::Output {
     }
 }
 
-fn emb() -> Arc<crate::embeddings::EmbeddingService> {
-    crate::embeddings::EmbeddingService::new_test()
-}
-
 // ===========================================================================
 // Asking: RequestDispatch through the service
 // ===========================================================================
@@ -253,7 +249,7 @@ async fn serve_claims_provisions_and_reports_dispatched() {
             .unwrap(),
     );
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     let ServedDispatch::Dispatched(result) = outcome else {
         panic!("expected Dispatched, got {outcome:?}");
@@ -292,7 +288,7 @@ async fn serve_launches_the_agent_the_row_names() {
             .unwrap(),
     );
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     let ServedDispatch::Dispatched(result) = outcome else {
         panic!("expected Dispatched, got {outcome:?}");
@@ -318,7 +314,7 @@ async fn serve_launches_the_quick_agent_for_a_quick_row() {
             .unwrap(),
     );
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     let ServedDispatch::Dispatched(result) = outcome else {
         panic!("expected Dispatched, got {outcome:?}");
@@ -355,7 +351,7 @@ async fn serve_ignores_a_row_for_another_host() {
     let runner = Arc::new(MockProcessRunner::new(vec![]));
     let svc = fx.svc(runner.clone());
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     assert!(
         matches!(outcome, ServedDispatch::ClaimRefused(_)),
@@ -386,7 +382,7 @@ async fn serve_provisions_nothing_when_its_claim_is_refused() {
         .unwrap()
         .won());
 
-    let outcome = svc.serve_dispatch_request(stale_copy, emb()).await;
+    let outcome = svc.serve_dispatch_request(stale_copy).await;
 
     assert!(
         matches!(outcome, ServedDispatch::ClaimRefused(_)),
@@ -411,7 +407,7 @@ async fn serve_tells_an_unsent_claim_from_a_refused_one() {
     fx.caller
         .fail_next("claim_dispatch_request", InjectedFault::Unsent);
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     assert!(
         matches!(outcome, ServedDispatch::ClaimNotSent(_)),
@@ -438,7 +434,7 @@ async fn serve_reports_a_provisioning_failure_and_the_module_releases_the_claim(
             .unwrap(),
     );
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     let ServedDispatch::Failed(reason) = outcome else {
         panic!("expected Failed, got {outcome:?}");
@@ -525,7 +521,7 @@ async fn a_stalled_subprocess_fails_the_dispatch_at_the_rows_deadline() {
     // (one deadline from requested_at, whatever the state — D4).
     fx.clock.advance(chrono::Duration::seconds(55));
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     let timeouts = stalling.fetch_timeouts.lock().unwrap().clone();
     assert!(
@@ -567,7 +563,7 @@ async fn a_row_served_after_its_deadline_runs_nothing() {
     );
     fx.clock.advance(chrono::Duration::seconds(61));
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     assert!(
         matches!(&outcome, ServedDispatch::Failed(r) if r == crate::dispatch::DEADLINE_PASSED),
@@ -664,7 +660,7 @@ async fn a_row_timed_out_under_the_host_is_torn_down_not_recorded() {
     });
     let svc = fx.svc(runner.clone());
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     assert!(
         matches!(outcome, ServedDispatch::Failed(_)),
@@ -749,7 +745,7 @@ async fn a_task_deleted_under_the_host_is_torn_down() {
     });
     let svc = fx.svc(runner.clone());
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     assert!(
         matches!(outcome, ServedDispatch::Failed(_)),
@@ -800,7 +796,7 @@ async fn a_task_moved_back_to_backlog_under_the_host_is_torn_down() {
     });
     let svc = fx.svc(runner.clone());
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     let ServedDispatch::Failed(reason) = outcome else {
         panic!("a dispatch given up by the operator is a failure, got {outcome:?}");
@@ -872,7 +868,7 @@ async fn a_dispatch_finished_past_the_deadline_is_torn_down_and_failed() {
     });
     let svc = fx.svc(runner.clone());
 
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
 
     let ServedDispatch::Failed(reason) = outcome else {
         panic!("a report past the deadline is a failure, got {outcome:?}");
@@ -947,7 +943,7 @@ async fn serve_with_report_faults(
     }
     let runner = Arc::new(script_with_spare_teardown());
     let svc = fx.svc(runner.clone());
-    let outcome = svc.serve_dispatch_request(fx.row(id).await, emb()).await;
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
     (outcome, id, runner)
 }
 

@@ -22,9 +22,9 @@
 --           tool descriptions a prompt must not shadow (see
 --           mcp-task-tools.allium: ToolDescriptionsStateBehaviourAndNameNoCode).
 --
--- Specified ahead of its code: TheKnowledgeBaseIsPulledNotPushed and the
--- orchestrator prompt's curation part. The prompts still carry a knowledge
--- block until the build removes it.
+-- Specified ahead of its code: TheKnowledgeBaseIsPulledNotPushed for the
+-- orchestrator prompt, and its curation part. The orchestrator prompt still
+-- carries a knowledge block until the build removes it.
 
 use "./core.allium" as core
 use "./dispatch.allium" as dispatch

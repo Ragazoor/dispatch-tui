@@ -177,7 +177,6 @@ impl Fixture {
             &self.server.runner(),
             &self.server.runner(),
             None,
-            &Default::default(),
         )
         .expect("dispatch_agent")
     }
@@ -573,7 +572,6 @@ fn dispatch_refuses_to_create_a_second_window_under_a_live_name() {
         &fx.server.runner(),
         &fx.server.runner(),
         None,
-        &Default::default(),
     )
     .expect_err("dispatch must refuse a name a live window already holds");
     assert!(

@@ -828,8 +828,7 @@ worktree is on another machine.",
         "Query the knowledge base by semantic similarity to your task's context. Results are \
 ranked by embedding similarity plus a scope and upvote boost, and entries below the similarity \
 threshold are dropped — so an empty result means nothing relevant was found, not that the store is \
-empty. The entries already injected into your prompt are not excluded, so \
-expect overlap with those. Call it when something is unclear, before guessing or asking.",
+empty. Call it when something is unclear, before guessing or asking.",
         {
             "type": "object",
             "properties": {
@@ -859,7 +858,7 @@ expect overlap with those. Call it when something is unclear, before guessing or
 Call any time you act on retrieved learnings, and rate every entry you have acted on in one call. \
 'helped' upvotes an entry (a usefulness signal that boosts ranking); 'wrong' downvotes it (may go \
 negative) — neither changes its status, and there is no human review step. You can only rate a \
-learning that was surfaced to you (injected into your prompt or returned by learning_search). \
+learning that learning_search returned to you. \
 The call is all or nothing: if any pair is refused, none is written and the error names it.",
         {
             "type": "object",
@@ -882,7 +881,7 @@ The call is all or nothing: if any pair is refused, none is written and the erro
                             "verdict": {
                                 "type": "string",
                                 "enum": crate::models::LearningVerdict::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>(),
-                                "description": "'helped' — the entry applied and was useful (upvotes it). 'wrong' — the entry misled you or is inaccurate (downvotes it; may go negative). 'not_applicable' — you read an injected entry and it did not fit this task (score unchanged; it tells the store the entry was off-topic here). No verdict changes the entry's status."
+                                "description": "'helped' — the entry applied and was useful (upvotes it). 'wrong' — the entry misled you or is inaccurate (downvotes it; may go negative). 'not_applicable' — you read the entry closely and it did not fit this task (score unchanged). No verdict changes the entry's status."
                             }
                         },
                         "required": ["learning_id", "verdict"]

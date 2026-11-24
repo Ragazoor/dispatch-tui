@@ -110,11 +110,7 @@ impl TaskService {
     /// rows reach here: [`dispatch::DispatchRequestObserver`] hands out no
     /// other (`HostClaimsDispatch`'s `requires: request.host = local_host()`),
     /// and the module refuses a claim from any other host.
-    pub async fn serve_dispatch_request(
-        &self,
-        request: DispatchRequest,
-        emb_svc: Arc<crate::embeddings::EmbeddingService>,
-    ) -> ServedDispatch {
+    pub async fn serve_dispatch_request(&self, request: DispatchRequest) -> ServedDispatch {
         let id = request.id;
         match self.db.claim_dispatch_request(id).await {
             Ok(true) => {}
@@ -139,9 +135,9 @@ impl TaskService {
             }
         };
 
-        // The prologue runs a local embedding inference and several writes, so
-        // it happens before the task is handed to the blocking pool.
-        let inputs = match dispatch::prepare_inputs(&*self.db, &task, &emb_svc).await {
+        // The prologue reads the store, so it happens before the task is
+        // handed to the blocking pool.
+        let inputs = match dispatch::prepare_inputs(&*self.db, &task).await {
             Ok(inputs) => inputs,
             Err(e) => return self.report_failure(&request, &format!("{e:#}")).await,
         };

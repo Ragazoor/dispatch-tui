@@ -53,15 +53,7 @@ fn dispatch_script_matches_a_real_dispatch() {
     let script = DispatchScript::dispatch();
     let mock = script.runner();
 
-    dispatch_agent(
-        &make_task(&repo_path),
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &Default::default(),
-    )
-    .unwrap();
+    dispatch_agent(&make_task(&repo_path), "atlas", &mock, &mock, None).unwrap();
 
     script.assert_matches(&mock.recorded_calls());
 }
@@ -228,15 +220,7 @@ fn pr_head_script_matches_a_real_review_dispatch() {
     let script = DispatchScript::dispatch().pr_head(PrHead::Branch("feature-x"));
     let mock = script.runner();
 
-    dispatch_agent(
-        &pr_review_task(&repo_path),
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &Default::default(),
-    )
-    .unwrap();
+    dispatch_agent(&pr_review_task(&repo_path), "atlas", &mock, &mock, None).unwrap();
 
     script.assert_matches(&mock.recorded_calls());
 }

@@ -384,6 +384,18 @@ fn retro_text_holds_each_session_guarantee() {
             "DetailLivesInTheFilingReference",
             "read `references/filing.md` before you act",
         ),
+        (
+            "RepoHomeFirst",
+            "ask first whether this repo has a home for it",
+        ),
+        (
+            "RepoHomeFirst",
+            "write it there, count it as context fixed, and record nothing",
+        ),
+        (
+            "ProposePreference",
+            "A personal preference, one that would still hold in another repo, is never recorded",
+        ),
     ];
     for (guarantee, needle) in in_skill {
         assert!(

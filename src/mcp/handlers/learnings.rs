@@ -214,10 +214,7 @@ fn recorded_text(
     scope: LearningScope,
     similar: &[crate::models::Learning],
 ) -> String {
-    let mut text = format!(
-        "Learning {learning_id} recorded and active. \
-         It will be injected into future dispatch prompts for matching tasks."
-    );
+    let mut text = format!("Learning {learning_id} recorded and active; learning_search finds it.");
     if similar.is_empty() {
         return text;
     }

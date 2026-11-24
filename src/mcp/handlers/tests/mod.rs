@@ -139,9 +139,8 @@ fn spawn_host(state: &Arc<McpState>) -> tokio::task::JoinHandle<()> {
             let rows = state.db.dispatch_requests().await;
             for row in dispatches.observe(&rows) {
                 let svc = state.task_svc.clone();
-                let emb = state.embedding_service.clone();
                 tokio::spawn(async move {
-                    svc.serve_dispatch_request(row, emb).await;
+                    svc.serve_dispatch_request(row).await;
                 });
             }
             let rows = state.db.session_requests().await;
@@ -740,6 +739,20 @@ fn tool_def(name: &str) -> Value {
 /// The description of `name` as `tools/list` advertises it.
 fn tool_description(name: &str) -> String {
     tool_def(name)["description"].as_str().unwrap().to_string()
+}
+
+/// `TheKnowledgeBaseIsPulledNotPushed` in `docs/specs/dispatch-prompt.allium`:
+/// no prompt carries knowledge-base entries, so no learning tool, schema
+/// included, may describe an entry as injected into the agent's prompt.
+#[test]
+fn learning_tools_claim_no_prompt_injection() {
+    for name in ["learning_search", "learning_rate", "learning_record"] {
+        let def = tool_def(name).to_string().to_lowercase();
+        assert!(
+            !def.contains("inject") && !def.contains("your prompt"),
+            "{name} must not describe entries as reaching the prompt: {def}"
+        );
+    }
 }
 
 /// rule-guidance.DispatchTaskViaMcp ("The tool description advertises both paths

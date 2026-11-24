@@ -50,14 +50,7 @@ fn dispatch_pr_review_task_bases_worktree_on_pr_head_branch() {
     // git calls we assert on were recorded during provisioning beforehand. The
     // failure then rolls the fresh worktree back, hence the two trailing
     // responses above.
-    let _ = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let _ = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
     let calls = mock.recorded_calls();
     assert_eq!(
@@ -98,14 +91,7 @@ fn dispatch_pr_review_task_never_measures_the_pr_head_branch() {
     // calls we assert on were recorded during provisioning beforehand. The
     // failure then rolls the fresh worktree back, hence the two trailing
     // responses above.
-    let _ = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let _ = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
     let calls = mock.recorded_calls();
     assert!(
@@ -128,15 +114,7 @@ fn dispatch_pr_review_task_prompt_rebases_onto_pr_branch() {
         .runner();
 
     let task = pr_review_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let prompt =
         std::fs::read_to_string(format!("{repo_path}/.worktrees/42-fix-bug/.claude-prompt"))
@@ -169,15 +147,7 @@ fn dispatch_prompt_includes_fetch_warning_when_fetch_fails() {
     let mock = DispatchScript::dispatch().fetch_is_unreachable().runner();
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let prompt =
         std::fs::read_to_string(format!("{repo_path}/.worktrees/42-fix-bug/.claude-prompt"))
@@ -202,15 +172,7 @@ fn dispatch_agent_carries_the_reuse_flag_into_its_result() {
     let mock = DispatchScript::dispatch().runner();
 
     let task = make_task(&repo_path);
-    let result = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    let result = dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     assert!(
         result.reused_worktree,
@@ -227,15 +189,7 @@ fn dispatch_prompt_has_no_warning_when_fetch_succeeds() {
     let mock = script.runner();
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let prompt =
         std::fs::read_to_string(format!("{repo_path}/.worktrees/42-fix-bug/.claude-prompt"))
@@ -255,14 +209,7 @@ fn dispatch_non_review_task_skips_gh_and_bases_worktree_on_origin() {
 
     // make_task has tag None / url None — a plain implementation task.
     let task = make_task(&repo_path);
-    let _ = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let _ = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
     let calls = mock.recorded_calls();
     assert!(
@@ -284,14 +231,7 @@ fn dispatch_review_task_pr_resolution_failure_falls_back_to_base() {
     let mock = script.runner();
 
     let task = pr_review_task(&repo_path);
-    let _ = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let _ = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
     assert_eq!(
         worktree_add_start_point(&mock.recorded_calls()),
@@ -310,14 +250,7 @@ fn dispatch_review_task_fork_pr_falls_back_to_base() {
     let mock = script.runner();
 
     let task = pr_review_task(&repo_path);
-    let _ = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let _ = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
     assert_eq!(
         worktree_add_start_point(&mock.recorded_calls()),
@@ -1426,15 +1359,7 @@ fn dispatch_uses_task_base_branch_in_prompt() {
 
     let mut task = make_task(&repo_path);
     task.base_branch = "master".into();
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     // Verify the prompt uses task.base_branch directly — no symbolic-ref call needed
     let prompt_file = worktree_dir.join(".claude-prompt");
@@ -1464,14 +1389,7 @@ fn dispatch_fails_fast_if_git_fails() {
     let mock = MockProcessRunner::new_with_delays(responses);
 
     let task = make_task(&repo_path);
-    let result = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let result = dispatch_agent(&task, "atlas", &mock, &mock, None);
     assert!(result.is_err());
     let calls = mock.recorded_calls();
     assert_eq!(
@@ -1490,15 +1408,7 @@ fn quick_dispatch_reuses_existing_worktree() {
     let mock = script.runner();
 
     let task = make_task(&repo_path);
-    quick_dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    quick_dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     assert!(
@@ -1519,15 +1429,7 @@ fn quick_dispatch_sends_rename_prompt() {
     let mock = script.runner();
 
     let task = make_task(&repo_path);
-    quick_dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    quick_dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let prompt_file = worktree_dir.join(".claude-prompt");
     let prompt = std::fs::read_to_string(prompt_file).unwrap();
@@ -1573,14 +1475,7 @@ fn dispatch_release_please_task_bases_worktree_on_pr_head_branch() {
     ]);
 
     let task = release_please_task(&repo_path);
-    let _ = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let _ = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
     let calls = mock.recorded_calls();
     assert_eq!(
@@ -1604,15 +1499,7 @@ fn dispatch_release_please_task_prompt_carries_the_release_runbook_and_pr_url() 
         .runner();
 
     let task = release_please_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let prompt = std::fs::read_to_string(format!(
         "{repo_path}/.worktrees/42-chore-master-release-8-21-10/.claude-prompt"

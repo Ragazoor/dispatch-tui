@@ -985,34 +985,21 @@ caveat applies if you enable the sandbox yourself outside of dispatch.
 
 ## Learning Store
 
-Dispatch maintains a learning store — approved knowledge that is injected into agent prompts automatically and can be queried or recorded via MCP tools.
+Dispatch maintains a learning store — an inbox of findings with no home in a repo yet, recorded and searched through MCP tools. No prompt carries its entries; agents query it with `learning_search`.
 
 ### Scopes
 
-Learnings are tagged with a scope that determines which tasks see them:
+Learnings are tagged with a scope that determines which tasks' searches boost them:
 
 | Scope     | Covers                        | Example use |
 |-----------|-------------------------------|-------------|
-| `user`    | All tasks for this user       | Editor preference, personal workflow rules |
+| `user`    | All tasks for this user       | How an outside system behaves |
 | `repo`    | All tasks in a repository     | Build toolchain, test patterns |
 | `epic`    | All tasks in an epic          | Shared design decisions for this feature |
-| `task`    | One specific task             | Episodic notes scoped to a single agent run |
-
-### Retrieval at Dispatch Time
-
-When an agent is dispatched, Dispatch queries approved learnings that match the task's context and injects them into the prompt. The union includes:
-
-- **Always**: `user`-scoped learnings
-- **Always**: `repo`-scoped learnings where `scope_ref` matches the task's repo path
-- **If task belongs to an epic**: `epic`-scoped learnings for that epic
-
-`task`-scoped learnings are **not** auto-injected. They can be retrieved explicitly via `learning_search` with a `tag_filter`.
 
 ### Ranking
 
-The SQL candidate query orders by kind (`procedural` first), then scope proximity (epic → repo → user), then confirmation count. That selects *which* entries are candidates; the injected block is then **RAG-ranked by relevance to the task**, so `kind` gives no precedence in the final prompt and procedural entries are not injected as a verbatim prompt prefix.
-
-The auto-inject cap is **10 learnings**. Agents can retrieve up to **50** via an explicit `learning_search` call.
+`learning_search` ranks approved entries by embedding similarity to the query plus a scope boost (epic → repo → user) and an upvote boost; `kind` gives no precedence. It returns 10 entries by default and up to **50** with `limit`.
 
 ### Recording a Learning
 
@@ -1024,18 +1011,20 @@ scope=repo    → scope_ref: task.repo_path
 scope=epic    → scope_ref: task.epic_id  (error if task has no epic)
 ```
 
-Recorded learnings are approved on creation and become eligible for injection immediately — there is no
+Recorded learnings are approved on creation and `learning_search` finds them immediately — there is no
 human approval step. Curation happens after the fact: agents rate entries via `learning_rate`, entries
 can be removed with `learning_delete`, and the background sweep archives approved-but-unhelpful entries
 left untouched past the staleness threshold.
 
 ### Examples
 
-**User preference** — applies to every task you run:
+**Outside-system fact** — holds in every repo:
 ```
-scope=user, kind=preference
-summary="Always use uv to run Python scripts, never python directly"
+scope=user, kind=pitfall
+summary="spacetime sql rejects GROUP BY, so aggregate a JSON dump outside the store"
 ```
+
+A preference the operator states is not recorded: it is sorted into a repo home or proposed for the operator's global rules (`docs/specs/preferences.allium`).
 
 **Repo convention** — applies to all tasks in this repository:
 ```

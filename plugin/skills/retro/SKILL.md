@@ -39,7 +39,7 @@ prevented it. These surfaces reach the next agent:
 | `docs/specs/*.allium` | the source of truth agents consult |
 | `docs/*.md` | linked from `CLAUDE.md`, read on demand |
 | `plugin/skills/*/SKILL.md` | the skill the next agent invokes |
-| the knowledge base | injected into the prompt (see the `learnings` skill) |
+| the knowledge base | an inbox, found by `learning_search` and sorted by curators into repo homes (see the `learnings` skill) |
 | the repo's verify command | shown in `task_search`'s response and run by the agent (not in the dispatch prompt, not by `session_wrap-up`) |
 
 The test: would the next agent do better? Every finding must trace to a
@@ -92,7 +92,12 @@ resume the calling skill's next instruction in the same turn. Do not stop here.
 
 ## Relationship to other skills
 
-- **`learnings`** owns reusable pitfalls, conventions and preferences via
-  `learning_record`. If you find one — a convention, a pitfall, a design or
-  style choice the user corrected or confirmed — record it right away, and don't wait to
-  be asked. If its root cause also lies in another repo's tool, still record it, and flag the root cause in the report.
+- **`learnings`** owns the knowledge base. For a convention, a pitfall, or a
+  design or style choice the user corrected or confirmed, ask first whether this repo has a home for it:
+  `CLAUDE.md`, a spec for behaviour the code has, a skill or a docs page. When the
+  edit is small and the action is rebase or pr, write it there, count it as context fixed, and record nothing.
+  Otherwise record it with `learning_record` right away, and don't wait to be asked.
+  A personal preference, one that would still hold in another repo, is never recorded:
+  propose the exact line for the operator's global rules, as the `learnings` skill
+  describes. If a root cause also lies in another repo's tool, still record or
+  write the convention, and flag the root cause in the report.

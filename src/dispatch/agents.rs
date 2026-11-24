@@ -10,9 +10,9 @@ use crate::tmux;
 
 use super::allium_specs::repo_has_allium_specs;
 use super::prompts::{
-    build_and_record_injections, build_prompt, build_quick_dispatch_prompt, build_research_prompt,
-    compose_prompt_head, effective_review_command, select_preamble, EpicContext,
-    LearningInjections, PromptContext, DEFAULT_REVIEW_COMMAND, DISPATCH_PLUGIN_DIR,
+    build_prompt, build_quick_dispatch_prompt, build_research_prompt, compose_prompt_head,
+    effective_review_command, select_preamble, EpicContext, PromptContext, DEFAULT_REVIEW_COMMAND,
+    DISPATCH_PLUGIN_DIR,
 };
 use super::worktree::{provision_worktree, rollback_failed_provisioning, BaseRef, StartPoint};
 
@@ -602,7 +602,6 @@ pub fn dispatch_agent(
     runner: &dyn ProcessRunner,
     teardown: &dyn ProcessRunner,
     epic: Option<&EpicContext>,
-    injections: &LearningInjections<'_>,
 ) -> Result<DispatchResult> {
     dispatch_agent_with_review_command(
         task,
@@ -610,7 +609,6 @@ pub fn dispatch_agent(
         runner,
         teardown,
         epic,
-        injections,
         DEFAULT_REVIEW_COMMAND,
     )
 }
@@ -623,7 +621,6 @@ pub fn dispatch_agent_with_review_command(
     runner: &dyn ProcessRunner,
     teardown: &dyn ProcessRunner,
     epic: Option<&EpicContext>,
-    injections: &LearningInjections<'_>,
     review_command: &str,
 ) -> Result<DispatchResult> {
     dispatch_with_prompt(
@@ -631,7 +628,6 @@ pub fn dispatch_agent_with_review_command(
         agent_name,
         || {
             let ctx = PromptContext {
-                learnings: injections.clone(),
                 agent_name,
                 tag: task.tag,
                 auto_run_plan: task.auto_run_plan,
@@ -673,7 +669,6 @@ pub fn research_agent(
     runner: &dyn ProcessRunner,
     teardown: &dyn ProcessRunner,
     epic: Option<&EpicContext>,
-    injections: &LearningInjections<'_>,
 ) -> Result<DispatchResult> {
     dispatch_with_prompt(
         task,
@@ -685,7 +680,6 @@ pub fn research_agent(
                 &task.description,
                 epic,
                 &PromptContext {
-                    learnings: injections.clone(),
                     agent_name,
                     ..PromptContext::default()
                 },
@@ -703,14 +697,12 @@ pub fn quick_dispatch_agent(
     runner: &dyn ProcessRunner,
     teardown: &dyn ProcessRunner,
     epic: Option<&EpicContext>,
-    injections: &LearningInjections<'_>,
 ) -> Result<DispatchResult> {
     dispatch_with_prompt(
         task,
         agent_name,
         || {
             let ctx = PromptContext {
-                learnings: injections.clone(),
                 agent_name,
                 has_allium_specs: repo_has_allium_specs(&task.repo_path),
                 fix_pr_linked: task.labels.iter().any(|l| l == "fix-pr"),
@@ -739,11 +731,9 @@ pub fn run_agent_for_mode(
 ) -> Result<DispatchResult> {
     let DispatchInputs {
         epic_ctx,
-        injected,
         agent_name,
         review_command,
     } = inputs;
-    let injections = LearningInjections::from(injected.as_slice());
     match mode {
         crate::models::DispatchMode::Dispatch => dispatch_agent_with_review_command(
             task,
@@ -751,31 +741,19 @@ pub fn run_agent_for_mode(
             runner,
             teardown,
             epic_ctx.as_ref(),
-            &injections,
             &review_command,
         ),
-        crate::models::DispatchMode::Research => research_agent(
-            task,
-            &agent_name,
-            runner,
-            teardown,
-            epic_ctx.as_ref(),
-            &injections,
-        ),
-        crate::models::DispatchMode::Quick => quick_dispatch_agent(
-            task,
-            &agent_name,
-            runner,
-            teardown,
-            epic_ctx.as_ref(),
-            &injections,
-        ),
+        crate::models::DispatchMode::Research => {
+            research_agent(task, &agent_name, runner, teardown, epic_ctx.as_ref())
+        }
+        crate::models::DispatchMode::Quick => {
+            quick_dispatch_agent(task, &agent_name, runner, teardown, epic_ctx.as_ref())
+        }
     }
 }
 
-/// The two per-task reads every dispatch entry point performs before it can
-/// build a prompt: the epic banner, and the learnings to inject (recording each
-/// retrieval as it goes).
+/// The per-task reads every dispatch entry point performs before it can build
+/// a prompt: the agent's name, the epic banner and the review command.
 ///
 /// Every launch path is a dispatch request row (`store-split.allium` D6), and the one
 /// place that provisions — `TaskService::serve_dispatch_request` — runs this
@@ -784,7 +762,6 @@ pub fn run_agent_for_mode(
 /// Deliberately carries no verify command — see `fetch_verify_command` below.
 pub struct DispatchInputs {
     pub epic_ctx: Option<EpicContext>,
-    pub injected: Vec<crate::models::Learning>,
     /// The task's current agent's name: the session's `--name` and what the
     /// prompt tells the agent it is called.
     pub agent_name: String,
@@ -795,8 +772,8 @@ pub struct DispatchInputs {
 
 /// Run the dispatch prologue for `task`, reading its epic context from the DB.
 ///
-/// Async and side-effecting (it records prompt-injection retrievals), so callers
-/// run it before handing the task to the blocking dispatch itself.
+/// Async, so callers run it before handing the task to the blocking dispatch
+/// itself.
 ///
 /// Fails when the task has no current agent: the claim creates one in the same
 /// write that starts the request (`StartAgentOnFreshLaunch`), so a request
@@ -805,11 +782,9 @@ pub struct DispatchInputs {
 pub async fn prepare_inputs(
     db: &dyn crate::store::TaskReadStore,
     task: &Task,
-    emb_svc: &std::sync::Arc<crate::embeddings::EmbeddingService>,
 ) -> Result<DispatchInputs> {
     let agent_name = current_agent_name(db, task.id).await?;
     let epic_ctx = EpicContext::from_db(task, db).await;
-    let injected = build_and_record_injections(db, task, emb_svc).await;
     // A failed read falls back to the default: a settings hiccup must not
     // block a launch, and the default is what an unset host runs.
     let review_command = effective_review_command(
@@ -820,7 +795,6 @@ pub async fn prepare_inputs(
     );
     Ok(DispatchInputs {
         epic_ctx,
-        injected,
         agent_name,
         review_command,
     })

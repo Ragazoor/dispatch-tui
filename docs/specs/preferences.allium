@@ -16,9 +16,6 @@
 --           long lists for one kind of work (preference-review.allium,
 --           voice-skill.allium); the content of any preference.
 --
--- Specified ahead of its code: the learnings and retro skills' copy still
--- records a preference as a store entry until the build changes it.
---
 -- Design decisions:
 --   - The sorting test is one question: would this still hold in another
 --     repo? No: it is a decision about this repo, and it lives in this repo.

@@ -1155,17 +1155,6 @@ pub trait LearningRetrievalStore: Send + Sync {
     /// Return all retrievals recorded for `task_id`, ordered by id ascending.
     async fn list_retrievals_for_task(&self, task_id: TaskId) -> Result<Vec<LearningRetrieval>>;
 
-    /// The learnings dispatch injection leaves out for a task in `repo_path`:
-    /// at least `min_off_topic` `not_applicable` verdicts from tasks in any
-    /// repo, at least `ratio` times its `helped` ones, and no `helped` from a
-    /// task in `repo_path` (`core.allium: Learning.muted_for_repo`).
-    async fn learnings_muted_for_repo(
-        &self,
-        repo_path: &str,
-        min_off_topic: usize,
-        ratio: usize,
-    ) -> Result<std::collections::BTreeSet<LearningId>>;
-
     /// Apply a batch of `task_id`'s verdicts atomically. One verdict stands per
     /// (task, learning): a repeat replaces the earlier one and moves the score
     /// by the difference. `Helped` counts +1 toward `upvote_count` (and sets

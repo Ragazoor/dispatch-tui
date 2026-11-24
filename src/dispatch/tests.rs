@@ -5,7 +5,7 @@ use super::mock_sequence::{
 use super::prompts::{
     allium_instruction, build_prompt, build_quick_dispatch_prompt, epic_preamble,
     reused_rebase_preamble, spec_first_instruction, task_block, tdd_instruction,
-    wrap_up_instruction, EpicContext, LearningInjections, PromptContext,
+    wrap_up_instruction, EpicContext, PromptContext,
 };
 use super::worktree::{provision_worktree, BaseRef, StartPoint, FETCH_MAX_ATTEMPTS};
 use super::*;

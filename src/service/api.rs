@@ -380,8 +380,7 @@ macro_rules! task_service_api {
             /// only place the board provisions a dispatch. Never `Err`.
             async fn serve_dispatch_request(
                 &self,
-                request: $crate::models::DispatchRequest,
-                emb_svc: std::sync::Arc<$crate::embeddings::EmbeddingService>
+                request: $crate::models::DispatchRequest
             ) -> $crate::service::ServedDispatch;
 
             /// `HostRestartFailsInterrupted`: fail the rows this host left

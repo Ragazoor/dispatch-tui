@@ -827,31 +827,6 @@ fn trailing_block_includes_knowledge_base_nudge() {
 }
 
 #[test]
-fn research_prompt_includes_knowledge_block_when_learnings_injected() {
-    // Regression: build_research_prompt used to silently omit the
-    // validated-knowledge block that build_prompt/build_quick_dispatch_prompt
-    // both include — research tasks get RAG-injected learnings too, so the
-    // block must appear here as well.
-    let l = seed(20, LearningScope::Repo, 1);
-    let ctx = PromptContext {
-        learnings: LearningInjections { ranked: vec![&l] },
-        ..PromptContext::default()
-    };
-    let text = build_research_prompt(
-        TaskId(7),
-        "Research async runtimes",
-        "Compare tokio vs async-std",
-        None,
-        &ctx,
-    );
-    assert!(
-            text.contains("## Validated knowledge for this task"),
-            "research prompt should include the knowledge block when learnings are injected, got: {text}"
-        );
-    assert!(text.contains("[#20 repo, \u{2191}1]"));
-}
-
-#[test]
 fn research_prompt_content() {
     let text = build_research_prompt(
         TaskId(7),

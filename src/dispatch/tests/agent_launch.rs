@@ -10,15 +10,7 @@ fn dispatch_agent_includes_plugin_dir() {
     let mock = script.runner();
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let send_keys_arg = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
@@ -159,15 +151,7 @@ fn dispatch_agent_sets_code_mode_env() {
     let mock = script.runner();
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let new_window_args = &calls[script.index_of(Step::NewWindow)].1;
@@ -190,15 +174,7 @@ fn dispatch_agent_sets_rustc_wrapper_when_sccache_available() {
     let mock = script.runner().with_sccache_available(true);
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let new_window_args = &calls[script.index_of(Step::NewWindow)].1;
@@ -218,15 +194,7 @@ fn dispatch_agent_omits_rustc_wrapper_when_sccache_unavailable() {
     let mock = script.runner(); // sccache_available defaults to false
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let new_window_args = &calls[script.index_of(Step::NewWindow)].1;
@@ -254,15 +222,7 @@ fn window_env(new_window_args: &[String], key: &str) -> Option<String> {
 
 fn dispatch_with(mock: &MockProcessRunner, repo_path: &str) {
     let task = make_task(repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        mock,
-        mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", mock, mock, None).unwrap();
 }
 
 fn resume_with(mock: &MockProcessRunner, worktree_path: &str, message: Option<&str>) {
@@ -509,15 +469,7 @@ fn dispatch_agent_launches_a_task_without_a_model_on_opus() {
 
     let task = make_task(&repo_path);
     assert_eq!(task.model, None);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let send_keys_arg = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
@@ -536,15 +488,7 @@ fn dispatch_agent_launches_on_the_tasks_model() {
 
     let mut task = make_task(&repo_path);
     task.model = Some(crate::models::TaskModel::Opus);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let send_keys_arg = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
@@ -597,15 +541,7 @@ fn dispatch_agent_names_the_session_after_the_agent() {
     let mock = script.runner();
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let send_keys_arg = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
@@ -677,15 +613,7 @@ fn dispatch_agent_launches_the_runners_claude_binary() {
     let mock = dispatch_mock().with_agent_binaries(AgentBinaries::stub());
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let send_keys_arg = find_call_arg(
@@ -706,15 +634,7 @@ fn dispatch_agent_launches_the_runners_dispatch_binary_in_the_companion_pane() {
     let mock = dispatch_mock().with_agent_binaries(AgentBinaries::stub());
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     // The companion pane is spawned via `split-window --`, so the binary is a
     // plain argv element rather than part of a shell string.
@@ -761,15 +681,7 @@ fn agent_launchers_default_to_bare_binary_names() {
     let mock = dispatch_mock();
 
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let send_keys_arg = find_call_arg(
@@ -1418,15 +1330,7 @@ fn dispatch_agent_prompt_includes_worktree_confinement() {
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
     assert_worktree_confinement(&read_prompt(&worktree_dir));
 }
 
@@ -1441,15 +1345,7 @@ fn dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
     // A bare repo with no docs/specs: brainstorming, and no allium line.
     let script = DispatchScript::dispatch();
     let mock = script.runner();
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
     let prompt = read_prompt(&worktree_dir);
     assert!(
         prompt.contains("superpowers:brainstorming"),
@@ -1471,15 +1367,7 @@ fn dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
 
     let script = DispatchScript::dispatch();
     let mock = script.runner();
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
     let prompt = read_prompt(&worktree_dir);
     assert!(
         prompt.contains("allium:elicit"),
@@ -1500,15 +1388,7 @@ fn quick_dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
     let mock = script.runner();
     let task = make_task(&repo_path);
 
-    quick_dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    quick_dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let prompt = read_prompt(&worktree_dir);
     assert!(
@@ -1523,15 +1403,7 @@ fn research_agent_prompt_is_correct() {
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
-    research_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    research_agent(&task, "atlas", &mock, &mock, None).unwrap();
     let prompt = read_prompt(&worktree_dir);
     assert_worktree_confinement(&prompt);
     assert!(
@@ -1550,13 +1422,11 @@ fn research_agent_prompt_is_correct() {
     );
 }
 
-/// learnings.allium: AugmentDispatchPromptWithLearnings records a retrieval for
-/// every learning a launch injects, whatever the mode, and an agent may rate
-/// only what it was shown. So every mode's prompt must show the learnings it
-/// was handed.
+/// `TheKnowledgeBaseIsPulledNotPushed` in `docs/specs/dispatch-prompt.allium`:
+/// no mode's prompt carries knowledge-base entries.
 #[test]
-fn every_mode_prompt_shows_the_injected_learnings() {
-    use crate::models::{DispatchMode, LearningScope};
+fn no_mode_prompt_carries_a_knowledge_block() {
+    use crate::models::DispatchMode;
     for mode in [
         DispatchMode::Dispatch,
         DispatchMode::Research,
@@ -1566,19 +1436,16 @@ fn every_mode_prompt_shows_the_injected_learnings() {
         let script = DispatchScript::dispatch();
         let mock = script.runner();
         let task = make_task(&repo_path);
-        let mut learning = crate::dispatch::prompts::tests::seed(77, LearningScope::User, 0);
-        learning.summary = "Every mode sees this injected pitfall".into();
         let inputs = crate::dispatch::DispatchInputs {
             epic_ctx: None,
-            injected: vec![learning],
             agent_name: "atlas".into(),
             review_command: String::new(),
         };
         run_agent_for_mode(&task, mode, &mock, &mock, inputs).unwrap();
         let prompt = read_prompt(&worktree_dir);
         assert!(
-            prompt.contains("Validated knowledge") && prompt.contains("injected pitfall"),
-            "{mode:?} prompt must show the injected learnings, got: {prompt}"
+            !prompt.contains("Validated knowledge") && !prompt.contains("learning_rate"),
+            "{mode:?} prompt must carry no knowledge block, got: {prompt}"
         );
     }
 }
@@ -1589,15 +1456,7 @@ fn quick_dispatch_agent_prompt_includes_worktree_confinement() {
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
-    quick_dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    quick_dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
     assert_worktree_confinement(&read_prompt(&worktree_dir));
 }
 
@@ -1617,15 +1476,7 @@ fn dispatch_agent_opens_tmux_window_in_worktree_not_parent_repo() {
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     // `tmux new-window …`; its `-c <dir>` argument sets the window cwd.
@@ -1667,14 +1518,7 @@ fn dispatch_agent_propagates_tmux_new_window_failure() {
     responses.push((None, MockProcessRunner::ok()));
     let mock = MockProcessRunner::new_with_delays(responses);
     let task = make_task(&repo_path);
-    let result = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let result = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
     assert!(
         result.is_err(),
@@ -1703,14 +1547,7 @@ fn dispatch_agent_propagates_send_keys_failure() {
     responses.push((None, MockProcessRunner::ok()));
     let mock = MockProcessRunner::new_with_delays(responses);
     let task = make_task(&repo_path);
-    let result = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let result = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
     assert!(
         result.is_err(),
@@ -1739,14 +1576,7 @@ fn dispatch_agent_rolls_back_a_fresh_worktree_when_the_prompt_write_fails() {
     let (_dir, repo_path) = make_test_repo();
     let mock = DispatchScript::dispatch().fresh_worktree().runner();
     let task = make_task(&repo_path);
-    let result = dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    );
+    let result = dispatch_agent(&task, "atlas", &mock, &mock, None);
 
     assert!(
         result.is_err(),
@@ -2052,15 +1882,7 @@ fn all_spawn_sites_inject_the_statusline_settings_file() {
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     let task = make_task(&repo_path);
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
     assert_spawn_flags(
         "dispatch_agent",
         &find_call_arg(
@@ -2144,15 +1966,7 @@ fn dispatch_launches_claude_with_the_per_task_mcp_config() {
         .with_claude_json(claude_json_with_dispatch_entry(dir.path()));
     let task = make_task(&repo_path);
 
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
@@ -2212,15 +2026,7 @@ fn a_dispatch_that_cannot_write_the_config_launches_without_the_flag() {
     let mock = script.runner();
     let task = make_task(&repo_path);
 
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");
@@ -2302,15 +2108,7 @@ fn the_dispatch_launch_command_separates_the_prompt_from_the_flags() {
     let mock = script.runner();
     let task = make_task(&repo_path);
 
-    dispatch_agent(
-        &task,
-        "atlas",
-        &mock,
-        &mock,
-        None,
-        &LearningInjections::default(),
-    )
-    .unwrap();
+    dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
 
     let calls = mock.recorded_calls();
     let launch = find_call_arg(&calls, script.index_of(Step::SendKeysLiteral), "claude");

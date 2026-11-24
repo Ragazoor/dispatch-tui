@@ -776,8 +776,6 @@ struct TuiRuntime {
     /// type-checks and compiles, and silently serialises nothing — always take
     /// it from `FeedRunner::sync_guard()`, never construct one here.
     feed_sync_guard: std::sync::Arc<crate::feed::FeedSyncGuard>,
-    /// Shared embedding service for RAG-based learning injection and editor updates.
-    emb_svc: Arc<EmbeddingService>,
     /// The revision the board was last refreshed at
     /// ([`crate::store::BoardReads::revision`]).
     ///
@@ -1114,7 +1112,6 @@ impl TuiRuntime {
             runner: runner.clone(),
             editor_session: Arc::new(std::sync::Mutex::new(None)),
             keep_awake: std::sync::Mutex::new(None),
-            emb_svc: emb_svc.clone(),
             last_change_count: Arc::new(AtomicI64::new(-1)),
             // Deliberately not derived from `data_dir`: the subscription windows
             // are account-global, so a run against a throwaway data directory must

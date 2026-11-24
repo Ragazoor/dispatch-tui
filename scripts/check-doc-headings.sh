@@ -84,9 +84,8 @@
 #   - docs/plans/, docs/superpowers/, docs/research/ — dated working artifacts
 #     that legitimately describe the docs as they stood then.
 #   - the samefile shape outside docs/specs/. In CLAUDE.md the same words point
-#     OUT of the file: "Validated knowledge for this task" above names a block
-#     of the dispatch prompt, which is prepended at runtime and is nowhere in
-#     the repo. Specs are self-contained prose; the other surfaces are not.
+#     OUT of the file: "Your task is" above names the dispatch prompt, which
+#     is composed at runtime and is nowhere in the repo. Specs are self-contained prose; the other surfaces are not.
 #   - a directional word with no quoted target ("see the section above"). There
 #     is nothing to resolve, so there is nothing to check.
 #   - markdown fenced code blocks are NOT exempt, matching check-doc-symbols.sh.

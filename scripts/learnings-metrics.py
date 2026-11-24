@@ -320,7 +320,7 @@ def verdict_coverage_metrics():
         print("  most often not_applicable: " + ", ".join(f"#{i} ({n})" for i, n in na.most_common(10)))
 
 
-OFF_TOPIC_VERDICTS_TO_MUTE = 3  # src/dispatch/prompts.rs; run 9 (task 98686) added the mute
+OFF_TOPIC_VERDICTS_TO_MUTE = 3  # the dispatch mute's threshold; task 98686 added it, task 99427 removed it
 MUTE_FROM = "2026-11-08"
 
 

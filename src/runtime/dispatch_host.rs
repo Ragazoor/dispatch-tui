@@ -18,7 +18,6 @@ use super::*;
 pub(super) struct DispatchHost {
     database: Arc<dyn store::TaskReadStore>,
     task_svc: Arc<dyn crate::service::TaskServiceApi>,
-    emb_svc: Arc<EmbeddingService>,
     msg_tx: mpsc::UnboundedSender<Message>,
     /// Shared by every clone, so a row is handed out once whichever wake-up
     /// saw it first.
@@ -93,11 +92,7 @@ impl DispatchHost {
         // Quick dispatch is the one launch path that jumps to the new agent
         // (tasks.allium: CreateQuickTask).
         let switch_focus = row.origin == models::DispatchOrigin::Quick;
-        match self
-            .task_svc
-            .serve_dispatch_request(row, Arc::clone(&self.emb_svc))
-            .await
-        {
+        match self.task_svc.serve_dispatch_request(row).await {
             crate::service::ServedDispatch::Dispatched(dr) => {
                 let _ = self.msg_tx.send(Message::Task(
                     crate::tui::messages::TaskMessage::Dispatched {
@@ -135,7 +130,6 @@ impl TuiRuntime {
         DispatchHost {
             database: Arc::clone(&self.database),
             task_svc: Arc::clone(&self.task_svc),
-            emb_svc: Arc::clone(&self.emb_svc),
             msg_tx: self.msg_tx.clone(),
             observer: Arc::clone(&self.dispatch_observer),
         }

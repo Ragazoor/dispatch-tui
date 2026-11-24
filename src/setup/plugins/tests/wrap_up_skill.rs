@@ -328,7 +328,7 @@ fn wrap_up_skill_text_holds_each_session_guarantee() {
         ("RateBeforeClosing", "Rate retrieved knowledge"),
         (
             "RateBeforeClosing",
-            "every entry from \"## Validated knowledge for this task\" that did not fit this task `not_applicable`",
+            "each `learning_search` result you acted on and have not rated yet",
         ),
         ("ClosingSequenceRunsInOneTurn", "back to back in one turn"),
         ("RefusalIsShownAsWritten", "show the user the exact message"),

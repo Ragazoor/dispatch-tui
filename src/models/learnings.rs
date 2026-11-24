@@ -175,9 +175,7 @@ pub struct Learning {
 pub enum LearningVerdict {
     Helped,
     Wrong,
-    /// Read, and did not fit this task. Counts 0 toward the score; enough of
-    /// them, against few `helped`, mute the entry from dispatch injection
-    /// (`core.allium: Learning.muted_for_repo`).
+    /// Read, and did not fit this task. Counts 0 toward the score.
     NotApplicable,
 }
 

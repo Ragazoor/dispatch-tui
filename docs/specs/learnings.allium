@@ -25,9 +25,7 @@
 -- STATUS: SPECIFIED AHEAD OF ITS CODE. The list form of learning_search,
 -- learning_sort and Learning.sorted_at, the orchestrator as a caller of
 -- learning_search and learning_record, and the Curation section are not
--- built. The dispatch prompt still carries a
--- knowledge block and the off-topic mute until the build removes them; this
--- spec describes the system without either.
+-- built.
 -- Excludes: the entity and enum definitions (core.allium: Learning,
 --           LearningScope, LearningKind, LearningStatus, Retrieval,
 --           LearningVerdict, VerdictKind, RetrievalSource); the author stamp

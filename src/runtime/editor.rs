@@ -14,8 +14,6 @@ use crate::editor::{
     format_editor_content, format_epic_for_editor, parse_editor_content, parse_epic_editor_output,
     TaskEditApplied,
 };
-#[cfg(test)]
-use crate::embeddings::EmbeddingService;
 use crate::models::TmuxWindow;
 use crate::process::ProcessRunner;
 use crate::service::{UpdateEpicParams, UpdateTaskParams};

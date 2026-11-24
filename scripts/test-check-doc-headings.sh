@@ -24,8 +24,8 @@
 #     spans lines constantly, and a single-line scan reads the fragments as
 #     unbalanced quotes.
 #   - `above`/`below` is scanned in SPECS ONLY. In CLAUDE.md the same shape
-#     points at the dispatch prompt ("Validated knowledge for this task"
-#     above), which is not in the file at all.
+#     points at the dispatch prompt ("Your task is" above), which is not in
+#     the file at all.
 #
 # Hermetic: every assertion runs against a temp fixture repo. Validating this
 # repo's own docs is check-doc-headings.sh's own job, run as its own hook step.
@@ -200,10 +200,9 @@ expect 1 docs/specs/scratch.allium '-- == Something Else ==
 expect 1 docs/specs/scratch.allium '-- Handled where it is raised — see "Ghost Heading" below.' \
     'same-file citation of a heading no section declares fails'
 # In CLAUDE.md the same shape names the dispatch prompt, not the file: the
-# "Validated knowledge for this task" block is prepended at runtime and is
-# nowhere in the repo. Asserted on a scratch doc rather than on CLAUDE.md
+# "Your task is" block is composed at runtime and is nowhere in the repo. Asserted on a scratch doc rather than on CLAUDE.md
 # itself, because expect() removes its target afterwards.
-expect 0 docs/scratch.md 'Rate each entry — see "Validated knowledge for this task" above.' \
+expect 0 docs/scratch.md 'Do the work — see "Your task is" above.' \
     'above/below is not scanned in markdown'
 expect 0 src/scratch.rs '/// Ordering matters — see "Ghost Heading" above.' \
     'above/below is not scanned in Rust doc comments'

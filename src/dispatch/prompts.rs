@@ -5,7 +5,7 @@ use crate::embeddings::{
     deserialize_candidate_rows, embed_text_for_query, rag_rank_learnings, EmbeddingService,
     RagRankParams,
 };
-use crate::models::{EpicId, FeedRole, Learning, RetrievalSource, Task, TaskId, TaskTag};
+use crate::models::{EpicId, FeedRole, Learning, Task, TaskId, TaskTag};
 use crate::store;
 
 use crate::claude_paths::{claude_dir_name, plugin_dir_rel, statusline_settings_name};
@@ -304,11 +304,6 @@ pub(super) fn tdd_instruction() -> &'static str {
 /// skill listing carries a description, not a nudge to invoke it. See
 /// `ThePromptNamesNoToolMerelyToSayItExists` in `docs/specs/dispatch-prompt.allium`,
 /// and `prompt_trailing_lines_name_no_mcp_tool` which gates it.
-///
-/// Rating is not mentioned here either — the validated-knowledge block names
-/// the full `learning_rate` call, and it renders exactly when there is
-/// something surfaced to rate. See `AugmentDispatchPromptWithLearnings` in
-/// `docs/specs/learnings.allium`.
 pub(super) fn learning_tools_instruction() -> &'static str {
     "Knowledge base: the `/learnings` skill manages it — check it when something is \
 unclear, and record what you find."
@@ -637,33 +632,6 @@ pub(super) fn trailing_block(preceding: Preceding) -> String {
     .join("\n\n")
 }
 
-/// Render the tiered-knowledge block placed between the task block and the
-/// addendum in a dispatch prompt. Returns an empty string when `picked` is
-/// empty so existing prompts are byte-identical when no learnings are injected.
-pub(super) fn render_validated_knowledge_block(picked: &[&Learning]) -> String {
-    if picked.is_empty() {
-        return String::new();
-    }
-    let mut out = String::from(
-        "## Validated knowledge for this task\n\n\
-The following knowledge has been validated by previous agents. Apply it where relevant. \
-When you act on an entry, call `learning_rate(task_id, ratings=[{learning_id, verdict}, ...])` — `helped` if it \
-applied, `wrong` if it misled you. Rate an entry you read but did not use `not_applicable` if \
-it did not fit this task.\n\n",
-    );
-    for l in picked {
-        out.push_str(&format!(
-            "- [#{} {}, \u{2191}{}] {}\n",
-            l.id.0,
-            l.scope.as_str(),
-            l.upvote_count,
-            l.summary
-        ));
-    }
-    out.push('\n');
-    out
-}
-
 /// Whether a blank line separates the intro line from the task block.
 /// `build_prompt` uses a single newline; the other two builders use a blank
 /// line — a pre-existing inconsistency this enum makes explicit instead of
@@ -683,27 +651,20 @@ impl IntroSpacing {
 }
 
 /// Shared skeleton for every `build_*_prompt` variant:
-/// `{intro}{spacing}{block}\n\n{knowledge}{addendum}\n\n{trailing}`.
+/// `{intro}{spacing}{block}\n\n{addendum}\n\n{trailing}`.
 ///
 /// Callers build `block` themselves (via `task_block`) since its inputs
 /// aren't otherwise needed here — keeps this under clippy's argument-count
 /// limit.
-///
-/// Each builder computes its own `intro`/`block`/`addendum`/`trailing` and
-/// passes them here, so the knowledge plumbing stays in one place — a variant
-/// can no longer silently drop the knowledge block (the research-prompt drift
-/// this fixed) by forgetting to wire it in.
 fn render_task_prompt(
     intro: &str,
     spacing: IntroSpacing,
     block: &str,
-    ctx: &PromptContext<'_>,
     addendum: &str,
     trailing: &str,
 ) -> String {
-    let knowledge = render_validated_knowledge_block(&ctx.learnings.ranked);
     let sep = spacing.as_separator();
-    format!("{intro}{sep}{block}\n\n{knowledge}{addendum}\n\n{trailing}")
+    format!("{intro}{sep}{block}\n\n{addendum}\n\n{trailing}")
 }
 
 pub(super) fn build_prompt(
@@ -759,7 +720,6 @@ confirm it. Make no changes until they do."
         "Your task is:",
         IntroSpacing::SingleNewline,
         &block,
-        ctx,
         &addendum,
         &trailing,
     )
@@ -1098,7 +1058,6 @@ Then, before making any changes:\n\
         "You are working interactively with the user.",
         IntroSpacing::BlankLine,
         &block,
-        ctx,
         &addendum,
         // Quick dispatch never carries a plan, so it always asks for a design
         // step — spec-first whenever the repo keeps specs, unless the task sits
@@ -1131,7 +1090,6 @@ wrapping up are the user's call once they have read what you found.";
         RESEARCH_AGENT_INTRO,
         IntroSpacing::BlankLine,
         &block,
-        ctx,
         addendum,
         learning_tools_instruction(),
     )
@@ -1140,31 +1098,10 @@ wrapping up are the user's call once they have read what you found.";
 /// Maximum total learnings injected into a dispatch prompt via RAG.
 pub const DISPATCH_INJECTION_CAP: usize = 5;
 
-/// The fewest `not_applicable` verdicts, from tasks in any repo, that leave a
-/// learning out of dispatch injection, and how many times its `helped`
-/// verdicts they must outnumber (`core.allium: Learning.muted_for_repo`).
-pub const OFF_TOPIC_VERDICTS_TO_MUTE: usize = 3;
-pub const OFF_TOPIC_RATIO_TO_MUTE: usize = 4;
-
-/// Push-injection groups for a dispatch prompt.
-#[derive(Default, Clone)]
-pub struct LearningInjections<'a> {
-    pub ranked: Vec<&'a Learning>,
-}
-
-impl<'a> From<&'a [Learning]> for LearningInjections<'a> {
-    fn from(v: &'a [Learning]) -> Self {
-        Self {
-            ranked: v.iter().collect(),
-        }
-    }
-}
-
-/// Bundle of all push-injected context for a dispatch prompt. Threaded through
+/// Bundle of the per-launch context for a dispatch prompt. Threaded through
 /// every `build_*_prompt` so individual builders never grow more positional
 /// parameters when a new context source lands.
 pub struct PromptContext<'a> {
-    pub learnings: LearningInjections<'a>,
     /// The agent's own name, which the prompt tells it (`PromptNamesTheAgent`
     /// in `docs/specs/dispatch-prompt.allium`). Empty only in a context built
     /// without the store, such as a prompt-wording test.
@@ -1214,7 +1151,6 @@ pub struct PromptContext<'a> {
 impl Default for PromptContext<'_> {
     fn default() -> Self {
         Self {
-            learnings: LearningInjections::default(),
             agent_name: "",
             tag: None,
             auto_run_plan: false,
@@ -1228,78 +1164,6 @@ impl Default for PromptContext<'_> {
 }
 
 pub use crate::embeddings::RAG_SIMILARITY_THRESHOLD as DISPATCH_RAG_THRESHOLD;
-
-/// Build the learning injections for a dispatch prompt using the RAG pipeline.
-///
-/// Steps:
-/// 1. Embeds the task title + description to form a query vector.
-/// 2. Fetches all approved learnings with embeddings from the DB.
-/// 3. Ranks them by cosine similarity + scope/upvote boost (via `rag_rank_learnings`).
-/// 4. Returns at most `DISPATCH_INJECTION_CAP` results; all go into the
-///    validated-knowledge block regardless of `LearningKind`.
-///
-/// On embedding failure the function falls back to an empty list so a single
-/// model error never blocks dispatch.
-pub async fn list_learnings_for_dispatch_rag(
-    db: &dyn crate::store::TaskReadStore,
-    task: &Task,
-    emb_svc: &Arc<EmbeddingService>,
-    threshold: f32,
-) -> Vec<Learning> {
-    let query_text = embed_text_for_query(&task.title, &task.description);
-    let query_vec = match emb_svc.embed(query_text).await {
-        Ok(v) => v,
-        Err(e) => {
-            tracing::warn!(
-                task_id = task.id.0,
-                error = ?e,
-                "dispatch RAG: embedding query failed, skipping injection"
-            );
-            return vec![];
-        }
-    };
-
-    let mut rows = match db.list_all_approved_learnings_with_embedding().await {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!(
-                task_id = task.id.0,
-                error = ?e,
-                "dispatch RAG: failed to fetch learnings, skipping injection"
-            );
-            return vec![];
-        }
-    };
-
-    // A muted entry is left out before ranking, so its slot goes to the next
-    // candidate (`core.allium: Learning.muted_for_repo`). A failed read mutes
-    // nothing: injection degrades to the unfiltered set.
-    let muted = db
-        .learnings_muted_for_repo(
-            &task.repo_path,
-            OFF_TOPIC_VERDICTS_TO_MUTE,
-            OFF_TOPIC_RATIO_TO_MUTE,
-        )
-        .await
-        .unwrap_or_default();
-    rows.retain(|(l, _)| !muted.contains(&l.id));
-    let candidates = deserialize_candidate_rows(rows);
-
-    let epic_ids = db.list_epic_scope_refs(task.epic_id).await;
-    let all_ranked = rag_rank_learnings(
-        &candidates,
-        &RagRankParams {
-            query_vec: &query_vec,
-            task_epic_ids: &epic_ids,
-            task_repo: Some(task.repo_path.as_str()),
-            threshold,
-            tag_filter: &[],
-            limit: DISPATCH_INJECTION_CAP,
-        },
-    );
-
-    all_ranked.into_iter().cloned().collect()
-}
 
 /// `orchestrators.allium: GivenItsLearnings`: the learnings that fit `epic`,
 /// ranked as for a task of it by the epic's title and description, with the
@@ -1341,28 +1205,6 @@ pub async fn list_learnings_for_epic(
     .into_iter()
     .cloned()
     .collect()
-}
-
-pub async fn build_and_record_injections(
-    db: &dyn crate::store::TaskReadStore,
-    task: &crate::models::Task,
-    emb_svc: &Arc<EmbeddingService>,
-) -> Vec<Learning> {
-    let all = list_learnings_for_dispatch_rag(db, task, emb_svc, DISPATCH_RAG_THRESHOLD).await;
-    for l in &all {
-        if let Err(e) = db
-            .record_retrieval(task.id, l.id, RetrievalSource::PromptInjection)
-            .await
-        {
-            tracing::warn!(
-                task_id = task.id.0,
-                learning_id = l.id.0,
-                error = ?e,
-                "failed to record learning retrieval"
-            );
-        }
-    }
-    all
 }
 
 #[cfg(test)]

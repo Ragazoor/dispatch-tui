@@ -246,9 +246,9 @@ mod prepare_inputs {
     use super::*;
 
     #[tokio::test]
-    async fn prepare_inputs_reads_epic_context_and_injections() {
-        use crate::embeddings::{serialize_embedding, EmbeddingService};
-        use crate::models::{LearningKind, LearningScope, RetrievalSource};
+    async fn prepare_inputs_reads_epic_context_and_retrieves_no_learnings() {
+        use crate::embeddings::serialize_embedding;
+        use crate::models::{LearningKind, LearningScope};
         use crate::store::CreateLearningRow;
 
         let (rt, _app) = test_runtime().await;
@@ -263,38 +263,34 @@ mod prepare_inputs {
             .await
             .unwrap();
         let task = db.get_task(task_id).await.unwrap();
-        let learning_id = db
-            .create_learning(CreateLearningRow {
-                kind: LearningKind::Convention,
-                summary: "Use Arc for shared state.",
-                detail: None,
-                scope: LearningScope::Repo,
-                scope_ref: Some("/repo/a"),
-                tags: &[],
-                source_task_id: None,
-                embedding: Some(&serialize_embedding(&[0.1f32; 384])),
-            })
-            .await
-            .unwrap();
+        db.create_learning(CreateLearningRow {
+            kind: LearningKind::Convention,
+            summary: "Use Arc for shared state.",
+            detail: None,
+            scope: LearningScope::Repo,
+            scope_ref: Some("/repo/a"),
+            tags: &[],
+            source_task_id: None,
+            embedding: Some(&serialize_embedding(&[0.1f32; 384])),
+        })
+        .await
+        .unwrap();
 
         let agent_name = give_current_agent(&rt, task.id).await;
-        let inputs = crate::dispatch::prepare_inputs(&*db, &task, &EmbeddingService::new_test())
-            .await
-            .unwrap();
+        let inputs = crate::dispatch::prepare_inputs(&*db, &task).await.unwrap();
         assert_eq!(inputs.agent_name, agent_name);
 
         let epic_ctx = inputs.epic_ctx.expect("epic context read from the DB");
         assert_eq!(epic_ctx.epic_id, epic.id);
         assert_eq!(epic_ctx.epic_title, "Chained Epic");
-        assert_eq!(
-            inputs.injected.iter().map(|l| l.id).collect::<Vec<_>>(),
-            vec![learning_id]
-        );
 
-        // The prologue's side effect: each injection is recorded as a retrieval.
+        // TheKnowledgeBaseIsPulledNotPushed: a matching approved learning
+        // exists, and the launch still retrieves nothing for the task.
         let rows = db.list_retrievals_for_task(task.id).await.unwrap();
-        assert_eq!(rows.len(), 1);
-        assert!(matches!(rows[0].source, RetrievalSource::PromptInjection));
+        assert!(
+            rows.is_empty(),
+            "the prologue must retrieve no learnings: {rows:?}"
+        );
     }
 }
 
@@ -304,8 +300,6 @@ mod review_command_input {
     use super::*;
 
     async fn prologue_review_command(saved: Option<&str>) -> String {
-        use crate::embeddings::EmbeddingService;
-
         let (rt, _app) = test_runtime().await;
         let db = rt.db_write().clone();
         let task_id = db
@@ -317,7 +311,7 @@ mod review_command_input {
         if let Some(v) = saved {
             db.set_setting_string("review_command", v).await.unwrap();
         }
-        crate::dispatch::prepare_inputs(&*db, &task, &EmbeddingService::new_test())
+        crate::dispatch::prepare_inputs(&*db, &task)
             .await
             .unwrap()
             .review_command
