@@ -499,6 +499,12 @@ jobs:
       - name: Self-test the allium checker
         run: bash ./scripts/test-check-allium.sh
 
+      - name: Reject history in the Allium specs
+        run: ./scripts/check-spec-style.sh
+
+      - name: Self-test the spec-style checker
+        run: bash ./scripts/test-check-spec-style.sh
+
       # The module the board embeds (`src/spacetime/module.wasm`) is committed
       # prebuilt. A wasm build is not byte-reproducible across machines, so this
       # compares a stamp of the module's source, not a rebuild -- see the

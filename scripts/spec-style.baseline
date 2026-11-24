@@ -1,0 +1,17 @@
+# Hits of scripts/check-spec-style.sh that are not history: examples of a
+# search syntax and quoted messages. The gate fails on any hit not listed here,
+# and on an entry no spec holds any more.
+#
+# Format: one hit per line, three tab-separated fields:
+#   <spec file>	<rule>	<the line's text, without leading and trailing space>
+# No line numbers, so an edit elsewhere in a spec does not break an entry.
+# Lines starting with `#` and blank lines are ignored.
+
+docs/specs/agents.allium	task-number	-- nevena2", not "Bookmarked #99056". Exact wording is each
+docs/specs/board-layout.allium	task-number	--       spelling of entity.id starts with those digits. So "38" matches #38,
+docs/specs/board-layout.allium	task-number	--       #380 and #3837 (progressive narrowing as the user types) but not
+docs/specs/board-layout.allium	task-number	--       #1385; "#3837" matches #3837; "3a" and a bare "#" have no digit
+docs/specs/epics.allium	task-number	--     cannot delete epic: task #123 "Title" (status: running) in its subtree is not done
+docs/specs/epics.allium	task-number	--     cannot delete epic: 2 task(s) in its subtree could not be read (ids #7, #9)
+docs/specs/work-packages.allium	task-number	-- sequence of their own and "#7" would match a package and a task at
+docs/specs/mcp-task-tools.allium	history	-- that names the new tool, e.g. "get_task was renamed: call task_search

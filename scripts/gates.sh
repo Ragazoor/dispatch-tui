@@ -130,6 +130,12 @@ echo "allium check..."
 echo "allium check self-test..."
 bash ./scripts/test-check-allium.sh
 
+echo "spec-style..."
+./scripts/check-spec-style.sh
+
+echo "spec-style self-test..."
+bash ./scripts/test-check-spec-style.sh
+
 # The module the board embeds and publishes must match spacetime/module's
 # source. Cheap (hashes files, builds nothing), so it runs before the slow one.
 echo "embedded module stamp..."

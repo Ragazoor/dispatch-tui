@@ -1027,7 +1027,7 @@ rule ResumeTask {
 
     -- current_agent(task).tmux_window = null is a persisted-field precondition, not proof
     -- that no live tmux window exists: the field can go stale (a race, or a
-    -- persist that never landed) while the window it used to name survives.
+    -- persist that never landed) while the window it named survives.
     -- Liveness is therefore re-checked live against tmux on the deterministic
     -- window name.
     let window_alive = has_window(name: "task-" + task.id)

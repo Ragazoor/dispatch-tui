@@ -1436,7 +1436,7 @@ rule SwapSplitPane {
         -- pane in the *other* window afterwards. Only a real-tmux test
         -- (tests/tmux_lifecycle.rs) shows this; the MockProcessRunner
         -- argv-shape tests do not model it. The swap then renames the window
-        -- (formerly the new task's, now holding the old task's pane) to the
+        -- (the new task's window, now holding the old task's pane) to the
         -- old task's window name. Neither step touches the window's other
         -- panes, so a renamed window's agent-tree companion pane, if any,
         -- would keep running `dispatch agent-tree <new_task_id>` under a
