@@ -7,9 +7,15 @@ src/runtime/mod.rs::resolve  StartupPaths::resolve, called once from main
 src/lib.rs::default_data_dir  the data directory's default, resolved at a command's edge
 src/setup/mod.rs::claude_dir  the setup and uninstall commands' edge
 src/setup/mod.rs::user_global_config_path  the setup and uninstall commands' edge
+src/setup/uninstall.rs::resolve  UninstallPaths::resolve, the uninstall command's edge
+src/setup/plugins.rs::plugin_dir  a resolver UninstallPaths::resolve calls
+src/lib.rs::budget_snapshot_path  a resolver StartupPaths::resolve calls
+src/cli/store_import.rs::import_store  the store import command's edge
+src/cli/store_import.rs::default_spacetime_data_dir  the store import command's edge
 #
-# Not edges. Each expands or displays a path and writes nothing under $HOME.
-# Candidates for threading the home directory inward.
+# Not edges: candidates for threading the home directory inward.
+src/runtime/store_target.rs::select_store_target  the managed store's fixed data directory, resolved during startup rather than in StartupPaths
+# Each of these expands or displays a path and writes nothing under $HOME.
 src/models/paths.rs::expand_tilde  expands ~ in a repo path the caller names
 src/mcp/handlers/learnings.rs::normalise_repo_scope_ref  expands ~ in a learning's repo scope_ref
 src/runtime/tasks.rs::exec_cleanup_queues  expands ~ to group teardowns by repo

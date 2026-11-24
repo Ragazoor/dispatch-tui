@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
-# Fail on a \$HOME lookup in src/ outside the functions that may make one.
+# Fail on a $HOME lookup in src/ outside the functions that may make one.
 #
-# A path resolved from \$HOME where it is used has no seam a test can redirect:
+# A path resolved from $HOME where it is used has no seam a test can redirect:
 # the test reaches the operator's real files, succeeds, and reports nothing.
 # Startup once rewrote the operator's own Claude settings on every full test
 # run this way. Resolve the home directory once at the entry point and pass
-# the result inward (docs/conventions.md, "Test-injectable paths")..
+# the result inward (docs/conventions.md, "Test-injectable paths").
 #
-# A lookup is a read of the HOME variable (\`env::var("HOME")\`,
-# \`env::var_os("HOME")\`) or a \`home_dir(\` call (\`setup::home_dir\`,
-# \`dirs::home_dir\`, \`std::env::home_dir\`). Each one is charged to the
-# \`fn\` it sits in, as \`path::fn\`.
+# A lookup is a read of the HOME variable (env::var("HOME"),
+# env::var_os("HOME")), a home_dir( call (setup::home_dir, dirs::home_dir,
+# std::env::home_dir), or a call of a resolver built on them
+# (default_data_dir, claude_dir, user_global_config_path). Each one is charged
+# to the fn it sits in, as path::fn. A function that calls another listed
+# function under a different name is not followed.
 #
-# Test code is out of scope: test files (\`tests.rs\`, \`tests/\`,
-# \`*_tests.rs\`) and the item a \`#[cfg(test)]\` marks. Comment lines are
-# skipped.
+# Test code is out of scope: test files (tests.rs, tests/, *_tests.rs) and the
+# item a #[cfg(test)] marks. Comment lines are skipped.
 #
-# The functions that may look up \$HOME are listed in scripts/home-lookups.allow,
-# one \`path::fn  reason\` per line. An unlisted lookup fails, and so does a
+# The functions that may look up $HOME are listed in scripts/home-lookups.allow,
+# one "path::fn  reason" per line. An unlisted lookup fails, and so does a
 # listed function that no longer makes one, so the list cannot rot.
 #
 # Behaviour is pinned by scripts/test-check-home-lookups.sh.
@@ -51,8 +52,8 @@ hits=$(
                 sub(/^.*fn[ \t]+/, "", s)
                 fn = s
             }
-            /var(_os)?\("HOME"\)|(^|[^A-Za-z0-9_])home_dir\(/ {
-                if ($0 ~ /fn[ \t]+home_dir\(/) next
+            /var(_os)?\("HOME"\)|(^|[^A-Za-z0-9_])(home_dir|default_data_dir|claude_dir|user_global_config_path)\(/ {
+                if ($0 ~ /fn[ \t]+(home_dir|default_data_dir|claude_dir|user_global_config_path)\(/) next
                 print file "::" (fn == "" ? "<top>" : fn)
             }
         ' "$f"

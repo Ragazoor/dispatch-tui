@@ -41,6 +41,14 @@ printf 'fn deep() {\n    let h = dirs::home_dir();\n}\n' >"$tmp/src/a/deep.rs"
 expect_caught "dirs::home_dir() in an unlisted fn"
 rm "$tmp/src/a/deep.rs"
 
+printf 'fn deep() {\n    let d = crate::default_data_dir()?;\n}\n' >"$tmp/src/a/deep.rs"
+expect_caught "a resolver called at the point of use"
+rm "$tmp/src/a/deep.rs"
+
+printf 'fn deep() {\n    let d = claude_dir_in(&home);\n}\n' >"$tmp/src/a/deep.rs"
+check || { echo "FAIL: a path built from a passed-in home rejected" >&2; exit 1; }
+rm "$tmp/src/a/deep.rs"
+
 printf 'pub fn after_tests() {}\nfn deep() {\n    let h = std::env::var("HOME");\n}\n' >>"$tmp/src/a/edge.rs"
 expect_caught "a lookup after a #[cfg(test)] module"
 cp "$tmp/src/a/edge.rs" "$tmp/edge.bak"
