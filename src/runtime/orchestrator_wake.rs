@@ -21,6 +21,11 @@ pub(super) fn ping_wait() -> Duration {
     Duration::minutes(10)
 }
 
+/// `config.orchestrator_summary_wait`.
+pub(super) fn summary_wait() -> Duration {
+    Duration::minutes(30)
+}
+
 /// `config.orchestrator_review_reminder_after`.
 pub(super) fn review_reminder_after() -> Duration {
     Duration::hours(24)
@@ -295,7 +300,7 @@ pub(super) fn restart_event() -> String {
 /// `BoardWaitsForTheSummary`'s ask.
 pub(super) fn summary_event(epic: EpicId) -> String {
     format!(
-        "epic #{} is done: record your closing summary with orchestrator-summary_record",
+        "epic #{} is done: curate its knowledge, then record your closing summary with orchestrator-summary_record",
         epic.0
     )
 }
@@ -347,7 +352,7 @@ pub(super) fn summary_step(
     let recorded = log
         .iter()
         .any(|e| e.kind == LogEntryKind::Summary && e.id > ask.log_then);
-    if recorded || now >= ask.at + ping_wait() {
+    if recorded || now >= ask.at + summary_wait() {
         SummaryStep::End
     } else {
         SummaryStep::Wait
@@ -668,7 +673,7 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_ask_waits_for_the_summary_or_the_ping_wait() {
+    fn the_summary_ask_waits_for_the_summary_or_the_summary_wait() {
         let earlier = [entry(4, LogEntryKind::Summary, 0, None, at(-60))];
         let recorded = [
             entry(4, LogEntryKind::Summary, 0, None, at(-60)),
@@ -681,6 +686,16 @@ mod tests {
         assert_eq!(summary_step(None, &[], at(0)), SummaryStep::Ask);
         assert_eq!(summary_step(asked, &earlier, at(5)), SummaryStep::Wait);
         assert_eq!(summary_step(asked, &recorded, at(5)), SummaryStep::End);
-        assert_eq!(summary_step(asked, &earlier, at(10)), SummaryStep::End);
+        assert_eq!(summary_step(asked, &earlier, at(29)), SummaryStep::Wait);
+        assert_eq!(summary_step(asked, &earlier, at(30)), SummaryStep::End);
+    }
+
+    /// orchestrators.allium: BoardWaitsForTheSummary, the ask.
+    #[test]
+    fn the_summary_ask_says_to_curate_first() {
+        assert_eq!(
+            summary_event(EpicId(4)),
+            "epic #4 is done: curate its knowledge, then record your closing summary with orchestrator-summary_record"
+        );
     }
 }

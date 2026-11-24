@@ -83,6 +83,32 @@ fn learning_scope_refs_and_package_links_match_the_module() {
         );
         assert_eq!(p.rows_mem.learning(user).unwrap().updated_at, stamp, "twin");
 
+        // -- the sorted mark: its refusals, and it leaves updated_at -------------
+        for ids in [vec![], vec![user, LearningId(99_999)]] {
+            let real = p.real.mark_learnings_sorted(ids.clone()).await.unwrap();
+            let mem = p.mem.mark_learnings_sorted(ids.clone()).await.unwrap();
+            assert_eq!(refusal(real), refusal(mem), "{ids:?}");
+        }
+        p.real
+            .mark_learnings_sorted(vec![user])
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        p.wait(|r| r.learning(user).is_some_and(|l| l.sorted_at.is_some()))
+            .await;
+        p.mem
+            .mark_learnings_sorted(vec![user])
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        for (side, rows) in [("module", &p.rows_real), ("twin", &p.rows_mem)] {
+            let l = rows.learning(user).unwrap();
+            assert!(l.sorted_at.is_some(), "{side}");
+            assert_eq!(l.updated_at, stamp, "{side}");
+        }
+
         // -- a repo-group sub-epic deleted by hand moves its learnings up -------
         let root = p.epic(true).await;
         let in_root = bindings::Task {

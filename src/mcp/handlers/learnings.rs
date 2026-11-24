@@ -17,11 +17,63 @@ use super::types::{
 // Typed argument structs
 // ---------------------------------------------------------------------------
 
+/// The `task_id` of learning_search and learning_record: a task, or an
+/// orchestrator's name, kept as a name by the resolver
+/// (`learnings.allium: LearningCaller`).
+pub(super) enum CallerArg {
+    Task(TaskId),
+    Orchestrator(String),
+}
+
+impl<'de> Deserialize<'de> for CallerArg {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        match Value::deserialize(d)? {
+            Value::Number(n) => n
+                .as_i64()
+                .map(|i| Self::Task(TaskId(i)))
+                .ok_or_else(|| serde::de::Error::custom("task_id must be a whole number")),
+            Value::String(s) => Ok(match s.trim().parse::<i64>() {
+                Ok(i) => Self::Task(TaskId(i)),
+                Err(_) => Self::Orchestrator(s),
+            }),
+            _ => Err(serde::de::Error::custom(
+                "task_id must be a task id, an agent name or an orchestrator's name",
+            )),
+        }
+    }
+}
+
+/// Who calls: a task, or an orchestrator standing for its epic.
+enum LearningCaller {
+    Task(Box<crate::models::Task>),
+    Orchestrator(crate::models::EpicId),
+}
+
+async fn resolve_caller(
+    state: &McpState,
+    arg: CallerArg,
+) -> Result<LearningCaller, crate::service::ServiceError> {
+    match arg {
+        CallerArg::Task(id) => Ok(LearningCaller::Task(Box::new(
+            state.task_svc.get_task(id).await?,
+        ))),
+        CallerArg::Orchestrator(name) => state
+            .db
+            .orchestrator_named(&name)
+            .await
+            .map(|o| LearningCaller::Orchestrator(o.epic_id))
+            .ok_or_else(|| {
+                crate::service::ServiceError::NotFound(format!(
+                    "No task has the agent name '{name}'"
+                ))
+            }),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RecordLearningArgs {
-    #[serde(deserialize_with = "deserialize_flexible_id")]
-    pub(super) task_id: TaskId,
+    pub(super) task_id: CallerArg,
     pub(super) kind: LearningKind,
     pub(super) summary: String,
     pub(super) scope: LearningScope,
@@ -36,8 +88,14 @@ pub(super) struct RecordLearningArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct QueryLearningsArgs {
-    #[serde(deserialize_with = "deserialize_flexible_id")]
-    pub(super) task_id: TaskId,
+    pub(super) task_id: CallerArg,
+    /// The list form (`ListLearningsViaMcp`).
+    #[serde(default)]
+    pub(super) list: bool,
+    #[serde(default, deserialize_with = "deserialize_optional_flexible_i64")]
+    pub(super) epic_id: Option<i64>,
+    #[serde(default)]
+    pub(super) include_sorted: bool,
     /// Optional semantic query string. When omitted, task title + description
     /// are used as the query text fed into the embedding model.
     #[serde(default)]
@@ -64,6 +122,12 @@ pub(super) struct Rating {
     #[serde(deserialize_with = "deserialize_flexible_id")]
     pub(super) learning_id: LearningId,
     pub(super) verdict: LearningVerdict,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SortLearningsArgs {
+    pub(super) learning_ids: Vec<i64>,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +177,23 @@ fn resolve_scope_ref(
                 "scope=epic requires the task to belong to an epic".to_string(),
             )),
         },
+    }
+}
+
+/// An orchestrator's `scope_ref`: it has no repo and records at no epic
+/// scope (`RecordLearningViaMcp`).
+fn orchestrator_scope_ref(
+    scope: LearningScope,
+    explicit: Option<String>,
+) -> Result<Option<String>, crate::service::ServiceError> {
+    let refuse = |why: &str| Err(crate::service::ServiceError::Validation(why.to_string()));
+    match (scope, explicit) {
+        (LearningScope::Epic, _) => refuse(
+            "an orchestrator records at repo or user scope; keep an epic fact as an epic note",
+        ),
+        (LearningScope::Repo, None) => refuse("an orchestrator has no repo: pass scope_ref"),
+        (LearningScope::Repo, Some(r)) => Ok(Some(normalise_repo_scope_ref(&r))),
+        (LearningScope::User, explicit) => Ok(explicit),
     }
 }
 
@@ -169,15 +250,21 @@ pub(super) async fn handle_record_learning(
         Err(e) => return e,
     };
 
-    let task_id = parsed.task_id;
     // The target task, not the caller: a typo'd id gets the standard not-found
     // answer rather than "Unknown caller task".
-    let task = match state.task_svc.get_task(task_id).await {
-        Ok(t) => t,
+    let caller = match resolve_caller(state, parsed.task_id).await {
+        Ok(c) => c,
         Err(e) => return service_err_to_response(id, e),
     };
-
-    let scope_ref = match resolve_scope_ref(&task, parsed.scope, parsed.scope_ref) {
+    let resolved = match &caller {
+        LearningCaller::Task(task) => {
+            resolve_scope_ref(task, parsed.scope, parsed.scope_ref).map(|r| (r, Some(task.id)))
+        }
+        LearningCaller::Orchestrator(_) => {
+            orchestrator_scope_ref(parsed.scope, parsed.scope_ref).map(|r| (r, None))
+        }
+    };
+    let (scope_ref, source_task_id) = match resolved {
         Ok(r) => r,
         Err(e) => return service_err_to_response(id, e),
     };
@@ -192,7 +279,7 @@ pub(super) async fn handle_record_learning(
             scope: parsed.scope,
             scope_ref,
             tags: parsed.tags,
-            source_task_id: Some(task_id),
+            source_task_id,
         })
         .await;
     let learning_id = match created {
@@ -250,21 +337,49 @@ pub(super) async fn handle_query_learnings(
         Err(e) => return e,
     };
 
-    let task_id = parsed.task_id;
+    if parsed.list {
+        return list_learnings(state, id, parsed).await;
+    }
+    if parsed.epic_id.is_some() || parsed.include_sorted {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            "epic_id and include_sorted belong to the list form: pass list=true".to_string(),
+        );
+    }
+    let caller = match resolve_caller(state, parsed.task_id).await {
+        Ok(c) => c,
+        Err(e) => return service_err_to_response(id, e),
+    };
     let query_note = parsed.query.clone();
     let tag_note = parsed.tag_filter.clone().unwrap_or_default();
     let limit = parsed.limit.unwrap_or(DEFAULT_SEARCH_LIMIT).clamp(1, 50) as usize;
 
-    let ranked = match state
-        .learning_svc
-        .query_learnings(crate::service::QueryLearningsParams {
-            task_id,
-            query: parsed.query,
-            tag_filter: parsed.tag_filter.unwrap_or_default(),
-            limit,
-        })
-        .await
-    {
+    let ranked = match caller {
+        LearningCaller::Task(task) => {
+            state
+                .learning_svc
+                .query_learnings(crate::service::QueryLearningsParams {
+                    task_id: task.id,
+                    query: parsed.query,
+                    tag_filter: parsed.tag_filter.unwrap_or_default(),
+                    limit,
+                })
+                .await
+        }
+        LearningCaller::Orchestrator(epic) => {
+            state
+                .learning_svc
+                .query_learnings_for_epic(
+                    epic,
+                    parsed.query,
+                    parsed.tag_filter.unwrap_or_default(),
+                    limit,
+                )
+                .await
+        }
+    };
+    let ranked = match ranked {
         Ok(r) => r,
         Err(e) => return service_err_to_response(id, e),
     };
@@ -309,6 +424,122 @@ pub(super) async fn handle_query_learnings(
     };
 
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
+}
+
+/// Entries the list form returns when `limit` is omitted.
+const DEFAULT_LIST_LIMIT: i64 = 20;
+
+/// learning_search's list form (`learnings.allium: ListLearningsViaMcp`).
+async fn list_learnings(
+    state: &McpState,
+    id: Option<Value>,
+    parsed: QueryLearningsArgs,
+) -> JsonRpcResponse {
+    if parsed.query.is_some() || parsed.tag_filter.is_some() {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            "list=true reads every entry: pass no query or tag_filter with it".to_string(),
+        );
+    }
+    if let Err(e) = resolve_caller(state, parsed.task_id).await {
+        return service_err_to_response(id, e);
+    }
+    let limit = parsed.limit.unwrap_or(DEFAULT_LIST_LIMIT).clamp(1, 50) as usize;
+    let listing = match state
+        .learning_svc
+        .list_for_curation(
+            parsed.epic_id.map(crate::models::EpicId),
+            parsed.include_sorted,
+            limit,
+        )
+        .await
+    {
+        Ok(l) => l,
+        Err(e) => return service_err_to_response(id, e),
+    };
+    let mut text = if listing.rows.is_empty() {
+        "No entries to list.".to_string()
+    } else {
+        listing
+            .rows
+            .iter()
+            .map(listed_line)
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+    match listing.unsorted_cut {
+        0 => {}
+        1 => text.push_str(
+            "\n\n1 more unsorted entry remains; pass limit (max 50) or sort these first.",
+        ),
+        n => text.push_str(&format!(
+            "\n\n{n} more unsorted entries remain; pass limit (max 50) or sort these first."
+        )),
+    }
+    JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
+}
+
+/// One row of the list form: what the curator needs to sort the entry.
+fn listed_line(row: &crate::service::ListedLearning) -> String {
+    let l = &row.learning;
+    let scope = match &l.scope_ref {
+        Some(r) => format!("{} {r}", l.scope),
+        None => l.scope.to_string(),
+    };
+    let sorted = l
+        .sorted_at
+        .map(|t| t.format("%Y-%m-%d").to_string())
+        .unwrap_or_else(|| "no".to_string());
+    let source = match &row.source {
+        None => "none".to_string(),
+        Some(s) => {
+            let repo = s.repo.as_deref().unwrap_or("gone");
+            let epic = match s.epic {
+                None => "no epic".to_string(),
+                Some((e, Some(status))) => format!("epic #{} {}", e.0, status.as_str()),
+                Some((e, None)) => format!("epic #{} gone", e.0),
+            };
+            format!("task #{} (repo {repo}, {epic})", s.task.0)
+        }
+    };
+    format!(
+        "[{}] ({}/{scope}) {}\n  Created: {} | Upvotes: {} | Sorted: {sorted} | Source: {source}",
+        l.id,
+        l.kind,
+        l.summary,
+        l.created_at.format("%Y-%m-%d"),
+        l.upvote_count
+    )
+}
+
+/// `learnings.allium: MarkSortedViaMcp`.
+pub(super) async fn handle_sort_learnings(
+    state: &McpState,
+    id: Option<Value>,
+    _identity: &CallerIdentity,
+    args: Value,
+) -> JsonRpcResponse {
+    let parsed = match parse_args::<SortLearningsArgs>(&id, args) {
+        Ok(a) => a,
+        Err(e) => return e,
+    };
+    let ids: Vec<LearningId> = parsed
+        .learning_ids
+        .iter()
+        .copied()
+        .map(LearningId)
+        .collect();
+    match state.learning_svc.mark_sorted(ids).await {
+        Ok(()) => JsonRpcResponse::ok(
+            id,
+            json!({"content": [{"type": "text", "text": format!(
+                "Marked {} learning(s) sorted.",
+                parsed.learning_ids.len()
+            )}]}),
+        ),
+        Err(e) => service_err_to_response(id, e),
+    }
 }
 
 pub(super) async fn handle_rate_learning(

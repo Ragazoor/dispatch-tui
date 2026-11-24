@@ -666,6 +666,21 @@ macro_rules! learning_service_api {
                 cutoff: chrono::DateTime<chrono::Utc>
             ) -> Result<u64, $crate::service::ServiceError>;
 
+            async fn query_learnings_for_epic(
+                &self,
+                epic_id: $crate::models::EpicId,
+                query: Option<String>,
+                tag_filter: Vec<String>,
+                limit: usize
+            ) -> Result<Vec<$crate::models::Learning>, $crate::service::ServiceError>;
+
+            async fn list_for_curation(
+                &self,
+                epic: Option<$crate::models::EpicId>,
+                include_sorted: bool,
+                limit: usize
+            ) -> Result<$crate::service::CurationListing, $crate::service::ServiceError>;
+
             async fn mark_sorted(
                 &self,
                 ids: Vec<$crate::models::LearningId>

@@ -22,10 +22,8 @@
 --           recording an entry (learnings-skill.allium: RepoHomeFirst;
 --           retro-skill.allium: RecordLearning).
 --
--- STATUS: SPECIFIED AHEAD OF ITS CODE. The list form of learning_search,
--- learning_sort and Learning.sorted_at, the orchestrator as a caller of
--- learning_search and learning_record, and the Curation section are not
--- built.
+-- STATUS: PARTLY SPECIFIED AHEAD OF ITS CODE. The curation skill and the
+-- gardener (CurationSkill, GardenerRun) are not built.
 -- Excludes: the entity and enum definitions (core.allium: Learning,
 --           LearningScope, LearningKind, LearningStatus, Retrieval,
 --           LearningVerdict, VerdictKind, RetrievalSource); the author stamp

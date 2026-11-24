@@ -185,21 +185,21 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
 /// or `None` when the learning is outside the task's scope union (user, the
 /// task's repo, the task's epic) and must not be retrieved at all.
 /// task_epic_ids are the task's epic and every epic above it, as strings;
-/// task_repo is the task's repo.
+/// task_repos are the caller's repos: a task's one, or every repo of an
+/// orchestrator's subtree.
 pub fn scope_multiplier_for(
     scope: LearningScope,
     scope_ref: Option<&str>,
     task_epic_ids: &[String],
-    task_repo: Option<&str>,
+    task_repos: &[&str],
 ) -> Option<f32> {
     match scope {
         LearningScope::Epic => scope_ref
             .is_some_and(|r| task_epic_ids.iter().any(|e| e == r))
             .then_some(0.30),
-        LearningScope::Repo => {
-            matches!((scope_ref, task_repo), (Some(a), Some(b)) if repo_ref_covers(a, b))
-                .then_some(0.20)
-        }
+        LearningScope::Repo => scope_ref
+            .is_some_and(|a| task_repos.iter().any(|b| repo_ref_covers(a, b)))
+            .then_some(0.20),
         LearningScope::User => Some(0.10),
     }
 }
@@ -237,7 +237,7 @@ struct ScoredLearning<'a> {
 pub struct RagRankParams<'a> {
     pub query_vec: &'a [f32],
     pub task_epic_ids: &'a [String],
-    pub task_repo: Option<&'a str>,
+    pub task_repos: &'a [&'a str],
     pub threshold: f32,
     pub tag_filter: &'a [String],
     pub limit: usize,
@@ -264,7 +264,7 @@ pub fn rag_rank_learnings<'a>(
                 learning.scope,
                 learning.scope_ref.as_deref(),
                 params.task_epic_ids,
-                params.task_repo,
+                params.task_repos,
             )?;
             let tag_boost = if tag_set.is_empty() {
                 0.0
@@ -442,7 +442,7 @@ mod tests {
     #[test]
     fn repo_scope_ref_matches_the_repo_or_a_parent_directory() {
         let m = |scope_ref: &str, repo: &str| {
-            scope_multiplier_for(LearningScope::Repo, Some(scope_ref), &[], Some(repo)).is_some()
+            scope_multiplier_for(LearningScope::Repo, Some(scope_ref), &[], &[repo]).is_some()
         };
         assert!(m("/w/tf/gcp/a", "/w/tf/gcp/a"));
         assert!(m("/w/tf/gcp", "/w/tf/gcp/a"));
@@ -488,7 +488,7 @@ mod tests {
                 &RagRankParams {
                     query_vec: &[1.0, 0.0],
                     task_epic_ids: &epics,
-                    task_repo: Some("my-repo"),
+                    task_repos: &["my-repo"],
                     threshold: 0.0,
                     tag_filter: &[],
                     limit: 10,
@@ -524,7 +524,7 @@ mod tests {
                 &RagRankParams {
                     query_vec: &[1.0, 0.0],
                     task_epic_ids: &chain,
-                    task_repo: None,
+                    task_repos: &[],
                     threshold: 0.0,
                     tag_filter: &[],
                     limit: 10,
@@ -566,7 +566,7 @@ mod tests {
             &RagRankParams {
                 query_vec: &query,
                 task_epic_ids: &[],
-                task_repo: Some("my-repo"),
+                task_repos: &["my-repo"],
                 threshold: 0.0,
                 tag_filter: &[],
                 limit: 10,

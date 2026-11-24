@@ -136,7 +136,6 @@ pub(super) struct OrchestratorHost {
     runner: Arc<dyn ProcessRunner>,
     data_dir: PathBuf,
     claude_json: PathBuf,
-    emb_svc: Arc<crate::embeddings::EmbeddingService>,
     /// The epics of the rows on this host at the last tick
     /// (`plan_orchestrators`' `seen_here`).
     seen_here: Arc<std::sync::Mutex<BTreeSet<EpicId>>>,
@@ -200,14 +199,12 @@ impl OrchestratorHost {
         runner: Arc<dyn ProcessRunner>,
         data_dir: PathBuf,
         claude_json: PathBuf,
-        emb_svc: Arc<crate::embeddings::EmbeddingService>,
     ) -> Self {
         Self {
             database,
             runner,
             data_dir,
             claude_json,
-            emb_svc,
             seen_here: Arc::new(std::sync::Mutex::new(BTreeSet::new())),
             wakes: Arc::default(),
             board: None,
@@ -627,20 +624,18 @@ impl OrchestratorHost {
         crate::dispatch::build_orchestrator_prompt(&o.name, epic, on, &listed, &memory)
     }
 
-    /// `orchestrators.allium: EnoughForAFreshStart`, `GivenItsLearnings`.
+    /// `orchestrators.allium: EnoughForAFreshStart`.
     async fn memory(&self, epic: &Epic) -> crate::dispatch::OrchestratorMemory {
         let db = &self.database;
-        let (notes, open_items, log, learnings) = tokio::join!(
+        let (notes, open_items, log) = tokio::join!(
             db.list_epic_notes(),
             db.list_waiting_items(),
-            db.orchestrator_log_of_epic(epic.id),
-            crate::dispatch::list_learnings_for_epic(&**db, epic, &self.emb_svc)
+            db.orchestrator_log_of_epic(epic.id)
         );
         crate::dispatch::OrchestratorMemory {
             notes,
             open_items,
             log,
-            learnings,
         }
     }
 }
@@ -936,7 +931,6 @@ mod tests {
             runner.clone(),
             tmp.path().join("data"),
             claude_json,
-            crate::embeddings::EmbeddingService::new_noop(),
         )
         .reporting_to(board);
         let finished = |heard: &mut tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>| {
@@ -1048,7 +1042,6 @@ mod tests {
             runner.clone(),
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
-            crate::embeddings::EmbeddingService::new_noop(),
         );
         let typed = |runner: &MockProcessRunner| -> Vec<String> {
             runner
@@ -1110,7 +1103,6 @@ mod tests {
             runner.clone(),
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
-            crate::embeddings::EmbeddingService::new_noop(),
         );
 
         host.opener().open_after_start(epic.id);
@@ -1157,7 +1149,6 @@ mod tests {
             runner,
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
-            crate::embeddings::EmbeddingService::new_noop(),
         )
         .reporting_to(board);
 
@@ -1212,7 +1203,6 @@ mod tests {
             runner,
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
-            crate::embeddings::EmbeddingService::new_noop(),
         );
 
         host.tick().await;

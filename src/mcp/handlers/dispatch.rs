@@ -650,8 +650,9 @@ the task was started again): then raise a waiting item with waiting-item_create 
         };
 
     async write "orchestrator-summary_record" => orchestrator_memory::handle_summary_record,
-        "Record the closing summary of your epic once it is done: what it delivered, what is left \
-open, and the notes that look worth keeping as learnings. Only an epic's orchestrator calls it, \
+        "Record the closing summary of your epic once it is done and its knowledge is curated: what \
+it delivered, what is left open, and what the curation did: the entries and notes it moved, the \
+fold-in and preferences tasks it filed, the entries it kept and the ones it deleted. Only an epic's orchestrator calls it, \
 and only while its epic is done. The summary is the last entry of the epic's log.",
         {
             "type": "object",
@@ -724,7 +725,8 @@ refused.",
         "Write a note for your epic: a to-do or a fact about the epic's work now, such as a \
 decision that binds later tasks or the next free version number. Only an epic's orchestrator \
 calls it, for its own epic. The reply gives the note's id. What stays true after the epic is \
-done is a learning for the knowledge base, not a note.",
+done is lasting knowledge, not a note: it goes to the repo it concerns, or to the knowledge base \
+when it is a fact about an outside system.",
         {
             "type": "object",
             "properties": {
@@ -790,8 +792,8 @@ worktree is on another machine.",
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": "integer",
-                    "description": "ID of the task this learning was discovered during"
+                    "type": ["integer", "string"],
+                    "description": "ID of the task this learning was discovered during. An epic's orchestrator passes its own name; it records at repo or user scope only, and repo scope needs scope_ref."
                 },
                 "kind": {
                     "type": "string",
@@ -828,13 +830,26 @@ worktree is on another machine.",
         "Query the knowledge base by semantic similarity to your task's context. Results are \
 ranked by embedding similarity plus a scope and upvote boost, and entries below the similarity \
 threshold are dropped — so an empty result means nothing relevant was found, not that the store is \
-empty. Call it when something is unclear, before guessing or asking.",
+empty. Call it when something is unclear, before guessing or asking. \
+With list=true it is the curators' read instead: every unsorted entry, oldest first, unranked.",
         {
             "type": "object",
             "properties": {
                 "task_id": {
-                    "type": "integer",
-                    "description": "ID of the calling task — determines which repo/project/epic to use for scope boosting"
+                    "type": ["integer", "string"],
+                    "description": "ID of the calling task — determines which repo/project/epic to use for scope boosting. An epic's orchestrator passes its own name: its search covers its epic, the epics above it and the repos of its tasks, and makes nothing rateable."
+                },
+                "list": {
+                    "type": "boolean",
+                    "description": "The list form, for curators: every unsorted approved entry, oldest first, with who recorded it; no ranking. Takes no query or tag_filter. Default limit 20, max 50."
+                },
+                "epic_id": {
+                    "type": ["integer", "string"],
+                    "description": "List form only: just this epic's entries, those scoped to an epic of its subtree and those its subtree's tasks recorded. Takes an epic id or an orchestrator's name."
+                },
+                "include_sorted": {
+                    "type": "boolean",
+                    "description": "List form only: list entries already marked sorted too."
                 },
                 "query": {
                     "type": "string",
@@ -889,6 +904,22 @@ The call is all or nothing: if any pair is refused, none is written and the erro
                 }
             },
             "required": ["task_id", "ratings"]
+        };
+
+    async write "learning_sort" => learnings::handle_sort_learnings,
+        "Mark knowledge base entries as sorted, so the next curation run skips them. A curator marks \
+each entry it sorted that stays in the store for now: one it keeps, and one a fold-in or preferences \
+task carries. An entry it deletes needs no mark. All or nothing: an unknown id marks none.",
+        {
+            "type": "object",
+            "properties": {
+                "learning_ids": {
+                    "type": "array",
+                    "items": { "type": "integer" },
+                    "description": "The entries to mark, at least one."
+                }
+            },
+            "required": ["learning_ids"]
         };
 
     async destructive "learning_delete" => learnings::handle_delete_learning,
@@ -1196,7 +1227,7 @@ async fn handle_tools_call(
     let resolution = if super::task_refs::holds_name(&args) {
         let agents = state.db.list_agents().await;
         let orchestrators = super::task_refs::orchestrator_refs(state).await;
-        super::task_refs::resolve_task_refs(&mut args, &agents, &orchestrators)
+        super::task_refs::resolve_task_refs(tool_name, &mut args, &agents, &orchestrators)
     } else {
         Ok(())
     };

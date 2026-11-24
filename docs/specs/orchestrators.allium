@@ -108,10 +108,9 @@
 -- look board-visuals.allium's ("Orchestrator card"), its keys
 -- keybindings.allium's (on_orchestrator_card). The open question on
 -- reaching every epic is closed there.
--- Specified ahead of its code: the orchestrator's curation (O18,
--- OrchestratorCuratesItsLearnings) and the learning tools taking it as a
--- caller (learnings.allium: LearningCaller). Its prompt still carries a
--- knowledge block until the build removes it.
+-- Specified ahead of its code: the curation skill the orchestrator runs
+-- (learnings.allium: CurationSkill), which its prompt names as
+-- dispatch:curate-knowledge.
 -- Everything else here is decided and not yet built, and every other spec
 -- still describes the system as it runs, except where a spec says it is
 -- specified ahead of its code. Each build step moves the facts it

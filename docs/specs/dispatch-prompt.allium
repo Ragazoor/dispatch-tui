@@ -21,10 +21,6 @@
 --           WrapUpRefusesUnfinishedWork); the MCP
 --           tool descriptions a prompt must not shadow (see
 --           mcp-task-tools.allium: ToolDescriptionsStateBehaviourAndNameNoCode).
---
--- Specified ahead of its code: TheKnowledgeBaseIsPulledNotPushed for the
--- orchestrator prompt, and its curation part. The orchestrator prompt still
--- carries a knowledge block until the build removes it.
 
 use "./core.allium" as core
 use "./dispatch.allium" as dispatch
@@ -1695,7 +1691,10 @@ surface OrchestratorSessionPrompt {
         --   curation (O18, orchestrators.allium:
         --     OrchestratorCuratesItsLearnings): once the epic is done, before
         --     its closing summary, it sorts the epic's notes worth keeping
-        --     and the epic's curation set with the curation skill, and the
+        --     and the epic's curation set (learning_search's list form with
+        --     its epic) with the curation skill, dispatch:curate-knowledge;
+        --     a home in a repo becomes a fold-in task and a personal
+        --     preference a preferences task, since it edits no file; and the
         --     summary names what it moved, filed, kept and deleted; it may
         --     delete knowledge-base entries, and no task or epic;
         --   the first-turn check (FirstTurnChecksTheBoard): look for what

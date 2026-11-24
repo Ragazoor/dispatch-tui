@@ -105,7 +105,7 @@ pub use orchestrator::{
 // prove `DispatchMode::Research` reached `build_research_prompt`.
 #[cfg(test)]
 pub(crate) use prompts::RESEARCH_AGENT_INTRO;
-pub use prompts::{effective_review_command, list_learnings_for_epic, EpicContext};
+pub use prompts::{effective_review_command, EpicContext};
 pub use request_host::{
     DeadlineRunner, DispatchRequestObserver, SessionRequestObserver, SessionWork, DEADLINE_PASSED,
     EXIT_SESSION_TEARDOWN_TIMEOUT, MOVED_BACK_TO_BACKLOG, MOVED_TO_DONE, WRAP_UP_REBASE_TIMEOUT,

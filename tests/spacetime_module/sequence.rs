@@ -47,6 +47,7 @@ fn burning_learning_verdicts_moves_its_counter_past_the_ceiling() {
         "embedding": {"none": []},
         "workspace_id": 0,
         "author": "",
+        "sorted_at": "",
     });
     let created = instance.call("create_learning", &[&learning.to_string()]);
     assert!(created.status.success(), "{}", describe(&created));

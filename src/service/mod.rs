@@ -14,7 +14,10 @@ pub use api::{EpicServiceApi, LearningServiceApi, TaskServiceApi, WorkPackageSer
 #[cfg(test)]
 pub use api::{LearningServiceApiStub, MockLearningService, TaskServiceApiStub};
 pub use epics::{CreateEpicParams, EpicService, UpdateEpicParams, UpdateEpicResult};
-pub use learnings::{CreateLearningParams, LearningService, QueryLearningsParams};
+pub use learnings::{
+    CreateLearningParams, CurationListing, LearningService, ListedLearning, ListedSource,
+    QueryLearningsParams,
+};
 pub use managed_feeds::{
     provision_managed_feeds_from_settings, read_managed_feed_settings, write_managed_feed_settings,
     ManagedFeedSettings, ManagedFeedSettingsPatch,

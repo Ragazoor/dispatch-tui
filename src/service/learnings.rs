@@ -6,8 +6,10 @@ use crate::embeddings::{
     deserialize_candidate_rows, embed_text_for_learning, embed_text_for_query, rag_rank_learnings,
     serialize_embedding, EmbeddingService, RagRankParams, RAG_SIMILARITY_THRESHOLD,
 };
+use crate::models::epics::descendant_epic_ids;
 use crate::models::{
-    Learning, LearningId, LearningKind, LearningScope, LearningVerdict, RetrievalSource, TaskId,
+    EpicId, Learning, LearningId, LearningKind, LearningScope, LearningStatus, LearningVerdict,
+    RetrievalSource, TaskId,
 };
 use crate::store::{self, CreateLearningRow, LearningFilter};
 
@@ -163,6 +165,31 @@ pub struct QueryLearningsParams {
 // ---------------------------------------------------------------------------
 // CreateLearningParams
 // ---------------------------------------------------------------------------
+
+/// One row of learning_search's list form, with where it came from.
+#[derive(Debug, Clone)]
+pub struct ListedLearning {
+    pub learning: Learning,
+    pub source: Option<ListedSource>,
+}
+
+/// The task that recorded a listed entry: its repo, and its epic with that
+/// epic's status, `None` when the epic is gone. `repo` is `None` when the
+/// task itself is gone.
+#[derive(Debug, Clone)]
+pub struct ListedSource {
+    pub task: TaskId,
+    pub repo: Option<String>,
+    pub epic: Option<(EpicId, Option<crate::models::TaskStatus>)>,
+}
+
+/// learning_search's list form: the rows, and how many unsorted entries the
+/// limit cut.
+#[derive(Debug, Clone)]
+pub struct CurationListing {
+    pub rows: Vec<ListedLearning>,
+    pub unsorted_cut: usize,
+}
 
 pub struct CreateLearningParams {
     pub kind: LearningKind,
@@ -365,6 +392,123 @@ impl LearningService {
             })
     }
 
+    /// `learnings.allium: QueryLearningsViaMcp` for an orchestrator: ranked
+    /// over its scope union (the user scope, its epic and the epics above it,
+    /// the repo of every task of its subtree) against `query`, or the epic's
+    /// title and description. No retrieval is recorded: an orchestrator does
+    /// not rate.
+    pub async fn query_learnings_for_epic(
+        &self,
+        epic_id: EpicId,
+        query: Option<String>,
+        tag_filter: Vec<String>,
+        limit: usize,
+    ) -> Result<Vec<Learning>, ServiceError> {
+        let epic = self
+            .db
+            .get_epic(epic_id)
+            .await
+            .ok_or_else(|| ServiceError::NotFound(format!("epic {} not found", epic_id.0)))?;
+        let query_text =
+            query.unwrap_or_else(|| embed_text_for_query(&epic.title, &epic.description));
+        let query_vec = self
+            .embedding_service
+            .embed(query_text)
+            .await
+            .map_err(ServiceError::from)?;
+        let candidates =
+            deserialize_candidate_rows(self.db.list_all_approved_learnings_with_embedding().await?);
+        let epic_ids = self.db.list_epic_scope_refs(Some(epic_id)).await;
+        let subtree = descendant_epic_ids(epic_id, &self.db.list_epics().await);
+        let repos: std::collections::BTreeSet<String> = self
+            .db
+            .list_all_tasks_with_epic_id()
+            .await
+            .into_iter()
+            .filter(|t| {
+                t.epic_id
+                    .is_some_and(|e| e == epic_id || subtree.contains(&e))
+            })
+            .map(|t| t.repo_path)
+            .collect();
+        let repos: Vec<&str> = repos.iter().map(String::as_str).collect();
+        let ranked = rag_rank_learnings(
+            &candidates,
+            &RagRankParams {
+                query_vec: &query_vec,
+                task_epic_ids: &epic_ids,
+                task_repos: &repos,
+                threshold: RAG_SIMILARITY_THRESHOLD,
+                tag_filter: &tag_filter,
+                limit,
+            },
+        );
+        Ok(ranked.into_iter().cloned().collect())
+    }
+
+    /// `learnings.allium: ListLearningsViaMcp`: the approved entries, oldest
+    /// first, unsorted only unless `include_sorted`, only `epic`'s curation set
+    /// when it is given; at most `limit`, with how many unsorted ones were cut.
+    pub async fn list_for_curation(
+        &self,
+        epic: Option<EpicId>,
+        include_sorted: bool,
+        limit: usize,
+    ) -> Result<CurationListing, ServiceError> {
+        let mut learnings = self
+            .db
+            .list_learnings(store::LearningFilter {
+                status: Some(LearningStatus::Approved),
+                ..Default::default()
+            })
+            .await?;
+        let tasks = self.db.list_all().await;
+        let epics = self.db.list_epics().await;
+        if let Some(root) = epic {
+            let mut subtree = descendant_epic_ids(root, &epics);
+            subtree.insert(root);
+            let refs: std::collections::HashSet<String> =
+                subtree.iter().map(|e| e.0.to_string()).collect();
+            let subtree_tasks: std::collections::HashSet<TaskId> = tasks
+                .iter()
+                .filter(|t| t.epic_id.is_some_and(|e| subtree.contains(&e)))
+                .map(|t| t.id)
+                .collect();
+            learnings.retain(|l| {
+                (l.scope == LearningScope::Epic
+                    && l.scope_ref.as_ref().is_some_and(|r| refs.contains(r)))
+                    || l.source_task_id.is_some_and(|t| subtree_tasks.contains(&t))
+            });
+        }
+        if !include_sorted {
+            learnings.retain(|l| l.sorted_at.is_none());
+        }
+        learnings.sort_by_key(|l| (l.created_at, l.id.0));
+        let unsorted_cut = learnings
+            .iter()
+            .skip(limit)
+            .filter(|l| l.sorted_at.is_none())
+            .count();
+        learnings.truncate(limit);
+        let rows = learnings
+            .into_iter()
+            .map(|learning| {
+                let source = learning.source_task_id.map(|id| {
+                    let task = tasks.iter().find(|t| t.id == id);
+                    ListedSource {
+                        task: id,
+                        repo: task.map(|t| t.repo_path.clone()),
+                        epic: task
+                            .and_then(|t| t.epic_id)
+                            .map(|e| (e, epics.iter().find(|x| x.id == e).map(|x| x.status))),
+                    }
+                });
+                ListedLearning { learning, source }
+            })
+            .collect();
+        Ok(CurationListing { rows, unsorted_cut })
+    }
+
     /// Rank approved learnings against a task's context and record a retrieval
     /// for each one returned, so `rate_learning` can later validate a verdict
     /// against what was actually surfaced. Owns the fetch→embed→rank→record
@@ -394,7 +538,7 @@ impl LearningService {
             &RagRankParams {
                 query_vec: &query_vec,
                 task_epic_ids: &epic_ids,
-                task_repo: Some(task.repo_path.as_str()),
+                task_repos: &[task.repo_path.as_str()],
                 threshold: RAG_SIMILARITY_THRESHOLD,
                 tag_filter: &params.tag_filter,
                 limit: params.limit,

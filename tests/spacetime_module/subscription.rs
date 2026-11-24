@@ -487,7 +487,7 @@ fn a_learning_recorded_elsewhere_is_retrievable_and_rag_ranked_from_here() {
             &RagRankParams {
                 query_vec: &query,
                 task_epic_ids: &[],
-                task_repo: Some("/repo/a"),
+                task_repos: &["/repo/a"],
                 threshold: 0.0,
                 tag_filter: &[],
                 limit: 10,
@@ -549,5 +549,6 @@ fn learning_json(summary: &str, embedding: &[u8]) -> serde_json::Value {
         "embedding": {"some": embedding},
         "workspace_id": 0,
         "author": "",
+        "sorted_at": "",
     })
 }

@@ -1003,15 +1003,8 @@ impl TuiRuntime {
         // store drops mid-session draws empty and says why
         // (`ConnectionIndicator`).
 
-        let (runtime, msg_rx) = Self::build_runtime(
-            &runner,
-            &emb_svc,
-            services,
-            &parts,
-            &host_id,
-            feed_notify_tx,
-            &inputs,
-        );
+        let (runtime, msg_rx) =
+            Self::build_runtime(&runner, services, &parts, &host_id, feed_notify_tx, &inputs);
 
         // store-split.allium: HostRestartFailsInterrupted, then the D5
         // catch-up — on this first connection only, before the row pump can
@@ -1062,7 +1055,6 @@ impl TuiRuntime {
     /// already-connected store. Nothing here touches the network or the terminal.
     fn build_runtime(
         runner: &Arc<dyn ProcessRunner>,
-        emb_svc: &Arc<EmbeddingService>,
         services: crate::service::Services,
         parts: &StoreParts,
         host_id: &str,
@@ -1090,7 +1082,6 @@ impl TuiRuntime {
             runner.clone(),
             inputs.data_dir.to_path_buf(),
             inputs.paths.claude_json_path.clone(),
-            emb_svc.clone(),
         )
         .reporting_to(msg_tx.clone());
         let runtime = TuiRuntime {

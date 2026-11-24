@@ -76,10 +76,17 @@ pub(super) fn holds_name(args: &Value) -> bool {
         })
 }
 
+/// Tools whose `task_id` also takes an orchestrator's name as the caller
+/// (`learnings.allium: LearningCaller`). Every other tool refuses it.
+fn takes_orchestrator_caller(tool: &str) -> bool {
+    matches!(tool, "learning_search" | "learning_record")
+}
+
 fn resolve_one(
     value: &mut Value,
     agents: &[Agent],
     orchestrators: &[OrchestratorRef],
+    orchestrator_caller: bool,
 ) -> Result<(), UnknownTaskRef> {
     let Value::String(s) = value else {
         return Ok(());
@@ -92,6 +99,7 @@ fn resolve_one(
         return Ok(());
     }
     match orchestrators.iter().find(|o| o.name == *s) {
+        Some(_) if orchestrator_caller => Ok(()),
         Some(o) => Err(UnknownTaskRef::Orchestrator(o.clone())),
         None => Err(UnknownTaskRef::NoAgent(std::mem::take(s))),
     }
@@ -144,6 +152,7 @@ fn resolve_epic(
 /// ids, so an unknown id still reaches the handler and fails there as it
 /// always did; a word that is no such name fails here the same way.
 pub(super) fn resolve_task_refs(
+    tool: &str,
     args: &mut Value,
     agents: &[Agent],
     orchestrators: &[OrchestratorRef],
@@ -151,14 +160,15 @@ pub(super) fn resolve_task_refs(
     let Value::Object(map) = args else {
         return Ok(());
     };
+    let orchestrator_caller = takes_orchestrator_caller(tool);
     for key in TASK_REF_KEYS {
         match map.get_mut(key) {
             Some(Value::Array(items)) => {
                 for item in items {
-                    resolve_one(item, agents, orchestrators)?;
+                    resolve_one(item, agents, orchestrators, false)?;
                 }
             }
-            Some(value) => resolve_one(value, agents, orchestrators)?,
+            Some(value) => resolve_one(value, agents, orchestrators, orchestrator_caller)?,
             None => {}
         }
     }
@@ -244,10 +254,25 @@ mod tests {
     #[test]
     fn an_orchestrators_name_as_a_task_is_answered_as_what_it_is() {
         let mut args = json!({"task_id": "zlata"});
-        let err = resolve_task_refs(&mut args, &agents(), &orchestrators()).unwrap_err();
+        let err =
+            resolve_task_refs("task_search", &mut args, &agents(), &orchestrators()).unwrap_err();
         assert_eq!(
             err.message(),
             "'zlata' is the orchestrator of epic 69708 (Epic orchestrators), not a task"
+        );
+    }
+
+    /// learnings.allium: LearningCaller.
+    #[test]
+    fn the_learning_tools_keep_an_orchestrators_name_as_their_caller() {
+        for tool in ["learning_search", "learning_record"] {
+            let mut args = json!({ "task_id": "zlata" });
+            resolve_task_refs(tool, &mut args, &agents(), &orchestrators()).unwrap();
+            assert_eq!(args, json!({ "task_id": "zlata" }), "{tool}");
+        }
+        let mut args = json!({ "task_id": "zlata" });
+        assert!(
+            resolve_task_refs("learning_rate", &mut args, &agents(), &orchestrators()).is_err()
         );
     }
 
@@ -255,14 +280,15 @@ mod tests {
     fn an_orchestrators_name_as_an_epic_becomes_its_epics_id() {
         let mut args = json!({"epic_id": "zlata", "query": "x"});
         assert!(holds_name(&args));
-        resolve_task_refs(&mut args, &agents(), &orchestrators()).unwrap();
+        resolve_task_refs("task_search", &mut args, &agents(), &orchestrators()).unwrap();
         assert_eq!(args, json!({"epic_id": 69708, "query": "x"}));
     }
 
     #[test]
     fn an_epic_word_that_is_no_orchestrators_name_is_refused() {
         let mut args = json!({"epic_id": "grace"});
-        let err = resolve_task_refs(&mut args, &agents(), &orchestrators()).unwrap_err();
+        let err =
+            resolve_task_refs("task_search", &mut args, &agents(), &orchestrators()).unwrap_err();
         assert_eq!(err.message(), "No epic has the orchestrator name 'grace'");
     }
 
@@ -270,28 +296,28 @@ mod tests {
     fn a_numeric_epic_id_is_left_alone() {
         let mut args = json!({"epic_id": "12"});
         assert!(!holds_name(&args));
-        resolve_task_refs(&mut args, &agents(), &orchestrators()).unwrap();
+        resolve_task_refs("task_search", &mut args, &agents(), &orchestrators()).unwrap();
         assert_eq!(args, json!({"epic_id": "12"}));
     }
 
     #[test]
     fn a_current_agent_name_becomes_its_tasks_id() {
         let mut args = json!({"task_id": "grace", "title": "x"});
-        resolve_task_refs(&mut args, &agents(), &[]).unwrap();
+        resolve_task_refs("task_search", &mut args, &agents(), &[]).unwrap();
         assert_eq!(args, json!({"task_id": 7, "title": "x"}));
     }
 
     #[test]
     fn an_ended_agent_name_still_resolves_to_its_task() {
         let mut args = json!({"task_ids": ["ada", "linus", "grace"]});
-        resolve_task_refs(&mut args, &agents(), &[]).unwrap();
+        resolve_task_refs("task_search", &mut args, &agents(), &[]).unwrap();
         assert_eq!(args, json!({"task_ids": [65542, 65542, 7]}));
     }
 
     #[test]
     fn agent_names_inside_task_ids_resolve_alongside_numbers_and_numeric_strings() {
         let mut args = json!({"task_ids": ["linus", 7, "9"]});
-        resolve_task_refs(&mut args, &agents(), &[]).unwrap();
+        resolve_task_refs("task_search", &mut args, &agents(), &[]).unwrap();
         assert_eq!(args, json!({"task_ids": [65542, 7, "9"]}));
     }
 
@@ -299,7 +325,7 @@ mod tests {
     fn an_unknown_name_is_an_error_naming_it() {
         let mut args = json!({"task_id": "nope"});
         assert_eq!(
-            resolve_task_refs(&mut args, &agents(), &[]),
+            resolve_task_refs("task_search", &mut args, &agents(), &[]),
             Err(UnknownTaskRef::NoAgent("nope".into()))
         );
     }
@@ -307,17 +333,17 @@ mod tests {
     #[test]
     fn numbers_and_numeric_strings_are_left_alone_even_when_unknown() {
         let mut args = json!({"task_id": 999999});
-        resolve_task_refs(&mut args, &agents(), &[]).unwrap();
+        resolve_task_refs("task_search", &mut args, &agents(), &[]).unwrap();
         assert_eq!(args, json!({"task_id": 999999}));
         let mut args = json!({"task_id": "999999"});
-        resolve_task_refs(&mut args, &agents(), &[]).unwrap();
+        resolve_task_refs("task_search", &mut args, &agents(), &[]).unwrap();
         assert_eq!(args, json!({"task_id": "999999"}));
     }
 
     #[test]
     fn other_argument_keys_are_not_touched() {
         let mut args = json!({"title": "scar", "description": "nope"});
-        resolve_task_refs(&mut args, &agents(), &[]).unwrap();
+        resolve_task_refs("task_search", &mut args, &agents(), &[]).unwrap();
         assert_eq!(args, json!({"title": "scar", "description": "nope"}));
     }
 
@@ -333,7 +359,7 @@ mod tests {
     #[test]
     fn non_object_arguments_pass_through() {
         let mut args = Value::Null;
-        resolve_task_refs(&mut args, &agents(), &[]).unwrap();
+        resolve_task_refs("task_search", &mut args, &agents(), &[]).unwrap();
         assert_eq!(args, Value::Null);
     }
 }

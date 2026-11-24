@@ -1190,7 +1190,7 @@ entity Learning {
                           -- verdict. May be negative. Feeds retrieval ranking and
                           -- the stale-cleanup eligibility check (upvote_count <= 0).
     last_upvoted_at: Timestamp?
-    sorted_at: Timestamp?    -- when a curator last sorted it and left it in the store; null while unsorted (learnings.allium: MarkSortedViaMcp). Specified ahead of its code
+    sorted_at: Timestamp?    -- when a curator last sorted it and left it in the store; null while unsorted (learnings.allium: MarkSortedViaMcp)
     author: UserIdentity?    -- who recorded it, stamped by the store with the caller (store-split.allium: IdentitiesAreTheCallers); null only on a learning with no recorded author. The store's learnings table also has a workspace_id column: dead schema, written as its default and never read
     created_at: Timestamp
     updated_at: Timestamp

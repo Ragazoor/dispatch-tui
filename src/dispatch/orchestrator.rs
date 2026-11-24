@@ -13,8 +13,8 @@ use anyhow::{Context, Result};
 
 use crate::models::{
     item_line, log_line, newest_first, note_line, notes_in_order, open_items, Epic, EpicNote,
-    EpicOrchestration, Learning, OrchestratorLogEntry, ReadyMarker, StartRule, SubStatus,
-    TaskStatus, TmuxWindow, WaitingItem, ORCHESTRATOR_LOG_SHOWN,
+    EpicOrchestration, OrchestratorLogEntry, ReadyMarker, StartRule, SubStatus, TaskStatus,
+    TmuxWindow, WaitingItem, ORCHESTRATOR_LOG_SHOWN,
 };
 use crate::process::ProcessRunner;
 use crate::tmux;
@@ -148,7 +148,7 @@ pub struct OrchestratorPromptTask {
 }
 
 /// The orchestrator's memory of its epic, as its prompt shows it
-/// (`orchestrators.allium: EnoughForAFreshStart`, `GivenItsLearnings`).
+/// (`orchestrators.allium: EnoughForAFreshStart`).
 #[derive(Default)]
 pub struct OrchestratorMemory {
     /// Every note of the epic.
@@ -157,8 +157,6 @@ pub struct OrchestratorMemory {
     pub open_items: Vec<WaitingItem>,
     /// The epic's log; the prompt shows the newest entries.
     pub log: Vec<OrchestratorLogEntry>,
-    /// The learnings that fit the epic, best first.
-    pub learnings: Vec<Learning>,
 }
 
 /// `dispatch-prompt.allium: OrchestratorSessionPrompt`. `tasks` come in board
@@ -175,7 +173,7 @@ pub fn build_orchestrator_prompt(
          You start the epic's tasks, watch their agents, answer their questions, and tell the \
          operator when a person is needed or the epic is finished. You do none of the work \
          yourself: you edit no file, have no worktree, and never merge, rebase, approve, close \
-         or delete anything. Each task's own agent finishes its task. You talk to agents and use \
+         or delete a task or an epic. Each task's own agent finishes its task. You talk to agents and use \
          the dispatch tools.\n",
         id = epic.id.0,
         title = epic.title,
@@ -221,7 +219,8 @@ pub fn build_orchestrator_prompt(
          you recommend. Before you ask a stale agent for status, check whether it waits for your \
          answer or for an open item of its task; then answer it or leave it, and ask nothing. A \
          status ask it did not answer, and a review that has waited too long, each raise a \
-         waiting item. When the board says the epic is done, record your closing summary.\n",
+         waiting item. When the board says the epic is done, curate its knowledge, then record your \
+         closing summary.\n",
     );
     p.push_str("\nThe epic's tasks (id, title, status, sub-status, ready, agent):\n");
     if tasks.is_empty() {
@@ -258,7 +257,7 @@ pub fn build_orchestrator_prompt(
 }
 
 /// The memory part of the prompt: notes, open items, the newest log entries,
-/// how to keep them, a note from a learning, and the learnings.
+/// how to keep them, a note from lasting knowledge, and the curation step.
 fn push_memory(p: &mut String, epic: &Epic, memory: &OrchestratorMemory) {
     let section = |p: &mut String, heading: &str, lines: Vec<String>| {
         p.push_str(heading);
@@ -303,26 +302,21 @@ fn push_memory(p: &mut String, epic: &Epic, memory: &OrchestratorMemory) {
          Raise what only a person can decide with waiting-item_create, and resolve an item with \
          waiting-item_resolve once the operator has answered it. Keep notes with epic-note_create, \
          epic-note_update and epic-note_delete. When the epic is done, record a closing summary \
-         with orchestrator-summary_record: what it delivered, what is left open, and the notes \
-         worth keeping as learnings.\n\
+         with orchestrator-summary_record: what it delivered, what is left open, and what your \
+         curation did.\n\
          \nA note is a to-do or a fact about this epic's work now. What will still be true and \
-         useful after the epic is done is a learning, for the knowledge base.\n",
+         useful after the epic is done goes to the repo it concerns, or to the knowledge base \
+         when it is a fact about an outside system with no repo home.\n",
     );
-    if !memory.learnings.is_empty() {
-        p.push_str(
-            "\n## Validated knowledge for this epic\n\nThe following knowledge has been validated by \
-             previous agents. Apply it where relevant.\n\n",
-        );
-        for l in &memory.learnings {
-            p.push_str(&format!(
-                "- [#{} {}, \u{2191}{}] {}\n",
-                l.id.0,
-                l.scope.as_str(),
-                l.upvote_count,
-                l.summary
-            ));
-        }
-    }
+    p.push_str(&format!(
+        "\nOnce the epic is done, and before your closing summary, curate its knowledge with the \
+         dispatch:curate-knowledge skill: the notes worth keeping, and the entries learning_search \
+         lists with list=true and epic_id {id}. You edit no file: a home in a repo becomes a \
+         fold-in task, and an operator's personal preference a preferences task. You may delete \
+         knowledge-base entries with learning_delete; that is the one delete you make. Your summary \
+         names the entries you moved, the tasks you filed, and the entries you kept and deleted.\n",
+        id = epic.id.0,
+    ));
 }
 
 #[cfg(test)]
@@ -385,6 +379,7 @@ mod tests {
         let order = [
             "You are zlata, the orchestrator of epic #7 (Epic orchestrators)",
             "you edit no file, have no worktree, and never merge",
+            "or delete a task or an epic",
             "Build the orchestrator.",
             "Its plan: docs/plans/p.md",
             "What you may answer for the operator",
@@ -461,17 +456,17 @@ mod tests {
             "If the record is refused, the retry is spent: raise a waiting item",
             "check whether it waits for your answer or for an open item of its task",
             "mark it ready and start it again",
-            "When the board says the epic is done, record your closing summary",
+            "When the board says the epic is done, curate its knowledge, then record your closing summary",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
         }
     }
 
     /// dispatch-prompt.allium: ThePromptsParts, the memory part
-    /// (orchestrators.allium: EnoughForAFreshStart, GivenItsLearnings).
+    /// (orchestrators.allium: EnoughForAFreshStart, ToldToCurateWhenDone).
     #[test]
-    fn the_prompt_carries_the_memory_and_the_learnings() {
-        use crate::models::{EpicId, LearningScope, LogEntryKind};
+    fn the_prompt_carries_the_memory_and_the_curation_step() {
+        use crate::models::{EpicId, LogEntryKind};
         let epic = EpicBuilder::new(7).title("E").build();
         let at = chrono::Utc::now();
         let note = |id, text: &str, done| EpicNote {
@@ -505,11 +500,6 @@ mod tests {
                 question: None,
                 trouble: None,
             }],
-            learnings: vec![super::super::prompts::tests::seed(
-                42,
-                LearningScope::Epic,
-                3,
-            )],
         };
 
         let p = build_orchestrator_prompt(
@@ -531,8 +521,7 @@ mod tests {
             "with every task_dispatch",
             "orchestrator-summary_record",
             "A note is a to-do or a fact",
-            "## Validated knowledge for this epic",
-            "[#42 epic, \u{2191}3] learning 42",
+            "Once the epic is done, and before your closing summary",
             "First, before anything else",
         ];
         let mut from = 0;
@@ -543,6 +532,31 @@ mod tests {
             from += at + part.len();
         }
         assert!(!p.contains("learning_rate"), "{p}");
+    }
+
+    /// orchestrators.allium: ToldToCurateWhenDone, O18.
+    #[test]
+    fn the_prompt_tells_how_to_curate_and_what_the_summary_names() {
+        let epic = EpicBuilder::new(7).title("E").build();
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory::default(),
+        );
+        let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        for needle in [
+            "goes to the repo it concerns, or to the knowledge base when it is a fact about an outside system with no repo home",
+            "curate its knowledge with the dispatch:curate-knowledge skill",
+            "learning_search lists with list=true and epic_id 7",
+            "a home in a repo becomes a fold-in task",
+            "a preferences task",
+            "delete knowledge-base entries with learning_delete",
+            "names the entries you moved, the tasks you filed, and the entries you kept and deleted",
+        ] {
+            assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
+        }
     }
 
     #[test]

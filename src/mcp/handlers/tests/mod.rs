@@ -2,6 +2,7 @@ mod context;
 mod epics;
 mod hooks;
 mod keybindings;
+mod learning_curation;
 mod learnings;
 mod managed_feeds;
 mod orchestration;
@@ -1390,6 +1391,7 @@ async fn every_tool_with_args_rejects_unknown_field() {
             json!({"learning_id": 1, "task_id": 1, "verdict": "helped"}),
         ),
         ("learning_delete", json!({"learning_id": 1})),
+        ("learning_sort", json!({"learning_ids": [1]})),
         ("verify-command_set", json!({"repo_path": "/r"})),
         ("display-name_set", json!({"name": "n"})),
         ("review-command_read", json!({})),

@@ -1,11 +1,6 @@
 use std::collections::HashSet;
-use std::sync::Arc;
 
-use crate::embeddings::{
-    deserialize_candidate_rows, embed_text_for_query, rag_rank_learnings, EmbeddingService,
-    RagRankParams,
-};
-use crate::models::{EpicId, FeedRole, Learning, Task, TaskId, TaskTag};
+use crate::models::{EpicId, FeedRole, Task, TaskId, TaskTag};
 use crate::store;
 
 use crate::claude_paths::{claude_dir_name, plugin_dir_rel, statusline_settings_name};
@@ -1091,9 +1086,6 @@ wrapping up are the user's call once they have read what you found.";
     )
 }
 
-/// Maximum total learnings injected into a dispatch prompt via RAG.
-pub const DISPATCH_INJECTION_CAP: usize = 5;
-
 /// Bundle of the per-launch context for a dispatch prompt. Threaded through
 /// every `build_*_prompt` so individual builders never grow more positional
 /// parameters when a new context source lands.
@@ -1159,55 +1151,8 @@ impl Default for PromptContext<'_> {
     }
 }
 
-pub use crate::embeddings::RAG_SIMILARITY_THRESHOLD as DISPATCH_RAG_THRESHOLD;
-
-/// `orchestrators.allium: GivenItsLearnings`: the learnings that fit `epic`,
-/// ranked as for a task of it by the epic's title and description, with the
-/// epic as the scope and no repository. Nothing is recorded as retrieved: an
-/// orchestrator has no task to record it on.
-pub async fn list_learnings_for_epic(
-    db: &dyn crate::store::TaskReadStore,
-    epic: &crate::models::Epic,
-    emb_svc: &Arc<EmbeddingService>,
-) -> Vec<Learning> {
-    let query_text = embed_text_for_query(&epic.title, &epic.description);
-    let query_vec = match emb_svc.embed(query_text).await {
-        Ok(v) => v,
-        Err(e) => {
-            tracing::warn!(epic_id = epic.id.0, error = ?e, "orchestrator RAG: embedding failed");
-            return vec![];
-        }
-    };
-    let rows = match db.list_all_approved_learnings_with_embedding().await {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!(epic_id = epic.id.0, error = ?e, "orchestrator RAG: no learnings");
-            return vec![];
-        }
-    };
-    let candidates = deserialize_candidate_rows(rows);
-    let epic_ids = db.list_epic_scope_refs(Some(epic.id)).await;
-    rag_rank_learnings(
-        &candidates,
-        &RagRankParams {
-            query_vec: &query_vec,
-            task_epic_ids: &epic_ids,
-            task_repo: None,
-            threshold: DISPATCH_RAG_THRESHOLD,
-            tag_filter: &[],
-            limit: DISPATCH_INJECTION_CAP,
-        },
-    )
-    .into_iter()
-    .cloned()
-    .collect()
-}
-
 #[cfg(test)]
 pub(super) mod tests;
-
-#[cfg(test)]
-mod rag_dispatch_tests;
 
 /// `EpicContext::from_db`'s CVE answer, which is an ancestry walk rather than a
 /// single row read. With `group_by_repo` on, a CVE feed's tasks land on a
