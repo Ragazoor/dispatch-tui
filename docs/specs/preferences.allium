@@ -16,9 +16,6 @@
 --           long lists for one kind of work (preference-review.allium,
 --           voice-skill.allium); the content of any preference.
 --
--- STATUS: PROVISIONAL. The split, the personal home and the approval route
--- wait for the operator's yes.
---
 -- Design decisions:
 --   - The sorting test is one question: would this still hold in another
 --     repo? No: it is a decision about this repo, and it lives in this repo.
@@ -149,12 +146,12 @@ rule ProposePersonalPreference {
     @guidance
         -- The proposal shows the absolute path and the exact lines, merged
         -- with a line the file already holds when it says the same thing
-        -- (ProposalsShowPathAndLines). It reaches the operator by the agent's
-        -- usual route for a question: in the session when the operator is
-        -- there, else through the orchestrator of the agent's epic, which
-        -- passes it on as a waiting item. A curator that runs without the
-        -- operator names the proposal in its report (learnings.allium:
-        -- Curation).
+        -- (ProposalsShowPathAndLines). An agent whose epic has an
+        -- orchestrator reports the lines to it, and the orchestrator raises
+        -- them to the operator as a waiting item. An agent with no
+        -- orchestrator asks the operator directly. A curator that runs
+        -- without the operator names the proposal in its report
+        -- (learnings.allium: Curation).
 }
 
 rule OperatorApprovesPreference {
