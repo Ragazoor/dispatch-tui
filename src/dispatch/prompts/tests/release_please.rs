@@ -265,7 +265,11 @@ fn a_non_feed_release_prompt_checks_the_author_before_the_changelog() {
     );
     let author = text.find("gh pr view").expect("author check named");
     assert!(text.contains("--json author"), "got: {text}");
-    assert!(text.contains("[bot]"), "got: {text}");
+    assert!(text.contains("is_bot"), "got: {text}");
+    assert!(
+        !text.contains("[bot]"),
+        "gh pr view never shows the [bot] suffix, so the check must not ask for it: {text}"
+    );
     let changelog = text.find("Read the changelog").expect("changelog step");
     assert!(author < changelog, "author check comes first: {text}");
     assert!(

@@ -1527,7 +1527,8 @@ surface AgentPrompt {
         -- false. In its place the runbook carries a numbered step 0, before
         -- the changelog is read: `gh pr view <PR> --json author` (with the
         -- title), and confirm the PR is a release bot's release PR — the
-        -- author login ends in `[bot]` and the title reads like
+        -- author's `is_bot` is true (gh pr view gives a bot's login as
+        -- `app/<slug>`, never with the `[bot]` suffix) and the title reads like
         -- "chore(<branch>): release X.Y.Z". If the author is not a bot, or the
         -- PR is not a release PR, the agent goes to STOP AND REPORT without
         -- approving or merging, and sets sub_status = needs_input as on every
