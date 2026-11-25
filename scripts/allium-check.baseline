@@ -23,7 +23,9 @@
 #
 # Worked around in the specs, so no entry here: only an entity's last
 # `transitions` block is honoured, as the graph for `status`
-# (juxt/allium-tools#104). Declare `transitions status` last.
+# (juxt/allium-tools#104). Declare `transitions status` last. An enum used
+# only as literals is credited once a contract operation takes it as a
+# parameter and a rule calls it (startup.allium: ReportTheStartupAbort).
 
 docs/specs/agent-tree.allium	allium.definition.unused	Value 'PaneView' is declared but not referenced elsewhere.
 docs/specs/agent-tree.allium	allium.definition.unused	Value 'PaneResumeAnswer' is declared but not referenced elsewhere.

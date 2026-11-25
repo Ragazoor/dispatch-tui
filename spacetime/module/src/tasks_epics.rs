@@ -833,7 +833,7 @@ pub fn create_epic(ctx: &ReducerContext, row: Epic) -> Result<(), String> {
     Ok(())
 }
 
-/// Change some fields of an epic, then recalculate it and its ancestors.
+/// Change some fields of an epic, then recalculate its parent chain.
 ///
 /// The recalculation runs AFTER the patch, so a manual status move is what the
 /// derivation sees as "current" — which is how `epics.allium`'s "manual
