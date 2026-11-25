@@ -174,6 +174,7 @@ fn no_task_agent_passes_a_permission_mode_flag() {
             let mock = script.runner();
             resume_agent(
                 TaskId(42),
+                None,
                 "atlas",
                 crate::models::TaskModel::DEFAULT,
                 &worktree_path,

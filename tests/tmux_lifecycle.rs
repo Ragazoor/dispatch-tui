@@ -185,6 +185,7 @@ impl Fixture {
     fn resume(&self, id: i64, worktree: &Path) -> dispatch_tui::models::ResumeResult {
         dispatch::resume_agent(
             TaskId(id),
+            None,
             "atlas",
             dispatch_tui::models::TaskModel::DEFAULT,
             worktree.to_str().unwrap(),

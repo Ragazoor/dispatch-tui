@@ -1219,6 +1219,7 @@ fn resume_skips_git_issues_tmux_continue() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -1255,6 +1256,7 @@ fn resume_agent_splits_agent_tree_companion_pane_after_send_keys() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -1295,6 +1297,7 @@ fn resume_agent_succeeds_even_if_companion_pane_split_fails() {
 
     let result = resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -1494,12 +1497,22 @@ fn dispatch_release_please_task_prompt_carries_the_release_runbook_and_pr_url() 
     let (_dir, repo_path, _worktree_dir) =
         make_test_repo_with_worktree("42-chore-master-release-8-21-10");
 
-    let mock = DispatchScript::dispatch()
-        .pr_head(PrHead::Branch("release-please--branches--master"))
-        .runner();
+    let script =
+        DispatchScript::dispatch().pr_head(PrHead::Branch("release-please--branches--master"));
+    let mock = script.runner();
 
     let task = release_please_task(&repo_path);
     dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
+
+    let payload = find_call_arg(
+        &mock.recorded_calls(),
+        script.index_of(Step::SendKeysLiteral),
+        "claude",
+    );
+    assert!(
+        payload.contains("--settings ~/.claude/dispatch-release-please.json "),
+        "a release-please task launches with its tag's settings file, got: {payload}"
+    );
 
     let prompt = std::fs::read_to_string(format!(
         "{repo_path}/.worktrees/42-chore-master-release-8-21-10/.claude-prompt"

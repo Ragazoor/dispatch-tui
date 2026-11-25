@@ -33,6 +33,7 @@ fn resume_agent_includes_plugin_dir() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -64,6 +65,7 @@ fn resume_agent_with_message_continues_and_passes_the_message_as_the_prompt() {
 
     resume_agent_with_message(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -106,6 +108,7 @@ fn resume_agent_kills_the_window_it_created_when_a_later_step_fails() {
 
     let result = resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -130,6 +133,7 @@ fn resume_agent_without_message_writes_no_prompt_file() {
 
     resume_agent_with_message(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -228,6 +232,7 @@ fn dispatch_with(mock: &MockProcessRunner, repo_path: &str) {
 fn resume_with(mock: &MockProcessRunner, worktree_path: &str, message: Option<&str>) {
     resume_agent_with_message(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         worktree_path,
@@ -440,6 +445,7 @@ fn resume_agent_sets_rustc_wrapper_when_sccache_available() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -514,6 +520,7 @@ fn resume_agent_launches_on_the_model_it_is_given() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::Fable,
         &worktree_path,
@@ -564,6 +571,7 @@ fn resume_agent_names_the_session_after_the_agent() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -653,6 +661,7 @@ fn resume_agent_launches_the_runners_claude_binary() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -1607,6 +1616,7 @@ fn resume_agent_propagates_new_window_failure() {
 
     let result = resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         "/repo/.worktrees/42-fix-bug",
@@ -1632,6 +1642,7 @@ fn resume_result_says_whether_it_reattached_to_a_live_window() {
     let alive = DispatchScript::resume().window_already_alive();
     let reattached = resume_agent_with_message(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         "/repo/.worktrees/42-fix-bug",
@@ -1644,6 +1655,7 @@ fn resume_result_says_whether_it_reattached_to_a_live_window() {
     let (_dir, worktree_path) = make_test_repo();
     let launched = resume_agent_with_message(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -1661,6 +1673,7 @@ fn resume_agent_reattaches_to_live_window_without_creating_duplicate() {
 
     let result = resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         "/repo/.worktrees/42-fix-bug",
@@ -1684,6 +1697,7 @@ fn resume_agent_has_window_runner_error_aborts_resume() {
 
     let result = resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         "/repo/.worktrees/42-fix-bug",
@@ -1898,6 +1912,7 @@ fn all_spawn_sites_inject_the_statusline_settings_file() {
     let mock = resume_script.runner();
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -1912,6 +1927,52 @@ fn all_spawn_sites_inject_the_statusline_settings_file() {
             "claude",
         ),
     );
+}
+
+/// `AReviewTaskLaunchesWithItsTagsSettingsFile`: a resume reads the tag too.
+#[test]
+fn resume_of_a_review_task_launches_with_its_tags_settings_file() {
+    for (tag, file) in [
+        (
+            Some(crate::models::TaskTag::ReleasePlease),
+            "dispatch-release-please.json",
+        ),
+        (
+            Some(crate::models::TaskTag::Dependabot),
+            "dispatch-dependabot.json",
+        ),
+        (
+            Some(crate::models::TaskTag::PrReview),
+            "dispatch-pr-review.json",
+        ),
+        (
+            Some(crate::models::TaskTag::Bug),
+            "dispatch-statusline.json",
+        ),
+        (None, "dispatch-statusline.json"),
+    ] {
+        let (_dir, worktree_path) = make_test_repo();
+        let script = DispatchScript::resume();
+        let mock = script.runner();
+        resume_agent(
+            TaskId(42),
+            tag,
+            "atlas",
+            crate::models::TaskModel::DEFAULT,
+            &worktree_path,
+            &mock,
+        )
+        .unwrap();
+        let payload = find_call_arg(
+            &mock.recorded_calls(),
+            script.index_of(Step::SendKeysLiteral),
+            "claude",
+        );
+        assert!(
+            payload.contains(&format!("--settings ~/.claude/{file} ")),
+            "{tag:?} must launch with {file}, got: {payload}"
+        );
+    }
 }
 
 #[test]
@@ -1999,6 +2060,7 @@ fn resume_launches_claude_with_the_per_task_mcp_config() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         &worktree_path,
@@ -2543,6 +2605,7 @@ fn resume_agent_errors_when_the_liveness_check_fails() {
     )]);
     let result = resume_agent(
         TaskId(42),
+        None,
         "agent",
         crate::models::TaskModel::DEFAULT,
         "/repo/.worktrees/42-fix-bug",

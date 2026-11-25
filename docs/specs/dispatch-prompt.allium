@@ -481,6 +481,10 @@ rule RenderDependencyBumpRunbook {
         -- lockfiles (see TheRunbookStatesThePolicyNotItsMechanics above), and
         -- check CI. Its shared terminals are approve + squash auto-merge, and
         -- ask the user (one direct question, plus sub_status = needs_input).
+        -- When `--auto` is refused because the PR is already mergeable, the
+        -- merge terminal merges it directly with the same squash merge and
+        -- no `--auto`; `gh pr merge --auto` fails on a PR that is already
+        -- clean.
         -- The merge terminal opens with a check of the `kognic-github-app`
         -- verdict: unless the app's latest review is APPROVED, the agent asks
         -- the user instead, naming the app's reason or its absence — see
@@ -495,7 +499,8 @@ rule RenderDependencyBumpRunbook {
 rule RenderPrReviewRunbook {
     -- What the agent is owed: AgentPrompt
     -- (TheReviewCommandMakesTheSizeChoiceItself,
-    -- APrReviewRunbookStatesThePrItWasHanded).
+    -- APrReviewRunbookStatesThePrItWasHanded, APrReviewMayMergeABotPr,
+    -- AnOperatorAnswerMayComeThroughTheOrchestrator).
 
     when: dispatch/AgentLaunched(task, mode)
 
@@ -514,7 +519,8 @@ rule RenderPrReviewRunbook {
         -- PrReview exception: when task.tag = pr_review, build_prompt
         -- replaces the spec_first addendum with a minimal PR review
         -- runbook: find the PR, run the review command on it, present the
-        -- findings and wait. One command, no diff-size branch. The command
+        -- findings and wait, unless the PR is a bot PR the agent may merge
+        -- (APrReviewMayMergeABotPr). One command, no diff-size branch. The command
         -- is this host's `review_command` setting (settings.allium:
         -- review_command()), `/dispatch:preference-review` when none is set; the
         -- runbook names it in step 2 and nowhere else. The dispatching host
@@ -1446,10 +1452,40 @@ surface AgentPrompt {
         -- and fills the description with the PR body, so a find-it step
         -- would point the agent at text that does not hold the PR. This follows
         -- TheRunbookStatesThePrItWasHandedRatherThanAskingForIt, without its
-        -- author check: nothing in a PR review merges, so there is nothing
-        -- to gate. A task with no pr-typed url (a hand-made review task)
+        -- author check: a PR review merges only a bot PR, and the merge
+        -- step reads the author itself (APrReviewMayMergeABotPr). A task with no pr-typed url (a hand-made review task)
         -- keeps the find-it step, and the review command is still named in
         -- step 2 only.
+
+    @guarantee APrReviewMayMergeABotPr
+        -- PR review. After presenting its findings, the agent approves and
+        -- merges the PR itself when all of these hold: the PR's author is a
+        -- bot (`gh pr view --json author` shows `is_bot`) that opens
+        -- dependency bumps (Renovate, Dependabot) or releases; the review
+        -- left no findings to fix; it is not a major version bump or a major
+        -- or breaking release; and `gh pr checks` shows every check passed.
+        -- Approval with `gh pr review --approve`, then a squash merge, as the
+        -- dependency runbook merges. Otherwise it waits for the user, as
+        -- before. A human's PR is never merged by its reviewer.
+        --
+        -- The operator's rule of 2026-11-25: agents may approve and merge
+        -- bot and release PRs after a review with no remaining findings and
+        -- green CI. The PR review tag's settings file carries the matching
+        -- auto mode rule (dispatch.allium: ReviewTaskAutoModeRules).
+
+    @guarantee AnOperatorAnswerMayComeThroughTheOrchestrator
+        -- The dependency, release and PR review runbooks each tell the
+        -- agent that an answer the task's epic orchestrator relays from the
+        -- operator counts as the operator's own: the agent acts on it as if
+        -- the operator had typed it, and when it approves on it, the
+        -- approval body quotes the operator's answer. This is how a major
+        -- bump or release the operator approves on a waiting item gets
+        -- merged without the operator typing in the agent's window. The
+        -- line sits beside each runbook's ask-the-user or stop-and-report
+        -- terminal, the one place the agent waits for that answer. The tag
+        -- settings file's relayed decision rule (dispatch.allium:
+        -- ARelayedOperatorDecisionCounts) is what lets the approval and
+        -- merge through.
 
     -- == RenderReleasePrRunbook ==
 
@@ -1561,7 +1597,9 @@ surface AgentPrompt {
     @guarantee ABreakingReleaseIsNeverMerged
         -- A release whose version is a MAJOR bump over the release before it,
         -- or whose changelog carries a breaking-change entry, is never
-        -- approved or merged by the agent, whatever its CI state. The agent
+        -- approved or merged on the agent's own judgement, whatever its CI
+        -- state; only the operator's answer merges one
+        -- (AnOperatorAnswerMayComeThroughTheOrchestrator). The agent
         -- stops and reports to the user: why it stopped (the major bump, the
         -- breaking-change entries, or both), the changelog summary, and the
         -- CI state if it has read it. It sets sub_status = needs_input, as on

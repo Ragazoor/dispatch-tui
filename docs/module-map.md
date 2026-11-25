@@ -140,7 +140,7 @@ lifecycle (`managed_store.rs`), generated `bindings/` and snapshot tooling.
 | `src/setup/mod.rs` | First-run setup entry point and shared path/JSON helpers |
 | `src/setup/{confirm,config_update,uninstall}.rs` | `Confirmer` prompts (and `FakeConfirmer`), config drift detection and update, uninstall and purge |
 | `src/setup/{config,plugins,hooks}.rs` | MCP config merging, plugin installation, git hook installation |
-| `src/setup/statusline.rs` | Generates `~/.claude/dispatch-statusline.json`, the `--settings` file that wires the `dispatch statusline` decorator into every dispatch-spawned Claude session; discovers the user's pre-existing statusLine command to chain to |
+| `src/setup/statusline.rs` | Generates `~/.claude/dispatch-statusline.json`, the `--settings` file that wires the `dispatch statusline` decorator into every dispatch-spawned Claude session, and one copy per review tag that adds that tag's auto mode rules (`ReviewTaskAutoModeRules` in `docs/specs/dispatch.allium`; rule text in `src/setup/auto_mode/`); discovers the user's pre-existing statusLine command to chain to |
 | `src/mcp/mod.rs` | MCP server bootstrap (Axum router), `McpState` |
 | `src/mcp/identity.rs` | `CallerIdentity` / `IdentityError` and `from_headers` — parses `X-Caller-Task-Id` / `X-Caller-Kind` into a typed caller |
 | `src/mcp/middleware.rs` | `extract_caller_identity` Axum middleware — attaches `Result<CallerIdentity, IdentityError>` to every request's extensions |

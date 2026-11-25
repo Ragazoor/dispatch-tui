@@ -9,7 +9,8 @@ pub(super) struct UninstallPaths {
     pub legacy_mcp_path: PathBuf,
     pub plugin_path: PathBuf,
     pub data_dir: PathBuf,
-    pub statusline_path: PathBuf,
+    /// The shared settings file and every review tag's copy.
+    pub settings_paths: Vec<PathBuf>,
 }
 
 impl UninstallPaths {
@@ -24,7 +25,10 @@ impl UninstallPaths {
             legacy_mcp_path: claude_dir.join(".mcp.json"),
             plugin_path: plugins::plugin_dir()?,
             data_dir: data_dir.to_path_buf(),
-            statusline_path: statusline::settings_path(&claude_dir),
+            settings_paths: statusline::settings_files(&claude_dir)
+                .into_iter()
+                .map(|(path, _)| path)
+                .collect(),
         })
     }
 }
@@ -89,7 +93,7 @@ pub(super) fn print_uninstall_plan(paths: &UninstallPaths, purge: bool) {
         legacy_mcp_path,
         plugin_path,
         data_dir,
-        statusline_path,
+        settings_paths,
     } = paths;
 
     // Show what will be removed
@@ -103,7 +107,9 @@ pub(super) fn print_uninstall_plan(paths: &UninstallPaths, purge: bool) {
         "  Legacy MCP:  mcpServers.dispatch from {} (if present)",
         legacy_mcp_path.display()
     );
-    eprintln!("  Status line: {} (if present)", statusline_path.display());
+    for path in settings_paths {
+        eprintln!("  Status line: {} (if present)", path.display());
+    }
     if purge {
         eprintln!(
             "  Identity:    host.json and app.log in {}",
@@ -120,7 +126,7 @@ pub(super) fn remove_installed_files(paths: &UninstallPaths) -> bool {
         mcp_path,
         legacy_mcp_path,
         plugin_path,
-        statusline_path,
+        settings_paths,
         data_dir: _,
     } = paths;
     let mut any_removed = false;
@@ -160,15 +166,17 @@ pub(super) fn remove_installed_files(paths: &UninstallPaths) -> bool {
     // Status line settings file — dispatch-owned, written by the startup
     // configuration check
     // (see src/setup/statusline.rs). Best-effort: a missing file is a no-op.
-    match fs::remove_file(statusline_path) {
-        Ok(()) => {
-            println!("Removed status line settings file");
-            any_removed = true;
+    for path in settings_paths {
+        match fs::remove_file(path) {
+            Ok(()) => {
+                println!("Removed status line settings file {}", path.display());
+                any_removed = true;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                println!("{} not found, skipping", path.display())
+            }
+            Err(e) => eprintln!("Warning: failed to remove {}: {e}", path.display()),
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            println!("Status line settings file not found, skipping")
-        }
-        Err(e) => eprintln!("Warning: failed to remove status line settings file: {e}"),
     }
 
     any_removed

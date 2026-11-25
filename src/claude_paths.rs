@@ -73,4 +73,18 @@ macro_rules! plugin_dir_rel {
     };
 }
 
-pub(crate) use {claude_dir_name, plugin_dir_rel, statusline_settings_name};
+/// A review tag's copy of the statusLine settings file, relative to the
+/// configuration directory (`dispatch.allium: ReviewTaskAutoModeRules`).
+macro_rules! review_settings_name {
+    (pr_review) => {
+        "dispatch-pr-review.json"
+    };
+    (dependabot) => {
+        "dispatch-dependabot.json"
+    };
+    (release_please) => {
+        "dispatch-release-please.json"
+    };
+}
+
+pub(crate) use {claude_dir_name, plugin_dir_rel, review_settings_name, statusline_settings_name};

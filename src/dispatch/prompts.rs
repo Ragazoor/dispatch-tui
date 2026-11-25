@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use crate::models::{EpicId, FeedRole, Task, TaskId, TaskTag};
 use crate::store;
 
-use crate::claude_paths::{claude_dir_name, plugin_dir_rel, statusline_settings_name};
+use crate::claude_paths::{
+    claude_dir_name, plugin_dir_rel, review_settings_name, statusline_settings_name,
+};
 
 use super::bump::{self, BumpKind};
 use super::worktree::StartPoint;
@@ -28,16 +30,39 @@ use super::worktree::StartPoint;
 /// literal: a `\` at end-of-line inside a Rust string swallows the newline
 /// *and* all leading whitespace on the next line, which can silently collapse
 /// or duplicate the space between the two flags.
-pub(super) const DISPATCH_PLUGIN_DIR: &str = concat!(
-    "--plugin-dir ~/",
-    claude_dir_name!(),
-    "/",
-    plugin_dir_rel!(),
-    " --settings ~/",
-    claude_dir_name!(),
-    "/",
-    statusline_settings_name!()
-);
+pub(super) const DISPATCH_PLUGIN_DIR: &str = spawn_flags!(statusline_settings_name!());
+
+/// [`DISPATCH_PLUGIN_DIR`] with `settings` in place of the shared settings file.
+macro_rules! spawn_flags {
+    ($settings:expr) => {
+        concat!(
+            "--plugin-dir ~/",
+            claude_dir_name!(),
+            "/",
+            plugin_dir_rel!(),
+            " --settings ~/",
+            claude_dir_name!(),
+            "/",
+            $settings
+        )
+    };
+}
+use spawn_flags;
+
+/// The spawn flags of a task agent with `tag`: a review tag launches with its
+/// own copy of the settings file, every other task with the shared one.
+/// `dispatch.allium: AReviewTaskLaunchesWithItsTagsSettingsFile`.
+pub(super) fn task_spawn_flags(tag: Option<TaskTag>) -> &'static str {
+    match tag {
+        Some(TaskTag::PrReview) => spawn_flags!(review_settings_name!(pr_review)),
+        Some(TaskTag::Dependabot) => spawn_flags!(review_settings_name!(dependabot)),
+        Some(TaskTag::ReleasePlease) => spawn_flags!(review_settings_name!(release_please)),
+        Some(
+            TaskTag::Bug | TaskTag::Feature | TaskTag::Chore | TaskTag::Research | TaskTag::Fix,
+        )
+        | None => DISPATCH_PLUGIN_DIR,
+    }
+}
 
 /// Epic context passed to prompt builders so agents know about their epic.
 pub struct EpicContext {

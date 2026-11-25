@@ -16,6 +16,7 @@ use anyhow::{Context, Result};
 use serde_json::json;
 use std::path::Path;
 
+use crate::models::TaskTag;
 use crate::process::dispatch_program;
 
 /// The fixed file name, under the resolved `~/.claude` directory.
@@ -32,6 +33,47 @@ pub(crate) const SETTINGS_FILE_NAME: &str = crate::claude_paths::statusline_sett
 /// agrees on the layout: setup, uninstall, TUI startup and their tests.
 pub(crate) fn settings_path(claude_dir: &Path) -> std::path::PathBuf {
     claude_dir.join(SETTINGS_FILE_NAME)
+}
+
+/// The settings file a task agent with `tag` is launched with: its review
+/// tag's own copy, or `None` for the shared file.
+/// `dispatch.allium: AReviewTaskLaunchesWithItsTagsSettingsFile`.
+pub(crate) fn review_settings_name(tag: TaskTag) -> Option<&'static str> {
+    match tag {
+        TaskTag::PrReview => Some(crate::claude_paths::review_settings_name!(pr_review)),
+        TaskTag::Dependabot => Some(crate::claude_paths::review_settings_name!(dependabot)),
+        TaskTag::ReleasePlease => Some(crate::claude_paths::review_settings_name!(release_please)),
+        TaskTag::Bug | TaskTag::Feature | TaskTag::Chore | TaskTag::Research | TaskTag::Fix => None,
+    }
+}
+
+/// Every dispatch-owned settings file under `claude_dir`, each with the
+/// review tag it is for: the shared file first, then one per review tag.
+pub(crate) fn settings_files(claude_dir: &Path) -> Vec<(std::path::PathBuf, Option<TaskTag>)> {
+    std::iter::once((settings_path(claude_dir), None))
+        .chain(TaskTag::ALL.iter().filter_map(|tag| {
+            review_settings_name(*tag).map(|name| (claude_dir.join(name), Some(*tag)))
+        }))
+        .collect()
+}
+
+/// The `autoMode.allow` entries of a review tag's settings file.
+/// `dispatch.allium: TheTagFileAllowsApprovingAndMergingItsOwnBotPr`.
+fn auto_mode_allow(tag: TaskTag) -> Option<[&'static str; 3]> {
+    const RELAYED_DECISION: &str = include_str!("auto_mode/relayed-decision.md");
+    let merge_rule = match tag {
+        TaskTag::PrReview => include_str!("auto_mode/pr-review.md"),
+        TaskTag::Dependabot => include_str!("auto_mode/dependabot.md"),
+        TaskTag::ReleasePlease => include_str!("auto_mode/release-please.md"),
+        TaskTag::Bug | TaskTag::Feature | TaskTag::Chore | TaskTag::Research | TaskTag::Fix => {
+            return None
+        }
+    };
+    Some([
+        "$defaults",
+        merge_rule.trim_end(),
+        RELAYED_DECISION.trim_end(),
+    ])
 }
 
 /// The fixed snapshot file name, beside the *default* database — never beside
@@ -117,8 +159,13 @@ pub(crate) fn write_settings_file(
     snapshot_path: &Path,
     chain: Option<&str>,
     port: u16,
+    tag: Option<TaskTag>,
 ) -> Result<bool> {
-    super::write_file_if_changed(path, &settings_content(snapshot_path, chain, port)?, false)
+    super::write_file_if_changed(
+        path,
+        &settings_content(snapshot_path, chain, port, tag)?,
+        false,
+    )
 }
 
 /// The exact bytes [`write_settings_file`] would write.
@@ -130,8 +177,9 @@ pub(crate) fn settings_content(
     snapshot_path: &Path,
     chain: Option<&str>,
     port: u16,
+    tag: Option<TaskTag>,
 ) -> Result<String> {
-    serde_json::to_string_pretty(&json!({
+    let mut content = json!({
         "statusLine": {
             "type": "command",
             "command": build_command(snapshot_path, chain),
@@ -147,8 +195,11 @@ pub(crate) fn settings_content(
         "env": {
             "DISPATCH_PORT": port.to_string(),
         }
-    }))
-    .context("failed to serialize statusline settings")
+    });
+    if let Some(allow) = tag.and_then(auto_mode_allow) {
+        content["autoMode"] = json!({ "allow": allow });
+    }
+    serde_json::to_string_pretty(&content).context("failed to serialize statusline settings")
 }
 
 /// Whether the settings file already holds what this build would write.
@@ -158,8 +209,9 @@ pub(crate) fn settings_up_to_date(
     snapshot_path: &Path,
     chain: Option<&str>,
     port: u16,
+    tag: Option<TaskTag>,
 ) -> bool {
-    settings_content(snapshot_path, chain, port)
+    settings_content(snapshot_path, chain, port, tag)
         .is_ok_and(|content| super::file_is_up_to_date(path, &content))
 }
 

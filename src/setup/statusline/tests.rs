@@ -104,7 +104,7 @@ fn write_and_parse(chain: Option<&str>) -> (bool, serde_json::Value) {
 fn write_and_parse_on_port(chain: Option<&str>, port: u16) -> (bool, serde_json::Value) {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("dispatch-statusline.json");
-    let changed = write_settings_file(&path, Path::new("/d/rl.json"), chain, port).unwrap();
+    let changed = write_settings_file(&path, Path::new("/d/rl.json"), chain, port, None).unwrap();
     let v = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     (changed, v)
 }
@@ -132,10 +132,10 @@ fn a_different_board_port_is_drift() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("dispatch-statusline.json");
     let snapshot = Path::new("/d/rl.json");
-    write_settings_file(&path, snapshot, None, 3142).unwrap();
-    assert!(settings_up_to_date(&path, snapshot, None, 3142));
+    write_settings_file(&path, snapshot, None, 3142, None).unwrap();
+    assert!(settings_up_to_date(&path, snapshot, None, 3142, None));
     assert!(
-        !settings_up_to_date(&path, snapshot, None, 8899),
+        !settings_up_to_date(&path, snapshot, None, 8899, None),
         "a board on another port must see the file as out of date"
     );
 }
@@ -172,7 +172,8 @@ fn write_is_idempotent() {
         &path,
         Path::new("/d/rl.json"),
         Some("cs"),
-        crate::DEFAULT_PORT
+        crate::DEFAULT_PORT,
+        None,
     )
     .unwrap());
     assert!(
@@ -180,7 +181,8 @@ fn write_is_idempotent() {
             &path,
             Path::new("/d/rl.json"),
             Some("cs"),
-            crate::DEFAULT_PORT
+            crate::DEFAULT_PORT,
+            None,
         )
         .unwrap(),
         "second identical write must report no change"
@@ -195,9 +197,14 @@ fn write_is_idempotent() {
 fn write_creates_missing_parent_directories() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("claude").join("dispatch-statusline.json");
-    assert!(
-        write_settings_file(&path, Path::new("/d/rl.json"), None, crate::DEFAULT_PORT).unwrap()
-    );
+    assert!(write_settings_file(
+        &path,
+        Path::new("/d/rl.json"),
+        None,
+        crate::DEFAULT_PORT,
+        None
+    )
+    .unwrap());
     assert!(path.exists());
 }
 
@@ -210,13 +217,165 @@ fn write_reports_change_when_chain_changes() {
         Path::new("/d/rl.json"),
         Some("old"),
         crate::DEFAULT_PORT,
+        None,
     )
     .unwrap();
     assert!(write_settings_file(
         &path,
         Path::new("/d/rl.json"),
         Some("new"),
-        crate::DEFAULT_PORT
+        crate::DEFAULT_PORT,
+        None,
     )
     .unwrap());
+}
+
+// --- ReviewTaskAutoModeRules (docs/specs/dispatch.allium) ---
+
+const REVIEW_TAGS: [crate::models::TaskTag; 3] = [
+    crate::models::TaskTag::Dependabot,
+    crate::models::TaskTag::ReleasePlease,
+    crate::models::TaskTag::PrReview,
+];
+
+fn content(tag: Option<crate::models::TaskTag>) -> serde_json::Value {
+    serde_json::from_str(&settings_content(Path::new("/d/rl.json"), Some("cs"), 3142, tag).unwrap())
+        .unwrap()
+}
+
+#[test]
+fn the_shared_file_carries_no_auto_mode_rules() {
+    let v = content(None);
+    assert!(v.get("autoMode").is_none(), "got: {v}");
+    assert!(v.get("permissions").is_none(), "got: {v}");
+}
+
+/// `AReviewTaskLaunchesWithItsTagsSettingsFile`: `claude` keeps only the last
+/// `--settings` file, so a tag file is the shared file whole plus its rules.
+#[test]
+fn a_review_tag_file_is_the_shared_file_plus_an_auto_mode_section() {
+    let shared = content(None);
+    for tag in REVIEW_TAGS {
+        let mut v = content(Some(tag));
+        let auto_mode = v.as_object_mut().unwrap().remove("autoMode");
+        assert!(auto_mode.is_some(), "{tag:?}: no autoMode section");
+        assert_eq!(
+            v, shared,
+            "{tag:?}: everything but autoMode must match the shared file"
+        );
+    }
+}
+
+/// `TheTagFileAllowsApprovingAndMergingItsOwnBotPr`: one list, the defaults
+/// kept, then the tag's merge rule and the relayed decision rule.
+#[test]
+fn a_review_tag_file_allows_only_its_merge_rule_and_the_relay_rule() {
+    for tag in REVIEW_TAGS {
+        let v = content(Some(tag));
+        let auto_mode = v["autoMode"].as_object().unwrap();
+        assert_eq!(
+            auto_mode.keys().collect::<Vec<_>>(),
+            ["allow"],
+            "{tag:?}: allow is the only list"
+        );
+        let allow: Vec<&str> = auto_mode["allow"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e.as_str().unwrap())
+            .collect();
+        assert_eq!(allow.len(), 3, "{tag:?}: got {allow:?}");
+        assert_eq!(
+            allow[0], "$defaults",
+            "{tag:?}: the built-in allow entries stay"
+        );
+        for rule in &allow[1..] {
+            for needle in ["gh pr review", "--approve", "gh pr merge", "--admin"] {
+                assert!(
+                    rule.contains(needle),
+                    "{tag:?}: {needle:?} missing from {rule}"
+                );
+            }
+        }
+        assert!(
+            allow[1].contains("major"),
+            "{tag:?}: majors stay with a person: {}",
+            allow[1]
+        );
+        assert!(allow[2].contains("orchestrator"), "{tag:?}: {}", allow[2]);
+    }
+}
+
+#[test]
+fn each_review_tag_has_its_own_merge_rule() {
+    let rules: Vec<String> = REVIEW_TAGS
+        .iter()
+        .map(|t| {
+            content(Some(*t))["autoMode"]["allow"][1]
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+    assert_ne!(rules[0], rules[1]);
+    assert_ne!(rules[0], rules[2]);
+    assert_ne!(rules[1], rules[2]);
+}
+
+#[test]
+fn the_settings_files_are_the_shared_one_and_one_per_review_tag() {
+    let dir = Path::new("/c");
+    let files = settings_files(dir);
+    let names: Vec<(String, Option<crate::models::TaskTag>)> = files
+        .iter()
+        .map(|(p, t)| (p.strip_prefix(dir).unwrap().display().to_string(), *t))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("dispatch-statusline.json".to_string(), None),
+            (
+                "dispatch-pr-review.json".to_string(),
+                Some(crate::models::TaskTag::PrReview)
+            ),
+            (
+                "dispatch-dependabot.json".to_string(),
+                Some(crate::models::TaskTag::Dependabot)
+            ),
+            (
+                "dispatch-release-please.json".to_string(),
+                Some(crate::models::TaskTag::ReleasePlease)
+            ),
+        ]
+    );
+}
+
+/// Each merge rule recognises its task by the line its runbook opens with.
+#[test]
+fn each_merge_rule_quotes_the_line_its_runbook_opens_with() {
+    for (tag, runbook) in [
+        (
+            crate::models::TaskTag::Dependabot,
+            include_str!("../../dispatch/prompts/dependabot.md"),
+        ),
+        (
+            crate::models::TaskTag::ReleasePlease,
+            include_str!("../../dispatch/prompts/release-please.md"),
+        ),
+        (
+            crate::models::TaskTag::PrReview,
+            include_str!("../../dispatch/prompts/pr-review.md"),
+        ),
+    ] {
+        let rule = content(Some(tag))["autoMode"]["allow"][1]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let (_, quoted) = rule.split_once("a line beginning \"").unwrap();
+        let (marker, _) = quoted.split_once('"').unwrap();
+        assert!(
+            runbook.starts_with(marker),
+            "{tag:?}: {marker:?} must open the runbook"
+        );
+    }
 }

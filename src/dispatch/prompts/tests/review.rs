@@ -1052,3 +1052,71 @@ fn pr_review_runbook_keeps_the_find_step_without_a_pr_url() {
     );
     assert!(!text.contains("The PR is "), "got: {text}");
 }
+
+/// `RenderDependencyBumpRunbook`: `gh pr merge --auto` fails on a PR that is
+/// already clean, so the merge terminal names the direct merge too.
+#[test]
+fn the_merge_terminal_merges_directly_when_auto_is_refused() {
+    let text = dependabot_prompt("Bump foo from 1.0.0 to 1.0.1");
+    assert!(
+        text.contains("gh pr merge <PR> --squash --auto"),
+        "got: {text}"
+    );
+    assert!(text.contains("already"), "got: {text}");
+}
+
+const RELAY: &str = "relays from the operator";
+
+/// `AnOperatorAnswerMayComeThroughTheOrchestrator`, on every review runbook.
+#[test]
+fn every_review_runbook_accepts_an_answer_the_orchestrator_relays() {
+    let mut prompts: Vec<(String, String)> = DEPENDABOT_ROUTES
+        .iter()
+        .map(|t| (t.to_string(), dependabot_prompt(t)))
+        .collect();
+    for tag in [TaskTag::PrReview, TaskTag::ReleasePlease] {
+        let ctx = PromptContext {
+            tag: Some(tag),
+            ..PromptContext::default()
+        };
+        prompts.push((
+            format!("{tag:?}"),
+            build_prompt(
+                TaskId(42),
+                "chore(master): release 1.2.3",
+                "",
+                None,
+                None,
+                &ctx,
+            ),
+        ));
+    }
+    for (name, text) in prompts {
+        assert!(text.contains(RELAY), "{name}: got: {text}");
+        assert!(
+            text.contains("quote"),
+            "{name}: the approval quotes the answer, got: {text}"
+        );
+    }
+}
+
+/// `APrReviewMayMergeABotPr`: only a bot's PR, after a clean review, on
+/// green CI, and never a major.
+#[test]
+fn the_pr_review_runbook_merges_only_a_clean_bot_pr() {
+    let ctx = PromptContext {
+        tag: Some(TaskTag::PrReview),
+        ..PromptContext::default()
+    };
+    let text = build_prompt(TaskId(42), "Review PR", "", None, None, &ctx);
+    for needle in [
+        "is_bot",
+        "no findings",
+        "gh pr checks",
+        "major",
+        "gh pr review <PR> --approve",
+        "gh pr merge <PR> --squash",
+    ] {
+        assert!(text.contains(needle), "{needle:?} missing, got: {text}");
+    }
+}

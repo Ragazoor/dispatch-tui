@@ -3,7 +3,8 @@ use std::fs;
 
 use crate::git::detect_default_branch;
 use crate::models::{
-    expand_tilde, DispatchResult, PaneId, ResumeResult, Task, TaskId, TaskModel, TmuxWindow,
+    expand_tilde, DispatchResult, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag,
+    TmuxWindow,
 };
 use crate::process::{ProcessRunner, SUBPROCESS_TIMEOUT};
 use crate::tmux;
@@ -11,8 +12,8 @@ use crate::tmux;
 use super::allium_specs::repo_has_allium_specs;
 use super::prompts::{
     build_prompt, build_quick_dispatch_prompt, build_research_prompt, compose_prompt_head,
-    effective_review_command, select_preamble, EpicContext, PromptContext, DEFAULT_REVIEW_COMMAND,
-    DISPATCH_PLUGIN_DIR,
+    effective_review_command, select_preamble, task_spawn_flags, EpicContext, PromptContext,
+    DEFAULT_REVIEW_COMMAND,
 };
 use super::worktree::{provision_worktree, rollback_failed_provisioning, BaseRef, StartPoint};
 
@@ -34,7 +35,7 @@ pub const REVIEW_COMMAND_KEY: &str = "review_command";
 /// `SendMessage`'s `to` field against the agent names, and still against
 /// `task-<id>` for a session not resumed since.
 /// Leading space included so callers can splice it directly after
-/// [`DISPATCH_PLUGIN_DIR`] in a launch command string.
+/// [`task_spawn_flags`] in a launch command string.
 fn session_name_flag(agent_name: &str) -> String {
     format!(" --name {agent_name}")
 }
@@ -55,6 +56,7 @@ fn session_name_flag(agent_name: &str) -> String {
 /// `--name`, which fails loudly.
 fn agent_launch_flags(
     task_id: TaskId,
+    tag: Option<TaskTag>,
     agent_name: &str,
     model: TaskModel,
     worktree_path: &str,
@@ -62,7 +64,8 @@ fn agent_launch_flags(
 ) -> LaunchFlags {
     LaunchFlags {
         base: format!(
-            "{DISPATCH_PLUGIN_DIR}{} --model {model}",
+            "{}{} --model {model}",
+            task_spawn_flags(tag),
             session_name_flag(agent_name)
         ),
         mcp_config: super::caller_identity::write_agent_mcp_config(runner, worktree_path, task_id)
@@ -468,6 +471,7 @@ fn launch_agent(
     let claude = runner.agent_binaries().claude_quoted();
     let launch_flags = agent_launch_flags(
         task.id,
+        task.tag,
         agent_name,
         task.launch_model(),
         &provision.worktree_path,
@@ -844,12 +848,13 @@ pub async fn fetch_verify_command(
 /// `tokio::task::spawn_blocking` from async contexts.
 pub fn resume_agent(
     task_id: TaskId,
+    tag: Option<TaskTag>,
     agent_name: &str,
     model: TaskModel,
     worktree_path: &str,
     runner: &dyn ProcessRunner,
 ) -> Result<ResumeResult> {
-    resume_agent_with_message(task_id, agent_name, model, worktree_path, None, runner)
+    resume_agent_with_message(task_id, tag, agent_name, model, worktree_path, None, runner)
 }
 
 /// [`resume_agent`] that hands the resumed session `message` as its first
@@ -859,6 +864,7 @@ pub fn resume_agent(
 /// nothing is launched and the message is dropped.
 pub fn resume_agent_with_message(
     task_id: TaskId,
+    tag: Option<TaskTag>,
     agent_name: &str,
     model: TaskModel,
     worktree_path: &str,
@@ -902,7 +908,8 @@ pub fn resume_agent_with_message(
         let claude = runner.agent_binaries().claude_quoted();
         // Below the live-window early return above, deliberately: these flags cost
         // a config write, and a resume that only reattaches launches nothing.
-        let launch_flags = agent_launch_flags(task_id, agent_name, model, worktree_path, runner);
+        let launch_flags =
+            agent_launch_flags(task_id, tag, agent_name, model, worktree_path, runner);
         let launch = match message {
             Some(message) => {
                 let prompt_file = format!("{worktree_path}/.claude-prompt");

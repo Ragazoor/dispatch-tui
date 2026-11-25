@@ -222,12 +222,20 @@ impl ConfigArtefact {
             }
             // `discover_chain` treats a missing directory as "nothing to chain
             // to", so this is safe on a cold machine.
-            Self::StatusLine => statusline::settings_up_to_date(
-                &paths.statusline_path,
-                &paths.budget_snapshot_path,
-                statusline::discover_chain(&paths.claude_dir).as_deref(),
-                ctx.port,
-            ),
+            Self::StatusLine => {
+                let chain = statusline::discover_chain(&paths.claude_dir);
+                statusline::settings_files(&paths.claude_dir)
+                    .iter()
+                    .all(|(path, tag)| {
+                        statusline::settings_up_to_date(
+                            path,
+                            &paths.budget_snapshot_path,
+                            chain.as_deref(),
+                            ctx.port,
+                            *tag,
+                        )
+                    })
+            }
             // Both halves: the running server's option, and the line that
             // survives the next server restart.
             Self::TmuxFocusEvents => {
@@ -254,21 +262,28 @@ impl ConfigArtefact {
             }
             Self::StatusLine => {
                 let chain = statusline::discover_chain(&paths.claude_dir);
-                let wrote = statusline::write_settings_file(
-                    &paths.statusline_path,
-                    &paths.budget_snapshot_path,
-                    chain.as_deref(),
-                    ctx.port,
-                )?;
-                if wrote {
-                    println!(
-                        "Status line: wrote {} (budget indicator){}",
-                        display_for(&paths.statusline_path),
-                        match &chain {
-                            Some(c) => format!(", chaining to `{c}`"),
-                            None => String::new(),
-                        }
-                    );
+                for (path, tag) in statusline::settings_files(&paths.claude_dir) {
+                    let wrote = statusline::write_settings_file(
+                        &path,
+                        &paths.budget_snapshot_path,
+                        chain.as_deref(),
+                        ctx.port,
+                        tag,
+                    )?;
+                    if wrote {
+                        println!(
+                            "Status line: wrote {} (budget indicator{}){}",
+                            display_for(&path),
+                            match tag {
+                                Some(tag) => format!(", {tag} auto mode rules"),
+                                None => String::new(),
+                            },
+                            match &chain {
+                                Some(c) => format!(", chaining to `{c}`"),
+                                None => String::new(),
+                            }
+                        );
+                    }
                 }
                 Ok(())
             }

@@ -66,6 +66,7 @@ fn resume_script_matches_a_real_resume() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         dir.path().to_str().unwrap(),
@@ -88,6 +89,7 @@ fn resume_script_matches_a_real_resume_when_window_already_alive() {
 
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         dir.path().to_str().unwrap(),
@@ -643,6 +645,7 @@ fn recorded_resume_calls() -> Vec<(String, Vec<String>)> {
     let mock = DispatchScript::resume().runner();
     resume_agent(
         TaskId(42),
+        None,
         "atlas",
         crate::models::TaskModel::DEFAULT,
         dir.path().to_str().unwrap(),

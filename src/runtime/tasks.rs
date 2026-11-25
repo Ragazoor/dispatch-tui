@@ -1244,7 +1244,12 @@ impl TuiRuntime {
         };
         // Read at resume, not at dispatch: a model changed while the agent was
         // stopped takes effect here (`tasks.allium: SetModel`).
-        let Some(model) = self.database.get_task(id).await.map(|t| t.launch_model()) else {
+        let Some((model, tag)) = self
+            .database
+            .get_task(id)
+            .await
+            .map(|t| (t.launch_model(), t.tag))
+        else {
             let _ = tx.send(Message::Task(
                 crate::tui::messages::TaskMessage::ResumeFailed {
                     id,
@@ -1260,6 +1265,7 @@ impl TuiRuntime {
             tracing::info!(task_id = id.0, "resuming task");
             match dispatch::resume_agent_with_message(
                 id,
+                tag,
                 &agent_name,
                 model,
                 &worktree_path,

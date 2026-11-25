@@ -2436,9 +2436,10 @@ surface SandboxedAgentExecution {
         -- Every dispatch-spawned session runs with Claude Code's sandbox off:
         -- the dispatch-owned settings file that carries the statusLine
         -- decorator (observability.allium: StatusLineDecorator) writes
-        -- `"sandbox": {"enabled": false}` and no other sandbox key. Every
-        -- launcher (dispatch, quick dispatch, research, resume) passes that
-        -- file through `--settings`, so no spawn site sets it on its own.
+        -- `"sandbox": {"enabled": false}` and no other sandbox key, and so
+        -- does each review tag's copy of it (ReviewTaskAutoModeRules). Every
+        -- launcher (dispatch, quick dispatch, research, resume) passes one
+        -- of them through `--settings`, so no spawn site sets it on its own.
         --
         -- Why off rather than on with exceptions: a Docker-based test suite
         -- talks to the Docker daemon over its Unix socket, not through a
@@ -2448,6 +2449,88 @@ surface SandboxedAgentExecution {
         -- from the sandbox, stays the review layer for an agent's shell
         -- commands. The decision record:
         -- docs/plans/2026-08-25-4373-disable-sandbox-for-dispatch-sessions.md.
+}
+
+surface ReviewTaskAutoModeRules {
+    facing _: core/Operator
+
+    @guarantee AReviewTaskLaunchesWithItsTagsSettingsFile
+        -- A task tagged dependabot, release_please or pr_review launches with
+        -- a dispatch-owned settings file of its own tag:
+        -- `~/.claude/dispatch-dependabot.json`,
+        -- `~/.claude/dispatch-release-please.json` or
+        -- `~/.claude/dispatch-pr-review.json`. Every other task agent, and
+        -- every orchestrator, launches with the shared file
+        -- (`~/.claude/dispatch-statusline.json`). The tag alone decides, on
+        -- every launch path of a task agent: dispatch, research and resume.
+        -- A resume reads the tag the task has then.
+        --
+        -- Each tag file is the shared file's whole content plus an
+        -- `autoMode` section. A copy, not an addition: `claude` keeps only
+        -- the last `--settings` file it is given, so a second file on the
+        -- same command line would drop the status line, the sandbox setting
+        -- and the board's address. Startup keeps all four files current as
+        -- one artefact (startup.allium: ConfigArtefact.status_line).
+
+    @guarantee TheTagFileAllowsApprovingAndMergingItsOwnBotPr
+        -- A tag file's `autoMode` section holds one list, `allow`, and
+        -- nothing else: no `soft_deny`, `hard_deny` or `environment`, and
+        -- no `permissions` key. The list is `"$defaults"` first, so Claude
+        -- Code's built-in allow entries stay, then two entries of dispatch's:
+        --
+        --   1. the tag's own merge rule. It lets the agent approve
+        --      (`gh pr review --approve`) and merge (`gh pr merge`, with or
+        --      without `--auto`) the one PR its task prompt names, when the
+        --      PR's author is a bot the tag is for, the agent did not author
+        --      it, it is not a major version bump, and `gh pr checks` in the
+        --      session shows every check passed.
+        --        dependabot:     a dependency bot (Renovate or Dependabot),
+        --                        and the diff changes only dependency files.
+        --        release_please: a release bot, and the changelog has no
+        --                        breaking-change entry.
+        --        pr_review:      a dependency bot or a release bot, and the
+        --                        agent's review left no findings to fix.
+        --   2. the relayed decision rule (ARelayedOperatorDecisionCounts).
+        --
+        -- Each merge rule quotes the line its runbook opens with ("This is
+        -- a Dependabot PR review", …), which is how the classifier tells
+        -- which task it is in, so the runbook keeps that line.
+        --
+        -- Both rules exclude `--admin`, any other bypass of required
+        -- reviews or checks, and every other PR. They name the built-in
+        -- soft blocks they stand in front of (Merge Without Review,
+        -- Self-Approval, External System Writes, Unrequested Commit in a
+        -- Connected App), so the classifier reads them as exceptions to
+        -- those and to nothing else.
+        --
+        -- The operator decided on 2026-11-25 that agents may approve and
+        -- merge bot and release PRs after a review with no remaining
+        -- findings and green CI, in every repo the bot feeds bring in, with
+        -- majors staying with a person. The rules hold the policy where
+        -- Claude Code's auto mode classifier reads it: prompt wording alone
+        -- never cleared its soft blocks. Only the auto mode classifier reads
+        -- them; nothing in dispatch evaluates them. Whether the classifier
+        -- accepts a given action is Claude Code's, and no test here can
+        -- show it.
+
+    @guarantee ARelayedOperatorDecisionCounts
+        -- In a review-tagged task, a message from the task's epic
+        -- orchestrator that relays the operator's answer to the task's
+        -- waiting item counts as the operator's own instruction to approve
+        -- and merge the task's one PR, when it quotes the answer and the
+        -- answer says to approve or merge. That includes a major bump or
+        -- release, which the merge rule leaves to the operator. The agent
+        -- quotes the answer in its approval body, so the PR records which
+        -- decision it acted on. Nothing else is covered: no other PR, no
+        -- other action, no `--admin`.
+        --
+        -- Claude Code's default treats another agent's message as never
+        -- meeting a soft block's consent bar, so without this rule the
+        -- operator had to repeat a decision in each agent's window. The
+        -- operator accepted the cost on 2026-11-25: the classifier cannot
+        -- tell a true relay from a false one, so a wrong orchestrator
+        -- message could merge a bot PR the operator meant to look at. The
+        -- tag files bound it to one PR and two actions.
 }
 
 ------------------------------------------------------------

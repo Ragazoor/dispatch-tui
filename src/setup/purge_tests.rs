@@ -23,7 +23,7 @@ fn layout(root: &Path) -> (UninstallPaths, PathBuf) {
         legacy_mcp_path: root.join(".claude").join(".mcp.json"),
         plugin_path: root.join("plugin"),
         data_dir: data_dir.clone(),
-        statusline_path: root.join("statusline.json"),
+        settings_paths: vec![root.join("statusline.json")],
     };
     (paths, data_dir)
 }

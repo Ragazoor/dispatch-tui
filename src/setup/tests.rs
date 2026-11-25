@@ -345,16 +345,21 @@ fn uninstall_layout(root: &Path) -> UninstallPaths {
     )
     .unwrap();
 
-    let statusline_path = root.join(".claude").join(statusline::SETTINGS_FILE_NAME);
-    fs::create_dir_all(statusline_path.parent().unwrap()).unwrap();
-    fs::write(&statusline_path, "{}").unwrap();
+    let settings_paths: Vec<PathBuf> = statusline::settings_files(&root.join(".claude"))
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
+    fs::create_dir_all(root.join(".claude")).unwrap();
+    for path in &settings_paths {
+        fs::write(path, "{}").unwrap();
+    }
 
     UninstallPaths {
         mcp_path,
         legacy_mcp_path: root.join(".claude").join(".mcp.json"),
         plugin_path,
         data_dir: root.join("dispatch"),
-        statusline_path,
+        settings_paths,
     }
 }
 
@@ -376,10 +381,9 @@ fn run_uninstall_in_removes_plugin_and_mcp_when_confirmed() {
         mcp["mcpServers"]["github"].is_object(),
         "unrelated MCP servers must be preserved"
     );
-    assert!(
-        !paths.statusline_path.exists(),
-        "statusline settings file must be removed"
-    );
+    for path in &paths.settings_paths {
+        assert!(!path.exists(), "{} must be removed", path.display());
+    }
     assert_eq!(confirmer.confirm_call_count(), 1, "one 'Continue?' prompt");
 }
 
@@ -387,13 +391,13 @@ fn run_uninstall_in_removes_plugin_and_mcp_when_confirmed() {
 fn run_uninstall_in_statusline_file_missing_is_a_noop() {
     let dir = tempfile::tempdir().unwrap();
     let paths = uninstall_layout(dir.path());
-    fs::remove_file(&paths.statusline_path).unwrap();
+    fs::remove_file(&paths.settings_paths[0]).unwrap();
     let confirmer = FakeConfirmer::new(vec![true], vec![]);
 
     // Must not error just because the statusline file was already absent.
     run_uninstall_in(&paths, &confirmer, false, false).unwrap();
 
-    assert!(!paths.statusline_path.exists());
+    assert!(!paths.settings_paths[0].exists());
 }
 
 /// A confirmer whose input is closed: every prompt fails as `read_yes_no` does
@@ -505,7 +509,7 @@ fn run_uninstall_in_noop_when_nothing_present() {
         legacy_mcp_path: dir.path().join(".mcp.json"),
         plugin_path: dir.path().join("plugin"),
         data_dir: dir.path().join("dispatch"),
-        statusline_path: dir.path().join(statusline::SETTINGS_FILE_NAME),
+        settings_paths: vec![dir.path().join(statusline::SETTINGS_FILE_NAME)],
     };
     let confirmer = FakeConfirmer::new(vec![true], vec![]);
 
@@ -1101,6 +1105,30 @@ fn inspect_reports_a_hand_edited_statusline_file_as_drift() {
         drift.items.contains(&ConfigArtefact::StatusLine),
         "an out-of-band edit is drift: {drift:?}"
     );
+}
+
+/// `ConfigArtefact.status_line` covers every review tag's copy too
+/// (dispatch.allium: `AReviewTaskLaunchesWithItsTagsSettingsFile`).
+#[test]
+fn a_missing_review_tag_settings_file_is_status_line_drift_and_apply_writes_it() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = setup_layout(root.path());
+    make_current(&paths, root.path(), 3142);
+    let dependabot = paths.claude_dir.join("dispatch-dependabot.json");
+    fs::remove_file(&dependabot).unwrap();
+
+    let drift = inspect_config_drift_in(&ctx(&paths, 3142, &focus_events_on(), root.path()));
+    assert!(
+        drift.items.contains(&ConfigArtefact::StatusLine),
+        "got: {drift:?}"
+    );
+
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"on\n")]);
+    let failed = inspect_and_apply(&ctx(&paths, 3142, &runner, root.path()));
+    assert!(failed.is_empty(), "got: {failed:?}");
+    let v: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&dependabot).unwrap()).unwrap();
+    assert_eq!(v["autoMode"]["allow"][0], "$defaults");
 }
 
 #[test]

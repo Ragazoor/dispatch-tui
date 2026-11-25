@@ -16,7 +16,10 @@ Review one PR against the operator's preference files. Findings are verified
 against the PR's real code, then filtered by taste, then shown worst first.
 
 Never post to GitHub (no comments, reviews, approvals or labels) unless the
-user asks in this session. Never edit the PR's code.
+user asks in this session. One exception: when a dispatch PR review runbook
+started you, it says when to approve and merge a bot's PR (Renovate,
+Dependabot, or a release bot such as the kognic-github-app release
+maintainer). Follow it after this skill ends. Never edit the PR's code.
 
 ## Step 1: Resolve the target
 
