@@ -209,6 +209,7 @@ pub fn build_orchestrator_prompt(
          with waiting-item_resolve. Raise each item with waiting-item_create first, so the board shows \
          it while the operator is away.\n",
     );
+    p.push_str(&format!("{}\n", super::prompts::NAME_TASKS_BY_AGENT));
     let rule = match orchestration.start_rule {
         StartRule::MarkedOnly => "only backlog tasks marked ready",
         StartRule::Everything => "every backlog task",
@@ -392,6 +393,7 @@ mod tests {
             "Build the orchestrator.",
             "Its plan: docs/plans/p.md",
             "What you may answer for the operator",
+            "name it by its agent name first, then its id",
             "You start only backlog tasks marked ready. At most 2 task agents",
             "act once",
             "- #1 T1 — backlog/none, ready, agent ada",
@@ -441,6 +443,30 @@ mod tests {
             // the guidance: a passed-on question and the operator's answer
             "waiting-item_create",
             "either way the answer must reach the agent before you resolve the item",
+        ] {
+            assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
+        }
+    }
+
+    /// dispatch-prompt.allium: ThePromptsParts, the naming line
+    /// (TasksAreNamedByTheirAgentName).
+    #[test]
+    fn the_prompt_names_tasks_by_their_agent_name() {
+        let epic = EpicBuilder::new(7).title("E").build();
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory::default(),
+        );
+        let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        for needle in [
+            "When you mention a task in anything a person reads",
+            "a waiting item, an outcome report, a summary",
+            "name it by its agent name first, then its id",
+            "\"ifeoma3 (#99472)\"",
+            "never by its id alone",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
         }

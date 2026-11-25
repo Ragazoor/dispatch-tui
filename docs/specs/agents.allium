@@ -612,6 +612,12 @@ surface NamesForPeople {
         -- work-packages.allium. Epic titles are not unique, and a tool never
         -- resolves an epic by title: an agent that is given an ambiguous
         -- title asks which epic was meant.
+
+    @guarantee AgentsNameTasksByTheirAgentName
+        -- What a dispatched agent or an orchestrator writes for a person
+        -- names a task by its agent name first, then its id:
+        -- "ifeoma3 (#99472)". Their prompts say so
+        -- (dispatch-prompt.allium: TasksAreNamedByTheirAgentName).
 }
 
 -- The shared store runs the agent backfill on its own: on the first

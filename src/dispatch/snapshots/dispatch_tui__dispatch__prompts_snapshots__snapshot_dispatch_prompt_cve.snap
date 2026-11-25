@@ -12,6 +12,8 @@ Task:
 This task is part of epic #9: CVE
 If you need help, or a sibling task's agent is working on a similar problem, ask that agent.
 
+When you mention a task in anything a person reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+
 This is a CVE remediation task. It is a targeted dependency fix, not a feature.
 Do not design it spec-first, and do not write a failing test first — neither
 matches the shape of this work.

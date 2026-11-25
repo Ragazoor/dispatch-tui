@@ -9,6 +9,8 @@ Task:
   Title: Research async runtimes
   Description: Compare tokio vs async-std for our use case
 
+When you mention a task in anything a person reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+
 Investigate the topic described above. You may read the codebase, documentation, and external resources.
 
 When you have gathered sufficient information, present your findings clearly to the user and wait for further instructions; this session is for investigation, so code changes and wrapping up are the user's call once they have read what you found.

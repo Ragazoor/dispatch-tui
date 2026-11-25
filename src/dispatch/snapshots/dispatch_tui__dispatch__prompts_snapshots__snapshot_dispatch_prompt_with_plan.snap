@@ -8,6 +8,8 @@ Task:
   Title: Fix the authentication bug
   Description: Users cannot log in after the password hash migration
 
+When you mention a task in anything a person reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+
 Plan: /home/user/repo/docs/plans/fix-auth.md
 Read this file for the full implementation plan.
 

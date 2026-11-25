@@ -8,6 +8,8 @@ Task:
   Title: Bump serde from 1.0.195 to 1.0.197
   Description: https://github.com/example/repo/pull/42
 
+When you mention a task in anything a person reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+
 This is a Dependabot PR review, not a code-edit task: do not edit files or write a plan — the task is auto-cleaned when the PR merges (or the user takes over).
 
 Bump: patch — serde 1.0.195 → 1.0.197

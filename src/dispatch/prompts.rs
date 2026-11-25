@@ -274,6 +274,13 @@ pub(super) fn epic_preamble(epic: Option<&EpicContext>) -> (String, String) {
     (id_line, section)
 }
 
+/// How an agent names a task to a person. Shared word for word by the task
+/// block and the orchestrator prompt (`TasksAreNamedByTheirAgentName` in
+/// `docs/specs/dispatch-prompt.allium`).
+pub(super) const NAME_TASKS_BY_AGENT: &str = "When you mention a task in anything a person \
+reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its \
+agent name first, then its id, as in \"ifeoma3 (#99472)\", never by its id alone.";
+
 /// Standard task identification block shared by all task agent prompts.
 ///
 /// `agent_name` is the agent's own name (`PromptNamesTheAgent`); a block built
@@ -293,7 +300,7 @@ pub(super) fn task_block(
     };
     format!(
         "Task:\n  ID: {task_id}{agent_line}\n  Title: {title}\n  Description: {description}\
-         {epic_id_line}{epic_section}"
+         {epic_id_line}{epic_section}\n\n{NAME_TASKS_BY_AGENT}"
     )
 }
 

@@ -623,6 +623,9 @@ surface AgentPrompt {
         --                                    row; see
         --                                    CoveredTaskAsksItsOrchestrator)
         --   <blank>
+        --   {name_tasks_by_agent}          (always, every mode; see
+        --                                    TasksAreNamedByTheirAgentName)
+        --   <blank>
         --   {mode_addendum}                (mode-specific block)
         --   <blank>
         --   {description_is_dated_instruction}
@@ -683,6 +686,29 @@ surface AgentPrompt {
         -- operator as without one. It names no MCP tool. Without a covering
         -- orchestrator row on this machine the part is absent and nothing
         -- else in the prompt mentions an orchestrator.
+
+    @guarantee TasksAreNamedByTheirAgentName
+        -- Every task-agent prompt, in every mode and on every review runbook,
+        -- carries one line, the last part of the shared task block: when the
+        -- agent mentions a task in anything a person reads (a reply, a
+        -- question, a waiting item, an outcome report, a summary), it names
+        -- the task by its agent name first and then its id, as in
+        -- "ifeoma3 (#99472)", never by its id alone. A question or an outcome
+        -- report sent to an orchestrator counts: the orchestrator relays it.
+        -- The line is there whether or not the block names the agent itself
+        -- and whether or not the task sits in an epic. The orchestrator's
+        -- prompt carries the same line in the same words
+        -- (OrchestratorSessionPrompt: ThePromptsParts).
+        --
+        -- Why: the operator finds a task by its agent name, which the board,
+        -- the agent list and every MCP reply show (agents.allium:
+        -- NamesForPeople); an id alone sends them to look it up. Requested by
+        -- the operator on 2026-11-25.
+        --
+        -- It is prompt text, not a server instruction, because it is a rule
+        -- for what the agent writes to a person rather than a fact about the
+        -- tools, and the prompts are where that writing is asked for. It
+        -- names no tool (ThePromptNamesNoToolMerelyToSayItExists).
 
     @guarantee ThePromptCarriesNoVerifyCommand
         -- The prompt deliberately carries no verify command. Even when
@@ -1735,6 +1761,10 @@ surface OrchestratorSessionPrompt {
         --     decide alone; then, for an item that names a task, relays the
         --     answer to the task agent and records it with
         --     orchestrator-answer_record, and resolves the item;
+        --   the naming line (AgentPrompt: TasksAreNamedByTheirAgentName), in
+        --     the same words as the task-agent prompts: a task it mentions in
+        --     anything a person reads, waiting items and its closing summary
+        --     included, is named by its agent name first, then its id;
         --   the start rule, said in words ("only backlog tasks marked ready"
         --     or "every backlog task"), and the limit;
         --   the trouble rules with their one retry (O10): wake messages from the

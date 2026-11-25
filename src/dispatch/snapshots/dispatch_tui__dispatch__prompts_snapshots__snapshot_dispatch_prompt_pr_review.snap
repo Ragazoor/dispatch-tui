@@ -8,6 +8,8 @@ Task:
   Title: Review PR: Add new login flow
   Description: https://github.com/example/repo/pull/99
 
+When you mention a task in anything a person reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+
 This is a PR review task, not a code-edit task: do not write a plan or change code — you are here to review the PR.
 
 1. Find the PR number or URL in the task description.

@@ -894,3 +894,115 @@ fn every_prompt_tells_the_agent_its_own_name() {
         assert!(text.contains(line), "{mode} prompt lacks the name: {text}");
     }
 }
+
+/// `TasksAreNamedByTheirAgentName`: every task-agent prompt kind tells the
+/// agent to name a task by its agent name first, then its id, whatever the
+/// mode, tag, plan, epic, CVE branch or own-name line.
+#[test]
+fn every_prompt_kind_names_tasks_by_their_agent_name() {
+    let plain = PromptContext::default();
+    let auto = PromptContext {
+        auto_run_plan: true,
+        ..PromptContext::default()
+    };
+    let named = PromptContext {
+        agent_name: "atlas",
+        ..PromptContext::default()
+    };
+    let tagged = |tag| PromptContext {
+        tag: Some(tag),
+        pr_url: Some("https://github.com/o/r/pull/1"),
+        from_feed: true,
+        ..PromptContext::default()
+    };
+    let cve = |fix_pr_linked| PromptContext {
+        tag: Some(TaskTag::Fix),
+        fix_pr_linked,
+        ..PromptContext::default()
+    };
+    let epic = EpicContext {
+        epic_id: EpicId(7),
+        epic_title: "E".to_string(),
+        under_cve_feed: false,
+        orchestrator: Some("zlata".to_string()),
+    };
+    let cve_epic = EpicContext {
+        epic_id: EpicId(9),
+        epic_title: "CVE".to_string(),
+        under_cve_feed: true,
+        orchestrator: None,
+    };
+    let plan = Some("docs/plans/p.md");
+    let id = TaskId(1);
+    let kinds = [
+        ("no plan", build_prompt(id, "t", "d", None, None, &plain)),
+        ("named", build_prompt(id, "t", "d", None, None, &named)),
+        ("plan", build_prompt(id, "t", "d", plan, None, &plain)),
+        (
+            "auto-run plan",
+            build_prompt(id, "t", "d", plan, None, &auto),
+        ),
+        (
+            "epic",
+            build_prompt(id, "t", "d", None, Some(&epic), &plain),
+        ),
+        (
+            "cve",
+            build_prompt(id, "t", "d", None, Some(&cve_epic), &cve(false)),
+        ),
+        (
+            "cve fix-pr",
+            build_prompt(id, "t", "d", None, Some(&cve_epic), &cve(true)),
+        ),
+        (
+            "dependabot",
+            build_prompt(
+                id,
+                "Bump serde from 1.0.1 to 1.0.2",
+                "d",
+                None,
+                None,
+                &tagged(TaskTag::Dependabot),
+            ),
+        ),
+        (
+            "pr review",
+            build_prompt(id, "t", "d", None, None, &tagged(TaskTag::PrReview)),
+        ),
+        (
+            "release-please",
+            build_prompt(id, "t", "d", None, None, &tagged(TaskTag::ReleasePlease)),
+        ),
+        (
+            "quick",
+            build_quick_dispatch_prompt(id, "t", "d", None, &plain),
+        ),
+        (
+            "quick epic",
+            build_quick_dispatch_prompt(id, "t", "d", Some(&epic), &plain),
+        ),
+        (
+            "research",
+            build_research_prompt(id, "t", "d", None, &plain),
+        ),
+        (
+            "research epic",
+            build_research_prompt(id, "t", "d", Some(&epic), &plain),
+        ),
+    ];
+    for (kind, text) in kinds {
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        for needle in [
+            "When you mention a task in anything a person reads",
+            "a waiting item, an outcome report, a summary",
+            "name it by its agent name first, then its id",
+            "\"ifeoma3 (#99472)\"",
+            "never by its id alone",
+        ] {
+            assert!(
+                flat.contains(needle),
+                "{kind} prompt lacks {needle:?}: {text}"
+            );
+        }
+    }
+}

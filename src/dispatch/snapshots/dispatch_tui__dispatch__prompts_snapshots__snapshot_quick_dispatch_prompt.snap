@@ -9,6 +9,8 @@ Task:
   Title: Quick task
   Description: 
 
+When you mention a task in anything a person reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+
 This is a quick-dispatched task with a placeholder title. Start by asking the user what they want to achieve. Once you understand the goal, call `task_update` with a descriptive `title` (and optionally `description`) to rename the task on the kanban board.
 
 Then, before making any changes:
