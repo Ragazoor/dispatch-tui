@@ -618,6 +618,8 @@ Two habits matter:
 
 **Adding a subprocess call to `provision_worktree` or `dispatch_with_prompt`?** Add a `Step` and one line to `DispatchScript::steps()`. The self-tests in `mock_sequence.rs` drive a real dispatch and will fail until you do; every call site then follows for free. #3810 added one call the old way and had to hand-edit ~30 test functions, renumbering indices — and still left a stale entry behind.
 
+Better still, keep the successful path free of new calls: probe only on the failure path, or read from disk instead of spawning. When a failure-path call is needed, add it to `DispatchScript` rather than queuing responses by hand. Where the exit code matters, call `git_checked` (or `run_git`); `git_in` returns the output whatever the exit.
+
 `DispatchScript` assumes the `AnyName` window-lookup policy above (response index == recorded-call index). A test on `with_queued_window_lookup()` cannot use one.
 
 **Adding a new *shape* (a new operation's sequence)? Sweep for the queues it obsoletes before you finish.** The value is not in the shape, it is in the hand-written vectors it replaces, and a repo-wide grep finds far more of them than the task description will name — #4216 was scoped at "four places" and found ~20, two of which were **already stale**: one omitted a preflight response so every later entry answered the wrong call, another led with a response the code never asks for. Both passed. That is the whole failure mode — a stale queue is silent, because most callers ignore stdout — so converting them is what turns the script from a nicety into the thing that would have caught them. Grep for `MockProcessRunner::new(vec![` and check every queue that drives the operation you just modelled.
