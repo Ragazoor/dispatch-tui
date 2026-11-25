@@ -113,16 +113,17 @@ async fn observe_orchestrator(state: &McpState, event: OrchestratorEvent) -> Obs
 
 /// `BoardPaneView` (`docs/specs/agent-tree.allium`): the companion panes' read.
 /// Answered from the board's own rows, changes nothing and notifies nobody. A
-/// row the board does not hold yet is an answer with no task, not an error; an
-/// unreadable row is one.
+/// task it cannot read answers with no task: one bad row must not blank the
+/// pane's agent list.
 pub async fn handle_pane_view(
     State(state): State<Arc<McpState>>,
     Json(request): Json<PaneViewRequest>,
 ) -> Result<Json<PaneView>, (StatusCode, String)> {
     let task = state
-        .db
+        .task_svc
         .get_task(request.task_id)
         .await
+        .ok()
         .map(|task| PaneTask {
             worktree: task.worktree,
             base_branch: task.base_branch,

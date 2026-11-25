@@ -101,6 +101,30 @@ async fn a_pre_tool_use_for_an_undecodable_task_is_still_applied() {
     );
 }
 
+/// agent-tree.allium: BoardPaneView. A pane asking about a task the board
+/// cannot decode is answered as for a missing one, with its agent list intact.
+#[tokio::test]
+async fn a_pane_view_of_an_undecodable_task_answers_with_no_task() {
+    let db = Store::open_in_memory().unwrap();
+    db.plant_undecodable_task(42);
+    let (state, _db) = state_over(
+        Arc::new(db),
+        Arc::new(MockProcessRunner::new(vec![])),
+        None,
+        None,
+        None,
+    );
+    let Json(view) = crate::mcp::handlers::handle_pane_view(
+        State(state),
+        Json(crate::hooks::wire::PaneViewRequest {
+            task_id: TaskId(42),
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(view.task, None);
+}
+
 /// The undecodable-task warning is logged once per task id, not per tool call.
 #[test]
 fn the_undecodable_task_warning_is_given_once_per_task() {
