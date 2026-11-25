@@ -2,7 +2,7 @@
 //! Claude Code configuration directory.
 //!
 //! Two halves of the system name these locations and they must agree. The
-//! **reader** is the spawn constant (`src/dispatch/prompts.rs::DISPATCH_PLUGIN_DIR`),
+//! **reader** is the spawn flags (`src/dispatch/prompts.rs::task_spawn_flags`),
 //! which names them to `claude` as fixed `~/`-relative literals inside a shell
 //! command line. The **writers** are startup, which keeps the statusLine
 //! settings file current, and the startup configuration check, which

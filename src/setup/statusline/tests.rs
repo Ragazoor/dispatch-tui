@@ -349,33 +349,3 @@ fn the_settings_files_are_the_shared_one_and_one_per_review_tag() {
         ]
     );
 }
-
-/// Each merge rule recognises its task by the line its runbook opens with.
-#[test]
-fn each_merge_rule_quotes_the_line_its_runbook_opens_with() {
-    for (tag, runbook) in [
-        (
-            crate::models::TaskTag::Dependabot,
-            include_str!("../../dispatch/prompts/dependabot.md"),
-        ),
-        (
-            crate::models::TaskTag::ReleasePlease,
-            include_str!("../../dispatch/prompts/release-please.md"),
-        ),
-        (
-            crate::models::TaskTag::PrReview,
-            include_str!("../../dispatch/prompts/pr-review.md"),
-        ),
-    ] {
-        let rule = content(Some(tag))["autoMode"]["allow"][1]
-            .as_str()
-            .unwrap()
-            .to_string();
-        let (_, quoted) = rule.split_once("a line beginning \"").unwrap();
-        let (marker, _) = quoted.split_once('"').unwrap();
-        assert!(
-            runbook.starts_with(marker),
-            "{tag:?}: {marker:?} must open the runbook"
-        );
-    }
-}

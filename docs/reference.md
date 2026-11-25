@@ -918,7 +918,7 @@ Verify the dispatch plugin is installed: `ls ~/.claude/plugins/local/dispatch/ho
 The dispatch plugin may not be installed. Restart `dispatch tui` and accept the configuration update.
 
 **Agents fail to start with `Settings file not found`**
-`~/.claude/dispatch-statusline.json` is missing — every dispatch-spawned Claude session is launched with `--settings` pointing at it (see Startup above). Restart `dispatch tui`: the configuration check reports any content differing from what the current build would write — absence included — and rewrites it once you agree.
+`~/.claude/dispatch-statusline.json`, or a review tag's copy (`dispatch-dependabot.json`, `dispatch-release-please.json`, `dispatch-pr-review.json`), is missing — every dispatch-spawned Claude session is launched with `--settings` pointing at one of them (see Startup above). Restart `dispatch tui`: the configuration check reports any content differing from what the current build would write — absence included — and rewrites it once you agree.
 
 **Budget badge not showing in the top row**
 The status line isn't wired up, or no rate-limit payload has arrived yet. Restart `dispatch tui` and accept the configuration update to (re)write `~/.claude/dispatch-statusline.json`, then start (or restart) a dispatch-spawned Claude session — the badge appears once its statusLine hook has fired at least once. Chain drift (an out-of-band edit to `~/.claude/settings.json`'s `statusLine.command`) and schema drift (an unrecognised hook payload shape) are documented here rather than enforced by a `doctor` check; the next startup check re-discovers the current chain.

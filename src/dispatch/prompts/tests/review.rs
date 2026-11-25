@@ -1120,3 +1120,82 @@ fn the_pr_review_runbook_merges_only_a_clean_bot_pr() {
         assert!(text.contains(needle), "{needle:?} missing, got: {text}");
     }
 }
+
+/// The review tags' auto mode rules recognise their task by the line its
+/// runbook opens with (dispatch.allium:
+/// `TheTagFileAllowsApprovingAndMergingItsOwnBotPr`), so the rendered prompt
+/// must carry that line.
+#[test]
+fn each_merge_rule_quotes_a_line_its_rendered_prompt_carries() {
+    for tag in [
+        TaskTag::Dependabot,
+        TaskTag::ReleasePlease,
+        TaskTag::PrReview,
+    ] {
+        let settings: serde_json::Value = serde_json::from_str(
+            &crate::setup::statusline::settings_content(
+                std::path::Path::new("/d/rl.json"),
+                None,
+                3142,
+                Some(tag),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let rule = settings["autoMode"]["allow"][1].as_str().unwrap();
+        let (_, quoted) = rule.split_once("a line beginning \"").unwrap();
+        let (marker, _) = quoted.split_once('"').unwrap();
+        let ctx = PromptContext {
+            tag: Some(tag),
+            pr_url: Some("https://github.com/example/repo/pull/7"),
+            from_feed: true,
+            ..PromptContext::default()
+        };
+        let text = build_prompt(
+            TaskId(42),
+            "chore(master): release 1.2.3",
+            "",
+            None,
+            None,
+            &ctx,
+        );
+        assert!(
+            text.lines().any(|l| l.starts_with(marker)),
+            "{tag:?}: no line begins with {marker:?}, got: {text}"
+        );
+    }
+}
+
+/// `ARelayedOperatorDecisionCounts` keys on the orchestrator the task prompt
+/// names, so a covered review task's prompt must name it.
+#[test]
+fn a_covered_review_task_prompt_names_its_orchestrator() {
+    let epic = EpicContext {
+        epic_id: crate::models::EpicId(7),
+        epic_title: "Bots".to_string(),
+        under_cve_feed: false,
+        orchestrator: Some("zlata".to_string()),
+    };
+    for tag in [
+        TaskTag::Dependabot,
+        TaskTag::ReleasePlease,
+        TaskTag::PrReview,
+    ] {
+        let ctx = PromptContext {
+            tag: Some(tag),
+            ..PromptContext::default()
+        };
+        let text = build_prompt(
+            TaskId(42),
+            "chore(master): release 1.2.3",
+            "",
+            None,
+            Some(&epic),
+            &ctx,
+        );
+        assert!(
+            text.contains("An orchestrator covers this epic: zlata."),
+            "{tag:?}: got: {text}"
+        );
+    }
+}

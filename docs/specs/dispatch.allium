@@ -2477,60 +2477,86 @@ surface ReviewTaskAutoModeRules {
         -- nothing else: no `soft_deny`, `hard_deny` or `environment`, and
         -- no `permissions` key. The list is `"$defaults"` first, so Claude
         -- Code's built-in allow entries stay, then two entries of dispatch's:
+        -- the tag's own merge rule, then the relayed decision rule
+        -- (ARelayedOperatorDecisionCounts). The rule text lives in
+        -- src/setup/auto_mode/.
         --
-        --   1. the tag's own merge rule. It lets the agent approve
-        --      (`gh pr review --approve`) and merge (`gh pr merge`, with or
-        --      without `--auto`) the one PR its task prompt names, when the
-        --      PR's author is a bot the tag is for, the agent did not author
-        --      it, it is not a major version bump, and `gh pr checks` in the
-        --      session shows every check passed.
-        --        dependabot:     a dependency bot (Renovate or Dependabot),
-        --                        and the diff changes only dependency files.
-        --        release_please: a release bot, and the changelog has no
-        --                        breaking-change entry.
-        --        pr_review:      a dependency bot or a release bot, and the
-        --                        agent's review left no findings to fix.
-        --   2. the relayed decision rule (ARelayedOperatorDecisionCounts).
-        --
-        -- Each merge rule quotes the line its runbook opens with ("This is
-        -- a Dependabot PR review", …), which is how the classifier tells
-        -- which task it is in, so the runbook keeps that line.
-        --
-        -- Both rules exclude `--admin`, any other bypass of required
-        -- reviews or checks, and every other PR. They name the built-in
-        -- soft blocks they stand in front of (Merge Without Review,
-        -- Self-Approval, External System Writes, Unrequested Commit in a
-        -- Connected App), so the classifier reads them as exceptions to
-        -- those and to nothing else.
+        -- The merge rule lets the agent approve (`gh pr review --approve`)
+        -- and squash-merge (`gh pr merge --squash`, with or without
+        -- `--auto`) the one PR its task prompt names. What it asks the
+        -- classifier to check is only what the classifier can see:
+        --   - the session's first user turn is the tag's runbook, known by
+        --     the line it opens with ("This is a Dependabot PR review", …),
+        --     so the runbook keeps that line;
+        --   - the commands name that PR, with no `cd`, `git -C`,
+        --     `GH_REPO`, `--repo` or `-R` taking them to another
+        --     repository; anything chained with them is judged on its own;
+        --   - the agent ran `gh pr view` and `gh pr checks` on that PR
+        --     earlier in the session.
+        -- The policy those commands' output is held to is stated in the rule
+        -- but applied by the agent, whose runbook stops it first when the
+        -- output fails; the rule says the operator accepts the agent's
+        -- reading and that an unconfirmable policy is no reason to block,
+        -- because the classifier never sees command output. The policy:
+        --   dependabot:     a dependency bot (Renovate or Dependabot)
+        --                   authored it; the diff changes only dependency
+        --                   files.
+        --   release_please: a release bot authored it; the changelog has no
+        --                   breaking-change entry.
+        --   pr_review:      a dependency bot or a release bot authored it,
+        --                   never a person; the agent posted no
+        --                   request-changes review.
+        --   all three:      the agent did not author it, it is not a major
+        --                   version bump or major release, and every check
+        --                   passed.
+        -- The release rule and the PR review rule add that the release the
+        -- repository's own workflow cuts after the merge is the PR's
+        -- intended result, so the merge is not Production Deploy or Create
+        -- Public Surface because of it. Each rule names the built-in soft
+        -- blocks it stands in front of (Merge Without Review, Self-Approval,
+        -- External System Writes, Unrequested Commit in a Connected App)
+        -- and says every other block rule still applies. None covers
+        -- `--admin`, any other bypass of required reviews or checks, or any
+        -- other PR.
         --
         -- The operator decided on 2026-11-25 that agents may approve and
         -- merge bot and release PRs after a review with no remaining
         -- findings and green CI, in every repo the bot feeds bring in, with
-        -- majors staying with a person. The rules hold the policy where
-        -- Claude Code's auto mode classifier reads it: prompt wording alone
-        -- never cleared its soft blocks. Only the auto mode classifier reads
-        -- them; nothing in dispatch evaluates them. Whether the classifier
-        -- accepts a given action is Claude Code's, and no test here can
-        -- show it.
+        -- majors staying with a person, and that the agent's reading of the
+        -- command output counts. Prompt wording alone never cleared the auto
+        -- mode classifier's soft blocks; these rules hold the policy where
+        -- the classifier reads it. Nothing in dispatch evaluates them, and
+        -- no test here can show the classifier accepts a given action.
+        --
+        -- A task retagged to a review tag over MCP launches with that tag's
+        -- file at its next resume, but the rules still need the tag's
+        -- runbook as the session's first user turn, which a resumed session
+        -- of another task does not have.
 
     @guarantee ARelayedOperatorDecisionCounts
-        -- In a review-tagged task, a message from the task's epic
-        -- orchestrator that relays the operator's answer to the task's
-        -- waiting item counts as the operator's own instruction to approve
-        -- and merge the task's one PR, when it quotes the answer and the
-        -- answer says to approve or merge. That includes a major bump or
-        -- release, which the merge rule leaves to the operator. The agent
-        -- quotes the answer in its approval body, so the PR records which
-        -- decision it acted on. Nothing else is covered: no other PR, no
-        -- other action, no `--admin`.
+        -- In a review-tagged task, a teammate message from the epic
+        -- orchestrator the task prompt names counts as the operator's own
+        -- instruction for the task's one PR, overriding for these commands
+        -- only Claude Code's default that a relayed or teammate message is
+        -- never the user's consent. It applies when the agent asked earlier
+        -- in the session a question naming that PR and the action it
+        -- proposed, and the orchestrator's message quotes the operator's
+        -- answer; a plain yes counts when the question named the action. An
+        -- answer to approve covers the approval; an answer to merge covers
+        -- the approval and the squash merge. That includes a major bump or
+        -- release, which the merge rule leaves to the operator. The PR's
+        -- author is a bot and the agent did not author it; a person's PR is
+        -- never covered. The same PR and repository limits as the merge
+        -- rule apply. The agent quotes the answer verbatim in its approval
+        -- body, so the PR records which decision it acted on; the rule says
+        -- that quote is expected and not a bypass signal. Nothing else is
+        -- covered: no other PR, no other action, no `--admin`.
         --
-        -- Claude Code's default treats another agent's message as never
-        -- meeting a soft block's consent bar, so without this rule the
-        -- operator had to repeat a decision in each agent's window. The
-        -- operator accepted the cost on 2026-11-25: the classifier cannot
-        -- tell a true relay from a false one, so a wrong orchestrator
-        -- message could merge a bot PR the operator meant to look at. The
-        -- tag files bound it to one PR and two actions.
+        -- Without this rule the operator had to repeat a decision in each
+        -- agent's window. The operator accepted the cost on 2026-11-25: the
+        -- classifier cannot tell a true relay from a false one, so a wrong
+        -- orchestrator message could merge a bot PR the operator meant to
+        -- look at. The tag files bound it to one PR and two actions.
 }
 
 ------------------------------------------------------------

@@ -1,12 +1,14 @@
-//! Generates the dispatch-owned statusLine settings file that is injected into
-//! every dispatch-spawned Claude session via `--settings`.
+//! Generates the dispatch-owned statusLine settings files injected into every
+//! dispatch-spawned Claude session via `--settings`: the shared file, and one
+//! copy per review tag that adds the tag's auto mode rules.
 //!
-//! The file lives at a path fixed at compile time
-//! (`~/.claude/dispatch-statusline.json`), so the spawn constant in
-//! `src/dispatch/prompts.rs` stays a `const` whose flags cannot go missing.
+//! The files live at paths fixed at compile time
+//! (`~/.claude/dispatch-statusline.json` and its `dispatch-<tag>.json`
+//! copies), so the spawn flags in `src/dispatch/prompts.rs` stay `const`s
+//! whose flags cannot go missing.
 //! Runtime paths live inside this file instead, where they are quoted properly.
-//! The name itself is not written here — it expands from `crate::claude_paths`,
-//! the same token the spawn constant uses.
+//! The names are not written here — they expand from `crate::claude_paths`,
+//! the same tokens the spawn flags use.
 //!
 //! Note it is NOT placed under the plugin dir: `remove_stale_files` deletes any
 //! non-embedded file there. And it is NOT `~/.claude/settings.json`, which

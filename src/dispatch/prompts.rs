@@ -831,7 +831,8 @@ fn merge_terminal(gated: bool) -> String {
 
 /// PR review guidance, loaded from `prompts/pr-review.md`.
 ///
-/// Find the PR, run the review command on it, present the findings and wait.
+/// Find the PR, run the review command on it, present the findings, then
+/// approve and merge a clean bot PR or wait (`APrReviewMayMergeABotPr`).
 /// One command: the diff-size branch that used to pick between two was a proxy
 /// for an effort level the command takes itself. Nothing here forbids
 /// `/wrap-up` — `session_wrap-up` refuses a review-tagged task (`Task::wrap_up_block`).

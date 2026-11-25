@@ -1884,9 +1884,10 @@ fn all_spawn_sites_inject_the_statusline_settings_file() {
     // session with no budget reporting, and one that kept it while the file went
     // missing would spawn no session at all.
     //
-    // These two are the whole set: `DISPATCH_PLUGIN_DIR` is interpolated in
-    // exactly two places in src/dispatch/agents.rs — dispatch_with_prompt (all
-    // agent dispatches funnel through it) and resume_agent.
+    // These two are the whole set: `task_spawn_flags` is called once in
+    // src/dispatch/agents.rs, by `agent_launch_flags`, which serves
+    // dispatch_with_prompt (all agent dispatches funnel through it) and
+    // resume_agent.
 
     // 1. dispatch_agent -> dispatch_with_prompt
     let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
