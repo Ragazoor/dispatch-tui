@@ -122,14 +122,68 @@ fn backlog_flattens_under_nested_epic_headers_while_searching() {
     );
 }
 
+/// A search for an epic's own title lists every task in its subtree, in
+/// every column, under its headers.
 #[test]
-fn an_epic_matching_only_by_its_own_title_draws_nothing_in_a_searching_backlog() {
+fn an_epic_matching_by_its_own_title_lists_its_whole_subtree() {
+    let mut running = make_task(4, TaskStatus::Running);
+    running.title = "beta".to_string();
+    running.epic_id = Some(EpicId(10));
     let app = app_with(
-        vec![backlog_task(1, "alpha", Some(10))],
-        vec![epic(10, "zebra", None)],
+        vec![
+            backlog_task(1, "alpha", Some(10)),
+            backlog_task(2, "gamma", Some(30)),
+            backlog_task(3, "other", Some(20)),
+            running,
+        ],
+        vec![
+            epic(10, "zebra", None),
+            epic(20, "Twenty", None),
+            epic(30, "Thirty", Some(10)),
+        ],
         "zebra",
     );
-    assert!(layout(&app, TaskStatus::Backlog).is_empty());
+    assert_eq!(
+        layout(&app, TaskStatus::Backlog),
+        vec![('H', 10, 0), ('T', 1, 0), ('H', 30, 1), ('T', 2, 0)]
+    );
+    assert!(layout(&app, TaskStatus::Running).contains(&('T', 4, 0)));
+}
+
+/// An epic id-prefix match lists its tasks too.
+#[test]
+fn an_epic_matching_by_its_id_lists_its_tasks() {
+    let app = app_with(
+        vec![
+            backlog_task(1, "alpha", Some(77)),
+            backlog_task(2, "beta", None),
+        ],
+        vec![epic(77, "Seventy-seven", None)],
+        "#77",
+    );
+    assert_eq!(
+        layout(&app, TaskStatus::Backlog),
+        vec![('H', 77, 0), ('T', 1, 0)]
+    );
+}
+
+/// A search does not change what Enter does in Backlog: it opens the task.
+#[test]
+fn enter_in_the_searching_backlog_opens_the_task() {
+    let mut app = app_with(
+        vec![backlog_task(1, "fix one", Some(10))],
+        vec![epic(10, "Ten", None)],
+        "fix",
+    );
+    app.selection_mut().set_column(1);
+    app.selection_mut().set_row(1, 0);
+
+    app.handle_key(crossterm::event::KeyEvent::new(
+        KeyCode::Enter,
+        crossterm::event::KeyModifiers::NONE,
+    ));
+
+    assert!(matches!(app.board.view_mode, ViewMode::TaskDetail { .. }));
 }
 
 /// The searching Backlog draws epic headers but has no section to record a

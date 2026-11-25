@@ -490,8 +490,11 @@ enum KeyReceiver { dispatch | tmux }
 --                                                                any other task card says only a
 --                                                                backlog task can be marked ready)
 --   on_flattened_task_card    "on a task card in a flattened    Enter: jump_to_task_epic
---                              column" (BoardView.flattens;      (does nothing when the task
---                              a subset of on_task_card)         has no epic)
+--                              column" (BoardView.               (does nothing when the task
+--                              flattens_without_search: the      has no epic)
+--                              Backlog a search flattens is
+--                              not one; a subset of
+--                              on_task_card)
 --   on_unflattened_task_card  "on a task card in a column       Enter: open_task_detail
 --                              that is not flattened"
 --                              (the other part of on_task_card)

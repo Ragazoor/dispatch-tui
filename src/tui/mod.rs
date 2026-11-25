@@ -817,10 +817,12 @@ impl App {
         TaskStatus::from_column_index(col.checked_sub(1)?)
     }
 
-    /// Whether the cursor is in a column flattened mode applies to.
+    /// Whether the cursor is in a column flattened whatever the query
+    /// (`BoardView.flattens_without_search`): what Enter on a task card does
+    /// follows this, so a search does not change it in Backlog.
     pub(in crate::tui) fn cursor_in_flattened_column(&self) -> bool {
         self.selected_column_status()
-            .is_some_and(|s| self.view().is_flattened_for_status(s))
+            .is_some_and(|s| !s.is_unflattened())
     }
 
     pub(in crate::tui) fn find_task_mut(&mut self, id: TaskId) -> Option<&mut Task> {

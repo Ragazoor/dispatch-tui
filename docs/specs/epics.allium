@@ -1683,7 +1683,9 @@ rule JumpToTaskEpic {
 
     @guidance
         -- Enter on a task card in a FLATTENED column (board-layout.allium:
-        -- BoardView.flattens). A task with no epic has nowhere to jump:
+        -- BoardView.flattens_without_search). The Backlog a search flattens
+        -- is not one: Enter there keeps opening the task, because a search
+        -- is a hunt for the task itself. A task with no epic has nowhere to jump:
         -- the press does nothing. A flattened column can show a task from
         -- deeper than the current view, so the trail is longer than one
         -- level whenever task.epic is not a direct child of the current epic.

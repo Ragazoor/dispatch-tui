@@ -495,9 +495,8 @@ given {
 --     but it draws the epic tree as if the whole column were one section:
 --     the same headers, indent and orphan separator Running and Review draw
 --     in a section. It draws no epic card at all, not even for an epic whose
---     own title or id matches the query: such an epic shows only through
---     its tasks that match (board_search_filter), and a card in Done needs
---     matching work too, all of it done ("Epic Card Placement"). Its epic groups do not fold
+--     own title or id matches the query: such an epic shows through its
+--     tasks, every one of which matches (board_search_filter, epic match). Its epic groups do not fold
 --     (BoardView.epic_groups_fold): a fold never renders while a query is
 --     live, so there is nothing a fold key could show.
 --
@@ -514,7 +513,8 @@ given {
 --   - Epic cards stay visible and selectable in Backlog, the one unflattened
 --     column when no search is active, so an epic with unstarted work can be
 --     entered from its card. During a search, Enter on a Backlog task card
---     jumps to its epic as it does in Running and Review. An
+--     opens the task's detail as it does without a search
+--     (BoardView.flattens_without_search). An
 --     epic whose subtree holds no visible backlog task draws no card; Enter
 --     on any of its task cards reaches it (see "Every epic stays
 --     reachable").
@@ -1131,16 +1131,23 @@ given {
 --       #380 and #3837 (progressive narrowing as the user types) but not
 --       #1385; "#3837" matches #3837; "3a" and a bare "#" have no digit
 --       payload and so fall back to title matching alone.
+--     epic match (tasks only): an epic the task sits under, directly or
+--       through any ancestor, satisfies own_match by its own title or id. So
+--       a search for an epic's name lists every task in its subtree, in
+--       every column, under the epic's header. Without it, a search for an
+--       epic would find nothing while Backlog is flattened and draws no
+--       epic card. Decided by the operator (task 99440).
 --     agent-name match (tasks only): the name people know the task by
 --       (core.allium: Task.display_name, its agent's name) matches the query
 --       by the same case-insensitive forward subsequence as the title. So "kat" finds the task whose agent is katrin2. An epic has no
 --       agent of its own, and its orchestrators' names do not match.
 --
---   Tasks: a task is visible (BoardView.task_is_visible) only when
---   own_match(task) holds. This applies in the board view and inside an epic view alike: an
---   epic that was surfaced by its own title still shows only those subtasks
---   that match the query, which may be none. Clearing the query is how the
---   user sees an epic's full contents.
+--   Tasks: a task is visible (BoardView.task_is_visible) only when it
+--   matches (BoardView.task_matches_search): own_match(task), its agent
+--   name, or an epic above it matching by its own title or id. This applies
+--   in the board view and inside an epic view alike. So a search for an
+--   epic's name shows that epic's whole subtree; a search that matches
+--   neither the epic nor its tasks shows none of them.
 --
 --   Epics (during a search only Done draws an epic card; see "Flattened
 --   Mode"): an epic card is visible when own_match(epic) holds, OR when some
@@ -1324,11 +1331,15 @@ entity BoardView {
     -- per-item predicate: a title subsequence match or an id-prefix match.
     matches_search(title, id): search_query = "" or own_match(title, id, search_query)
 
-    -- A task's search half: own_match, or its agent name matching the query
-    -- (board_search_filter, agent-name match).
+    -- A task's search half: own_match, its agent name matching the query,
+    -- or an epic it sits under matching by its own title or id
+    -- (board_search_filter, agent-name and epic matches).
     task_matches_search(task):
         matches_search(task.title, task.id)
         or subsequence_match(task.display_name, search_query)
+        or (task.epic != null
+            and epic_chain(task.epic).any(e =>
+                own_match(e.title, e.id, search_query)))
 
     -- The four predicates every task card on the board is held to: the repo
     -- filter, the epic hide-list, the only-active filter and the search
@@ -1418,6 +1429,12 @@ entity BoardView {
     -- Flattening is decided per column, never once for the board. A column
     -- is its task status (see "Board Columns").
     flattens(status): status not in unflattened_statuses
+
+    -- The columns flattened whatever the query: Running, Review and Done.
+    -- What Enter does on a task card follows this, not flattens, so a
+    -- search does not change what Enter does in Backlog (keybindings.allium:
+    -- on_flattened_task_card).
+    flattens_without_search(status): status != backlog
 
     -- A column renders epic cards unless it is being flattened; Done, though
     -- flattened, renders a finished epic's card (appears_in).
@@ -1536,6 +1553,7 @@ entity BoardView {
         -- `task_is_visible(t)`), which `coll where p` cannot: a `where`
         -- predicate reads only the element's fields.
         -- own_match(title, id, query): board_search_filter's predicate.
+        -- epic_chain(epic): the epic and every ancestor above it.
         -- subsequence_match(text, query): board_search_filter's title
         -- match applied to any text.
         -- latest_completion(tasks): the greatest completed_at among the

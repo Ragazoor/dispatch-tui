@@ -135,17 +135,33 @@ pub(in crate::tui) struct BoardFilters<'a> {
     /// Every epic the hide-list hides: the hidden ones and all their
     /// descendants. See [`crate::models::hidden_epic_closure`].
     pub(in crate::tui) hidden_epics: HashSet<EpicId>,
+    /// Every epic whose own title or id matches the query, and all their
+    /// descendants: a task under one of them matches (`task_matches_search`).
+    matched_epics: HashSet<EpicId>,
 }
 
 impl<'a> BoardFilters<'a> {
     pub(in crate::tui) fn new(filter: &'a FilterState, query: &'a str, epics: &[Epic]) -> Self {
+        // Lowercased once per pass, not once per task: this is the render
+        // hot path.
+        let query_lower = query.to_lowercase();
+        let id_digits = id_digits_query(query);
+        let matched_epics = if query.is_empty() {
+            HashSet::new()
+        } else {
+            let children = crate::models::build_children_map(epics);
+            epics
+                .iter()
+                .filter(|e| own_search_match(&e.title, e.id.0, &query_lower, id_digits))
+                .flat_map(|e| crate::models::descendant_epic_ids_with_map(e.id, &children))
+                .collect()
+        };
         BoardFilters {
             filter,
-            // Lowercased once per pass, not once per task: this is the render
-            // hot path.
-            query_lower: query.to_lowercase(),
-            id_digits: id_digits_query(query),
+            query_lower,
+            id_digits,
             hidden_epics: crate::models::hidden_epic_closure(&filter.hidden_epics, epics),
+            matched_epics,
         }
     }
 
@@ -161,13 +177,17 @@ impl<'a> BoardFilters<'a> {
             && self.matches_task_query(task)
     }
 
-    /// The search half alone for a task: its title or id, or the name of its
-    /// agent (`BoardView.task_matches_search`).
+    /// The search half alone for a task: its title or id, the name of its
+    /// agent, or an epic above it matching by its own title or id
+    /// (`BoardView.task_matches_search`).
     pub(in crate::tui) fn matches_task_query(&self, task: &Task) -> bool {
         own_search_match(&task.title, task.id.0, &self.query_lower, self.id_digits)
             || task
                 .lead()
                 .is_some_and(|name| fuzzy_matches_lower(name, &self.query_lower))
+            || task
+                .epic_id
+                .is_some_and(|e| self.matched_epics.contains(&e))
     }
 }
 

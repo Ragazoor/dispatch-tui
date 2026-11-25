@@ -411,7 +411,7 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         &["/"],
         None,
         "search_tasks",
-        "Search the board with a live bar. A card matches when the query fuzzy-matches its title or its agent's name, or is a digit prefix of its id (38 matches #38, #380; a leading # is optional). Epic cards match on their own title or id, or when a descendant the board would still show matches. While a query is live, Backlog lists matching tasks under their epic headers, like Running and Review. Enter keeps the query, Esc in the bar restores the previous one, Esc on the board clears it",
+        "Search the board with a live bar. A card matches when the query fuzzy-matches its title or its agent's name, or is a digit prefix of its id (38 matches #38, #380; a leading # is optional). A task also matches when an epic above it matches by its own title or id, so searching an epic's name lists its whole subtree. While a query is live, Backlog lists matching tasks under their epic headers, like Running and Review. Enter keeps the query, Esc in the bar restores the previous one, Esc on the board clears it",
     ),
     normal(
         &["f"],

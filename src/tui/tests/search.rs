@@ -349,11 +349,12 @@ fn epic_search_matches_hidden_sub_epic_does_not_keep_parent_visible() {
 }
 
 // ---------------------------------------------------------------------------
-// Finding 3 — strict in-epic task filtering even when the epic matched by title
+// Finding 3, revised by task #99440 — an epic matched by its own title
+// brings its whole subtree
 // ---------------------------------------------------------------------------
 
 #[test]
-fn epic_matched_by_own_title_still_strictly_filters_subtasks_in_view() {
+fn epic_matched_by_own_title_shows_its_subtasks_in_view() {
     use crate::tui::messages::EpicMessage;
     use crate::tui::types::Message;
 
@@ -361,8 +362,17 @@ fn epic_matched_by_own_title_still_strictly_filters_subtasks_in_view() {
     app.board.epics = vec![make_epic_with_title(1, "Login redesign")];
     app.update(Message::Epic(EpicMessage::Enter(EpicId(1))));
     app.search.query = "login".to_string();
-    // The epic is surfaced by its own title, but its only subtask does not
-    // match the query — the epic view shows no tasks, which may be none.
+    // The epic matches by its own title, so its subtask shows although its
+    // own title does not match.
+    let ids: Vec<i64> = app
+        .view()
+        .tasks_for_current_view()
+        .iter()
+        .map(|t| t.id.0)
+        .collect();
+    assert_eq!(ids, vec![10]);
+
+    app.search.query = "nothing".to_string();
     assert!(app.view().tasks_for_current_view().is_empty());
 }
 
