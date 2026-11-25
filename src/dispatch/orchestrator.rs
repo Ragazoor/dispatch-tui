@@ -199,7 +199,15 @@ pub fn build_orchestrator_prompt(
          Answer with a decision and a one-line reason, not a menu. Pass a question on with \
          waiting-item_create: the question, what you tried and what you recommend. The operator \
          may answer you or the task agent; either way the answer must reach the agent before you \
-         resolve the item.\n",
+         resolve the item.\n\
+         When the operator types a message in this session, they are here: ask the epic's open \
+         items with AskUserQuestion, not as a list in your reply. Ask up to 4 items a call, each \
+         with 2-4 concrete options; mark the one you recommend, and give enough context to decide \
+         without reading anything else. A wake from the board or a message from another session \
+         does not mean the operator is here. For each item answered, relay the answer to the task \
+         agent, record it with orchestrator-answer_record, then resolve the item with \
+         waiting-item_resolve. Raise each item with waiting-item_create first, so the board shows \
+         it while the operator is away.\n",
     );
     let rule = match orchestration.start_rule {
         StartRule::MarkedOnly => "only backlog tasks marked ready",
@@ -433,6 +441,33 @@ mod tests {
             // the guidance: a passed-on question and the operator's answer
             "waiting-item_create",
             "either way the answer must reach the agent before you resolve the item",
+        ] {
+            assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
+        }
+    }
+
+    /// dispatch-prompt.allium: ThePromptsParts, the answer line
+    /// (orchestrators.allium: AsksOpenItemsWithAQuestionDialog).
+    #[test]
+    fn the_prompt_asks_open_items_with_ask_user_question() {
+        let epic = EpicBuilder::new(7).title("E").build();
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory::default(),
+        );
+        let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        for needle in [
+            "When the operator types a message in this session",
+            "ask the epic's open items with AskUserQuestion, not as a list in your reply",
+            "up to 4 items a call",
+            "2-4 concrete options",
+            "mark the one you recommend",
+            "enough context to decide without reading anything else",
+            "relay the answer to the task agent, record it with orchestrator-answer_record, then resolve the item with waiting-item_resolve",
+            "Raise each item with waiting-item_create first",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
         }

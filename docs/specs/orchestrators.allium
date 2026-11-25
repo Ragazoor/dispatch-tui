@@ -1196,6 +1196,22 @@ surface OrchestratorAnswerLine {
     @guarantee LeadsWithADecision
         -- An answer is a decision and a one-line reason, not a menu.
 
+    @guarantee AsksOpenItemsWithAQuestionDialog
+        -- When an item of the epic waits for the operator and the operator
+        -- is present in the orchestrator's session, the orchestrator asks
+        -- the item with Claude Code's AskUserQuestion, not as a list in its
+        -- reply. Present means the operator typed a message in this session
+        -- itself; a wake from the board and a message from another session
+        -- are not presence. One call asks up to 4 items, each a question
+        -- with 2-4 concrete options, one marked as its recommendation, and
+        -- enough context to decide without reading anything else. After the
+        -- answer it relays it to the task agent, records it with
+        -- orchestrator-answer_record, and then resolves the item with
+        -- waiting-item_resolve. The item is still raised first
+        -- (OrchestratorPassesOnToTheOperator), so the board shows it while
+        -- the operator is away. An item the operator does not settle in the
+        -- dialog stays open.
+
     @guarantee NeverDoesTheWork
         -- O2. It edits no file of any task, runs no wrap-up, merges,
         -- approves, closes or deletes nothing. It talks to agents and uses
