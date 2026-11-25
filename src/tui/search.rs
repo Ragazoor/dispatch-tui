@@ -158,13 +158,16 @@ impl<'a> BoardFilters<'a> {
             &self.hidden_epics,
             task,
         ) && self.filter.task_matches(task)
-            && self.matches_query(&task.title, task.id.0)
+            && self.matches_task_query(task)
     }
 
-    /// The search half alone, for a caller that has already applied the other
-    /// two or is asking about an epic rather than a task.
-    pub(in crate::tui) fn matches_query(&self, title: &str, id: i64) -> bool {
-        own_search_match(title, id, &self.query_lower, self.id_digits)
+    /// The search half alone for a task: its title or id, or the name of its
+    /// agent (`BoardView.task_matches_search`).
+    pub(in crate::tui) fn matches_task_query(&self, task: &Task) -> bool {
+        own_search_match(&task.title, task.id.0, &self.query_lower, self.id_digits)
+            || task
+                .lead()
+                .is_some_and(|name| fuzzy_matches_lower(name, &self.query_lower))
     }
 }
 

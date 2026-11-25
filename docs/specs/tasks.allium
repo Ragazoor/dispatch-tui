@@ -1205,13 +1205,14 @@ rule ToggleEpicFold {
     -- "Epic Folding").
     when: ToggleEpicFold(ref)
 
-    -- Nowhere else is an epic group to fold. An unflattened column, and a
+    -- Nowhere else is an epic group to fold. An unflattened column, a
     -- flattened column with no header for the group at all (today, Done),
-    -- leave the key doing nothing (board-layout.allium:
-    -- BoardView.draws_epic_headers). So do a card with no epic, an epic
+    -- and the Backlog a search flattens, which draws headers but has no
+    -- section to record the fold in, leave the key doing nothing
+    -- (board-layout.allium: BoardView.epic_groups_fold). So do a card with no epic, an epic
     -- card and the select-all cursor position, which name no group and
     -- raise no toggle (Board).
-    requires: board_layout/board_view.draws_epic_headers(ref.column)
+    requires: board_layout/board_view.epic_groups_fold(ref.column)
 
     ensures:
         if folded_epics.is_folded(ref):

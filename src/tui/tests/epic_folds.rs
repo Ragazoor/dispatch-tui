@@ -476,7 +476,7 @@ fn shift_z_on_a_card_folds_that_cards_epic() {
 }
 
 /// The flattened Done column draws no epic header, so it has no group to fold
-/// (`tasks.allium`: ToggleEpicFold requires `BoardView.draws_epic_headers`):
+/// (`tasks.allium`: ToggleEpicFold requires `BoardView.epic_groups_fold`):
 /// `Z` on a card there records nothing and saves nothing.
 #[test]
 fn shift_z_in_the_flattened_done_column_records_no_fold() {

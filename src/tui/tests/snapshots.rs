@@ -945,6 +945,8 @@ fn snapshot_top_row_budget_indicator_stale() {
 }
 
 #[test]
+/// A query flattens Backlog, so an epic that matches only by its own title
+/// draws nothing there (board-layout.allium: "Flattened Mode").
 fn snapshot_board_search_narrows_epic_cards() {
     use super::make_epic_with_title;
     let mut app = App::new(vec![]);

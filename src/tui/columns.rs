@@ -38,11 +38,16 @@ impl App {
 }
 
 impl<'a> BoardView<'a> {
-    /// Whether `status`'s column is flattened. Every lens flattens; the exempt
-    /// columns live on [`TaskStatus::UNFLATTENED`], and nothing here restates
-    /// which columns those are.
+    /// Whether `status`'s column is flattened (`BoardView.flattens`). Every
+    /// lens flattens; the columns exempt while no search is active live on
+    /// [`TaskStatus::UNFLATTENED`], and nothing here restates which those are.
     pub(in crate::tui) fn is_flattened_for_status(self, status: TaskStatus) -> bool {
-        !status.is_unflattened()
+        !status.is_unflattened() || self.search_active()
+    }
+
+    /// Whether `status`'s column draws epic cards (`BoardView.renders_epics`).
+    fn renders_epics(self, status: TaskStatus) -> bool {
+        !self.is_flattened_for_status(status) || status == TaskStatus::Done
     }
 
     /// The orchestrators lens on the main board (`BoardView.orchestrator_view`).
@@ -519,9 +524,10 @@ impl<'a> BoardView<'a> {
         placements: Option<&EpicPlacementMap>,
         pass: &EpicSearchPass<'a>,
     ) -> Vec<ColumnItem<'a>> {
+        if !self.renders_epics(status) {
+            return items;
+        }
         let placements = self.placements_or_compute(placements);
-        // Running and Review never hold an epic card; asking which epics are
-        // visible would build the search index for nothing.
         if !placements.values().any(|p| p.appears_in(status)) {
             return items;
         }
@@ -613,9 +619,14 @@ impl<'a> BoardView<'a> {
         let mut items: Vec<ColumnItem<'a>> = Vec::with_capacity(sorted_tasks.len());
         for run in sorted_tasks.chunk_by(|(a, _, _, _), (b, _, _, _)| a == b) {
             let Some(section) = run[0].0 else {
-                // A column with no sections (Backlog, Done): no header, and
-                // nothing to fold.
-                items.extend(run.iter().map(|&(_, _, _, t)| ColumnItem::Task(t)));
+                // A column with no sections: no section header and nothing to
+                // fold. The searching Backlog still draws its epic tree; Done
+                // draws none (`BoardView.draws_epic_headers`).
+                if status == TaskStatus::Backlog {
+                    self.push_epic_groups(None, run, &epic_lookup, tree, &mut items);
+                } else {
+                    items.extend(run.iter().map(|&(_, _, _, t)| ColumnItem::Task(t)));
+                }
                 continue;
             };
             let at = SectionRef::new(status, section);
@@ -634,7 +645,7 @@ impl<'a> BoardView<'a> {
             // header alone; an open one contributes the epic header (when
             // the epic resolves) followed by its cards, and an orphan
             // separator when the run transitions away from an epic group.
-            self.push_epic_groups(at, run, &epic_lookup, tree, &mut items);
+            self.push_epic_groups(Some(at), run, &epic_lookup, tree, &mut items);
         }
 
         items
@@ -643,9 +654,11 @@ impl<'a> BoardView<'a> {
     /// Emit the epic headers, orphan separator and cards of one open section
     /// run of a flattened column, laid out as the epic tree
     /// (board-layout.allium: "Flattened Mode", `EpicGroupTree`; "Epic Folding").
+    /// `at` is `None` for a column with no sections, whose groups never fold
+    /// (`BoardView.epic_groups_fold`).
     pub(in crate::tui) fn push_epic_groups(
         self,
-        at: SectionRef,
+        at: Option<SectionRef>,
         run: &[FlatCard<'a>],
         epic_lookup: &HashMap<EpicId, &'a Epic>,
         tree: &crate::tui::types::EpicTree,
@@ -701,8 +714,10 @@ impl<'a> BoardView<'a> {
                 let Some(&epic) = epic_lookup.get(id) else {
                     continue;
                 };
-                let fold_ref = EpicFoldRef { at, epic: epic.id };
-                if self.epic_group_renders_folded(fold_ref) {
+                let folded = at
+                    .map(|at| EpicFoldRef { at, epic: epic.id })
+                    .filter(|r| self.epic_group_renders_folded(*r));
+                if let Some(fold_ref) = folded {
                     folded_at = Some(items.len());
                     items.push(ColumnItem::FoldedEpic(FoldedEpicHeader {
                         at: fold_ref,

@@ -47,7 +47,8 @@ given {
 -- (see core.allium, "Column Sections", and "Column Section Layout" below).
 --
 -- An epic card is not placed that way: it sits in Backlog, the one column
--- that is never flattened, or in Done once its work is finished, and
+-- that is not flattened while no search is active, or in Done once its
+-- work is finished, and
 -- Running, Review and Done show the epic's tasks themselves. See "Epic Card Placement" below. Under the
 -- orchestrators lens the main board's columns hold orchestrator cards and
 -- nothing else (see "Orchestrator View").
@@ -183,7 +184,7 @@ given {
 --
 -- Intent: Backlog is the one column read at the epic level, where work is
 -- planned and ordered, and the one column no lens flattens ("Flattened
--- Mode"). Running, Review and Done answer questions about tasks ("what runs",
+-- Mode") — until a search is active, which flattens it too. Running, Review and Done answer questions about tasks ("what runs",
 -- "what waits for me", "what finished"), so they show the tasks themselves,
 -- grouped under epic headers. The epic-grouped lens, which drew an epic card
 -- in every column its subtree had work in, is gone: the orchestrator view
@@ -350,7 +351,9 @@ given {
 -- The Running, Review and Done columns are flattened under every lens: each
 -- surfaces every descendant task of the current scope directly into its
 -- status column, bypassing the epic/sub-epic grouping. The Backlog column is
--- exempt and always renders hierarchically (see Rendering). The orchestrator
+-- exempt and renders hierarchically (see Rendering), except while a board
+-- search query is active: then it flattens like Running and Review
+-- (BoardView.unflattened_statuses). The orchestrator
 -- view on the main board draws no task column at all ("Orchestrator View").
 --
 -- Intent: when work is spread across nested epics, users often need to
@@ -362,6 +365,14 @@ given {
 -- work is planned and ordered, and a flat list of every unstarted task in
 -- every epic is not a plan — so flattening it would cost more than it
 -- gives.
+--
+-- The search exception is the same intent seen from the other side: a
+-- search is a hunt for tasks, not a plan. Under the hierarchical Backlog a
+-- matching task hid inside its epic's card, so the user found the epic and
+-- then had to enter it to find the task. While a query is active the
+-- Backlog draws the matching tasks themselves, under the same nested epic
+-- headers Running and Review draw. Clearing the query restores the
+-- hierarchical Backlog. Decided by the operator (task 99440).
 --
 -- Done is not exempt. "What did we finish" is a question about tasks, and
 -- an exempt Done column would answer it with an epic card whose only
@@ -382,7 +393,8 @@ given {
 --
 -- Rendering:
 --   - Flattening is per column, not board-wide. It applies to the Running,
---     Review and Done columns. The Backlog column is never flattened: it
+--     Review and Done columns, and to Backlog while a search query is
+--     active. With no query the Backlog column is not flattened: it
 --     renders exactly as it does in hierarchical mode, with epic cards
 --     visible and no descendant surfaced out of its epic. On the main board
 --     that leaves only standalone tasks (no epic) as task cards there; in an
@@ -476,10 +488,20 @@ given {
 --   - The flattened Done column has no sections and draws no epic headers
 --     (see "Done Column Ordering"), so it has no tree to show: it keeps its
 --     freshest-first group order and draws no indent.
+--   - The Backlog column, flattened during a search, has no sections either,
+--     but it draws the epic tree as if the whole column were one section:
+--     the same headers, indent and orphan separator Running and Review draw
+--     in a section. It draws no epic card at all, not even for an epic whose
+--     own title or id matches the query: such an epic shows only through
+--     its tasks that match (board_search_filter), and a card in Done needs
+--     matching work too, all of it done ("Epic Card Placement"). Its epic groups do not fold
+--     (BoardView.epic_groups_fold): a fold never renders while a query is
+--     live, so there is nothing a fold key could show.
 --
 -- State model:
 --   - Flattening is not a lens choice: every lens reads Running, Review and
---     Done flat (BoardView.flattens). The epic-grouped lens that drew them
+--     Done flat, and Backlog flat while a search is active
+--     (BoardView.flattens). The epic-grouped lens that drew them
 --     hierarchically is gone (see "Board Lens").
 --
 -- Interaction:
@@ -487,7 +509,9 @@ given {
 --     behave identically in both modes. A flattened task card always
 --     acts on the task itself, never on its ancestor epic.
 --   - Epic cards stay visible and selectable in Backlog, the one unflattened
---     column, so an epic with unstarted work can be entered from its card. An
+--     column when no search is active, so an epic with unstarted work can be
+--     entered from its card. During a search, Enter on a Backlog task card
+--     jumps to its epic as it does in Running and Review. An
 --     epic whose subtree holds no visible backlog task draws no card; Enter
 --     on any of its task cards reaches it (see "Every epic stays
 --     reachable").
@@ -651,7 +675,10 @@ given {
 -- and the user's fix is the same kind of move: set the whole group aside
 -- without touching a task.
 --
--- Applies only where the flattened epic-header row renders at all (see
+-- Applies only where the flattened epic-header row renders inside a
+-- section (BoardView.epic_groups_fold; the Backlog a search flattens draws
+-- headers but has no section, and no fold renders during a search). That is
+-- where the flattened epic-header row renders at all (see
 -- "Flattened Mode", the decorative epic-header rule under "Rendering"): a
 -- column being flattened, in a section holding that epic's tasks. Nowhere
 -- else names an epic group to fold — an unflattened column has no such row
@@ -1090,7 +1117,7 @@ given {
 --   filter (logical AND). A hidden epic's card stays hidden however well it
 --   matches: the hide is the user's explicit word, the query is not.
 --
---   own_match(entity) — the shared per-entity predicate. It holds when EITHER
+--   own_match(entity) — the shared per-entity predicate. It holds when ANY
 --   sub-predicate holds (logical OR):
 --     title match: a case-insensitive forward subsequence of entity.title (every
 --       query char appears in the title, in order) — the same predicate used by
@@ -1101,6 +1128,10 @@ given {
 --       #380 and #3837 (progressive narrowing as the user types) but not
 --       #1385; "#3837" matches #3837; "3a" and a bare "#" have no digit
 --       payload and so fall back to title matching alone.
+--     agent-name match (tasks only): the name people know the task by
+--       (core.allium: Task.display_name, its agent's name) matches the query
+--       by the same case-insensitive forward subsequence as the title. So "kat" finds the task whose agent is katrin2. An epic has no
+--       agent of its own, and its orchestrators' names do not match.
 --
 --   Tasks: a task is visible (BoardView.task_is_visible) only when
 --   own_match(task) holds. This applies in the board view and inside an epic view alike: an
@@ -1124,7 +1155,11 @@ given {
 --   render epic-owned tasks on the board itself — the epic card is the only
 --   path to them, so hiding the card would make a reachable match
 --   unreachable; gating the descendant by those three predicates
---   keeps that reachability promise honest.
+--   keeps that reachability promise honest. While a query is active the
+--   Backlog is flattened (BoardView.unflattened_statuses) and draws no epic
+--   card, so during a search the clause bears only on the cards still
+--   drawn: a finished epic's card in Done, which its matching done tasks
+--   place.
 --
 --   Epic ids and task ids are separate sequences, so one digit payload can match
 --   both an epic card and a task card. Both are shown.
@@ -1285,6 +1320,12 @@ entity BoardView {
     -- per-item predicate: a title subsequence match or an id-prefix match.
     matches_search(title, id): search_query = "" or own_match(title, id, search_query)
 
+    -- A task's search half: own_match, or its agent name matching the query
+    -- (board_search_filter, agent-name match).
+    task_matches_search(task):
+        matches_search(task.title, task.id)
+        or subsequence_match(task.display_name, search_query)
+
     -- The four predicates every task card on the board is held to: the repo
     -- filter, the epic hide-list, the only-active filter and the search
     -- query. Flattening is not among them: it decides which column shows a
@@ -1293,7 +1334,7 @@ entity BoardView {
         task.repo_path in active_repo_filter
         and not hides.task_is_hidden(task)
         and (not lens.only_active or task.current_window != null)
-        and matches_search(task.title, task.id)
+        and task_matches_search(task)
 
     -- The tasks under an epic that the epic hide-list leaves on the board.
     unhidden_subtree_tasks(epic):
@@ -1363,10 +1404,12 @@ entity BoardView {
 
     -- == Flattening ("Flattened Mode") ==
 
-    -- The column flattening never reaches. The backlog is read at the epic
-    -- level, so it keeps its epic cards and every descendant stays inside
-    -- the epic it belongs to.
-    unflattened_statuses: { backlog }
+    -- The column flattening never reaches while no search is active. The
+    -- backlog is read at the epic level, so it keeps its epic cards and
+    -- every descendant stays inside the epic it belongs to. A search is a
+    -- hunt for tasks, so while one is active no column is exempt
+    -- ("Flattened Mode").
+    unflattened_statuses: if search_query = "": { backlog } else: {}
 
     -- Flattening is decided per column, never once for the board. A column
     -- is its task status (see "Board Columns").
@@ -1447,9 +1490,16 @@ entity BoardView {
         else: task.sub_status
 
     -- Where a flattened column draws epic-header rows: a flattened column
-    -- with sections. The flattened Done column has none ("Done Column
-    -- Ordering"), so it draws no header and has no epic group to fold.
-    draws_epic_headers(status): flattens(status) and has_sections(status)
+    -- with sections, and the Backlog when a search flattens it. The
+    -- flattened Done column has none ("Done Column Ordering").
+    draws_epic_headers(status):
+        flattens(status) and (has_sections(status) or status = backlog)
+
+    -- Where an epic group can be folded: a column that draws epic headers
+    -- inside sections, since a fold is recorded per (column, section, epic)
+    -- (EpicFoldRef). The searching Backlog draws headers but has no section,
+    -- and no fold renders during a search anyway.
+    epic_groups_fold(status): draws_epic_headers(status) and has_sections(status)
 
     -- == The epic tree ("Flattened Mode", Rendering) ==
 
@@ -1482,6 +1532,8 @@ entity BoardView {
         -- `task_is_visible(t)`), which `coll where p` cannot: a `where`
         -- predicate reads only the element's fields.
         -- own_match(title, id, query): board_search_filter's predicate.
+        -- subsequence_match(text, query): board_search_filter's title
+        -- match applied to any text.
         -- latest_completion(tasks): the greatest completed_at among the
         -- tasks, null when none has one.
         -- is_orchestrated(epic): the epic has a core/EpicOrchestration

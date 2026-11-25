@@ -355,7 +355,7 @@ fn reorder_item_is_noop_for_invalid_columns() {
 
 // --- handle_reorder_item: epic branches ---
 //
-// Epics and tasks share a column (Backlog is never flattened), so an epic
+// Epics and tasks share a column (Backlog is not flattened without a search), so an epic
 // card can sit anywhere in the reorder list — alone, or interleaved with
 // task cards.
 

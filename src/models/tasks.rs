@@ -57,7 +57,8 @@ impl TaskStatus {
         TaskStatus::Done,
     ];
 
-    /// The board columns that flattened mode never reaches. Kept as its own
+    /// The board columns that flattened mode does not reach while no board
+    /// search is active (a live query flattens every column). Kept as its own
     /// const, in the same polarity as `board-layout.allium`'s
     /// `BoardView.unflattened_statuses`, so the two cannot drift: a new
     /// column added to the enum flattens by default in both.

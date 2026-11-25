@@ -1,14 +1,11 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 957
 expression: rendered
 ---
                                                                                                                   🔕  [N]
-        ▸ BACKLOG 1 [ ]                ◦ RUNNING 0                   ◦ REVIEW 0                      ◦ DONE 0
+        ▸ BACKLOG 0 [ ]                ◦ RUNNING 0                   ◦ REVIEW 0                      ◦ DONE 0
 ──────────────────────────────│───────────────────────────│──────────────────────────────│──────────────────────────────
- ╭──────────────────────────╮ │                           │                              │
- │  ▎ Login redesign        │ │                           │                              │
- │    no subtasks           │ │                           │                              │
- ╰──────────────────────────╯ │                           │                              │
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
@@ -41,4 +38,8 @@ expression: rendered
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-[/login] [flat] [Space] enter  [Enter] deepest  [e]dit  [L] status →  [H] status ←  [x] delete  [a] select all  [n]ew  [
+                              │                           │                              │
+                              │                           │                              │
+                              │                           │                              │
+                              │                           │                              │
+[/login] [flat] [a] select all  [n]ew  [E]pic  [D] quick  [s]plit  [Tab] lens  [f]ilter  [/] search  [?] help

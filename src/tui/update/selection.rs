@@ -156,8 +156,9 @@ impl App {
                 // The column builder draws epic headers only inside a section
                 // run, keyed on this same `ColumnSection::for_task`
                 // (`BoardView::flattened_column_items`), so a card with no
-                // section (the flattened Done column) has no group header to
-                // fold (board-layout.allium: `BoardView.draws_epic_headers`).
+                // section (the flattened Done column, the searching Backlog)
+                // has no group to fold (board-layout.allium:
+                // `BoardView.epic_groups_fold`).
                 let section = crate::models::ColumnSection::for_task(t)?;
                 self.board.epics.iter().find(|e| e.id == epic_id)?;
                 Some(EpicFoldRef::new(status, section, epic_id))

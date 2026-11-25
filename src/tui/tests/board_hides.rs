@@ -43,6 +43,12 @@ fn package_columns(app: &App, id: i64) -> Vec<TaskStatus> {
 /// Root epic 1 → sub-epic 2; task 10 under 1, task 20 under 2, standalone 30,
 /// all running; backlog tasks 11 under 1 and 21 under 2 give each epic its
 /// Backlog card.
+fn finish_every_task(app: &mut App) {
+    for t in &mut app.board.tasks {
+        t.status = TaskStatus::Done;
+    }
+}
+
 fn tree_app() -> App {
     let mut app = App::new(vec![
         epic_task(10, 1, TaskStatus::Running),
@@ -116,8 +122,11 @@ fn a_hidden_childs_tasks_do_not_place_the_parents_card() {
 
 #[test]
 fn a_search_cannot_bring_back_a_hidden_epic() {
+    // A search draws an epic card only in Done, for a finished epic whose
+    // matching work is done (board-layout.allium: "Flattened Mode").
     let mut app = tree_app();
-    app.board.epics[0].title = "needle".into();
+    finish_every_task(&mut app);
+    app.board.tasks[0].title = "needle".into();
     app.search.query = "needle".into();
     assert!(cards(&app).0.contains(&EpicId(1)));
 
@@ -237,7 +246,8 @@ fn the_status_bar_names_what_is_hidden() {
 #[test]
 fn a_hidden_sub_epic_cannot_keep_its_parent_alive_under_a_search() {
     let mut app = tree_app();
-    app.board.epics[1].title = "needle".into();
+    finish_every_task(&mut app);
+    app.board.tasks[2].title = "needle".into(); // task 20, in sub-epic 2
     app.search.query = "needle".into();
     assert!(
         cards(&app).0.contains(&EpicId(1)),

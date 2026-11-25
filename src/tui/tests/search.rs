@@ -634,12 +634,17 @@ fn count_index_builds(f: impl FnOnce()) -> usize {
     crate::tui::EPIC_SEARCH_INDEX_BUILDS.with(|c| c.get())
 }
 
-/// A board with epic cards in more than one status column, so every column of a
-/// build pass has epic work to do, plus a live query.
+/// A board whose epic cards a searching pass still draws, plus a live query.
+/// A query flattens every column, so only Done draws an epic card: the
+/// epics' work is finished.
 fn multi_column_searchable_board() -> App {
+    let done = |t: Task| Task {
+        status: TaskStatus::Done,
+        ..t
+    };
     let mut app = App::new(vec![
-        epic_child(10, 1, "Fix login bug"),
-        epic_child(11, 2, "Update invoices"),
+        done(epic_child(10, 1, "Fix login bug")),
+        done(epic_child(11, 2, "Update invoices")),
     ]);
     let mut running = make_epic_with_title(1, "Login redesign");
     running.status = TaskStatus::Running;
@@ -675,12 +680,12 @@ fn column_layout_build_builds_no_search_index_without_a_query() {
 #[test]
 fn flattened_columns_build_no_search_index() {
     // Flattened columns show tasks only and never ask an epic-visibility
-    // question, so the pass must stay unbuilt even with a query live. Backlog
-    // is exempt from flattening, so it still asks.
+    // question, so the pass must stay unbuilt even with a query live. A live
+    // query flattens Backlog too.
     let mut app = multi_column_searchable_board();
     app.filter.lens = crate::tui::types::Lens::Flat;
     let builds = count_index_builds(|| {
-        for status in [TaskStatus::Running, TaskStatus::Review] {
+        for status in [TaskStatus::Backlog, TaskStatus::Running, TaskStatus::Review] {
             let _ = app
                 .view()
                 .column_items_for_status_with_placements(status, None);

@@ -34,8 +34,9 @@
 --   - The cards in a package view are the linked items themselves: a linked
 --     task is a task card, a linked epic is an epic card that Space enters.
 --     Linked epics are not opened up into their subtasks, except in the
---     flattened columns: Running, Review and Done show the tasks under a
---     linked epic as on the main board, and the only-active lens applies
+--     flattened columns: Running, Review and Done (and Backlog while a
+--     search is active) show the tasks under a linked epic as on the main
+--     board, and the only-active lens applies
 --     too. The orchestrators lens reads as flat here (PackageViewCards).
 --   - Package cards sit on the main board only, and not in its
 --     orchestrator view (board-layout.allium: "Orchestrator View"). A
@@ -667,8 +668,8 @@ surface PackageViewCards {
         -- column draws no epic card, save a finished linked epic's in Done:
         -- it holds the linked tasks plus every task in the subtree of a
         -- linked epic, each once, grouped under the header of the task's own
-        -- epic as on the main board. Backlog is never flattened, so the
-        -- linked epic cards stay there. The
+        -- epic as on the main board. Backlog is not flattened while no search
+        -- is active, so the linked epic cards stay there. The
         -- only-active half of the lens applies through `visible`.
         -- Enter on a flattened card jumps to its epic (epics.allium:
         -- JumpToTaskEpic) with the trail starting at the outermost linked
