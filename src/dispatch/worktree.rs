@@ -344,16 +344,37 @@ struct WorktreePaths {
     tmux_window: TmuxWindow,
 }
 
-/// Derive a task's worktree and tmux-window names from its repo path and
-/// title. No branching: a rejected `repo_path` is the only failure mode.
+/// Derive a task's worktree and tmux-window names: from its stored worktree
+/// when it has one, else from its repo path and title
+/// (`StoredWorktreeIsReused` in docs/specs/dispatch.allium).
 fn worktree_paths(task: &Task) -> Result<WorktreePaths> {
     let repo_path = validate_repo_path(&task.repo_path).map_err(|e| anyhow::anyhow!(e))?;
-    let slug = slugify(&task.title);
-    let worktree_name = format!("{}-{slug}", task.id);
-    let worktree_path = worktrees_root(&repo_path)
-        .join(&worktree_name)
-        .to_string_lossy()
-        .into_owned();
+    let root = worktrees_root(&repo_path);
+    let worktree_path = match task.worktree.as_deref() {
+        Some(stored) => {
+            let stored = std::path::PathBuf::from(expand_tilde(stored));
+            let id_prefix = format!("{}-", task.id);
+            let in_scope = stored.parent() == Some(root.as_path())
+                && stored
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with(&id_prefix));
+            anyhow::ensure!(
+                in_scope,
+                "refusing to dispatch task {}: its stored worktree {} is not one of \
+                 its worktrees under {}. Set the repo path back to the repo that \
+                 holds it",
+                task.id,
+                stored.display(),
+                root.display()
+            );
+            stored
+        }
+        None => root.join(format!("{}-{}", task.id, slugify(&task.title))),
+    };
+    let worktree_name = branch_from_worktree(&worktree_path.to_string_lossy())
+        .context("worktree path has no final component")?;
+    let worktree_path = worktree_path.to_string_lossy().into_owned();
     let tmux_window = TmuxWindow::for_task(task.id);
     Ok(WorktreePaths {
         repo_path,

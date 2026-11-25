@@ -198,8 +198,11 @@ contract DispatchRequestServing {
         -- Without this, a re-dispatch of the same task would silently take
         -- the REUSED path (the orphaned directory still exists), which is a
         -- different, weaker code path than the one "exactly as before" implies
-        -- — the fetch downgrades from Required to BestEffort, and an edited
-        -- title changes the slug and orphans the directory permanently.
+        -- — the fetch downgrades from Required to BestEffort, and, because a
+        -- failed first dispatch stores no path, an edited title changes the
+        -- slug and orphans the directory permanently. Once a dispatch has
+        -- succeeded the stored path is reused whatever the title becomes
+        -- (StoredWorktreeIsReused).
         --
         -- One step is not best-effort in that sense: a window kill that FAILS
         -- stops the rollback before the worktree removal, as it stops any
@@ -365,6 +368,34 @@ contract WorktreeProvisioner {
         -- there for the operator to see, rather than silently unlinked by a
         -- rollback that did not create it, as deciding presence by a
         -- link-following `exists()` would.
+
+    @invariant StoredWorktreeIsReused
+        -- == A stored worktree is reused, never recomputed from the title ==
+        -- When task.worktree is set, provisioning uses that path, and its last
+        -- component as the branch name. The title is read only when no path is
+        -- stored. So a renamed task, or one whose worktree predates the slug
+        -- length cap, is dispatched back into the directory that holds its
+        -- work, and the success line says "reused". This is the dispatch half
+        -- of tasks.allium: WorktreeIsNeverShared ("a rename never recomputes
+        -- the stored path").
+        --
+        -- is_id_scoped_worktree(path, repo_path, id) holds when the path's
+        -- parent is lexically <repo_path>/.worktrees (a leading ~ expanded on
+        -- both sides, nothing canonicalised) and its last component starts with
+        -- "<id>-". The dash is part of the test, so task 4 never claims
+        -- 42-<slug>. Any other stored path is refused before anything on disk
+        -- or in tmux is touched, and the failure names the stored path. That
+        -- happens when the repo path was edited while the task held a
+        -- worktree: the work is in the old repo, and making a fresh worktree
+        -- in the new one would orphan it without a word.
+        --
+        -- A stored path whose directory is gone is FRESH under
+        -- WorktreeExistenceIsOneQuestion, and is recreated at the same path on
+        -- the same branch name, so `git worktree add`'s branch rules apply: an
+        -- existing branch is reset only when the start point contains it, and
+        -- otherwise the dispatch aborts rather than lose its commits. Teardown
+        -- clears task.worktree, so this is reached only when the directory was
+        -- removed off-board.
 
     @invariant ReusedBranchWithNoOwnWorkIsFastForwarded
         -- == A reused branch with no work of its own is fast-forwarded ==
@@ -817,11 +848,20 @@ rule ProvisionDispatch {
     -- A task with no repo_path has nothing to make a worktree from
     -- (ProvisioningNeedsARepoPath).
     requires: task.repo_path != ""
+    -- A stored worktree outside this task's id scope in this repo is refused
+    -- and reported failed (WorktreeProvisioner: StoredWorktreeIsReused).
+    requires: task.worktree = null or is_id_scoped_worktree(task.worktree, task.repo_path, task.id)
+
+    -- The stored path wins over the title (StoredWorktreeIsReused).
+    let worktree_path = if task.worktree != null:
+        task.worktree
+    else:
+        task.repo_path + "/.worktrees/" + task.id + "-" + slugify(task.title)
 
     ensures:
         let worktree = core/Worktree.created(
-            path: task.repo_path + "/.worktrees/" + task.id + "-" + slugify(task.title),
-            branch: task.id + "-" + slugify(task.title)
+            path: worktree_path,
+            branch: last_path_component(worktree_path)
         )
         let window = core/TmuxWindow.created(name: "task-" + task.id)
         -- The mode is read from the row, never re-derived here.

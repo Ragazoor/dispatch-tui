@@ -205,7 +205,7 @@ contract TaskTeardown {
         -- worktree path embeds the task id (`<repo>/.worktrees/<task-id>-<slug>`),
         -- and a reused directory is only ever that same id-scoped path. The id
         -- prefix, not the slug, guarantees it: a rename never recomputes the
-        -- stored path. Every value that sets task.worktree comes from
+        -- stored path (dispatch.allium: StoredWorktreeIsReused). Every value that sets task.worktree comes from
         -- provisioning, and the board writes back only the value it read.
         -- CopyTask, the MCP task_update schema, the feed upsert and the CLI
         -- never set it. A store client that patches task.worktree by hand

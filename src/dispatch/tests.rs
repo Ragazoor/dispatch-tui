@@ -507,6 +507,7 @@ mod pr_status;
 mod process_runner;
 mod reused_branch;
 mod session_requests;
+mod stored_worktree;
 mod worktree_safety;
 
 // Helpers other test files (here and in `mock_sequence`) reach through this module.
