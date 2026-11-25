@@ -819,8 +819,9 @@ surface DispatchCommandLine {
         -- best-effort basis (a failure warns and the rest still run): the
         -- dispatch plugin directory, the `dispatch` MCP server entry from
         -- Claude Code's user configuration and from the legacy
-        -- `~/.claude/.mcp.json`, and the status line settings file. Claude
-        -- Code's `settings.json` is left alone.
+        -- `~/.claude/.mcp.json`, and the status line settings files (the
+        -- shared one and each review tag's copy). Claude Code's
+        -- `settings.json` is left alone.
         -- With `--purge` it then deletes this machine's host file (host.allium:
         -- HostFile) and the log file from the data directory, and the
         -- directory itself if that leaves it empty. Before that it asks a
