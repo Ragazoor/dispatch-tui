@@ -267,9 +267,10 @@ surface PullRequestSession {
         -- the task's own branch serves; no separately named branch is pushed.
 
     @guarantee ARevertedPrIsReRunAsANewTask
-        -- When the task's PR was merged and then reverted, the agent tells
-        -- the user that a re-run is a new task with a new PR, rather than
-        -- opening another PR from the old task.
+        -- Before opening a PR, the agent checks whether the task's branch
+        -- already has a merged PR. When it does and that change was later
+        -- reverted, the agent tells the user that a re-run is a new task
+        -- with a new PR, rather than opening another PR from the old task.
 
     @guarantee DiffsAgainstTheRemoteBase
         -- The PR merges into the remote base branch, so the agent fetches it
