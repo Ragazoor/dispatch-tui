@@ -5,8 +5,9 @@ Research only. No spec or code change yet. Date: 2026-11-25. Claude Code 2.1.332
 ## Recommendation
 
 Send the board's wake lines to the orchestrator over Claude Code's own
-**inbox socket**, the one native `SendMessage` delivers through. Keep
-`tmux send-keys` only as the fallback for a session that has no socket.
+**inbox socket**, the one native `SendMessage` delivers through. There is
+no fallback to `tmux send-keys`: the operator decided that a send that
+cannot reach the inbox is an error on the board.
 
 A message on the socket never touches the prompt box. Claude Code queues it
 and reads it between tool calls; an idle session starts a new turn with it.
@@ -71,7 +72,7 @@ and the closing-summary ask.
 - The orchestrator launches with no `--permission-mode`, and the user
   default is `auto` [local: `src/dispatch/orchestrator.rs::launch_orchestrator`,
   `~/.claude/settings.json`]. No settings file here sets
-  `crossSessionInbound` [local]. So the board's send should be delivered.
+  `crossSessionInbound` [local]. So the board's send is delivered (tested live).
 - An operator who runs an orchestrator in bypass mode would get a dialog
   per wake. Dispatch can avoid that with `crossSessionInbound: accept` in
   the orchestrator's own settings.
