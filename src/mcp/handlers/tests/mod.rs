@@ -757,12 +757,12 @@ fn waiting_item_create_asks_for_the_context_to_decide() {
     for (field, needle) in [
         ("about", "in one plain line"),
         ("about", "explain any term an agent made up"),
-        ("tried", "Why the question came up"),
+        ("tried", "why the question came up"),
         ("recommendation", "each option and what it leads to"),
         ("recommendation", "what the answer blocks"),
         ("recommendation", "your pick and why"),
     ] {
-        let d = flat(props[field]["description"].as_str().unwrap());
+        let d = flat(props[field]["description"].as_str().unwrap()).to_lowercase();
         assert!(d.contains(needle), "{field} lacks {needle:?}: {d}");
     }
 }
