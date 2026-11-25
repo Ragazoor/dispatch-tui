@@ -2497,7 +2497,10 @@ surface ReviewTaskAutoModeRules {
         -- but applied by the agent, whose runbook stops it first when the
         -- output fails; the rule says the operator accepts the agent's
         -- reading and that an unconfirmable policy is no reason to block,
-        -- because the classifier never sees command output. The policy:
+        -- because the classifier never sees command output; a transcript
+        -- that visibly contradicts the policy, or a relayed operator answer
+        -- refusing or deferring the merge, still blocks it. No other merge
+        -- method and no `--delete-branch` is covered. The policy:
         --   dependabot:     a dependency bot (Renovate or Dependabot)
         --                   authored it; the diff changes only dependency
         --                   files.
@@ -2541,7 +2544,9 @@ surface ReviewTaskAutoModeRules {
         -- never the user's consent. It applies when the agent asked earlier
         -- in the session a question naming that PR and the action it
         -- proposed, and the orchestrator's message quotes the operator's
-        -- answer; a plain yes counts when the question named the action. An
+        -- answer; a plain yes counts when the question named the action and
+        -- was the only open one, and a later relayed refusal supersedes an
+        -- earlier yes. Every check still has to have passed. An
         -- answer to approve covers the approval; an answer to merge covers
         -- the approval and the squash merge. That includes a major bump or
         -- release, which the merge rule leaves to the operator. The PR's
