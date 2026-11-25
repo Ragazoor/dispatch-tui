@@ -447,79 +447,67 @@ impl App {
     }
 }
 
+/// Move the ids `keep` rejects from `from` into `to`.
+fn shift<T: Copy + Eq + std::hash::Hash>(
+    from: &mut std::collections::HashSet<T>,
+    to: &mut std::collections::HashSet<T>,
+    keep: impl Fn(&T) -> bool,
+) {
+    let moved: Vec<T> = from.iter().filter(|id| !keep(id)).copied().collect();
+    for id in moved {
+        from.remove(&id);
+        to.insert(id);
+    }
+}
+
 impl App {
     /// Under flat_active, move the selected cards the lens hides out of the
     /// selection into the parked sets, and parked cards it shows back in;
     /// under any other lens, every parked card goes back
     /// (`board-layout.allium`, "Board Lens").
     pub(in crate::tui) fn park_hidden_selection(&mut self) {
-        let only_active = self.filter.lens.only_active();
-        if !only_active
-            && self.select.parked_tasks.is_empty()
-            && self.select.parked_epics.is_empty()
-        {
+        use std::collections::HashSet;
+        let sel = &mut self.select;
+        if !self.filter.lens.only_active() {
+            sel.tasks.extend(sel.parked_tasks.drain());
+            sel.epics.extend(sel.parked_epics.drain());
             return;
         }
-        let tasks = &self.board.tasks;
-        let task_shown = |id: &TaskId| {
-            !only_active
-                || tasks
-                    .iter()
-                    .find(|t| t.id == *id)
-                    .is_some_and(|t| self.filter.task_matches(t))
-        };
-        let view = self.view();
-        let epic_shown = |id: &EpicId| {
-            !only_active
-                || crate::tui::search::epic_active_matches_for_ids(
-                    tasks,
-                    &view.unhidden_subtree(*id),
-                )
-        };
-        let park_tasks: Vec<TaskId> = self
-            .select
+        if !sel.has_selection() && sel.parked_tasks.is_empty() && sel.parked_epics.is_empty() {
+            return;
+        }
+        let sel = &self.select;
+        let shown_tasks: HashSet<TaskId> = sel
             .tasks
             .iter()
-            .filter(|id| !task_shown(id))
+            .chain(&sel.parked_tasks)
             .copied()
+            .filter(|id| {
+                self.board
+                    .find_task(*id)
+                    .is_some_and(|t| self.filter.task_matches(t))
+            })
             .collect();
-        let unpark_tasks: Vec<TaskId> = self
-            .select
-            .parked_tasks
-            .iter()
-            .filter(|id| task_shown(id))
-            .copied()
-            .collect();
-        let park_epics: Vec<EpicId> = self
-            .select
+        let view = self.view();
+        let shown_epics: HashSet<EpicId> = sel
             .epics
             .iter()
-            .filter(|id| !epic_shown(id))
+            .chain(&sel.parked_epics)
             .copied()
-            .collect();
-        let unpark_epics: Vec<EpicId> = self
-            .select
-            .parked_epics
-            .iter()
-            .filter(|id| epic_shown(id))
-            .copied()
+            .filter(|id| view.epic_matches(*id))
             .collect();
         let sel = &mut self.select;
-        for id in park_tasks {
-            sel.tasks.remove(&id);
-            sel.parked_tasks.insert(id);
-        }
-        for id in unpark_tasks {
-            sel.parked_tasks.remove(&id);
-            sel.tasks.insert(id);
-        }
-        for id in park_epics {
-            sel.epics.remove(&id);
-            sel.parked_epics.insert(id);
-        }
-        for id in unpark_epics {
-            sel.parked_epics.remove(&id);
-            sel.epics.insert(id);
-        }
+        shift(&mut sel.tasks, &mut sel.parked_tasks, |id| {
+            shown_tasks.contains(id)
+        });
+        shift(&mut sel.parked_tasks, &mut sel.tasks, |id| {
+            !shown_tasks.contains(id)
+        });
+        shift(&mut sel.epics, &mut sel.parked_epics, |id| {
+            shown_epics.contains(id)
+        });
+        shift(&mut sel.parked_epics, &mut sel.epics, |id| {
+            !shown_epics.contains(id)
+        });
     }
 }
