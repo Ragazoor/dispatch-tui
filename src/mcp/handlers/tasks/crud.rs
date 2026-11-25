@@ -42,6 +42,15 @@ async fn handle_update_task(
     if parsed.status == Some(TaskStatus::Done) {
         return handle_mark_task_done(state, id, identity, parsed).await;
     }
+    if parsed.reason.is_some() {
+        return service_err_to_response(
+            id,
+            ServiceError::Validation(
+                "reason goes only with status done, from an epic's orchestrator; leave it out"
+                    .into(),
+            ),
+        );
+    }
 
     let mut params = UpdateTaskParams::for_task(task_id);
 
@@ -314,6 +323,7 @@ fn other_update_task_fields_set(parsed: &UpdateTaskArgs) -> Vec<&'static str> {
         schedule,
         bookmarked,
         ready,
+        reason: _,
     } = parsed;
 
     [
@@ -374,6 +384,16 @@ async fn handle_mark_task_done(
         );
     }
 
+    // orchestrators.allium: OrchestratorClosesATask.
+    let orchestrated = match super::super::orchestration::orchestrator_reason(
+        identity,
+        parsed.reason,
+        "close: pass reason, one line on why this task is no longer wanted",
+    ) {
+        Ok(orchestrated) => orchestrated,
+        Err(why) => return service_err_to_response(id, ServiceError::Validation(why)),
+    };
+
     if matches!(identity, CallerIdentity::Task(caller_task_id) if *caller_task_id == task_id) {
         return service_err_to_response(
             id,
@@ -391,7 +411,15 @@ async fn handle_mark_task_done(
         Err(e) => return service_err_to_response(id, e),
     };
 
-    let closed = state.task_svc.close_task(task_id).await;
+    let closed = match &orchestrated {
+        Some((name, reason)) => {
+            state
+                .task_svc
+                .close_orchestrated_task(task_id, name, reason)
+                .await
+        }
+        None => state.task_svc.close_task(task_id).await,
+    };
     state.notify_task_changed(task_id);
     if let Some(epic_id) = task.epic_id {
         state.notify_epic_changed(epic_id);
@@ -402,14 +430,18 @@ async fn handle_mark_task_done(
                 task_id = task_id.0,
                 "task_update done: the close failed: {e}"
             );
-            tool_error(
-                id,
-                format!(
+            let text = match orchestrated {
+                Some(_) => format!(
+                    "{} could NOT be moved to done: {e}. The task is still in its previous status.",
+                    task.reference()
+                ),
+                None => format!(
                     "{} could NOT be moved to done — the close did not take effect. \
                      The task is still in its previous status; try again.",
                     task.reference()
                 ),
-            )
+            };
+            tool_error(id, text)
         }
         Ok(()) => JsonRpcResponse::ok(
             id,
@@ -946,6 +978,7 @@ mod tests {
             schedule: None,
             bookmarked: None,
             ready: None,
+            reason: None,
         }
     }
 

@@ -105,6 +105,21 @@ impl TaskService {
         Ok(())
     }
 
+    /// `orchestrators.allium: OrchestratorClosesATask`: [`Self::close_task`]
+    /// for orchestrator `name`, with `reason` as the epic's log entry in the
+    /// same module transaction. A refusal carries the store's reason.
+    pub async fn close_orchestrated_task(
+        &self,
+        task_id: TaskId,
+        name: &str,
+        reason: &str,
+    ) -> Result<(), ServiceError> {
+        self.db
+            .close_orchestrated_task(task_id, name, reason)
+            .await?;
+        Ok(())
+    }
+
     /// `HostRestartFailsInterruptedSessionRequests`: fail the rows this host
     /// left `running` when its previous board stopped. Run once, on the first
     /// connection, before any `requested` row is served (W8).

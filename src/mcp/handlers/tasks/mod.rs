@@ -187,6 +187,13 @@ mcp_args! {
         "type": "boolean",
         "description": READY_DESCRIPTION
     };
+
+    // Not a Task field: an orchestrator's close writes it to its epic's log.
+    #[serde(default)]
+    optional reason: Option<String> = [manual] {
+        "type": "string",
+        "description": "Only with status done, and only from an epic's orchestrator, which must give it: one line on why the task is no longer wanted (the operator scoped it out, its work landed elsewhere, or it is obsolete). The epic's log keeps it. An orchestrator closes only tasks of its own epic."
+    };
 }
 
 /// The `ready` argument's one wording, on `task_create` and `task_update`.

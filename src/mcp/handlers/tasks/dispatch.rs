@@ -26,23 +26,13 @@ pub(crate) async fn handle_dispatch_task(
     let task_id = parsed.task_id;
     // orchestrators.allium: OrchestratorStartsATask. An orchestrator gives a
     // reason with every start, and nobody else gives one.
-    let orchestrator = match (identity, parsed.reason) {
-        (CallerIdentity::Orchestrator(name), Some(reason)) => Some((name.clone(), reason)),
-        (CallerIdentity::Orchestrator(_), None) => {
-            return JsonRpcResponse::err(
-                id,
-                INVALID_PARAMS,
-                "an orchestrator gives a reason with every start: pass reason, one line on why this task, now".to_string(),
-            )
-        }
-        (_, Some(_)) => {
-            return JsonRpcResponse::err(
-                id,
-                INVALID_PARAMS,
-                "only an epic's orchestrator gives a reason; leave reason out".to_string(),
-            )
-        }
-        (_, None) => None,
+    let orchestrator = match super::super::orchestration::orchestrator_reason(
+        identity,
+        parsed.reason,
+        "start: pass reason, one line on why this task, now",
+    ) {
+        Ok(orchestrator) => orchestrator,
+        Err(why) => return JsonRpcResponse::err(id, INVALID_PARAMS, why),
     };
     if let Some(refused) =
         super::archived::archived_refusal(state, &id, task_id, "dispatched").await

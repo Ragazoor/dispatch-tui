@@ -194,6 +194,16 @@ pub trait ReducerCaller: Send + Sync {
         name: String,
         reason: String,
     ) -> Result<ReducerOutcome>;
+    /// `orchestrators.allium: OrchestratorClosesATask`: `RequestCloseTask` on
+    /// `host` for orchestrator `name`, with its `closed_task` log entry in
+    /// the same transaction.
+    async fn orchestrator_close_task(
+        &self,
+        task: TaskId,
+        host: String,
+        name: String,
+        reason: String,
+    ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OrchestratorAnswersAnAgent`.
     async fn record_orchestrator_answer(
         &self,

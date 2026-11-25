@@ -273,6 +273,16 @@ macro_rules! task_service_api {
                 task_id: $crate::models::TaskId
             ) -> Result<(), $crate::service::ServiceError>;
 
+            /// `orchestrators.allium: OrchestratorClosesATask`: the done path
+            /// for an orchestrator caller, with its reason as the epic's
+            /// `closed_task` log entry in the same module transaction.
+            async fn close_orchestrated_task(
+                &self,
+                task_id: $crate::models::TaskId,
+                name: &str,
+                reason: &str
+            ) -> Result<(), $crate::service::ServiceError>;
+
             async fn record_hook_event(
                 &self,
                 id: $crate::models::TaskId,

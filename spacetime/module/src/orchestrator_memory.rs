@@ -1,6 +1,7 @@
 //! An orchestrated epic's memory: its log, its notes and the items that wait
 //! for the operator (`core.allium: OrchestratorLogEntry`, `EpicNote`,
 //! `WaitingItem`; `orchestrators.allium: OrchestratorStartsATask`,
+//! `OrchestratorClosesATask`,
 //! `OrchestratorAnswersAnAgent`, `OrchestratorPassesOnToTheOperator`,
 //! `WaitingItemResolved`, `FinishedTaskResolvesItsItems`,
 //! `DeletedTaskResolvesItsItems`, `OrchestratorRecordsItsSummary`,
@@ -14,6 +15,7 @@
 use super::*;
 
 pub const LOG_STARTED_TASK: &str = "started_task";
+pub const LOG_CLOSED_TASK: &str = "closed_task";
 pub const LOG_ANSWERED: &str = "answered";
 pub const LOG_PASSED_ON: &str = "passed_on";
 pub const LOG_ACTED_ON_TROUBLE: &str = "acted_on_trouble";
@@ -93,6 +95,29 @@ fn covered_task(r: &impl StoreReads, o: &Orchestrator, task_id: i64) -> Result<T
     }
 }
 
+/// The checks an orchestrator's act on a task (`verb`: start or close) of
+/// its epic passes, and its `kind` entry with the reason.
+fn check_orchestrator_task_act(
+    r: &impl StoreReads,
+    name: &str,
+    host: &str,
+    task_id: i64,
+    reason: &str,
+    verb: &str,
+    kind: &str,
+) -> Result<OrchestratorLogEntry, String> {
+    let o = orchestrator_writing(r, name)?;
+    if o.host != host {
+        return Err(format!(
+            "{name} runs on {}, so it cannot {verb} a task on {host}",
+            o.host
+        ));
+    }
+    covered_task(r, &o, task_id)?;
+    let reason = required("the reason", reason)?;
+    Ok(log_entry(&o, kind, task_id, &reason))
+}
+
 /// `OrchestratorStartsATask`'s entry: a start of `task_id` asked for by
 /// `name` on `requester`, with its reason.
 pub fn check_orchestrator_start(
@@ -102,16 +127,19 @@ pub fn check_orchestrator_start(
     task_id: i64,
     reason: &str,
 ) -> Result<OrchestratorLogEntry, String> {
-    let o = orchestrator_writing(r, name)?;
-    if o.host != requester {
-        return Err(format!(
-            "{name} runs on {}, so it cannot start a task on {requester}",
-            o.host
-        ));
-    }
-    covered_task(r, &o, task_id)?;
-    let reason = required("the reason", reason)?;
-    Ok(log_entry(&o, LOG_STARTED_TASK, task_id, &reason))
+    check_orchestrator_task_act(r, name, requester, task_id, reason, "start", LOG_STARTED_TASK)
+}
+
+/// `OrchestratorClosesATask`'s entry: a close of `task_id` asked for by
+/// `name` on `host`, with its reason.
+pub fn check_orchestrator_close(
+    r: &impl StoreReads,
+    name: &str,
+    host: &str,
+    task_id: i64,
+    reason: &str,
+) -> Result<OrchestratorLogEntry, String> {
+    check_orchestrator_task_act(r, name, host, task_id, reason, "close", LOG_CLOSED_TASK)
 }
 
 /// `OrchestratorAnswersAnAgent`'s entry.
@@ -453,6 +481,23 @@ pub fn orchestrator_request_dispatch(
         "mcp".to_string(),
         String::new(),
     )?;
+    insert_log_entry(ctx, entry);
+    Ok(())
+}
+
+/// `OrchestratorClosesATask`: `RequestCloseTask` for an orchestrator, with
+/// its `closed_task` entry in the same transaction.
+#[spacetimedb::reducer]
+pub fn orchestrator_close_task(
+    ctx: &ReducerContext,
+    task_id: i64,
+    host: String,
+    name: String,
+    reason: String,
+) -> Result<(), String> {
+    let entry = check_orchestrator_close(ctx, &name, &host, task_id, &reason)?;
+    require_acting_for(ctx, &entry.host)?;
+    close_task(ctx, task_id, host)?;
     insert_log_entry(ctx, entry);
     Ok(())
 }

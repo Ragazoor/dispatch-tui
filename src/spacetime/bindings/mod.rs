@@ -77,6 +77,7 @@ pub mod mark_pr_learnings_gate_shown_reducer;
 pub mod mark_task_ready_reducer;
 pub mod mark_task_seen_reducer;
 pub mod membership_type;
+pub mod orchestrator_close_task_reducer;
 pub mod orchestrator_log_entry_type;
 pub mod orchestrator_request_dispatch_reducer;
 pub mod orchestrator_turn_completed_reducer;
@@ -297,6 +298,7 @@ pub use mark_pr_learnings_gate_shown_reducer::mark_pr_learnings_gate_shown;
 pub use mark_task_ready_reducer::mark_task_ready;
 pub use mark_task_seen_reducer::mark_task_seen;
 pub use membership_type::Membership;
+pub use orchestrator_close_task_reducer::orchestrator_close_task;
 pub use orchestrator_log_entry_type::OrchestratorLogEntry;
 pub use orchestrator_request_dispatch_reducer::orchestrator_request_dispatch;
 pub use orchestrator_turn_completed_reducer::orchestrator_turn_completed;
@@ -607,6 +609,12 @@ pub enum Reducer {
     MarkTaskSeen {
         subscriber: String,
         task_id: i64,
+    },
+    OrchestratorCloseTask {
+        task_id: i64,
+        host: String,
+        name: String,
+        reason: String,
     },
     OrchestratorRequestDispatch {
         task_id: i64,
@@ -1015,6 +1023,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::MarkPrLearningsGateShown { .. } => "mark_pr_learnings_gate_shown",
             Reducer::MarkTaskReady { .. } => "mark_task_ready",
             Reducer::MarkTaskSeen { .. } => "mark_task_seen",
+            Reducer::OrchestratorCloseTask { .. } => "orchestrator_close_task",
             Reducer::OrchestratorRequestDispatch { .. } => "orchestrator_request_dispatch",
             Reducer::OrchestratorTurnCompleted { .. } => "orchestrator_turn_completed",
             Reducer::OverridePollOwner { .. } => "override_poll_owner",
@@ -1376,6 +1385,17 @@ Reducer::ClearReadyMark{
 }             => __sats::bsatn::to_vec(&mark_task_seen_reducer::MarkTaskSeenArgs {
                 subscriber: subscriber.clone(),
                 task_id: task_id.clone(),
+}),
+            Reducer::OrchestratorCloseTask{
+                task_id,
+                host,
+                name,
+                reason,
+}             => __sats::bsatn::to_vec(&orchestrator_close_task_reducer::OrchestratorCloseTaskArgs {
+                task_id: task_id.clone(),
+                host: host.clone(),
+                name: name.clone(),
+                reason: reason.clone(),
 }),
             Reducer::OrchestratorRequestDispatch{
                 task_id,

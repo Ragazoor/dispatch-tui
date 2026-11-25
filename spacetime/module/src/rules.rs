@@ -391,8 +391,13 @@ use super::*;
 /// Bumped: `mark_learnings_sorted` stamps `Learning.sorted_at`
 /// (`learnings.allium: MarkSortedViaMcp`). A reducer an old module lacks.
 ///
+/// Bumped: `orchestrator_close_task` closes a task of the orchestrator's own
+/// epic with its `closed_task` log entry in the same transaction
+/// (`orchestrators.allium: OrchestratorClosesATask`). A reducer an old module
+/// lacks.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 73;
+pub const RULES_VERSION: i64 = 74;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

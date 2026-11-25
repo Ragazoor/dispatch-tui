@@ -180,7 +180,7 @@ rule UpdateTaskViaMcp {
                         title?, description?, repo_path?, sort_order?, url?,
                         url_type?, tag?, epic_id?, base_branch?, wrap_up_mode?,
                         model?, auto_run_plan?, phoenix?, schedule?, bookmarked?,
-                        ready?)
+                        ready?, reason?)
 
     requires: status != null or sub_status != null or plan_path != null or title != null
               or description != null or repo_path != null
@@ -194,6 +194,9 @@ rule UpdateTaskViaMcp {
               or schedule != null
               or bookmarked != null
               or ready != null
+
+    -- reason belongs to an orchestrator's close only (MarkTaskDoneViaMcp).
+    requires: reason = null
 
     -- Typed-url validation contract. The url string and its type travel
     -- together; the handler rejects inconsistent combinations before any
@@ -500,7 +503,7 @@ rule MarkTaskDoneViaMcp {
                         title?, description?, repo_path?, sort_order?, url?,
                         url_type?, tag?, epic_id?, base_branch?, wrap_up_mode?,
                         model?, auto_run_plan?, phoenix?, schedule?, bookmarked?,
-                        ready?)
+                        ready?, reason?)
 
     requires: status = done
 
@@ -523,13 +526,19 @@ rule MarkTaskDoneViaMcp {
         and bookmarked = null
         and ready = null
 
+    -- An orchestrator gives a reason with every close, and nobody else gives
+    -- one (orchestrators.allium: OrchestratorClosesATask).
+    requires: caller_identity.kind = orchestrator or reason = null
+    requires: caller_identity.kind != orchestrator or reason != null
+
     -- A dispatched agent may not close its OWN task through this call — that
     -- route stays session_wrap-up + session_exit, with its token and its
     -- ordering guarantees in one place (ExitSession,
     -- pr-workflow.allium). A session caller (a human's own Claude Code
-    -- session, or a script/orchestrator with no dispatched identity of its
-    -- own) may close ANY task this way, including one with a live tmux
-    -- window. A dispatched agent may likewise close any task OTHER than the
+    -- session, or a script with no dispatched identity of its own) may close
+    -- ANY task this way, including one with a live tmux window. An epic's
+    -- orchestrator may close only a task its epic covers, with a reason
+    -- (orchestrators.allium: OrchestratorClosesATask, O19). A dispatched agent may likewise close any task OTHER than the
     -- one it is running as — e.g. a triage/orchestrating agent closing
     -- sibling cards — but never itself.
     requires:
@@ -552,7 +561,15 @@ rule MarkTaskDoneViaMcp {
     -- the task had a window or carries a pr-typed url. The close either
     -- landed whole or not at all: a task whose close did not land keeps its
     -- prior status, sub_status, completed_at and any live window.
-    ensures: split/CloseTaskRequested(task: task, host: core/local_host())
+    ensures:
+        if caller_identity.kind = orchestrator:
+            orch/OrchestratorClosesTask(
+                orchestrator: caller_identity.orchestrator,
+                task: task,
+                reason: reason
+            )
+        else:
+            split/CloseTaskRequested(task: task, host: core/local_host())
 
     @guidance
         -- The MCP `task_update` tool's dedicated done-only path. The tool
@@ -578,7 +595,7 @@ rule MarkTaskDoneViaMcp {
         -- in the first place (a session closing a batch of finished cards, or
         -- an orchestrating agent closing a sibling task).
         --
-        -- Validation order (both are ServiceError::Validation, -32602),
+        -- Validation order (1 to 3 are ServiceError::Validation, -32602),
         -- entirely ahead of UpdateTaskViaMcp's own url-pairing
         -- checks, which never run for a status="done" call:
         --   1. Any field other than status set alongside status="done"
@@ -586,10 +603,15 @@ rule MarkTaskDoneViaMcp {
         --      "status=\"done\" must be the only field set in this call
         --      (also set: <names>). Update other fields separately, then
         --      close with a status-only call."
-        --   2. caller_identity is Task(t) and t = the target task_id →
+        --   2. An orchestrator caller with no reason, or any other caller
+        --      with one → "an orchestrator gives a reason with every close:
+        --      pass reason, one line on why this task is no longer wanted" /
+        --      "only an epic's orchestrator gives a reason; leave reason
+        --      out". Checked right after 1, before anything is read or written.
+        --   3. caller_identity is Task(t) and t = the target task_id →
         --      "Cannot mark your own task done via task_update — call
         --      session_wrap-up then session_exit instead."
-        --   3. Unknown task_id → the same NotFound(-32001) every other MCP
+        --   4. Unknown task_id → the same NotFound(-32001) every other MCP
         --      task lookup uses ("Task <id> not found").
         --      The check is the service's own existence read, made before
         --      any write, on every store. On this path the close_task reducer
@@ -601,7 +623,13 @@ rule MarkTaskDoneViaMcp {
         --      same NotFound.) A task
         --      deleted between the read and the close gets the
         --      could-not-move reply.
-        -- A caller could trip both 1 and 2 at once; 1 is checked first, so
+        --   5. An orchestrator's close of a task its epic does not cover →
+        --      the store's refusal, "task <id> is not in epic <id>, which
+        --      <name> orchestrates", as an error naming the task. Nothing is
+        --      written. The close and its closed_task log entry are one store
+        --      write (orchestrator_close_task), so a refused close leaves no
+        --      entry and a taken one always has its entry.
+        -- A caller could trip both 1 and 3 at once; 1 is checked first, so
         -- that error names the field-combination problem regardless of who
         -- is calling.
         --
@@ -648,7 +676,7 @@ rule PrFinalisationReflectionNudge {
                         title?, description?, repo_path?, sort_order?, url?,
                         url_type?, tag?, epic_id?, base_branch?, wrap_up_mode?,
                         model?, auto_run_plan?, phoenix?, schedule?, bookmarked?,
-                        ready?)
+                        ready?, reason?)
 
     -- "PR finalisation": this one call both moves the task to review and
     -- attaches a pr-typed url, on a task that carried no url at all before the
@@ -693,7 +721,7 @@ rule UpdateTasksViaMcp {
                          title?, description?, repo_path?, sort_order?, url?,
                          url_type?, tag?, epic_id?, base_branch?, wrap_up_mode?,
                          model?, auto_run_plan?, phoenix?, schedule?, bookmarked?,
-                        ready?)
+                        ready?, reason?)
 
     -- task_update is the only MCP tool that updates tasks. Each field has the
     -- meaning UpdateTaskViaMcp gives it.
@@ -714,7 +742,7 @@ rule UpdateTasksViaMcp {
                           wrap_up_mode: wrap_up_mode, model: model,
                           auto_run_plan: auto_run_plan, phoenix: phoenix,
                           schedule: schedule, bookmarked: bookmarked,
-                          ready: ready)
+                          ready: ready, reason: reason)
     ensures: BulkUpdateReported(task_ids: task_ids)
 
     @guidance

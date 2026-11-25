@@ -172,8 +172,13 @@ pub fn build_orchestrator_prompt(
         "You are {name}, the orchestrator of epic #{id} ({title}) on this machine.\n\n\
          You start the epic's tasks, watch their agents, answer their questions, and tell the \
          operator when a person is needed or the epic is finished. You do none of the work \
-         yourself: you edit no file, have no worktree, and never merge, rebase, approve, close \
-         or delete a task or an epic. Each task's own agent finishes its task. You talk to agents and use \
+         yourself: you edit no file, have no worktree, and never merge, rebase, approve or \
+         delete a task or an epic, or close an epic. Each task's own agent finishes its task. \
+         You may move a task of this epic to done when there is a clear reason: the operator \
+         scoped it out, its work landed elsewhere, or it is obsolete. A task whose agent still \
+         works on it is a question for the operator, not a close. Close it with task_update with \
+         status done and a reason, one line on why; the epic's log keeps it. Name each task you \
+         close, with its agent name, and that reason in your reply. You talk to agents and use \
          the dispatch tools.\n",
         id = epic.id.0,
         title = epic.title,
@@ -388,7 +393,8 @@ mod tests {
         let order = [
             "You are zlata, the orchestrator of epic #7 (Epic orchestrators)",
             "you edit no file, have no worktree, and never merge",
-            "or delete a task or an epic",
+            "or delete a task or an epic, or close an epic",
+            "You may move a task of this epic to done",
             "Build the orchestrator.",
             "Its plan: docs/plans/p.md",
             "What you may answer for the operator",
@@ -406,6 +412,28 @@ mod tests {
                 .find(part)
                 .unwrap_or_else(|| panic!("{part:?} missing or out of order in:\n{p}"));
             from += at + part.len();
+        }
+    }
+
+    /// dispatch-prompt.allium: ThePromptsParts, the close rule
+    /// (orchestrators.allium: O19, OrchestratorClosesATask).
+    #[test]
+    fn the_prompt_says_when_and_how_it_closes_a_task() {
+        let epic = EpicBuilder::new(7).title("E").build();
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory::default(),
+        );
+
+        for part in [
+            "the operator scoped it out, its work landed elsewhere, or it is obsolete",
+            "task_update with status done and a reason",
+            "Name each task you close, with its agent name",
+        ] {
+            assert!(p.contains(part), "{part:?} missing in:\n{p}");
         }
     }
 

@@ -33,11 +33,12 @@ use crate::spacetime::bindings::{
     fail_interrupted_session_requests as _, flatten_epic as _, ingest_feed as _,
     link_work_package_item as _, list_archived_tasks as _, mark_learnings_sorted as _,
     mark_pr_learnings_gate_shown as _, mark_task_ready as _, mark_task_seen as _,
-    orchestrator_request_dispatch as _, orchestrator_turn_completed as _, override_poll_owner as _,
-    own_usage_summary as _, patch_epic as _, patch_learning as _, patch_task as _,
-    patch_work_package as _, raise_orchestrator_down_item as _, raise_waiting_item as _,
-    read_archived_task as _, record_base_branch as _, record_learning_retrieval as _,
-    record_notification as _, record_orchestrator_answer as _, record_orchestrator_summary as _,
+    orchestrator_close_task as _, orchestrator_request_dispatch as _,
+    orchestrator_turn_completed as _, override_poll_owner as _, own_usage_summary as _,
+    patch_epic as _, patch_learning as _, patch_task as _, patch_work_package as _,
+    raise_orchestrator_down_item as _, raise_waiting_item as _, read_archived_task as _,
+    record_base_branch as _, record_learning_retrieval as _, record_notification as _,
+    record_orchestrator_answer as _, record_orchestrator_summary as _,
     record_orchestrator_trouble as _, record_pre_tool_use as _, record_usage_event as _,
     record_user_prompt_submit as _, register_host as _, regroup_epic as _, remove_epic_note as _,
     report_dispatch_failed as _, report_dispatch_provisioned as _, report_feed_request_done as _,
@@ -1645,6 +1646,20 @@ impl ReducerCaller for SdkReducerCaller {
 
     async fn close_task(&self, task: TaskId, host: String) -> anyhow::Result<ReducerOutcome> {
         answered_call!(self, "the close", close_task_then(task.0, host))
+    }
+
+    async fn orchestrator_close_task(
+        &self,
+        task: TaskId,
+        host: String,
+        name: String,
+        reason: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the orchestrator's close",
+            orchestrator_close_task_then(task.0, host, name, reason)
+        )
     }
 
     async fn fail_interrupted_session_requests(

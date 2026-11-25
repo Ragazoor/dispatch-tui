@@ -242,7 +242,8 @@ mcp_tools! {
         "Update one or many tasks. Pass task_ids (one id updates one task) plus the fields to set: \
 status, sub_status, title, description, repo_path, plan_path, sort_order, url, url_type, tag, \
 epic_id, base_branch, wrap_up_mode, model, auto_run_plan, phoenix, schedule, bookmarked, and ready. At least one field \
-must be provided; every field left out is untouched. Every named task is updated whatever its status; \
+must be provided; every field left out is untouched. An epic's orchestrator closes a task of its own epic \
+with status done and reason, one line on why the task is no longer wanted; nobody else passes reason. Every named task is updated whatever its status; \
 pick many ids with task_search (epic_id, recursive, status, base_branch), and check its reply for a last line saying rows were cut (it returns 50 unless limit says otherwise). With one id the reply is \
 \"Task N updated (fields)\" or an error. With several it is not atomic: one line per task, success \
 or failure, then a count.",

@@ -876,6 +876,101 @@ async fn an_orchestrators_start_is_logged_with_its_reason() {
     );
 }
 
+/// mcp-task-tools.allium: MarkTaskDoneViaMcp's reason
+/// (orchestrators.allium: OrchestratorClosesATask). An orchestrator closes a
+/// task of its epic's subtree with a reason, which the epic's log keeps; a
+/// close without one, a reason from anyone else, a reason on any other update
+/// and a close outside its epic are refused before anything is written.
+#[tokio::test]
+async fn an_orchestrators_close_is_logged_with_its_reason() {
+    let state = test_state().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let child = epic(&state, "Child", Some(e)).await;
+    let other = epic(&state, "Other", None).await;
+    let name = orchestrator_of(&state, e).await;
+    let task = task_in(&state, e, json!({})).await;
+    let in_child = task_in(&state, child, json!({})).await;
+    let outside = task_in(&state, other, json!({})).await;
+    let status = |id: TaskId| {
+        let state = state.clone();
+        async move { state.db.get_task(id).await.unwrap().status }
+    };
+
+    let missing = tool_as(
+        &state,
+        "task_update",
+        json!({ "task_ids": [task.0], "status": "done" }),
+        as_orchestrator(&name),
+    )
+    .await;
+    assert!(
+        error_message(&missing).contains("an orchestrator gives a reason with every close"),
+        "{}",
+        error_message(&missing)
+    );
+    let foreign = tool(
+        &state,
+        "task_update",
+        json!({ "task_ids": [task.0], "status": "done", "reason": "r" }),
+    )
+    .await;
+    assert!(
+        error_message(&foreign).contains("only an epic's orchestrator gives a reason"),
+        "{}",
+        error_message(&foreign)
+    );
+    let not_a_close = tool_as(
+        &state,
+        "task_update",
+        json!({ "task_ids": [task.0], "title": "x", "reason": "r" }),
+        as_orchestrator(&name),
+    )
+    .await;
+    assert!(
+        error_message(&not_a_close).contains("reason goes only with status done"),
+        "{}",
+        error_message(&not_a_close)
+    );
+    let refused = tool_as(
+        &state,
+        "task_update",
+        json!({ "task_ids": [outside.0], "status": "done", "reason": "r" }),
+        as_orchestrator(&name),
+    )
+    .await;
+    assert!(
+        error_message(&refused).contains(&format!("is not in epic {}", e.0)),
+        "{}",
+        error_message(&refused)
+    );
+    assert_eq!(status(task).await, TaskStatus::Backlog);
+    assert_eq!(status(outside).await, TaskStatus::Backlog);
+    assert!(state.db.orchestrator_log_of_epic(e).await.is_empty());
+
+    ok_text(
+        &tool_as(
+            &state,
+            "task_update",
+            json!({
+                "task_ids": [task.0, in_child.0],
+                "status": "done",
+                "reason": "the operator scoped it out"
+            }),
+            as_orchestrator(&name),
+        )
+        .await,
+    );
+
+    assert_eq!(status(task).await, TaskStatus::Done);
+    assert_eq!(status(in_child).await, TaskStatus::Done);
+    let log = state.db.orchestrator_log_of_epic(e).await;
+    assert_eq!(log.len(), 2, "{log:?}");
+    for entry in &log {
+        assert_eq!(entry.kind, crate::models::LogEntryKind::ClosedTask);
+        assert_eq!(entry.text, "the operator scoped it out");
+    }
+}
+
 /// orchestrators.allium: OnlyTheOrchestratorWritesItsLog. A plain session
 /// cannot write an orchestrator's memory.
 #[tokio::test]

@@ -11,6 +11,7 @@ use super::{EpicId, TaskId};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogEntryKind {
     StartedTask,
+    ClosedTask,
     Answered,
     PassedOn,
     ActedOnTrouble,
@@ -21,6 +22,7 @@ pub enum LogEntryKind {
 
 define_str_enum!(LogEntryKind, "log entry kind" {
     StartedTask => "started_task",
+    ClosedTask => "closed_task",
     Answered => "answered",
     PassedOn => "passed_on",
     ActedOnTrouble => "acted_on_trouble",

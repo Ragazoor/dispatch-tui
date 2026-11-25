@@ -1168,6 +1168,18 @@ impl ReducerCaller for MemoryReducerCaller {
         self.faulted("close_task", || self.apply_close_task(task, host))
     }
 
+    async fn orchestrator_close_task(
+        &self,
+        task: TaskId,
+        host: String,
+        name: String,
+        reason: String,
+    ) -> Result<ReducerOutcome> {
+        self.faulted("orchestrator_close_task", || {
+            self.apply_orchestrator_close_task(task, host, name, reason)
+        })
+    }
+
     async fn fail_interrupted_session_requests(&self, host: String) -> Result<ReducerOutcome> {
         self.apply_fail_interrupted_session_requests(host)
     }

@@ -787,6 +787,50 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             }
         }
 
+        // A close of a task outside the epic, or without a reason, is refused
+        // alike; a close of a task of the epic writes its closed_task entry.
+        let third = create_task_both(
+            &real,
+            &mem,
+            &rows_real,
+            &rows_mem,
+            bindings::Task {
+                created_by: identity.clone(),
+                ..blank_task_in_epic(epic.0)
+            },
+        )
+        .await;
+        for (caller, name) in [
+            (&real as &dyn ReducerCaller, o_real.name.clone()),
+            (&mem as &dyn ReducerCaller, o_mem.name.clone()),
+        ] {
+            match caller
+                .orchestrator_close_task(outside, host.clone(), name.clone(), "r".into())
+                .await
+                .unwrap()
+            {
+                ReducerOutcome::Refused(why) => assert!(why.contains(&wanted), "{why}"),
+                other => panic!("an outside close must be refused: {other:?}"),
+            }
+            assert_eq!(
+                caller
+                    .orchestrator_close_task(third, host.clone(), name, " ".into())
+                    .await
+                    .unwrap(),
+                ReducerOutcome::Refused("the reason must not be empty".into())
+            );
+        }
+        let scoped_out = String::from("the operator scoped it out");
+        let r = real
+            .orchestrator_close_task(third, host.clone(), o_real.name.clone(), scoped_out.clone())
+            .await
+            .unwrap();
+        let m = mem
+            .orchestrator_close_task(third, host.clone(), o_mem.name.clone(), scoped_out)
+            .await
+            .unwrap();
+        assert!(r.won() && m.won(), "{r:?} {m:?}");
+
         // A start writes its reason in the request's transaction; a blank
         // reason is refused before anything is written.
         let blank = String::from(" ");
@@ -893,7 +937,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         both!(patch_task(second, done_patch)).expect("second done");
 
         let expected = memory_of(&rows_mem, epic);
-        assert_eq!(expected.0.len(), 13, "{:?}", expected.0);
+        assert_eq!(expected.0.len(), 14, "{:?}", expected.0);
         assert_eq!(expected.1.len(), 1, "{:?}", expected.1);
         assert_eq!(expected.2.len(), 3, "{:?}", expected.2);
         wait_for!(memory_of(&rows_real, epic) == expected);

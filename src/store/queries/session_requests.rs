@@ -94,6 +94,18 @@ impl SessionRequestStore for Store {
             .applied()
     }
 
+    async fn close_orchestrated_task(&self, task: TaskId, name: &str, reason: &str) -> Result<()> {
+        self.caller
+            .orchestrator_close_task(
+                task,
+                self.host.clone(),
+                name.to_string(),
+                reason.to_string(),
+            )
+            .await?
+            .applied()
+    }
+
     async fn claim_session_request(&self, id: SessionRequestId) -> Result<bool> {
         Ok(won_logged(
             self.caller

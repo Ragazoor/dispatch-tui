@@ -44,6 +44,34 @@ impl MemoryReducerCaller {
         Ok(outcome)
     }
 
+    /// Mirrors the module's `orchestrator_close_task`.
+    pub(super) fn apply_orchestrator_close_task(
+        &self,
+        task: TaskId,
+        host: String,
+        name: String,
+        reason: String,
+    ) -> Result<ReducerOutcome> {
+        let entry = {
+            let tables = self.lock();
+            let entry =
+                match module::check_orchestrator_close(&*tables, &name, &host, task.0, &reason) {
+                    Ok(entry) => entry,
+                    Err(why) => return Ok(ReducerOutcome::Refused(why)),
+                };
+            if let Err(why) = self.acting_for(&tables, &entry.host) {
+                return Ok(ReducerOutcome::Refused(why));
+            }
+            entry
+        };
+        let outcome = self.apply_close_task(task, host)?;
+        if let ReducerOutcome::Applied(_) = &outcome {
+            let mut tables = self.lock();
+            self.insert_log_entry(&mut tables, entry);
+        }
+        Ok(outcome)
+    }
+
     pub(super) fn apply_record_orchestrator_answer(
         &self,
         name: String,

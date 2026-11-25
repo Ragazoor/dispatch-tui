@@ -1195,6 +1195,16 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::CloseTask(task, host))
     }
 
+    async fn orchestrator_close_task(
+        &self,
+        _task: TaskId,
+        _host: String,
+        _name: String,
+        _reason: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("orchestrator_close_task"))
+    }
+
     async fn fail_interrupted_session_requests(
         &self,
         host: String,

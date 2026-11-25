@@ -8,6 +8,25 @@ use crate::models::{
 };
 use crate::service::ServiceError;
 
+/// The orchestrator and its reason for an act that takes one
+/// (`OrchestratorStartsATask`, `OrchestratorClosesATask`): an orchestrator
+/// must give it, and nobody else may. `act` finishes the refusal of a
+/// missing one, after "an orchestrator gives a reason with every ".
+pub(super) fn orchestrator_reason(
+    identity: &CallerIdentity,
+    reason: Option<String>,
+    act: &str,
+) -> Result<Option<(String, String)>, String> {
+    match (identity, reason) {
+        (CallerIdentity::Orchestrator(name), Some(reason)) => Ok(Some((name.clone(), reason))),
+        (CallerIdentity::Orchestrator(_), None) => {
+            Err(format!("an orchestrator gives a reason with every {act}"))
+        }
+        (_, Some(_)) => Err("only an epic's orchestrator gives a reason; leave reason out".into()),
+        (_, None) => Ok(None),
+    }
+}
+
 /// `crate::store::covering` over this server's store.
 pub(super) async fn covering(
     state: &McpState,

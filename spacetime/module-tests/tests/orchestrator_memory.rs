@@ -131,6 +131,102 @@ fn a_start_needs_a_reason_and_a_known_orchestrator() {
     assert_eq!(store.task(task).status, "backlog");
 }
 
+fn close(store: &Store, task: i64, name: &str, reason: &str) -> Result<(), String> {
+    store.call("alice", |ctx| {
+        orchestrator_close_task(ctx, task, HOST.into(), name.into(), reason.into())
+    })
+}
+
+/// `OrchestratorClosesATask`: the close and its `closed_task` entry are one
+/// write.
+#[test]
+fn an_orchestrators_close_writes_its_reason_in_the_same_write() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+
+    close(&store, task, &o.name, "scoped out by the operator").expect("close");
+
+    assert_eq!(store.task(task).status, "done");
+    let entries = log(&store, epic);
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0].kind, LOG_CLOSED_TASK);
+    assert_eq!(entries[0].task_id, task);
+    assert_eq!(entries[0].text, "scoped out by the operator");
+    assert_eq!(entries[0].host, HOST);
+}
+
+/// A task of a sub-epic is the orchestrator's too: it covers the subtree.
+#[test]
+fn an_orchestrator_closes_a_task_of_a_sub_epic() {
+    let store = Store::new();
+    let (epic, _, o) = setup(&store);
+    let child = store.create_sub_epic("alice", epic);
+    let task = store.create("alice", epic_task("c", child, "backlog"));
+
+    close(&store, task, &o.name, "obsolete").expect("close");
+
+    assert_eq!(store.task(task).status, "done");
+    assert_eq!(log(&store, epic).len(), 1);
+}
+
+#[test]
+fn an_orchestrator_cannot_close_a_task_outside_its_epic() {
+    let store = Store::new();
+    let (epic, _, o) = setup(&store);
+    let other_epic = store.create_epic("alice", "Other");
+    let outside = store.create("alice", epic_task("x", other_epic, "backlog"));
+
+    let why = close(&store, outside, &o.name, "r").unwrap_err();
+
+    assert!(why.contains(&format!("task {outside} is not in epic {epic}")), "{why}");
+    assert_eq!(store.task(outside).status, "backlog");
+    assert!(log(&store, epic).is_empty());
+}
+
+#[test]
+fn an_orchestrator_cannot_close_a_task_of_no_epic() {
+    let store = Store::new();
+    let (epic, _, o) = setup(&store);
+    let loose = store.create("alice", user_task("loose", "alice"));
+
+    let why = close(&store, loose, &o.name, "r").unwrap_err();
+
+    assert!(why.contains(&format!("task {loose} is not in epic {epic}")), "{why}");
+    assert_eq!(store.task(loose).status, "backlog");
+    assert!(log(&store, epic).is_empty());
+}
+
+#[test]
+fn a_close_is_made_only_by_a_caller_acting_for_its_orchestrators_host() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    store.enrol("zed");
+
+    let why = store
+        .call("zed", |ctx| {
+            orchestrator_close_task(ctx, task, HOST.into(), o.name.clone(), "r".into())
+        })
+        .unwrap_err();
+
+    assert!(!why.is_empty());
+    assert_eq!(store.task(task).status, "backlog");
+    assert!(log(&store, epic).is_empty());
+}
+
+#[test]
+fn a_close_needs_a_reason_and_a_known_orchestrator() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+
+    let blank = close(&store, task, &o.name, " ").unwrap_err();
+    assert!(blank.contains("the reason must not be empty"), "{blank}");
+    let unknown = close(&store, task, "nobody", "r").unwrap_err();
+    assert!(unknown.contains("no orchestrator is named nobody"), "{unknown}");
+
+    assert_eq!(store.task(task).status, "backlog");
+    assert!(log(&store, epic).is_empty());
+}
+
 #[test]
 fn an_orchestrator_cannot_start_a_task_outside_its_epic() {
     let store = Store::new();

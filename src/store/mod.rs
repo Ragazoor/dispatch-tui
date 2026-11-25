@@ -542,6 +542,12 @@ pub trait SessionRequestStore: SessionRequestRead {
     /// `Err`, as is a call that got no answer; either way nothing is known to
     /// have landed.
     async fn close_task(&self, task: TaskId) -> Result<()>;
+    /// `orchestrators.allium: OrchestratorClosesATask`: [`Self::close_task`]
+    /// for orchestrator `name`, with its reason written as the epic's
+    /// `closed_task` log entry in the same transaction. A refusal (a task
+    /// outside its epic, a blank reason) is an `Err` carrying the store's
+    /// reason.
+    async fn close_orchestrated_task(&self, task: TaskId, name: &str, reason: &str) -> Result<()>;
     /// `HostClaimsSessionRequest`. `false` is a refused claim — another board,
     /// a redelivery or the deadline got there first — and the caller does
     /// nothing.

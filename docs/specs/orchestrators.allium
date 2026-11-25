@@ -4,7 +4,8 @@
 -- Scope: The orchestrator of an epic. An epic can have an agent of its own
 --        that starts the epic's tasks, watches their agents, answers their
 --        questions and tells the operator when a person is needed. It writes
---        no code and finishes no task.
+--        no code and finishes no task's work; it may close a task of its
+--        epic that is no longer wanted.
 -- Includes: The switch on an epic and where it may be on; the ready mark on a
 --           backlog task and the epic's start rule; the orchestrator's
 --           session on each machine and when it runs; which tasks it may
@@ -109,6 +110,10 @@
 -- look board-visuals.allium's ("Orchestrator card"), its keys
 -- keybindings.allium's (on_orchestrator_card). The open question on
 -- reaching every epic is closed there.
+-- Built: O19's close. OrchestratorClosesATask is task_update's done path for
+-- an orchestrator caller (mcp-task-tools.allium: MarkTaskDoneViaMcp's
+-- reason), and the prompt's close rule is dispatch-prompt.allium's
+-- (OrchestratorSessionPrompt).
 -- The curation skill the orchestrator runs is learnings.allium's
 -- CurationSkill, which its prompt names as dispatch:curate-knowledge.
 -- Everything else here is decided and not yet built, and every other spec
@@ -123,8 +128,9 @@
 --     a person is needed or the epic is finished. It does not split an epic
 --     into tasks.
 --   - O2, it never does a task's work. It edits no code, has no worktree, and
---     never merges, rebases, approves, closes or deletes a task or an epic
---     (knowledge-base entries are O18's). Each task's own
+--     never merges, rebases, approves or deletes a task or an epic, and never
+--     closes an epic (knowledge-base entries are O18's; closing a task that
+--     is no longer wanted is O19's). Each task's own
 --     agent finishes its task, by wrap-up on any path, and a review task
 --     approves or merges its PR as it does without an orchestrator. How
 --     automatic an epic is follows from how its tasks are set up.
@@ -172,6 +178,14 @@
 --     (OrchestratorCuratesItsLearnings). It may delete knowledge-base
 --     entries; that is the one delete it makes, and it covers no task and
 --     no epic.
+--   - O19, the orchestrator may move a task of its own epic to done when
+--     there is a clear reason: the operator scoped it out, its work landed
+--     elsewhere, or it is obsolete (OrchestratorClosesATask). It names each
+--     task it closes, with its agent name, and gives a one-line reason in
+--     its reply and in the epic log. Asked for by the operator on
+--     2026-11-25: in one epic the operator scoped out 25 backlog tasks, and
+--     the orchestrator could not close them, so the epic could not finish
+--     until the operator closed each one by hand.
 --   - O14, the board. Tab cycles flat, then flat and active only, then the
 --     orchestrator view; the board opens on flat. The orchestrator view
 --     replaces the epic-grouped view. In it an orchestrated epic has one
@@ -750,6 +764,43 @@ rule OrchestratorStartsATask {
 -- The limit (O7) is store-split.allium's: a requires of RequestDispatch,
 -- with running_here above as what it counts.
 
+-- == Closing a task that is no longer wanted ==
+
+rule OrchestratorClosesATask {
+    when: OrchestratorClosesTask(orchestrator, task, reason)
+
+    -- O19. Only a task of its own epic, and only with a reason.
+    requires: covering(task) = orchestrator.orchestration
+    requires: reason != ""
+
+    ensures: split/CloseTaskRequested(task: task, host: orchestrator.host)
+    ensures: core/OrchestratorLogEntry.created(
+        epic: orchestrator.epic, host: orchestrator.host, at: now,
+        kind: closed_task, task: task, question: null, trouble: null,
+        text: reason
+    )
+
+    @guidance
+        -- The close is the ordinary one (store-split.allium:
+        -- RequestCloseTask): Done from any status, the epic rolled up, a
+        -- phoenix task respawned, open requests failed "task closed", and a
+        -- close row for the window or PR. The log entry is written in the
+        -- same store write, so a refused close leaves no entry and a taken
+        -- one always has its entry. The covering check is the store's, like
+        -- a start's: "task <id> is not in epic <id>, which <name>
+        -- orchestrates".
+        --
+        -- When to close is the orchestrator's judgement, from its prompt:
+        -- only for a clear reason (the operator scoped the task out, its work
+        -- landed elsewhere, or it is obsolete). A task whose agent is still
+        -- working on it is a question for the operator, not a close: closing
+        -- it tears its window down. Finishing a task's work stays its own
+        -- agent's, by wrap-up (O2).
+        --
+        -- The reason is one line on why the task is no longer wanted. The
+        -- orchestrator also names the task and its agent in its reply.
+}
+
 -- == Answering ==
 
 rule OrchestratorAnswersAnAgent {
@@ -1223,8 +1274,10 @@ surface OrchestratorAnswerLine {
 
     @guarantee NeverDoesTheWork
         -- O2. It edits no file of any task, runs no wrap-up, merges,
-        -- approves, closes or deletes nothing. It talks to agents and uses
-        -- the dispatch tools.
+        -- rebases, approves or deletes nothing, and closes no epic. The one
+        -- task it closes is one of its epic's that is no longer wanted
+        -- (O19, OrchestratorClosesATask). It talks to agents and uses the
+        -- dispatch tools.
 
     @guidance
         -- A question passed on raises a WaitingItem with the question, what
@@ -1256,6 +1309,8 @@ surface OrchestratorPrompt {
 
     @guarantee SaysWhatItIs
         -- That it orchestrates this epic and does none of its work (O1, O2),
+        -- when it may close a task of the epic and how it reports the close
+        -- (O19),
         -- the answer line (OrchestratorAnswerLine), the start rule and the
         -- limit, and the trouble rules with their one retry (O10). It names
         -- tasks to the operator by agent name first (dispatch-prompt.allium:
@@ -1338,6 +1393,8 @@ surface OrchestratorMcpTools {
         TaskReadyCleared(task)
         -- The orchestrator's own writes.
         OrchestratorStartsTask(orchestrator, task, reason)
+        -- task_update with status done and a reason.
+        OrchestratorClosesTask(orchestrator, task, reason)
         OrchestratorAnswered(orchestrator, task, question, answer, reason)
         OrchestratorSummaryRecorded(orchestrator, text)
         OrchestratorCurates(orchestrator)
