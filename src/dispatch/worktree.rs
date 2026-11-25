@@ -349,31 +349,33 @@ struct WorktreePaths {
 /// (`StoredWorktreeIsReused` in docs/specs/dispatch.allium).
 fn worktree_paths(task: &Task) -> Result<WorktreePaths> {
     let repo_path = validate_repo_path(&task.repo_path).map_err(|e| anyhow::anyhow!(e))?;
-    let root = worktrees_root(&repo_path);
-    let worktree_path = match task.worktree.as_deref() {
+    let root = lexical_path(&worktrees_root(&repo_path).to_string_lossy());
+    let (worktree_name, worktree_path) = match task.worktree.as_deref() {
         Some(stored) => {
-            let stored = std::path::PathBuf::from(expand_tilde(stored));
+            let stored = lexical_path(&expand_tilde(stored));
             let id_prefix = format!("{}-", task.id);
-            let in_scope = stored.parent() == Some(root.as_path())
-                && stored
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.starts_with(&id_prefix));
-            anyhow::ensure!(
-                in_scope,
-                "refusing to dispatch task {}: its stored worktree {} is not one of \
-                 its worktrees under {}. Set the repo path back to the repo that \
-                 holds it",
-                task.id,
-                stored.display(),
-                root.display()
-            );
-            stored
+            let name = stored
+                .file_name()
+                .and_then(|n| n.to_str())
+                .filter(|n| n.starts_with(&id_prefix) && stored.parent() == Some(root.as_path()));
+            let Some(name) = name else {
+                anyhow::bail!(
+                    "refusing to dispatch task {}: its stored worktree {} is not one of \
+                     its worktrees under {}. Set the repo path back to the repo that \
+                     holds it",
+                    task.id,
+                    stored.display(),
+                    root.display()
+                );
+            };
+            (name.to_string(), stored)
         }
-        None => root.join(format!("{}-{}", task.id, slugify(&task.title))),
+        None => {
+            let name = format!("{}-{}", task.id, slugify(&task.title));
+            let path = root.join(&name);
+            (name, path)
+        }
     };
-    let worktree_name = branch_from_worktree(&worktree_path.to_string_lossy())
-        .context("worktree path has no final component")?;
     let worktree_path = worktree_path.to_string_lossy().into_owned();
     let tmux_window = TmuxWindow::for_task(task.id);
     Ok(WorktreePaths {
