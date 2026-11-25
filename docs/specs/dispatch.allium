@@ -393,9 +393,10 @@ contract WorktreeProvisioner {
         -- WorktreeExistenceIsOneQuestion, and is recreated at the same path on
         -- the same branch name, so `git worktree add`'s branch rules apply: an
         -- existing branch is reset only when the start point contains it, and
-        -- otherwise the dispatch aborts rather than lose its commits. Teardown
-        -- clears task.worktree, so this is reached only when the directory was
-        -- removed off-board.
+        -- otherwise the dispatch aborts rather than lose its commits. Every
+        -- on-board removal clears task.worktree with the directory (teardown,
+        -- RetryFresh), so this is reached only when the directory was removed
+        -- off-board.
 
     @invariant ReusedBranchWithNoOwnWorkIsFastForwarded
         -- == A reused branch with no work of its own is fast-forwarded ==
@@ -849,7 +850,7 @@ rule ProvisionDispatch {
     -- (ProvisioningNeedsARepoPath).
     requires: task.repo_path != ""
     -- A stored worktree outside this task's id scope in this repo is refused
-    -- and reported failed (WorktreeProvisioner: StoredWorktreeIsReused).
+    -- and reported failed (StoredWorktreeOutsideItsScopeIsRefused).
     requires: task.worktree = null or is_id_scoped_worktree(task.worktree, task.repo_path, task.id)
 
     -- The stored path wins over the title (StoredWorktreeIsReused).
@@ -940,6 +941,33 @@ rule ProvisionDispatch {
         -- and the three review runbooks — is specified in
         -- dispatch-prompt.allium. Every rule there fires on the same
         -- AgentLaunched event this rule emits.
+}
+
+rule StoredWorktreeOutsideItsScopeIsRefused {
+    when: split/DispatchProvisioningClaimed(request)
+
+    -- See WorktreeProvisioner: StoredWorktreeIsReused. Like
+    -- ProvisioningNeedsARepoPath, the refusal comes after the claim, on the
+    -- host, before anything is provisioned, and the failure report releases
+    -- the claim.
+    requires: request.host = core/local_host()
+    requires: request.requested_by = core/local_host().owner
+    requires: request.task.repo_path != ""
+    requires: request.task.worktree != null
+    requires: not is_id_scoped_worktree(request.task.worktree, request.task.repo_path, request.task.id)
+
+    ensures: split/DispatchProvisioningFailed(
+        request: request,
+        reporter: core/local_host(),
+        reason: stored_worktree_out_of_scope_reason(request.task)
+    )
+
+    @guidance
+        -- The reason names the stored path and the repo's .worktrees
+        -- directory, and tells the operator to set the repo path back to the
+        -- repo that holds the worktree. Implementation:
+        -- src/dispatch/worktree.rs::worktree_paths. Tests:
+        -- src/dispatch/tests/stored_worktree.rs.
 }
 
 rule ProvisioningNeedsARepoPath {
