@@ -123,7 +123,7 @@ Adding a fully integrated entity involves five layers. Work through them in orde
 Five MCP tools manage the knowledge base from within an agent session:
 
 - **`learning_record`** — record a new entry in the knowledge base (immediately active in future dispatch prompts)
-- **`learning_search`** — retrieve approved entries relevant to the current task's context; supports `tag_filter` and `limit`. With `list=true` it is the curators' read: every unsorted entry, oldest first, optionally one epic's (`epic_id`). An epic's orchestrator passes its own name as `task_id`
+- **`learning_search`** — retrieve approved entries relevant to the current task's context; supports `tag_filter` and `limit`. With `list=true` it is the curators' read of unsorted entries: one epic's curation set oldest first (`epic_id`), or without it the gardener's batch (entries no epic holds, then those of done or gone epics; none an open epic still holds). An epic's orchestrator passes its own name as `task_id`
 - **`learning_sort`** — mark entries a curator sorted and left in the store, so the next run skips them
 - **`learning_rate`** — give feedback on a retrieved entry: `helped` increments `upvote_count`; `wrong` decrements it (a downvote; may go negative) without changing status
 - **`learning_delete`** — permanently delete a knowledge base entry by ID; returns an error if the ID does not exist

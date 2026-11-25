@@ -6,10 +6,12 @@ use crate::embeddings::{
     deserialize_candidate_rows, embed_text_for_learning, embed_text_for_query, rag_rank_learnings,
     serialize_embedding, EmbeddingService, RagRankParams, RAG_SIMILARITY_THRESHOLD,
 };
-use crate::models::epics::{descendant_epic_ids, descendant_task_ids, subtree_tasks};
+use crate::models::epics::{
+    descendant_epic_ids, descendant_task_ids, epic_id_lookup, epic_path_with, subtree_tasks,
+};
 use crate::models::{
     EpicId, Learning, LearningId, LearningKind, LearningScope, LearningStatus, LearningVerdict,
-    RetrievalSource, TaskId,
+    RetrievalSource, TaskId, TaskStatus,
 };
 use crate::store::{self, CreateLearningRow, LearningFilter};
 
@@ -183,12 +185,14 @@ pub struct ListedSource {
     pub epic: Option<(EpicId, Option<crate::models::TaskStatus>)>,
 }
 
-/// learning_search's list form: the rows, and how many unsorted entries the
-/// limit cut.
+/// learning_search's list form: the rows, how many unsorted entries the limit
+/// cut, and how many unsorted entries an open epic holds (left out without an
+/// epic).
 #[derive(Debug, Clone)]
 pub struct CurationListing {
     pub rows: Vec<ListedLearning>,
     pub unsorted_cut: usize,
+    pub unsorted_held: usize,
 }
 
 pub struct CreateLearningParams {
@@ -479,10 +483,33 @@ impl LearningService {
                     || l.source_task_id.is_some_and(|t| subtree_tasks.contains(&t))
             });
         }
+        let mut unsorted_held = 0;
+        let mut has_epic = std::collections::HashSet::new();
+        if epic.is_none() {
+            let by_id = epic_id_lookup(&epics);
+            let task_epics: std::collections::HashMap<TaskId, EpicId> = tasks
+                .iter()
+                .filter_map(|t| t.epic_id.map(|e| (t.id, e)))
+                .collect();
+            learnings.retain(|l| {
+                let own = learning_epics(l, &task_epics);
+                let held = own.iter().any(|&e| {
+                    epic_path_with(e, &by_id)
+                        .iter()
+                        .any(|a| by_id.get(a).is_some_and(|x| x.status != TaskStatus::Done))
+                });
+                if held {
+                    unsorted_held += usize::from(l.sorted_at.is_none());
+                } else if !own.is_empty() {
+                    has_epic.insert(l.id);
+                }
+                !held
+            });
+        }
         if !include_sorted {
             learnings.retain(|l| l.sorted_at.is_none());
         }
-        learnings.sort_by_key(|l| (l.created_at, l.id.0));
+        learnings.sort_by_key(|l| (has_epic.contains(&l.id), l.created_at, l.id.0));
         let unsorted_cut = learnings
             .iter()
             .skip(limit)
@@ -505,7 +532,11 @@ impl LearningService {
                 ListedLearning { learning, source }
             })
             .collect();
-        Ok(CurationListing { rows, unsorted_cut })
+        Ok(CurationListing {
+            rows,
+            unsorted_cut,
+            unsorted_held,
+        })
     }
 
     /// Rank approved learnings against a task's context and record a retrieval
@@ -550,6 +581,19 @@ impl LearningService {
 
         Ok(ranked)
     }
+}
+
+/// The epics an entry belongs to (`learnings.allium`: Curation): the epic its
+/// scope_ref names when it is epic-scoped, and its source task's epic.
+fn learning_epics(
+    l: &Learning,
+    task_epics: &std::collections::HashMap<TaskId, EpicId>,
+) -> Vec<EpicId> {
+    let scoped = (l.scope == LearningScope::Epic)
+        .then(|| l.scope_ref.as_deref()?.parse().ok().map(EpicId))
+        .flatten();
+    let recorded = l.source_task_id.and_then(|t| task_epics.get(&t).copied());
+    scoped.into_iter().chain(recorded).collect()
 }
 
 // ---------------------------------------------------------------------------

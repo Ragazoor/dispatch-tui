@@ -22,8 +22,6 @@
 --           recording an entry (learnings-skill.allium: RepoHomeFirst;
 --           retro-skill.allium: RecordLearning).
 --
--- STATUS: PARTLY SPECIFIED AHEAD OF ITS CODE. The curation skill and the
--- gardener (CurationSkill, GardenerRun) are not built.
 -- Excludes: the entity and enum definitions (core.allium: Learning,
 --           LearningScope, LearningKind, LearningStatus, Retrieval,
 --           LearningVerdict, VerdictKind, RetrievalSource); the author stamp
@@ -343,10 +341,12 @@ rule QueryLearningsViaMcp {
 rule ListLearningsViaMcp {
     when: McpListLearnings(caller, epic?, include_sorted?, limit?)
 
-    -- Every unsorted approved learning (sorted_at null), oldest first; with
-    -- include_sorted, the sorted ones too; with epic, only that epic's
-    -- curation set (Curation: curation_set). At most limit (default 20, cap
-    -- 50).
+    -- Every unsorted approved learning (sorted_at null); with
+    -- include_sorted, the sorted ones too. With epic, only that epic's
+    -- curation set (Curation: curation_set), oldest first. Without it, the
+    -- gardener's order (Curation: gardener_batch_of): entries no epic holds,
+    -- then those whose epics are all done or gone, oldest first within each,
+    -- and none an open epic holds. At most limit (default 20, cap 50).
     let listed = listed_learnings(epic, include_sorted, limit)
 
     ensures: LearningsListed(caller: caller, epic: epic, learnings: listed)
@@ -359,7 +359,10 @@ rule ListLearningsViaMcp {
         -- scope union and no ranking apply; any caller sees every entry.
         -- Skipping sorted entries is what moves a curator on: the next run
         -- starts where the last one stopped. When rows were cut, the last
-        -- line says how many unsorted entries remain.
+        -- line says how many unsorted entries remain. Without epic, a
+        -- further line says how many unsorted entries wait for an open
+        -- epic: they are left out, not ranked last, so a run never stalls
+        -- on entries it must not sort while they fill the limit.
         -- Each row carries the id, kind, scope, scope_ref, the summary, the
         -- created_at time, upvote_count, sorted_at, and the source task's id, repo and
         -- epic with that epic's status, or "gone" when the epic no longer
@@ -535,6 +538,15 @@ rule ArchiveStaleLearning {
 -- epic's subtree, together with the approved entries whose source_task is a
 -- task of that subtree, whatever their scope. learning_search's list form
 -- reads it (ListLearningsViaMcp).
+--
+-- An entry's epics are the epic its scope_ref names, when it is epic-scoped,
+-- and its source task's epic. An open epic holds an entry when it is one of
+-- those epics or an ancestor of one: that epic's curation set will include
+-- the entry, so its orchestrator sorts it when the epic is done.
+-- gardener_batch_of(n) is the n oldest unsorted approved entries no open
+-- epic holds: first those with no epic at all, then those whose epics are
+-- all done or gone, oldest first within each. learning_search's list form
+-- without an epic reads it.
 
 -- How a curator sorts one entry. No curator edits a home itself: the
 -- orchestrator edits no file (orchestrators.allium O2), and the gardener
@@ -625,11 +637,13 @@ rule FileFoldInTasks {
         -- fold_in_epic(curator) is the parent of the orchestrator's epic, or
         -- no epic when that epic is a root. Never the done epic itself: a
         -- new task that is not done reopens it. The gardener files with no
-        -- epic.
+        -- epic. Another caller of the skill, such as a task that drains the
+        -- store in batches, names its own fold-in epic.
         --
-        -- The task is not marked ready: nobody asked for it yet, so the
-        -- operator decides whether it is wanted (orchestrators.allium:
-        -- MarksReadyOnlyWhatIsWanted). A home in a repo always means a task in
+        -- The orchestrator and the gardener do not mark the task ready:
+        -- nobody asked for it yet, so the operator decides whether it is
+        -- wanted (orchestrators.allium: MarksReadyOnlyWhatIsWanted). A caller
+        -- whose own task asked for the moves may mark them ready. A home in a repo always means a task in
         -- that repo (CuratorsFileTasks).
 }
 
@@ -699,7 +713,15 @@ rule GardenerRun {
     @guidance
         -- The gardener is a phoenix task in the dispatch repo with a weekly
         -- schedule (schedules.allium); its description names the curation
-        -- skill. It reads its batch with learning_search's list form.
+        -- skill. It is board data the operator creates; no code creates it.
+        -- It reads its batch with learning_search's list form, no epic and
+        -- limit config.gardener_batch.
+        --
+        -- Another task may run the same skill over the same list with a
+        -- batch size of its own (up to the list's cap of 50) and its own
+        -- fold-in epic and ready mark (FileFoldInTasks), such as a one-time
+        -- drain of the store. It reaches every entry no open epic holds; the
+        -- ones an open epic holds it leaves to that epic's orchestrator.
         --
         -- An entry whose epic still has open work is left for that epic's
         -- orchestrator, or for a later run once the epic is done. An epic

@@ -94,6 +94,17 @@ async fn learning(
         .unwrap()
 }
 
+async fn finish(state: &Arc<McpState>, epic: EpicId) {
+    state
+        .db_write()
+        .update_epic(
+            epic,
+            &crate::models::EpicPatch::new().status(crate::models::TaskStatus::Done),
+        )
+        .await
+        .unwrap();
+}
+
 async fn sorted_at(state: &Arc<McpState>, id: LearningId) -> Option<chrono::DateTime<chrono::Utc>> {
     state.db.get_learning(id).await.unwrap().unwrap().sorted_at
 }
@@ -273,10 +284,11 @@ async fn an_orchestrators_name_is_still_no_task_for_learning_rate() {
 // -- the list form (ListLearningsViaMcp) ---------------------------------------
 
 #[tokio::test]
-async fn the_list_form_shows_unsorted_entries_oldest_first_with_their_source() {
+async fn the_list_form_shows_unsorted_entries_with_their_source() {
     let state = test_state().await;
     let e = epic(&state, "E", None).await;
     let t = task_in(&state, Some(e), "/repo/a").await;
+    finish(&state, e).await;
     let first = learning(
         &state,
         "first",
@@ -305,14 +317,11 @@ async fn the_list_form_shows_unsorted_entries_oldest_first_with_their_source() {
         .await,
     );
 
-    let at_first = text.find(&format!("[{}]", first.0)).expect("first listed");
-    let at_second = text
-        .find(&format!("[{}]", second.0))
-        .expect("second listed");
-    assert!(at_first < at_second, "oldest first: {text}");
+    assert!(text.contains(&format!("[{}]", first.0)), "{text}");
+    assert!(text.contains(&format!("[{}]", second.0)), "{text}");
     assert!(!text.contains(&format!("[{}]", sorted.0)), "{text}");
     assert!(
-        text.contains(&format!("task #{} (repo /repo/a, epic #{} ", t.0, e.0)),
+        text.contains(&format!("task #{} (repo /repo/a, epic #{} done)", t.0, e.0)),
         "{text}"
     );
 
@@ -327,6 +336,109 @@ async fn the_list_form_shows_unsorted_entries_oldest_first_with_their_source() {
     assert!(
         with_sorted.contains(&format!("[{}]", sorted.0)),
         "{with_sorted}"
+    );
+}
+
+fn position(text: &str, id: LearningId) -> usize {
+    text.find(&format!("[{}]", id.0))
+        .unwrap_or_else(|| panic!("{id:?} not listed in {text}"))
+}
+
+/// gardener_batch_of: entries no epic holds first, then those whose epics are
+/// all done or gone, oldest first within each; none an open epic holds, its
+/// own or an ancestor, and the last line counts those.
+#[tokio::test]
+async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
+    let state = test_state().await;
+    let open = epic(&state, "Open", None).await;
+    let done_under_open = epic(&state, "Done child", Some(open)).await;
+    let done = epic(&state, "Done", None).await;
+    let in_done = task_in(&state, Some(done), "/repo/a").await;
+    let in_open = task_in(&state, Some(open), "/repo/a").await;
+    let in_none = task_in(&state, None, "/repo/a").await;
+    finish(&state, done_under_open).await;
+    finish(&state, done).await;
+
+    let done_source = learning(
+        &state,
+        "done source",
+        LearningScope::User,
+        None,
+        Some(in_done),
+    )
+    .await;
+    let done_scope = learning(
+        &state,
+        "done scope",
+        LearningScope::Epic,
+        Some(&done.0.to_string()),
+        None,
+    )
+    .await;
+    let open_source = learning(
+        &state,
+        "open source",
+        LearningScope::User,
+        None,
+        Some(in_open),
+    )
+    .await;
+    let open_ancestor = learning(
+        &state,
+        "open ancestor",
+        LearningScope::Epic,
+        Some(&done_under_open.0.to_string()),
+        None,
+    )
+    .await;
+    let no_epic = learning(&state, "no epic", LearningScope::User, None, None).await;
+    let no_epic_task = learning(
+        &state,
+        "no epic task",
+        LearningScope::Repo,
+        Some("/repo/a"),
+        Some(in_none),
+    )
+    .await;
+
+    let text = ok_text(
+        &tool(
+            &state,
+            "learning_search",
+            json!({ "task_id": in_none.0, "list": true }),
+        )
+        .await,
+    );
+
+    let order: Vec<usize> = [no_epic, no_epic_task, done_source, done_scope]
+        .into_iter()
+        .map(|id| position(&text, id))
+        .collect();
+    assert!(order.windows(2).all(|w| w[0] < w[1]), "{text}");
+    for held in [open_source, open_ancestor] {
+        assert!(
+            !text.contains(&format!("[{}]", held.0)),
+            "{held:?} in {text}"
+        );
+    }
+    assert!(
+        text.ends_with(
+            "2 unsorted entries wait for an open epic; its orchestrator sorts them when the epic is done."
+        ),
+        "{text}"
+    );
+
+    let cut = ok_text(
+        &tool(
+            &state,
+            "learning_search",
+            json!({ "task_id": in_none.0, "list": true, "limit": 3 }),
+        )
+        .await,
+    );
+    assert!(
+        cut.contains("1 more unsorted entry remains; pass limit (max 50) or sort these first."),
+        "{cut}"
     );
 }
 

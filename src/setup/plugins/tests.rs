@@ -112,6 +112,7 @@ fn skill_file(skill: &str, file: &str) -> &'static str {
 }
 
 mod allium_loop_skill;
+mod curate_knowledge_skill;
 mod decompose_review_skill;
 mod feed_scripts;
 mod grill_skill;

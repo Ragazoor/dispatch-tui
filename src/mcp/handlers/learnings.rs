@@ -467,6 +467,17 @@ async fn list_learnings(
             "\n\n{n} more unsorted {entries} {remain}; pass limit (max 50) or sort these first."
         ));
     }
+    if listing.unsorted_held > 0 {
+        let n = listing.unsorted_held;
+        let (entries, wait, them) = if n == 1 {
+            ("entry", "waits", "it")
+        } else {
+            ("entries", "wait", "them")
+        };
+        text.push_str(&format!(
+            "\n\n{n} unsorted {entries} {wait} for an open epic; its orchestrator sorts {them} when the epic is done."
+        ));
+    }
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }
 
