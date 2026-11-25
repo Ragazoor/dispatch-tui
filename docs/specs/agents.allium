@@ -614,7 +614,7 @@ surface NamesForPeople {
         -- title asks which epic was meant.
 
     @guarantee AgentsNameTasksByTheirAgentName
-        -- What a dispatched agent or an orchestrator writes for a person
+        -- What a dispatched agent or an orchestrator writes for the operator
         -- names a task by its agent name first, then its id:
         -- "<agent name> (#<id>)". Their prompts say so
         -- (dispatch-prompt.allium: TasksAreNamedByTheirAgentName).

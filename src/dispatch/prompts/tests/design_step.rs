@@ -993,8 +993,8 @@ fn every_prompt_kind_names_tasks_by_their_agent_name() {
     for (kind, text) in kinds {
         let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
         for needle in [
-            "When you mention a task in anything a person reads",
-            "a waiting item, an outcome report, a summary",
+            "When you mention a task to the operator (the user)",
+            "a waiting item, an outcome report or a summary, even one an orchestrator relays",
             "name it by its agent name first, then its id",
             "\"ifeoma3 (#99472)\"",
             "never by its id alone",

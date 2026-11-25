@@ -690,11 +690,13 @@ surface AgentPrompt {
     @guarantee TasksAreNamedByTheirAgentName
         -- Every task-agent prompt, in every mode and on every review runbook,
         -- carries one line, the last part of the shared task block: when the
-        -- agent mentions a task in anything a person reads (a reply, a
-        -- question, a waiting item, an outcome report, a summary), it names
-        -- the task by its agent name first and then its id, as in
+        -- agent mentions a task to the operator (the session's user) in a
+        -- reply, a question, a waiting item, an outcome report or a summary,
+        -- it names the task by its agent name first and then its id, as in
         -- "<agent name> (#<id>)", never by its id alone. A question or an outcome
         -- report sent to an orchestrator counts: the orchestrator relays it.
+        -- Text for other readers (commit messages, PR bodies, code, specs) is
+        -- outside the rule: they do not know agent names.
         -- The line is there whether or not the block names the agent itself
         -- and whether or not the task sits in an epic. The orchestrator's
         -- prompt carries the same line in the same words
@@ -1761,9 +1763,9 @@ surface OrchestratorSessionPrompt {
         --     answer to the task agent and records it with
         --     orchestrator-answer_record, and resolves the item;
         --   the naming line (AgentPrompt: TasksAreNamedByTheirAgentName), in
-        --     the same words as the task-agent prompts: a task it mentions in
-        --     anything a person reads, waiting items and its closing summary
-        --     included, is named by its agent name first, then its id;
+        --     the same words as the task-agent prompts: a task it mentions to
+        --     the operator, waiting items and its closing summary included, is
+        --     named by its agent name first, then its id;
         --   the start rule, said in words ("only backlog tasks marked ready"
         --     or "every backlog task"), and the limit;
         --   the trouble rules with their one retry (O10): wake messages from the

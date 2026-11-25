@@ -8,7 +8,7 @@ Task:
   Title: chore(master): release 8.21.10
   Description: https://github.com/example/repo/pull/77
 
-When you mention a task in anything a person reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+When you mention a task to the operator (the user) — in a reply, a question, a waiting item, an outcome report or a summary, even one an orchestrator relays — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
 
 This is a release PR review, not a code-edit task: do not edit files or write a plan — the task is auto-cleaned when the PR merges (or the user takes over). A release bot opened this PR and you did not author it: do not push to its branch, and do not edit its title, body or changelog. If something is wrong, report it; the bot regenerates the PR from the base branch, so a hand edit is overwritten.
 

@@ -8,7 +8,7 @@ Task:
   Title: Fix the authentication bug
   Description: Users cannot log in after the password hash migration
 
-When you mention a task in anything a person reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+When you mention a task to the operator (the user) — in a reply, a question, a waiting item, an outcome report or a summary, even one an orchestrator relays — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
 
 Plan: /home/user/repo/docs/plans/fix-auth.md
 Read this file for the full implementation plan and begin implementing it right away — the plan has already been reviewed and confirmed, so no summary or confirmation step is needed.

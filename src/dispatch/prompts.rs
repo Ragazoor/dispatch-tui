@@ -277,9 +277,10 @@ pub(super) fn epic_preamble(epic: Option<&EpicContext>) -> (String, String) {
 /// How an agent names a task to a person. Shared word for word by the task
 /// block and the orchestrator prompt (`TasksAreNamedByTheirAgentName` in
 /// `docs/specs/dispatch-prompt.allium`).
-pub(super) const NAME_TASKS_BY_AGENT: &str = "When you mention a task in anything a person \
-reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its \
-agent name first, then its id, as in \"ifeoma3 (#99472)\", never by its id alone.";
+pub(super) const NAME_TASKS_BY_AGENT: &str = "When you mention a task to the operator (the \
+user) — in a reply, a question, a waiting item, an outcome report or a summary, even one an \
+orchestrator relays — name it by its agent name first, then its id, as in \"ifeoma3 (#99472)\", \
+never by its id alone.";
 
 /// Standard task identification block shared by all task agent prompts.
 ///

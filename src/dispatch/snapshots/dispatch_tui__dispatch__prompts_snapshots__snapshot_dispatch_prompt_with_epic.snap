@@ -12,7 +12,7 @@ Task:
 This task is part of epic #7: Auth overhaul
 If you need help, or a sibling task's agent is working on a similar problem, ask that agent.
 
-When you mention a task in anything a person reads — a reply, a question, a waiting item, an outcome report, a summary — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
+When you mention a task to the operator (the user) — in a reply, a question, a waiting item, an outcome report or a summary, even one an orchestrator relays — name it by its agent name first, then its id, as in "ifeoma3 (#99472)", never by its id alone.
 
 If the task changes what the system does, design it spec-first: elicit the intended behaviour with `allium:elicit`, capture it in the repo's Allium specs with `allium:tend`, generate tests with `allium:propagate` and confirm they fail before you write any code, implement the minimum that makes them pass, then check spec and code agree with `allium:weed`.
 

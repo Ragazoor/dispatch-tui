@@ -1257,7 +1257,9 @@ surface OrchestratorPrompt {
     @guarantee SaysWhatItIs
         -- That it orchestrates this epic and does none of its work (O1, O2),
         -- the answer line (OrchestratorAnswerLine), the start rule and the
-        -- limit, and the trouble rules with their one retry (O10).
+        -- limit, and the trouble rules with their one retry (O10). It names
+        -- tasks to the operator by agent name first (dispatch-prompt.allium:
+        -- TasksAreNamedByTheirAgentName).
 
     @guarantee ToldToCurateWhenDone
         -- O17, O18. The prompt carries the one sentence that tells a note
