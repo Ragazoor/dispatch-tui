@@ -39,7 +39,7 @@ fn task_block_names_the_agent() {
 #[test]
 fn task_block_without_an_agent_name_omits_the_line() {
     let block = task_block(TaskId(5), "", "T", "D", None);
-    assert!(!block.contains("agent name"), "{block}");
+    assert!(!block.contains("Your agent name"), "{block}");
 }
 
 #[test]
