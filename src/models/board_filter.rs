@@ -58,12 +58,20 @@ pub fn repo_filter_admits(repos: &HashSet<String>, mode: RepoFilterMode, repo_pa
 /// `board-layout.allium: BoardHides.epic_is_hidden` holds for. Free when nothing
 /// is hidden, which is the common case on the render hot path.
 pub fn hidden_epic_closure(hidden: &HashSet<EpicId>, epics: &[Epic]) -> HashSet<EpicId> {
-    if hidden.is_empty() {
+    epic_subtree_closure(hidden, epics)
+}
+
+/// `roots` and every descendant of them. Free when `roots` is empty.
+pub fn epic_subtree_closure<'r>(
+    roots: impl IntoIterator<Item = &'r EpicId>,
+    epics: &[Epic],
+) -> HashSet<EpicId> {
+    let mut roots = roots.into_iter().peekable();
+    if roots.peek().is_none() {
         return HashSet::new();
     }
     let children = build_children_map(epics);
-    hidden
-        .iter()
+    roots
         .flat_map(|&e| descendant_epic_ids_with_map(e, &children))
         .collect()
 }

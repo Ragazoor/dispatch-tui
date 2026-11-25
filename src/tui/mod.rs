@@ -822,7 +822,7 @@ impl App {
     /// follows this, so a search does not change it in Backlog.
     pub(in crate::tui) fn cursor_in_flattened_column(&self) -> bool {
         self.selected_column_status()
-            .is_some_and(|s| !s.is_unflattened())
+            .is_some_and(columns::BoardView::flattens_without_search)
     }
 
     pub(in crate::tui) fn find_task_mut(&mut self, id: TaskId) -> Option<&mut Task> {

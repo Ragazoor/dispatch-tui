@@ -42,12 +42,24 @@ impl<'a> BoardView<'a> {
     /// lens flattens; the columns exempt while no search is active live on
     /// [`TaskStatus::UNFLATTENED`], and nothing here restates which those are.
     pub(in crate::tui) fn is_flattened_for_status(self, status: TaskStatus) -> bool {
-        !status.is_unflattened() || self.search_active()
+        Self::flattens_without_search(status) || self.search_active()
+    }
+
+    /// Whether `status`'s column is flattened whatever the query
+    /// (`BoardView.flattens_without_search`).
+    pub(in crate::tui) fn flattens_without_search(status: TaskStatus) -> bool {
+        !status.is_unflattened()
     }
 
     /// Whether `status`'s column draws epic cards (`BoardView.renders_epics`).
     fn renders_epics(self, status: TaskStatus) -> bool {
         !self.is_flattened_for_status(status) || status == TaskStatus::Done
+    }
+
+    /// Whether `status`'s column draws epic-header rows
+    /// (`BoardView.draws_epic_headers`).
+    fn draws_epic_headers(self, status: TaskStatus) -> bool {
+        self.is_flattened_for_status(status) && !self.renders_epics(status)
     }
 
     /// The orchestrators lens on the main board (`BoardView.orchestrator_view`).
@@ -620,9 +632,8 @@ impl<'a> BoardView<'a> {
         for run in sorted_tasks.chunk_by(|(a, _, _, _), (b, _, _, _)| a == b) {
             let Some(section) = run[0].0 else {
                 // A column with no sections: no section header and nothing to
-                // fold. The searching Backlog still draws its epic tree; Done
-                // draws none (`BoardView.draws_epic_headers`).
-                if status == TaskStatus::Backlog {
+                // fold, but it may still draw its epic tree.
+                if self.draws_epic_headers(status) {
                     self.push_epic_groups(None, run, &epic_lookup, tree, &mut items);
                 } else {
                     items.extend(run.iter().map(|&(_, _, _, t)| ColumnItem::Task(t)));

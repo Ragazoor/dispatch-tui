@@ -149,12 +149,13 @@ impl<'a> BoardFilters<'a> {
         let matched_epics = if query.is_empty() {
             HashSet::new()
         } else {
-            let children = crate::models::build_children_map(epics);
-            epics
-                .iter()
-                .filter(|e| own_search_match(&e.title, e.id.0, &query_lower, id_digits))
-                .flat_map(|e| crate::models::descendant_epic_ids_with_map(e.id, &children))
-                .collect()
+            crate::models::epic_subtree_closure(
+                epics
+                    .iter()
+                    .filter(|e| own_search_match(&e.title, e.id.0, &query_lower, id_digits))
+                    .map(|e| &e.id),
+                epics,
+            )
         };
         BoardFilters {
             filter,

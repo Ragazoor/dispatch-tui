@@ -40,15 +40,15 @@ fn package_columns(app: &App, id: i64) -> Vec<TaskStatus> {
         .collect()
 }
 
-/// Root epic 1 → sub-epic 2; task 10 under 1, task 20 under 2, standalone 30,
-/// all running; backlog tasks 11 under 1 and 21 under 2 give each epic its
-/// Backlog card.
 fn finish_every_task(app: &mut App) {
     for t in &mut app.board.tasks {
         t.status = TaskStatus::Done;
     }
 }
 
+/// Root epic 1 → sub-epic 2; task 10 under 1, task 20 under 2, standalone 30,
+/// all running; backlog tasks 11 under 1 and 21 under 2 give each epic its
+/// Backlog card.
 fn tree_app() -> App {
     let mut app = App::new(vec![
         epic_task(10, 1, TaskStatus::Running),
