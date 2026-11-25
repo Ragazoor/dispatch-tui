@@ -829,9 +829,15 @@ When a prompt names a skill, it names it, says why, and stops. The behaviour com
 
 When a dispatched agent misbehaves (it goes idle, skips a step, or asks when told not to), fix the skill copy first. Dispatch cannot make an agent act: runtime machinery here is a nudge with a guess about when to fire, and it competes with the instructions the agent already reads. Consider it only once the skill text is unambiguous and the agent still does not follow it. When the behaviour cannot be written as an instruction at all, for example when dispatch must observe something the agent has no way to report, ask the operator.
 
+When an agent skips a step, tighten the step's own sentence in plain words, at the step where it applies, then re-test with a real run. A must-do checklist at the top of a skill, or a forced closing line that reports what ran, was tried and rejected as too scripty (task 99137).
+
+### A skill is a goal and the few rules that matter
+
+Write an agent-facing skill as its goal plus the few rules that matter, so the agent has room to judge; a numbered script with repeated warnings reads as noise. Skill tests pin some exact phrases and step headings, so when you trim a skill, keep those anchors or re-anchor the tests.
+
 ### Sample live data before trusting a parser in a prompt
 
-A prompt step that parses, classifies or branches on the shape of external data can read well and still never match what arrives. Prose review cannot see that gap; only the data can. Before you reason about such a step, read real tasks from the epic that feeds it (`task_search`). The same holds for a step that names a command or a file layout. The dependency-bump runbook is the example: its title parsing expected Dependabot's form while the queue held Renovate PRs, and the classification is now code (`src/dispatch/bump.rs::classify`) specified against sampled PRs. When the data and the step disagree, find out which one is wrong (the feed's filter may have changed) before you rewrite either.
+A prompt step that parses, classifies or branches on the shape of external data can read well and still never match what arrives. Prose review cannot see that gap; only the data can. Before you reason about such a step, read real tasks from the epic that feeds it (`task_search`). The same holds for a step that names a command or a file layout. The dependency-bump runbook is the example: its title parsing expected Dependabot's form while the queue held Renovate PRs, and the classification is now code (`src/dispatch/bump.rs::classify`) specified against sampled PRs. When the data and the step disagree, find out which one is wrong (the feed's filter may have changed) before you rewrite either. The same goes for an API a skill encodes from another repo: a sibling checkout can be weeks behind, so `git fetch` and read the remote default branch, or a live GET against staging, before you write it down.
 
 ### Enforce a prompt's claim, then gate the sentence
 
@@ -848,6 +854,8 @@ Before you delete a prohibition that a runbook repeats, look at where the repeat
 ### A rule a tool can refuse belongs in the tool
 
 Prose that forbids a call reaches only the agents the prompt built, and only if they obey it. A tool that refuses reaches every caller, including a task dispatched by hand or resumed later. The review runbooks once opened with "do not wrap up"; `session_wrap-up` now refuses a review-tagged task (`ReviewTasksAreNotWrappedUp` in `docs/specs/mcp-task-tools.allium`) and the line is gone. A refusal must name the way out, and should show where the agent first looks (`task_search`), not only at the call, or the agent does work nothing wanted before it meets the refusal. A refusal is absolute: if there is a legitimate case for the action, give it an explicit escape hatch first, or ask.
+
+A prompt line cannot forbid anything, so word it as guidance at the step where it applies. When you propose a fix for agent misbehaviour, ask first what the agent lacked (a tool, a path, a fact) and give it that; then the line has nothing left to forbid. This complements "Fix the skill text before adding machinery": clearer text fixes a step the agent misread, and a tool or a check fixes a rule that has to hold whatever the agent reads.
 
 ### Resolve a runbook's branches in the prompt builder
 

@@ -12,6 +12,9 @@ description: >-
 
 Turn the issue in the conversation into a task on the board and start an agent
 on it. Do not edit any code yourself: the new agent works in its own worktree.
+A task that maps or coordinates work across repos files one task per repo or
+team this way, and those tasks do the fixing, committing and pushing, each
+with its own worktree, review and CI.
 
 ## Step 1: Write the task
 
@@ -40,6 +43,13 @@ Strip the trailing `/.git`. That main repo root is `repo_path`, never a
 worktree path. If the command fails, or the output does not end in `/.git`,
 ask the user for the path instead of guessing. Do not edit the repo or switch
 its branch; the task is how work reaches it.
+
+When that repo is not the one you are in, finish the description from the repo
+itself. Run `git fetch` there and read its files from the remote default
+branch (`git show origin/HEAD:<path>`): a local checkout can be weeks behind
+and hold stale untracked files. Spell out the practices the new agent follows
+there: contribution docs, hooks, CI commands, changelog and commit style, and
+a merged PR to copy.
 
 ## Step 3: Check for a duplicate
 

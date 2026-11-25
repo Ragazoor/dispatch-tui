@@ -317,6 +317,11 @@ surface VoiceSession {
         -- <url|text> form, which pastes as raw text for the operator
         -- (ShowDraft).
 
+    @guarantee AnnouncementIsAnIntroAndTheList
+        -- A message announcing a schedule or an order is one intro line and
+        -- the list, with no recap, timing notes or sign-off under it
+        -- (ShowDraft).
+
     @guarantee SampleIsVerbatim
         -- The proposed sample file holds the operator's final text exactly as
         -- pasted (ProposeChanges).

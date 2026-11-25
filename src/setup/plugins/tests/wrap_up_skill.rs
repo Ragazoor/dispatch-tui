@@ -236,6 +236,10 @@ fn wrap_up_skill_text_holds_each_session_guarantee() {
             "I'm using the wrap-up skill to complete this task.",
         ),
         (
+            "ADeletedDeliverableIsRedone",
+            "ask what should replace it before you wrap up",
+        ),
+        (
             "TaskIdComesFromTheBranch",
             "leading integer of the `{id}-{slug}` branch name",
         ),

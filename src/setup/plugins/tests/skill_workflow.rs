@@ -397,6 +397,22 @@ fn fix_skill_confirms_then_creates_and_dispatches_a_fix_task_in_the_owning_repo(
             "fix skill must hold AFixLeftInBacklogIsReady: missing {needle:?}"
         );
     }
+    for (guarantee, needle) in [
+        (
+            "ACoordinatingTaskFilesOneTaskPerRepo",
+            "files one task per repo or team",
+        ),
+        (
+            "AnotherReposTaskCarriesItsPractices",
+            "`git show origin/HEAD:<path>`",
+        ),
+        ("AnotherReposTaskCarriesItsPractices", "a merged PR to copy"),
+    ] {
+        assert!(
+            flat.contains(needle),
+            "fix skill must hold {guarantee}: missing {needle:?}"
+        );
+    }
     let at = |needle: &str| {
         content
             .find(needle)

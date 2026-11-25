@@ -18,6 +18,15 @@ fn pull_request_skill_text_holds_each_session_guarantee() {
     let content = pull_request_text();
     for (guarantee, needle) in [
         ("ForAHumanWithAMinute", "in about a minute"),
+        (
+            "UpstreamFixGoesStraightToAPr",
+            "open the PR directly and explain the problem in its body",
+        ),
+        ("DeploysFromTheTaskBranch", "use the task's own branch"),
+        (
+            "ARevertedPrIsReRunAsANewTask",
+            "a re-run is a new task with a new PR",
+        ),
         ("RepoRulesComeFirst", "PR template"),
         ("OneChangePerPr", "the whole diff"),
         ("TitleIsOneAction", "72 characters"),

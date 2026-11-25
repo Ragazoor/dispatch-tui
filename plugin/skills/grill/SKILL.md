@@ -36,4 +36,10 @@ a decision, probe its edges: nulls, concurrent agents, the failure path.
   captures, and implementation details.
 
 Keep an ADR to a few short paragraphs under `Status`, `Context`, `Decision`
-and `Consequences`.
+and `Consequences`. When one request bundles several decisions, propose one
+ADR per separable decision: one whose alternatives differ. Frame a safety
+technique (a version handle for optimistic concurrency, say) as a tool applied
+where its risk is real, and leave obvious practice out. Where an ADR weighs
+alternatives, list only the options it rejected; an option the design gets for
+free, or one to revisit later, goes in a separate "Future prospects" list below
+them, so it does not read as rejected.

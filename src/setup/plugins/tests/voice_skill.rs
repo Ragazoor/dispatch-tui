@@ -45,6 +45,10 @@ fn voice_skill_text_holds_each_session_guarantee() {
             "do not fall back to the default",
         ),
         ("DraftStaysInChat", "Show the draft in the chat only"),
+        (
+            "AnnouncementIsAnIntroAndTheList",
+            "one intro line and the list, with nothing under it",
+        ),
         ("LinksAreMarkdown", "a Markdown link, `[text](url)`"),
         ("LinksAreMarkdown", "never Slack's `<url|text>` form"),
         (

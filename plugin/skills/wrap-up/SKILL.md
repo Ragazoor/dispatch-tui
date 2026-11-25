@@ -17,6 +17,8 @@ choose the action → `/retro` → verify (rebase and pr only) → commit → `s
 
 If the task's deliverable is findings (research, a progress check), give a short summary of them in chat first: a note written into the repo does not replace it. If the deliverable is a published link (an artifact, a shared document), set it as the task's url with `task_update` and `url_type: "other"` before Step 7. A PR's URL is different: it goes to `session_exit`.
 
+If the task was re-dispatched and the operator deleted the earlier session's deliverable, that means redo it, not drop it: ask what should replace it before you wrap up.
+
 If invoked with an argument (`/wrap-up rebase`, `pr` or `done`), that is the chosen action: skip Step 4. Ignore any other argument.
 
 ## Step 1: Get the task ID from the current branch

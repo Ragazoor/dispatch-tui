@@ -940,6 +940,11 @@ surface WrapUpSession {
         -- (tasks.allium covers the url field). A PR is not such a link: its
         -- URL travels with session_exit (PrPathIsAuthoredByTheAgent).
 
+    @guarantee ADeletedDeliverableIsRedone
+        -- When a re-dispatched task finds that the operator deleted the
+        -- earlier session's deliverable, that means redo it, not drop the
+        -- task: the agent asks what should replace it before wrapping up.
+
     @guarantee PrPathIsAuthoredByTheAgent
         -- On the pr path the agent writes the PR itself, from its own diff: a
         -- title and a body that describe the work actually shipped, then

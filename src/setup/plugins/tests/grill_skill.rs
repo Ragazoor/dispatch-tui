@@ -85,6 +85,16 @@ fn grill_skill_text_holds_each_session_guarantee() {
             "`Status`, `Context`, `Decision` and `Consequences`",
         ),
         ("AdrShape", "a few short paragraphs"),
+        (
+            "OneAdrPerSeparableDecision",
+            "one ADR per separable decision",
+        ),
+        ("SafetyTechniquesAreTools", "where its risk is real"),
+        (
+            "AlternativesAreRealRejections",
+            "list only the options it rejected",
+        ),
+        ("AlternativesAreRealRejections", "\"Future prospects\""),
     ] {
         assert!(
             content.contains(needle),

@@ -257,6 +257,20 @@ surface PullRequestSession {
         -- body describes the PR as it is now, not a log of review rounds
         -- (BranchMovedAfterOpen).
 
+    @guarantee UpstreamFixGoesStraightToAPr
+        -- A small fix to an upstream repo, already proven, is opened as a PR
+        -- with the problem explained in its body, with no separate issue
+        -- first, unless that repo's own rules ask for one (RepoRulesComeFirst).
+
+    @guarantee DeploysFromTheTaskBranch
+        -- When a task needs a branch to run a workflow_dispatch deploy from,
+        -- the task's own branch serves; no separately named branch is pushed.
+
+    @guarantee ARevertedPrIsReRunAsANewTask
+        -- When the task's PR was merged and then reverted, the agent tells
+        -- the user that a re-run is a new task with a new PR, rather than
+        -- opening another PR from the old task.
+
     @guarantee DiffsAgainstTheRemoteBase
         -- The PR merges into the remote base branch, so the agent fetches it
         -- and reads the range from origin/<base>. In a dispatch worktree the

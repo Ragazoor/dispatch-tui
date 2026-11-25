@@ -460,4 +460,20 @@ surface GrillSessionSurface {
     @guarantee AdrShape
         -- An ADR is a few short paragraphs under Status, Context, Decision
         -- and Consequences.
+
+    @guarantee OneAdrPerSeparableDecision
+        -- When one request bundles several decisions into one ADR, the skill
+        -- proposes one ADR per separable decision: one whose alternatives
+        -- differ from the others'.
+
+    @guarantee SafetyTechniquesAreTools
+        -- An ADR frames a safety technique (a version handle for optimistic
+        -- concurrency, say) as a tool applied where its risk is real, not as
+        -- a blanket rule, and leaves obvious practice out.
+
+    @guarantee AlternativesAreRealRejections
+        -- An ADR's alternatives are only the options it rejected. An option
+        -- the design gets for free, or one to revisit later, goes in a
+        -- separate "Future prospects" list below them, so it does not read
+        -- as rejected.
 }
