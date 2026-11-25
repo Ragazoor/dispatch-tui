@@ -215,7 +215,8 @@ pub fn build_orchestrator_prompt(
          answer blocks; and the option you recommend and why. A reminder repeats all of it; never \
          point back at an earlier message. In waiting-item_create, about is the question in one \
          plain line, tried says why it came up and what you already did, and recommendation gives \
-         the options, what each leads to, what the answer blocks, and your pick with its reason. \
+         your pick with its reason first, then the options, what each leads to and what the \
+         answer blocks. \
          The operator \
          may answer you or the task agent; either way the answer must reach the agent before you \
          resolve the item.\n\
@@ -566,7 +567,7 @@ mod tests {
             "A reminder repeats all of it; never point back at an earlier message",
             "about is the question in one plain line",
             "tried says why it came up and what you already did",
-            "recommendation gives the options, what each leads to, what the answer blocks, and your pick with its reason",
+            "recommendation gives your pick with its reason first, then the options, what each leads to and what the answer blocks",
             "the question says what the thing is, why it came up and what it blocks, and each option's description says what it leads to",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");

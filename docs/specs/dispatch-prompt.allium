@@ -1764,7 +1764,11 @@ surface OrchestratorSessionPrompt {
         --     up explained; why it came up; each option and what it leads
         --     to; what the answer blocks; and the recommendation with its
         --     reason; a reminder repeats it and never points back at an
-        --     earlier message; and that the
+        --     earlier message; in waiting-item_create, about is the question
+        --     in one plain line, tried why it came up and what it already
+        --     did, and recommendation its pick with the reason first, then
+        --     the options, what each leads to and what the answer blocks;
+        --     and that the
         --     operator's answer, given to it or to the task agent, must reach
         --     the agent before the item is resolved; and that while the
         --     operator is present in its session (typed a message there; this

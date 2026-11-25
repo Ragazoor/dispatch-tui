@@ -1603,8 +1603,8 @@ rule OrchestratorMemoryViaMcp {
         -- description and field descriptions ask for the context the operator
         -- needs to decide alone (orch/GivesTheOperatorTheContextToDecide):
         -- about the question in one plain line, tried why it came up and
-        -- what was done, recommendation the options, what each leads to,
-        -- what the answer blocks, and the pick with its reason.
+        -- what was done, recommendation the pick with its reason first, then
+        -- the options, what each leads to and what the answer blocks.
         -- epic-note_create(text), epic-note_update(epic_note_id, text?, done?),
         -- epic-note_delete(epic_note_id): orch/WriteEpicNote, ChangeEpicNote,
         -- RemoveEpicNote, on its own epic's notes only. An update with

@@ -691,7 +691,7 @@ the operator can decide from the item alone, without reading the agents' message
                 "task_id": {"type": "integer", "description": "The task it is about. Leave it out for the epic as a whole."},
                 "about": {"type": "string", "description": "The question or the problem in one plain line; explain any term an agent made up"},
                 "tried": {"type": "string", "description": "Why the question came up, and what you already did about it"},
-                "recommendation": {"type": "string", "description": "Each option and what it leads to, what the answer blocks, and your pick and why"}
+                "recommendation": {"type": "string", "description": "Your pick and why first, then each option and what it leads to, and what the answer blocks"}
             },
             "required": ["about", "tried", "recommendation"]
         };

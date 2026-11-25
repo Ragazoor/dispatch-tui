@@ -1284,15 +1284,19 @@ surface OrchestratorAnswerLine {
         -- In waiting-item_create the three fields carry it: about is the
         -- question in one plain line, since the board shows it as one row;
         -- tried says why it came up and what was already done; recommendation
-        -- gives the options, what each leads to, what the answer blocks, and
-        -- the pick with its reason. In an AskUserQuestion dialog the question
+        -- gives the pick with its reason first, then the options, what each
+        -- leads to and what the answer blocks, so a row cut to the board's
+        -- width still shows the pick. In an AskUserQuestion dialog the question
         -- carries what the thing is, why it came up and what it blocks, and
         -- each option's description says what that option leads to.
-        -- An item the board raises itself (AgentCrashed, StartFailed,
-        -- WrapUpConflict, StaleAgentDidNotAnswer, LongWaitInReview, the
-        -- orchestrator-down item) keeps its fixed text; when the orchestrator
-        -- mentions one to the operator, it gives the same context from the
-        -- task and the board.
+        -- The short strings in AgentCrashed, StartFailed, WrapUpConflict,
+        -- StaleAgentDidNotAnswer and LongWaitInReview name the gist of the
+        -- item; the orchestrator raises those items itself and writes them
+        -- under this guarantee. The one item the board raises itself, with
+        -- a fixed text, is the orchestrator-down item
+        -- (OrchestratorThatKeepsDyingWaitsForTheOperator); when the
+        -- orchestrator mentions it to the operator, it gives the same
+        -- context from the board.
 
     @guarantee AsksOpenItemsWithAQuestionDialog
         -- When an item of the epic waits for the operator and the operator
