@@ -879,6 +879,17 @@ given {
 -- is called the only-active filter everywhere else in this file:
 -- BoardLens.only_active is that predicate's switch.
 --
+-- A selection acts only on the cards flat_active shows. A selected card the
+-- only-active filter hides stays selected, but no key acts on it or changes
+-- it: the keys that act on a selection (x, H/L, m, w, J/K, v, a, T, Esc's
+-- clear_selection and the like) and the confirmations they open see only
+-- the selected cards the lens shows, and with none shown a key acts on the
+-- cursor card as it does with no selection. A hidden selected card is back
+-- in the selection when the lens shows it again: a step to flat, or its
+-- task's session starting. A shown selected card whose session ends while
+-- flat_active is on is hidden the same way. The orchestrator view keeps a
+-- selection the same way ("Orchestrator View").
+--
 -- State model:
 --   - One lens per board, preserved as the user navigates into sub-epics and
 --     back out. Under the orchestrators lens, entering an epic shows it flat
@@ -1869,10 +1880,3 @@ surface TextInputField {
         -- shared UI helpers, described in docs/conventions.md ("Single-line
         -- text-field caret"), not domain logic.
 }
-
-------------------------------------------------------------
--- Open Questions
-------------------------------------------------------------
-
--- Raised by zlata2 while the operator was away ("Orchestrator View").
-open question "A selection made under flat survives a step to flat_active, where the keys that act on a selection (x, H/L, m) then act on selected cards the only-active filter hides. Should they, or should flat_active ignore a selection of hidden cards as the orchestrator view does?"
