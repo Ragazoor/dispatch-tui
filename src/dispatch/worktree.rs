@@ -998,7 +998,7 @@ fn remove_worktree_and_branch(
     // arm below skips the delete.
     let outcome = git_in_unbounded(
         runner,
-        &repo,
+        repo,
         &["worktree", "remove", "--force", worktree_path],
     );
     let failure = match &outcome {
@@ -1028,7 +1028,7 @@ fn remove_worktree_and_branch(
                     "git worktree remove failed; deleting the directory directly"
                 );
             }
-            delete_leftover_worktree_dir(&repo, worktree_path, true).with_context(|| {
+            delete_leftover_worktree_dir(repo, worktree_path, true).with_context(|| {
                 format!("git worktree remove failed for path {worktree_path}: {stderr}")
             })?;
 
@@ -1039,20 +1039,15 @@ fn remove_worktree_and_branch(
             // the record still claims the branch. So it runs BEFORE step 3.
             // Best-effort: prune only drops records whose directory is gone,
             // which the delete above has just made true for this one.
-            prune_worktrees(runner, &repo, SUBPROCESS_TIMEOUT);
+            prune_worktrees(runner, repo, SUBPROCESS_TIMEOUT);
         }
         // Git removed its own record here, so there is nothing to prune.
-        None => delete_leftover_worktree_dir(&repo, worktree_path, false)?,
+        None => delete_leftover_worktree_dir(repo, worktree_path, false)?,
     }
 
     if let Some(branch) = branch_from_worktree(worktree_path) {
         // Best-effort: ignore errors (branch may not exist).
-        let _ = git_in(
-            runner,
-            &repo,
-            &["branch", "-D", &branch],
-            SUBPROCESS_TIMEOUT,
-        );
+        let _ = git_in(runner, repo, &["branch", "-D", &branch], SUBPROCESS_TIMEOUT);
     }
 
     Ok(())

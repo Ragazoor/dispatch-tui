@@ -581,7 +581,7 @@ fn dispatch_with_prompt(
     // Resolve the repo's base branch (task base_branch or detected default).
     let resolved: String = base_branch
         .map(str::to_owned)
-        .unwrap_or_else(|| detect_default_branch(&repo_path, runner));
+        .unwrap_or_else(|| detect_default_branch(repo_path, runner));
 
     // Review tasks (pr-review / dependabot / release-please) that carry a PR URL base
     // their worktree on the PR's head branch so the agent sees the PR's code.
@@ -615,7 +615,7 @@ fn dispatch_with_prompt(
     launch_agent(
         task,
         agent_name,
-        &repo_path,
+        repo_path,
         &provision,
         &full_prompt,
         runner,
