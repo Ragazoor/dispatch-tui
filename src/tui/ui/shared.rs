@@ -223,7 +223,6 @@ pub(in crate::tui::ui) fn render_top_indicators(frame: &mut Frame, app: &App, ar
             shown,
         )
     };
-    let in_epic = Some(crate::keybindings::KeyContext::InsideEpicView);
     // The store this board is connected to, in every state and in the same
     // muted style as the other badges (sync.allium: ConnectionIndicator,
     // `TheStoreIsAlwaysNamed`). A board on the wrong store otherwise looks
@@ -260,11 +259,10 @@ pub(in crate::tui::ui) fn render_top_indicators(frame: &mut Frame, app: &App, ar
             }
 
             // Group-by-repo indicator — shown for all epics
-            let group = key(in_epic, "toggle_group_by_repo", "R");
             let (label, style) = if epic.group_by_repo {
-                (format!("group:on [{group}]  "), Style::default().fg(GREEN))
+                ("group:on  ", Style::default().fg(GREEN))
             } else {
-                (format!("group:off [{group}]  "), Style::default().fg(MUTED))
+                ("group:off  ", Style::default().fg(MUTED))
             };
             parts.push(Span::styled(label, style));
         }

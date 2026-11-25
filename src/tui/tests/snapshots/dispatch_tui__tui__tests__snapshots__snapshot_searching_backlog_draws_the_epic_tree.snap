@@ -1,6 +1,5 @@
 ---
 source: src/tui/tests/snapshots.rs
-assertion_line: 988
 expression: "render_to_string(&mut app, 120, 30)"
 ---
                                                                                                                   🔕  [N]
@@ -32,4 +31,4 @@ Ten ───────────────────────── 
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-[/fix] [flat] [Space] dispatch  [Y] ready  [e]dit  [L] move  [x] done  [Enter] detail  [c]opy  [a] select all  [n]ew  [E
+[/fix] [flat] [Space] dispatch  [R]eady  [e]dit  [L] move  [x] done  [Enter] detail  [c]opy  [a] select all  [n]ew  [E]p

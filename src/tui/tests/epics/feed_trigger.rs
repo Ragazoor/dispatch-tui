@@ -594,31 +594,23 @@ fn flat_view_backlog_no_substatus_labels() {
     );
 }
 
+/// Grouping is set in the epic editor only (epics.allium:
+/// GroupByRepoFromEditor); R in an epic view leaves it alone.
 #[test]
-fn shift_r_in_epic_view_toggles_group_by_repo() {
+fn r_in_epic_view_leaves_group_by_repo_alone() {
     let mut app = App::new(vec![]);
     let mut epic = make_epic(42);
     epic.group_by_repo = false;
     epic.feed_command = Some("echo '[]'".to_string());
     app.board.epics = vec![epic];
-
-    // Enter epic view
     app.update(Message::Epic(crate::tui::messages::EpicMessage::Enter(
         EpicId(42),
     )));
 
-    // Press Shift+R — should return ToggleGroupByRepo command with group_by_repo = true
-    let cmds = app.handle_key(make_key(KeyCode::Char('R')));
-    assert!(cmds.iter().any(|c| matches!(
-        c,
-        Command::Epic(crate::tui::commands::EpicCommand::ToggleGroupByRepo {
-            id: EpicId(42),
-            group_by_repo: true
-        })
-    )));
+    let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('R'))));
 
-    // Also verify in-memory state was updated
-    assert!(app.board.epics[0].group_by_repo);
+    assert!(cmds.is_empty(), "{cmds:?}");
+    assert!(!app.board.epics[0].group_by_repo);
 }
 
 #[test]
@@ -645,8 +637,8 @@ fn epic_view_header_shows_group_by_repo_on_for_feed_epic() {
 
     let buf = render_to_buffer(&mut app, 120, 30);
     assert!(
-        buffer_contains(&buf, "group:on [R]"),
-        "Expected 'group:on [R]' in header for feed epic with group_by_repo=true"
+        buffer_contains(&buf, "group:on") && !buffer_contains(&buf, "[R]"),
+        "Expected 'group:on' with no key hint in header for feed epic with group_by_repo=true"
     );
 }
 
@@ -663,8 +655,8 @@ fn epic_view_header_shows_group_by_repo_off_for_feed_epic() {
 
     let buf = render_to_buffer(&mut app, 120, 30);
     assert!(
-        buffer_contains(&buf, "group:off [R]"),
-        "Expected 'group:off [R]' in header for feed epic with group_by_repo=false"
+        buffer_contains(&buf, "group:off") && !buffer_contains(&buf, "[R]"),
+        "Expected 'group:off' with no key hint in header for feed epic with group_by_repo=false"
     );
 }
 
@@ -681,8 +673,8 @@ fn epic_view_header_shows_group_indicator_for_non_feed_epic() {
 
     let buf = render_to_buffer(&mut app, 120, 30);
     assert!(
-        buffer_contains(&buf, "group:off [R]"),
-        "Expected 'group:off [R]' indicator in header for non-feed epic with group_by_repo=false"
+        buffer_contains(&buf, "group:off") && !buffer_contains(&buf, "[R]"),
+        "Expected 'group:off' indicator with no key hint in header for non-feed epic with group_by_repo=false"
     );
 }
 
@@ -729,8 +721,8 @@ fn epic_header_omits_append_only_marker_when_flag_clear() {
     );
 }
 
-/// No bracketed key hint, unlike `[U]` and `[R]`. A bracket in this row means
-/// "press this to toggle", and there is deliberately no keybinding for a flag
+/// No bracketed key hint. A bracket in this row means "press this to
+/// toggle", and there is deliberately no keybinding for a flag
 /// whose OFF direction can delete every accumulated task (feeds.allium:
 /// AppendOnlyFeed).
 #[test]

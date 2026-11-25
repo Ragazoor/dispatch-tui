@@ -46,7 +46,7 @@
 --     prefers reading gets the whole story.
 --   - The README links to the guide.
 --   - The guide answers only to the keys its tour teaches (see
---     GuideKeyRunsItsDeclaredAction), plus z, U, Y and Space's other card
+--     GuideKeyRunsItsDeclaredAction), plus z, U, R and Space's other card
 --     actions, so the banner fits on one line. Keys that only show a toast
 --     or that a first visit does not need (n, E, D, [ ] gg G, L, H) are left
 --     out. A key joins only when the tour gains a step that uses it.

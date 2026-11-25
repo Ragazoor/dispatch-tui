@@ -467,6 +467,7 @@ impl TuiRuntime {
         let mut fields = parse_epic_editor_output(&text);
         let parse_errors = std::mem::take(&mut fields.errors);
         let orchestration = crate::editor::orchestration_change(switch.as_ref(), &fields);
+        let grouping = fields.group_by_repo.filter(|g| *g != epic.group_by_repo);
         let applied = apply_epic_editor_fields(&epic, fields);
 
         let epic_id = epic.id;
@@ -496,8 +497,15 @@ impl TuiRuntime {
         // A change TO a non-empty command, for the take-over prompt below.
         let feed_command_changed = matches!(edit.feed_command, Some(Some(_)));
         if params.updated_field_names().is_empty() {
-            // Nothing sent: nothing changes on the board either.
             emit_parse_errors(app, &parse_errors);
+            if let Some(group_by_repo) = grouping {
+                if self.write_group_by_repo(app, epic_id, group_by_repo).await {
+                    edit.group_by_repo = Some(group_by_repo);
+                    app.update(Message::Epic(crate::tui::messages::EpicMessage::Edited(
+                        edit,
+                    )));
+                }
+            }
             if let Some(change) = orchestration {
                 self.write_orchestration_change(app, epic_id, change).await;
             }
@@ -515,6 +523,11 @@ impl TuiRuntime {
             return vec![];
         }
         emit_parse_errors(app, &parse_errors);
+        if let Some(group_by_repo) = grouping {
+            if self.write_group_by_repo(app, epic_id, group_by_repo).await {
+                edit.group_by_repo = Some(group_by_repo);
+            }
+        }
         let mut cmds = app.update(Message::Epic(crate::tui::messages::EpicMessage::Edited(
             edit,
         )));
@@ -551,6 +564,34 @@ impl TuiRuntime {
 }
 
 impl TuiRuntime {
+    /// The save's grouping write, after the epic's other fields and before
+    /// the switch (`epics.allium: GroupByRepoFromEditor`). Whether the store
+    /// accepted it.
+    async fn write_group_by_repo(
+        &self,
+        app: &mut App,
+        epic: models::EpicId,
+        group_by_repo: bool,
+    ) -> bool {
+        match self
+            .epic_svc
+            .set_epic_group_by_repo(epic, group_by_repo)
+            .await
+        {
+            Ok(()) => {
+                // The same transaction may have moved tasks between epics.
+                self.exec_refresh_epics_from_db(app).await;
+                true
+            }
+            Err(e) => {
+                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                    format!("Group by repo was not changed: {e}"),
+                )));
+                false
+            }
+        }
+    }
+
     /// The save's switch write, after the epic's other fields. A refusal is
     /// reported and leaves them saved (`epics.allium: EditEpic`).
     async fn write_orchestration_change(

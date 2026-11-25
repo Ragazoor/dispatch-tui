@@ -394,3 +394,199 @@ async fn a_refused_switch_keeps_the_rest_of_the_edit() {
         app.error_popup()
     );
 }
+
+// ---- the grouping section (epics.allium: EditEpic, GroupByRepoFromEditor) ----
+
+fn saved_with_group(title: &str, feed_command: &str, interval: &str, group: &str) -> EditorOutcome {
+    EditorOutcome::Saved(format!(
+        "--- TITLE ---\n{title}\n--- DESCRIPTION ---\n\n--- FEED_COMMAND ---\n{feed_command}\n--- FEED_INTERVAL_SECS ---\n{interval}\n--- GROUP_BY_REPO ---\n{group}\n"
+    ))
+}
+
+/// Puts `epic` on the board as the store holds it.
+async fn on_board(db: &Store, app: &mut App, epic: crate::models::EpicId) {
+    let stored = db.get_epic(epic).await.unwrap();
+    app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
+        vec![stored],
+    )));
+}
+
+fn shown_group(app: &App, epic: crate::models::EpicId) -> bool {
+    app.epics()
+        .iter()
+        .find(|e| e.id == epic)
+        .expect("the epic is on the board")
+        .group_by_repo
+}
+
+async fn task_on(db: &Store, epic: crate::models::EpicId, repo: &str) {
+    use crate::store::{CreateTaskRequest, TaskCrud};
+    db.create_task(CreateTaskRequest {
+        epic_id: Some(epic),
+        ..CreateTaskRequest::fixture("task", repo)
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn grouping_on_moves_a_non_feed_epics_tasks_into_repo_sub_epics() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let epic = db.create_epic("Root", "", None).await.unwrap();
+    task_on(&db, epic.id, "/x/alpha").await;
+    on_board(&db, &mut app, epic.id).await;
+
+    rt.finalize_epic_edit(
+        &mut app,
+        epic.clone(),
+        None,
+        saved_with_group("Root", "", "", "on"),
+    )
+    .await;
+
+    assert!(db.get_epic(epic.id).await.unwrap().group_by_repo);
+    assert!(db.list_tasks_for_epic(epic.id).await.is_empty());
+    assert_eq!(db.list_sub_epics(epic.id).await.len(), 1);
+    assert!(
+        shown_group(&app, epic.id),
+        "the header shows the stored flag"
+    );
+    assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
+}
+
+#[tokio::test]
+async fn grouping_off_pulls_the_tasks_back_to_the_epic() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let epic = db.create_epic("Root", "", None).await.unwrap();
+    task_on(&db, epic.id, "/x/alpha").await;
+    rt.finalize_epic_edit(
+        &mut app,
+        epic.clone(),
+        None,
+        saved_with_group("Root", "", "", "on"),
+    )
+    .await;
+    let grouped = db.get_epic(epic.id).await.unwrap();
+
+    rt.finalize_epic_edit(
+        &mut app,
+        grouped,
+        None,
+        saved_with_group("Root", "", "", "off"),
+    )
+    .await;
+
+    assert!(!db.get_epic(epic.id).await.unwrap().group_by_repo);
+    assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
+}
+
+#[tokio::test]
+async fn an_empty_or_unparseable_grouping_section_changes_nothing() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let epic = db.create_epic("Root", "", None).await.unwrap();
+    db.patch_epic(epic.id, &crate::store::EpicPatch::new().group_by_repo(true))
+        .await
+        .unwrap();
+    let opened = db.get_epic(epic.id).await.unwrap();
+
+    rt.finalize_epic_edit(
+        &mut app,
+        opened.clone(),
+        None,
+        saved_with_group("Root", "", "", ""),
+    )
+    .await;
+    assert!(db.get_epic(epic.id).await.unwrap().group_by_repo);
+
+    rt.finalize_epic_edit(
+        &mut app,
+        opened,
+        None,
+        saved_with_group("Renamed", "", "", "of"),
+    )
+    .await;
+    let after = db.get_epic(epic.id).await.unwrap();
+    assert!(after.group_by_repo, "a typo must not turn grouping off");
+    assert_eq!(after.title, "Renamed");
+    assert!(
+        app.status_message()
+            .is_some_and(|m| m.contains("GROUP_BY_REPO")),
+        "got {:?}",
+        app.status_message()
+    );
+}
+
+/// The reachable refusal: grouping an append-only epic. It is reported, the
+/// other fields stay saved, and the header never shows the refused value.
+#[tokio::test]
+async fn a_refused_grouping_keeps_the_rest_of_the_edit_and_shows_the_stored_flag() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let epic = db.create_epic("Log", "", None).await.unwrap();
+    db.patch_epic(
+        epic.id,
+        &crate::store::EpicPatch::new().feed_append_only(true),
+    )
+    .await
+    .unwrap();
+    let opened = db.get_epic(epic.id).await.unwrap();
+    on_board(&db, &mut app, epic.id).await;
+
+    rt.finalize_epic_edit(
+        &mut app,
+        opened,
+        None,
+        saved_with_group("Renamed", "", "", "on"),
+    )
+    .await;
+
+    let after = db.get_epic(epic.id).await.unwrap();
+    assert_eq!(after.title, "Renamed");
+    assert!(!after.group_by_repo);
+    assert!(!shown_group(&app, epic.id));
+    assert!(
+        app.error_popup()
+            .is_some_and(|m| m.contains("Group by repo was not changed")),
+        "{:?}",
+        app.error_popup()
+    );
+}
+
+/// A save whose fields write is refused sends no grouping write.
+#[tokio::test]
+async fn a_refused_edit_sends_no_grouping_write() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let epic = db.create_epic("Root", "", None).await.unwrap();
+
+    rt.finalize_epic_edit(
+        &mut app,
+        epic.clone(),
+        None,
+        saved_with_group("Root", "true", "10", "on"),
+    )
+    .await;
+
+    assert!(!db.get_epic(epic.id).await.unwrap().group_by_repo);
+}
+
+/// The grouping write follows the fields write, so a feed command set in the
+/// same save makes the epic a feed epic first and no task migration runs.
+#[tokio::test]
+async fn grouping_set_with_a_new_feed_command_moves_no_task() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let epic = db.create_epic("Root", "", None).await.unwrap();
+    task_on(&db, epic.id, "/x/alpha").await;
+
+    rt.finalize_epic_edit(
+        &mut app,
+        epic.clone(),
+        None,
+        saved_with_group("Root", "true", "", "on"),
+    )
+    .await;
+
+    let after = db.get_epic(epic.id).await.unwrap();
+    assert!(after.group_by_repo);
+    assert_eq!(after.feed_command.as_deref(), Some("true"));
+    assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
+    assert!(db.list_sub_epics(epic.id).await.is_empty());
+}

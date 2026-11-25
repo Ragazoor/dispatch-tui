@@ -15,6 +15,7 @@ fn epic_edited_splices_all_fields_including_feed_settings() {
         description: Some("New description".to_string()),
         feed_command: Some(Some("gh api repos/x/pulls".to_string())),
         feed_interval_secs: Some(Some(300)),
+        group_by_repo: None,
     };
 
     app.update(Message::Epic(crate::tui::messages::EpicMessage::Edited(

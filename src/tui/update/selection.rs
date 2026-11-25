@@ -1,6 +1,6 @@
 //! Selection state and batch operation handlers.
 
-use crate::models::{Epic, EpicId, TaskId, TaskStatus};
+use crate::models::{EpicId, TaskId, TaskStatus};
 
 use super::super::types::*;
 use super::super::App;
@@ -445,19 +445,4 @@ impl App {
         self.select.tasks.clear();
         cmds
     }
-}
-
-/// Flip an epic's group-by-repo flag in the board's copy and emit the store
-/// write. No such epic: nothing happens.
-pub(in crate::tui) fn toggle_epic_group_by_repo(epics: &mut [Epic], id: EpicId) -> Vec<Command> {
-    let Some(epic) = epics.iter_mut().find(|e| e.id == id) else {
-        return vec![];
-    };
-    epic.group_by_repo = !epic.group_by_repo;
-    vec![Command::Epic(
-        crate::tui::commands::EpicCommand::ToggleGroupByRepo {
-            id,
-            group_by_repo: epic.group_by_repo,
-        },
-    )]
 }

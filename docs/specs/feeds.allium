@@ -2398,7 +2398,7 @@ rule FlatFeedReconcile {
 
     -- The OFF-side counterpart to GroupedFeedUpsert's ON-side migration. When
     -- grouping is turned OFF on a feed epic, the flag flip is synchronous
-    -- (epics.allium: ToggleGroupByRepo) but does NOT itself move any task.
+    -- (epics.allium: GroupByRepoFromEditor) but does NOT itself move any task.
     -- Reconciliation is deferred to the NEXT feed sync — this rule, the flat
     -- dispatch branch (see "Strategy precedence" below).
     --
@@ -3743,7 +3743,7 @@ rule DropClosedRetiredFeedItems {
 --      now-empty sub-epics, THEN UpsertFeedTasks on the parent. The re-home
 --      step is the OFF-side counterpart to GroupedFeedUpsert's ON-side
 --      migration; it heals a feed epic whose grouping was just toggled off
---      (epics.allium ToggleGroupByRepo), which flips the flag but moves no task
+--      (epics.allium GroupByRepoFromEditor), which flips the flag but moves no task
 --      synchronously. When the epic has no RepoGroup sub-epics this reduces to
 --      a plain UpsertFeedTasks.
 -- The reviews_parent path lives in its own function (ingest_role_routed),

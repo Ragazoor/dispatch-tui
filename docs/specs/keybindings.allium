@@ -441,7 +441,7 @@ enum KeyReceiver { dispatch | tmux }
 --                              (any view)
 --   inside_nested_view        "inside an epic or work package   q: exit_epic; Q: exit_all_epics
 --                              view" (search active or not)
---   inside_epic_view          "inside an epic view"             R, I: resolve_waiting_item
+--   inside_epic_view          "inside an epic view"             I: resolve_waiting_item
 --                              (search active or not; a subset
 --                              of inside_nested_view)
 --   nested_view_no_search     "inside an epic or work package   Esc: exit_epic
@@ -457,7 +457,7 @@ enum KeyReceiver { dispatch | tmux }
 --   (search_active, nested_view_no_search, with_selection) are each mutually
 --   exclusive by these definitions. Esc on the top-level board with no
 --   search, no selection and the cursor off a select-all row has no row and
---   does nothing; so do R and I outside an epic view.
+--   does nothing; so does I outside an epic view.
 --   O (open_orchestrator) has no context: it acts in an epic view, on a
 --   task card of a covered epic (orchestrators.allium: OrchestratorKey) and
 --   on an orchestrator card (orchestrators.allium: KeysOnTheCard),
@@ -485,7 +485,7 @@ enum KeyReceiver { dispatch | tmux }
 --                                                                selection when tasks are selected);
 --                                                                w: link_work_package;
 --                                                                b: toggle_bookmark;
---                                                                Y: toggle_ready (sets or clears
+--                                                                R: toggle_ready (sets or clears
 --                                                                the ready mark on a backlog task;
 --                                                                any other task card says only a
 --                                                                backlog task can be marked ready)

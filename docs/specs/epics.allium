@@ -94,6 +94,22 @@ rule EditEpic {
     -- Status, plan_path and sort_order are not editable via the epic
     -- editor.
     --
+    -- == The grouping section ==
+    -- One more section: GROUP_BY_REPO (on | off), opened with the epic's
+    -- group_by_repo as it stands. It is the board's only way to set the
+    -- flag (GroupByRepoFromEditor); no key toggles it. An empty, missing or
+    -- unparseable value leaves the flag as it was, and an unparseable one is
+    -- a parse error reported with the others: "off" on a non-feed epic moves
+    -- every task out of its repo sub-epics, so only a written on or off
+    -- changes the flag. A changed value is its own write, sent after the
+    -- fields above are accepted (so a FEED_COMMAND changed in the same save
+    -- is already stored when the grouping write decides whether to migrate)
+    -- and before the orchestrator section's write. A save whose fields write
+    -- is refused sends no grouping write. A refused grouping write (an
+    -- append-only epic) is reported as an error and leaves the fields above
+    -- saved; the board shows the stored flag throughout, never the edited
+    -- value before the store accepted it.
+    --
     -- == The orchestrator section ==
     -- Three more sections: ORCHESTRATOR (on | off), START_RULE
     -- (marked_only | everything) and MAX_PARALLEL (an integer of at least
@@ -181,6 +197,12 @@ rule EditEpic {
         -- names another host of the same person. See @guidance for the
         -- prompt this sits behind and feeds.allium: OverrideFeedOwner for
         -- what accepting it does.
+        -- GROUP_BY_REPO: only a parsed on or off that differs from the opened
+        -- flag is sent, after the fields above and only when they were
+        -- accepted (or nothing above was sent).
+        if accepted and edited.group_by_repo != null
+           and edited.group_by_repo != opened.group_by_repo:
+            GroupByRepoFromEditor(epic, edited.group_by_repo)
         if accepted and feed_command != null and feed_command != opened.feed_command:
             let existing_owner = core/PollOwner{scope: epic, scope_id: epic.id}
             if exists existing_owner and existing_owner.host != core/local_host():
@@ -854,7 +876,7 @@ rule UpdateEpicViaMcp {
     -- repo-group sub-epic, and feed_append_only combined with group_by_repo or
     -- a feed role, each with the wording given here, against the rows the
     -- store holds and for every client that patches an epic (this tool,
-    -- ReparentEpicFromTui, ToggleGroupByRepo). EpicService passes the patch
+    -- ReparentEpicFromTui, GroupByRepoFromEditor). EpicService passes the patch
     -- through; it keeps only the checks that are about the request (an empty
     -- patch, the feed interval floor) and the not-found answer, including
     -- the existence of a named parent. So a call that names a missing parent
@@ -999,16 +1021,17 @@ rule UpdateEpicViaMcp {
         --
         -- group_by_repo is a FLAG FLIP ONLY over MCP — intentional, but
         -- consequential. The regroup/flatten task migration (RegroupEpic /
-        -- FlattenEpic) fires only from the TUI toggle path
-        -- (ToggleGroupByRepo, the `R` key), which deliberately inlines
+        -- FlattenEpic) fires only from the TUI editor path
+        -- (GroupByRepoFromEditor, the epic editor's GROUP_BY_REPO section),
+        -- which deliberately inlines
         -- update-then-migrate rather than reusing this patch path. An agent
         -- that turns group_by_repo ON here leaves every existing task sitting
         -- directly on the epic, unrouted into per-repo sub-epics; turning it
         -- OFF here leaves tasks stranded inside the repo-group sub-epics
         -- rather than pulled back to the parent. The epic reports the new
         -- flag and the board renders accordingly, so the mismatch is not
-        -- obviously visible. Reconciliation requires either a manual TUI
-        -- toggle (which runs the migration) or, for feed epics, the next feed
+        -- obviously visible. Reconciliation requires either a TUI
+        -- editor save of the flag (which runs the migration) or, for feed epics, the next feed
         -- sync (GroupedFeedUpsert / FlatFeedReconcile in feeds.allium, which
         -- self-heal in both directions).
         --
@@ -1210,52 +1233,37 @@ rule ReparentingKeepsOneOrchestratorOnAPath {
         -- epic nothing above orchestrates, switches nothing off.
 }
 
-rule ToggleGroupByRepo {
-    when: UserTogglesGroupByRepo(epic)
+rule GroupByRepoFromEditor {
+    when: GroupByRepoFromEditor(epic, group_by_repo)
 
+    -- The epic editor's GROUP_BY_REPO section, saved with a value that
+    -- differs from the one it opened with (EditEpic).
+    ensures: EpicGroupByRepoSetRequested(epic, group_by_repo)
     ensures:
-        epic.group_by_repo = not epic.group_by_repo
-    ensures:
-        if epic.feed_command = null:
-            -- group_by_repo is already flipped at this point, so
-            -- true ⇒ just turned ON ⇒ Regroup; false ⇒ just turned OFF ⇒ Flatten.
-            if epic.group_by_repo:
-                RegroupEpic(epic)
-            else:
-                FlattenEpic(epic)
+        if accepted_by_store(epic, group_by_repo):
+            epic.group_by_repo = group_by_repo
+        else:
+            EpicGroupByRepoRefusalReported(epic)
 
     @guidance
-        -- Triggered by pressing R in the epic detail view (ViewMode::Epic).
-        -- A no-op outside that view.
-        -- The flag flip is unconditional: the new value is persisted
-        -- immediately for any epic (feed or non-feed) and reflected in the
-        -- header indicator (green "group:on [R]" when true, muted
-        -- "group:off [R]" when false).
-        --
-        -- EXCEPT when the write is REFUSED. The keypress flips the board's own
-        -- copy of the flag first and asks the write path second, so the header
-        -- redraws before the outcome is known. The store's patch_epic refuses
-        -- grouping on an append-only epic (UpdateEpicViaMcp's requires, which
-        -- the toggle's write shares), and that is a refusal a
-        -- user can reach by simply pressing R — the key is offered on every
-        -- epic. On refusal the header is restored from the persisted epic, not
-        -- merely accompanied by an error popup: otherwise the row would go on
-        -- claiming "append-only  group:on [R]", a pair the system does not
-        -- allow, until the next timed refresh happened to correct it. See
-        -- AppendOnlyEpicIndicator.
+        -- The board does not flip its copy of the flag ahead of the write:
+        -- the header's grouping indicator ("group:on" green, "group:off"
+        -- muted) changes only once the store has accepted the write, so a
+        -- refusal has nothing to restore. The reachable refusal is grouping
+        -- an append-only epic (UpdateEpicViaMcp's requires, which the
+        -- write shares).
         -- The flag write and the migration are ONE store reducer
-        -- (SetEpicGroupByRepoIsOneTransaction), so a
-        -- refused migration leaves the flag as it was; the board does not
-        -- re-read the epic between the two.
+        -- (SetEpicGroupByRepoIsOneTransaction), so a refused migration
+        -- leaves the flag as it was.
         -- The task migration (RegroupEpic / FlattenEpic) only runs for
         -- non-feed epics (feed_command = null):
         --   * turning ON  → RegroupEpic moves every task into
         --     its per-repo sub-epic (creating sub-epics as needed);
         --   * turning OFF → FlattenEpic pulls every task from repo-group
         --     sub-epics back to the parent.
-        -- For feed epics the flag still flips but no migration fires
-        -- SYNCHRONOUSLY from the keypress: repo-grouping is driven by the feed
-        -- ingestion itself, so triggering a migration directly from the toggle
+        -- For feed epics the flag still changes but no migration fires
+        -- SYNCHRONOUSLY from the save: repo-grouping is driven by the feed
+        -- ingestion itself, so triggering a migration directly from the edit
         -- would duplicate that code path. The non-feed guard lives in the
         -- set_epic_group_by_repo reducer, and nowhere else: it reads the epic
         -- after the flag write and only runs RegroupEpic/FlattenEpic when
@@ -1264,20 +1272,18 @@ rule ToggleGroupByRepo {
         -- migration because this caller declines to ask for one, not because
         -- the migration would refuse.
         -- Instead, BOTH directions are reconciled on the NEXT feed sync (auto
-        -- poll or manual "r"), not synchronously on toggle:
+        -- poll or manual "r"), not synchronously on save:
         --   * turning ON  → GroupedFeedUpsert migrates pre-existing flat tasks
         --     into per-repo sub-epics (feeds.allium: "doubles as migration");
         --   * turning OFF → FlatFeedReconcile re-homes tasks from the epic's
         --     RepoGroup sub-epics back to the parent and deletes the now-empty
         --     sub-epics (feeds.allium), the OFF-side mirror of that migration.
-        -- The toggle handler itself stays a pure flag flip for feed epics; the
-        -- self-healing is poll-driven and symmetric in both directions.
 }
 
 rule SetEpicGroupByRepoIsOneTransaction {
     when: EpicGroupByRepoSetRequested(epic, group_by_repo)
 
-    -- The board's group-by-repo toggle (ToggleGroupByRepo) is ONE
+    -- The board's group-by-repo toggle (GroupByRepoFromEditor) is ONE
     -- reducer, set_epic_group_by_repo: it writes the flag and, for a non-feed
     -- epic, runs RegroupEpic (flag on) or FlattenEpic (flag off) in the same
     -- transaction, so a failure never leaves the flag set and the tasks
@@ -1354,8 +1360,8 @@ rule RegroupEpic {
         -- leave done if it had settled there empty.
         --
         -- Both preconditions above are checked by the TUI caller
-        -- (ToggleGroupByRepo, which flips the flag and then picks
-        -- RegroupEpic vs FlattenEpic by its new value, and only for a
+        -- (GroupByRepoFromEditor, whose reducer writes the flag and then
+        -- picks RegroupEpic vs FlattenEpic by its new value, and only for a
         -- non-feed epic). The regroup_epic reducer does not refuse an epic
         -- that fails them, but it cannot misplace a task on one either: its
         -- route_target answers the epic itself for any epic that is not a
@@ -1419,7 +1425,7 @@ rule FlattenEpic {
         -- lost even though it survives.
         --
         -- As with RegroupEpic, both preconditions above are enforced by the
-        -- TUI caller (ToggleGroupByRepo), not by the handler itself: the
+        -- TUI caller (GroupByRepoFromEditor), not by the handler itself: the
         -- re-home walk runs unconditionally on whatever epic it is handed.
         --
         -- Moves all tasks from repo-group sub-epics back to the parent
@@ -1878,8 +1884,6 @@ surface EpicBoard {
         DeleteEpic(epic) when epic.subtree_tasks.all(t => t.status = done)
         -- [m] on an epic card, the target confirmed (ReparentEpicFromTui).
         ReparentEpic(epic, new_parent?)
-        -- [R] in an epic view (ToggleGroupByRepo).
-        UserTogglesGroupByRepo(epic)
         -- Enter on an epic card (JumpToDeepestEpic), or on a task card in a
         -- flattened column (JumpToTaskEpic).
         UserJumpsIntoEpic(epic, column_status)
@@ -1940,7 +1944,7 @@ surface AppendOnlyEpicIndicator {
     -- literal text `append-only`, in green, in the top indicator row.
     --
     -- That row already answers "what kind of epic is this" -- the feed
-    -- routing role, repo grouping (ToggleGroupByRepo). Append-only is the remaining answer of that kind,
+    -- routing role, repo grouping (GroupByRepoFromEditor). Append-only is the remaining answer of that kind,
     -- and the one with the most visible consequence: such an epic's cards
     -- never clear, because absence from an emission removes nothing
     -- (feeds.allium: AppendOnlyFeed). Without a marker, a user looking at an
@@ -1959,15 +1963,16 @@ surface AppendOnlyEpicIndicator {
         -- The marker exists only for an epic whose flag is true; there is
         -- deliberately no `append:off` counterpart. This is the one place the
         -- row is asymmetric -- the grouping indicator always shows both
-        -- states, "group:on [R]" and "group:off [R]" -- and the asymmetry is
+        -- states, "group:on" and "group:off" -- and the asymmetry is
         -- the point: nearly every epic is a mirroring one, so a false-state
         -- badge would be permanent clutter on the ordinary case in exchange
         -- for saying nothing about it.
 
     @guarantee NoKeyHintBecauseThereIsNoKey
-        -- The marker carries no bracketed key, unlike "group:on [R]". In this row a bracket means "press this key to
-        -- toggle", so its absence is what tells the user this is a property to
-        -- read, not a control to press. That there is no keybinding for the
+        -- The marker carries no bracketed key, and neither does the grouping
+        -- slot: both are properties to read, not controls to press. Grouping
+        -- is set in the epic editor (GroupByRepoFromEditor); append-only has
+        -- no board control at all. That there is no board control for the
         -- flag is itself deliberate: turning it OFF gives the next feed cycle
         -- licence to remove every accumulated task the current emission does
         -- not name, which for a log feed is potentially all of them. The flag
@@ -1978,17 +1983,13 @@ surface AppendOnlyEpicIndicator {
     @guarantee SitsBetweenTheRoleAndGroupingSlots
         -- Position in the row: after the feed-role slot ("role:<role>", shown
         -- when feed_role != none) and before the grouping slot. The settled
-        -- row is "append-only  group:off [R]", because
+        -- row is "append-only  group:off", because
         -- UpdateEpicViaMcp refuses append-only together with grouping or a
         -- feed role and so neither neighbour's populated form is ever
-        -- PERSISTED alongside the marker.
-        --
-        -- Never persisted is not the same as never rendered: pressing R on an
-        -- append-only epic redraws the header before the refusal arrives. A
-        -- marker whose job is to explain an epic must not be the thing that
-        -- misleads about it, so that refusal restores the header rather than
-        -- only reporting the error -- see ToggleGroupByRepo, which owns the
-        -- mechanism and the argument for it.
+        -- PERSISTED alongside the marker. Nor is it ever rendered: the
+        -- editor's grouping write changes the header only once the store
+        -- accepts it (GroupByRepoFromEditor), so a refused grouping of an
+        -- append-only epic never shows "append-only  group:on".
 
     @guarantee ShownWhateverTheFeedCommand
         -- The flag is the only condition; there is no additional guard on
@@ -2066,7 +2067,5 @@ surface OrchestratorHeader {
 ------------------------------------------------------------
 -- Open Questions
 ------------------------------------------------------------
-
-open question "R is offered on every epic in the detail view, including an append-only one where UpdateEpicViaMcp guarantees the toggle will be refused. AppendOnlyEpicIndicator argues that a bracketed key in the header means 'press this to toggle', so advertising [R] there contradicts the row's own convention -- yet the flag it would refuse is exactly the one the append-only marker exists to explain. Should the keypress be guarded before it is attempted (no refusal, no rollback, but the service rule is then duplicated in the TUI), should [R] render differently on such an epic, or is refusing-then-restoring the honest behaviour to keep?"
 
 open question "Managed-epic role lookup keys on (feed_role, parent), so reparenting a managed epic makes the next ProvisionManagedEpics run create a duplicate epic for that role. Should the lookup fall back to feed_role alone, should managed epics be reparent-blocked the way repo-group sub-epics are, or is the duplicate an acceptable cost of a user moving them?"

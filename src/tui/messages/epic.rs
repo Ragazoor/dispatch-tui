@@ -3,7 +3,7 @@
 use crate::models::{Epic, EpicId};
 
 use super::super::types::{Command, MoveDirection, TreeNav};
-use crate::tui::update::{epic_input, selection};
+use crate::tui::update::epic_input;
 use crate::tui::App;
 
 /// Messages targeting the epic domain.
@@ -38,7 +38,6 @@ pub enum EpicMessage {
     Edit(EpicId),
     Edited(crate::tui::EpicEdit),
     Delete(EpicId),
-    ToggleGroupByRepo(EpicId),
     ConfirmDelete,
     MoveStatus(EpicId, MoveDirection),
     StartNew,
@@ -82,9 +81,6 @@ impl EpicMessage {
             EpicMessage::Edit(id) => app.handle_edit_epic(id),
             EpicMessage::Edited(edit) => app.handle_epic_edited(edit),
             EpicMessage::Delete(id) => app.handle_delete_epic(id),
-            EpicMessage::ToggleGroupByRepo(id) => {
-                selection::toggle_epic_group_by_repo(&mut app.board.epics, id)
-            }
             EpicMessage::ConfirmDelete => app.handle_confirm_delete_epic(),
             EpicMessage::MoveStatus(id, dir) => app.handle_move_epic_status(id, dir),
             EpicMessage::StartNew => {

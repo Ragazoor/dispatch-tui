@@ -96,7 +96,7 @@
 -- OrchestratorInEpicView and OrchestratorNotifications below are built:
 -- the header is epics.allium's (OrchestratorHeader), the edit form's
 -- section epics.allium's (EditEpic), the ready marker board-visuals.allium's
--- ("Ready marker"), the three keys keybindings.allium's (Y, O, I), the
+-- ("Ready marker"), the three keys keybindings.allium's (R, O, I), the
 -- agent list's row agent-tree.allium's, and the restart's tool
 -- mcp-task-tools.allium's (OrchestratorMemoryViaMcp: orchestrator_restart).
 -- OperatorRestartsADownOrchestrator, NotifyEpicFinished and the
@@ -1472,7 +1472,7 @@ surface OrchestratorInEpicView {
         -- an agent set it, the marker names that agent. The marker shows a
         -- real mark only, never counts_as_ready, so under start rule
         -- everything the header's start rule says why unmarked tasks start.
-        -- The ready key, Y, sets or clears the mark on a backlog task card
+        -- The ready key, R, sets or clears the mark on a backlog task card
         -- in any view, as the operator; on any other task card it changes
         -- nothing and says that only a backlog task can be marked ready.
         -- Decided by the epic's acting orchestrator while the operator was

@@ -376,7 +376,7 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         "Open the selected task's URL (its pull request, once one is set) in a browser; reports `No URL set` when there is none",
     ),
     normal(
-        &["Y"],
+        &["R"],
         Some(C::OnTaskCard),
         "toggle_ready",
         "Mark the backlog task ready for its epic's orchestrator to start, or clear the mark. A ready card says so, and names the agent when an agent marked it",
@@ -394,12 +394,6 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         "Bookmark the task, or remove its bookmark: the card and every epic above it carry a green diamond until you remove it or the task is done",
     ),
     // ---- board.normal: epic view settings ----
-    normal(
-        &["R"],
-        Some(C::InsideEpicView),
-        "toggle_group_by_repo",
-        "Toggle group-by-repo for the epic you are inside",
-    ),
     normal(
         &["I"],
         Some(C::InsideEpicView),

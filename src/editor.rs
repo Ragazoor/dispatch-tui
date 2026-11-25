@@ -115,6 +115,8 @@ pub struct EpicEditorFields {
     /// MAX_PARALLEL: `Some(None)` when empty (the default limit),
     /// `Some(Some(n))` for a limit, `None` when unparseable.
     pub max_parallel: Option<Option<i64>>,
+    /// GROUP_BY_REPO: on or off; `None` when empty, missing or unparseable.
+    pub group_by_repo: Option<bool>,
     pub errors: Vec<EditorParseError>,
 }
 
@@ -124,6 +126,7 @@ const EPIC_SECTIONS: &[&str] = &[
     "DESCRIPTION",
     "FEED_COMMAND",
     "FEED_INTERVAL_SECS",
+    "GROUP_BY_REPO",
     "ORCHESTRATOR",
     "START_RULE",
     "MAX_PARALLEL",
@@ -268,13 +271,14 @@ pub fn format_epic_for_editor(
         .map(|n| n.to_string())
         .unwrap_or_default();
     let on = if switch.is_some() { "on" } else { "off" };
+    let group = if epic.group_by_repo { "on" } else { "off" };
     let rule = switch.map_or(crate::models::StartRule::MarkedOnly, |s| s.start_rule);
     let limit = switch
         .and_then(|s| s.max_parallel)
         .map(|n| n.to_string())
         .unwrap_or_default();
     format!(
-        "--- TITLE ---\n{}\n--- DESCRIPTION ---\n{}\n--- FEED_COMMAND ---\n{}\n--- FEED_INTERVAL_SECS ---\n{}\n--- ORCHESTRATOR ---\n{on}\n--- START_RULE ---\n{rule}\n--- MAX_PARALLEL ---\n{limit}\n",
+        "--- TITLE ---\n{}\n--- DESCRIPTION ---\n{}\n--- FEED_COMMAND ---\n{}\n--- FEED_INTERVAL_SECS ---\n{}\n--- GROUP_BY_REPO ---\n{group}\n--- ORCHESTRATOR ---\n{on}\n--- START_RULE ---\n{rule}\n--- MAX_PARALLEL ---\n{limit}\n",
         esc(&epic.title),
         esc(&epic.description),
         esc(feed_cmd),
@@ -334,11 +338,14 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
     let orchestrator = parse_section(
         single_line(s.remove("ORCHESTRATOR")),
         "ORCHESTRATOR",
-        |raw| match raw {
-            "on" => Some(true),
-            "off" => Some(false),
-            _ => None,
-        },
+        parse_on_off,
+        |raw| format!("not on or off: {raw:?}"),
+        &mut errors,
+    );
+    let group_by_repo = parse_section(
+        single_line(s.remove("GROUP_BY_REPO")),
+        "GROUP_BY_REPO",
+        parse_on_off,
         |raw| format!("not on or off: {raw:?}"),
         &mut errors,
     );
@@ -370,7 +377,16 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
         orchestrator,
         start_rule,
         max_parallel,
+        group_by_repo,
         errors,
+    }
+}
+
+fn parse_on_off(raw: &str) -> Option<bool> {
+    match raw {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
     }
 }
 

@@ -344,10 +344,6 @@ async fn dispatch_epic(
             rt.exec_persist_epic(app, id, status, sort_order, completed_at)
                 .await
         }
-        ToggleGroupByRepo { id, group_by_repo } => {
-            rt.exec_toggle_epic_group_by_repo(app, id, group_by_repo)
-                .await
-        }
         RefreshFromDb => rt.exec_refresh_epics_from_db(app).await,
         Reparent { id, new_parent } => rt.exec_reparent_epic(app, id, new_parent).await,
         OverrideFeedOwner(id) => rt.exec_override_feed_owner(app, id).await,

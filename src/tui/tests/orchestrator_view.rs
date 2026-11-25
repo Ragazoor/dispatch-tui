@@ -580,7 +580,7 @@ fn every_other_card_key_does_nothing() {
     );
     on_first_card(&mut app);
     for c in [
-        'x', 'm', 'w', 'v', 'H', 'L', 'J', 'K', 'b', 'i', 'Y', 'z', 'Z',
+        'x', 'm', 'w', 'v', 'H', 'L', 'J', 'K', 'b', 'i', 'Y', 'R', 'z', 'Z',
     ] {
         let cmds = key(&mut app, KeyCode::Char(c));
         assert!(

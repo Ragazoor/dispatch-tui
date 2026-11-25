@@ -615,20 +615,10 @@ async fn dispatch_epic_persist_delete_and_toggles_reach_the_db() {
         }),
     )
     .await;
-    dispatch_one(
-        &rt,
-        &mut app,
-        Command::Epic(EpicCommand::ToggleGroupByRepo {
-            id: epic.id,
-            group_by_repo: true,
-        }),
-    )
-    .await;
 
     let stored = rt.database.get_epic(epic.id).await.unwrap();
     assert_eq!(stored.status, models::TaskStatus::Review);
     assert_eq!(stored.sort_order, Some(3));
-    assert!(stored.group_by_repo);
 
     // RefreshFromDb must make the App agree with the DB.
     dispatch_one(&rt, &mut app, Command::Epic(EpicCommand::RefreshFromDb)).await;

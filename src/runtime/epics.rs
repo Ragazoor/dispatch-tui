@@ -110,14 +110,12 @@ impl TuiRuntime {
     /// `spawn_refresh_epic` uses — not a direct `App.board` mutation, since only
     /// `crate::tui` code may touch that field (see docs/conventions.md
     /// "Visibility convention").
-    /// The error arm reports and stops; it deliberately does NOT roll back an
-    /// optimistic in-memory flip the way `exec_toggle_epic_group_by_repo` does.
-    /// That asymmetry is a reachability judgement, not an oversight: none of
-    /// `update_epic`'s validation refusals covers the fields routed through
-    /// here, so an error on this path means the DB itself failed — a state in
-    /// which the compensating read would very likely fail too. The moment a
-    /// validation rule starts refusing one of these fields, this arm needs the
-    /// same restore (epics.allium: ToggleGroupByRepo).
+    /// The error arm reports and stops; it does NOT restore an optimistic
+    /// in-memory change. None of `update_epic`'s validation refusals covers
+    /// the fields routed through here, so an error on this path means the DB
+    /// itself failed — a state in which a compensating read would very likely
+    /// fail too. The moment a validation rule starts refusing one of these
+    /// fields, this arm needs a restore from the persisted epic.
     async fn exec_patch_epic(
         &self,
         app: &mut App,
@@ -154,61 +152,6 @@ impl TuiRuntime {
         app.update(Message::Epic(crate::tui::messages::EpicMessage::Updated(
             Box::new(epic),
         )));
-    }
-
-    pub(super) async fn exec_toggle_epic_group_by_repo(
-        &self,
-        app: &mut App,
-        id: models::EpicId,
-        group_by_repo: bool,
-    ) {
-        match self
-            .epic_svc
-            .set_epic_group_by_repo(id, group_by_repo)
-            .await
-        {
-            // One store transaction wrote the flag and moved the tasks, so
-            // there is no half-done state to report; one board refresh follows.
-            Ok(()) => self.exec_refresh_epics_from_db(app).await,
-            Err(e) => {
-                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
-                    Self::db_error("toggling group by repo", e),
-                )));
-                // The keypress already flipped the board's own copy of the
-                // flag, so reporting the error is not enough: without this the
-                // header goes on asserting the value the write REFUSED — for
-                // an append-only epic, the impossible "append-only group:on"
-                // pair — until the next timed refresh. Restore it from the
-                // persisted epic (epics.allium: ToggleGroupByRepo).
-                //
-                // One epic, spliced — not the full `exec_refresh_epics_from_db`
-                // the SUCCESS arm runs. That arm refreshes wholesale
-                // because regroup/flatten really did move tasks between
-                // epics; here the write was refused and nothing moved, so a
-                // whole-board replace would also stomp any OTHER epic's
-                // optimistic flip still queued behind this command.
-                // Read through `board_reads`, NOT through `epic_svc`. This
-                // value is pushed straight onto the board, so it has to come
-                // from wherever the board's other rows come from — a card
-                // spliced in from a different source is the one row on screen
-                // that nothing else agrees with.
-                match self.board_reads.get_epic(id).await {
-                    Some(persisted) => {
-                        app.update(Message::Epic(crate::tui::messages::EpicMessage::Updated(
-                            Box::new(persisted),
-                        )));
-                    }
-                    // Nothing better to do than leave the flip standing: the
-                    // next timed refresh corrects it. An epic that is simply
-                    // not there is not on this board to restore.
-                    None => {
-                        tracing::warn!(
-                            "epic {id:?} is not on the board to restore after a refused toggle"
-                        );
-                    }
-                }
-            }
-        }
     }
 
     pub(super) async fn exec_reparent_epic(

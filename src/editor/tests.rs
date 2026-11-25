@@ -1028,6 +1028,7 @@ fn apply_epic_feed_command_set() {
         orchestrator: None,
         start_rule: None,
         max_parallel: None,
+        group_by_repo: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1050,6 +1051,7 @@ fn apply_epic_feed_command_clear() {
         orchestrator: None,
         start_rule: None,
         max_parallel: None,
+        group_by_repo: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1067,6 +1069,7 @@ fn apply_epic_feed_interval_valid() {
         orchestrator: None,
         start_rule: None,
         max_parallel: None,
+        group_by_repo: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1288,4 +1291,50 @@ fn an_unparseable_orchestrator_value_is_a_parse_error_and_leaves_the_switch() {
     assert_eq!(fields.errors.len(), 3, "{:?}", fields.errors);
     assert_eq!(orchestration_change(Some(&on), &fields), None);
     assert_eq!(orchestration_change(None, &fields), None);
+}
+
+// ---- the grouping section (epics.allium: EditEpic, "The grouping section") ----
+
+#[test]
+fn the_editor_opens_with_the_grouping_flag_as_it_stands() {
+    let mut epic = make_epic("T", "D");
+    let off = format_epic_for_editor(&epic, None);
+    assert!(off.contains("--- GROUP_BY_REPO ---\noff\n"), "{off}");
+
+    epic.group_by_repo = true;
+    let on = format_epic_for_editor(&epic, None);
+    let fields = parse_epic_editor_output(&on);
+    assert_eq!(fields.group_by_repo, Some(true));
+    assert!(fields.errors.is_empty());
+}
+
+fn grouping(value: &str) -> EpicEditorFields {
+    parse_epic_editor_output(&format!(
+        "--- TITLE ---\nT\n--- GROUP_BY_REPO ---\n{value}\n"
+    ))
+}
+
+#[test]
+fn the_grouping_section_reads_on_and_off() {
+    assert_eq!(grouping("on").group_by_repo, Some(true));
+    assert_eq!(grouping("off").group_by_repo, Some(false));
+}
+
+#[test]
+fn an_empty_or_missing_grouping_section_leaves_the_flag_as_it_was() {
+    let empty = grouping("");
+    assert_eq!(empty.group_by_repo, None);
+    assert!(empty.errors.is_empty());
+
+    let missing = parse_epic_editor_output("--- TITLE ---\nT\n");
+    assert_eq!(missing.group_by_repo, None);
+    assert!(missing.errors.is_empty());
+}
+
+#[test]
+fn an_unparseable_grouping_section_is_a_parse_error_and_no_change() {
+    let fields = grouping("of");
+    assert_eq!(fields.group_by_repo, None);
+    assert_eq!(fields.errors.len(), 1);
+    assert_eq!(fields.errors[0].field, "GROUP_BY_REPO");
 }
