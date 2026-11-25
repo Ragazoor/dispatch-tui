@@ -75,7 +75,7 @@ The registry is **generated**. `tool_definitions()`, the `tools/call` dispatch a
 6. **Add the tool to the hand-listed registry tests.** These do not follow the `mcp_tools!` macro, and `cargo build` stays green when one is missed; only the full suite fails:
    - `every_tool_with_args_rejects_unknown_field` (`src/mcp/handlers/tests/mod.rs`) needs a line for the new tool in its `payloads` list, with valid ids.
    - `tool_definitions_carry_annotations` in the same file lists every `read_only` and every `destructive` tool. A tool of either class needs a line there.
-   - An update tool names its id argument after its noun, with `-` turned into `_` and `_id` appended: `epic-note_update` takes `epic_note_id`. `every_update_tool_description_names_every_field_it_accepts` derives the name that way to tell the selector from the fields.
+   - An update tool names its id argument after its noun, with `-` turned into `_` and `_id` appended: `epic-note_update` takes `epic_note_id`. `every_update_tool_description_names_every_field_it_accepts` derives the name that way to tell the selector from the fields, and requires every other argument to be named in the description. `task_update`, which selects with `task_ids`, is its one exception.
 
 ## Removing an MCP Tool
 
@@ -106,9 +106,9 @@ Adding a fully integrated entity involves five layers. Work through them in orde
 
    A root `cargo build` compiles neither the module crate's own tests nor most of the suite, so these steps fail only under the verify command. Do them up front:
    - **A table that snapshots carry** (`SharedTable::ALL` in `src/spacetime/snapshot.rs`) needs its own `seed_<table>` reducer in `spacetime/module/src/seed.rs`; regenerate the bindings after adding it. It also needs an arm in `burn_id_sequence` (`spacetime/module/src/sequence.rs`), even when it generates no ids: those tables share the arm that does nothing. Only the live-store test `every_shared_table_is_a_table_the_burn_accepts` (`tests/spacetime_module/sequence.rs`) catches a missing arm. The snapshot schema test needs the table listed or excluded.
-   - **A table served through a per-caller view** needs the view's read in `StoreReads` (`spacetime/module/src/views.rs`) and a stub for it in the module crate's own unit-test implementation, a case in `src/sync/tests/view_updates.rs` (an update arrives as an insert then a delete, see "Read enforcement: per-caller views" in [architecture.md](architecture.md)), and an entry in `subscription_queries` (`src/sync/sdk_connector/queries.rs`) and its test.
+   - **A table served through a per-caller view** needs the view's read in `StoreReads` (`spacetime/module/src/views.rs`) and a stub for it in the module crate's own unit-test implementation (`spacetime/module/src/tests/views.rs`), a case in `src/sync/tests/view_updates.rs` (an update arrives as an insert then a delete, see "Read enforcement: per-caller views" in [architecture.md](architecture.md)), and an entry in `subscription_queries` (`src/sync/sdk_connector/queries.rs`) and its test.
    - **The board side**: the SDK row wiring, the rows store's upsert, remove and retire, and all three `ReducerCaller` implementations, the recording test caller included.
-   - **A new data rule** bumps `RULES_VERSION` and `BOARD_RULES_VERSION` together (CLAUDE.md, "Store Layering"). A new table alone does not.
+   - **The rules version.** `RULES_VERSION` and `BOARD_RULES_VERSION` move together (CLAUDE.md, "Store Layering"). Check the doc comment on `RULES_VERSION` (`spacetime/module/src/rules.rs`) for whether your change warrants a bump: its history shows bumps for a reducer or procedure the board now calls, which an old module lacks.
    - **A module procedure cannot share a name with a table accessor**: the wasm build fails with a duplicate describer symbol.
    - **Format, then build.** Run `cargo fmt` at the repo root before `./scripts/build-managed-module.sh`, and rebuild the module and the bindings after the last module edit. Formatting after the build can change module files and stale the wasm's source hash.
 
@@ -140,7 +140,7 @@ A column that only stores a value, with no new behaviour, is a mechanical change
 3. Follow the compiler: the sync encode and decode, both mirror lists in the in-memory caller (`src/sync/memory_caller/`), the `patch_struct!` field and the domain `Task` with its `Default`.
 4. Then the lists the compiler cannot see: the snapshot column lists (the sentinel list and the module-only list), and the JSON fixtures in the live-store and conformance tests, which fail with `missing field` until updated.
 
-A rule the module enforces on writes to the column is not plain. It goes in a pure function in the module crate that the in-memory caller also calls, so the two cannot drift, and it bumps the rules version.
+A rule the module enforces on writes to the column is not plain. It goes in a pure function in the module crate that the in-memory caller also calls, so the two cannot drift; check `RULES_VERSION` for a bump.
 
 ## Stacking Dependent Tasks
 

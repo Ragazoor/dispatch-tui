@@ -101,8 +101,7 @@ async fn a_pre_tool_use_for_an_undecodable_task_is_still_applied() {
     );
 }
 
-/// agent-tree.allium: BoardPaneView. A pane asking about a task the board
-/// cannot decode is answered as for a missing one, with its agent list intact.
+/// agent-tree.allium: AnUndecodableTaskIsAnsweredAsMissing.
 #[tokio::test]
 async fn a_pane_view_of_an_undecodable_task_answers_with_no_task() {
     let db = Store::open_in_memory().unwrap();

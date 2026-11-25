@@ -25,7 +25,7 @@ it. There is no key list in this document to drift out of date:
   and `w` saves them all through `keybinding_set`'s checks. They apply when the board next starts.
 - **By hand**: edit the same file. See [Changing keys](#changing-keys).
 
-**Editing a task's fields.** `e` on a task opens its fields in `$EDITOR` in a separate tmux window, one `--- SECTION ---` per editable field (`src/editor.rs`), `MODEL` included. Check it before building a new way to set a task field: a request to "toggle the model in the edit view" was already met by it. The detail overlay (`i` or `Enter`) is read-only and does not show the model.
+**Editing a task's fields.** `e` on a task opens its fields in `$EDITOR` in a separate tmux window, one `--- SECTION ---` per editable field (`src/editor.rs`), `MODEL` included. Check it before building a new way to set a task field: a request to "toggle the model in the edit view" was already met by it. The detail panel (`i` or `Enter` by default) is read-only and does not show the model.
 
 A Ctrl or Alt press matches only a row that lists the modified form (`Ctrl+D`), never
 the bare key's row. See `docs/specs/keybindings.allium`.
@@ -437,7 +437,7 @@ directory, so the pair travels together.
 
 **Triage when every card is done.** The signal is then which records still fire
 after their card closed. Run the epic's feed command by hand: it prints JSON to
-stdout and writes nothing. Each item's description starts `N occurrence(s),
+stdout and is safe to run. Each item's description starts `N occurrence(s),
 first X, last Y.`; sort the items by that last timestamp. Then count the full
 WARN and ERROR lines in `app.log` for the last few days, because a catch-all
 message head can hide distinct causes behind one closed card (a GitHub search
@@ -942,7 +942,7 @@ The badge is reading a snapshot nothing writes any more. Check where the decorat
 **A closed task is back in another status**
 A close that reported success only proves its terminal write landed at that moment. Dispatch keeps no history of status changes, so it cannot tell a failed close from a human dragging the card back, or another agent moving it, afterwards. Ask whether someone changed it before you treat it as a race in the close.
 
-**ERROR: a worktree was left on disk after teardown**
+**`Cleanup failed for …: <worktree> was left on disk`** (or `Retry failed for …`)
 Check who owns the files under the named worktree path. A Docker compose stack an agent ran can leave a bind-mounted directory owned by root. Then `git worktree remove --force` fails with "Permission denied" and the fallback delete fails the same way. The error is the intended outcome, and there is nothing to fix in dispatch: the task keeps its worktree pointer so the teardown can be retried. The operator removes the files with `sudo`, then runs `git worktree prune` in the parent repo.
 
 **Agent window disappeared but task is still Running**

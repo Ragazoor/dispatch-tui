@@ -292,6 +292,12 @@ contract BoardPaneView {
         -- arrived is answered with PaneView.task = null, and the pane does
         -- the waiting ("Companion Pane Startup").
 
+    @invariant AnUndecodableTaskIsAnsweredAsMissing
+        -- A task the board holds but cannot decode is answered with
+        -- PaneView.task = null too, not with a failed read: one bad row must
+        -- not fail the whole view and blank its agent lists. This read is the
+        -- exception to observability.allium's ReadByIdReportsAnUndecodableTask.
+
     @invariant LiveIsTheBoardsOwnDefinition
         -- live_agents holds exactly the tasks is_live_agent holds for in the
         -- board's rows — the Running or Review column with a tmux window
