@@ -1,4 +1,4 @@
-//! Every key that acts on a card kind keeps a board path to it: a change that
+//! The keys that act on an epic or work package card keep a board path to it: a change that
 //! stops drawing a card type in some column must leave each of its keys a
 //! card to act on.
 use super::*;
@@ -30,10 +30,7 @@ fn package_board(statuses: &[TaskStatus]) -> App {
         .collect();
     let links = tasks
         .iter()
-        .map(|t| crate::models::WorkPackageLink {
-            work_package_id: WorkPackageId(7),
-            item: WorkPackageItem::Task(t.id),
-        })
+        .map(|t| link(7, WorkPackageItem::Task(t.id)))
         .collect();
     let mut app = App::new(tasks);
     app.board.work_packages = vec![make_package(7, "P")];
@@ -86,8 +83,10 @@ fn key_acts(
 }
 
 /// For each fixture, a state in which `docs/specs/board-layout.allium` ("Epic
-/// Card Placement", `PackageCardPlacement`) draws the card: its card is drawn, and the keys `every_state` names act on
-/// it there. Across all fixtures, each key in `some_state` acts somewhere.
+/// Card Placement") or `docs/specs/work-packages.allium`
+/// (`PackageCardPlacement`) draws the card: its card is drawn, and each key in
+/// `every_state` acts on it there. Each key in `some_state` acts on the card in
+/// at least one of the fixtures.
 fn assert_key_paths(
     kind: &str,
     fixtures: &[Fixture],
@@ -95,29 +94,26 @@ fn assert_key_paths(
     every_state: &[char],
     some_state: &[char],
 ) {
-    let mut acted: Vec<char> = Vec::new();
+    let acts_in = |fixture: fn() -> App, key: char| {
+        card_places(&fixture(), is_card)
+            .into_iter()
+            .any(|place| key_acts(fixture(), place, is_card, key))
+    };
     for (state, fixture) in fixtures {
-        let places = card_places(&fixture(), is_card);
         assert!(
-            !places.is_empty(),
+            !card_places(&fixture(), is_card).is_empty(),
             "{kind} card ({state}) is drawn in no column"
         );
-        for &key in every_state.iter().chain(some_state) {
-            let acts = places
-                .iter()
-                .any(|&place| key_acts(fixture(), place, is_card, key));
-            if acts {
-                acted.push(key);
-            }
+        for &key in every_state {
             assert!(
-                acts || !every_state.contains(&key),
+                acts_in(*fixture, key),
                 "{key} does nothing on the {kind} card ({state})"
             );
         }
     }
-    for key in some_state {
+    for &key in some_state {
         assert!(
-            acted.contains(key),
+            fixtures.iter().any(|(_, fixture)| acts_in(*fixture, key)),
             "{key} acts on no {kind} card in any state"
         );
     }
@@ -142,16 +138,8 @@ fn every_epic_card_key_has_a_board_path() {
 
 #[test]
 fn a_finished_epic_card_can_be_deleted_and_moved_back() {
-    let fixture = || epic_board(&[TaskStatus::Done]);
-    let places = card_places(&fixture(), is_epic);
-    for key in ['x', 'H'] {
-        assert!(
-            places
-                .iter()
-                .any(|&place| key_acts(fixture(), place, is_epic, key)),
-            "{key} does nothing on a finished epic's card"
-        );
-    }
+    let fixtures: [Fixture; 1] = [("finished", || epic_board(&[TaskStatus::Done]))];
+    assert_key_paths("epic", &fixtures, is_epic, &['x', 'H'], &[]);
 }
 
 #[test]
