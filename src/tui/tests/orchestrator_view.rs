@@ -627,7 +627,7 @@ fn an_epic_with_no_tasks_has_a_backlog_card_on_flat() {
 }
 
 #[test]
-fn a_sub_epic_whose_work_has_all_started_is_reached_through_its_task_inside_its_parent() {
+fn a_sub_epic_whose_work_has_all_started_keeps_its_card_and_is_reached_through_its_task() {
     let mut sub = make_epic(20);
     sub.parent_epic_id = Some(EpicId(10));
     let mut app = App::new(vec![
@@ -645,8 +645,10 @@ fn a_sub_epic_whose_work_has_all_started_is_reached_through_its_task_inside_its_
     );
     let backlog = app.view().column_items_for_status(TaskStatus::Backlog);
     assert!(
-        !backlog.iter().any(|i| matches!(i, ColumnItem::Epic(_))),
-        "no sub-epic card: its work has all started"
+        backlog
+            .iter()
+            .any(|i| matches!(i, ColumnItem::Epic(e) if e.id == EpicId(20))),
+        "the sub-epic keeps its Backlog card until its work finishes"
     );
     app.selection_mut().set_column(nav(TaskStatus::Review));
     app.selection_mut().set_row(nav(TaskStatus::Review), 0);
@@ -721,7 +723,7 @@ fn the_cursor_keys_reach_a_finished_epics_card_between_done_tasks() {
 }
 
 #[test]
-fn an_epic_with_tasks_only_in_running_or_review_has_no_card() {
+fn an_epic_with_tasks_only_in_running_or_review_keeps_its_backlog_card() {
     let mut app = App::new(vec![
         epic_task(1, 10, TaskStatus::Running),
         epic_task(2, 10, TaskStatus::Review),
@@ -730,10 +732,14 @@ fn an_epic_with_tasks_only_in_running_or_review_has_no_card() {
     app.board.epics = vec![make_epic(10)];
     let cards: Vec<_> = TaskStatus::ALL
         .iter()
-        .flat_map(|s| app.view().column_items_for_status(*s))
-        .filter(|i| matches!(i, ColumnItem::Epic(_)))
+        .filter(|s| {
+            app.view()
+                .column_items_for_status(**s)
+                .iter()
+                .any(|i| matches!(i, ColumnItem::Epic(_)))
+        })
         .collect();
-    assert!(cards.is_empty(), "{cards:?}");
+    assert_eq!(cards, vec![&TaskStatus::Backlog]);
     assert_eq!(
         enterable_epics(&app),
         vec![10],

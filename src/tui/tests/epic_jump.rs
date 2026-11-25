@@ -45,8 +45,8 @@ fn running_in(id: i64, epic: Option<i64>) -> Task {
     t
 }
 
-/// An epic card sits in Backlog only (`board-layout.allium`, "Epic Card
-/// Placement"), so the epic-card jumps start from a backlog task's work.
+/// An unfinished epic's card sits in Backlog (`board-layout.allium`, "Epic
+/// Card Placement"), so the epic-card jumps start from a backlog task's work.
 fn backlog_in(id: i64, epic: Option<i64>) -> Task {
     let mut t = make_task(id, TaskStatus::Backlog);
     t.epic_id = epic.map(EpicId);
@@ -172,6 +172,17 @@ fn the_jump_stops_where_two_sub_epics_hold_the_work() {
 #[test]
 fn the_jump_stops_at_an_epic_with_a_direct_task_in_the_column() {
     let mut app = App::new(vec![backlog_in(1, Some(30)), backlog_in(2, Some(10))]);
+    app.board.epics = tree(&[]);
+    on_backlog_card(&mut app);
+
+    enter(&mut app);
+
+    assert_eq!(trail(&app), vec![EpicId(10)]);
+}
+
+#[test]
+fn enter_on_the_card_of_an_epic_whose_work_has_all_started_enters_it() {
+    let mut app = App::new(vec![running_in(1, Some(30))]);
     app.board.epics = tree(&[]);
     on_backlog_card(&mut app);
 

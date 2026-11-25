@@ -343,20 +343,16 @@ impl EpicPlacement {
     }
 
     /// Turn the columns the walk credited into the columns the card is drawn
-    /// in: Backlog when a visible task is in backlog, or when there is none
-    /// at all, so the epic stays reachable; Done when every visible task is
-    /// done. Applied once by `BoardView::compute_epic_placements` after the
+    /// in: Done when every visible task is done, Backlog otherwise. Applied once by `BoardView::compute_epic_placements` after the
     /// walk, which is what lets every reader below be a plain lookup.
     pub(in crate::tui) fn settle(&mut self) {
         let has = |s: TaskStatus| self.columns[s.column_index()];
-        let any = self.columns.iter().any(|c| *c);
-        let backlog = has(TaskStatus::Backlog) || !any;
         let finished = has(TaskStatus::Done)
             && !has(TaskStatus::Backlog)
             && !has(TaskStatus::Running)
             && !has(TaskStatus::Review);
         self.columns = [false; TaskStatus::COLUMN_COUNT];
-        self.columns[TaskStatus::Backlog.column_index()] = backlog;
+        self.columns[TaskStatus::Backlog.column_index()] = !finished;
         self.columns[TaskStatus::Done.column_index()] = finished;
     }
 

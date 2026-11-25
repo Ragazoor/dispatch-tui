@@ -225,9 +225,9 @@ impl<'a> BoardView<'a> {
 
     /// Where every epic's card is drawn, keyed by epic id.
     ///
-    /// An epic card sits in Backlog when its subtree holds a *visible* backlog
-    /// task or no visible task at all, and in Done when every visible task is
-    /// done (`board-layout.allium`, "Epic Card Placement"). Visible means the task
+    /// An epic card sits in Done when every *visible* task in its subtree is
+    /// done, and in Backlog otherwise (`board-layout.allium`, "Epic Card
+    /// Placement"). Visible means the task
     /// survives the same four predicates `tasks_for_current_view` applies —
     /// the repo filter, the epic hide-list, the only-active filter and the
     /// search query. A task

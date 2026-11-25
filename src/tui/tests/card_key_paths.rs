@@ -122,9 +122,10 @@ fn assert_key_paths(
 #[test]
 fn every_epic_card_key_has_a_board_path() {
     use TaskStatus::*;
-    let fixtures: [Fixture; 3] = [
+    let fixtures: [Fixture; 4] = [
         ("not started", || epic_board(&[Backlog])),
         ("under way", || epic_board(&[Running, Review, Backlog])),
+        ("all started", || epic_board(&[Running, Review, Done])),
         ("finished", || epic_board(&[Done, Done])),
     ];
     assert_key_paths(
