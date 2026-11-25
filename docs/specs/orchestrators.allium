@@ -86,14 +86,12 @@
 -- refusals did not move to the orchestrator: its start follows the rules a
 -- person's does (OrchestratorStartsATask, SameRulesAsAPerson), decided by
 -- the operator. The epic_chain origin stays on old request rows only
--- (store-split.allium: DispatchRequestOrigin), decided by the epic's acting
--- orchestrator while the operator was away; and the close's event that only
--- the chain consumed is gone from pr-workflow.allium.
--- Open, for the operator: already_retried is built narrower than its intent
+-- (store-split.allium: DispatchRequestOrigin); and the close's event that
+-- only the chain consumed is gone from pr-workflow.allium.
+-- Two known gaps stand: already_retried is built narrower than its intent
 -- (see its definition); and with several machines a task no machine holds
 -- is woken for and reminded of by each machine's orchestrator, with only
--- the open-item guard against a second item (LongWaitInReview). Decided by
--- the epic's acting orchestrator while the operator was away.
+-- the open-item guard against a second item (LongWaitInReview).
 -- Built (step 9): the board's part beside the lenses. The surfaces
 -- OrchestratorInEpicView and OrchestratorNotifications below are built:
 -- the header is epics.allium's (OrchestratorHeader), the edit form's
@@ -256,8 +254,7 @@ config {
 -- a task whose request ended failed are not among them (O7). The start
 -- still being provisioned counts so that a burst of starts stops at the
 -- limit: the claim makes the task running at once, but its window is
--- reported seconds later. Decided by the epic's acting orchestrator while
--- the operator was away; open to the operator's review.
+-- reported seconds later.
 -- counts_as_ready(task): the task has a core/ReadyMark, or covering(task) has
 -- start_rule = everything.
 -- wanted(orchestrator): its epic has open work.
@@ -273,9 +270,7 @@ config {
 --   newest started_task entry. A start_failed retry is itself a start, so for
 --   start_failed only a resolved item ends the bout. A trouble that ended by
 --   itself and comes back later therefore goes to the operator, not to a
---   second retry: it fails toward the operator and never loops. Decided by
---   the epic's acting orchestrator while the operator was away; open to the
---   operator's review.
+--   second retry: it fails toward the operator and never loops.
 -- live_orchestrator_for(task): this machine's core/Orchestrator of
 -- covering(task) when its session is live and the task is this machine's
 -- (task.host is this host, or the task has no host), else null (O11). A
@@ -344,9 +339,7 @@ rule ChangeOrchestratorSettings {
         -- A lower limit stops no task that already runs; it only holds back
         -- the next start. A limit of 0 sets the epic's limit back to the
         -- default (core/config.orchestrator_max_parallel), so the edit
-        -- form's empty limit can undo a limit it set. Decided by the epic's
-        -- acting orchestrator while the operator was away; open to the
-        -- operator's review.
+        -- form's empty limit can undo a limit it set.
 }
 
 rule SwitchOrchestratorOff {
@@ -431,8 +424,6 @@ rule BoardRunsItsOrchestrators {
         -- board finds the window and adopts it as it is. A board that does
         -- not run starts none. A window that went while no board ran counts
         -- as died at the next board's first tick (OrchestratorWindowGone).
-        -- Decided by the epic's acting orchestrator while the operator was
-        -- away; open to the operator's review.
         --
         -- The row is created by the store, once per epic and machine
         -- (core/OneOrchestratorPerEpicAndHost): a second board tick, or a
@@ -524,9 +515,7 @@ rule StartOrchestratorSession {
         -- resumes_conversation(o) is that choice: the board makes it before it
         -- writes the start, and the start's log entry says which it was:
         -- "session started" or "session resumed", and at its end "session
-        -- ended" or "session died". The entry texts were decided by the
-        -- epic's acting orchestrator while the operator was away; open to the
-        -- operator's review.
+        -- ended" or "session died".
 }
 
 rule OrchestratorThatKeepsDyingWaitsForTheOperator {
@@ -639,8 +628,7 @@ rule BoardWaitsForTheSummary {
         -- session as EndOrchestratorSession says. The ask is the board's own
         -- memory: a board that restarts while it waits asks again. When no
         -- session is live as the epic finishes there is no ask and no
-        -- summary. Decided by the epic's acting orchestrator while the
-        -- operator was away; open to the operator's review.
+        -- summary.
 }
 
 rule OrchestratorRecordsItsSummary {
@@ -663,9 +651,7 @@ rule OrchestratorRecordsItsSummary {
         -- to record it once it sees the epic done; the board's ask
         -- (OrchestratorAskedForItsSummary) is the reminder. A summary is
         -- refused while the epic is not done, so no tool writes a free line
-        -- into the log (OnlyTheOrchestratorWritesItsLog). Decided by the
-        -- epic's acting orchestrator while the operator was away; open to the
-        -- operator's review.
+        -- into the log (OnlyTheOrchestratorWritesItsLog).
 }
 
 rule OrchestratorCuratesItsLearnings {
@@ -761,9 +747,7 @@ rule OrchestratorStartsATask {
         -- only ("task <id> is not in epic <id>, which <name> orchestrates"),
         -- because the start writes its log entry in the same transaction and
         -- must not write it under another epic; the operator's and other
-        -- agents' starts are not checked. Decided by the epic's acting
-        -- orchestrator while the operator was away; open to the operator's
-        -- review.
+        -- agents' starts are not checked.
         --
         -- WHICH ready task first is the orchestrator's judgement: it reads
         -- the tasks and the plan and holds back a task that depends on
@@ -861,8 +845,7 @@ rule OrchestratorRecordsATroubleAction {
         -- again, tells the agent to resolve the conflict), so a refused
         -- record stops a second retry before it happens. The store checks
         -- already_retried in the write, so the one retry holds whatever the
-        -- orchestrator's judgement. Decided by the epic's acting orchestrator
-        -- while the operator was away; open to the operator's review.
+        -- orchestrator's judgement.
 }
 
 rule OrchestratorPassesOnToTheOperator {
@@ -918,10 +901,8 @@ rule DeletedTaskResolvesItsItems {
 
     @guidance
         -- Every delete of a task row: a person's delete (tasks.allium:
-        -- DeleteTask), a feed's reconcile, an epic's delete. The item keeps naming the task
-        -- id, so the epic's history still reads. Decided by the epic's
-        -- acting orchestrator while the operator was away; open to the
-        -- operator's review.
+        -- DeleteTask), a feed's reconcile, an epic's delete. The item keeps
+        -- naming the task id, so the epic's history still reads.
 }
 
 -- == Notes ==
@@ -999,8 +980,7 @@ rule TaskEnteringReviewIsLogged {
         -- (entered_review_at). Its host is the task's, empty for a task no
         -- machine holds. No tool writes it (OnlyTheOrchestratorWritesItsLog).
         -- A task already in review when the switch went on has no entry and
-        -- gets no reminder. Decided by the epic's acting orchestrator while
-        -- the operator was away; open to the operator's review.
+        -- gets no reminder.
 }
 
 rule AgentNeedsInput {
@@ -1045,9 +1025,7 @@ rule AgentIsStale {
         -- of its conversation: the agent asked it something it has not
         -- answered. Then it answers, or leaves the agent waiting, and pings
         -- nothing. Its prompt tells it to check that, and for an open item of
-        -- the task, before it pings. Decided by the epic's acting
-        -- orchestrator while the operator was away; open to the operator's
-        -- review.
+        -- the task, before it pings.
 }
 
 rule StaleAgentDidNotAnswer {
@@ -1188,9 +1166,7 @@ rule LongWaitInReview {
         -- operator has given their review and the task waits on the other
         -- author. With several machines, a task no machine holds (a review
         -- of another author's PR) is handled by each machine's orchestrator,
-        -- and only the open-item requires stops a second item. Decided by the
-        -- epic's acting orchestrator while the operator was away; open to the
-        -- operator's review.
+        -- and only the open-item requires stops a second item.
 }
 
 ------------------------------------------------------------
@@ -1406,9 +1382,7 @@ surface TaskAgentUnderAnOrchestrator {
         -- user" for themselves, so the prompt says once that where it or a
         -- skill says so, the agent asks the orchestrator instead; only the
         -- wrap-up skill names the orchestrator itself (wrap-up-skill.allium:
-        -- PathIsTheOperatorsChoice). Decided by the epic's acting
-        -- orchestrator while the operator was away; open to the operator's
-        -- review.
+        -- PathIsTheOperatorsChoice).
 
     @guarantee QuestionsHaveOneShape
         -- The prompt gives the shape of a question to the orchestrator: what
@@ -1421,9 +1395,7 @@ surface TaskAgentUnderAnOrchestrator {
         -- agent asks the operator, as an agent without one does.
         -- The prompt is fixed when the session starts, so the agent checks
         -- when it asks: an orchestrator missing from the agent list, or a
-        -- message that comes back undelivered, is not live. Decided by the
-        -- epic's acting orchestrator while the operator was away; open to the
-        -- operator's review.
+        -- message that comes back undelivered, is not live.
 
     @guarantee MarksReadyOnlyWhatIsWanted
         -- O5. Task-creating guidance says: create a task as ready only when
@@ -1508,8 +1480,7 @@ surface OrchestratorView {
         -- Placement"). The view is the main board's: inside an epic or
         -- package view the orchestrators lens reads as flat, and leaving
         -- the view shows the orchestrator view again. Its badge, [orch],
-        -- shows in every view. Decided by the epic's acting orchestrator
-        -- while the operator was away; open to the operator's review.
+        -- shows in every view.
 
     @guarantee OneCardPerOrchestratedEpic
         -- The view holds one card for each orchestrated epic the board
@@ -1543,9 +1514,7 @@ surface OrchestratorView {
         -- as OrchestratorKey does in the epic view. The edit key opens the
         -- epic's edit form, where the switch, the start rule and the limit
         -- live. The cursor keys move; every other card key does nothing
-        -- here (keybindings.allium: on_orchestrator_card). The edit key
-        -- decided by the epic's acting orchestrator while the operator
-        -- was away; open to the operator's review.
+        -- here (keybindings.allium: on_orchestrator_card).
 }
 
 -- The epic view's part (O14, O15).
@@ -1573,9 +1542,7 @@ surface OrchestratorInEpicView {
         -- what each is about, and the newest config.orchestrator_log_shown
         -- log entries, newest first. The start rule is shown so the
         -- operator sees why unmarked tasks start under everything. The
-        -- layout is epics.allium's OrchestratorHeader. Decided by the epic's
-        -- acting orchestrator while the operator was away; open to the
-        -- operator's review.
+        -- layout is epics.allium's OrchestratorHeader.
 
     @guarantee OrchestratorKey
         -- One key, O, in the epic view and on any task card of a covered
@@ -1588,17 +1555,14 @@ surface OrchestratorInEpicView {
         -- Below: on a task card it opens covering(task)'s; otherwise
         -- exactly one orchestrator below opens, and several give a status
         -- line naming them and open nothing. Elsewhere the key changes
-        -- nothing and says where it works. Decided by the epic's acting
-        -- orchestrator while the operator was away; open to the operator's
-        -- review.
+        -- nothing and says where it works.
 
     @guarantee ResolveKey
         -- One key, I, in the epic view: it asks "Resolve item #N: <about>?
         -- [y/n]" for the oldest open item of the epic's orchestrator, the
         -- first one the header lists, and y resolves it
         -- (WaitingItemResolved). A second press asks for the next. With no
-        -- open item it says so. Decided by the epic's acting orchestrator
-        -- while the operator was away; open to the operator's review.
+        -- open item it says so.
 
     @guarantee SwitchingOffIsNotAKey
         -- The epic's edit form has an orchestrator section: on or off, the
@@ -1613,8 +1577,6 @@ surface OrchestratorInEpicView {
         -- The ready key, R, sets or clears the mark on a backlog task card
         -- in any view, as the operator; on any other task card it changes
         -- nothing and says that only a backlog task can be marked ready.
-        -- Decided by the epic's acting orchestrator while the operator was
-        -- away; open to the operator's review.
 
     @guarantee OrchestratorLeadsItsGroupInTheAgentList
         -- In the agent list an orchestrator is the first row of its epic's
@@ -1637,9 +1599,7 @@ surface OrchestratorNotifications {
         -- An item notifies on the board of the item's host only, once per
         -- item. The items already open when the board starts are its
         -- baseline and do not notify. A finished epic notifies on the board
-        -- whose orchestrator ended on it (EndOrchestratorSession). Decided
-        -- by the epic's acting orchestrator while the operator was away;
-        -- open to the operator's review.
+        -- whose orchestrator ended on it (EndOrchestratorSession).
 }
 
 ------------------------------------------------------------

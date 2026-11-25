@@ -489,10 +489,9 @@ rule UpdateTaskViaMcp {
         -- caller's task (its current agent, else its display agent;
         -- agents.allium) for Task(t), and null for Session. A Task(t) caller
         -- whose task has no agent at all is refused, before any write: an
-        -- agent's mark names the agent. Decided by the epic's orchestrator
-        -- agent (task 99386) while the operator was away. An
-        -- Orchestrator(name) caller marks as agent, named by its own name
-        -- (orchestrators.allium: ItsOwnCallerIdentity).
+        -- agent's mark names the agent. An Orchestrator(name) caller marks as
+        -- agent, named by its own name (orchestrators.allium:
+        -- ItsOwnCallerIdentity).
         --
         -- The argument is named ready, as the board's marker is. The open
         -- question in orchestrators.allium on that word stands.
@@ -1482,9 +1481,7 @@ rule DispatchTaskViaMcp {
         -- a refused start leaves no entry. From any other caller it is
         -- refused with an error saying only an orchestrator gives a reason,
         -- and a missing reason from an orchestrator is refused the same way,
-        -- before anything is written. Decided by the epic's acting
-        -- orchestrator while the operator was away; open to the operator's
-        -- review.
+        -- before anything is written.
         --
         -- The call then waits on the request row, for at most
         -- config.dispatch_task_wait_cap, and answers by the row's state:
@@ -1571,9 +1568,7 @@ rule DispatchTaskViaMcp {
 -- the items that wait for the operator. Every write but waiting-item_resolve
 -- is the orchestrator's own: its epic and host come from its caller identity
 -- (orch/ItsOwnCallerIdentity), never from an argument, and any other caller
--- is refused with an error saying the tool is an orchestrator's. Decided by
--- the epic's acting orchestrator while the operator was away; open to the
--- operator's review.
+-- is refused with an error saying the tool is an orchestrator's.
 rule OrchestratorMemoryViaMcp {
     when: McpOrchestratorAnswerRecord(caller_identity, task, question, answer, reason)
        or McpOrchestratorSummaryRecord(caller_identity, text)
@@ -1649,8 +1644,7 @@ rule RestartOrchestratorViaMcp {
         -- session at its next check. A live orchestrator, an epic no
         -- orchestrator covers, and one with no orchestrator on this machine
         -- are refused, each in plain words. The reply names the epic and
-        -- the orchestrator. Decided by the epic's acting orchestrator while
-        -- the operator was away; open to the operator's review.
+        -- the orchestrator.
 }
 
 rule ReadOrchestratorLogViaMcp {

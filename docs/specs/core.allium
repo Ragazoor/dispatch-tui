@@ -44,6 +44,11 @@
 --   - A spec you edit that still tells history gets that passage rewritten
 --     in the present tense in the same task, as its own commit, not left
 --     for a later task.
+--   - A passage records a decision, not who made it or when. A decision an
+--     agent makes on delegated work stands like the operator's own, so no
+--     passage carries a provenance line ("decided by ... while the operator
+--     was away"); agents ask the operator only for big or hard-to-undo
+--     decisions.
 --   - The actors (the operator, an MCP client, the system parties) are
 --     declared once, under Actor Declarations in this file, and every spec
 --     reuses them.

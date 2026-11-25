@@ -478,9 +478,7 @@ enum DispatchRequestState { requested | provisioning | dispatched | failed }
 -- epic_chain is history only: only rows written before the chain was
 -- removed carry it. The store refuses a new request with it
 -- (RequestDispatch); the board reads such a row and serves an open one like
--- any other request; nothing reports a chain failure. Decided by the epic
--- orchestrators epic's acting orchestrator while the operator was away;
--- open to the operator's review.
+-- any other request; nothing reports a chain failure.
 enum DispatchRequestOrigin { user | mcp | epic_chain | quick | schedule }
 
 ------------------------------------------------------------

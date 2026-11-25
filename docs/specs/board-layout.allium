@@ -239,9 +239,7 @@ given {
 --     visible subtree tasks and every one is done. The card sits beside its
 --     flattened done tasks, at its own completion time ("Done Column
 --     Ordering"), and carries every epic-card key, so a finished epic can be
---     deleted, moved back, reparented or linked from the board. Decided by
---     zlata2, the epic's acting orchestrator, while the operator was away;
---     open to the operator's review.
+--     deleted, moved back, reparented or linked from the board.
 --
 -- What the card shows: its progress counts are the whole subtree's. Its
 -- substatus label is derived from the visible subtree tasks in the card's
@@ -270,8 +268,6 @@ given {
 --     and Enter on one reaches its epic. The only-active
 --     filter narrows only flat_active, and flat is one key away.
 -- This closes orchestrators.allium's open question on reaching every epic.
--- Decided by zlata2, the epic's acting orchestrator, while the operator was
--- away; open to the operator's review.
 --
 -- Interaction:
 --   - Space on an epic card enters the epic one level; Enter jumps to the
@@ -312,8 +308,7 @@ given {
 -- BoardView.done_sort_key: its own completed_at when it has one, else the
 -- freshest completion among its visible done tasks. It goes ahead of the
 -- first task group whose key is not newer than its own, so it sits just
--- ahead of the work that finished it. Chosen by the step's builder and
--- approved by zlata2 while the operator was away.
+-- ahead of the work that finished it.
 --
 -- Scope, deliberately narrow:
 --   - Done only. Backlog, Running and Review keep the generic
@@ -892,9 +887,7 @@ given {
 --   - The lens shows as status bar badges: `[flat]` for flat, both
 --     `[active]` and `[flat]` for flat_active, `[orch]` for orchestrators.
 --     The badge names the lens, not the rendering: `[orch]` stays inside an
---     epic view, where that lens reads as flat. Decided by zlata2, the
---     orchestrators epic's acting orchestrator, while the operator was away;
---     open to the operator's review.
+--     epic view, where that lens reads as flat.
 --
 -- No MCP tool reads or sets the lens. It is the operator's reading of their
 -- own board for one session, needs nothing from the shared store (store-split
@@ -925,18 +918,17 @@ given {
 -- on_orchestrator_card): Enter opens the epic view, which this lens
 -- reads flat; Space and O open this machine's orchestrator's window, as
 -- Space on a task card goes to its agent; e opens the epic's edit form,
--- where the orchestrator's switch, start rule and limit live. The cursor keys move as on any card. Every other card key does
--- nothing there: a card cannot be selected, moved, reordered, reparented,
--- linked, folded or deleted from this view. Decided by zlata2 while the
--- operator was away; open to the operator's review.
+-- where the orchestrator's switch, start rule and limit live. The cursor keys
+-- move as on any card. Every other card key does nothing there: a card cannot
+-- be selected, moved, reordered, reparented, linked, folded or deleted from
+-- this view.
 --
 -- No selection acts here. The view draws no select-all row, and the keys
 -- that act on selected cards (x, H/L, m, w, J/K, v, a, Esc's
 -- clear_selection and the like) do nothing, even while a selection made
 -- under another lens exists: a destructive key must not act on cards the
 -- view does not show. The selection itself is kept, so it is back when the
--- operator steps to flat. Decided by zlata2 while the operator was away;
--- open to the operator's review.
+-- operator steps to flat.
 --
 -- The cards are a rendered answer like every other card: they follow the
 -- orchestrator rows, the open items and the tasks on every board reload, and

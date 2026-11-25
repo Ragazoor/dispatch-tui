@@ -1503,8 +1503,6 @@ rule WakeTheOrchestrator {
         -- started gets no wake for what its prompt already shows. A failed
         -- send is an error (WakeGoesToTheInbox) and is not retried: the
         -- next event wakes it again.
-        -- Decided by the epic's acting orchestrator while the operator was
-        -- away; open to the operator's review.
 }
 
 -- How a wake message reaches the session: through Claude Code's own

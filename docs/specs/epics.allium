@@ -126,8 +126,7 @@ rule EditEpic {
     -- unparseable value is a parse error, reported with the others, and
     -- leaves the switch as it was. This section is the only way the board
     -- switches an orchestrator off (orchestrators.allium:
-    -- SwitchingOffIsNotAKey). Decided by the epic's acting orchestrator
-    -- while the operator was away; open to the operator's review.
+    -- SwitchingOffIsNotAKey).
     --
     -- The interval grammar and the interval FLOOR are enforced in different
     -- places, and this section is where a user meets the seam. The grammar
@@ -1001,8 +1000,6 @@ rule UpdateEpicViaMcp {
         -- change. max_parallel 0 sets the limit back to the default
         -- (core/config.orchestrator_max_parallel) in a settings change and
         -- is refused when switching on; the tool description says so.
-        -- Decided by the epics' acting orchestrator while the operator was
-        -- away.
         --
         -- == The reply to a move names the switches it turned off ==
         -- A call that sets parent_epic_id reads, before the move, which epics
@@ -2026,9 +2023,7 @@ surface AppendOnlyEpicIndicator {
 -- The orchestrator's part of an epic view (orchestrators.allium:
 -- HeaderShowsTheOrchestrator). A band of its own between the summary row
 -- and the columns (board-layout.allium: board_vertical_layout), drawn only
--- in the view of an epic an orchestrator covers. Decided by the epic's
--- acting orchestrator while the operator was away; open to the operator's
--- review.
+-- in the view of an epic an orchestrator covers.
 surface OrchestratorHeader {
     facing _: core/Operator
 

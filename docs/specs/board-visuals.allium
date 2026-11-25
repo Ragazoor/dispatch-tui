@@ -751,8 +751,6 @@ use "./work-packages.allium" as wp
 -- that counts as ready only because its orchestrator starts everything is
 -- unmarked. Like the other title-line and indicator glyphs it is an
 -- attribute of the card: it touches neither the stripe nor the frame.
--- Decided by the epic's acting orchestrator while the operator was away;
--- open to the operator's review.
 
 -- == Orchestrator card ==
 --
@@ -774,8 +772,6 @@ use "./work-packages.allium" as wp
 -- The waiting count is the loudest thing on the card: YELLOW and bold, as
 -- in the epic view's header. Working is CYAN, idle and resting MUTED. Down
 -- is an alarm, like crashed: RED and bold, and the stripe draws in RED.
--- Chosen by the step's builder and approved by the epic's acting
--- orchestrator while the operator was away; open to the operator's review.
 
 -- == Phoenix marker ==
 --
