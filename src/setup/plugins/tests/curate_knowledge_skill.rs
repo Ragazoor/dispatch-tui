@@ -30,7 +30,19 @@ fn curate_knowledge_skill_text_holds_each_curation_guarantee() {
         ),
         (
             "OneSortingRuleForBothCurators",
-            "**Is it true only for a finished epic or project, stale, or wrong, or does its home already say it?**",
+            "**Is it true only for a finished epic or project, stale, or wrong?**",
+        ),
+        (
+            "SortAnEntry",
+            "If the home already says it, sort it `delete`.",
+        ),
+        (
+            "SortAnEntry",
+            "If the check already exists, sort it `delete`.",
+        ),
+        (
+            "OrchestratorCuratesItsLearnings",
+            "Sort each note worth keeping by the same questions.",
         ),
         (
             "OneSortingRuleForBothCurators",

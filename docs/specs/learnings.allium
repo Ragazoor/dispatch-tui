@@ -624,7 +624,7 @@ rule FileFoldInTasks {
                 repo_path: repo,
                 epic: fold_in_epic(curator),
                 learnings: fold_in_entries(curator, repo),
-                ready: false
+                ready: fold_in_ready(curator)
             )
 
     @guidance
@@ -640,10 +640,11 @@ rule FileFoldInTasks {
         -- epic. Another caller of the skill, such as a task that drains the
         -- store in batches, names its own fold-in epic.
         --
-        -- The orchestrator and the gardener do not mark the task ready:
-        -- nobody asked for it yet, so the operator decides whether it is
-        -- wanted (orchestrators.allium: MarksReadyOnlyWhatIsWanted). A caller
-        -- whose own task asked for the moves may mark them ready. A home in a repo always means a task in
+        -- fold_in_ready(curator) is false for the orchestrator and the
+        -- gardener: nobody asked for the task yet, so the operator decides
+        -- whether it is wanted (orchestrators.allium:
+        -- MarksReadyOnlyWhatIsWanted). A caller whose own task asked for the
+        -- moves, such as a drain, may set it true. A home in a repo always means a task in
         -- that repo (CuratorsFileTasks).
 }
 

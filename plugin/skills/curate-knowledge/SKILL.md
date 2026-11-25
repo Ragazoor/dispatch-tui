@@ -51,18 +51,29 @@ Read an entry in full with `context_read(uri="dispatch://learnings/<id>")`
 when the summary is not enough. Look in its repo before you call it moved
 or missing there: read the doc, spec or skill you would name as its home.
 
+## Epic notes (orchestrator only)
+
+At the end of an epic, its notes are inputs too. Sort each note worth keeping
+by the same questions. A note has no id and no mark: a `file_task` note goes
+into the fold-in task with its text instead of an id, a `propose` note into the
+preferences task the same way, and a `keep` note becomes a new entry with
+`learning_record` at repo or user scope, never epic scope. A note true only
+for this epic is simply not carried on.
+
 ## Step 3: Sort each entry
 
 Ask these questions in order. The first yes decides.
 
 1. **Does a check or test make it needless?** If a failing check for a
    violation could be written from the source alone, the home is that check.
-   Sort it `file_task` to its repo, naming the check to write.
+   Sort it `file_task` to its repo, naming the check to write. If the check
+   already exists, sort it `delete`.
 2. **Does its repo have a home for it?** A doc, spec, skill, `CLAUDE.md` or
    a check. Sort it `file_task` and name the repo and the file. This holds for
-   every repo, the dispatch repo and your own included.
-3. **Is it true only for a finished epic or project, stale, or wrong, or does
-   its home already say it?** Sort it `delete`.
+   every repo, the dispatch repo and your own included. If the home already
+   says it, sort it `delete`.
+3. **Is it true only for a finished epic or project, stale, or wrong?** Sort
+   it `delete`. A stale or wrong entry is deleted even when it names a home.
 4. **Is it an operator's preference or decision?** Ask one question: would it
    still hold in another repo? No: it is a decision about a repo; sort it
    `file_task` to that repo's home. Yes: it is the operator's personal
@@ -103,7 +114,9 @@ any path, approved or declined.
 1. **Delete** each `delete` entry with `learning_delete(learning_id=<id>)`.
 2. **Keep**: a `keep` entry at repo or user scope stays as it is. An
    epic-scoped one has no edit: record it again with `learning_record` at repo
-   or user scope, then delete the old one.
+   or user scope, then delete the old one. Copy its kind, summary, detail and
+   tags, and pass `scope_ref` (the repo's path) for repo scope: without it a
+   task records at its own repo, and an orchestrator is refused.
 3. **Mark sorted**: one `learning_sort(learning_ids=[...])` with every entry
    that stays in the store for now: the ones you kept (the new id of one you
    recorded again), and the ones a fold-in or preferences task carries. Never
