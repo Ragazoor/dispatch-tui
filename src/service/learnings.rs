@@ -6,7 +6,7 @@ use crate::embeddings::{
     deserialize_candidate_rows, embed_text_for_learning, embed_text_for_query, rag_rank_learnings,
     serialize_embedding, EmbeddingService, RagRankParams, RAG_SIMILARITY_THRESHOLD,
 };
-use crate::models::epics::descendant_epic_ids;
+use crate::models::epics::{descendant_epic_ids, descendant_task_ids, subtree_tasks};
 use crate::models::{
     EpicId, Learning, LearningId, LearningKind, LearningScope, LearningStatus, LearningVerdict,
     RetrievalSource, TaskId,
@@ -406,6 +406,27 @@ impl LearningService {
             .ok_or_else(|| ServiceError::NotFound(format!("epic {} not found", epic_id.0)))?;
         let query_text =
             query.unwrap_or_else(|| embed_text_for_query(&epic.title, &epic.description));
+        let epic_ids = self.db.list_epic_scope_refs(Some(epic_id)).await;
+        let (epics, tasks) =
+            tokio::join!(self.db.list_epics(), self.db.list_all_tasks_with_epic_id());
+        let repos: std::collections::BTreeSet<&str> = subtree_tasks(epic_id, &epics, &tasks)
+            .into_iter()
+            .map(|t| t.repo_path.as_str())
+            .collect();
+        let repos: Vec<&str> = repos.into_iter().collect();
+        self.rank(query_text, &epic_ids, &repos, &tag_filter, limit)
+            .await
+    }
+
+    /// The ranked search both callers share (`learnings.allium`: Ranking).
+    async fn rank(
+        &self,
+        query_text: String,
+        epic_ids: &[String],
+        repos: &[&str],
+        tag_filter: &[String],
+        limit: usize,
+    ) -> Result<Vec<Learning>, ServiceError> {
         let query_vec = self
             .embedding_service
             .embed(query_text)
@@ -413,28 +434,14 @@ impl LearningService {
             .map_err(ServiceError::from)?;
         let candidates =
             deserialize_candidate_rows(self.db.list_all_approved_learnings_with_embedding().await?);
-        let epic_ids = self.db.list_epic_scope_refs(Some(epic_id)).await;
-        let subtree = descendant_epic_ids(epic_id, &self.db.list_epics().await);
-        let repos: std::collections::BTreeSet<String> = self
-            .db
-            .list_all_tasks_with_epic_id()
-            .await
-            .into_iter()
-            .filter(|t| {
-                t.epic_id
-                    .is_some_and(|e| e == epic_id || subtree.contains(&e))
-            })
-            .map(|t| t.repo_path)
-            .collect();
-        let repos: Vec<&str> = repos.iter().map(String::as_str).collect();
         let ranked = rag_rank_learnings(
             &candidates,
             &RagRankParams {
                 query_vec: &query_vec,
-                task_epic_ids: &epic_ids,
-                task_repos: &repos,
+                task_epic_ids: epic_ids,
+                task_repos: repos,
                 threshold: RAG_SIMILARITY_THRESHOLD,
-                tag_filter: &tag_filter,
+                tag_filter,
                 limit,
             },
         );
@@ -461,15 +468,11 @@ impl LearningService {
             if !epics.iter().any(|e| e.id == root) {
                 return Err(ServiceError::NotFound(format!("epic {} not found", root.0)));
             }
-            let mut subtree = descendant_epic_ids(root, &epics);
-            subtree.insert(root);
-            let refs: std::collections::HashSet<String> =
-                subtree.iter().map(|e| e.0.to_string()).collect();
-            let subtree_tasks: std::collections::HashSet<TaskId> = tasks
+            let refs: std::collections::HashSet<String> = descendant_epic_ids(root, &epics)
                 .iter()
-                .filter(|t| t.epic_id.is_some_and(|e| subtree.contains(&e)))
-                .map(|t| t.id)
+                .map(|e| e.0.to_string())
                 .collect();
+            let subtree_tasks = descendant_task_ids(root, &epics, &tasks);
             learnings.retain(|l| {
                 (l.scope == LearningScope::Epic
                     && l.scope_ref.as_ref().is_some_and(|r| refs.contains(r)))
@@ -519,27 +522,16 @@ impl LearningService {
         let query_text = params
             .query
             .unwrap_or_else(|| embed_text_for_query(&task.title, &task.description));
-        let query_vec = self
-            .embedding_service
-            .embed(query_text)
-            .await
-            .map_err(ServiceError::from)?;
-
-        let candidates_raw = self.db.list_all_approved_learnings_with_embedding().await?;
-        let candidates = deserialize_candidate_rows(candidates_raw);
-
         let epic_ids = self.db.list_epic_scope_refs(task.epic_id).await;
-        let ranked = rag_rank_learnings(
-            &candidates,
-            &RagRankParams {
-                query_vec: &query_vec,
-                task_epic_ids: &epic_ids,
-                task_repos: &[task.repo_path.as_str()],
-                threshold: RAG_SIMILARITY_THRESHOLD,
-                tag_filter: &params.tag_filter,
-                limit: params.limit,
-            },
-        );
+        let ranked = self
+            .rank(
+                query_text,
+                &epic_ids,
+                &[task.repo_path.as_str()],
+                &params.tag_filter,
+                params.limit,
+            )
+            .await?;
 
         for l in &ranked {
             if let Err(e) = self
@@ -556,7 +548,7 @@ impl LearningService {
             }
         }
 
-        Ok(ranked.into_iter().cloned().collect())
+        Ok(ranked)
     }
 }
 

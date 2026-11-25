@@ -552,17 +552,19 @@ pub fn mark_sorted_refusal(ids: &[i64], exists: impl Fn(i64) -> bool) -> Option<
 /// `learnings.allium: MarkSortedViaMcp`.
 #[spacetimedb::reducer]
 pub fn mark_learnings_sorted(ctx: &ReducerContext, ids: Vec<i64>) -> Result<(), String> {
-    if let Some(why) = mark_sorted_refusal(&ids, |id| ctx.db.learnings().id().find(id).is_some()) {
+    let rows: Vec<Learning> = ids
+        .iter()
+        .filter_map(|id| ctx.db.learnings().id().find(*id))
+        .collect();
+    if let Some(why) = mark_sorted_refusal(&ids, |id| rows.iter().any(|r| r.id == id)) {
         return Err(why);
     }
     let now = now(ctx);
-    for id in ids {
-        if let Some(row) = ctx.db.learnings().id().find(id) {
-            ctx.db.learnings().id().update(Learning {
-                sorted_at: now.clone(),
-                ..row
-            });
-        }
+    for row in rows {
+        ctx.db.learnings().id().update(Learning {
+            sorted_at: now.clone(),
+            ..row
+        });
     }
     Ok(())
 }

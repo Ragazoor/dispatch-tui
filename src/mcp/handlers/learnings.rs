@@ -20,27 +20,11 @@ use super::types::{
 /// The `task_id` of learning_search and learning_record: a task, or an
 /// orchestrator's name, kept as a name by the resolver
 /// (`learnings.allium: LearningCaller`).
+#[derive(Deserialize)]
+#[serde(untagged)]
 pub(super) enum CallerArg {
-    Task(TaskId),
+    Task(#[serde(deserialize_with = "deserialize_flexible_id")] TaskId),
     Orchestrator(String),
-}
-
-impl<'de> Deserialize<'de> for CallerArg {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        match Value::deserialize(d)? {
-            Value::Number(n) => n
-                .as_i64()
-                .map(|i| Self::Task(TaskId(i)))
-                .ok_or_else(|| serde::de::Error::custom("task_id must be a whole number")),
-            Value::String(s) => Ok(match s.trim().parse::<i64>() {
-                Ok(i) => Self::Task(TaskId(i)),
-                Err(_) => Self::Orchestrator(s),
-            }),
-            _ => Err(serde::de::Error::custom(
-                "task_id must be a task id, an agent name or an orchestrator's name",
-            )),
-        }
-    }
 }
 
 /// Who calls: a task, or an orchestrator standing for its epic.
@@ -63,9 +47,9 @@ async fn resolve_caller(
             .await
             .map(|o| LearningCaller::Orchestrator(o.epic_id))
             .ok_or_else(|| {
-                crate::service::ServiceError::NotFound(format!(
-                    "No task has the agent name '{name}'"
-                ))
+                crate::service::ServiceError::NotFound(
+                    super::task_refs::UnknownTaskRef::NoAgent(name).message(),
+                )
             }),
     }
 }
@@ -472,14 +456,16 @@ async fn list_learnings(
             .collect::<Vec<_>>()
             .join("\n\n")
     };
-    match listing.unsorted_cut {
-        0 => {}
-        1 => text.push_str(
-            "\n\n1 more unsorted entry remains; pass limit (max 50) or sort these first.",
-        ),
-        n => text.push_str(&format!(
-            "\n\n{n} more unsorted entries remain; pass limit (max 50) or sort these first."
-        )),
+    if listing.unsorted_cut > 0 {
+        let n = listing.unsorted_cut;
+        let (entries, remain) = if n == 1 {
+            ("entry", "remains")
+        } else {
+            ("entries", "remain")
+        };
+        text.push_str(&format!(
+            "\n\n{n} more unsorted {entries} {remain}; pass limit (max 50) or sort these first."
+        ));
     }
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }
