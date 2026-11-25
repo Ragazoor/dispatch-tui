@@ -467,7 +467,7 @@ async fn list_learnings(
     let n = listing.unsorted_held;
     if n > 0 {
         text.push_str(&format!(
-            "\n\n{n} unsorted {} {} for an open epic; its orchestrator sorts {} when the epic is done.",
+            "\n\n{n} unsorted {} {} for an orchestrated open epic; its orchestrator sorts {} when the epic is done.",
             plural(n, "entry", "entries"),
             plural(n, "waits", "wait"),
             plural(n, "it", "them"),

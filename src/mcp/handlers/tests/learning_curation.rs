@@ -344,9 +344,9 @@ fn position(text: &str, id: LearningId) -> usize {
         .unwrap_or_else(|| panic!("{id:?} not listed in {text}"))
 }
 
-/// gardener_batch_of: entries no epic holds first, then those whose epics are
-/// all done or gone, oldest first within each; none an open epic holds, its
-/// own or an ancestor, and the last line counts those.
+/// gardener_batch_of: entries with no epic first, then the rest, oldest first
+/// within each; none an orchestrated open epic holds, its own or an ancestor,
+/// and the last line counts those.
 #[tokio::test]
 async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
     let state = test_state().await;
@@ -424,7 +424,7 @@ async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
     }
     assert!(
         text.ends_with(
-            "2 unsorted entries wait for an open epic; its orchestrator sorts them when the epic is done."
+            "2 unsorted entries wait for an orchestrated open epic; its orchestrator sorts them when the epic is done."
         ),
         "{text}"
     );
@@ -515,7 +515,7 @@ async fn only_an_orchestrated_open_epic_holds_entries() {
     assert!(!text.contains(&format!("[{}]", sub_source.0)), "{text}");
     assert!(
         text.ends_with(
-            "1 unsorted entry waits for an open epic; its orchestrator sorts it when the epic is done."
+            "1 unsorted entry waits for an orchestrated open epic; its orchestrator sorts it when the epic is done."
         ),
         "{text}"
     );
@@ -527,7 +527,10 @@ async fn only_an_orchestrated_open_epic_holds_entries() {
         .unwrap();
     let released = list().await;
     position(&released, sub_source);
-    assert!(!released.contains("waits for an open epic"), "{released}");
+    assert!(
+        !released.contains("waits for an orchestrated open epic"),
+        "{released}"
+    );
 }
 
 /// curation_set(epic): the entries scoped to an epic of its subtree and the
