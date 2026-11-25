@@ -8,7 +8,7 @@ use crate::embeddings::{
 };
 use std::collections::HashMap;
 
-use crate::models::epics::{descendant_epic_ids, epic_id_lookup, epic_settled, subtree_tasks};
+use crate::models::epics::{descendant_epic_ids, epic_held, epic_id_lookup, subtree_tasks};
 use crate::models::{
     EpicId, Learning, LearningId, LearningKind, LearningScope, LearningStatus, LearningVerdict,
     RetrievalSource, TaskId,
@@ -186,7 +186,7 @@ pub struct ListedSource {
 }
 
 /// learning_search's list form: the rows, how many unsorted entries the limit
-/// cut, and how many unsorted entries an open epic holds (left out without an
+/// cut, and how many unsorted entries an epic holds (left out without an
 /// epic).
 #[derive(Debug, Clone)]
 pub struct CurationListing {
@@ -469,6 +469,13 @@ impl LearningService {
         let tasks = self.db.list_all().await;
         let epics = self.db.list_epics().await;
         let by_id = epic_id_lookup(&epics);
+        let orchestrated: std::collections::HashSet<EpicId> = self
+            .db
+            .list_epic_orchestrations()
+            .await
+            .into_iter()
+            .map(|o| o.epic_id)
+            .collect();
         let tasks_by_id: HashMap<TaskId, &crate::models::Task> =
             tasks.iter().map(|t| (t.id, t)).collect();
         let subtree = match epic {
@@ -488,12 +495,12 @@ impl LearningService {
             let batch = match &subtree {
                 Some(subtree) if own.iter().any(|e| subtree.contains(e)) => Batch::NoEpic,
                 Some(_) => continue,
-                None if own.iter().any(|&e| !epic_settled(e, &by_id)) => {
+                None if own.iter().any(|&e| epic_held(e, &by_id, &orchestrated)) => {
                     unsorted_held += usize::from(l.sorted_at.is_none());
                     continue;
                 }
                 None if own.is_empty() => Batch::NoEpic,
-                None => Batch::Settled,
+                None => Batch::Epic,
             };
             listed.push((batch, l));
         }
@@ -572,11 +579,11 @@ impl LearningService {
 }
 
 /// Where an entry falls in the gardener's order (`learnings.allium`:
-/// gardener_batch_of): no epic first, then epics that are all settled.
+/// gardener_batch_of): no epic first, then the entries no epic holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Batch {
     NoEpic,
-    Settled,
+    Epic,
 }
 
 /// The epics an entry belongs to (`learnings.allium`: Curation): the epic its

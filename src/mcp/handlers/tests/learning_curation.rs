@@ -400,6 +400,7 @@ async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
         Some(in_none),
     )
     .await;
+    orchestrator_of(&state, open).await;
 
     let text = ok_text(
         &tool(
@@ -440,6 +441,93 @@ async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
         cut.contains("1 more unsorted entry remains; pass limit (max 50) or sort these first."),
         "{cut}"
     );
+}
+
+/// An open epic holds an entry only while its orchestrator switch is on: an
+/// open epic with no switch, such as a long-lived area epic, holds nothing,
+/// and its entries fall in with the others by age. A switch on an ancestor
+/// holds an open sub-epic's entries.
+#[tokio::test]
+async fn only_an_orchestrated_open_epic_holds_entries() {
+    let state = test_state().await;
+    let area = epic(&state, "Area", None).await;
+    let project = epic(&state, "Project", None).await;
+    let sub = epic(&state, "Sub", Some(project)).await;
+    let done = epic(&state, "Done", None).await;
+    let in_area = task_in(&state, Some(area), "/repo/a").await;
+    let in_sub = task_in(&state, Some(sub), "/repo/a").await;
+    let in_done = task_in(&state, Some(done), "/repo/a").await;
+    let in_none = task_in(&state, None, "/repo/a").await;
+    finish(&state, done).await;
+    orchestrator_of(&state, project).await;
+
+    let area_source = learning(
+        &state,
+        "area source",
+        LearningScope::User,
+        None,
+        Some(in_area),
+    )
+    .await;
+    let done_source = learning(
+        &state,
+        "done source",
+        LearningScope::User,
+        None,
+        Some(in_done),
+    )
+    .await;
+    let area_scope = learning(
+        &state,
+        "area scope",
+        LearningScope::Epic,
+        Some(&area.0.to_string()),
+        None,
+    )
+    .await;
+    let no_epic = learning(&state, "no epic", LearningScope::User, None, None).await;
+    let sub_source = learning(
+        &state,
+        "sub source",
+        LearningScope::User,
+        None,
+        Some(in_sub),
+    )
+    .await;
+
+    let list = || async {
+        ok_text(
+            &tool(
+                &state,
+                "learning_search",
+                json!({ "task_id": in_none.0, "list": true }),
+            )
+            .await,
+        )
+    };
+    let text = list().await;
+
+    let order: Vec<usize> = [no_epic, area_source, done_source, area_scope]
+        .into_iter()
+        .map(|id| position(&text, id))
+        .collect();
+    assert!(order.windows(2).all(|w| w[0] < w[1]), "{text}");
+    assert!(!text.contains(&format!("[{}]", sub_source.0)), "{text}");
+    assert!(
+        text.ends_with(
+            "1 unsorted entry waits for an open epic; its orchestrator sorts it when the epic is done."
+        ),
+        "{text}"
+    );
+
+    state
+        .db_write()
+        .switch_orchestrator_off(project)
+        .await
+        .unwrap();
+    let released = list().await;
+    position(&released, sub_source);
+    assert!(!released.contains("waits for an open epic"), "{released}");
 }
 
 /// curation_set(epic): the entries scoped to an epic of its subtree and the

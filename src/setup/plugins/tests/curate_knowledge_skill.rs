@@ -83,6 +83,10 @@ fn curate_knowledge_skill_text_holds_each_curation_guarantee() {
             "Name the entries you moved and the fold-in tasks that carry them, the preferences task, the entries you kept and the ones you deleted.",
         ),
         ("GardenerRun", "The gardener sorts 20"),
+        (
+            "GardenerRun",
+            "An open epic without an orchestrator holds nothing",
+        ),
         ("GardenerRun", "The gardener files under no epic."),
         ("FileFoldInTasks", "never under the done epic itself"),
         (

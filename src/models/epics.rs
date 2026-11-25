@@ -352,12 +352,16 @@ pub fn epic_path_with(
     chain
 }
 
-/// Whether `id` and every epic above it are done or gone: no open epic's
-/// subtree holds it (`learnings.allium`: Curation).
-pub fn epic_settled(id: EpicId, by_id: &std::collections::HashMap<EpicId, &Epic>) -> bool {
-    epic_path_with(id, by_id)
-        .iter()
-        .all(|e| by_id.get(e).is_none_or(|x| x.status == TaskStatus::Done))
+/// Whether an open epic with its orchestrator switch on is `id` or above it
+/// (`learnings.allium`: Curation, "holds").
+pub fn epic_held(
+    id: EpicId,
+    by_id: &std::collections::HashMap<EpicId, &Epic>,
+    orchestrated: &HashSet<EpicId>,
+) -> bool {
+    epic_path_with(id, by_id).iter().any(|e| {
+        orchestrated.contains(e) && by_id.get(e).is_some_and(|x| x.status != TaskStatus::Done)
+    })
 }
 
 /// Where Enter on `root`'s card lands in the column `status`

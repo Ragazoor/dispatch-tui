@@ -43,9 +43,10 @@ learning_search(task_id=<caller>, list=true, epic_id=<epic, if any>, limit=<batc
 Each row shows the id, kind, scope, summary, created date, upvotes, whether it
 is sorted, and the source task with its repo and its epic's status. "Source:
 none" means no task recorded it: judge an epic-scoped entry by its scope_ref.
-Without an epic, the list holds no entry an open epic still holds: that
-epic's orchestrator sorts it when the epic is done. The last line counts
-them; leave them alone.
+Without an epic, the list holds no entry an open epic with an orchestrator
+still holds: that epic's orchestrator sorts it when the epic is done. The
+last line counts them; leave them alone. An open epic without an
+orchestrator holds nothing, so its entries are yours to sort.
 
 Read an entry in full with `context_read(uri="dispatch://learnings/<id>")`
 when the summary is not enough. Look in its repo before you call it moved

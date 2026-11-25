@@ -841,7 +841,7 @@ With list=true it is the curators' read instead: unsorted entries, unranked.",
                 },
                 "list": {
                     "type": "boolean",
-                    "description": "The list form, for curators: unsorted approved entries with who recorded them; no ranking. With epic_id, that epic's entries oldest first. Without it, the gardener's batch: entries no epic holds, then those whose epics are done or gone, oldest first within each; entries an open epic still holds are left out and counted. Takes no query or tag_filter. Default limit 20, max 50."
+                    "description": "The list form, for curators: unsorted approved entries with who recorded them; no ranking. With epic_id, that epic's entries oldest first. Without it, the gardener's batch: entries with no epic, then the rest, oldest first within each; entries an open epic with an orchestrator still holds are left out and counted. Takes no query or tag_filter. Default limit 20, max 50."
                 },
                 "epic_id": {
                     "type": ["integer", "string"],
