@@ -151,6 +151,10 @@ Feed epics are epics whose tasks are populated externally by a shell command rat
 
 Feed tasks appear in their own column on the kanban board (`SubStatus::Feed`). The schema is part of the store module. See `docs/specs/feeds.allium` for the full specification.
 
+## Many tasks from one plan
+
+When an epic-decomposition task creates many tasks from one large plan, set `plan_path` on the epic only, and point each task's description at its part of the plan. A task with `plan_path` set and `auto_run_plan` false gets a prompt that tells its agent to read the plan, summarise its approach and wait for confirmation (`src/dispatch/prompts.rs`), so each agent would summarise the whole plan first. A plan written for one task alone, in its own short file, does belong on that task. Ask the user if they asked for per-task plans.
+
 ## Knowledge Base Flow
 
 The Knowledge Base is an inbox: dispatched agents record findings that have no home in the repo yet, and later agents find them with `learning_search`. No prompt carries its entries; lasting knowledge lives in the repo (`docs/specs/learnings.allium`).

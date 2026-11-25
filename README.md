@@ -4,7 +4,7 @@ A terminal kanban board that runs Claude Code agents. Each agent gets its own gi
 
 Dispatch is a hobby project. I built it to learn how I want to work with agents, and it is still changing as I learn. Take it as one person's experiment, not a finished product.
 
-<!-- The images below come from a made-up demo project. Regenerate them with scripts/readme-demo/run.sh. -->
+<!-- The images below come from a made-up demo project. Regenerate them with scripts/readme-demo/run.sh after a visible TUI change. Never screenshot a real board: it shows real task titles. -->
 ![A tour of the board: into an epic, into a nested epic, back out, and into a work package](docs/images/tour.gif)
 
 **[Try it in your browser →](https://ragazoor.github.io/dispatch-tui/guide/)** A playable tour of the board, epics and work packages. Nothing to install.

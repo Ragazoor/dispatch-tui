@@ -37,6 +37,17 @@ and the checklist.
    shared wording. Enforced by `every_argument_carries_a_description`.
 5. **Let the schema carry constraints.** Use `enum` for closed sets, `required`
    for mandatory fields, and prefer required arguments over silent fallbacks.
+   An argument the server could infer from the caller (`task_create`'s
+   `epic_id`, once inherited from the calling agent's own task) is still
+   required: a wrong inferred value is silent and spreads, as an epic-less task
+   creates epic-less children. Keep an explicit `null` so "none" stays
+   sayable. The point is to force a decision, not a value, and a catch-all
+   bucket to park loose work in is a value nobody chose. The value should
+   already be in the agent's dispatch prompt, so requiring it costs a copy,
+   not a judgement. A refusal names the likely answer where the server knows
+   it and invents none where it does not. If some legitimate caller would have
+   no honest answer to give, the design is wrong: raise it rather than add a
+   placeholder value.
 6. **Name it `<noun>_<verb>`.** The noun is singular and comes first; noun
    and verb are one word each, with `-` inside a word if needed. `search`
    reads a collection, `read` reads one fixed thing. The rule and the
@@ -57,7 +68,23 @@ and the checklist.
 11. **Test with real agent behaviour.** The per-task trajectory log records every
     call with arguments and result. Read it to find confusion, repeated errors
     and redundant calls, then edit the description and measure again. Small
-    wording changes move behaviour.
+    wording changes move behaviour. The files are
+    `<data_dir>/trajectories/<task_id>.jsonl`, one JSON object per call with
+    `method`, `args`, `result` and `timestamp`. Aggregate them by method:
+    calls, reply length (`result.content[0].text`), bare empty replies and the
+    arguments used. That showed a list tool with no default limit (258 KB
+    replies) and empty replies from a silently narrowed scope, which no
+    description reveals. Filter by `timestamp`, since older files use retired
+    tool names. Errors are not reliably flagged with `isError`, so match the
+    reply text.
+
+**Before you trim a description, read why it is long.** Most long tool or
+prompt text was added on purpose after a documented failure: the three-sentence
+floor and the field lists of the update tools each have a test or spec comment
+behind them. Read that test or comment first. An audit that skipped this step
+proposed reversing both tests, and half its claims were wrong. Claude Code
+already defers loading MCP tools by itself, so the server neither can nor needs
+to control that.
 
 ## Audit of the current tools (task 45068)
 

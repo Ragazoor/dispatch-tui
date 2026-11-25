@@ -35,6 +35,8 @@ while let Some(command) = queue.pop_front() {
 
 **A handler that shells out must not await it here.** The paragraph above is about DB work, and a subprocess is the worse case: nothing warns about it, and `SUBPROCESS_TIMEOUT` is 120s — two minutes of no frames and no key handling if the command blocks on an index lock, an NFS mount or an unreachable remote. `tokio::task::spawn_blocking` alone does **not** fix this: it keeps the work off a tokio worker, but `.await`ing the handle still parks the drain loop. Send the result back as a `Message` and return the `JoinHandle` un-awaited, as `exec_check_window` and `exec_detect_default_branch` do (`src/runtime/tasks.rs`). Where the handler backs an interaction guarantee about what the user may do *while* it runs, awaiting also makes that guarantee untestable — the user cannot type during an await, so the race it describes never happens and its guard is dead code that tests pass against.
 
+**When one caller needs ordering, the command carries it.** Awaiting a command's background work stalls the board for every caller of that command, so do not await it for the one caller that needs its effect first. Retry-fresh must re-dispatch only after the teardown removed the worktree. `TaskCommand::Cleanup` carries a `CleanupFollowUp` (`src/tui/commands/task.rs`) set by the caller that has the reason, and the teardown's completion path applies it (`ClearPointerAndRedispatch`). Do not await always, and do not infer the follow-up from another field.
+
 The *notification-driven* refreshes deliberately avoid this: `spawn_refresh_from_db` / `spawn_refresh_task` / `spawn_refresh_epic` (`src/runtime/tasks.rs`) `tokio::spawn` their reads and feed results back as `Message`s. Moving a long-running `exec_*` handler off the critical path means following that pattern. Do it when you have a measured stall, not speculatively — the cost is that the handler's effect becomes observable a loop iteration later, which the `App` state machine has to tolerate.
 
 ## Async tmux work: read and clear on settle
@@ -61,6 +63,10 @@ The agent-tree pane's render loop is synchronous and runs on the async runtime's
 ## What the services do
 
 `src/service/` and `src/mcp/handlers/` hold no rule about the shared data. A service method does one of three things: it checks the shape of the request (an empty patch, the feed interval floor, a named epic existing); it does work that needs this machine (git, tmux, `claude`, `gh`, local files, embeddings); or it makes one reducer call. The module decides every state change: status stamps and clears, the phoenix respawn, the epic rollup, the close, the Conflict flag, PR state and managed-epic provisioning. An MCP handler translates a tool call into that service call and formats the answer. The learning create checks and the feed interval floor are request shape and stay at the boundary. See `docs/specs/store-split.allium` (S1, X1-X6) and `docs/invariants.md`.
+
+## Live-session facts need a current agent
+
+The store refuses a task write that SETS a live-session fact (the tmux window, the hook activity stamps, the subagent count, the deferred Stop) on a task with no current agent; a write that only clears one is a no-op (`check_session_patch` in `spacetime/module/src/agent.rs`, decision A15 in `docs/specs/agents.allium`). Board code that writes one must first know the task has an agent, and a worktree is the usual proof. A manual Backlog to Running move of a never-launched task once seeded the activity stamp and showed an error on every such move.
 
 ## Error Handling
 

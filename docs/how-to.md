@@ -72,6 +72,11 @@ The registry is **generated**. `tool_definitions()`, the `tools/call` dispatch a
 
    Never use `tokio::time::sleep` in handler tests — the pre-push hook rejects it. See the "No `tokio::time::sleep` in tests" section of `docs/conventions.md` for the full rationale.
 
+6. **Add the tool to the hand-listed registry tests.** These do not follow the `mcp_tools!` macro, and `cargo build` stays green when one is missed; only the full suite fails:
+   - `every_tool_with_args_rejects_unknown_field` (`src/mcp/handlers/tests/mod.rs`) needs a line for the new tool in its `payloads` list, with valid ids.
+   - `tool_definitions_carry_annotations` in the same file lists every `read_only` and every `destructive` tool. A tool of either class needs a line there.
+   - An update tool names its id argument after its noun, with `-` turned into `_` and `_id` appended: `epic-note_update` takes `epic_note_id`. `every_update_tool_description_names_every_field_it_accepts` derives the name that way to tell the selector from the fields.
+
 ## Removing an MCP Tool
 
 Reverse the steps above, but note that one test does **not** self-heal from the `mcp_tools!` macro like `tools_list_returns_tools` does: `every_tool_with_args_rejects_unknown_field` (`src/mcp/handlers/tests/mod.rs`) hand-lists every tool name in its `payloads` array. Deleting a tool's macro entry without also deleting its line there fails that test's `covered == all_tools` assertion at run time, not at compile time — `cargo build`/`cargo clippy` stay green.
@@ -99,6 +104,14 @@ Adding a fully integrated entity involves five layers. Work through them in orde
 
 2. **Store table and reducers** (`spacetime/module/src/`) — add the table and a reducer per write, mirror them in the in-memory store (`src/sync/memory_caller/`, which `Store::open_in_memory` runs), then rebuild with `./scripts/build-managed-module.sh` and regenerate the client bindings with `./scripts/regenerate-spacetime-bindings.sh`. SpacetimeDB automigrates a new table or an appended column; it cannot drop a table that holds rows. See [docs/testing.md](testing.md) ("SpacetimeDB module and CI details").
 
+   A root `cargo build` compiles neither the module crate's own tests nor most of the suite, so these steps fail only under the verify command. Do them up front:
+   - **A table that snapshots carry** (`SharedTable::ALL` in `src/spacetime/snapshot.rs`) needs its own `seed_<table>` reducer in `spacetime/module/src/seed.rs`; regenerate the bindings after adding it. It also needs an arm in `burn_id_sequence` (`spacetime/module/src/sequence.rs`), even when it generates no ids: those tables share the arm that does nothing. Only the live-store test `every_shared_table_is_a_table_the_burn_accepts` (`tests/spacetime_module/sequence.rs`) catches a missing arm. The snapshot schema test needs the table listed or excluded.
+   - **A table served through a per-caller view** needs the view's read in `StoreReads` (`spacetime/module/src/views.rs`) and a stub for it in the module crate's own unit-test implementation, a case in `src/sync/tests/view_updates.rs` (an update arrives as an insert then a delete, see "Read enforcement: per-caller views" in [architecture.md](architecture.md)), and an entry in `subscription_queries` (`src/sync/sdk_connector/queries.rs`) and its test.
+   - **The board side**: the SDK row wiring, the rows store's upsert, remove and retire, and all three `ReducerCaller` implementations, the recording test caller included.
+   - **A new data rule** bumps `RULES_VERSION` and `BOARD_RULES_VERSION` together (CLAUDE.md, "Store Layering"). A new table alone does not.
+   - **A module procedure cannot share a name with a table accessor**: the wasm build fails with a duplicate describer symbol.
+   - **Format, then build.** Run `cargo fmt` at the repo root before `./scripts/build-managed-module.sh`, and rebuild the module and the bindings after the last module edit. Formatting after the build can change module files and stale the wasm's source hash.
+
 3. **DB trait and queries** (`src/store/mod.rs`, `src/store/queries/`):
    - Define a narrow sub-trait (e.g., `trait NewEntityCrud`) with CRUD methods. Follow the [trait-narrowing convention](conventions.md#db-trait-narrowing--take-the-narrowest-sub-trait-you-need).
    - Add `NewEntityCrud` to `TaskStore`'s member list, and give every read and write a store path: a table in the SpacetimeDB module, reducers for the writes (a `ReducerCaller` method), the rows in `SharedRows`, and the `Store` impl in `src/store/queries/` — reads query `self.rows`, writes encode a row and call `self.caller`. See "The store seam" in [conventions.md](conventions.md#the-store-seam--retired-and-where-reads-and-writes-go-instead): there is no local fallback, so a read whose rows are not subscribed has nothing to answer from.
@@ -117,6 +130,30 @@ Adding a fully integrated entity involves five layers. Work through them in orde
    - MCP handler tests in `src/mcp/handlers/tests/` (the file matching the tool's domain) for any new tools.
 
 7. **Spec** (`docs/specs/`) — write or extend an Allium spec to document the entity's lifecycle, rules, and invariants. Use the `allium:tend` skill and run `allium check` to validate syntax.
+
+## Adding a Plain Task Column
+
+A column that only stores a value, with no new behaviour, is a mechanical change of about twenty files. Do not refactor on the way: an older column commit touched about sixty files because it also changed behaviour.
+
+1. Append the column **last** in the module's `Task` table (an appended column with a default automigrates), give it a value in `blank_task`, and add it to the patch struct and its all-fields patch test.
+2. Rebuild the module and regenerate the bindings (step 2 of [Adding a New Entity](#adding-a-new-entity-with-patch-builder-and-sub-trait) has the commands and the format-first order).
+3. Follow the compiler: the sync encode and decode, both mirror lists in the in-memory caller (`src/sync/memory_caller/`), the `patch_struct!` field and the domain `Task` with its `Default`.
+4. Then the lists the compiler cannot see: the snapshot column lists (the sentinel list and the module-only list), and the JSON fixtures in the live-store and conformance tests, which fail with `missing field` until updated.
+
+A rule the module enforces on writes to the column is not plain. It goes in a pure function in the module crate that the in-memory caller also calls, so the two cannot drift, and it bumps the rules version.
+
+## Stacking Dependent Tasks
+
+A stack is a chain of tasks whose `base_branch` is the branch of the task below, so each opens a PR on top of the last.
+
+**Predicting a branch name.** A task's branch does not exist until it is dispatched, so the next task's `base_branch` has to be predicted. The branch is the worktree name, `<id>-<slug>`, built by `src/dispatch/worktree.rs::worktree_paths`. The slug comes from `slugify` (`src/models/tasks.rs`): the title lowercased, each run of other characters turned into one `-`, cut to 50 characters with no trailing dash. The id is known once the task is created. A title edited before dispatch changes the branch. Write the dependency and the predicted name in each stacked task's description, and check it against the real branch (`git branch` in the repo) before dispatching the next task.
+
+**A rebase pass over a live stack.** When each branch has its own running agent, the tips move while you read them:
+
+1. Message each branch's agent with the tip you have, and ask it to correct the tip and confirm it is done. A tip read a minute earlier is often one push stale, and a stale SHA makes `--force-with-lease` fail or skips a commit.
+2. Fetch again right before you start.
+3. Check each replay two ways: the file set is byte-identical to before, and the affected module compiles. When a lower PR changes a shared type, a signature drift fails to compile instead of conflicting, which a file-set check cannot see. Where the behaviour is in test assertions, ask the branch's agent to run that module's tests after the pass.
+4. Hand a conflict back to the branch's agent instead of resolving it yourself. A mechanical resolution can bring back prose or logic a later commit replaced on purpose.
 
 ## Knowledge Base MCP Tools
 

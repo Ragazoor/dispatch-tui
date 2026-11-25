@@ -25,6 +25,8 @@ it. There is no key list in this document to drift out of date:
   and `w` saves them all through `keybinding_set`'s checks. They apply when the board next starts.
 - **By hand**: edit the same file. See [Changing keys](#changing-keys).
 
+**Editing a task's fields.** `e` on a task opens its fields in `$EDITOR` in a separate tmux window, one `--- SECTION ---` per editable field (`src/editor.rs`), `MODEL` included. Check it before building a new way to set a task field: a request to "toggle the model in the edit view" was already met by it. The detail overlay (`i` or `Enter`) is read-only and does not show the model.
+
 A Ctrl or Alt press matches only a row that lists the modified form (`Ctrl+D`), never
 the bare key's row. See `docs/specs/keybindings.allium`.
 
@@ -202,10 +204,11 @@ RUST_LOG=dispatch_tui=debug cargo run -- tui      # then tail the log file (see 
   byte-reproducible across machines, so the stamp hashes the source, not the
   binary).
 
+- **Never dispatch from a dev or demo board.** Its agents still report to the operator's real board: each agent's MCP config is copied from the `dispatch` entry in the user's Claude Code config, whatever store and port the dev board uses. The plugin hooks also post to the default board port. To stage agent state on a demo board, send the `dispatch hook` and `hook-subagent` events by hand with the demo board's `--port`. A task's worktree, tmux window and host can only be set by SQL against the demo store, and that SQL rejects `IN` lists, so use `OR`.
 - **A tmux server must already be running.** `dispatch tui` drives tmux for every
   window/pane operation and does no preflight — start a session (or run the TUI
   from inside one) before launching it.
-- **Where the live data is**: in the SpacetimeDB store. The board's tasks and epics are served by the store at `DISPATCH_SPACETIME_SERVER` (the managed store defaults to `127.0.0.1:3000`; the operator's board uses `127.0.0.1:3001`, database `dispatch`; a board on a named store records its address in `<data_dir>/store-server`, and there is no such file with the managed store; the managed store's files are in `~/.local/share/dispatch/spacetime/`). A `tasks.db` left over from before the move is never opened, read or migrated (`storage.allium: NoSqlite`). Query the store through the MCP tools (`task_search`) or `spacetime sql`.
+- **Where the live data is**: in the SpacetimeDB store. The board's tasks and epics are served by the store at `DISPATCH_SPACETIME_SERVER` (the managed store, which the operator's board runs, listens on `127.0.0.1:3000`, database `dispatch` — `ss -ltnp | grep spacetime` shows the real port; a board on a named store records its address in `<data_dir>/store-server`, and there is no such file with the managed store; the managed store's files are in `~/.local/share/dispatch/spacetime/`). A `tasks.db` left over from before the move is never opened, read or migrated (`storage.allium: NoSqlite`). Query the store through the MCP tools (`task_search`) or `spacetime sql`.
 - **What SQLite still stores**: nothing. Dispatch links no SQLite since task #36865; the data directory's `tasks.db` is never opened. A handle with no store attached refuses every shared read and write with a "no shared store attached" error.
 - **Data directory**: `$XDG_DATA_HOME/dispatch`, else `~/.local/share/dispatch/` (`default_data_dir()` in `src/lib.rs`). The default needs an absolute `$XDG_DATA_HOME` or `$HOME`; with neither, the commands that need it fail naming `$HOME` and the rest (`statusline`, hooks, `caller-headers`, `verify-feed`) never look. `--data-dir` / `DISPATCH_DATA_DIR` picks it; the old `--db` / `DISPATCH_DB` is gone. The directory holds `keybindings.json` when you have changed keys (see "Changing keys" under Key Bindings), `host.json` (this machine's identity: host id, label, user identity and its credential; mode 0600, written whole by rename), `app.log`, the `store-server` record and the `store-identity` pin. The pin holds the identity of the store database the last board connected to; a launch whose store holds a different database stops before connecting, naming both, and `dispatch tui --accept-store-switch` lets one launch through and re-pins (`startup.allium: AbortWhenTheStoreIsNotTheOneThisInstallUses`, task #28710). Both `http://` and `https://` stores are checked (TLS uses the bundled web roots); a store that cannot be asked, such as one behind a certificate only the OS trusts, connects unchecked with a warning in `app.log`. A board launch with no `host.json` is a first run and mints one; one that exists but cannot be read or parsed is never overwritten, and the launch aborts naming it. One-shot commands (`repo`, `plan`, `prune-repo-paths`, the agent-tree panes) only read it and fail with "run `dispatch tui` once" when it is missing. To forget this machine's identity, `dispatch uninstall --purge` (or delete `host.json`): the next launch mints a new one.
 - **Logs do not go to stderr.** `cmd_tui` installs a `tracing_subscriber` that appends to `app.log` **next to the database file** (`init_app_log_subscriber` in `src/main.rs`), because stderr belongs to the TUI. Watch it with `tail -f ~/.local/share/dispatch/app.log`. The floor is `INFO`; `RUST_LOG` (crate name `dispatch_tui`) raises it.
@@ -431,6 +434,14 @@ scripts" below). Edit the INSTALLED conf, never the tracked one — setting
 permanent local diff on a tracked file. Point the epic's `feed_command` at the
 installed script's absolute path. The script sources its conf from its own
 directory, so the pair travels together.
+
+**Triage when every card is done.** The signal is then which records still fire
+after their card closed. Run the epic's feed command by hand: it prints JSON to
+stdout and writes nothing. Each item's description starts `N occurrence(s),
+first X, last Y.`; sort the items by that last timestamp. Then count the full
+WARN and ERROR lines in `app.log` for the last few days, because a catch-all
+message head can hide distinct causes behind one closed card (a GitHub search
+rate limit once hid behind the generic feed stderr warning).
 
 ### Shipped feed scripts
 
@@ -713,6 +724,8 @@ writes there and never stops it. Spec: `docs/specs/spacetime-seed.allium`
   new tasks. Import first, or decide which store's rows win.
 - Afterwards the id counters sit past the imported rows, as with `restore`.
 
+**Rows written to the wrong store.** When tasks seem missing from the live store, another store's data directory may hold them. A board restarted in the `dispatch` tmux session once inherited a stale `DISPATCH_SPACETIME_SERVER` and wrote two days of tasks into an old store on `:3001` (task #28710). To find which directory holds a row, run `strings` over its `replicas/*/clog/*.stdb.log` files and grep for a title; `curl http://<host>:<port>/v1/database/dispatch` shows each running database's identity. Back up the live store first (`dispatch spacetime dump-server --server http://127.0.0.1:3000 --out <file>`), then `store import --from <that folder> --spacetime-server http://127.0.0.1:3000`. Afterwards look for duplicate feed cards (the same `epic_id` and `external_id`): the feed re-created them under new ids while the rows were missing. Mark each duplicate done, then delete it with the store's `delete_task` reducer.
+
 Measured on 2026-10-04 against the real old store: 85,351 rows imported in 7 s,
 1,969 dropped (1,790 tasks, 165 epics, 14 subagent records), 26 tasks re-homed;
 the re-run took 3 s and imported 0.
@@ -926,6 +939,12 @@ The status line isn't wired up, or no rate-limit payload has arrived yet. Restar
 **Budget badge shows but is dimmed and never updates**
 The badge is reading a snapshot nothing writes any more. Check where the decorator was told to publish — `grep snapshot ~/.claude/dispatch-statusline.json` — and compare it against the path the TUI reads (`<data_dir>/rate-limits.json`). If they differ, restart `dispatch tui` and accept the configuration update. Note that **already-running sessions keep publishing to the old location**: Claude Code reads `statusLine.command` once at session start, so a corrected settings file only takes effect for sessions started afterwards. Until the old sessions exit, the readout stays stale. To find a stray publisher, compare modification times: a snapshot file written recently outside the data directory belongs to a session that still publishes to an old path. Ask before you delete or copy anything under the real Claude configuration or data directory: those are live files. Older dispatch versions could get into this state on their own, by deriving the location from whichever database the process had open — see `docs/specs/observability.allium`: `SnapshotLocationIsFixedPerMachine`.
 
+**A closed task is back in another status**
+A close that reported success only proves its terminal write landed at that moment. Dispatch keeps no history of status changes, so it cannot tell a failed close from a human dragging the card back, or another agent moving it, afterwards. Ask whether someone changed it before you treat it as a race in the close.
+
+**ERROR: a worktree was left on disk after teardown**
+Check who owns the files under the named worktree path. A Docker compose stack an agent ran can leave a bind-mounted directory owned by root. Then `git worktree remove --force` fails with "Permission denied" and the fallback delete fails the same way. The error is the intended outcome, and there is nothing to fix in dispatch: the task keeps its worktree pointer so the teardown can be retried. The operator removes the files with `sudo`, then runs `git worktree prune` in the parent repo.
+
 **Agent window disappeared but task is still Running**
 Press `Space` on the Running task to reopen a tmux window in the existing worktree and resume the agent.
 
@@ -1044,7 +1063,11 @@ summary="This epic adds the learning store; consult docs/specs/core.allium befor
 
 Retrieval and verdict rows are not a complete history, so counts taken at two times do not compare. Deleting a task from the board archives it and keeps its retrievals and verdicts (`ArchiveDeletedTask` in `docs/specs/tasks.allium`). But a feed's stale delete removes the task's rows, and `learning_delete` removes the entry's own. For trends in agent behaviour, read the MCP trajectory files (`<data_dir>/trajectories/<task_id>.jsonl`), which record each task's tool calls and are kept for 90 days (`OldTrajectoriesArePruned` in `docs/specs/observability.allium`).
 
-To analyse the live store, dump the `learnings` and `learning_retrievals` tables with `spacetime sql --format json` and aggregate outside the store. Its SQL (spacetime 2.12) rejects `GROUP BY`, and even a bare `COUNT(*)` needs a column alias. Select only the columns you need: leave out `learnings.embedding`, which is large. The managed store listens on `127.0.0.1:3000`; `ss -ltnp` shows what is listening.
+Store and trajectory timestamps are both UTC but written differently: a store `retrieved_at` is `2026-10-16 18:12:20` (a space) and a trajectory `timestamp` is `2026-10-16T18:12:20Z`. Compared as strings they cut wrongly, because a space sorts before `T`. Normalise the separator first, or slice by day only.
+
+To analyse the live store, dump the `learnings` and `learning_retrievals` tables with `spacetime sql --format json` and aggregate outside the store. Its SQL (spacetime 2.12) rejects `GROUP BY`, and even a bare `COUNT(*)` needs a column alias. Select only the columns you need: leave out `learnings.embedding`, which is large. It also rejects `IS NULL`: an absent epic is stored as `epic_id = 0` and an absent owner as `""`. The managed store listens on `127.0.0.1:3000`; `ss -ltnp` shows what is listening.
+
+**Rescoping a learning by hand.** No tool changes an entry's scope. Back up the `learnings` table, then call `spacetime call local dispatch seed_learnings '<rows>'` with a JSON array of the full rows, not wrapped in a second array, changing only `scope` and `scope_ref` (an `Option` that is set is written `[0, value]`). The reducer needs the publisher's identity (`spacetime/module/src/seed.rs`). Diff the table against the backup afterwards.
 
 ## Verify Command
 
@@ -1071,7 +1094,10 @@ and `aarch64-apple-darwin` and uploads `dispatch-<target>.tar.gz` plus a
   changelog.
 - **Rebuild by hand** with `gh workflow run release-please.yml -f tag=vX.Y.Z`
   (re-uploads with `--clobber`); with no `tag` it only builds and keeps the
-  archives as workflow artifacts.
+  archives as workflow artifacts. A dispatched agent's `gh` token cannot do
+  this: `gh workflow run` gets HTTP 403 "Must have admin rights", and it cannot
+  read the repo's Actions settings either. An agent hands the operator the exact
+  `! gh …` command, or the settings page link.
 - **Why native runners, not cross-compiling:** ort-sys downloads an ONNX
   Runtime for the build host and links it statically. Linux builds on
   `ubuntu-22.04` for a glibc 2.35 floor and links the system OpenSSL 3
@@ -1080,6 +1106,8 @@ and `aarch64-apple-darwin` and uploads `dispatch-<target>.tar.gz` plus a
 ## Agent-Facing Skill Copy
 
 `plugin/skills/*/SKILL.md` is the **source of truth** for the skills agents run (`/wrap-up`, `/retro`, `/learnings`, `/grill`, `/decompose-review`, `/allium-loop`, `/fix`, `/preference-review`, `/voice`, `/pull-request`, `/curate-knowledge`). The directory is embedded in the binary via `include_dir!` and only reaches `~/.claude/plugins/local/dispatch/` when `dispatch tui`'s startup configuration check reports the plugin stale and the operator accepts (`docs/specs/startup.allium`) — editing the installed copy is editing a build artifact.
+
+**Hand-testing a skill change on dispatched agents.** The change must be on local `main`, and the binary rebuilt and installed, before the TUI restart: a restart alone reinstalls the skill embedded in the old binary. Before dispatching, diff `~/.claude/plugins/local/dispatch/skills/<name>/SKILL.md` against `plugin/skills/<name>/SKILL.md`.
 
 A SKILL.md carries the flow every invocation walks; detail only one branch needs lives in a `references/` file beside it, and SKILL.md names that file where the branch is taken (`SkillCopyIsJustInTime` in `docs/specs/mcp-task-tools.allium`). Changes are asserted by the `contains` tests in `src/setup/plugins/tests.rs` (via its `skill_body` and `skill_text` helpers); see [testing.md](testing.md).
 
