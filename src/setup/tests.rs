@@ -570,7 +570,7 @@ fn apply_config_update_writes_everything() {
         "statusline settings file must be written"
     );
     let statusline_json: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(&statusline::settings_path(&paths.claude_dir)).unwrap(),
+        &fs::read_to_string(statusline::settings_path(&paths.claude_dir)).unwrap(),
     )
     .unwrap();
     assert_eq!(statusline_json["statusLine"]["type"], "command");
@@ -612,7 +612,7 @@ fn apply_config_update_chains_to_existing_status_line_without_touching_settings_
     inspect_and_apply(&ctx(&paths, 3142, &runner, root.path()));
 
     let statusline_json: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(&statusline::settings_path(&paths.claude_dir)).unwrap(),
+        &fs::read_to_string(statusline::settings_path(&paths.claude_dir)).unwrap(),
     )
     .unwrap();
     let command = statusline_json["statusLine"]["command"]
@@ -1094,7 +1094,7 @@ fn inspect_reports_a_hand_edited_statusline_file_as_drift() {
     let root = tempfile::tempdir().unwrap();
     let paths = setup_layout(root.path());
     make_current(&paths, root.path(), 3142);
-    fs::write(&statusline::settings_path(&paths.claude_dir), "{}\n").unwrap();
+    fs::write(statusline::settings_path(&paths.claude_dir), "{}\n").unwrap();
 
     let drift = inspect_config_drift_in(&ctx(&paths, 3142, &focus_events_on(), root.path()));
 
