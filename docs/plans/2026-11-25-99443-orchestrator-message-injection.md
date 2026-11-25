@@ -23,9 +23,12 @@ and dispatch is not a child of the target session. Both points have moved:
   receiver's inbound controls, and a receiver in a prompting mode (auto,
   which the orchestrator runs in) **delivers** it by default.
 
-**One fact is still unproven:** no message has gone over the wire from a
-non-child yet. The live probe was blocked in the agent session. See
-"Probe" at the end; its result decides the recommendation.
+**Tested live** (2026-11-25, see "Probe" below): a send from a plain
+terminal, not a child of the session and with no auth line, was delivered
+to an idle session in auto mode. It started a turn, arrived as a message
+"from another Claude session", and the operator's half-typed prompt text
+stayed in the box. An identical second send a little later was delivered
+too.
 
 ## Evidence
 
@@ -96,8 +99,7 @@ delivered". Idle: a new turn starts. Slash commands in the text are inert.
 
 `--bare`, Bedrock / Vertex-style providers / Foundry, and
 `DISABLE_TELEMETRY`, `DO_NOT_TRACK`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
-or `DISABLE_GROWTHBOOK` turn messaging off. The board must then fall back
-to `send_keys`.
+or `DISABLE_GROWTHBOOK` turn messaging off. The board then shows an error; it does not fall back.
 
 ## Options compared
 
@@ -115,18 +117,17 @@ Reverse engineering the `SendMessage` tool itself is not needed: the tool
 writes to the same socket, and the frame above is what the binary tells a
 script to send.
 
-## Scope if implemented
+## What was built
 
-- First: `type_into` (the wake line and the summary ask). That is the
-  orchestrator friction.
-- Later, same transport: `src/notify.rs::deliver` (dispatch `send_message`
-  and task-watcher notices into task agents). Not in this task.
-- Behaviour change, so spec first: `WakeTheOrchestrator` in
-  `docs/specs/agent-health.allium` and `OrchestratorAskedForItsSummary` in
-  `docs/specs/orchestrators.allium`.
-- Gate on `peerProtocol: 1` and on the socket existing; on any error
-  (no entry, connect refused, write fails) fall back to `send_keys` and log
-  it.
+- `src/runtime/orchestrator_inbox.rs::send` finds the session by name in
+  `~/.claude/sessions/*.json` (the newest when several match), checks
+  `peerProtocol: 1` and the socket, and writes the user-message line.
+- `OrchestratorHost::send_wake` replaces typing into the window for the wake
+  and the summary ask. Any failure is logged and shown as an error in the
+  board's status bar. No retry: the next event wakes it again.
+- Spec: `WakeGoesToTheInbox` in `docs/specs/agent-health.allium`.
+- Not changed: `src/notify.rs::deliver` (messages into task agents). The
+  same transport would fit there; that is a separate task.
 
 ## Probe (to run from a terminal outside any Claude session)
 
@@ -140,12 +141,5 @@ printf '%s\n' '{"type":"user","message":{"role":"user","content":"probe 99443: r
   | socat - UNIX-CONNECT:$SOCK; echo "exit=$?"
 ```
 
-Questions it answers:
-
-1. Is a non-child send with no auth line delivered, or held?
-2. Type a draft in the target's prompt box first. Does the draft survive,
-   with the session idle and with it busy?
-3. Does an idle session start a turn and act on the text?
-4. Does it arrive as a peer message (`<cross-session-message …>`) or a plain
-   user turn?
-5. What, if anything, does `socat` print back?
+Result (fish: use `$status`, not `$?`): delivered, woke the idle session,
+arrived as a peer-session message, and the typed draft stayed.

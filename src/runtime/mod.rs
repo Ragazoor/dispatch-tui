@@ -839,6 +839,7 @@ mod event_loop;
 mod keep_awake;
 mod learnings;
 mod orchestrator_host;
+mod orchestrator_inbox;
 mod orchestrator_wake;
 mod orchestrators;
 mod people;
@@ -1082,6 +1083,7 @@ impl TuiRuntime {
             runner.clone(),
             inputs.data_dir.to_path_buf(),
             inputs.paths.claude_json_path.clone(),
+            inputs.paths.claude_dir.join("sessions"),
         )
         .reporting_to(msg_tx.clone());
         let runtime = TuiRuntime {

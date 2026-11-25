@@ -1483,16 +1483,16 @@ rule WakeTheOrchestrator {
         -- entry) and the summary ask. A due timer is skipped while the task
         -- has an open item.
         --
-        -- The events of one tick go as ONE message, typed into the window
-        -- as a single line that starts "[dispatch] " and names each event
+        -- The events of one tick go as ONE message, sent to the session's
+        -- inbox (WakeGoesToTheInbox) as a single line that starts
+        -- "[dispatch] " and names each event
         -- with its task id and what to do about it. It carries no title and
         -- no free text of an item, which a feed can bring in from outside;
         -- a failed start's reason is cleaned of control characters, quoted
         -- and cut short. A trouble event names
         -- orchestrator-trouble_record, and the line says that a refused
         -- record means raising a waiting item (orchestrators.allium:
-        -- already_retried, which the store checks). Claude Code queues a
-        -- message typed while a turn runs.
+        -- already_retried, which the store checks).
         --
         -- The comparison lives in the board's memory. Events while no board
         -- runs are not replayed. The first tick that finds a live window it
@@ -1501,9 +1501,42 @@ rule WakeTheOrchestrator {
         -- prompt's first-turn check (orchestrators.allium:
         -- FirstTurnChecksTheBoard) cover the gap. A session this board just
         -- started gets no wake for what its prompt already shows. A failed
-        -- send is logged and not retried: the next event wakes it again.
+        -- send is an error (WakeGoesToTheInbox) and is not retried: the
+        -- next event wakes it again.
         -- Decided by the epic's acting orchestrator while the operator was
         -- away; open to the operator's review.
+}
+
+-- How a wake message reaches the session: through Claude Code's own
+-- inbox, never through the window's keys. The operator may be typing into
+-- the orchestrator's prompt box; a message sent this way leaves that text
+-- as it is.
+rule WakeGoesToTheInbox {
+    when: OrchestratorWoken(orchestrator, events)
+
+    requires: orchestrator.host = core/local_host()
+
+    ensures: WakeSent(orchestrator)
+
+    @guidance
+        -- HOST-SIDE. Claude Code registers each live session in
+        -- `<claude dir>/sessions/<pid>.json`, with its name, its inbox socket
+        -- (messagingSocketPath) and its peer protocol. The board looks up
+        -- the session registered under the orchestrator's name (the
+        -- `--name` it launched it with), the newest when several are, and
+        -- writes one line to its socket:
+        -- {"type":"user","message":{"role":"user","content":<the line>}}.
+        -- Claude Code reads it between tool calls, and an idle session
+        -- starts a turn with it. The board is no child of that session and
+        -- sends no auth line; a session that prompts for permissions, as an
+        -- orchestrator does, takes it. Verified against Claude Code 2.1.332.
+        --
+        -- There is no fallback: the board never types a wake into the
+        -- window. No registered session of that name, a session with no
+        -- socket or another peer protocol, and a connect or write that
+        -- fails are each an error: the board shows it in its status bar,
+        -- naming the orchestrator and the cause, and logs it. Decided by the
+        -- operator.
 }
 
 -- The tmux liveness check. Every tick the board asks tmux which of this

@@ -592,7 +592,7 @@ rule BoardWaitsForTheSummary {
     requires: orchestrator.host = core/local_host()
     requires: orchestrator.is_live
 
-    ensures: SummaryAskTyped(orchestrator)
+    ensures: SummaryAskSent(orchestrator)
 
     @guidance
         -- HOST-SIDE. The ask is a wake message (agent-health.allium:

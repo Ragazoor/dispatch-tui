@@ -4,7 +4,7 @@
 //!
 //! The board compares an orchestrated epic's subtree with what it saw at its
 //! last tick and turns what changed, and the timers that came due, into one
-//! line typed into the orchestrator's window. Everything here is pure; the
+//! line sent to the orchestrator's inbox. Everything here is pure; the
 //! runner in `orchestrator_host` reads the store and sends the line.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -120,7 +120,7 @@ pub(super) fn subtree(host: &str, reads: &EpicReads) -> Subtree {
     }
 }
 
-/// A store string typed into the window: control characters gone, one
+/// A store string put into the wake line: control characters gone, one
 /// line, cut short, quoted, so it cannot pass for the board's own words.
 fn quoted(s: &str) -> String {
     let clean: String = s
@@ -305,7 +305,7 @@ pub(super) fn summary_event(epic: EpicId) -> String {
     )
 }
 
-/// The one line typed into the window.
+/// The one line sent to the orchestrator's inbox.
 pub(super) fn wake_line(epic: EpicId, events: &[String]) -> String {
     let mut line = format!("[dispatch] Epic #{}: {}.", epic.0, events.join("; "));
     if events.iter().any(|e| e.contains(RECORD)) {

@@ -136,6 +136,9 @@ pub(super) struct OrchestratorHost {
     runner: Arc<dyn ProcessRunner>,
     data_dir: PathBuf,
     claude_json: PathBuf,
+    /// Claude Code's session registry (`<claude dir>/sessions`), where each
+    /// orchestrator's inbox is found (`WakeGoesToTheInbox`).
+    sessions: PathBuf,
     /// The epics of the rows on this host at the last tick
     /// (`plan_orchestrators`' `seen_here`).
     seen_here: Arc<std::sync::Mutex<BTreeSet<EpicId>>>,
@@ -199,12 +202,14 @@ impl OrchestratorHost {
         runner: Arc<dyn ProcessRunner>,
         data_dir: PathBuf,
         claude_json: PathBuf,
+        sessions: PathBuf,
     ) -> Self {
         Self {
             database,
             runner,
             data_dir,
             claude_json,
+            sessions,
             seen_here: Arc::new(std::sync::Mutex::new(BTreeSet::new())),
             wakes: Arc::default(),
             board: None,
@@ -352,9 +357,9 @@ impl OrchestratorHost {
         let done = epics
             .iter()
             .any(|e| e.id == o.epic_id && e.status == TaskStatus::Done);
-        let Some(window) = o.tmux_window.clone().filter(|_| done) else {
+        if !done {
             return true;
-        };
+        }
         let asked = self
             .wake_states()
             .get(&o.epic_id)
@@ -365,8 +370,7 @@ impl OrchestratorHost {
             SummaryStep::Wait => false,
             SummaryStep::Ask => {
                 let line = wake::wake_line(o.epic_id, &[wake::summary_event(o.epic_id)]);
-                if !self.type_into(window, line).await {
-                    tracing::warn!(orchestrator = %o.name, "could not ask for the closing summary");
+                if !self.send_wake(o, line).await {
                     return true;
                 }
                 self.wake_states().entry(o.epic_id).or_default().summary_ask = Some(SummaryAsk {
@@ -429,25 +433,35 @@ impl OrchestratorHost {
             if events.is_empty() {
                 continue;
             }
-            let Some(window) = o.tmux_window.clone() else {
-                continue;
-            };
-            if !self
-                .type_into(window, wake::wake_line(o.epic_id, &events))
-                .await
-            {
-                tracing::warn!(orchestrator = %o.name, "could not wake the orchestrator");
-            }
+            self.send_wake(o, wake::wake_line(o.epic_id, &events)).await;
         }
     }
 
-    /// Type one line into an orchestrator's window off the async runtime;
-    /// `true` when it was sent.
-    async fn type_into(&self, window: TmuxWindow, line: String) -> bool {
-        let runner = self.runner.clone();
-        let sent =
-            tokio::task::spawn_blocking(move || tmux::send_keys(&window, &line, &*runner)).await;
-        matches!(sent, Ok(Ok(())))
+    /// Send one line to an orchestrator's inbox off the async runtime
+    /// (`WakeGoesToTheInbox`); a failure is an error on the board. `true`
+    /// when it was sent.
+    async fn send_wake(&self, o: &Orchestrator, line: String) -> bool {
+        let sessions = self.sessions.clone();
+        let name = o.name.clone();
+        let sent = tokio::task::spawn_blocking(move || {
+            super::orchestrator_inbox::send(&sessions, &name, &line)
+        })
+        .await
+        .map_err(anyhow::Error::from)
+        .and_then(|r| r);
+        match sent {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::error!(orchestrator = %o.name, "could not wake the orchestrator: {e:#}");
+                self.tell_board(crate::tui::Message::System(
+                    crate::tui::messages::SystemMessage::Error(format!(
+                        "Could not wake orchestrator {}: {e:#}",
+                        o.name
+                    )),
+                ));
+                false
+            }
+        }
     }
 
     async fn apply(
@@ -885,6 +899,34 @@ mod tests {
         MockProcessRunner::ok_with_stdout(names.as_bytes())
     }
 
+    /// An inbox socket registered in `sessions` under `name`, as Claude
+    /// Code registers a live session.
+    fn inbox(sessions: &std::path::Path, name: &str) -> std::os::unix::net::UnixListener {
+        std::fs::create_dir_all(sessions).unwrap();
+        let socket = sessions.join(format!("{name}.sock"));
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let entry = serde_json::json!({
+            "name": name, "messagingSocketPath": socket, "peerProtocol": 1, "startedAt": 1,
+        });
+        std::fs::write(sessions.join("1.json"), entry.to_string()).unwrap();
+        listener
+    }
+
+    /// The message lines the inbox has received since the last call.
+    fn received(listener: &std::os::unix::net::UnixListener) -> Vec<String> {
+        use std::io::Read;
+        std::iter::from_fn(|| listener.accept().ok())
+            .map(|(mut stream, _)| {
+                stream.set_nonblocking(false).unwrap();
+                let mut line = String::new();
+                stream.read_to_string(&mut line).unwrap();
+                let frame: serde_json::Value = serde_json::from_str(&line).unwrap();
+                frame["message"]["content"].as_str().unwrap().to_owned()
+            })
+            .collect()
+    }
+
     #[tokio::test]
     async fn ticks_create_the_row_start_the_session_and_end_it_when_the_work_is_done() {
         let db = crate::runtime::tests::test_db().await;
@@ -912,10 +954,8 @@ mod tests {
                 listing(""),
                 MockProcessRunner::ok(),
                 // Tick 3: the plan's listing; the epic is done, so the summary
-                // ask's two send-keys.
+                // ask goes to the inbox.
                 listing(&shown),
-                MockProcessRunner::ok(),
-                MockProcessRunner::ok(),
                 // Tick 4: the plan's listing, the end's window check, the kill.
                 listing(&shown),
                 listing(&shown),
@@ -931,6 +971,7 @@ mod tests {
             runner.clone(),
             tmp.path().join("data"),
             claude_json,
+            tmp.path().join("sessions"),
         )
         .reporting_to(board);
         let finished = |heard: &mut tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>| {
@@ -963,6 +1004,7 @@ mod tests {
             "{opened:?}"
         );
 
+        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
         db.patch_task(
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Done),
@@ -972,13 +1014,19 @@ mod tests {
         host.tick().await;
         let row = db.list_orchestrators().await.remove(0);
         assert!(row.is_live(), "it waits for the closing summary");
+        let asked = received(&orchestrator_inbox);
         assert!(
-            runner
-                .flattened_calls()
+            asked
                 .iter()
                 .any(|c| c.contains("record your closing summary")),
-            "{:?}",
-            runner.flattened_calls()
+            "{asked:?}"
+        );
+        assert!(
+            !runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("send-keys")),
+            "nothing is typed into the window"
         );
 
         assert_eq!(finished(&mut heard), 0, "not before the session ends");
@@ -1023,14 +1071,9 @@ mod tests {
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
             MockProcessRunner::new(vec![
-                // Tick 1: the plan's listing, then the wake's two send-keys.
+                // Each tick: the plan's listing; the wakes go to the inbox.
                 listing(&shown),
-                MockProcessRunner::ok(),
-                MockProcessRunner::ok(),
-                // Tick 2: the same.
                 listing(&shown),
-                MockProcessRunner::ok(),
-                MockProcessRunner::ok(),
                 // Tick 3: the plan's listing only: nothing changed.
                 listing(&shown),
             ])
@@ -1042,25 +1085,22 @@ mod tests {
             runner.clone(),
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
         );
-        let typed = |runner: &MockProcessRunner| -> Vec<String> {
-            runner
-                .flattened_calls()
-                .into_iter()
-                .filter(|c| c.contains("[dispatch]"))
-                .collect()
-        };
+        let name = db.list_orchestrators().await[0].name.clone();
+        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &name);
 
         host.tick().await;
-        let lines = typed(&runner);
+        let mut lines = received(&orchestrator_inbox);
         assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].starts_with("[dispatch] "), "{lines:?}");
         assert!(lines[0].contains("the board restarted"), "{lines:?}");
 
         db.mark_task_ready(task, crate::models::ReadyMarker::Operator, None)
             .await
             .unwrap();
         host.tick().await;
-        let lines = typed(&runner);
+        lines.extend(received(&orchestrator_inbox));
         assert_eq!(lines.len(), 2, "{lines:?}");
         assert!(
             lines[1].contains(&format!("task #{} was marked ready", task.0)),
@@ -1068,7 +1108,75 @@ mod tests {
         );
 
         host.tick().await;
-        assert_eq!(typed(&runner).len(), 2, "a quiet tick types nothing");
+        assert!(
+            received(&orchestrator_inbox).is_empty(),
+            "a quiet tick sends nothing"
+        );
+        assert!(
+            !runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("send-keys")),
+            "nothing is typed into the window"
+        );
+    }
+
+    /// agent-health.allium: WakeGoesToTheInbox — no session in the registry
+    /// is an error the board shows, and nothing is typed into the window.
+    #[tokio::test]
+    async fn a_wake_with_no_inbox_is_an_error_on_the_board() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(crate::models::CreateTaskRequest {
+            epic_id: Some(epic.id),
+            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+        })
+        .await
+        .unwrap();
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        let row = db.list_orchestrators().await.remove(0);
+        db.start_orchestrator_session(row.id, &host_id, false)
+            .await
+            .unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let shown = format!("{}\n", window.as_str());
+        let runner = Arc::new(
+            MockProcessRunner::new(vec![listing(&shown)]).with_windows(&[window.as_str()]),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+
+        host.tick().await;
+
+        let errors: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok())
+            .filter_map(|m| match m {
+                crate::tui::Message::System(crate::tui::messages::SystemMessage::Error(text)) => {
+                    Some(text)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains(&row.name), "{errors:?}");
+        assert!(
+            !runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("send-keys")),
+            "nothing is typed into the window"
+        );
     }
 
     /// orchestrators.allium: OrchestratorKey — the board asks for the session
@@ -1103,6 +1211,7 @@ mod tests {
             runner.clone(),
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
         );
 
         host.opener().open_after_start(epic.id);
@@ -1149,6 +1258,7 @@ mod tests {
             runner,
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
         )
         .reporting_to(board);
 
@@ -1203,6 +1313,7 @@ mod tests {
             runner,
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
         );
 
         host.tick().await;
