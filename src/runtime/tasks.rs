@@ -151,7 +151,7 @@ impl TuiRuntime {
         use crate::service::CreateTaskParams;
         let repo_path = draft.repo_path.clone();
         let work_package = draft.work_package;
-        let expanded = models::expand_tilde(&repo_path);
+        let expanded = models::expand_tilde(&repo_path, self.home.to_str());
         let Some(task) = self
             .create_task(
                 app,
@@ -600,9 +600,10 @@ impl TuiRuntime {
         due: Vec<(TaskId, String)>,
     ) -> tokio::task::JoinHandle<()> {
         let task_svc = Arc::clone(&self.task_svc);
+        let home = self.home.to_str().map(str::to_owned);
         tokio::spawn(async move {
             for (id, repo_path) in due {
-                // The same check the dispatch adapter makes, `~` included.
+                let repo_path = models::expand_tilde(&repo_path, home.as_deref());
                 if let Err(why) = models::validate_repo_path(&repo_path) {
                     tracing::debug!(task = id.0, %why, "scheduled task due, repo not on this machine");
                     continue;
@@ -756,7 +757,7 @@ impl TuiRuntime {
         repo_path: String,
         replacing: String,
     ) -> tokio::task::JoinHandle<()> {
-        let expanded = crate::models::expand_tilde(&repo_path);
+        let expanded = crate::models::expand_tilde(&repo_path, self.home.to_str());
         let tx = self.msg_tx.clone();
         let runner = Arc::clone(&self.runner);
 
@@ -779,7 +780,7 @@ impl TuiRuntime {
         branch: String,
     ) {
         // Keyed like the saved repo path (exec_save_repo_path below).
-        let repo_path = models::expand_tilde(&repo_path);
+        let repo_path = models::expand_tilde(&repo_path, self.home.to_str());
         if let Err(e) = self.database.record_base_branch(&repo_path, &branch).await {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("saving base branch", e),
@@ -792,7 +793,7 @@ impl TuiRuntime {
     }
 
     pub(super) async fn exec_save_repo_path(&self, app: &mut App, path: String) {
-        let path = models::expand_tilde(&path);
+        let path = models::expand_tilde(&path, self.home.to_str());
         if let Err(e) = self.database.save_repo_path(&path).await {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("saving repo path", e),
@@ -1388,7 +1389,7 @@ pub(super) struct CleanupRequest {
 /// and `/home/u/x` are one repo and never contend on its git index lock from
 /// two queues (`BatchTeardownsAreSerialPerRepo` in docs/specs/tasks.allium).
 pub(super) fn repo_queue_key(repo_path: &str, home: Option<&str>) -> String {
-    let expanded = models::expand_tilde_with_home(repo_path, home);
+    let expanded = models::expand_tilde(repo_path, home);
     match expanded.trim_end_matches('/') {
         "" => expanded,
         trimmed => trimmed.to_string(),

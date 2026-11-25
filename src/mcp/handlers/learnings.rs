@@ -130,7 +130,7 @@ pub(super) struct DeleteLearningArgs {
 /// A repo `scope_ref` as stored: `~` expanded and no trailing `/`, so it
 /// compares equal to the task's `repo_path`.
 fn normalise_repo_scope_ref(raw: &str, home: Option<&str>) -> String {
-    let expanded = crate::models::expand_tilde_with_home(raw.trim(), home);
+    let expanded = crate::models::expand_tilde(raw.trim(), home);
     match expanded.trim_end_matches('/') {
         "" if expanded.starts_with('/') => "/".to_string(),
         trimmed => trimmed.to_string(),

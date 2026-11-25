@@ -136,6 +136,7 @@ pub(in crate::tui) fn submit_repo_path(
     input: &mut InputState,
     status: &mut StatusState,
     base_branches: &HashMap<String, Vec<String>>,
+    home: Option<&str>,
     value: String,
 ) -> Vec<Command> {
     input.clear_buffer();
@@ -148,7 +149,8 @@ pub(in crate::tui) fn submit_repo_path(
     // read or parse, on the low-frequency repo-path submit path.
     // The draft keeps the expanded path, the key the saved repo path and its
     // base-branch history are stored under (dispatch.allium: RecordRepoPath).
-    let value = match crate::models::validate_repo_path(&value) {
+    let value = match crate::models::validate_repo_path(&crate::models::expand_tilde(&value, home))
+    {
         Ok(expanded) => expanded,
         Err(msg) => {
             status.set(msg);

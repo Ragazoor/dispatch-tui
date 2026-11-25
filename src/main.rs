@@ -792,6 +792,14 @@ fn write_snapshot(out: &str, snapshot: &dispatch_tui::spacetime::Snapshot) -> Re
     Ok(())
 }
 
+/// The home directory `~` in a command's path argument expands against.
+/// `None` when `$HOME` is unusable, which leaves `~` as typed.
+fn cli_home() -> Option<String> {
+    dispatch_tui::setup::home_dir()
+        .ok()
+        .and_then(|home| home.to_str().map(str::to_owned))
+}
+
 async fn cmd_repo(
     data_dir: &std::path::Path,
     store_server: Option<String>,
@@ -804,9 +812,11 @@ async fn cmd_repo(
     let mut out = std::io::stdout();
     match action {
         RepoAction::SetVerify { path, command } => {
-            commands::set_verify(database, &path, &command, &mut out).await
+            commands::set_verify(database, cli_home().as_deref(), &path, &command, &mut out).await
         }
-        RepoAction::ClearVerify { path } => commands::clear_verify(database, &path, &mut out).await,
+        RepoAction::ClearVerify { path } => {
+            commands::clear_verify(database, cli_home().as_deref(), &path, &mut out).await
+        }
         RepoAction::List => commands::list_repos(database, &mut out).await,
     }
 }
@@ -816,7 +826,12 @@ async fn cmd_prune_repo_paths(
     store_server: Option<String>,
 ) -> Result<()> {
     let store = dispatch_tui::store_connection::open_cli_store(data_dir, store_server).await?;
-    dispatch_tui::cli::commands::prune_repo_paths(&store.database, &mut std::io::stdout()).await
+    dispatch_tui::cli::commands::prune_repo_paths(
+        &store.database,
+        cli_home().as_deref(),
+        &mut std::io::stdout(),
+    )
+    .await
 }
 
 async fn cmd_plan(
@@ -830,6 +845,7 @@ async fn cmd_plan(
     let store = dispatch_tui::store_connection::open_cli_store(data_dir, store_server).await?;
     commands::attach_plan(
         store.database.clone(),
+        cli_home(),
         id,
         &plan_path,
         &mut std::io::stdout(),

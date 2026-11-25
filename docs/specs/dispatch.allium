@@ -380,8 +380,8 @@ contract WorktreeProvisioner {
         -- the stored path").
         --
         -- is_id_scoped_worktree(path, repo_path, id) holds when the path's
-        -- parent is lexically <repo_path>/.worktrees (a leading ~ expanded on
-        -- both sides, nothing canonicalised) and its last component starts with
+        -- parent is lexically <repo_path>/.worktrees (both as stored, which is
+        -- tilde-expanded; nothing canonicalised) and its last component starts with
         -- "<id>-". The dash is part of the test, so task 4 never claims
         -- 42-<slug>. Any other stored path is refused before anything on disk
         -- or in tmux is touched, and the failure names the stored path. That

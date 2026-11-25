@@ -443,6 +443,7 @@ pub(super) async fn make_runtime(
         task_svc: Arc::new(crate::service::TaskService::new(
             store.clone(),
             runner.clone(),
+            Some("/nonexistent-test-home".to_string()),
         )),
         epic_svc: Arc::new(crate::service::EpicService::new(store.clone())),
         work_package_svc: Arc::new(crate::service::WorkPackageService::new(store.clone())),

@@ -52,8 +52,12 @@ fn fx() -> Fx {
 
 impl Fx {
     fn svc(&self) -> TaskService {
-        TaskService::new(self.db.clone(), MockProcessRunner::unused())
-            .with_clock(Arc::new(self.clock.clone()))
+        TaskService::new(
+            self.db.clone(),
+            MockProcessRunner::unused(),
+            Some("/nonexistent-test-home".to_string()),
+        )
+        .with_clock(Arc::new(self.clock.clone()))
     }
 
     /// A task dispatched on this host and provisioned: running, with a

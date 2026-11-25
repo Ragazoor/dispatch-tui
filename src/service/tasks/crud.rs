@@ -83,6 +83,8 @@ pub struct TaskService {
     pub db: Arc<dyn store::TaskStore>,
     pub(super) clock: Arc<dyn crate::clock::Clock>,
     pub(super) runner: Arc<dyn crate::process::ProcessRunner>,
+    /// The operator's home directory, which `~` in a repo path expands against.
+    pub(super) home: Option<String>,
     /// Handles for in-flight `ClosePrOnDone` closes (`spawn_close_attached_pr`),
     /// so a test can wait for a fire-and-forget close to actually finish —
     /// deterministically, rather than sleeping — before asserting on
@@ -104,11 +106,13 @@ impl TaskService {
     pub fn new(
         db: Arc<dyn store::TaskStore>,
         runner: Arc<dyn crate::process::ProcessRunner>,
+        home: Option<String>,
     ) -> Self {
         Self {
             db,
             clock: Arc::new(crate::clock::SystemClock),
             runner,
+            home,
             #[cfg(test)]
             background_pr_closes: std::sync::Mutex::new(Vec::new()),
         }
@@ -116,12 +120,16 @@ impl TaskService {
 
     /// Construct a `TaskService` that shells out for real. Named so that the
     /// non-hermetic choice is visible at the call site; see [`new`](Self::new).
-    pub fn new_with_real_runner(db: Arc<dyn store::TaskStore>) -> Self {
+    pub fn new_with_real_runner(db: Arc<dyn store::TaskStore>, home: Option<String>) -> Self {
         // `RealProcessRunner::default()` names no `~/.claude.json`, so an agent
         // dispatched through a service built here would carry no caller
         // identity. No caller does that today (pr-gate, hooks, plan attach);
         // one that needs to must hand the runner the path, as TUI startup does.
-        Self::new(db, Arc::new(crate::process::RealProcessRunner::default()))
+        Self::new(
+            db,
+            Arc::new(crate::process::RealProcessRunner::default()),
+            home,
+        )
     }
 
     /// Override the clock used for timestamping. Tests inject a
@@ -158,7 +166,10 @@ impl TaskService {
         }
 
         let task_id = params.task_id;
-        let expanded_repo_path = params.repo_path.as_deref().map(crate::models::expand_tilde);
+        let expanded_repo_path = params
+            .repo_path
+            .as_deref()
+            .map(|p| crate::models::expand_tilde(p, self.home.as_deref()));
 
         // The sub-status goes through as given: the store refuses one that is
         // illegal for the status the row will hold (`UpdateTaskViaMcp`,
@@ -331,8 +342,9 @@ impl TaskService {
     fn normalize_repo_and_plan(
         repo_path: &str,
         plan_path: Option<&str>,
+        home: Option<&str>,
     ) -> (String, Option<String>) {
-        let repo_path = crate::models::expand_tilde(repo_path);
+        let repo_path = crate::models::expand_tilde(repo_path, home);
         let plan = plan_path.map(|p| {
             std::fs::canonicalize(p)
                 .map(|abs| abs.to_string_lossy().into_owned())
@@ -381,8 +393,11 @@ impl TaskService {
         params: CreateTaskParams,
         signal: bool,
     ) -> Result<Task, ServiceError> {
-        let (repo_path, plan) =
-            Self::normalize_repo_and_plan(&params.repo_path, params.plan_path.as_deref());
+        let (repo_path, plan) = Self::normalize_repo_and_plan(
+            &params.repo_path,
+            params.plan_path.as_deref(),
+            self.home.as_deref(),
+        );
 
         // DefaultBaseBranchIsDetectedNotAssumed (docs/specs/dispatch.allium):
         // an omitted base branch is resolved from the repository, never taken

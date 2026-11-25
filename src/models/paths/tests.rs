@@ -179,18 +179,12 @@ fn repo_name_from_path_uses_basename() {
 }
 
 #[test]
-fn expand_tilde_with_path() {
-    let home = std::env::var("HOME").unwrap();
+fn expand_tilde_expands_against_the_home_it_is_handed() {
     assert_eq!(
-        expand_tilde("~/projects/foo"),
-        format!("{home}/projects/foo")
+        expand_tilde("~/projects/foo", Some("/h")),
+        "/h/projects/foo"
     );
-}
-
-#[test]
-fn expand_tilde_bare() {
-    let home = std::env::var("HOME").unwrap();
-    assert_eq!(expand_tilde("~"), home);
+    assert_eq!(expand_tilde("~", Some("/h")), "/h");
 }
 
 /// docs/specs/startup.allium: OperatorConfigurationLocations,
@@ -207,20 +201,18 @@ fn expand_tilde_bare() {
 #[test]
 fn expand_tilde_leaves_the_path_alone_when_there_is_no_home_directory() {
     for absent in [None, Some("")] {
-        assert_eq!(expand_tilde_with_home("~/repo", absent), "~/repo");
-        assert_eq!(expand_tilde_with_home("~", absent), "~");
+        assert_eq!(expand_tilde("~/repo", absent), "~/repo");
+        assert_eq!(expand_tilde("~", absent), "~");
     }
     // A relative home is as unavailable as an empty one: expanding against it
     // would compose a path under the working directory.
-    assert_eq!(expand_tilde_with_home("~/repo", Some("rel")), "~/repo");
-    assert_eq!(expand_tilde_with_home("~", Some("rel")), "~");
-    assert_eq!(expand_tilde_with_home("~/repo", Some("/h")), "/h/repo");
-    assert_eq!(expand_tilde_with_home("~", Some("/h")), "/h");
+    assert_eq!(expand_tilde("~/repo", Some("rel")), "~/repo");
+    assert_eq!(expand_tilde("~", Some("rel")), "~");
 }
 
 #[test]
 fn expand_tilde_absolute_unchanged() {
-    assert_eq!(expand_tilde("/home/user/foo"), "/home/user/foo");
+    assert_eq!(expand_tilde("/home/user/foo", Some("/h")), "/home/user/foo");
 }
 
 // --- validate_repo_path tests ---

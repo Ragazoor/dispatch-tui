@@ -110,10 +110,9 @@ pub(super) fn home_dir_from_value(home: Option<&str>) -> Result<PathBuf> {
 /// `AnUnavailableHomeDirectoryIsAFailureNotAPath`.
 ///
 /// Not every `$HOME` reader in the crate goes through here:
-/// `crate::models::expand_tilde` has no `Result` to report an absence through
-/// and keeps its input unexpanded, and `crate::default_data_dir` reports it
-/// itself. All three apply the one test, `crate::usable_home`.
-pub(super) fn home_dir() -> Result<PathBuf> {
+/// `crate::default_data_dir` reports an absence itself. Both apply the one
+/// test, `crate::usable_home`.
+pub fn home_dir() -> Result<PathBuf> {
     home_dir_from_value(std::env::var("HOME").ok().as_deref())
 }
 

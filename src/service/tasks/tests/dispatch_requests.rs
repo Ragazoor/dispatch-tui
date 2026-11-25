@@ -90,7 +90,12 @@ impl Fx {
     /// A service on this fixture's store and clock, provisioning through
     /// `runner`.
     fn svc(&self, runner: Arc<dyn ProcessRunner>) -> TaskService {
-        TaskService::new(self.db.clone(), runner).with_clock(Arc::new(self.clock.clone()))
+        TaskService::new(
+            self.db.clone(),
+            runner,
+            Some("/nonexistent-test-home".to_string()),
+        )
+        .with_clock(Arc::new(self.clock.clone()))
     }
 
     /// A backlog task rooted at a temp repo whose `.worktrees/<id>-<slug>`

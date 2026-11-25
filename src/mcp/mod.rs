@@ -161,6 +161,7 @@ impl McpState {
             deps.db.clone(),
             deps.runner.clone(),
             deps.embedding_service.clone(),
+            deps.home.to_str().map(str::to_owned),
         );
         Self::with_services(deps, services, notify_tx)
     }
@@ -365,8 +366,12 @@ mod services_tests {
         let db: Arc<dyn store::TaskStore> = Arc::new(store::Store::open_in_memory().unwrap());
         let runner = crate::process::MockProcessRunner::unused();
         let embedding_service = EmbeddingService::new_test();
-        let services =
-            crate::service::Services::new(db.clone(), runner.clone(), embedding_service.clone());
+        let services = crate::service::Services::new(
+            db.clone(),
+            runner.clone(),
+            embedding_service.clone(),
+            Some("/nonexistent-test-home".to_string()),
+        );
 
         let state = McpState::with_services(
             McpDeps {

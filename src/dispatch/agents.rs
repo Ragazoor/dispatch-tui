@@ -3,8 +3,7 @@ use std::fs;
 
 use crate::git::detect_default_branch;
 use crate::models::{
-    expand_tilde, DispatchResult, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag,
-    TmuxWindow,
+    DispatchResult, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag, TmuxWindow,
 };
 use crate::process::{ProcessRunner, SUBPROCESS_TIMEOUT};
 use crate::tmux;
@@ -577,7 +576,7 @@ fn dispatch_with_prompt(
             "Repository path is not set. Edit the task (press 'e') to set it before dispatching."
         );
     }
-    let repo_path = expand_tilde(&task.repo_path);
+    let repo_path = task.repo_path.clone();
 
     // Resolve the repo's base branch (task base_branch or detected default).
     let resolved: String = base_branch

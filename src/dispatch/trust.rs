@@ -1,10 +1,9 @@
-use crate::models::expand_tilde;
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::path::Path;
 
 fn project_key(repo_path: &str) -> String {
-    expand_tilde(repo_path).trim_end_matches('/').to_string()
+    repo_path.trim_end_matches('/').to_string()
 }
 
 /// The path-parameterised half of the trust check. `TuiRuntime::claude_json_path`
@@ -150,17 +149,6 @@ mod tests {
         trust_at(&json_path(&dir), "/repo").unwrap();
         let after = std::fs::read_to_string(json_path(&dir)).unwrap();
         assert_eq!(before, after);
-    }
-
-    #[test]
-    fn tilde_in_repo_path_is_expanded() {
-        let dir = tempdir().unwrap();
-        let home = std::env::var("HOME").unwrap();
-        let content = serde_json::json!({
-            "projects": { format!("{home}/myrepo"): { "hasTrustDialogAccepted": true } }
-        });
-        std::fs::write(json_path(&dir), content.to_string()).unwrap();
-        assert!(is_trusted_at(&json_path(&dir), "~/myrepo").unwrap());
     }
 
     #[test]

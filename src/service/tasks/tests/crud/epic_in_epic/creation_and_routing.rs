@@ -131,8 +131,11 @@ async fn update_task_sub_status_validated_against_persisted_status() {
 async fn update_repo_path_reroutes_within_grouped_epic() {
     use crate::store::EpicCrud;
     let db = std::sync::Arc::new(crate::store::Store::open_in_memory().unwrap());
-    let svc =
-        crate::service::TaskService::new(db.clone(), crate::process::MockProcessRunner::unused());
+    let svc = crate::service::TaskService::new(
+        db.clone(),
+        crate::process::MockProcessRunner::unused(),
+        Some("/nonexistent-test-home".to_string()),
+    );
     let root = db.create_epic("root", "", None).await.unwrap();
     db.patch_epic(root.id, &crate::store::EpicPatch::new().group_by_repo(true))
         .await
@@ -164,8 +167,11 @@ async fn move_task_to_grouped_epic_routes_into_sub_epic() {
     // per-repo RepoGroup sub-epic, NOT directly on the root.
     use crate::store::EpicCrud;
     let db = std::sync::Arc::new(crate::store::Store::open_in_memory().unwrap());
-    let svc =
-        crate::service::TaskService::new(db.clone(), crate::process::MockProcessRunner::unused());
+    let svc = crate::service::TaskService::new(
+        db.clone(),
+        crate::process::MockProcessRunner::unused(),
+        Some("/nonexistent-test-home".to_string()),
+    );
 
     // Create a grouped (non-feed) root.
     let root = db.create_epic("root", "", None).await.unwrap();
@@ -204,8 +210,11 @@ async fn move_task_to_non_grouped_epic_lands_directly() {
     // Regression guard: moving to a plain (non-grouped) epic must NOT route.
     use crate::store::EpicCrud;
     let db = std::sync::Arc::new(crate::store::Store::open_in_memory().unwrap());
-    let svc =
-        crate::service::TaskService::new(db.clone(), crate::process::MockProcessRunner::unused());
+    let svc = crate::service::TaskService::new(
+        db.clone(),
+        crate::process::MockProcessRunner::unused(),
+        Some("/nonexistent-test-home".to_string()),
+    );
 
     let plain = db.create_epic("plain", "", None).await.unwrap();
 

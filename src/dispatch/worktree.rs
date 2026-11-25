@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::time::Duration;
 
-use crate::models::{expand_tilde, slugify, validate_repo_path, Task, TmuxWindow};
+use crate::models::{slugify, validate_repo_path, Task, TmuxWindow};
 use crate::process::ProcessRunner;
 use crate::tmux;
 
@@ -352,7 +352,7 @@ fn worktree_paths(task: &Task) -> Result<WorktreePaths> {
     let root = lexical_path(&worktrees_root(&repo_path).to_string_lossy());
     let (worktree_name, worktree_path) = match task.worktree.as_deref() {
         Some(stored) => {
-            let stored = lexical_path(&expand_tilde(stored));
+            let stored = lexical_path(stored);
             let id_prefix = format!("{}-", task.id);
             let name = stored
                 .file_name()
@@ -991,7 +991,7 @@ fn remove_worktree_and_branch(
     worktree_path: &str,
     runner: &dyn ProcessRunner,
 ) -> Result<()> {
-    let repo = expand_tilde(repo_path);
+    let repo = repo_path.to_string();
     // A ProcessRunner error (git missing from PATH, spawn failure) is an
     // outcome of 2a like any other, and the worktree is no less on disk for it
     // — so it falls through to 2b rather than returning early. Only the lock
@@ -1099,7 +1099,7 @@ fn remove_worktree_and_branch(
 /// The leftover is then the expected follow-up and logs at INFO. It warns only
 /// when git claimed success yet left the directory, which nothing else reports.
 fn delete_leftover_worktree_dir(repo: &str, worktree_path: &str, git_reported: bool) -> Result<()> {
-    let target = lexical_path(&expand_tilde(worktree_path));
+    let target = lexical_path(worktree_path);
 
     // The shared existence question — `symlink_metadata`, not `exists`, so a
     // dangling link is presence and only NotFound is absence. Any other error

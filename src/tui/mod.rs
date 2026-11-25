@@ -361,6 +361,10 @@ pub struct App {
     /// AbortWhenTheHostIdentityStoreIsUnusable), so `None` is the state an
     /// `App` built directly — as tests do — is in.
     pub(in crate::tui) local_host_id: Option<String>,
+    /// The operator's home directory, which `~` in a typed repo path expands
+    /// against. `None` until `TuiRuntime::bootstrap` sets it via
+    /// [`Self::set_home`].
+    pub(in crate::tui) home: Option<String>,
     /// The keep-awake toggle (docs/specs/keep-awake.allium). Starts off on
     /// every board start (KeepAwakeStartsOff).
     pub(in crate::tui) keep_awake: KeepAwakeState,
@@ -442,6 +446,7 @@ impl App {
             last_stale_cleanup_at: None,
             build_output_cleared: HashSet::new(),
             local_host_id: None,
+            home: None,
             keep_awake: KeepAwakeState::default(),
         };
         // Prime all caches so the first render is a cache hit instead of recomputing.
@@ -456,6 +461,11 @@ impl App {
     /// priority-0 branch) read it back via [`Self::local_host_id`].
     pub fn set_local_host_id(&mut self, id: String) {
         self.local_host_id = Some(id);
+    }
+
+    /// Set the operator's home directory, from `StartupPaths`.
+    pub fn set_home(&mut self, home: Option<String>) {
+        self.home = home;
     }
 
     /// This install's local Host id, or `None` before bootstrap has read it.

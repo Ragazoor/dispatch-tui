@@ -12,8 +12,5 @@ src/setup/plugins.rs::plugin_dir  a resolver UninstallPaths::resolve calls
 src/lib.rs::budget_snapshot_path  a resolver StartupPaths::resolve calls
 src/cli/store_import.rs::import_store  the store import command's edge
 src/cli/store_import.rs::default_spacetime_data_dir  the store import command's edge
+src/main.rs::cli_home  the repo, prune-repo-paths and plan commands' edge; ~ in their path arguments expands against it
 src/process.rs::cargo_config_sets_jobs  RealProcessRunner, the real-environment edge tests swap for a mock; finds cargo's home to read its config
-#
-# Not an edge: a candidate for threading the home directory inward. It expands
-# a path and writes nothing under $HOME.
-src/models/paths.rs::expand_tilde  expands ~ in a repo path the caller names

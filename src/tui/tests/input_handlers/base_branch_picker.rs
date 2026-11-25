@@ -35,8 +35,10 @@ fn submit_repo_path_prefills_base_branch_from_history() {
 /// and the saves use the key its history is stored under (RecordRepoPath).
 #[test]
 fn submit_repo_path_keeps_the_expanded_path_and_finds_its_history() {
-    let home = std::env::var("HOME").unwrap();
+    let home_dir = tempfile::tempdir().unwrap();
+    let home = home_dir.path().to_str().unwrap().to_string();
     let mut app = App::new(vec![]);
+    app.set_home(Some(home.clone()));
     app.board.repo_base_branches =
         std::collections::HashMap::from([(home.clone(), vec!["develop".to_string()])]);
     app.input.mode = InputMode::InputRepoPath;

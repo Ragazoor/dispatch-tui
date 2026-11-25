@@ -190,12 +190,11 @@ pub(crate) fn prune_worktrees(runner: &dyn ProcessRunner, repo: &str, timeout: D
 ///
 /// Falls back to `"main"` when the remote ref is missing or the command
 /// fails (no remote, fresh clone without `git remote set-head`, etc.).
-/// A leading `~` is expanded, as [`ahead_behind`] does, so a `~/x`
-/// caller does not silently get `main`.
+/// `repo_path` must already be tilde-expanded (`crate::models::expand_tilde`).
 pub fn detect_default_branch(repo_path: &str, runner: &dyn ProcessRunner) -> String {
     if let Ok(output) = git_in(
         runner,
-        &crate::models::expand_tilde(repo_path),
+        repo_path,
         &["symbolic-ref", "refs/remotes/origin/HEAD"],
         SUBPROCESS_TIMEOUT,
     ) {
@@ -219,7 +218,7 @@ pub fn detect_default_branch(repo_path: &str, runner: &dyn ProcessRunner) -> Str
 pub(crate) fn origin_github_repo(repo_path: &str, runner: &dyn ProcessRunner) -> Option<String> {
     let output = git_in(
         runner,
-        &crate::models::expand_tilde(repo_path),
+        repo_path,
         &["remote", "get-url", "origin"],
         SUBPROCESS_TIMEOUT,
     )
@@ -414,10 +413,9 @@ pub fn ahead_behind(
     base_branch: &str,
     runner: &dyn ProcessRunner,
 ) -> Option<AheadBehind> {
-    let repo_path = crate::models::expand_tilde(repo_path);
     count_left_right(
         runner,
-        &repo_path,
+        repo_path,
         &format!("{base_branch}...{}", origin_ref(base_branch)),
         SUBPROCESS_TIMEOUT,
     )

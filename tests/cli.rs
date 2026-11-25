@@ -326,7 +326,7 @@ async fn plan_attaches_to_existing_task() {
     let plan_path = commands::resolve_plan_path(attach_plan.path()).unwrap();
 
     let mut out = Vec::new();
-    commands::attach_plan(db.clone(), id, &plan_path, &mut out)
+    commands::attach_plan(db.clone(), None, id, &plan_path, &mut out)
         .await
         .unwrap();
     let stdout = String::from_utf8(out).unwrap();
@@ -350,7 +350,7 @@ async fn plan_nonexistent_task_fails() {
     let attach_plan = make_plan_file("Orphan Plan", "No task.");
     let plan_path = commands::resolve_plan_path(attach_plan.path()).unwrap();
 
-    let err = commands::attach_plan(db.clone(), TaskId(9999), &plan_path, &mut Vec::new())
+    let err = commands::attach_plan(db.clone(), None, TaskId(9999), &plan_path, &mut Vec::new())
         .await
         .expect_err("attaching a plan to a missing task must fail");
     assert!(
@@ -716,7 +716,7 @@ async fn verify_feed_command_failure_exits_nonzero() {
 
 /// Seed a repo path via `repo set-verify`, which creates the row.
 async fn seed_repo_path(db: &Store, path: &str) {
-    commands::set_verify(db, path, "true", &mut Vec::new())
+    commands::set_verify(db, None, path, "true", &mut Vec::new())
         .await
         .unwrap_or_else(|e| panic!("seeding {path} should succeed: {e:#}"));
 }
@@ -732,7 +732,9 @@ async fn prune_repo_paths_removes_nonexistent_paths() {
     seed_repo_path(&db, fake_path).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, &mut out).await.unwrap();
+    commands::prune_repo_paths(&db, None, &mut out)
+        .await
+        .unwrap();
     let stdout = String::from_utf8(out).unwrap();
     assert!(
         stdout.contains(fake_path),
@@ -807,7 +809,9 @@ async fn prune_repo_paths_keeps_a_missing_path_another_host_saved() {
     seed_repo_path_saved_by(&db, &memory, "host-b", foreign).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, &mut out).await.unwrap();
+    commands::prune_repo_paths(&db, None, &mut out)
+        .await
+        .unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(
@@ -835,7 +839,9 @@ async fn prune_repo_paths_keeps_an_unowned_row_whose_path_is_missing_here() {
     seed_repo_path_saved_by(&db, &memory, "", legacy).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, &mut out).await.unwrap();
+    commands::prune_repo_paths(&db, None, &mut out)
+        .await
+        .unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(!stdout.contains("removed: "), "got: {stdout}");
@@ -866,7 +872,9 @@ async fn prune_repo_paths_adopts_an_unowned_row_whose_path_exists_here() {
     );
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, &mut out).await.unwrap();
+    commands::prune_repo_paths(&db, None, &mut out)
+        .await
+        .unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(
@@ -901,7 +909,9 @@ async fn prune_repo_paths_removes_this_hosts_missing_path_and_its_verify_command
     seed_repo_path_saved_by(&db, &memory, "host-b", theirs).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, &mut out).await.unwrap();
+    commands::prune_repo_paths(&db, None, &mut out)
+        .await
+        .unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(
@@ -936,7 +946,9 @@ async fn prune_repo_paths_counts_a_path_another_host_still_saves_as_kept() {
     seed_repo_path_saved_by(&db, &memory, "host-b", shared).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, &mut out).await.unwrap();
+    commands::prune_repo_paths(&db, None, &mut out)
+        .await
+        .unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(
@@ -953,7 +965,9 @@ async fn prune_repo_paths_counts_a_path_another_host_still_saves_as_kept() {
 async fn prune_repo_paths_empty_db_succeeds() {
     let (_tmp, db) = in_memory_store().await;
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, &mut out).await.unwrap();
+    commands::prune_repo_paths(&db, None, &mut out)
+        .await
+        .unwrap();
     let stdout = String::from_utf8(out).unwrap();
     assert!(
         stdout.contains("0 path(s) removed"),
@@ -968,7 +982,7 @@ async fn prune_repo_paths_empty_db_succeeds() {
 #[tokio::test]
 async fn dispatch_repo_set_verify_writes_command() {
     let (_tmp, db) = in_memory_store().await;
-    commands::set_verify(&db, "/r", "cargo test", &mut Vec::new())
+    commands::set_verify(&db, None, "/r", "cargo test", &mut Vec::new())
         .await
         .unwrap();
 
@@ -980,10 +994,10 @@ async fn dispatch_repo_set_verify_writes_command() {
 #[tokio::test]
 async fn dispatch_repo_clear_verify_removes_command() {
     let (_tmp, db) = in_memory_store().await;
-    commands::set_verify(&db, "/r", "cargo test", &mut Vec::new())
+    commands::set_verify(&db, None, "/r", "cargo test", &mut Vec::new())
         .await
         .unwrap();
-    commands::clear_verify(&db, "/r", &mut Vec::new())
+    commands::clear_verify(&db, None, "/r", &mut Vec::new())
         .await
         .unwrap();
 
@@ -998,7 +1012,7 @@ async fn dispatch_repo_clear_verify_removes_command() {
 #[tokio::test]
 async fn dispatch_repo_set_verify_rejects_newline() {
     let (_tmp, db) = in_memory_store().await;
-    let err = commands::set_verify(&db, "/r", "a\nb", &mut Vec::new())
+    let err = commands::set_verify(&db, None, "/r", "a\nb", &mut Vec::new())
         .await
         .expect_err("expected failure for newline command");
     assert!(
@@ -1011,10 +1025,10 @@ async fn dispatch_repo_set_verify_rejects_newline() {
 #[tokio::test]
 async fn dispatch_repo_set_verify_refused_command_writes_nothing() {
     let (_tmp, db) = in_memory_store().await;
-    commands::set_verify(&db, "/typo", "a\nb", &mut Vec::new())
+    commands::set_verify(&db, None, "/typo", "a\nb", &mut Vec::new())
         .await
         .expect_err("newline command must be refused");
-    commands::set_verify(&db, "/typo", "   ", &mut Vec::new())
+    commands::set_verify(&db, None, "/typo", "   ", &mut Vec::new())
         .await
         .expect_err("blank command must be refused");
 
@@ -1035,7 +1049,7 @@ async fn dispatch_repo_set_verify_keeps_the_host_of_an_existing_row() {
     let theirs = "/home/a/code/only-on-host-a";
     seed_repo_path_saved_by(&db, &memory, "host-a", theirs).await;
 
-    commands::set_verify(&db, theirs, "make check", &mut Vec::new())
+    commands::set_verify(&db, None, theirs, "make check", &mut Vec::new())
         .await
         .unwrap();
 
@@ -1067,7 +1081,7 @@ async fn dispatch_repo_set_verify_keeps_the_host_of_an_existing_row() {
 async fn dispatch_repo_clear_verify_refuses_an_unknown_path() {
     let (_tmp, db) = in_memory_store().await;
     let mut out = Vec::new();
-    let err = commands::clear_verify(&db, "/unknown", &mut out)
+    let err = commands::clear_verify(&db, None, "/unknown", &mut out)
         .await
         .expect_err("a path this machine never saved is refused");
     assert!(
@@ -1087,7 +1101,7 @@ async fn dispatch_repo_clear_verify_refuses_a_path_only_another_host_saved() {
     let theirs = "/dispatch-test-theirs-clear-77777";
     seed_repo_path_saved_by(&db, &memory, "host-b", theirs).await;
 
-    let err = commands::clear_verify(&db, theirs, &mut Vec::new())
+    let err = commands::clear_verify(&db, None, theirs, &mut Vec::new())
         .await
         .expect_err("another host's path is not this machine's to clear");
     assert!(
@@ -1116,7 +1130,7 @@ async fn prune_repo_paths_keeps_a_path_it_cannot_inspect() {
     }
 
     let mut out = Vec::new();
-    let result = commands::prune_repo_paths(&db, &mut out).await;
+    let result = commands::prune_repo_paths(&db, None, &mut out).await;
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     result.unwrap();
 
@@ -1131,16 +1145,15 @@ async fn prune_repo_paths_keeps_a_path_it_cannot_inspect() {
 #[tokio::test]
 async fn dispatch_repo_set_verify_expands_tilde_in_path() {
     let (_tmp, db) = in_memory_store().await;
-    commands::set_verify(&db, "~/r", "cargo test", &mut Vec::new())
+    commands::set_verify(&db, Some("/h"), "~/r", "cargo test", &mut Vec::new())
         .await
         .unwrap();
 
     // list should show the expanded path, not the literal `~/r`
     let stdout = list(&db).await;
-    let home = std::env::var("HOME").unwrap();
-    let expanded = format!("{home}/r");
+    let expanded = "/h/r";
     assert!(
-        stdout.contains(&expanded),
+        stdout.contains(expanded),
         "expected expanded path {expanded} in list output, got: {stdout}"
     );
     assert!(

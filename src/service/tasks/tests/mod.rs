@@ -37,7 +37,11 @@ fn task_svc_with_runner(
     db: &Arc<dyn store::TaskStore>,
     runner: Arc<dyn crate::process::ProcessRunner>,
 ) -> TaskService {
-    TaskService::new(db.clone(), runner)
+    TaskService::new(
+        db.clone(),
+        runner,
+        Some("/nonexistent-test-home".to_string()),
+    )
 }
 
 fn make_task_params(repo_path: &str) -> CreateTaskParams {

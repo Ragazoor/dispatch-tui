@@ -779,6 +779,7 @@ mod tests {
         let svc: Arc<dyn TaskServiceApi> = Arc::new(TaskService::new(
             store().await,
             crate::process::MockProcessRunner::unused(),
+            Some("/nonexistent-test-home".to_string()),
         ));
 
         let id = svc

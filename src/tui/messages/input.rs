@@ -81,6 +81,7 @@ impl InputMessage {
                 &mut app.input,
                 &mut app.status,
                 &app.board.repo_base_branches,
+                app.home.as_deref(),
                 value,
             ),
             InputMessage::SubmitTag(tag) => forms::submit_tag(&mut app.input, &mut app.status, tag),

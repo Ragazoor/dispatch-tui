@@ -460,7 +460,11 @@ async fn update_task_to_review_leaves_epic_in_backlog() {
         .unwrap();
     db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
 
-    let svc = TaskService::new(db.clone(), crate::process::MockProcessRunner::unused());
+    let svc = TaskService::new(
+        db.clone(),
+        crate::process::MockProcessRunner::unused(),
+        Some("/nonexistent-test-home".to_string()),
+    );
     svc.update_task(UpdateTaskParams::for_task(task.id).status(TaskStatus::Review))
         .await
         .unwrap();
@@ -480,7 +484,11 @@ async fn update_task_to_running_leaves_epic_in_backlog() {
         .unwrap();
     db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
 
-    let svc = TaskService::new(db.clone(), crate::process::MockProcessRunner::unused());
+    let svc = TaskService::new(
+        db.clone(),
+        crate::process::MockProcessRunner::unused(),
+        Some("/nonexistent-test-home".to_string()),
+    );
     svc.update_task(UpdateTaskParams::for_task(task.id).status(TaskStatus::Running))
         .await
         .unwrap();
@@ -509,7 +517,11 @@ async fn epic_stays_backlog_when_review_task_completes() {
         TaskStatus::Backlog // running+review tasks → no auto-advance
     );
 
-    let svc = TaskService::new(db.clone(), crate::process::MockProcessRunner::unused());
+    let svc = TaskService::new(
+        db.clone(),
+        crate::process::MockProcessRunner::unused(),
+        Some("/nonexistent-test-home".to_string()),
+    );
     svc.update_task(UpdateTaskParams::for_task(t2.id).status(TaskStatus::Done))
         .await
         .unwrap();
@@ -529,7 +541,11 @@ async fn update_task_with_substatus_keeps_task_running_and_epic_in_backlog() {
         .unwrap();
     db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
 
-    let svc = TaskService::new(db.clone(), crate::process::MockProcessRunner::unused());
+    let svc = TaskService::new(
+        db.clone(),
+        crate::process::MockProcessRunner::unused(),
+        Some("/nonexistent-test-home".to_string()),
+    );
     svc.update_task(
         UpdateTaskParams::for_task(task.id)
             .status(TaskStatus::Running)

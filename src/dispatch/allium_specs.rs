@@ -9,8 +9,6 @@
 
 use std::path::Path;
 
-use crate::models::expand_tilde;
-
 /// Relative path, from the repo root, under which Allium specs are searched
 /// for, at any depth. A repo may keep them in `docs/specs/` or somewhere like
 /// `docs/project/specs/`.
@@ -37,7 +35,7 @@ pub(super) fn repo_has_allium_specs(repo_path: &str) -> bool {
     if repo_path.is_empty() {
         return false;
     }
-    let dir = Path::new(&expand_tilde(repo_path)).join(SPEC_DIR);
+    let dir = Path::new(repo_path).join(SPEC_DIR);
     dir_holds_spec(&dir)
 }
 

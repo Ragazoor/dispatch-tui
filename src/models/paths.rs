@@ -22,7 +22,7 @@
 /// Takes the value as a parameter so the unavailable cases are testable:
 /// `std::env::set_var` is `unsafe` in edition 2024 and races the test
 /// harness's threads regardless (see `crate::editor::resolve_editor`).
-pub fn expand_tilde_with_home(path: &str, home: Option<&str>) -> String {
+pub fn expand_tilde(path: &str, home: Option<&str>) -> String {
     let home = crate::usable_home(home);
     if let Some(rest) = path.strip_prefix("~/") {
         if let Some(home) = home {
@@ -36,27 +36,21 @@ pub fn expand_tilde_with_home(path: &str, home: Option<&str>) -> String {
     path.to_string()
 }
 
-/// [`expand_tilde_with_home`] against the real process environment.
-pub fn expand_tilde(path: &str) -> String {
-    let home = std::env::var("HOME").ok();
-    expand_tilde_with_home(path, home.as_deref())
-}
-
 /// Validate that a repo path points to an existing directory.
 ///
-/// Returns the expanded path on success, or an error message on failure. A
-/// stat, no git: the task form checks what the user typed with it, and the
-/// dispatch adapter checks the task's path before it provisions.
+/// Takes a path [`expand_tilde`] has already expanded, and returns it on
+/// success or an error message on failure. A stat, no git: the task form
+/// checks what the user typed with it, and the dispatch adapter checks the
+/// task's path before it provisions.
 pub fn validate_repo_path(path: &str) -> Result<String, String> {
-    let expanded = expand_tilde(path);
-    let p = std::path::Path::new(&expanded);
+    let p = std::path::Path::new(path);
     if !p.exists() {
-        return Err(format!("Directory does not exist: {expanded}"));
+        return Err(format!("Directory does not exist: {path}"));
     }
     if !p.is_dir() {
-        return Err(format!("Not a directory: {expanded}"));
+        return Err(format!("Not a directory: {path}"));
     }
-    Ok(expanded)
+    Ok(path.to_string())
 }
 
 /// Grouping key for anything whose repo cannot be determined.

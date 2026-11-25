@@ -30,9 +30,10 @@ impl Services {
         db: Arc<dyn store::TaskStore>,
         runner: Arc<dyn ProcessRunner>,
         embedding_service: Arc<EmbeddingService>,
+        home: Option<String>,
     ) -> Self {
         Self {
-            tasks: Arc::new(TaskService::new(db.clone(), runner)),
+            tasks: Arc::new(TaskService::new(db.clone(), runner, home)),
             epics: Arc::new(EpicService::new(db.clone())),
             work_packages: Arc::new(WorkPackageService::new(db.clone())),
             people: Arc::new(PeopleService::new(db.clone())),

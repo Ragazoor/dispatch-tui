@@ -259,7 +259,11 @@ pub(super) fn editor_runtime_on_host(
     );
     let feed_sync_guard = feed_runner.sync_guard();
     TuiRuntime {
-        task_svc: Arc::new(crate::service::TaskService::new(db.clone(), runner.clone())),
+        task_svc: Arc::new(crate::service::TaskService::new(
+            db.clone(),
+            runner.clone(),
+            Some("/nonexistent-test-home".to_string()),
+        )),
         epic_svc: Arc::new(crate::service::EpicService::new(db.clone())),
         work_package_svc: Arc::new(crate::service::WorkPackageService::new(db.clone())),
         people_svc: Arc::new(crate::service::PeopleService::new(db.clone())),

@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use crate::git::{abort, abort_after_conflict, git_checked, GitFailure};
-use crate::models::expand_tilde;
 use crate::process::ProcessRunner;
 
 use super::git_output::is_rebase_conflict;
@@ -104,8 +103,6 @@ pub fn finish_task_with_abort_runner(
         base_branch,
         timeout,
     } = *ctx;
-    let repo_path = &expand_tilde(repo_path);
-    let worktree = &expand_tilde(worktree);
 
     check_primary_worktree(repo_path, base_branch, runner)?;
     pull_base(repo_path, base_branch, runner, abort_runner, timeout)?;

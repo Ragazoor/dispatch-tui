@@ -239,7 +239,7 @@ impl App {
         {
             return vec![];
         }
-        let expanded = crate::models::expand_tilde(&repo_path);
+        let expanded = crate::models::expand_tilde(&repo_path, self.home.as_deref());
         self.input.mode = InputMode::ConfirmTrustRepo { task_id, mode };
         let keys = self.yes_no(crate::keybindings::KeyNamespace::BoardConfirmTrustRepo);
         self.status.set(format!(
@@ -257,7 +257,7 @@ impl App {
         draft: TaskDraft,
         epic_id: Option<EpicId>,
     ) -> Vec<Command> {
-        let expanded = crate::models::expand_tilde(&draft.repo_path);
+        let expanded = crate::models::expand_tilde(&draft.repo_path, self.home.as_deref());
         let keys =
             self.yes_no(crate::keybindings::KeyNamespace::BoardConfirmTrustRepoQuickDispatch);
         self.status.set(format!(
