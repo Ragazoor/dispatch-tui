@@ -209,7 +209,8 @@ pub fn build_orchestrator_prompt(
          with waiting-item_resolve. Raise each item with waiting-item_create first, so the board shows \
          it while the operator is away.\n",
     );
-    p.push_str(&format!("{}\n", super::prompts::NAME_TASKS_BY_AGENT));
+    p.push_str(super::prompts::NAME_TASKS_BY_AGENT);
+    p.push('\n');
     let rule = match orchestration.start_rule {
         StartRule::MarkedOnly => "only backlog tasks marked ready",
         StartRule::Everything => "every backlog task",
@@ -232,7 +233,7 @@ pub fn build_orchestrator_prompt(
          waiting item. When the board says the epic is done, curate its knowledge, then record your \
          closing summary.\n",
     );
-    p.push_str("\nThe epic's tasks (id, title, status, sub-status, ready, agent):\n");
+    p.push_str("\nThe epic's tasks (agent (id), title, status, sub-status, ready):\n");
     if tasks.is_empty() {
         p.push_str("- none\n");
     }
@@ -243,14 +244,12 @@ pub fn build_orchestrator_prompt(
             (TaskStatus::Backlog, None, StartRule::MarkedOnly) => ", not ready",
             _ => "",
         };
-        let agent = t
-            .agent
-            .as_deref()
-            .map(|a| format!(", agent {a}"))
-            .unwrap_or_default();
+        let name = match t.agent.as_deref() {
+            Some(a) => format!("{a} (#{})", t.id.0),
+            None => format!("#{}", t.id.0),
+        };
         p.push_str(&format!(
-            "- #{} {} — {}/{}{ready}{agent}\n",
-            t.id.0,
+            "- {name} {} — {}/{}{ready}\n",
             t.title,
             t.status.as_str(),
             t.sub_status.as_str()
@@ -396,9 +395,9 @@ mod tests {
             "name it by its agent name first, then its id",
             "You start only backlog tasks marked ready. At most 2 task agents",
             "act once",
-            "- #1 T1 — backlog/none, ready, agent ada",
-            "- #2 T2 — backlog/none, not ready, agent linus",
-            "- #3 T3 — running/none, agent grace",
+            "- ada (#1) T1 — backlog/none, ready",
+            "- linus (#2) T2 — backlog/none, not ready",
+            "- grace (#3) T3 — running/none",
             "First, before anything else",
         ];
         let mut from = 0;

@@ -1781,8 +1781,9 @@ surface OrchestratorSessionPrompt {
 --     again; a review reminder raises an item; when the board says the epic
 --     is done it curates the epic's knowledge, then records its closing
 --     summary;
-        --   one line per task of the subtree, in board order: id, title,
-        --     status, sub-status, ready (backlog only), agent name;
+        --   one line per task of the subtree, in board order: the task named
+        --     as the naming line asks, "<agent name> (#<id>)", then title,
+        --     status, sub-status and ready (backlog only);
         --   its memory (orchestrators.allium, O13): every note of the epic,
         --     open first, each with its id and a done tick; every open item,
         --     with its id, task, what it is about and what it recommends; and
