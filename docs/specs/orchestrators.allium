@@ -71,7 +71,8 @@
 -- text (decompose-review-skill.allium: SubtasksAreMarkedReady;
 -- fix-skill.allium: AFixLeftInBacklogIsReady; retro-skill.allium:
 -- FiledTasksAreNotMarkedReady). OrchestratorAnswerLine is a part of the
--- orchestrator's prompt (dispatch-prompt.allium: OrchestratorSessionPrompt).
+-- orchestrator's prompt (dispatch-prompt.allium: OrchestratorSessionPrompt),
+-- AsksOpenItemsWithAQuestionDialog included.
 -- Built (step 7): the wake events and the trouble reactions. The wake is
 -- agent-health.allium's (OrchestratorWakeEvents, WakeTheOrchestrator); the
 -- trouble rules below, OrchestratorRecordsATroubleAction, the review entry
@@ -1201,16 +1202,24 @@ surface OrchestratorAnswerLine {
         -- is present in the orchestrator's session, the orchestrator asks
         -- the item with Claude Code's AskUserQuestion, not as a list in its
         -- reply. Present means the operator typed a message in this session
-        -- itself; a wake from the board and a message from another session
-        -- are not presence. One call asks up to 4 items, each a question
-        -- with 2-4 concrete options, one marked as its recommendation, and
-        -- enough context to decide without reading anything else. After the
-        -- answer it relays it to the task agent, records it with
-        -- orchestrator-answer_record, and then resolves the item with
-        -- waiting-item_resolve. The item is still raised first
-        -- (OrchestratorPassesOnToTheOperator), so the board shows it while
-        -- the operator is away. An item the operator does not settle in the
-        -- dialog stays open.
+        -- itself. The prompt its session starts with (OrchestratorPrompt), a
+        -- wake from the board and a message from another session are not
+        -- presence. One call asks up to 4 items, each a question with 2-4
+        -- concrete options, one marked as its recommendation, and enough
+        -- context to decide without reading anything else. After the answer,
+        -- for an item that names a task, it relays the answer to the task
+        -- agent and records it with orchestrator-answer_record; then it
+        -- resolves the item with waiting-item_resolve. The item is still
+        -- raised first (OrchestratorPassesOnToTheOperator), so the board
+        -- shows it while the operator is away. An item the operator does not
+        -- settle in the dialog stays open.
+
+    @guidance
+        -- An open dialog holds the orchestrator's turn until the operator
+        -- answers, and its hooks report no needs input
+        -- (agent-health.allium: OrchestratorHooks), so nothing on the board
+        -- shows it waits. That is why it asks only while the operator is
+        -- present.
 
     @guarantee NeverDoesTheWork
         -- O2. It edits no file of any task, runs no wrap-up, merges,

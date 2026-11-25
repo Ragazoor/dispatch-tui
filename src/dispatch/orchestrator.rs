@@ -203,10 +203,10 @@ pub fn build_orchestrator_prompt(
          When the operator types a message in this session, they are here: ask the epic's open \
          items with AskUserQuestion, not as a list in your reply. Ask up to 4 items a call, each \
          with 2-4 concrete options; mark the one you recommend, and give enough context to decide \
-         without reading anything else. A wake from the board or a message from another session \
-         does not mean the operator is here. For each item answered, relay the answer to the task \
-         agent, record it with orchestrator-answer_record, then resolve the item with \
-         waiting-item_resolve. Raise each item with waiting-item_create first, so the board shows \
+         without reading anything else. This prompt, a wake from the board and a message from \
+         another session do not mean the operator is here. When the item names a task, relay the \
+         answer to its agent and record it with orchestrator-answer_record. Then resolve the item \
+         with waiting-item_resolve. Raise each item with waiting-item_create first, so the board shows \
          it while the operator is away.\n",
     );
     let rule = match orchestration.start_rule {
@@ -466,7 +466,8 @@ mod tests {
             "2-4 concrete options",
             "mark the one you recommend",
             "enough context to decide without reading anything else",
-            "relay the answer to the task agent, record it with orchestrator-answer_record, then resolve the item with waiting-item_resolve",
+            "This prompt, a wake from the board and a message from another session do not mean the operator is here",
+            "When the item names a task, relay the answer to its agent and record it with orchestrator-answer_record. Then resolve the item with waiting-item_resolve",
             "Raise each item with waiting-item_create first",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
