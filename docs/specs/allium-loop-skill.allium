@@ -604,8 +604,10 @@ rule ConvergenceClaimIsWitnessed {
     @guidance
         -- The driver dispatches a fresh allium:witness agent on the branch
         -- with the design document, the verify command and the report's
-        -- SUMMARY. It re-runs the verify command and a fresh weed and says
-        -- whether the claim holds (ConvergenceIsWitnessed).
+        -- SUMMARY, in hard mode so it re-runs weed as well as the verify
+        -- command. Its verdict is PASS, FAIL or INCONCLUSIVE; only PASS
+        -- certifies. Its record under .allium-loop/ is read for the verdict,
+        -- then deleted, never committed (ConvergenceIsWitnessed).
 }
 
 rule LoopConverged {
@@ -829,10 +831,10 @@ surface AlliumLoopSession {
         -- function and file, asserting the same direction.
 
     @guarantee ConvergenceIsWitnessed
-        -- A yes ends the loop only after a fresh allium:witness agent has
-        -- re-run the verify command and a fresh weed and certified it. A
-        -- witness that disagrees turns the report into a no, and the user
-        -- is told what it found (ConvergenceClaimIsWitnessed,
+        -- A yes ends the loop only after a fresh allium:witness agent, in
+        -- hard mode, has re-run the verify command and weed and returned
+        -- PASS. FAIL or INCONCLUSIVE turns the report into a no, and the
+        -- user is told what it found (ConvergenceClaimIsWitnessed,
         -- WitnessRejectsTheClaim).
 
     @guarantee DriverKeepsTheBooks

@@ -262,6 +262,6 @@ surface PullRequestSession {
         -- checkout, and can lag by many commits; a diff against it shows
         -- other people's merged work as part of this change. The commit
         -- list ahead of origin/<base> holds only the task's own commits, and
-        -- one the agent does not recognise means the ref is stale
-        -- (CheckScope).
+        -- one the agent does not recognise means the two refs disagree,
+        -- which the agent settles before it writes (CheckScope).
 }

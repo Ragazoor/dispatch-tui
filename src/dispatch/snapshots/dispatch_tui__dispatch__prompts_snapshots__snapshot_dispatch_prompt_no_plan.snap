@@ -12,7 +12,7 @@ If the task changes what the system does, design it spec-first: elicit the inten
 
 Writing a plan to docs/plans/ and attaching it with task_update is your judgement call, not a requirement — do it only if the implementation is big enough that its steps are worth recording.
 
-The spec is not the end of the task — implement it in this same session (or, for an epic-decomposition task, create work packages for its subtasks instead, in a new epic of their own: a sub-epic of your task's epic when it has one) and verify your work before wrapping up.
+The spec is not the end of the task — implement it in this same session (or, for an epic-decomposition task, create work packages for its subtasks instead; follow-up tasks this design splits off go in a new epic of their own, under your task's epic when it has one, not in that epic itself) and verify your work before wrapping up.
 
 The task description states facts as of when it was filed. Before acting on it, check its commit hashes, file paths and "not done yet" claims against the live repo and this branch's `git log`: only the gap is your work. If the check shows the task already done, or contradicts what the task is for, ask rather than redefine it yourself.
 

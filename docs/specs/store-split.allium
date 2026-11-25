@@ -433,12 +433,13 @@ contract StoreWriteChecks {
     @invariant APatchOnAMissingTaskChangesNothing
         -- patch_task on an id with no task returns success and writes
         -- nothing. Its callers include hooks and watchers that race a delete,
-        -- and that race is not a mistake. So a "task not found" an operator
-        -- or agent sees comes from the service layer's own read of the task,
-        -- never from this reducer; a test of that answer runs against the
-        -- store-backed handle. The reducers that move a task between epics
-        -- (set_task_epic, update_task) refuse a missing task instead
-        -- (tasks.allium: UpdateTaskIsOneTransaction).
+        -- and that race is not a mistake. So patch_task can never tell its
+        -- caller the task is gone. A write that owes an operator or agent a
+        -- "task not found" goes through a reducer that refuses a missing task
+        -- (update_task, set_task_epic; tasks.allium:
+        -- UpdateTaskIsOneTransaction), whose refusal the service maps to
+        -- not found, or reads the task first. A test of that answer runs
+        -- against the store-backed handle.
 }
 
 ------------------------------------------------------------

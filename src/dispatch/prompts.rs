@@ -364,9 +364,9 @@ not a requirement — do it only if the implementation is big enough that its st
 worth recording.\n\
 \n\
 The spec is not the end of the task — implement it in this same session (or, for an \
-epic-decomposition task, create work packages for its subtasks instead, in a new epic of \
-their own: a sub-epic of your task's epic when it has one) and verify your work before \
-wrapping up."
+epic-decomposition task, create work packages for its subtasks instead; follow-up tasks \
+this design splits off go in a new epic of their own, under your task's epic when it has \
+one, not in that epic itself) and verify your work before wrapping up."
 }
 
 /// The design instruction for a no-plan task in a repo that keeps **no** Allium
@@ -392,9 +392,9 @@ not a requirement — do it only if the implementation is big enough that its st
 worth recording.\n\
 \n\
 The design is not the end of the task — implement it in this same session (or, for an \
-epic-decomposition task, create work packages for its subtasks instead, in a new epic of \
-their own: a sub-epic of your task's epic when it has one) and verify your work before \
-wrapping up."
+epic-decomposition task, create work packages for its subtasks instead; follow-up tasks \
+this design splits off go in a new epic of their own, under your task's epic when it has \
+one, not in that epic itself) and verify your work before wrapping up."
 }
 
 /// The design step for a no-plan task, chosen by what the repo actually holds.
@@ -614,7 +614,7 @@ impl Preceding {
 /// this helper plugs in.
 ///
 /// The table below IS the summary: source order is output order, and each
-/// line's condition sits beside it. Three of the five lines are conditional,
+/// line's condition sits beside it. Three of the six lines are conditional,
 /// and `Preceding` says why — see `NoLineRestatesTheDesignStep` and
 /// `DesignStepMatchesTheReposSpecs` in `docs/specs/dispatch-prompt.allium`. In short:
 /// the trailing block never repeats a rule the addendum above it already gave,

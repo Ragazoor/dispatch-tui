@@ -439,7 +439,7 @@ fn design_steps_put_decomposed_work_in_a_new_sub_epic() {
             "the carve-out must name a new epic, got: {text}"
         );
         assert!(
-            text.contains("sub-epic of your task's epic"),
+            text.contains("under your task's epic when it has one, not in that epic itself"),
             "the carve-out must make it a sub-epic, got: {text}"
         );
     }
@@ -495,9 +495,8 @@ fn quick_dispatch_design_step_follows_the_repos_specs() {
     );
 }
 
-/// The whole `trailing_block` contract as one table: which of the two
-/// conditional lines each `Preceding` carries, plus the two that are
-/// unconditional. Stated once rather than as four tests each re-asserting
+/// The whole `trailing_block` contract as one table: which conditional
+/// lines each `Preceding` carries, plus the ones that are unconditional. Stated once rather than as four tests each re-asserting
 /// the invariants, so a fifth state means adding a row instead of deciding
 /// which test owns what.
 ///

@@ -20,11 +20,13 @@ Detail for step 3 of "Each Iteration": what to do when the subagent's result arr
      - **`CONVERGED: yes`**: the label is a claim, not evidence. Before you end the loop,
        dispatch a fresh `allium:witness` agent (Agent tool, `subagent_type: "allium:witness"`) on
        the branch. Give it the design document, the verify command and this run's `SUMMARY`, and
-       ask it to re-run the verify command and a fresh weed and say whether the claim holds.
-       - If it certifies the claim: delete `.claude/allium-loop-state.local.md` and report success to
+       ask for hard mode, so it re-runs weed as well as the verify command. It returns a JSON
+       verdict (`PASS`, `FAIL` or `INCONCLUSIVE`) and writes a record under `.allium-loop/`:
+       read the verdict, then delete the record; never commit it.
+       - If the verdict is `PASS`: delete `.claude/allium-loop-state.local.md` and report success to
          the user, including the final `SUMMARY`.
        - If it does not certify the claim, tell the user what it found and treat the report as
-         `CONVERGED: no` under the two cases below.
+         `CONVERGED: no` under the two cases below. `INCONCLUSIVE` does not certify it either.
      - **`CONVERGED: no`** and either `runs_completed >= max_iterations` or
        `consecutive_no_change_runs >= 2`: delete the state file, summarize to the user exactly
        what's unresolved and why, and stop. Never emit a false convergence claim to exit early.

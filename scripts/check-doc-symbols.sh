@@ -271,8 +271,8 @@ extract_candidates() {
             scan(held)
             held = ""
         }
-        # A Rust doc line that ends inside an open backtick span is held and
-        # joined to the next doc line, so a name wrapped across two lines is
+        # A Rust doc line that ends inside an open backtick span holding only a
+        # name (not a code fence) is held and joined to the next doc line, so a name wrapped across two lines is
         # checked whole. The join adds no space when the break falls at an
         # underscore. One line is joined at most.
         {
@@ -290,7 +290,8 @@ extract_candidates() {
                 scan(joined)
             } else {
                 probe = $0
-                if (isrs && gsub(/`/, "", probe) % 2 == 1) {
+                if (isrs && index($0, "```") == 0 && $0 ~ /`[A-Za-z0-9_]+[[:space:]]*$/ \
+                    && gsub(/`/, "", probe) % 2 == 1) {
                     held = $0
                     held_ln = NR
                     held_flag = flag

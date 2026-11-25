@@ -760,7 +760,9 @@ surface AgentPrompt {
         -- tasks, they go into a new epic of their own, a sub-epic of the
         -- task's epic when it has one, never into the design task's epic
         -- beside it (an operator decision). Both design steps say so in
-        -- their epic-decomposition carve-out.
+        -- their epic-decomposition carve-out, scoped to the follow-ups a
+        -- design splits off: a task whose job is to fill its own epic with
+        -- subtasks still creates them there.
 
     @guarantee TestFirstHasOneOwner
         -- The test-first, spec-first rule has exactly one owner: the dispatch
@@ -864,8 +866,9 @@ surface AgentPrompt {
         -- not a requirement; and the design step is explicitly not the end
         -- of the task — implementation must follow in the same session,
         -- except for an epic-decomposition task, for which creating work
-        -- packages for its subtasks, in a new epic of their own, is the named
-        -- alternative (DecompositionGetsItsOwnSubEpic). Both branches
+        -- packages for its subtasks is the named alternative; follow-ups a
+        -- design splits off go in a new epic of their own
+        -- (DecompositionGetsItsOwnSubEpic). Both branches
         -- are therefore intermediate steps, never stopping points.
         --
         -- The branch reaches only the prompts that ask for a design step or

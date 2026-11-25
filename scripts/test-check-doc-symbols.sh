@@ -176,6 +176,12 @@ expect 1 src/scratch.rs '/// Pinned by `feed_cycle_reports_ghost_
 expect 0 src/scratch.rs '/// Run `cargo
 /// test` first, then `real_function`.' \
     'a span wrapped at a space joins with a space and is not a candidate'
+expect 1 src/scratch.rs '/// ```
+/// See `ghost_function`.' \
+    'a code-fence line is not a wrapped span, so the next line is still scanned'
+expect 1 src/scratch.rs '/// ```rust
+/// See `ghost_function`.' \
+    'a fence with a language tag is not a wrapped span either'
 
 # --- Escape hatch: allow-phantom-symbol marker. ---------------------------
 expect 0 docs/scratch.md 'Formerly `ghost_function`. <!-- allow-phantom-symbol: removed in #123 -->' \
