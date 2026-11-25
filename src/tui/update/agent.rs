@@ -77,7 +77,6 @@ impl App {
         }
 
         self.board.tasks = new_tasks;
-        self.park_hidden_selection();
         cmds.extend(self.move_skipped_epic_folds());
         self.sync_board_selection();
         self.dirty = true;

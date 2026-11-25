@@ -211,8 +211,7 @@ given {
 --     keep a board path to it. Decided by the operator. Its label is the
 --     Backlog one (planned or unplanned), as for an empty epic, and Enter on
 --     it enters the epic itself when no sub-epic holds backlog work
---     (epics.allium: JumpToDeepestEpic); chosen by camila3, the implementing
---     agent, and open to the operator's review.
+--     (epics.allium: JumpToDeepestEpic).
 --   - Visible means the task survives the same predicates every other card on
 --     the board is held to: admitted by the repo filter, the
 --     only-active filter and the search query, and not under a hidden epic

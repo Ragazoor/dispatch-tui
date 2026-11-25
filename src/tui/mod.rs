@@ -927,6 +927,7 @@ impl App {
     pub fn update(&mut self, msg: Message) -> Vec<Command> {
         let mut cmds = dispatcher::dispatch(self, msg);
         cmds.extend(self.respawn_split_pane_if_pinned_window_gone());
+        self.park_hidden_selection();
         cmds
     }
 

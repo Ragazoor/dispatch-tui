@@ -454,6 +454,12 @@ impl App {
     /// (`board-layout.allium`, "Board Lens").
     pub(in crate::tui) fn park_hidden_selection(&mut self) {
         let only_active = self.filter.lens.only_active();
+        if !only_active
+            && self.select.parked_tasks.is_empty()
+            && self.select.parked_epics.is_empty()
+        {
+            return;
+        }
         let tasks = &self.board.tasks;
         let task_shown = |id: &TaskId| {
             !only_active

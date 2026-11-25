@@ -143,3 +143,40 @@ fn a_selected_card_whose_session_ends_under_flat_active_leaves_the_selection_unt
     )));
     assert!(app.selected_tasks().contains(&TaskId(1)));
 }
+
+#[test]
+fn a_selected_card_whose_window_goes_under_flat_active_leaves_the_selection() {
+    let mut app = App::new(vec![live_done(1), live_done(2)]);
+    cycle_lens_to(&mut app, Lens::FlatActive);
+    select(&mut app, 1);
+
+    app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(TaskId(1)),
+    ));
+    assert!(!app.selected_tasks().contains(&TaskId(1)));
+
+    cycle_lens_to(&mut app, Lens::Flat);
+    assert!(app.selected_tasks().contains(&TaskId(1)));
+}
+
+#[test]
+fn a_selected_epic_flat_active_hides_leaves_the_selection_until_shown() {
+    let mut task = idle_done(1);
+    task.epic_id = Some(EpicId(10));
+    let mut app = App::new(vec![task]);
+    app.board.epics = vec![make_epic(10)];
+    app.update(Message::Epic(
+        crate::tui::messages::EpicMessage::ToggleSelect(EpicId(10)),
+    ));
+    assert!(app.selected_epics().contains(&EpicId(10)));
+
+    cycle_lens_to(&mut app, Lens::FlatActive);
+    assert!(
+        !app.view().epic_matches(EpicId(10)),
+        "the lens hides the epic"
+    );
+    assert!(!app.selected_epics().contains(&EpicId(10)));
+
+    cycle_lens_to(&mut app, Lens::Flat);
+    assert!(app.selected_epics().contains(&EpicId(10)));
+}

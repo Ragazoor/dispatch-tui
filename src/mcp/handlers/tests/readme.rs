@@ -62,6 +62,8 @@ fn bad_keys(text: &str) -> Vec<String> {
 
 /// What the README says each key does, as the actions it names. A key may run
 /// more actions than these; each one listed must still be bound to the key.
+/// An action whose id stays while its behaviour changes passes, and so does
+/// README prose edited without a matching change here.
 const README_KEY_ACTIONS: &[(&str, &[&str])] = &[
     ("?", &["toggle_help"]),
     ("D", &["quick_dispatch"]),
