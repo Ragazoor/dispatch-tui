@@ -1114,7 +1114,7 @@ async fn exec_save_repo_path_updates_app_state() {
 #[tokio::test]
 async fn exec_save_repo_path_expands_tilde() {
     let (rt, mut app) = test_runtime().await;
-    let home = std::env::var("HOME").unwrap();
+    let home = rt.home.to_str().unwrap().to_string();
     rt.exec_save_repo_path(&mut app, "~/myrepo".into()).await;
     let expected = format!("{home}/myrepo");
     assert!(

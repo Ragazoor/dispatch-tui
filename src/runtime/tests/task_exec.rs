@@ -34,7 +34,7 @@ async fn exec_save_base_branch_records_and_updates_app_state() {
 #[tokio::test]
 async fn exec_save_base_branch_expands_tilde() {
     let (rt, mut app) = test_runtime().await;
-    let home = std::env::var("HOME").unwrap();
+    let home = rt.home.to_str().unwrap().to_string();
     let expanded = format!("{home}/myrepo");
     rt.exec_save_base_branch(&mut app, "~/myrepo".into(), "develop".into())
         .await;
