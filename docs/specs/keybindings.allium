@@ -896,14 +896,17 @@ config {
 -- == Choosing a default key ==
 --
 -- In a picker or a form step, Space and Enter both mean choose or confirm.
--- A toggle of a field there takes Tab/BackTab (or h/l), never Space; the
--- operator called a Space toggle on the epic/package placement step
--- inconsistent with the rest of the board. The step's hint line changes
--- with the key.
+-- Choosing the row under the cursor in a multi-choice list (the filter's
+-- filter_toggle_row, work_package_picker_toggle) is choosing. A toggle of
+-- one of the step's own settings (public or private) takes Tab/BackTab (or
+-- h/l), never Space; the operator called a Space toggle on the
+-- epic/package placement step inconsistent with the rest of the board. The
+-- step's hint line changes with the key.
 --
 -- When an action moves to a new default key, its old key is unbound, not
--- kept as a second key for the same action (R took toggle_ready over from
--- Y, and Y was freed). A setting moved off a key goes into the epic editor
+-- kept as a second key for the same action: R took toggle_ready over from
+-- Y, and Y was freed (src/tui/tests/orchestrators.rs::
+-- r_marks_a_backlog_card_ready_and_y_does_nothing). A setting moved off a key goes into the epic editor
 -- as an on|off section, where an empty or unparseable value is no change.
 
 -- == Dispatch through the table ==

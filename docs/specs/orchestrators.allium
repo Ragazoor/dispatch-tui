@@ -1236,14 +1236,15 @@ surface OrchestratorAnswerLine {
         -- Questions about the work: scope, approach, how to read the task or
         -- the plan. A plan confirmation, when the plan fits the task and the
         -- epic's goal. The wrap-up path, when the task or the epic already
-        -- states a preferred one. In practice a description that names a
-        -- path makes the task's agent call the wrap-up skill with that path
-        -- as its argument, so nobody is asked (wrap-up-skill.allium:
-        -- PathIsTheOperatorsChoice); a trial of this answer leaves the path
-        -- out of the description. "May I approve or merge this PR?" from a
+        -- states a preferred one. "May I approve or merge this PR?" from a
         -- review task, when its review found nothing blocking and the checks
         -- pass. Coordination between agents: who owns a file, who waits for
         -- whom.
+
+    -- A description that names a wrap-up path makes the task's agent call
+    -- the wrap-up skill with that path as its argument, so nobody is asked
+    -- (wrap-up-skill.allium: PathIsTheOperatorsChoice). A trial of the path
+    -- answer above leaves the path out of the description.
 
     @guarantee MustPassOn
         -- Anything destructive or hard to undo outside the task's own

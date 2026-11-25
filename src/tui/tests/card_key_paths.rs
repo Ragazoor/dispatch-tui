@@ -1,8 +1,6 @@
 //! Every key that acts on a card kind keeps a board path to it: a change that
 //! stops drawing a card type in some column must leave each of its keys a
-//! card to act on. Task 99394 removed the epic-grouped lens and left a
-//! finished epic with no card at all, so it could no longer be deleted (`x`)
-//! or moved back (`H`) from the board.
+//! card to act on.
 use super::*;
 use crate::models::{EpicId, TaskStatus, WorkPackageId, WorkPackageItem};
 use crate::tui::commands::UsageCommand;
@@ -69,9 +67,19 @@ fn card_places(app: &App, is_card: fn(&ColumnItem) -> bool) -> Vec<(usize, usize
 
 /// Whether pressing `key` with the cursor on the card took effect, read from
 /// the usage it records (`KeypressRecordsFeatureUsage`).
-fn key_acts(mut app: App, (col, row): (usize, usize), key: char) -> bool {
+fn key_acts(
+    mut app: App,
+    (col, row): (usize, usize),
+    is_card: fn(&ColumnItem) -> bool,
+    key: char,
+) -> bool {
     app.selection_mut().set_column(col);
     app.selection_mut().set_row(col, row);
+    assert!(
+        app.selected_column_item()
+            .is_some_and(|item| is_card(&item)),
+        "the cursor at column {col}, row {row} is not on the card"
+    );
     let cmds = app.handle_key(make_key(KeyCode::Char(key)));
     cmds.iter()
         .any(|c| matches!(c, Command::Usage(UsageCommand::Record(_))))
@@ -95,7 +103,9 @@ fn assert_key_paths(
             "{kind} card ({state}) is drawn in no column"
         );
         for &key in every_state.iter().chain(some_state) {
-            let acts = places.iter().any(|&place| key_acts(fixture(), place, key));
+            let acts = places
+                .iter()
+                .any(|&place| key_acts(fixture(), place, is_card, key));
             if acts {
                 acted.push(key);
             }
@@ -130,15 +140,15 @@ fn every_epic_card_key_has_a_board_path() {
     );
 }
 
-/// `x` deletes only an epic whose every task is Done, so the finished epic's
-/// card is its one path.
 #[test]
 fn a_finished_epic_card_can_be_deleted_and_moved_back() {
     let fixture = || epic_board(&[TaskStatus::Done]);
     let places = card_places(&fixture(), is_epic);
     for key in ['x', 'H'] {
         assert!(
-            places.iter().any(|&place| key_acts(fixture(), place, key)),
+            places
+                .iter()
+                .any(|&place| key_acts(fixture(), place, is_epic, key)),
             "{key} does nothing on a finished epic's card"
         );
     }
