@@ -2474,7 +2474,7 @@ surface ReviewTaskAutoModeRules {
 
     @guarantee TheTagFileAllowsApprovingAndMergingItsOwnBotPr
         -- A tag file's `autoMode` section holds one list, `allow`, and
-        -- nothing else: no `soft_deny`, `hard_deny` or `environment`, and
+        -- nothing else: no soft-deny, hard-deny or environment list, and
         -- no `permissions` key. The list is `"$defaults"` first, so Claude
         -- Code's built-in allow entries stay, then two entries of dispatch's:
         -- the tag's own merge rule, then the relayed decision rule
