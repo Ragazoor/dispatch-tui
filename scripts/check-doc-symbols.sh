@@ -235,7 +235,7 @@ extract_candidates() {
         # A match followed by `*` is a wildcard stem, not a citation — the docs
         # write `App::handle_*` and `feed::routing::tests::*` to name a family.
         # It is still masked out, just never reported.
-        function harvest(line, re, kind,    out, tok) {
+        function harvest(line, re, kind, ln, flag,    out, tok) {
             out = ""
             while (match(line, re)) {
                 tok = substr(line, RSTART, RLENGTH)
@@ -246,35 +246,34 @@ extract_candidates() {
             }
             return out line
         }
-        function scan(line,    word) {
-                # Backticked or not — backticking must not launder a citation.
-                # specsym first: it is the most specific shape, and masking it
-                # keeps its PascalCase half out of the later passes.
-                line = harvest(line, specre, "specsym")
-                line = harvest(line, pathre, "pathsym")
-                line = harvest(line, typere, "typesym")
-                line = harvest(line, modre, "modsym")
-                line = harvest(line, "`[^`]+`", "span")
-                # Whatever is left is unbackticked prose. Tokenise it into whole
-                # identifiers so the bare pattern can be anchored — awk has no
-                # word-boundary assertion.
-                while (match(line, /[A-Za-z0-9_]+/)) {
-                    word = substr(line, RSTART, RLENGTH)
-                    if (word ~ barere) print ln "\t" flag "\tbare\t" word
-                    line = substr(line, RSTART + RLENGTH)
-                }
+        function scan(line, ln, flag,    word) {
+            # Backticked or not — backticking must not launder a citation.
+            # specsym first: it is the most specific shape, and masking it
+            # keeps its PascalCase half out of the later passes.
+            line = harvest(line, specre, "specsym", ln, flag)
+            line = harvest(line, pathre, "pathsym", ln, flag)
+            line = harvest(line, typere, "typesym", ln, flag)
+            line = harvest(line, modre, "modsym", ln, flag)
+            line = harvest(line, "`[^`]+`", "span", ln, flag)
+            # Whatever is left is unbackticked prose. Tokenise it into whole
+            # identifiers so the bare pattern can be anchored — awk has no
+            # word-boundary assertion.
+            while (match(line, /[A-Za-z0-9_]+/)) {
+                word = substr(line, RSTART, RLENGTH)
+                if (word ~ barere) print ln "\t" flag "\tbare\t" word
+                line = substr(line, RSTART + RLENGTH)
+            }
         }
         function flush() {
             if (held == "") return
-            ln = held_ln
-            flag = held_flag
-            scan(held)
+            scan(held, held_ln, held_flag)
             held = ""
         }
         # A Rust doc line that ends inside an open backtick span holding only a
-        # name (not a code fence) is held and joined to the next doc line, so a name wrapped across two lines is
-        # checked whole. The join adds no space when the break falls at an
-        # underscore. One line is joined at most.
+        # name (not a code fence) is held and joined to the next doc line, so
+        # a name wrapped across two lines is checked whole. The join adds no
+        # space when the break falls at an underscore. One line is joined at
+        # most.
         {
             flag = (index($0, marker) || index(prev, marker)) ? 1 : 0
             doc = !isrs || $0 ~ /^[[:space:]]*(\/\/\/|\/\/!)/
@@ -283,11 +282,9 @@ extract_candidates() {
             } else if (held != "") {
                 rest = $0
                 sub(/^[[:space:]]*(\/\/\/|\/\/!)[[:space:]]*/, "", rest)
-                joined = held ((held ~ /_$/ || rest ~ /^_/) ? "" : " ") rest
-                ln = held_ln
-                flag = (flag || held_flag) ? 1 : 0
-                held = ""
-                scan(joined)
+                held = held ((held ~ /_$/ || rest ~ /^_/) ? "" : " ") rest
+                held_flag = (flag || held_flag) ? 1 : 0
+                flush()
             } else {
                 probe = $0
                 if (isrs && index($0, "```") == 0 && $0 ~ /`[A-Za-z0-9_]+[[:space:]]*$/ \
@@ -296,8 +293,7 @@ extract_candidates() {
                     held_ln = NR
                     held_flag = flag
                 } else {
-                    ln = NR
-                    scan($0)
+                    scan($0, NR, flag)
                 }
             }
             prev = $0

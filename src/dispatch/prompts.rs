@@ -329,6 +329,17 @@ pub(super) fn learning_tools_instruction() -> &'static str {
 unclear, and record what you find."
 }
 
+/// The closing clause both design steps share, after "The spec/design is not
+/// the end of the task — ", so the two cannot word it differently.
+macro_rules! design_step_tail {
+    () => {
+        "implement it in this same session (or, for an epic-decomposition task, create work \
+packages for its subtasks instead; follow-up tasks this design splits off go in a new epic of \
+their own, under your task's epic when it has one, not in that epic itself) and verify your \
+work before wrapping up."
+    };
+}
+
 /// The design instruction for every task that arrives without a plan: an
 /// Allium-first sequence (elicit, tend, propagate, implement, weed), stated as
 /// one sentence that names the skills, which replaced the older
@@ -353,7 +364,7 @@ unclear, and record what you find."
 /// needed here. Carries the same epic-decomposition carve-out as
 /// `wrap_up_instruction` so the two stay consistent about what counts as done.
 pub(super) fn spec_first_instruction() -> &'static str {
-    "If the task changes what the system does, design it spec-first: elicit the intended \
+    concat!("If the task changes what the system does, design it spec-first: elicit the intended \
 behaviour with `allium:elicit`, \
 capture it in the repo's Allium specs with `allium:tend`, generate tests with `allium:propagate` and \
 confirm they fail before you write any code, implement the minimum that makes them pass, then \
@@ -363,10 +374,7 @@ Writing a plan to docs/plans/ and attaching it with task_update is your judgemen
 not a requirement — do it only if the implementation is big enough that its steps are \
 worth recording.\n\
 \n\
-The spec is not the end of the task — implement it in this same session (or, for an \
-epic-decomposition task, create work packages for its subtasks instead; follow-up tasks \
-this design splits off go in a new epic of their own, under your task's epic when it has \
-one, not in that epic itself) and verify your work before wrapping up."
+The spec is not the end of the task — ", design_step_tail!())
 }
 
 /// The design instruction for a no-plan task in a repo that keeps **no** Allium
@@ -384,17 +392,14 @@ one, not in that epic itself) and verify your work before wrapping up."
 /// `spec_first_instruction` makes, including the epic-decomposition carve-out,
 /// so the two branches differ only in the design artefact.
 pub(super) fn brainstorm_instruction() -> &'static str {
-    "If the task changes what the system does, design it with the \
+    concat!("If the task changes what the system does, design it with the \
 `superpowers:brainstorming` skill before you write any code. This repo has no Allium specs, so brainstorming is the design step.\n\
 \n\
 Writing a plan to docs/plans/ and attaching it with task_update is your judgement call, \
 not a requirement — do it only if the implementation is big enough that its steps are \
 worth recording.\n\
 \n\
-The design is not the end of the task — implement it in this same session (or, for an \
-epic-decomposition task, create work packages for its subtasks instead; follow-up tasks \
-this design splits off go in a new epic of their own, under your task's epic when it has \
-one, not in that epic itself) and verify your work before wrapping up."
+The design is not the end of the task — ", design_step_tail!())
 }
 
 /// The design step for a no-plan task, chosen by what the repo actually holds.
