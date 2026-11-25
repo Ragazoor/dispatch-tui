@@ -742,6 +742,31 @@ fn tool_description(name: &str) -> String {
     tool_def(name)["description"].as_str().unwrap().to_string()
 }
 
+/// orchestrators.allium: GivesTheOperatorTheContextToDecide. waiting-item_create
+/// asks for the context the operator needs to decide from the item alone.
+#[test]
+fn waiting_item_create_asks_for_the_context_to_decide() {
+    let def = tool_def("waiting-item_create");
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let desc = flat(def["description"].as_str().unwrap());
+    assert!(
+        desc.contains("decide from the item alone"),
+        "description: {desc}"
+    );
+    let props = &def["inputSchema"]["properties"];
+    for (field, needle) in [
+        ("about", "in one plain line"),
+        ("about", "explain any term an agent made up"),
+        ("tried", "Why the question came up"),
+        ("recommendation", "each option and what it leads to"),
+        ("recommendation", "what the answer blocks"),
+        ("recommendation", "your pick and why"),
+    ] {
+        let d = flat(props[field]["description"].as_str().unwrap());
+        assert!(d.contains(needle), "{field} lacks {needle:?}: {d}");
+    }
+}
+
 /// `TheKnowledgeBaseIsPulledNotPushed` in `docs/specs/dispatch-prompt.allium`:
 /// no prompt carries knowledge-base entries, so no learning tool, schema
 /// included, may describe an entry as injected into the agent's prompt.

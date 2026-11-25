@@ -1756,15 +1756,24 @@ surface OrchestratorSessionPrompt {
         --     what it may answer for the operator and what it must pass on,
         --     that an answer is a decision with a one-line reason, that a
         --     question passed on is raised with waiting-item_create (the
-        --     question, what it tried, what it recommends), and that the
+        --     question, what it tried, what it recommends), and that an item,
+        --     and every mention of an open item to the operator, reminders
+        --     included, carries what the operator needs to decide alone
+        --     (orchestrators.allium: GivesTheOperatorTheContextToDecide):
+        --     what the thing is in plain words, with any term an agent made
+        --     up explained; why it came up; each option and what it leads
+        --     to; what the answer blocks; and the recommendation with its
+        --     reason; a reminder repeats it and never points back at an
+        --     earlier message; and that the
         --     operator's answer, given to it or to the task agent, must reach
         --     the agent before the item is resolved; and that while the
         --     operator is present in its session (typed a message there; this
         --     prompt and a wake are not that) it asks open items with
         --     AskUserQuestion (orchestrators.allium:
         --     AsksOpenItemsWithAQuestionDialog): up to 4 a call, 2-4
-        --     concrete options each, one recommended, with enough context to
-        --     decide alone; then, for an item that names a task, relays the
+        --     concrete options each, one recommended, the question saying
+        --     what the thing is, why it came up and what it blocks, and each
+        --     option's description what it leads to; then, for an item that names a task, relays the
         --     answer to the task agent and records it with
         --     orchestrator-answer_record, and resolves the item;
         --   the naming line (AgentPrompt: TasksAreNamedByTheirAgentName), in

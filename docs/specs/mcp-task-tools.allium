@@ -1599,7 +1599,12 @@ rule OrchestratorMemoryViaMcp {
         -- acts. A second retry in the same bout is refused with the advice
         -- to raise a waiting item instead.
         -- waiting-item_create(task_id?, about, tried, recommendation):
-        -- orch/WaitingItemRaised, which also writes the passed_on entry.
+        -- orch/WaitingItemRaised, which also writes the passed_on entry. Its
+        -- description and field descriptions ask for the context the operator
+        -- needs to decide alone (orch/GivesTheOperatorTheContextToDecide):
+        -- about the question in one plain line, tried why it came up and
+        -- what was done, recommendation the options, what each leads to,
+        -- what the answer blocks, and the pick with its reason.
         -- epic-note_create(text), epic-note_update(epic_note_id, text?, done?),
         -- epic-note_delete(epic_note_id): orch/WriteEpicNote, ChangeEpicNote,
         -- RemoveEpicNote, on its own epic's notes only. An update with

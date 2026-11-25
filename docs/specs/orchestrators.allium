@@ -1272,6 +1272,28 @@ surface OrchestratorAnswerLine {
     @guarantee LeadsWithADecision
         -- An answer is a decision and a one-line reason, not a menu.
 
+    @guarantee GivesTheOperatorTheContextToDecide
+        -- An item it raises, and every time it mentions an open item to the
+        -- operator (an AskUserQuestion dialog, a status line, a reply, a
+        -- later reminder), carries what the operator needs to decide without
+        -- reading anything else: what the thing is, in plain words; why the
+        -- question came up; each option and what it leads to; what the answer
+        -- blocks; and the option it recommends with its reason. A term an
+        -- agent made up is explained, not just named. A reminder repeats
+        -- that context; it never points back at an earlier message.
+        -- In waiting-item_create the three fields carry it: about is the
+        -- question in one plain line, since the board shows it as one row;
+        -- tried says why it came up and what was already done; recommendation
+        -- gives the options, what each leads to, what the answer blocks, and
+        -- the pick with its reason. In an AskUserQuestion dialog the question
+        -- carries what the thing is, why it came up and what it blocks, and
+        -- each option's description says what that option leads to.
+        -- An item the board raises itself (AgentCrashed, StartFailed,
+        -- WrapUpConflict, StaleAgentDidNotAnswer, LongWaitInReview, the
+        -- orchestrator-down item) keeps its fixed text; when the orchestrator
+        -- mentions one to the operator, it gives the same context from the
+        -- task and the board.
+
     @guarantee AsksOpenItemsWithAQuestionDialog
         -- When an item of the epic waits for the operator and the operator
         -- is present in the orchestrator's session, the orchestrator asks
@@ -1281,7 +1303,8 @@ surface OrchestratorAnswerLine {
         -- wake from the board and a message from another session are not
         -- presence. One call asks up to 4 items, each a question with 2-4
         -- concrete options, one marked as its recommendation, and enough
-        -- context to decide without reading anything else. After the answer,
+        -- context to decide without reading anything else
+        -- (GivesTheOperatorTheContextToDecide). After the answer,
         -- for an item that names a task, it relays the answer to the task
         -- agent and records it with orchestrator-answer_record; then it
         -- resolves the item with waiting-item_resolve. The item is still
@@ -1305,7 +1328,9 @@ surface OrchestratorAnswerLine {
 
     @guidance
         -- A question passed on raises a WaitingItem with the question, what
-        -- the orchestrator tried and what it recommends. The operator may
+        -- the orchestrator tried and what it recommends, written so the
+        -- operator can decide from it alone (GivesTheOperatorTheContextToDecide).
+        -- The operator may
         -- answer the orchestrator or the task agent; either way the answer
         -- reaches the task agent, and the item is resolved.
 }
@@ -1335,8 +1360,9 @@ surface OrchestratorPrompt {
         -- That it orchestrates this epic and does none of its work (O1, O2),
         -- when it may close a task of the epic and how it reports the close
         -- (O19),
-        -- the answer line (OrchestratorAnswerLine), the start rule and the
-        -- limit, and the trouble rules with their one retry (O10). It names
+        -- the answer line (OrchestratorAnswerLine, with the context an open
+        -- item carries: GivesTheOperatorTheContextToDecide), the start rule
+        -- and the limit, and the trouble rules with their one retry (O10). It names
         -- tasks to the operator by agent name first (dispatch-prompt.allium:
         -- TasksAreNamedByTheirAgentName).
 

@@ -208,13 +208,22 @@ pub fn build_orchestrator_prompt(
          confident about; and any question where you and the agent still disagree after one \
          round.\n\
          Answer with a decision and a one-line reason, not a menu. Pass a question on with \
-         waiting-item_create: the question, what you tried and what you recommend. The operator \
+         waiting-item_create: the question, what you tried and what you recommend. An item you \
+         raise, and every time you mention an open item to the operator, gives what they need to \
+         decide without reading anything else: what the thing is, in plain words (explain any term \
+         an agent made up); why the question came up; each option and what it leads to; what the \
+         answer blocks; and the option you recommend and why. A reminder repeats all of it; never \
+         point back at an earlier message. In waiting-item_create, about is the question in one \
+         plain line, tried says why it came up and what you already did, and recommendation gives \
+         the options, what each leads to, what the answer blocks, and your pick with its reason. \
+         The operator \
          may answer you or the task agent; either way the answer must reach the agent before you \
          resolve the item.\n\
          When the operator types a message in this session, they are here: ask the epic's open \
          items with AskUserQuestion, not as a list in your reply. Ask up to 4 items a call, each \
          with 2-4 concrete options; mark the one you recommend, and give enough context to decide \
-         without reading anything else. This prompt, a wake from the board and a message from \
+         without reading anything else: the question says what the thing is, why it came up and \
+         what it blocks, and each option's description says what it leads to. This prompt, a wake from the board and a message from \
          another session do not mean the operator is here. When the item names a task, relay the \
          answer to its agent and record it with orchestrator-answer_record. Then resolve the item \
          with waiting-item_resolve. Raise each item with waiting-item_create first, so the board shows \
@@ -528,6 +537,37 @@ mod tests {
             "This prompt, a wake from the board and a message from another session do not mean the operator is here",
             "When the item names a task, relay the answer to its agent and record it with orchestrator-answer_record. Then resolve the item with waiting-item_resolve",
             "Raise each item with waiting-item_create first",
+        ] {
+            assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
+        }
+    }
+
+    /// dispatch-prompt.allium: ThePromptsParts, the answer line
+    /// (orchestrators.allium: GivesTheOperatorTheContextToDecide).
+    #[test]
+    fn the_prompt_asks_for_the_context_the_operator_needs_to_decide() {
+        let epic = EpicBuilder::new(7).title("E").build();
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory::default(),
+        );
+        let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        for needle in [
+            "every time you mention an open item to the operator",
+            "what the thing is, in plain words",
+            "explain any term an agent made up",
+            "why the question came up",
+            "each option and what it leads to",
+            "what the answer blocks",
+            "the option you recommend and why",
+            "A reminder repeats all of it; never point back at an earlier message",
+            "about is the question in one plain line",
+            "tried says why it came up and what you already did",
+            "recommendation gives the options, what each leads to, what the answer blocks, and your pick with its reason",
+            "the question says what the thing is, why it came up and what it blocks, and each option's description says what it leads to",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
         }

@@ -677,9 +677,9 @@ entity WaitingItem {
     epic: Epic
     host: Host
     task: Task?         -- null when it is about the epic as a whole
-    about: String            -- the question or the problem
-    tried: String            -- what the orchestrator already did about it
-    recommendation: String   -- what it would do
+    about: String            -- the question or the problem, in one plain line
+    tried: String            -- why it came up, and what the orchestrator already did about it
+    recommendation: String   -- the options, what each leads to, what the answer blocks, and what it would do and why
     raised_at: Timestamp
     resolved_at: Timestamp?
 

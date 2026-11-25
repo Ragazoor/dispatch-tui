@@ -683,14 +683,15 @@ and text. The epic's read shows only the newest entries.",
         "Pass a question or a problem to the operator as an item that waits for them, with what \
 you already tried and what you recommend. Only an epic's orchestrator calls it; the epic and the \
 machine come from who you are. The item stays open until it is resolved, and the reply gives its \
-id. Use it for what only a person can decide, not for what you may answer yourself.",
+id. Use it for what only a person can decide, not for what you may answer yourself. Write it so \
+the operator can decide from the item alone, without reading the agents' messages or the spec.",
         {
             "type": "object",
             "properties": {
                 "task_id": {"type": "integer", "description": "The task it is about. Leave it out for the epic as a whole."},
-                "about": {"type": "string", "description": "The question or the problem, in one line"},
-                "tried": {"type": "string", "description": "What you already did about it"},
-                "recommendation": {"type": "string", "description": "What you would do"}
+                "about": {"type": "string", "description": "The question or the problem in one plain line; explain any term an agent made up"},
+                "tried": {"type": "string", "description": "Why the question came up, and what you already did about it"},
+                "recommendation": {"type": "string", "description": "Each option and what it leads to, what the answer blocks, and your pick and why"}
             },
             "required": ["about", "tried", "recommendation"]
         };
