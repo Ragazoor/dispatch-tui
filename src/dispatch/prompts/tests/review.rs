@@ -643,6 +643,19 @@ fn the_dependabot_runbook_counts_a_build_file_version_pin_as_a_dependency_change
     }
 }
 
+/// `TheDescriptionIsDatedNotLive`: a review runbook acts on the PR it was
+/// handed, so it does not carry the code-edit line about a dated description.
+#[test]
+fn the_dependabot_runbook_carries_no_dated_description_line() {
+    for title in DEPENDABOT_ROUTES {
+        let text = dependabot_prompt(title);
+        assert!(
+            !text.contains(description_is_dated_instruction()),
+            "{title:?}: the runbook must not carry the code-edit line, got: {text}"
+        );
+    }
+}
+
 /// The same guarantee: the sixteen-glob allowlist is gone. The agent applies
 /// the reason the list existed to the files in front of it, including
 /// ecosystems the list never named.

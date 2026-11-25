@@ -33,6 +33,8 @@ be vulnerable.
    version. The rule above is against test-first design of a version bump, not
    against testing a patch you wrote yourself.
 
+The task description states facts as of when it was filed. Before acting on it, check its commit hashes, file paths and "not done yet" claims against the live repo and this branch's `git log`: only the gap is your work. If the check shows the task already done, or contradicts what the task is for, ask rather than redefine it yourself.
+
 Knowledge base: the `/learnings` skill manages it — check it when something is unclear, and record what you find.
 
 When your work is done — finishing implementation, or (for an epic-decomposition task) creating work packages for its subtasks, and not before — use the dispatch:wrap-up skill to commit any remaining changes and finalise the task.

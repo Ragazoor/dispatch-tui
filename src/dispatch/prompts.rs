@@ -364,8 +364,9 @@ not a requirement — do it only if the implementation is big enough that its st
 worth recording.\n\
 \n\
 The spec is not the end of the task — implement it in this same session (or, for an \
-epic-decomposition task, create work packages for its subtasks instead) and verify your \
-work before wrapping up."
+epic-decomposition task, create work packages for its subtasks instead, in a new epic of \
+their own: a sub-epic of your task's epic when it has one) and verify your work before \
+wrapping up."
 }
 
 /// The design instruction for a no-plan task in a repo that keeps **no** Allium
@@ -391,8 +392,9 @@ not a requirement — do it only if the implementation is big enough that its st
 worth recording.\n\
 \n\
 The design is not the end of the task — implement it in this same session (or, for an \
-epic-decomposition task, create work packages for its subtasks instead) and verify your \
-work before wrapping up."
+epic-decomposition task, create work packages for its subtasks instead, in a new epic of \
+their own: a sub-epic of your task's epic when it has one) and verify your work before \
+wrapping up."
 }
 
 /// The design step for a no-plan task, chosen by what the repo actually holds.
@@ -429,6 +431,15 @@ pub(super) fn design_instruction(has_allium_specs: bool) -> &'static str {
 pub(super) fn plan_not_a_stopping_point_instruction() -> &'static str {
     "Attaching a plan for your own task is not a stopping point on its own — \
 implement it in the same session first."
+}
+
+/// Carried by every prompt that sends an agent to change code; see
+/// `TheDescriptionIsDatedNotLive` in `docs/specs/dispatch-prompt.allium`.
+pub(super) fn description_is_dated_instruction() -> &'static str {
+    "The task description states facts as of when it was filed. Before acting on it, check \
+its commit hashes, file paths and \"not done yet\" claims against the live repo and this \
+branch's `git log`: only the gap is your work. If the check shows the task already done, \
+or contradicts what the task is for, ask rather than redefine it yourself."
 }
 
 /// Wrap-up instruction shared by every dispatched task agent, so the whole
@@ -620,6 +631,7 @@ pub(super) fn trailing_block(preceding: Preceding) -> String {
     // covering two reasons at once is what dropped the stopping-point line
     // from every spec-less repo.
     [
+        (description_is_dated_instruction(), true),
         // Steps 3-4 of spec-first already state test-first, unconditionally.
         (
             tdd_instruction(),

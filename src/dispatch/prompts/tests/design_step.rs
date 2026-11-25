@@ -419,6 +419,32 @@ got: {text}"
     );
 }
 
+/// `TheDescriptionIsDatedNotLive`: the line names what to check and where,
+/// and says to ask rather than quietly redefine the task.
+#[test]
+fn description_is_dated_instruction_says_what_to_check_and_when_to_ask() {
+    let text = description_is_dated_instruction();
+    for needle in ["as of when it was filed", "git log", "ask"] {
+        assert!(text.contains(needle), "missing {needle:?}, got: {text}");
+    }
+}
+
+/// `DecompositionGetsItsOwnSubEpic`: both design steps put a design task's
+/// follow-up tasks in a new sub-epic, not in the task's own epic.
+#[test]
+fn design_steps_put_decomposed_work_in_a_new_sub_epic() {
+    for text in [spec_first_instruction(), brainstorm_instruction()] {
+        assert!(
+            text.contains("in a new epic of their own"),
+            "the carve-out must name a new epic, got: {text}"
+        );
+        assert!(
+            text.contains("sub-epic of your task's epic"),
+            "the carve-out must make it a sub-epic, got: {text}"
+        );
+    }
+}
+
 #[test]
 fn prompt_context_defaults_to_the_spec_first_branch() {
     assert!(
@@ -546,7 +572,11 @@ fn trailing_block_carries_each_line_exactly_where_it_is_not_a_restatement() {
                 "{preceding:?}: no line may point at docs/specs/, got: {text}"
             );
         }
-        // The two unconditional lines, on every path.
+        // The unconditional lines, on every path.
+        assert!(
+            text.contains(description_is_dated_instruction()),
+            "{preceding:?}: the dated-description line is unconditional, got: {text}"
+        );
         assert!(
             text.contains("/learnings"),
             "{preceding:?}: the knowledge-base nudge is unconditional, got: {text}"

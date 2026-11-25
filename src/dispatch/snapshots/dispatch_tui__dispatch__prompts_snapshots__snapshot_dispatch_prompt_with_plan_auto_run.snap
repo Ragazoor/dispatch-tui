@@ -11,6 +11,8 @@ Task:
 Plan: /home/user/repo/docs/plans/fix-auth.md
 Read this file for the full implementation plan and begin implementing it right away — the plan has already been reviewed and confirmed, so no summary or confirmation step is needed.
 
+The task description states facts as of when it was filed. Before acting on it, check its commit hashes, file paths and "not done yet" claims against the live repo and this branch's `git log`: only the gap is your work. If the check shows the task already done, or contradicts what the task is for, ask rather than redefine it yourself.
+
 Always use TDD: express intended behaviour as tests first, then implement the minimum code to make them pass.
 
 The repo's Allium specs (`*.allium` files under `docs/`) are the source of truth for domain logic. Consult them before changing core behaviour. If your implementation changes domain behaviour, update the spec using the `allium:tend` skill and verify alignment with `allium:weed`.

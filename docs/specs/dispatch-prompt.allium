@@ -625,6 +625,9 @@ surface AgentPrompt {
         --   <blank>
         --   {mode_addendum}                (mode-specific block)
         --   <blank>
+        --   {description_is_dated_instruction}
+        --                                  (every code-edit prompt; see
+        --                                   TheDescriptionIsDatedNotLive)
         --   {tdd_instruction}              (omitted when the prompt already
         --                                    carries spec_first_instruction —
         --                                    see NoLineRestatesTheDesignStep —
@@ -737,6 +740,28 @@ surface AgentPrompt {
         -- and by epic_section_names_no_mcp_tool, which fails on any
         -- mcp__dispatch__* tool name appearing in the epic section.
 
+    @guarantee TheDescriptionIsDatedNotLive
+        -- A task description states facts as of when it was filed, and a
+        -- task can wait days before an agent picks it up: a previous session
+        -- on the same branch, or the upstream work it waited on, may have
+        -- done part of it, and files get renamed. So every prompt that sends
+        -- an agent to change code (build_prompt's non-review variants and
+        -- build_quick_dispatch_prompt) carries one trailing line: check the
+        -- description's commit hashes, paths and "not done yet" claims
+        -- against the live repo and the branch's own log, treat only the gap
+        -- as the work, and ask rather than redefine the task when the
+        -- check shows it done or contradicts what it is for. The review
+        -- runbooks and the research prompt do not carry it: they act on a PR
+        -- or a question handed to them, not on a description of code to
+        -- change.
+
+    @guarantee DecompositionGetsItsOwnSubEpic
+        -- When a design task ends by splitting the work into follow-up
+        -- tasks, they go into a new epic of their own, a sub-epic of the
+        -- task's epic when it has one, never into the design task's epic
+        -- beside it (an operator decision). Both design steps say so in
+        -- their epic-decomposition carve-out.
+
     @guarantee TestFirstHasOneOwner
         -- The test-first, spec-first rule has exactly one owner: the dispatch
         -- prompt. It reaches the agent as {tdd_instruction} or as the
@@ -839,7 +864,8 @@ surface AgentPrompt {
         -- not a requirement; and the design step is explicitly not the end
         -- of the task — implementation must follow in the same session,
         -- except for an epic-decomposition task, for which creating work
-        -- packages for its subtasks is the named alternative. Both branches
+        -- packages for its subtasks, in a new epic of their own, is the named
+        -- alternative (DecompositionGetsItsOwnSubEpic). Both branches
         -- are therefore intermediate steps, never stopping points.
         --
         -- The branch reaches only the prompts that ask for a design step or
