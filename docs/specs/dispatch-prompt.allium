@@ -693,7 +693,7 @@ surface AgentPrompt {
         -- agent mentions a task in anything a person reads (a reply, a
         -- question, a waiting item, an outcome report, a summary), it names
         -- the task by its agent name first and then its id, as in
-        -- "ifeoma3 (#99472)", never by its id alone. A question or an outcome
+        -- "<agent name> (#<id>)", never by its id alone. A question or an outcome
         -- report sent to an orchestrator counts: the orchestrator relays it.
         -- The line is there whether or not the block names the agent itself
         -- and whether or not the task sits in an epic. The orchestrator's
@@ -702,8 +702,7 @@ surface AgentPrompt {
         --
         -- Why: the operator finds a task by its agent name, which the board,
         -- the agent list and every MCP reply show (agents.allium:
-        -- NamesForPeople); an id alone sends them to look it up. Requested by
-        -- the operator on 2026-11-25.
+        -- NamesForPeople); an id alone sends them to look it up.
         --
         -- It is prompt text, not a server instruction, because it is a rule
         -- for what the agent writes to a person rather than a fact about the
