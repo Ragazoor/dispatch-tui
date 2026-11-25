@@ -958,3 +958,32 @@ fn snapshot_board_search_narrows_epic_cards() {
     let rendered = render_to_string(&mut app, 120, 40);
     insta::assert_snapshot!(rendered);
 }
+
+/// A query flattens Backlog: matching tasks under nested epic headers, the
+/// standalone one below the orphan separator (board-layout.allium:
+/// "Flattened Mode").
+#[test]
+fn snapshot_searching_backlog_draws_the_epic_tree() {
+    use crate::models::EpicId;
+    let task = |id: i64, title: &str, epic: Option<i64>| {
+        let mut t = make_task(id, TaskStatus::Backlog);
+        t.title = title.to_string();
+        t.epic_id = epic.map(EpicId);
+        t
+    };
+    let mut app = App::new(vec![
+        task(1, "fix one", Some(10)),
+        task(2, "fix two", Some(20)),
+        task(3, "fix three", Some(30)),
+        task(4, "fix standalone", None),
+    ]);
+    let mut thirty = make_epic_with_title(30, "Thirty");
+    thirty.parent_epic_id = Some(EpicId(10));
+    app.board.epics = vec![
+        make_epic_with_title(10, "Ten"),
+        make_epic_with_title(20, "Twenty"),
+        thirty,
+    ];
+    app.search.query = "fix".to_string();
+    insta::assert_snapshot!(render_to_string(&mut app, 120, 30));
+}

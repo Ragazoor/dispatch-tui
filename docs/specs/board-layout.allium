@@ -194,7 +194,8 @@ given {
 -- the viewed epic's direct sub-epics, in a package view the linked epics
 -- (work-packages.allium: PackageViewCards).
 --
--- When Backlog draws the card:
+-- When Backlog draws the card (only while no search is active: a query
+-- flattens Backlog and it draws no epic card, see "Flattened Mode"):
 --   - When at least one visible task in the epic's subtree is in backlog. The
 --     subtree is the epic's own tasks and those of every descendant sub-epic,
 --     recursively: the epic card reports its whole subtree's progress (see
@@ -257,7 +258,9 @@ given {
 --   - A sub-epic: the same, inside its parent's epic view.
 --   - An epic whose work a filter hides: the repo filter, a hide and the
 --     search hide the epic's card as they did under the epic-grouped lens, so
---     nothing the board reached before is out of reach now. The only-active
+--     nothing the board reached before is out of reach now. During a search
+--     Backlog draws no epic card; its matching tasks are on the board instead,
+--     and Enter on one reaches its epic. The only-active
 --     filter narrows only flat_active, and flat is one key away.
 -- This closes orchestrators.allium's open question on reaching every epic.
 -- Decided by zlata2, the epic's acting orchestrator, while the operator was
@@ -1139,7 +1142,8 @@ given {
 --   that match the query, which may be none. Clearing the query is how the
 --   user sees an epic's full contents.
 --
---   Epics: an epic card is visible when own_match(epic) holds, OR when some
+--   Epics (during a search only Done draws an epic card; see "Flattened
+--   Mode"): an epic card is visible when own_match(epic) holds, OR when some
 --   descendant sub-epic satisfies own_match AND is itself visible under the
 --   repo filter, the epic hide-list and the only-active filter, OR when some
 --   task in the epic's subtree satisfies own_match AND is itself visible

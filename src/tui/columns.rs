@@ -964,6 +964,9 @@ impl<'a> BoardView<'a> {
 
         // Epic cards are placed by their visible work, so this counts the ones
         // this column draws rather than the ones whose recorded status matches it.
+        if !self.renders_epics(status) {
+            return task_count;
+        }
         let epic_count = self
             .visible_epics_for_effective_view(pass)
             .filter(|e| placements.get(&e.id).is_some_and(|p| p.appears_in(status)))

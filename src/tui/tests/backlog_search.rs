@@ -6,6 +6,7 @@
 //! `docs/specs/board-layout.allium` (task #99440).
 use super::*;
 use crate::models::{EpicId, TaskStatus};
+use crate::tui::messages::EpicMessage;
 use crossterm::event::KeyCode;
 
 fn backlog_task(id: i64, title: &str, epic_id: Option<i64>) -> Task {
@@ -149,6 +150,59 @@ fn shift_z_in_the_searching_backlog_records_no_fold() {
 
     assert_eq!(app.epic_folds, folds_before);
     assert!(cmds.is_empty(), "nothing is saved: {cmds:?}");
+}
+
+/// The count the cursor is clamped to agrees with the items drawn: the
+/// searching Backlog draws no epic card, so it counts none.
+#[test]
+fn the_searching_backlog_counts_only_what_it_draws() {
+    let app = app_with(
+        vec![
+            backlog_task(1, "fix one", Some(10)),
+            backlog_task(2, "fix two", None),
+        ],
+        vec![epic(10, "Ten", None), epic(20, "fix epic", None)],
+        "fix",
+    );
+    let selectable = app
+        .view()
+        .column_items_for_status(TaskStatus::Backlog)
+        .iter()
+        .filter(|i| i.is_selectable())
+        .count();
+    assert_eq!(selectable, 2);
+    assert_eq!(
+        app.view().column_item_count(TaskStatus::Backlog),
+        selectable
+    );
+}
+
+/// Inside an epic view the searching Backlog reaches the whole subtree, as
+/// Running and Review do, and draws no sub-epic card.
+#[test]
+fn the_searching_backlog_in_an_epic_view_reaches_the_subtree() {
+    let mut app = app_with(
+        vec![
+            backlog_task(1, "fix own", Some(10)),
+            backlog_task(2, "fix deep", Some(30)),
+            backlog_task(3, "other", Some(30)),
+        ],
+        vec![epic(10, "Ten", None), epic(30, "Thirty", Some(10))],
+        "",
+    );
+    app.update(Message::Epic(EpicMessage::Enter(EpicId(10))));
+    assert_eq!(
+        layout(&app, TaskStatus::Backlog),
+        vec![('T', 1, 0), ('E', 30, 0)]
+    );
+
+    app.search.query = "fix".to_string();
+    let items = layout(&app, TaskStatus::Backlog);
+    assert!(
+        items.contains(&('T', 1, 0)) && items.contains(&('T', 2, 0)),
+        "{items:?}"
+    );
+    assert!(!items.iter().any(|(kind, _, _)| *kind == 'E'), "{items:?}");
 }
 
 #[test]
