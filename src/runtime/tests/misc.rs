@@ -869,6 +869,8 @@ mod bootstrap {
             budget_snapshot_path: std::path::PathBuf::from(
                 "/nonexistent-test-path/rate-limits.json",
             ),
+            home: std::path::PathBuf::from("/nonexistent-test-home"),
+            managed_store_dir: std::path::PathBuf::from("/nonexistent-test-path/spacetime"),
         };
         // The host file `--db`'s directory holds, already named.
         crate::host_file::resolve_for_launch(dir.path()).unwrap();
@@ -1374,6 +1376,7 @@ mod store_address_record {
     fn a_named_store_is_selected_without_consulting_the_cli() {
         let target = select_store_target(
             Path::new("/tmp/scratch/dispatch.db"),
+            Path::new("/tmp/scratch/spacetime"),
             Some("http://127.0.0.1:3099".to_string()),
             || panic!("a named store must not need the CLI"),
         )
@@ -1386,7 +1389,12 @@ mod store_address_record {
     /// starting nothing.
     #[test]
     fn no_named_store_and_no_cli_is_a_startup_abort() {
-        let result = select_store_target(Path::new("/tmp/scratch/dispatch.db"), None, || false);
+        let result = select_store_target(
+            Path::new("/tmp/scratch/dispatch.db"),
+            Path::new("/tmp/scratch/spacetime"),
+            None,
+            || false,
+        );
 
         assert!(result.is_err());
     }
@@ -1395,8 +1403,13 @@ mod store_address_record {
     /// logs beside the given database, never deriving the store from `--db`.
     #[test]
     fn a_managed_store_is_selected_when_none_is_named_and_the_cli_exists() {
-        let target =
-            select_store_target(Path::new("/tmp/scratch/dispatch.db"), None, || true).unwrap();
+        let target = select_store_target(
+            Path::new("/tmp/scratch/dispatch.db"),
+            Path::new("/tmp/scratch/spacetime"),
+            None,
+            || true,
+        )
+        .unwrap();
 
         assert!(target.managed().is_some());
     }

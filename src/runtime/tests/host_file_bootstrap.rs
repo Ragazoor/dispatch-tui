@@ -80,6 +80,8 @@ async fn legacy_install() -> (tempfile::TempDir, PathBuf, StartupPaths) {
         claude_json_path: dir.path().join(".claude.json"),
         tmux_conf_path: dir.path().join(".tmux.conf"),
         budget_snapshot_path: std::path::PathBuf::from("/nonexistent-test-path/rate-limits.json"),
+        home: std::path::PathBuf::from("/nonexistent-test-home"),
+        managed_store_dir: std::path::PathBuf::from("/nonexistent-test-path/spacetime"),
     };
     let before = footprint(&data_dir);
     assert!(

@@ -77,6 +77,7 @@ fn state_over(
             embedding_service: EmbeddingService::new_test(),
             data_dir: std::env::temp_dir(),
             key_table: crate::keybindings::KeyTableLoad::defaults(&no_data_dir()),
+            home: std::path::PathBuf::from("/nonexistent-test-home"),
         },
         notify_tx,
     );

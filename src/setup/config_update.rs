@@ -12,7 +12,12 @@ use super::*;
 /// Asks nothing. Consent for the whole update was obtained once, before this
 /// was reached — see `startup::resolve_startup_config_in` and `startup.allium`'s
 /// `ConfigurationIsNeverWrittenWithoutConsent`.
-pub(super) fn apply_mcp_setup(target: &Path, legacy: &Path, port: u16) -> Result<bool> {
+pub(super) fn apply_mcp_setup(
+    target: &Path,
+    legacy: &Path,
+    port: u16,
+    home: &Path,
+) -> Result<bool> {
     let mut changed = false;
 
     let wrote = update_json_file(target, |existing| {
@@ -22,7 +27,7 @@ pub(super) fn apply_mcp_setup(target: &Path, legacy: &Path, port: u16) -> Result
     if wrote {
         println!(
             "MCP config: added dispatch to {} (port {port})",
-            display_for(target)
+            display_for(target, home)
         );
         changed = true;
     }
@@ -42,15 +47,12 @@ pub(super) fn apply_mcp_setup(target: &Path, legacy: &Path, port: u16) -> Result
     Ok(changed)
 }
 
-/// Best-effort tilde-shortened display for paths under `$HOME`.
-pub(super) fn display_for(path: &Path) -> String {
-    if let Ok(home) = std::env::var("HOME") {
-        let home_path = std::path::Path::new(&home);
-        if let Ok(stripped) = path.strip_prefix(home_path) {
-            return format!("~/{}", stripped.display());
-        }
+/// `path` with a leading `home` shortened to `~/`, for a message.
+pub(super) fn display_for(path: &Path, home: &Path) -> String {
+    match path.strip_prefix(home) {
+        Ok(stripped) => format!("~/{}", stripped.display()),
+        Err(_) => path.display().to_string(),
     }
-    path.display().to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -60,6 +62,8 @@ pub(super) fn display_for(path: &Path) -> String {
 /// Filesystem locations the setup flow writes to. Grouped so tests can point
 /// the whole flow at temp directories instead of the real `$HOME`.
 pub struct SetupPaths {
+    /// The operator's home directory, shortened to `~` in what setup prints.
+    pub home: PathBuf,
     pub claude_dir: PathBuf,
     pub mcp_path: PathBuf,
     pub legacy_mcp_path: PathBuf,
@@ -89,12 +93,14 @@ impl SetupPaths {
     /// (`config::CALLER_HEADERS_COMMAND`), so there is nothing to resolve —
     /// see `startup.allium`'s `TheHelperIsTheBareCommandName`.
     pub fn under(
+        home: &Path,
         claude_dir: &Path,
         mcp_path: &Path,
         tmux_conf_path: &Path,
         budget_snapshot_path: &Path,
     ) -> Self {
         Self {
+            home: home.to_path_buf(),
             legacy_mcp_path: claude_dir.join(".mcp.json"),
             claude_dir: claude_dir.to_path_buf(),
             mcp_path: mcp_path.to_path_buf(),
@@ -249,9 +255,13 @@ impl ConfigArtefact {
     fn apply(self, ctx: &ConfigContext<'_>) -> Result<()> {
         let paths = ctx.paths;
         match self {
-            Self::McpServerEntry => {
-                apply_mcp_setup(&paths.mcp_path, &paths.legacy_mcp_path, ctx.port).map(|_| ())
-            }
+            Self::McpServerEntry => apply_mcp_setup(
+                &paths.mcp_path,
+                &paths.legacy_mcp_path,
+                ctx.port,
+                &paths.home,
+            )
+            .map(|_| ()),
             Self::Plugin => {
                 let plugin_base = plugins::plugin_dir_under(&paths.claude_dir);
                 plugins::install_plugin_in(&plugin_base)?;
@@ -277,7 +287,7 @@ impl ConfigArtefact {
                         .map_or(String::new(), |c| format!(", chaining to `{c}`"));
                     println!(
                         "Status line: wrote {} (budget indicator{rules}){chained}",
-                        display_for(&path)
+                        display_for(&path, &paths.home)
                     );
                 }
                 Ok(())
@@ -309,7 +319,7 @@ pub(super) fn apply_feed_scripts(ctx: &ConfigContext<'_>) -> Result<()> {
 
     println!(
         "Feed scripts: {}",
-        display_for(&ctx.data_dir.join("scripts"))
+        display_for(&ctx.data_dir.join("scripts"), &ctx.paths.home)
     );
     for line in plugins::feed_scripts_section_lines(&reports) {
         println!("{line}");

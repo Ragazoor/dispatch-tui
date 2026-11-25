@@ -72,6 +72,9 @@ pub struct McpDeps {
     /// The board's load of the key table (`LoadKeyTable`), which
     /// `keybinding_search` answers from (`CatalogueIsTheDispatchTable`).
     pub key_table: crate::keybindings::KeyTableLoad,
+    /// The operator's home directory, which `~` in a learning's repo
+    /// `scope_ref` expands against.
+    pub home: std::path::PathBuf,
 }
 
 /// `mcp-task-tools.allium: config.dispatch_task_wait_cap`: how long
@@ -116,6 +119,8 @@ pub struct McpState {
     /// keys up in, so `keybinding_search` shows the user's keys
     /// (`CatalogueIsTheDispatchTable`).
     pub(crate) key_table: crate::keybindings::KeyTableLoad,
+    /// From [`McpDeps::home`].
+    pub(crate) home: std::path::PathBuf,
     /// This install's host id (`HostStore::host_id`): what `task_resume`
     /// compares a task's `host` against (`Task::is_locally_owned`).
     pub(crate) host_id: String,
@@ -189,6 +194,7 @@ impl McpState {
             embedding_service: deps.embedding_service,
             data_dir: deps.data_dir,
             key_table: deps.key_table,
+            home: deps.home,
             host_id,
             dispatch_task_wait_cap: DISPATCH_TASK_WAIT_CAP,
             wrap_up_wait_cap: WRAP_UP_WAIT_CAP,
@@ -369,6 +375,7 @@ mod services_tests {
                 embedding_service,
                 data_dir: std::env::temp_dir(),
                 key_table: crate::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
+                home: std::path::PathBuf::from("/nonexistent-test-home"),
             },
             services.clone(),
             None,
@@ -395,6 +402,7 @@ mod origin_tests {
                 embedding_service: EmbeddingService::new_test(),
                 data_dir: std::env::temp_dir(),
                 key_table: crate::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
+                home: std::path::PathBuf::from("/nonexistent-test-home"),
             },
             None,
         )

@@ -552,6 +552,7 @@ fn every_artefact_has_a_label_and_they_are_distinct() {
 fn layout(root: &Path) -> SetupPaths {
     let claude_dir = root.join(".claude");
     SetupPaths {
+        home: root.to_path_buf(),
         claude_dir: claude_dir.clone(),
         mcp_path: root.join(".claude.json"),
         legacy_mcp_path: claude_dir.join(".mcp.json"),

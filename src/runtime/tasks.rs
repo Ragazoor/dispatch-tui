@@ -1188,10 +1188,10 @@ impl TuiRuntime {
         &self,
         teardowns: Vec<crate::tui::commands::TeardownTarget>,
     ) -> Vec<tokio::task::JoinHandle<()>> {
-        let home = std::env::var("HOME").ok();
+        let home = self.home.to_str();
         let mut by_repo: Vec<(String, Vec<crate::tui::commands::TeardownTarget>)> = Vec::new();
         for t in teardowns {
-            let key = repo_queue_key(&t.repo_path, home.as_deref());
+            let key = repo_queue_key(&t.repo_path, home);
             match by_repo.iter_mut().find(|(repo, _)| *repo == key) {
                 Some((_, queue)) => queue.push(t),
                 None => by_repo.push((key, vec![t])),

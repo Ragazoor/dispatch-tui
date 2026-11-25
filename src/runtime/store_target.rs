@@ -175,6 +175,7 @@ pub(super) fn clean_up_on_termination(
 /// own managed one. `cli_on_path` is consulted only when none is named.
 pub(super) fn select_store_target(
     data_dir: &Path,
+    managed_store_dir: &Path,
     spacetime_server: Option<String>,
     cli_on_path: impl FnOnce() -> bool,
 ) -> Result<StoreTarget> {
@@ -187,11 +188,10 @@ pub(super) fn select_store_target(
                 // Fixed, not derived from `--db`: a throwaway database must not
                 // start a second store or lose sight of the module hash the first
                 // recorded.
-                let store_data_dir = crate::default_data_dir()?.join("spacetime");
                 let log_dir = data_dir;
                 StoreTarget::Managed(Arc::new(
                     crate::spacetime::managed_store::ManagedStore::for_launch(
-                        store_data_dir,
+                        managed_store_dir.to_path_buf(),
                         log_dir,
                     ),
                 ))

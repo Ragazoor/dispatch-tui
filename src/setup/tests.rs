@@ -200,7 +200,13 @@ fn apply_mcp_setup_writes_to_target_not_legacy() {
     let target = dir.path().join(".claude.json");
     let legacy = dir.path().join(".claude").join(".mcp.json");
 
-    let changed = apply_mcp_setup(&target, &legacy, 3142).unwrap();
+    let changed = apply_mcp_setup(
+        &target,
+        &legacy,
+        3142,
+        std::path::Path::new("/nonexistent-test-home"),
+    )
+    .unwrap();
     assert!(changed);
     assert!(target.exists(), "target ~/.claude.json must be created");
     assert!(!legacy.exists(), "legacy file must not be created");
@@ -231,7 +237,13 @@ fn apply_mcp_setup_preserves_existing_target_fields() {
     )
     .unwrap();
 
-    apply_mcp_setup(&target, &legacy, 3142).unwrap();
+    apply_mcp_setup(
+        &target,
+        &legacy,
+        3142,
+        std::path::Path::new("/nonexistent-test-home"),
+    )
+    .unwrap();
 
     let written = read_json_file(&target).unwrap().unwrap();
     assert_eq!(written["theme"], "dark");
@@ -260,7 +272,13 @@ fn apply_mcp_setup_migrates_legacy_dispatch_entry() {
     )
     .unwrap();
 
-    let changed = apply_mcp_setup(&target, &legacy, 3142).unwrap();
+    let changed = apply_mcp_setup(
+        &target,
+        &legacy,
+        3142,
+        std::path::Path::new("/nonexistent-test-home"),
+    )
+    .unwrap();
     assert!(changed);
 
     // Target got the dispatch entry (with headersHelper).
@@ -279,8 +297,20 @@ fn apply_mcp_setup_idempotent() {
     let target = dir.path().join(".claude.json");
     let legacy = dir.path().join(".claude").join(".mcp.json");
 
-    apply_mcp_setup(&target, &legacy, 3142).unwrap();
-    let changed = apply_mcp_setup(&target, &legacy, 3142).unwrap();
+    apply_mcp_setup(
+        &target,
+        &legacy,
+        3142,
+        std::path::Path::new("/nonexistent-test-home"),
+    )
+    .unwrap();
+    let changed = apply_mcp_setup(
+        &target,
+        &legacy,
+        3142,
+        std::path::Path::new("/nonexistent-test-home"),
+    )
+    .unwrap();
     assert!(
         !changed,
         "second apply with no changes must report unchanged"
@@ -296,7 +326,13 @@ fn setup_does_not_write_settings_json() {
     let legacy = dir.path().join(".mcp.json");
     let settings = dir.path().join("settings.json");
 
-    apply_mcp_setup(&claude_json, &legacy, 3142).unwrap();
+    apply_mcp_setup(
+        &claude_json,
+        &legacy,
+        3142,
+        std::path::Path::new("/nonexistent-test-home"),
+    )
+    .unwrap();
 
     assert!(
         !settings.exists(),
@@ -308,18 +344,20 @@ fn setup_does_not_write_settings_json() {
 
 #[test]
 fn display_for_shortens_home_prefixed_paths() {
-    // Uses the real $HOME (present in every test env) without mutating it,
-    // so it is safe under parallel execution.
-    let home = std::env::var("HOME").unwrap();
-    let path = std::path::Path::new(&home).join("some").join("file.json");
-    assert_eq!(display_for(&path), "~/some/file.json");
+    let home = std::path::Path::new("/h");
+    assert_eq!(
+        display_for(&home.join("some/file.json"), home),
+        "~/some/file.json"
+    );
 }
 
 #[test]
 fn display_for_leaves_non_home_paths_untouched() {
-    // A path guaranteed not to sit under $HOME must be shown verbatim.
     let path = std::path::Path::new("/definitely/not/home/x.json");
-    assert_eq!(display_for(path), "/definitely/not/home/x.json");
+    assert_eq!(
+        display_for(path, std::path::Path::new("/h")),
+        "/definitely/not/home/x.json"
+    );
 }
 
 // -- run_uninstall_in: removal decision matrix --
@@ -525,6 +563,7 @@ fn run_uninstall_in_noop_when_nothing_present() {
 fn setup_layout(root: &Path) -> SetupPaths {
     let claude_dir = root.join(".claude");
     SetupPaths {
+        home: root.to_path_buf(),
         claude_dir: claude_dir.clone(),
         mcp_path: root.join(".claude.json"),
         legacy_mcp_path: claude_dir.join(".mcp.json"),
@@ -732,6 +771,7 @@ fn the_configuration_layout_is_what_the_spawn_constant_names() {
 fn setup_paths_compose_the_shared_configuration_layout() {
     let claude_dir = std::path::Path::new("/h/.claude");
     let paths = SetupPaths::under(
+        std::path::Path::new("/h"),
         claude_dir,
         std::path::Path::new("/h/.claude.json"),
         std::path::Path::new("/h/.tmux.conf"),

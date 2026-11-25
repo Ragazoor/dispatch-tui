@@ -218,6 +218,11 @@ pub struct StartupPaths {
     /// with the rest, so nothing downstream composes it from the working
     /// directory.
     budget_snapshot_path: std::path::PathBuf,
+    /// The operator's home directory, for expanding and shortening `~` in
+    /// paths the board handles.
+    home: std::path::PathBuf,
+    /// The managed store's data directory, the same for every `--data-dir`.
+    managed_store_dir: std::path::PathBuf,
 }
 
 impl StartupPaths {
@@ -236,6 +241,8 @@ impl StartupPaths {
             claude_json_path: crate::setup::user_global_config_path_in(&home),
             tmux_conf_path: crate::tmux::tmux_conf_path_in(&home),
             budget_snapshot_path: crate::budget_snapshot_path()?,
+            managed_store_dir: crate::default_data_dir()?.join("spacetime"),
+            home,
         })
     }
 
@@ -251,6 +258,7 @@ impl StartupPaths {
     /// theirs.
     pub fn setup_paths(&self) -> crate::setup::SetupPaths {
         crate::setup::SetupPaths::under(
+            &self.home,
             &self.claude_dir,
             &self.claude_json_path,
             &self.tmux_conf_path,
@@ -436,6 +444,7 @@ pub async fn run_tui(
     // process starts a store.
     let target = select_store_target(
         data_dir,
+        &paths.managed_store_dir,
         spacetime_server,
         crate::spacetime::managed_store::spacetime_cli_on_path,
     )?;
@@ -800,6 +809,8 @@ struct TuiRuntime {
     /// [`StartupPaths::resolve`]; a test overrides it with a tempfile so
     /// exercising these arms never touches the machine's actual trust store.
     claude_json_path: std::path::PathBuf,
+    /// From [`StartupPaths`]; a test hands in a path of its own.
+    home: std::path::PathBuf,
     /// The tmux work split-mode exits have issued and that has not yet reported
     /// back — the runtime's form of `SplitPane.restores_in_flight` in
     /// `docs/specs/split-pane.allium`. Held rather than dropped because quitting
@@ -970,6 +981,7 @@ impl TuiRuntime {
             embedding_service: emb_svc.clone(),
             data_dir: data_dir.clone(),
             key_table: key_table.clone(),
+            home: inputs.paths.home.clone(),
         };
 
         let tasks = database.list_all().await;
@@ -1113,6 +1125,7 @@ impl TuiRuntime {
             // SnapshotLocationIsFixedPerMachine.
             budget_snapshot_path: inputs.paths.budget_snapshot_path.clone(),
             claude_json_path: inputs.paths.claude_json_path.clone(),
+            home: inputs.paths.home.clone(),
             split_restores: std::sync::Mutex::new(Vec::new()),
             self_pane: tmux::self_pane_id(),
             background_tasks: std::sync::Mutex::new(Vec::new()),

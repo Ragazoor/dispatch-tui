@@ -281,6 +281,7 @@ pub(super) fn editor_runtime_on_host(
         last_change_count: Arc::new(std::sync::atomic::AtomicI64::new(-1)),
         budget_snapshot_path: std::path::PathBuf::from("/nonexistent-test-path/rate-limits.json"),
         claude_json_path: std::path::PathBuf::from("/nonexistent-test-path/.claude.json"),
+        home: std::path::PathBuf::from("/nonexistent-test-home"),
         split_restores: std::sync::Mutex::new(Vec::new()),
         self_pane: None,
         background_tasks: std::sync::Mutex::new(Vec::new()),

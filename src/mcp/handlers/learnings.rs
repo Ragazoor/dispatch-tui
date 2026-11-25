@@ -129,11 +129,7 @@ pub(super) struct DeleteLearningArgs {
 /// the one its `scope` implies for `task`.
 /// A repo `scope_ref` as stored: `~` expanded and no trailing `/`, so it
 /// compares equal to the task's `repo_path`.
-fn normalise_repo_scope_ref(raw: &str) -> String {
-    normalise_repo_scope_ref_with_home(raw, std::env::var("HOME").ok().as_deref())
-}
-
-fn normalise_repo_scope_ref_with_home(raw: &str, home: Option<&str>) -> String {
+fn normalise_repo_scope_ref(raw: &str, home: Option<&str>) -> String {
     let expanded = crate::models::expand_tilde_with_home(raw.trim(), home);
     match expanded.trim_end_matches('/') {
         "" if expanded.starts_with('/') => "/".to_string(),
@@ -142,13 +138,14 @@ fn normalise_repo_scope_ref_with_home(raw: &str, home: Option<&str>) -> String {
 }
 
 fn resolve_scope_ref(
+    home: Option<&str>,
     task: &crate::models::Task,
     scope: LearningScope,
     explicit: Option<String>,
 ) -> Result<Option<String>, crate::service::ServiceError> {
     if let Some(explicit) = explicit {
         return Ok(Some(match scope {
-            LearningScope::Repo => normalise_repo_scope_ref(&explicit),
+            LearningScope::Repo => normalise_repo_scope_ref(&explicit, home),
             _ => explicit,
         }));
     }
@@ -167,6 +164,7 @@ fn resolve_scope_ref(
 /// An orchestrator's `scope_ref`: it has no repo and records at no epic
 /// scope (`RecordLearningViaMcp`).
 fn orchestrator_scope_ref(
+    home: Option<&str>,
     scope: LearningScope,
     explicit: Option<String>,
 ) -> Result<Option<String>, crate::service::ServiceError> {
@@ -176,7 +174,7 @@ fn orchestrator_scope_ref(
             "an orchestrator records at repo or user scope; keep an epic fact as an epic note",
         ),
         (LearningScope::Repo, None) => refuse("an orchestrator has no repo: pass scope_ref"),
-        (LearningScope::Repo, Some(r)) => Ok(Some(normalise_repo_scope_ref(&r))),
+        (LearningScope::Repo, Some(r)) => Ok(Some(normalise_repo_scope_ref(&r, home))),
         (LearningScope::User, explicit) => Ok(explicit),
     }
 }
@@ -240,12 +238,12 @@ pub(super) async fn handle_record_learning(
         Ok(c) => c,
         Err(e) => return service_err_to_response(id, e),
     };
+    let home = state.home.to_str();
     let resolved = match &caller {
-        LearningCaller::Task(task) => {
-            resolve_scope_ref(task, parsed.scope, parsed.scope_ref).map(|r| (r, Some(task.id)))
-        }
+        LearningCaller::Task(task) => resolve_scope_ref(home, task, parsed.scope, parsed.scope_ref)
+            .map(|r| (r, Some(task.id))),
         LearningCaller::Orchestrator(_) => {
-            orchestrator_scope_ref(parsed.scope, parsed.scope_ref).map(|r| (r, None))
+            orchestrator_scope_ref(home, parsed.scope, parsed.scope_ref).map(|r| (r, None))
         }
     };
     let (scope_ref, source_task_id) = match resolved {
@@ -643,7 +641,7 @@ pub(super) async fn handle_delete_learning(
 
 #[cfg(test)]
 mod scope_ref_tests {
-    use super::normalise_repo_scope_ref_with_home as norm;
+    use super::normalise_repo_scope_ref as norm;
 
     #[test]
     fn a_repo_scope_ref_loses_its_trailing_slash_and_expands_tilde() {

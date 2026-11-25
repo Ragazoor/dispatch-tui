@@ -35,6 +35,7 @@ pub async fn test_router_with_data_dir(
             embedding_service: EmbeddingService::new_noop(),
             data_dir: data_dir.to_path_buf(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(data_dir),
+            home: std::path::PathBuf::from("/nonexistent-test-home"),
         },
         None,
     );
@@ -62,6 +63,7 @@ pub async fn test_router_with_bg_done(
             embedding_service: EmbeddingService::new_noop(),
             data_dir: data_dir.to_path_buf(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(data_dir),
+            home: std::path::PathBuf::from("/nonexistent-test-home"),
         },
         None,
         Some(tx),
@@ -178,6 +180,7 @@ pub async fn spawn_board() -> Board {
             embedding_service: EmbeddingService::new_noop(),
             data_dir: dir.path().to_path_buf(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(dir.path()),
+            home: std::path::PathBuf::from("/nonexistent-test-home"),
         },
         None,
         Some(bg_tx),

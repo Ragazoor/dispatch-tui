@@ -742,6 +742,8 @@ mod bootstrap {
             budget_snapshot_path: std::path::PathBuf::from(
                 "/nonexistent-test-path/rate-limits.json",
             ),
+            home: std::path::PathBuf::from("/nonexistent-test-home"),
+            managed_store_dir: std::path::PathBuf::from("/nonexistent-test-path/spacetime"),
         };
         crate::host_file::resolve_for_launch(dir.path()).unwrap();
         crate::host_file::rename_host(dir.path(), "m4-bootstrap-host").unwrap();

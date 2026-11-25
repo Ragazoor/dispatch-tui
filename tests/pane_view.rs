@@ -148,6 +148,7 @@ async fn asking_pushes_no_refresh_to_the_board() {
             embedding_service: dispatch_tui::embeddings::EmbeddingService::new_noop(),
             data_dir: std::env::temp_dir(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
+            home: std::path::PathBuf::from("/nonexistent-test-home"),
         },
         Some(notify_tx),
     );

@@ -52,6 +52,7 @@ fn state_over_db(db: Arc<dyn store::TaskStore>, cap: Duration, answers: usize) -
             embedding_service: EmbeddingService::new_test(),
             data_dir: std::env::temp_dir(),
             key_table: crate::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
+            home: std::path::PathBuf::from("/nonexistent-test-home"),
         },
         None,
     );
@@ -186,6 +187,7 @@ async fn a_refusal_in_the_tool_writes_no_request_row() {
                 embedding_service: EmbeddingService::new_test(),
                 data_dir: std::env::temp_dir(),
                 key_table: crate::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
+                home: std::path::PathBuf::from("/nonexistent-test-home"),
             },
             None,
         );
@@ -604,6 +606,7 @@ async fn update_tasks_done_closes_in_the_module_and_writes_a_close_row_without_a
                     embedding_service: EmbeddingService::new_test(),
                     data_dir: std::env::temp_dir(),
                     key_table: crate::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
+                    home: std::path::PathBuf::from("/nonexistent-test-home"),
                 },
                 None,
             );
