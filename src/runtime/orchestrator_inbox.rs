@@ -10,6 +10,11 @@ use anyhow::{bail, Context, Result};
 /// failed.
 const WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// How long the board listens, after its line, for the session to answer
+/// that it held or dropped the message. Claude Code answers nothing for a
+/// message it delivers.
+const ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// The only peer protocol whose message line this module writes.
 const PEER_PROTOCOL: u64 = 1;
 
@@ -47,7 +52,46 @@ pub(super) fn send(sessions: &Path, name: &str, text: &str) -> Result<()> {
     std::io::Write::write_all(&mut stream, line.as_bytes())
         .with_context(|| format!("cannot write to {name}'s inbox {}", socket.display()))?;
     stream.shutdown(std::net::Shutdown::Write)?;
-    Ok(())
+    stream.set_read_timeout(Some(ANSWER_WAIT))?;
+    let mut answers = std::io::BufReader::new(stream);
+    let mut answer = String::new();
+    loop {
+        answer.clear();
+        match std::io::BufRead::read_line(&mut answers, &mut answer) {
+            Ok(0) => return Ok(()),
+            Ok(_) => {
+                if let Some(why) = not_delivered(&answer) {
+                    bail!("{name}'s inbox {why} the message");
+                }
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                return Ok(())
+            }
+            Err(e) => {
+                return Err(e).with_context(|| format!("cannot read {name}'s inbox's answer"))
+            }
+        }
+    }
+}
+
+/// What a `peer_message_hold` answer says happened to a message that was
+/// not delivered, or `None` for any other line.
+fn not_delivered(line: &str) -> Option<String> {
+    let frame: serde_json::Value = serde_json::from_str(line).ok()?;
+    if frame["subtype"] != "peer_message_hold" {
+        return None;
+    }
+    let field = |key: &str| frame[key].as_str().unwrap_or("").to_owned();
+    match field("state").as_str() {
+        "held" => Some(format!("held ({})", field("cause"))),
+        "dropped" => Some(format!("dropped ({})", field("outcome"))),
+        _ => None,
+    }
 }
 
 /// The most recently started session registered under `name`.
@@ -194,6 +238,66 @@ mod tests {
         register(&sessions, 60, "orch-ada", &tmp.path().join("gone.sock"), 1);
 
         assert!(send(&sessions, "orch-ada", "hello").is_err());
+    }
+
+    /// Answers the one connection with `reply` once its line has arrived.
+    fn answer(socket: &Path, reply: &'static str) -> std::thread::JoinHandle<()> {
+        let listener = UnixListener::bind(socket).unwrap();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(&stream)
+                .read_line(&mut line)
+                .unwrap();
+            std::io::Write::write_all(&mut &stream, reply.as_bytes()).unwrap();
+        })
+    }
+
+    #[test]
+    fn a_held_message_is_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sessions = tmp.path().join("sessions");
+        let socket = tmp.path().join("h.sock");
+        register(&sessions, 80, "orch-ada", &socket, 1);
+        let peer = answer(
+            &socket,
+            "{\"type\":\"system\",\"subtype\":\"peer_message_hold\",\"state\":\"held\",\"cause\":\"mode\"}\n",
+        );
+
+        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+
+        peer.join().unwrap();
+        assert!(format!("{err:#}").contains("held"), "{err:#}");
+    }
+
+    #[test]
+    fn a_dropped_message_is_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sessions = tmp.path().join("sessions");
+        let socket = tmp.path().join("d.sock");
+        register(&sessions, 81, "orch-ada", &socket, 1);
+        let peer = answer(
+            &socket,
+            "{\"type\":\"system\",\"subtype\":\"peer_message_hold\",\"state\":\"dropped\",\"outcome\":\"refused\"}\n",
+        );
+
+        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+
+        peer.join().unwrap();
+        assert!(format!("{err:#}").contains("refused"), "{err:#}");
+    }
+
+    #[test]
+    fn a_connection_closed_with_no_answer_is_delivered() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sessions = tmp.path().join("sessions");
+        let socket = tmp.path().join("c.sock");
+        register(&sessions, 82, "orch-ada", &socket, 1);
+        let peer = answer(&socket, "");
+
+        send(&sessions, "orch-ada", "hello").unwrap();
+
+        peer.join().unwrap();
     }
 
     #[test]

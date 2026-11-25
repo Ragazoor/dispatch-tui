@@ -1530,11 +1530,15 @@ rule WakeGoesToTheInbox {
         -- starts a turn with it. The board is no child of that session and
         -- sends no auth line; a session that prompts for permissions, as an
         -- orchestrator does, takes it. Verified against Claude Code 2.1.332.
+        -- After its line the board listens briefly for an answer: Claude
+        -- Code answers a message it holds or drops with a
+        -- peer_message_hold line, and nothing for one it delivers.
         --
         -- There is no fallback: the board never types a wake into the
         -- window. No registered session of that name, a session with no
-        -- socket or another peer protocol, and a connect or write that
-        -- fails are each an error: the board shows it in its status bar,
+        -- socket or another peer protocol, a connect or write that fails,
+        -- and an answer that the message was held or dropped are each an
+        -- error: the board shows it in its status bar,
         -- naming the orchestrator and the cause, and logs it. Decided by the
         -- operator.
 }

@@ -125,7 +125,14 @@ script to send.
   `peerProtocol: 1` and the socket, and writes the user-message line.
 - `OrchestratorHost::send_wake` replaces typing into the window for the wake
   and the summary ask. Any failure is logged and shown as an error in the
-  board's status bar. No retry: the next event wakes it again.
+  board's status bar. After its line, `send` listens up to 1 s for a
+  `peer_message_hold` answer [bin]; "held" or "dropped" is an error.
+- The orchestrator prompt says wake lines arrive as messages from another
+  session, are the board's, and get no reply.
+- Not tested end to end: the Rust sender has not yet reached a live Claude
+  session. A wake in the first seconds after a launch can come before the
+  session's registry entry; that wake is an error and the next event wakes
+  it again. No retry: the next event wakes it again.
 - Spec: `WakeGoesToTheInbox` in `docs/specs/agent-health.allium`.
 - Not changed: `src/notify.rs::deliver` (messages into task agents). The
   same transport would fit there; that is a separate task.

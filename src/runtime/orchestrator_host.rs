@@ -901,30 +901,39 @@ mod tests {
 
     /// An inbox socket registered in `sessions` under `name`, as Claude
     /// Code registers a live session.
-    fn inbox(sessions: &std::path::Path, name: &str) -> std::os::unix::net::UnixListener {
+    /// The lines an inbox received. It records each line before it closes
+    /// the connection, and the board's send returns only once it is closed,
+    /// so a line is here by the time the tick returns.
+    type Inbox = Arc<std::sync::Mutex<Vec<String>>>;
+
+    fn inbox(sessions: &std::path::Path, name: &str) -> Inbox {
+        use std::io::BufRead;
         std::fs::create_dir_all(sessions).unwrap();
         let socket = sessions.join(format!("{name}.sock"));
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
         let entry = serde_json::json!({
             "name": name, "messagingSocketPath": socket, "peerProtocol": 1, "startedAt": 1,
         });
         std::fs::write(sessions.join("1.json"), entry.to_string()).unwrap();
-        listener
+        let lines = Inbox::default();
+        let into = lines.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut line = String::new();
+                std::io::BufReader::new(stream.unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                let frame: serde_json::Value = serde_json::from_str(&line).unwrap();
+                let content = frame["message"]["content"].as_str().unwrap().to_owned();
+                into.lock().unwrap().push(content);
+            }
+        });
+        lines
     }
 
     /// The message lines the inbox has received since the last call.
-    fn received(listener: &std::os::unix::net::UnixListener) -> Vec<String> {
-        use std::io::Read;
-        std::iter::from_fn(|| listener.accept().ok())
-            .map(|(mut stream, _)| {
-                stream.set_nonblocking(false).unwrap();
-                let mut line = String::new();
-                stream.read_to_string(&mut line).unwrap();
-                let frame: serde_json::Value = serde_json::from_str(&line).unwrap();
-                frame["message"]["content"].as_str().unwrap().to_owned()
-            })
-            .collect()
+    fn received(inbox: &Inbox) -> Vec<String> {
+        std::mem::take(&mut *inbox.lock().unwrap())
     }
 
     #[tokio::test]
