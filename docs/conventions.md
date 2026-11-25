@@ -371,6 +371,18 @@ Two constructs cover it, and both are in `tasks.allium`:
 
 Expect the duplication: it is the language's shape, not a smell to refactor away.
 
+## Writing the Allium specs
+
+The specs' own rules for tense and actors are in `docs/specs/core.allium` ("How these specs are written"). These are the modelling conventions on top of them.
+
+- **An `ensures` clause leaves untouched fields out.** The right-hand side of an assignment already reads the pre-rule value, so `x = x` and `x = unchanged` say nothing: delete them. A condition on an old value becomes a `let` before `ensures`, as in the section above. Where a rule must pass on the value a change produces (a fold that saves the new set of folded epics), name it with a black-box function rather than reading the field after the change.
+- **Render and cascade events are not triggers nobody emits.** Model a "the card was rendered" or "the linked item went away" event as a derived value, a `becomes`/`transitions_to` trigger or an invariant. A trigger with no emitter is a claim the toolchain cannot check.
+- **A value that lives in code is a config entry, not a literal.** Write a version constant or a limit as a config entry whose default is a black-box function call, and cite the code constant in its comment (`rules_version` in `docs/specs/sync.allium` cites `spacetime/module/src/rules.rs::RULES_VERSION`). A literal has to be kept in step by hand, and `sync.allium` once held a rules version of 9 while the code was at 45. Other specs cite the config name, so the default can change without touching them.
+- **An MCP tool's trigger keeps the tool's wire argument names.** `McpEpicCreate(…, parent_epic_id?)` in `docs/specs/epics.allium` uses the argument name even though the entity field is `Epic.parent`; only references to the entity's fields use the field name. Check a rule's parameter list against the handler's `*Args` struct in `src/mcp/handlers/`: `epic_update` takes `plan_path`, not `plan`.
+- **A refactor may reshape an entity.** When a behaviour-preserving refactor gives the code a type that makes illegal states unrepresentable (parallel booleans becoming one sum type), reshape the entity to match: two exclusive boolean fields become one nullable sub-entity with variants, rules that read both collapse to one read, and rules that set one construct a variant. That is modelling, not a behaviour change, so a brief that says "if the spec must change, stop and ask" does not forbid it. Leaving the entity flat lets the spec admit states the type forbids, and the next weed run reads the new type as drift. It *is* a behaviour change, and the time to ask, when the reshape forces you to add, drop or re-target an `ensures` clause, or leaves a rule whose `requires` matches no state.
+- **The spec that owns an entity is the one whose rules use it.** To decide where an entity lives, count the specs that read or write it in rules, `given` blocks or fields. A grep of every file that names it also counts comments and cross-references, and a "keep it in core, it has several consumers" argument built on such a count was overturned.
+- **The split is per domain, and it stays that way.** Every spec imports `core`, and `allium check` treats each file as its own module, so more files mean more unresolved cross-spec triggers in the `info` output, not less noise. Line count does not identify a spec that needs splitting: a long spec can be dense with constructs. Measure the longest run of lines that declares no construct instead. That prose is invisible to `allium:weed` and `allium:propagate`, and in the 2026-09-09 audit (`docs/plans/2026-09-09-4738-allium-spec-audit.md`) the two outliers were a second domain grown inside a spec whose header said it was not there. If a spec looks too big, measure that run before proposing a split, and leave a long spec alone when its constructs are dense and its Scope header still matches. Task MCP tools have their own spec while the epic and learning MCP tools stay with their domain; do not regularise that, because splitting by interface and by domain at once gives every change two homes.
+
 ## The `Store` router
 
 `Store` (`src/store/mod.rs`) holds no data of its own and no connection: its reads answer from the connection's `SharedRows` and its writes go through a `ReducerCaller` (see "The store seam" above). Every `*Store` trait method is `async fn` and is the implementation itself, in `src/store/queries/`, not a hop to one.
@@ -388,6 +400,11 @@ Key handlers in `src/tui/input.rs` follow two different patterns:
 
 The rule: if you're only changing what the screen looks like without touching external state, mutate inline. If the change needs to outlast the current render cycle or involve I/O, return a `Command`.
 
+## Board design
+
+- **A card indicator shows its healthy state too, in its own colour.** `[ci:pass]` is green, not hidden (`CiLabelOnEveryPr` in `docs/specs/feed-scripts.allium`). Absence must mean one thing: if a hidden pass and a PR with no checks both render as nothing, the reader cannot tell "green" from "nothing ran" and stops trusting the badge. Reserve absence for "unknown".
+- **A new way to group or browse work is a board view on the kanban.** Build it as cards you enter with Space, columns by status, and `q` to leave, as epics and work packages are. Do not build a new window, an overlay list, or a checklist with status fields of its own: that design was rejected for work packages as a return of the removed to-do list.
+
 ## Keybinding telemetry — every arm records, no-ops stay silent
 
 Every key arm the TUI acts on records one keybinding usage event, and an arm that changes nothing records none (`KeypressRecordsFeatureUsage` in `docs/specs/observability.allium`). This is the data the periodic keybinding-pruning passes read, so the *absence* of a count has to mean "unused", not "someone forgot the push".
@@ -401,6 +418,8 @@ Adding a key arm therefore means adding its record. Use the helpers rather than 
 Conventions for the two fields: `action` names the *effect* (`navigate_row_down`, `close_detail`), never the key, so a rebinding keeps the history and two bindings for one effect aggregate together; one action id is one direction or one value, so no handler reads the key to decide what to do; `detail` is the key as typed, from `key_label` (`"j"`, `"Down"`, `"Esc"`, `" "`). Confirmation dialogs record both outcomes as an `<action>_yes` / `<action>_no` pair — a prompt that is nearly always declined is one worth deleting, and only the pair shows that. Text entry is not instrumented per character: only the commit and cancel of a text mode are recorded.
 
 Because the record is one more `Command` in the returned vec, a test that asserts an exact command list must wrap the call in `without_usage(...)` (`src/tui/tests/helpers.rs`). Per-arm assertions live in `src/tui/tests/usage.rs`.
+
+**A pruning pass computes "unused" itself.** `usage_read` returns only actions that were recorded at least once, so the unused keys are the action names the key handlers record minus the ones it returns. Judge only surfaces instrumented long enough to have a meaningful absence: a feature added in the last week or two has none. Offer the removal of a whole lightly-used feature as an option beside the per-key cuts; the TODO overlay and the archive column went that way. A feature with its own store table is a task of its own, so ask before folding it into a key cleanup.
 
 ## Intentional `let _ =`
 
@@ -622,6 +641,10 @@ Better still, keep the successful path free of new calls: probe only on the fail
 
 `DispatchScript` assumes the `AnyName` window-lookup policy above (response index == recorded-call index). A test on `with_queued_window_lookup()` cannot use one.
 
+**Adding a subprocess call to a shared tmux helper breaks queues in three ways.** One extra query inside a low-level helper once touched about 40 tests. Budget for all three. (1) A `DispatchScript` needs a new `Step`, even when its argv equals an existing step's, or `index_of` becomes ambiguous. (2) A hand-written positional queue needs a response spliced in *and* its hard-coded indices shifted; convert it to the script while you are there. (3) A `should_panic` test that swaps two calls to prove reordering is rejected stops reordering anything once both calls are the same command, and passes for the wrong reason; `assert_matches_rejects_a_reordered_call` in `src/dispatch/mock_sequence/tests.rs` swaps a different pair for that reason.
+
+**A plain mock answers a window listing with no windows.** `MockProcessRunner::ok()` has empty stdout, so a teardown that first asks `list-windows` finds nothing and never issues `kill-window`. A gate or delay hooked on the kill then never engages, and the test passes by timing luck. Answer the listing from state, as `src/runtime/tests/command_dispatch/retry_ordering.rs::SlowKillTmux` does, or hook the first tmux call. Prove such a test by putting the old behaviour back and watching it fail.
+
 **Adding a new *shape* (a new operation's sequence)? Sweep for the queues it obsoletes before you finish.** The value is not in the shape, it is in the hand-written vectors it replaces, and a repo-wide grep finds far more of them than the task description will name — #4216 was scoped at "four places" and found ~20, two of which were **already stale**: one omitted a preflight response so every later entry answered the wrong call, another led with a response the code never asks for. Both passed. That is the whole failure mode — a stale queue is silent, because most callers ignore stdout — so converting them is what turns the script from a nicety into the thing that would have caught them. Grep for `MockProcessRunner::new(vec![` and check every queue that drives the operation you just modelled.
 
 #### The finish family
@@ -684,6 +707,8 @@ Use whichever of these fits the thing you're waiting on:
   The `timeout` is a safety net (the test fails if the signal never arrives), not a timing assumption — the test proceeds the instant the event lands.
 
 - **A test-only completion signal for detached writes.** When production spawns fire-and-forget work with no observable signal (the MCP handler's usage + trajectory writes), add an optional sender that the spawn fires on completion — `McpState::test_hooks.bg_write_done_tx` / `BackgroundWrite`, installed via `router_with_bg_done` / `test_state_with_bg_done`. It is always `None` in production. Mirrors the existing optional `notify_tx` pattern.
+
+- **A FIFO for "did the grandchild die?".** `kill -0` cannot tell: it succeeds on a zombie. Make a FIFO with `mkfifo` in a temp dir, start the grandchild with its stdout redirected into it so that only the grandchild holds the write end, and read it to EOF on a thread that signals a channel; `recv_timeout` on that channel is the bound. `run_bounded_kills_the_childs_process_group_at_the_deadline` in `src/process/tests.rs` is the worked example.
 
 - **An injected clock for time-dependent behaviour.** Hook-event timestamps persist at one-second resolution, so a test that needs two events in distinct seconds must not sleep ≥1s — inject `service::FixedClock` via `TaskService::with_clock` and `clock.advance(chrono::Duration::seconds(2))`. Production defaults to `SystemClock` (`Utc::now()`), so no call sites change.
 
@@ -755,6 +780,10 @@ Until that lands, **grep the moved name across four surfaces, not one**: `src/`,
 
 The costliest uncaught shape is the **prose split**: a backticked symbol with its file in parentheses, `` `TmuxWindow::task_id` (src/models/tmux_window.rs) ``. Both halves pass independently — the path exists, the symbol resolves *somewhere* — but nothing ties them together, so moving the symbol leaves the citation stale with both checkers fully green. #4215 hit exactly this: the same rename left three `path::symbol` citations that the checker caught immediately, and two parenthesized-prose ones that survived a clean run of both gates and were only found by review. When you move a symbol, `grep` its bare name across `docs/` — a green hook is not evidence that prose citations followed it.
 
+### Removing a feature sweeps the prose too
+
+A grep of a feature's identifier spellings (snake_case, CamelCase, SCREAMING_CASE, string literals) finds every line the compiler cares about. It misses the doc comments, test comments, spec prose and `CLAUDE.md` lines that name the feature in plain words, with spaces or hyphens, and no gate here checks those: the doc checkers read backticked symbols and paths only. Run a second sweep for the plain-English name. The survivors are usually lists ("the board, the main session, anything else") that still read as grammatical and are now wrong. Before you delete the removed member, ask what the list's other members are: the honest fix is often a sibling that was always there and went unmentioned. If the sweep finds a spec sentence citing a test the removal deleted, ask: either the property is now unreachable and the citation should say so, or coverage is being dropped and someone should choose that.
+
 ## Prompt and skill copy
 
 These apply to the dispatch prompt (`src/dispatch/prompts/`) and the agent-facing skills (`plugin/skills/`).
@@ -779,9 +808,35 @@ When a prompt states a fact about how its task was created, enforce the fact whe
 
 The kanban action-hint bar labels its keys with fixed words (`src/tui/ui/kanban/mod.rs`), and they tend to borrow the prompt's vocabulary. When you rename or retire a skill or phase the prompt names, grep `src/tui` for the old term as well as `src/dispatch`, `plugin/skills` and `docs/specs`, and expect hint-bar snapshots to change. Keep one user-facing verb per action: the label for starting a backlog task is "dispatch" whatever prompt it produces (`OneNameForStartingATask` in `docs/specs/dispatch.allium`).
 
+### A repeat at a terminal branch is placement
+
+Before you delete a prohibition that a runbook repeats, look at where the repeats sit. One restated at each terminal branch speaks at the moment an agent reaches for the forbidden action, which is not emphasis. State the prohibition once, beside its reason, and at each terminal branch state the end state that makes the action unnecessary ("the task is cleaned up when the PR merges"). Pin "stated once" with an occurrence count: presence assertions are what let the repeats pile up. A rule duplicated between a mode's addendum and the shared trailing block works the same way: emit it only on the paths whose addendum does not already say it.
+
+### A rule a tool can refuse belongs in the tool
+
+Prose that forbids a call reaches only the agents the prompt built, and only if they obey it. A tool that refuses reaches every caller, including a task dispatched by hand or resumed later. The review runbooks once opened with "do not wrap up"; `session_wrap-up` now refuses a review-tagged task (`ReviewTasksAreNotWrappedUp` in `docs/specs/mcp-task-tools.allium`) and the line is gone. A refusal must name the way out, and should show where the agent first looks (`task_search`), not only at the call, or the agent does work nothing wanted before it meets the refusal. A refusal is absolute: if there is a legitimate case for the action, give it an explicit escape hatch first, or ask.
+
+### Resolve a runbook's branches in the prompt builder
+
+When a runbook has a conditional branch, choose it in the prompt builder and render only the steps that apply (`AReviewRunbookCarriesOnlyTheBranchThatApplies` in `docs/specs/dispatch-prompt.allium`; `cve_runbook` in `src/dispatch/prompts.rs` picks its merge steps from the feed's `fix-pr` label). Key the branch on a structured task field (a label, a tag, an epic), never on description wording a feed script writes.
+
+### A tag that picks a runbook comes from a configured list
+
+Derive such a tag from the deployment's list of what the runbook fits, not from a property that merely correlates with it. A login ending in `[bot]` says "a bot wrote this", not "this is a dependency bump": release bots end in `[bot]` too, and their PRs once got the dependency runbook, which can only hand them back as unclassified. `fetch-reviews.sh` now tags from `bots.conf` (`TagFromAuthorConfig` in `docs/specs/feed-scripts.allium`). Its one exception is deliberate: with `BOT_AUTHORS` empty, the `[bot]` suffix still earns the dependency tag, and the release tag never comes from the suffix. Where no such list exists yet, ask before you add a config knob beside one that already means the right thing.
+
+### Gate prompt lines with an exhaustive match
+
+When an enum's variants decide which lines a prompt emits, derive each condition with an exhaustive `match`, never `==`, `!=` or `matches!`. A comparison has an unwritten false arm, so a variant added later compiles, takes that arm on every line, and the only symptom is an agent that was never told something. This bug shipped twice. `src/dispatch/prompts.rs::Preceding::addendum_settles_tdd_and_allium` and its two siblings are the pattern. Name each condition after the reason the line is conditional, not after the states that happen to satisfy it, and where the condition is two independent reasons, write both. This earns its length where a wrong answer is silent; an enum whose misuse a test or the compiler catches loudly can use a comparison. If the match would change what an existing state emits, that is a behaviour change: spec first.
+
 ### Measure a guardrail before removing it
 
 Before you propose removing a lifecycle guardrail or a skill step, measure what it has caught, not only what it costs. Session transcripts (`~/.claude/projects/*dispatch--worktrees*/*.jsonl`) and the MCP trajectory files show what the step did on past runs. Wrap-up's simplify step is the example: it cost time and usually changed nothing, but on large diffs its edits caught real bugs, so it is gated on changed lines (`SimplifyOnlyForLargeChanges` in `docs/specs/wrap-up-skill.allium`) rather than removed. For a guardrail with no history to mine, say that the case rests on reasoning, not data.
+
+## Repeat audits read the last report first
+
+Repeatable audits (codebase reviews, prompt and context-engineering audits, spec housekeeping) leave a dated report in `docs/plans/`. Read the previous one before proposing anything. A fresh pass re-derives findings an earlier one declined with reasons it had evidence for, such as where a repeated line sits in the control flow. Reading it also shows the reverse: a change an earlier audit made that later turned a premise false. `repo-health-review` does this for codebase reviews; every other repeat audit should too.
+
+**The context-engineering pass is a drift audit.** Diff the agent-facing prose (`CLAUDE.md`, `plugin/skills/`, the prompt builders and runbooks in `src/dispatch/`, the MCP tool descriptions) against the last pass (`git log --grep context-engineering`, or the task's predecessors) instead of re-reading all of it. Expect most regrowth in `CLAUDE.md`. The prompt strings are pinned by `docs/specs/dispatch-prompt.allium` and snapshots, so a change there is spec-first. `task_update`'s description lists every field on purpose (`docs/specs/mcp-task-tools.allium`); do not trim it. Ask before removing a rule that reads as the operator's preference, even when it looks like over-constraint.
 
 ## Conventional commits
 
@@ -827,6 +882,8 @@ mid-implementing, in files yours never touches, so `git merge` succeeds with
 nothing to resolve. Skim new commits' content, not just their file list, before
 wrapping up; if one conflicts with a decision you're making this session, surface
 it to the user rather than silently proceeding either way.
+
+**Merge `main` before you hand out a wide test-file migration.** `main` splits large test files into directories, and an edit made to the old file is lost when the split arrives later. Bring the split in first: on an unpushed branch with `git rebase main`, as above.
 
 **Re-run it before you describe current behaviour, not only before wrapping up.**
 Answering a design question ("what happens today if…") from the snapshot you read
