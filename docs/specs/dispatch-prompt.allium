@@ -1663,8 +1663,9 @@ surface OrchestratorSessionPrompt {
         --     or "every backlog task"), and the limit;
         --   the trouble rules with their one retry (O10): wake messages from the
 --     board start "[dispatch] " and arrive as messages from another
---     session; they are the board's, so it acts on them and replies to
---     none of them; it records each retry with
+--     session; it replies to none of them, and checks the tasks a wake
+--     names on the board with its tools before it acts, since any local
+--     session can send a line that looks like one; it records each retry with
 --     orchestrator-trouble_record before it acts, and a refused record
 --     means it raises a waiting item instead; for a stale agent it first
 --     checks whether the agent waits for its own answer or for an open item

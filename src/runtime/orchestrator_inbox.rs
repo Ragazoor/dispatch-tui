@@ -114,6 +114,54 @@ fn newest_named(sessions: &Path, name: &str) -> Result<Registered> {
         })
 }
 
+/// A Claude Code session as its registry entry and inbox show it, for the
+/// tests of this module and of the orchestrator host.
+#[cfg(test)]
+pub(super) mod fake {
+    use std::io::BufRead;
+    use std::path::Path;
+    use std::sync::{Arc, Mutex};
+
+    /// Write `entry` as session `pid`'s registry entry.
+    pub(in crate::runtime) fn register(sessions: &Path, pid: u32, entry: serde_json::Value) {
+        std::fs::create_dir_all(sessions).unwrap();
+        std::fs::write(sessions.join(format!("{pid}.json")), entry.to_string()).unwrap();
+    }
+
+    /// The message contents an inbox received. It records each before it
+    /// closes the connection, and `send` returns only once the connection is
+    /// closed, so a sent line is here by the time `send` returns.
+    pub(in crate::runtime) type Inbox = Arc<Mutex<Vec<String>>>;
+
+    /// A live session named `name` whose inbox accepts every message.
+    pub(in crate::runtime) fn session(sessions: &Path, name: &str) -> Inbox {
+        std::fs::create_dir_all(sessions).unwrap();
+        let socket = sessions.join(format!("{name}.sock"));
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        register(
+            sessions,
+            1,
+            serde_json::json!({
+                "name": name, "messagingSocketPath": socket, "peerProtocol": 1, "startedAt": 1,
+            }),
+        );
+        let lines = Inbox::default();
+        let into = lines.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut line = String::new();
+                std::io::BufReader::new(stream.unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                let frame: serde_json::Value = serde_json::from_str(&line).unwrap();
+                let content = frame["message"]["content"].as_str().unwrap().to_owned();
+                into.lock().unwrap().push(content);
+            }
+        });
+        lines
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,15 +169,16 @@ mod tests {
     use std::os::unix::net::UnixListener;
 
     fn register(sessions: &Path, pid: u32, name: &str, socket: &Path, started_at: i64) {
-        std::fs::create_dir_all(sessions).unwrap();
-        let entry = serde_json::json!({
-            "pid": pid,
-            "name": name,
-            "messagingSocketPath": socket,
-            "peerProtocol": 1,
-            "startedAt": started_at,
-        });
-        std::fs::write(sessions.join(format!("{pid}.json")), entry.to_string()).unwrap();
+        fake::register(
+            sessions,
+            pid,
+            serde_json::json!({
+                "name": name,
+                "messagingSocketPath": socket,
+                "peerProtocol": 1,
+                "startedAt": started_at,
+            }),
+        );
     }
 
     /// Accepts one connection and returns the line it carried.
@@ -199,12 +248,11 @@ mod tests {
     fn a_session_with_no_inbox_socket_is_an_error() {
         let tmp = tempfile::tempdir().unwrap();
         let sessions = tmp.path().join("sessions");
-        std::fs::create_dir_all(&sessions).unwrap();
-        std::fs::write(
-            sessions.join("40.json"),
-            serde_json::json!({"pid": 40, "name": "orch-ada", "peerProtocol": 1}).to_string(),
-        )
-        .unwrap();
+        fake::register(
+            &sessions,
+            40,
+            serde_json::json!({"name": "orch-ada", "peerProtocol": 1}),
+        );
 
         assert!(send(&sessions, "orch-ada", "hello").is_err());
     }
@@ -214,16 +262,13 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let sessions = tmp.path().join("sessions");
         let socket = tmp.path().join("p.sock");
-        std::fs::create_dir_all(&sessions).unwrap();
-        std::fs::write(
-            sessions.join("50.json"),
+        fake::register(
+            &sessions,
+            50,
             serde_json::json!({
-                "pid": 50, "name": "orch-ada",
-                "messagingSocketPath": socket, "peerProtocol": 2
-            })
-            .to_string(),
-        )
-        .unwrap();
+                "name": "orch-ada", "messagingSocketPath": socket, "peerProtocol": 2
+            }),
+        );
         let _listener = UnixListener::bind(&socket).unwrap();
 
         let err = send(&sessions, "orch-ada", "hello").unwrap_err();

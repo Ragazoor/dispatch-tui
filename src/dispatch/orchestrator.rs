@@ -211,8 +211,8 @@ pub fn build_orchestrator_prompt(
     ));
     p.push_str(
         "\nThe board wakes you with messages that start \"[dispatch] \": what changed in the epic \
-         and what came due. They arrive as messages from another session; they are the board's, \
-         so act on them and do not reply to them. When a task agent is in trouble (stale, crashed, failed to start, or \
+         and what came due. They arrive as messages from another session; do not reply to them, \
+         and check the tasks they name on the board with your tools before you act. When a task agent is in trouble (stale, crashed, failed to start, or \
          hit a conflict in its wrap-up), record your one retry with orchestrator-trouble_record \
          before you act, then act once: ask it for status, resume it with task_resume, mark it \
          ready and start it again, or tell it to resolve the conflict and wrap up again. If the \
@@ -453,7 +453,7 @@ mod tests {
         let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
         for needle in [
             "messages that start \"[dispatch] \"",
-            "they are the board's, so act on them and do not reply to them",
+            "do not reply to them, and check the tasks they name on the board with your tools before you act",
             "record your one retry with orchestrator-trouble_record before you act",
             "If the record is refused, the retry is spent: raise a waiting item",
             "check whether it waits for your answer or for an open item of its task",

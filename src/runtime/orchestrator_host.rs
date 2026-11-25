@@ -398,6 +398,7 @@ impl OrchestratorHost {
             db.ready_task_ids()
         );
         let ready_ids: HashSet<_> = ready_ids.into_iter().collect();
+        let mut sends = Vec::new();
         for o in live {
             let ids = crate::models::epics::descendant_epic_ids(o.epic_id, epics);
             let mine: Vec<&Task> = tasks
@@ -433,23 +434,42 @@ impl OrchestratorHost {
             if events.is_empty() {
                 continue;
             }
-            self.send_wake(o, wake::wake_line(o.epic_id, &events)).await;
+            sends.push((o, self.start_send(o, wake::wake_line(o.epic_id, &events))));
+        }
+        for (o, sent) in sends {
+            self.report_send(o, sent.await);
         }
     }
 
-    /// Send one line to an orchestrator's inbox off the async runtime
-    /// (`WakeGoesToTheInbox`); a failure is an error on the board. `true`
-    /// when it was sent.
+    /// Send one line to an orchestrator's inbox (`WakeGoesToTheInbox`); a
+    /// failure is an error on the board. `true` when it was sent.
     async fn send_wake(&self, o: &Orchestrator, line: String) -> bool {
+        let sent = self.start_send(o, line).await;
+        self.report_send(o, sent)
+    }
+
+    /// Start sending one line to an orchestrator's inbox off the async
+    /// runtime, so the wakes of one tick go out together.
+    fn start_send(
+        &self,
+        o: &Orchestrator,
+        line: String,
+    ) -> tokio::task::JoinHandle<anyhow::Result<()>> {
         let sessions = self.sessions.clone();
         let name = o.name.clone();
-        let sent = tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             super::orchestrator_inbox::send(&sessions, &name, &line)
         })
-        .await
-        .map_err(anyhow::Error::from)
-        .and_then(|r| r);
-        match sent {
+    }
+
+    /// Turn a send's outcome into an error on the board; `true` when it was
+    /// sent.
+    fn report_send(
+        &self,
+        o: &Orchestrator,
+        sent: Result<anyhow::Result<()>, tokio::task::JoinError>,
+    ) -> bool {
+        match sent.map_err(anyhow::Error::from).and_then(|r| r) {
             Ok(()) => true,
             Err(e) => {
                 tracing::error!(orchestrator = %o.name, "could not wake the orchestrator: {e:#}");
@@ -901,34 +921,20 @@ mod tests {
 
     /// An inbox socket registered in `sessions` under `name`, as Claude
     /// Code registers a live session.
-    /// The lines an inbox received. It records each line before it closes
-    /// the connection, and the board's send returns only once it is closed,
-    /// so a line is here by the time the tick returns.
-    type Inbox = Arc<std::sync::Mutex<Vec<String>>>;
+    use crate::runtime::orchestrator_inbox::fake::{self, Inbox};
 
     fn inbox(sessions: &std::path::Path, name: &str) -> Inbox {
-        use std::io::BufRead;
-        std::fs::create_dir_all(sessions).unwrap();
-        let socket = sessions.join(format!("{name}.sock"));
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let entry = serde_json::json!({
-            "name": name, "messagingSocketPath": socket, "peerProtocol": 1, "startedAt": 1,
-        });
-        std::fs::write(sessions.join("1.json"), entry.to_string()).unwrap();
-        let lines = Inbox::default();
-        let into = lines.clone();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let mut line = String::new();
-                std::io::BufReader::new(stream.unwrap())
-                    .read_line(&mut line)
-                    .unwrap();
-                let frame: serde_json::Value = serde_json::from_str(&line).unwrap();
-                let content = frame["message"]["content"].as_str().unwrap().to_owned();
-                into.lock().unwrap().push(content);
-            }
-        });
-        lines
+        fake::session(sessions, name)
+    }
+
+    fn assert_nothing_typed(runner: &MockProcessRunner) {
+        assert!(
+            !runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("send-keys")),
+            "nothing is typed into the window"
+        );
     }
 
     /// The message lines the inbox has received since the last call.
@@ -1030,13 +1036,7 @@ mod tests {
                 .any(|c| c.contains("record your closing summary")),
             "{asked:?}"
         );
-        assert!(
-            !runner
-                .flattened_calls()
-                .iter()
-                .any(|c| c.contains("send-keys")),
-            "nothing is typed into the window"
-        );
+        assert_nothing_typed(&runner);
 
         assert_eq!(finished(&mut heard), 0, "not before the session ends");
         db.record_orchestrator_summary(&row.name, "delivered the step")
@@ -1121,13 +1121,7 @@ mod tests {
             received(&orchestrator_inbox).is_empty(),
             "a quiet tick sends nothing"
         );
-        assert!(
-            !runner
-                .flattened_calls()
-                .iter()
-                .any(|c| c.contains("send-keys")),
-            "nothing is typed into the window"
-        );
+        assert_nothing_typed(&runner);
     }
 
     /// agent-health.allium: WakeGoesToTheInbox — no session in the registry
@@ -1179,13 +1173,7 @@ mod tests {
             .collect();
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains(&row.name), "{errors:?}");
-        assert!(
-            !runner
-                .flattened_calls()
-                .iter()
-                .any(|c| c.contains("send-keys")),
-            "nothing is typed into the window"
-        );
+        assert_nothing_typed(&runner);
     }
 
     /// orchestrators.allium: OrchestratorKey — the board asks for the session
