@@ -76,6 +76,29 @@ async fn make_task(svc: &TaskService, epic_id: Option<EpicId>) -> TaskId {
     .unwrap()
 }
 
+/// Creating and editing a task are where an agent's or the operator's `~`
+/// enters the store: both expand it against the home the service was handed,
+/// so the dispatch adapter only ever reads expanded paths.
+#[tokio::test]
+async fn create_and_update_expand_tilde_against_the_service_home() {
+    let db = test_db().await;
+    let svc = TaskService::new(
+        db.clone(),
+        crate::process::MockProcessRunner::unused(),
+        Some("/h".to_string()),
+    );
+    let id = svc
+        .create_task(make_task_params_on_branch("~/created", "main"))
+        .await
+        .unwrap();
+    assert_eq!(db.get_task(id).await.unwrap().repo_path, "/h/created");
+
+    svc.update_task(UpdateTaskParams::for_task(id).repo_path("~/updated".to_string()))
+        .await
+        .unwrap();
+    assert_eq!(db.get_task(id).await.unwrap().repo_path, "/h/updated");
+}
+
 mod background_wait;
 mod crud;
 mod dispatch;

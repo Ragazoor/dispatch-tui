@@ -284,7 +284,7 @@ impl TaskService {
     /// own failure). A reused worktree predates the attempt and is left alone.
     async fn tear_down(&self, repo_path: &str, provisioned: &DispatchResult) {
         let runner = Arc::clone(&self.runner);
-        let repo_path = crate::models::expand_tilde(repo_path, self.home.as_deref());
+        let repo_path = repo_path.to_string();
         let provisioned = provisioned.clone();
         let torn = tokio::task::spawn_blocking(move || {
             dispatch::rollback_failed_provisioning(

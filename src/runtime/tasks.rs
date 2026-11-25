@@ -42,6 +42,7 @@ impl TuiRuntime {
     /// "Repo-trust pre-gate"). A panic on that thread is reported as a failure
     /// too, so the flow always gets exactly one answer.
     fn spawn_grant_trust(&self, repo_path: String, flow: crate::tui::messages::TrustFlow) {
+        let repo_path = models::expand_tilde(&repo_path, self.home.to_str());
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {
@@ -59,6 +60,7 @@ impl TuiRuntime {
     /// Whether `repo_path` is already trusted, reported to the board as
     /// `TaskMessage::TrustChecked`. Off the drain, like [`Self::spawn_grant_trust`].
     fn spawn_check_trusted(&self, repo_path: String, flow: crate::tui::messages::TrustFlow) {
+        let repo_path = models::expand_tilde(&repo_path, self.home.to_str());
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {

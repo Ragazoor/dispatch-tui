@@ -576,7 +576,7 @@ fn dispatch_with_prompt(
             "Repository path is not set. Edit the task (press 'e') to set it before dispatching."
         );
     }
-    let repo_path = task.repo_path.clone();
+    let repo_path = &task.repo_path;
 
     // Resolve the repo's base branch (task base_branch or detected default).
     let resolved: String = base_branch

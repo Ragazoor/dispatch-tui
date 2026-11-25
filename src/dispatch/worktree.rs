@@ -991,7 +991,7 @@ fn remove_worktree_and_branch(
     worktree_path: &str,
     runner: &dyn ProcessRunner,
 ) -> Result<()> {
-    let repo = repo_path.to_string();
+    let repo = repo_path;
     // A ProcessRunner error (git missing from PATH, spawn failure) is an
     // outcome of 2a like any other, and the worktree is no less on disk for it
     // — so it falls through to 2b rather than returning early. Only the lock

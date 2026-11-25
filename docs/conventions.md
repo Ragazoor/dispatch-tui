@@ -496,7 +496,11 @@ The two compose: `claude_json_path` is a `TuiRuntime` field *and* comes from `St
 
 Getting this wrong is not a style problem. `TuiRuntime::bootstrap` resolved `$HOME/.claude` internally for a while, so every `cargo test` rewrote the developer's own Claude Code settings file. Nothing failed and nothing reported it. See docs/specs/startup.allium: OperatorConfigurationLocations, `SettingsLocationIsAnExplicitStartupInput`.
 
-`scripts/check-home-lookups.sh` (a gate) fails on a `$HOME` lookup in non-test `src/` outside the functions `scripts/home-lookups.allow` lists. Add a function there only when it is an entry edge, or when it reads `$HOME` to expand or display a path and writes nothing. A test can still reach a real file through a listed function, so before you finish, note the real file's modification time, run the suite and compare. When the outermost edge is not obvious, such as a path both a CLI subcommand and the TUI need, ask: two resolutions that disagree are worse than one lookup in the wrong place.
+`scripts/check-home-lookups.sh` (a gate) fails on a `$HOME` lookup in non-test `src/` outside the functions `scripts/home-lookups.allow` lists. Add a function there only when it is an entry edge. A test can still reach a real file through a listed function, so before you finish, note the real file's modification time, run the suite and compare. When the outermost edge is not obvious, such as a path both a CLI subcommand and the TUI need, ask: two resolutions that disagree are worse than one lookup in the wrong place.
+
+### `~` is expanded where a path enters, never where it is used
+
+`crate::models::expand_tilde` takes the home directory as a parameter. Only the places where a typed path enters the system call it: the board's forms and saves (`TuiRuntime`'s home, from `StartupPaths`), `TaskService`'s create and update (its `home`), the trust check (`spawn_check_trusted`, `spawn_grant_trust`), a learning's repo `scope_ref` (`McpState`'s home) and the CLI's path arguments (`cli_home` in `src/main.rs`). Every stored repo path and worktree path is therefore already expanded, and `src/git.rs`, the dispatch adapter (`src/dispatch/`), feeds and the store use stored paths as they are. A new entry point for a typed path expands it with the home its edge was handed; a function that only reads stored paths does not.
 
 ## `unsafe`
 

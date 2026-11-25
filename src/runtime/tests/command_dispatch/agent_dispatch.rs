@@ -294,6 +294,36 @@ async fn dispatch_task_trust_and_quick_dispatch_grants_trust_then_dispatches() {
     ));
 }
 
+/// A repo path typed with `~` (the quick-dispatch picker's new-path row) is
+/// looked up in the trust store under its expanded path, the key Claude Code
+/// writes.
+#[tokio::test]
+async fn the_trust_check_expands_tilde_against_the_runtime_home() {
+    let (_claude_dir, claude_json_path) = tempfile_claude_json_path();
+    let mut h = harness(DispatchScript::dispatch().runner()).await;
+    let expanded = h.rt.home.join("myrepo");
+    crate::dispatch::trust_at(&claude_json_path, expanded.to_str().unwrap()).unwrap();
+    h.rt.claude_json_path = claude_json_path;
+
+    h.dispatch(Command::Task(TaskCommand::CheckTrustAndDispatch {
+        id: TaskId(1),
+        repo_path: "~/myrepo".to_string(),
+        mode: models::DispatchMode::Dispatch,
+    }))
+    .await;
+
+    assert!(
+        matches!(
+            h.next_msg().await,
+            Message::Task(crate::tui::messages::TaskMessage::TrustChecked {
+                result: Ok(true),
+                ..
+            })
+        ),
+        "the check must read the expanded key"
+    );
+}
+
 /// The trusted-repo halves of `CheckTrustAndDispatch`/`QuickDispatch`: the
 /// untrusted-repo tests above cover the read failing to find trust, so this
 /// pair covers it finding trust and letting the dispatch through instead.
