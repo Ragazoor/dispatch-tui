@@ -38,11 +38,11 @@ pub fn expand_tilde(path: &str, home: Option<&str>) -> String {
 
 /// Validate that a repo path points to an existing directory.
 ///
-/// Takes a path [`expand_tilde`] has already expanded, and returns it on
-/// success or an error message on failure. A stat, no git: the task form
-/// checks what the user typed with it, and the dispatch adapter checks the
-/// task's path before it provisions.
-pub fn validate_repo_path(path: &str) -> Result<String, String> {
+/// Takes a path [`expand_tilde`] has already expanded, and returns an error
+/// message when it is not a directory. A stat, no git: the task form checks
+/// what the user typed with it, and the dispatch adapter checks the task's
+/// path before it provisions.
+pub fn validate_repo_path(path: &str) -> Result<(), String> {
     let p = std::path::Path::new(path);
     if !p.exists() {
         return Err(format!("Directory does not exist: {path}"));
@@ -50,7 +50,7 @@ pub fn validate_repo_path(path: &str) -> Result<String, String> {
     if !p.is_dir() {
         return Err(format!("Not a directory: {path}"));
     }
-    Ok(path.to_string())
+    Ok(())
 }
 
 /// Grouping key for anything whose repo cannot be determined.

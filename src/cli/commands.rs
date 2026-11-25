@@ -93,8 +93,8 @@ pub async fn list_repos(database: &Store, out: &mut dyn Write) -> Result<()> {
 /// Whether `path` is on this machine's disk. `Err` when the filesystem cannot
 /// say (a permission error, a detached disk): that is not "missing", and the
 /// row stays.
-fn path_on_disk(path: &str, home: Option<&str>) -> std::io::Result<bool> {
-    Path::new(&expand_tilde(path, home)).try_exists()
+fn path_on_disk(path: &str) -> std::io::Result<bool> {
+    Path::new(path).try_exists()
 }
 
 /// `dispatch prune-repo-paths` — forget every repo path THIS host saved that no
@@ -106,17 +106,13 @@ fn path_on_disk(path: &str, home: Option<&str>) -> std::io::Result<bool> {
 /// host adopts it when the path exists here and leaves it alone when it does
 /// not. `kept` counts the paths still saved afterwards, across the whole
 /// store, each once (`cli.allium`: `PruneRepoPathsViaCli`).
-pub async fn prune_repo_paths(
-    database: &Store,
-    home: Option<&str>,
-    out: &mut dyn Write,
-) -> Result<()> {
+pub async fn prune_repo_paths(database: &Store, out: &mut dyn Write) -> Result<()> {
     let total = database.list_repo_paths().await.len();
     let saved_elsewhere = database.list_repo_paths_saved_by_other_hosts().await;
     let mut removed = 0;
     let mut gone = 0;
     for p in &database.list_repo_paths_saved_by_this_host().await {
-        if matches!(path_on_disk(p, home), Ok(false)) {
+        if matches!(path_on_disk(p), Ok(false)) {
             database.delete_repo_path(p).await?;
             writeln!(out, "removed: {p}")?;
             removed += 1;
@@ -130,7 +126,7 @@ pub async fn prune_repo_paths(
     // here, the row is left alone: the path says nothing about the host that
     // will adopt it.
     for p in &database.list_unowned_repo_paths().await {
-        if matches!(path_on_disk(p, home), Ok(true)) {
+        if matches!(path_on_disk(p), Ok(true)) {
             database.adopt_repo_path(p).await?;
             writeln!(out, "adopted: {p}")?;
         }

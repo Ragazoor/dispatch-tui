@@ -826,12 +826,7 @@ async fn cmd_prune_repo_paths(
     store_server: Option<String>,
 ) -> Result<()> {
     let store = dispatch_tui::store_connection::open_cli_store(data_dir, store_server).await?;
-    dispatch_tui::cli::commands::prune_repo_paths(
-        &store.database,
-        cli_home().as_deref(),
-        &mut std::io::stdout(),
-    )
-    .await
+    dispatch_tui::cli::commands::prune_repo_paths(&store.database, &mut std::io::stdout()).await
 }
 
 async fn cmd_plan(

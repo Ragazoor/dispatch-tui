@@ -348,7 +348,8 @@ struct WorktreePaths {
 /// when it has one, else from its repo path and title
 /// (`StoredWorktreeIsReused` in docs/specs/dispatch.allium).
 fn worktree_paths(task: &Task) -> Result<WorktreePaths> {
-    let repo_path = validate_repo_path(&task.repo_path).map_err(|e| anyhow::anyhow!(e))?;
+    validate_repo_path(&task.repo_path).map_err(|e| anyhow::anyhow!(e))?;
+    let repo_path = task.repo_path.clone();
     let root = lexical_path(&worktrees_root(&repo_path).to_string_lossy());
     let (worktree_name, worktree_path) = match task.worktree.as_deref() {
         Some(stored) => {
@@ -991,14 +992,13 @@ fn remove_worktree_and_branch(
     worktree_path: &str,
     runner: &dyn ProcessRunner,
 ) -> Result<()> {
-    let repo = repo_path;
     // A ProcessRunner error (git missing from PATH, spawn failure) is an
     // outcome of 2a like any other, and the worktree is no less on disk for it
     // — so it falls through to 2b rather than returning early. Only the lock
     // arm below skips the delete.
     let outcome = git_in_unbounded(
         runner,
-        repo,
+        repo_path,
         &["worktree", "remove", "--force", worktree_path],
     );
     let failure = match &outcome {
@@ -1028,7 +1028,7 @@ fn remove_worktree_and_branch(
                     "git worktree remove failed; deleting the directory directly"
                 );
             }
-            delete_leftover_worktree_dir(repo, worktree_path, true).with_context(|| {
+            delete_leftover_worktree_dir(repo_path, worktree_path, true).with_context(|| {
                 format!("git worktree remove failed for path {worktree_path}: {stderr}")
             })?;
 
@@ -1039,15 +1039,20 @@ fn remove_worktree_and_branch(
             // the record still claims the branch. So it runs BEFORE step 3.
             // Best-effort: prune only drops records whose directory is gone,
             // which the delete above has just made true for this one.
-            prune_worktrees(runner, repo, SUBPROCESS_TIMEOUT);
+            prune_worktrees(runner, repo_path, SUBPROCESS_TIMEOUT);
         }
         // Git removed its own record here, so there is nothing to prune.
-        None => delete_leftover_worktree_dir(repo, worktree_path, false)?,
+        None => delete_leftover_worktree_dir(repo_path, worktree_path, false)?,
     }
 
     if let Some(branch) = branch_from_worktree(worktree_path) {
         // Best-effort: ignore errors (branch may not exist).
-        let _ = git_in(runner, repo, &["branch", "-D", &branch], SUBPROCESS_TIMEOUT);
+        let _ = git_in(
+            runner,
+            repo_path,
+            &["branch", "-D", &branch],
+            SUBPROCESS_TIMEOUT,
+        );
     }
 
     Ok(())

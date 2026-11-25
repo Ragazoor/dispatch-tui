@@ -9,7 +9,6 @@ use chrono::TimeZone;
 
 use crate::clock::FixedClock;
 use crate::models::{BackgroundWork, NotificationKind, BACKGROUND_WAIT_CAP};
-use crate::process::MockProcessRunner;
 use crate::sync::{MemoryReducerCaller, SettledIdentity, SharedRows};
 
 const HOST: &str = "m5-host";
@@ -52,12 +51,7 @@ fn fx() -> Fx {
 
 impl Fx {
     fn svc(&self) -> TaskService {
-        TaskService::new(
-            self.db.clone(),
-            MockProcessRunner::unused(),
-            Some("/nonexistent-test-home".to_string()),
-        )
-        .with_clock(Arc::new(self.clock.clone()))
+        super::task_svc(&self.db).with_clock(Arc::new(self.clock.clone()))
     }
 
     /// A task dispatched on this host and provisioned: running, with a

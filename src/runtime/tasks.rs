@@ -602,10 +602,8 @@ impl TuiRuntime {
         due: Vec<(TaskId, String)>,
     ) -> tokio::task::JoinHandle<()> {
         let task_svc = Arc::clone(&self.task_svc);
-        let home = self.home.to_str().map(str::to_owned);
         tokio::spawn(async move {
             for (id, repo_path) in due {
-                let repo_path = models::expand_tilde(&repo_path, home.as_deref());
                 if let Err(why) = models::validate_repo_path(&repo_path) {
                     tracing::debug!(task = id.0, %why, "scheduled task due, repo not on this machine");
                     continue;

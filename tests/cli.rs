@@ -732,9 +732,7 @@ async fn prune_repo_paths_removes_nonexistent_paths() {
     seed_repo_path(&db, fake_path).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, None, &mut out)
-        .await
-        .unwrap();
+    commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
     assert!(
         stdout.contains(fake_path),
@@ -809,9 +807,7 @@ async fn prune_repo_paths_keeps_a_missing_path_another_host_saved() {
     seed_repo_path_saved_by(&db, &memory, "host-b", foreign).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, None, &mut out)
-        .await
-        .unwrap();
+    commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(
@@ -839,9 +835,7 @@ async fn prune_repo_paths_keeps_an_unowned_row_whose_path_is_missing_here() {
     seed_repo_path_saved_by(&db, &memory, "", legacy).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, None, &mut out)
-        .await
-        .unwrap();
+    commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(!stdout.contains("removed: "), "got: {stdout}");
@@ -872,9 +866,7 @@ async fn prune_repo_paths_adopts_an_unowned_row_whose_path_exists_here() {
     );
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, None, &mut out)
-        .await
-        .unwrap();
+    commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(
@@ -909,9 +901,7 @@ async fn prune_repo_paths_removes_this_hosts_missing_path_and_its_verify_command
     seed_repo_path_saved_by(&db, &memory, "host-b", theirs).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, None, &mut out)
-        .await
-        .unwrap();
+    commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(
@@ -946,9 +936,7 @@ async fn prune_repo_paths_counts_a_path_another_host_still_saves_as_kept() {
     seed_repo_path_saved_by(&db, &memory, "host-b", shared).await;
 
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, None, &mut out)
-        .await
-        .unwrap();
+    commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
 
     assert!(
@@ -965,9 +953,7 @@ async fn prune_repo_paths_counts_a_path_another_host_still_saves_as_kept() {
 async fn prune_repo_paths_empty_db_succeeds() {
     let (_tmp, db) = in_memory_store().await;
     let mut out = Vec::new();
-    commands::prune_repo_paths(&db, None, &mut out)
-        .await
-        .unwrap();
+    commands::prune_repo_paths(&db, &mut out).await.unwrap();
     let stdout = String::from_utf8(out).unwrap();
     assert!(
         stdout.contains("0 path(s) removed"),
@@ -1130,7 +1116,7 @@ async fn prune_repo_paths_keeps_a_path_it_cannot_inspect() {
     }
 
     let mut out = Vec::new();
-    let result = commands::prune_repo_paths(&db, None, &mut out).await;
+    let result = commands::prune_repo_paths(&db, &mut out).await;
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     result.unwrap();
 

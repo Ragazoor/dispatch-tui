@@ -2,8 +2,8 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 use std::path::Path;
 
-fn project_key(repo_path: &str) -> String {
-    repo_path.trim_end_matches('/').to_string()
+fn project_key(repo_path: &str) -> &str {
+    repo_path.trim_end_matches('/')
 }
 
 /// The path-parameterised half of the trust check. `TuiRuntime::claude_json_path`
@@ -25,7 +25,7 @@ pub(crate) fn is_trusted_at(claude_json: &Path, repo_path: &str) -> Result<bool>
     let json: Value = serde_json::from_str(&content)
         .with_context(|| format!("failed to parse {}", claude_json.display()))?;
     let key = project_key(repo_path);
-    Ok(json["projects"][key.as_str()]["hasTrustDialogAccepted"]
+    Ok(json["projects"][key]["hasTrustDialogAccepted"]
         .as_bool()
         .unwrap_or(false))
 }
@@ -52,7 +52,7 @@ pub(crate) fn trust_at(claude_json: &Path, repo_path: &str) -> Result<()> {
         .or_insert_with(|| serde_json::json!({}))
         .as_object_mut()
         .context("~/.claude.json 'projects' is not a JSON object")?
-        .entry(key)
+        .entry(key.to_string())
         .or_insert_with(|| serde_json::json!({}))
         .as_object_mut()
         .context("project entry is not a JSON object")?

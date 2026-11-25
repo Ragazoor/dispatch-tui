@@ -962,12 +962,13 @@ impl TuiRuntime {
 
         let emb_svc = finish_embedding_load(emb_load).await?;
 
+        let home_str = inputs.paths.home.to_str().map(str::to_owned);
         // Built once, shared by the MCP server and the TUI runtime.
         let services = crate::service::Services::new(
             database.clone(),
             runner.clone(),
             emb_svc.clone(),
-            inputs.paths.home.to_str().map(str::to_owned),
+            home_str.clone(),
         );
 
         // keybindings.allium: LoadKeyTable. Once, before the MCP server
@@ -1001,7 +1002,7 @@ impl TuiRuntime {
         .await;
 
         let mut app = hydrate_app(tasks, &host_id, &database, &*runner).await;
-        app.set_home(inputs.paths.home.to_str().map(str::to_owned));
+        app.set_home(home_str);
         app.install_key_table(&key_table);
         app.set_store_server(Some(store_server.clone()));
         // The App's first look at this host's dispatch requests is its

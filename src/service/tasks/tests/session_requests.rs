@@ -88,12 +88,7 @@ fn fx() -> Fx {
 
 impl Fx {
     fn svc(&self, runner: Arc<dyn ProcessRunner>) -> TaskService {
-        TaskService::new(
-            self.db.clone(),
-            runner,
-            Some("/nonexistent-test-home".to_string()),
-        )
-        .with_clock(Arc::new(self.clock.clone()))
+        super::task_svc_with_runner(&self.db, runner).with_clock(Arc::new(self.clock.clone()))
     }
 
     /// A task dispatched on this host: running, with the worktree
