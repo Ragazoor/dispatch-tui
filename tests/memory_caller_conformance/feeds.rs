@@ -121,6 +121,7 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         };
         let root = real.create_epic(parent.clone()).await.unwrap().0;
         wait_for!(rows_real.epic(EpicId(root)).is_some());
+        mem.align_next_epic_id(root);
         assert_eq!(mem.create_epic(parent).await.unwrap().0, root);
 
         // Nobody follows the reviews parent: a new review request is marked
@@ -551,6 +552,7 @@ fn grouped_ingest_moves_a_task_between_present_sub_epics() {
         };
         let root = real.create_epic(grouped.clone()).await.unwrap().0;
         wait_for!(rows_real.epic(EpicId(root)).is_some());
+        mem.align_next_epic_id(root);
         assert_eq!(mem.create_epic(grouped).await.unwrap().0, root);
 
         let ingest = |items: Vec<bindings::FeedIngestItem>| {
@@ -711,6 +713,7 @@ fn ingest_keeps_a_worked_on_feed_task_like_the_real_module() {
         };
         let root = real.create_epic(flat.clone()).await.unwrap().0;
         wait_for!(rows_real.epic(EpicId(root)).is_some());
+        mem.align_next_epic_id(root);
         assert_eq!(mem.create_epic(flat).await.unwrap().0, root);
 
         let ingest = |items: Vec<bindings::FeedIngestItem>| {

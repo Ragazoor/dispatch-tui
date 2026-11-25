@@ -75,6 +75,7 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
             ..blank_task_in_epic(0)
         };
         let task = real.create_task(row.clone()).await.unwrap();
+        mem.align_next_task_id(task.0);
         assert_eq!(task, mem.create_task(row).await.unwrap());
         wait_for!(rows_real.task(task).is_some());
 
@@ -141,6 +142,7 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
                 ..blank_task_in_epic(0)
             };
             let id = real.create_task(row.clone()).await.unwrap();
+            mem.align_next_task_id(id.0);
             assert_eq!(id, mem.create_task(row).await.unwrap());
             wait_for!(rows_real.task(id).is_some());
             id

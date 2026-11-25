@@ -44,6 +44,19 @@ expect 0 'assert_eq!(r, m /* allow-cross-store-id: ids are seeded equal */, "sam
     "an annotated assertion passes"
 expect 0 'let x = 1; // the same id, in a comment' \
     "prose outside an assertion passes"
+expect 1 'let task = real.create_task(row.clone()).await.unwrap();
+assert_eq!(task, mem.create_task(row).await.unwrap());' \
+    "a twin create compared to an unaligned real id is rejected"
+expect 1 'let a = real.create_epic(x.clone()).await.unwrap();
+mem.align_next_epic_id(a.0);
+assert_eq!(a, mem.create_epic(x).await.unwrap());
+let b = p.real.create_epic(y.clone()).await.unwrap();
+assert_eq!(p.mem.create_epic(y).await.unwrap(), b);' \
+    "an align for an earlier create does not cover a later one"
+expect 0 'let task = real.create_task(row.clone()).await.unwrap();
+mem.align_next_task_id(task.0);
+assert_eq!(task, mem.create_task(row).await.unwrap());' \
+    "a twin create after an align passes"
 
 if [[ "$failures" != 0 ]]; then
     echo "$failures case(s) failed" >&2

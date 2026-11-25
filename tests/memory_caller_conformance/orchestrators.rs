@@ -95,6 +95,7 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
             let mem = &mem;
             async move {
                 let id = real.create_epic(row.clone()).await.unwrap();
+                mem.align_next_epic_id(id.0);
                 assert_eq!(id, mem.create_epic(row).await.unwrap());
                 id
             }
@@ -158,6 +159,7 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
             ..blank_task_in_epic(other.0)
         };
         let task = real.create_task(task_row.clone()).await.unwrap();
+        mem.align_next_task_id(task.0);
         assert_eq!(task, mem.create_task(task_row).await.unwrap());
         wait_for!(rows_real.task(task).is_some());
 
@@ -353,6 +355,7 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
             ..blank_epic()
         };
         let epic = real.create_epic(row.clone()).await.unwrap();
+        mem.align_next_epic_id(epic.0);
         assert_eq!(epic, mem.create_epic(row).await.unwrap());
         wait_for!(rows_real.epic(epic).is_some());
         let host = "host-a".to_string();
@@ -528,6 +531,7 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
             ..blank_epic()
         };
         let epic = real.create_epic(row.clone()).await.unwrap();
+        mem.align_next_epic_id(epic.0);
         assert_eq!(epic, mem.create_epic(row).await.unwrap());
         wait_for!(rows_real.epic(epic).is_some());
         let none_rule: Option<String> = None;
@@ -702,6 +706,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             ..blank_epic()
         };
         let epic = real.create_epic(row.clone()).await.unwrap();
+        mem.align_next_epic_id(epic.0);
         assert_eq!(epic, mem.create_epic(row).await.unwrap());
         wait_for!(rows_real.epic(epic).is_some());
         let task_row = bindings::Task {
@@ -759,6 +764,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             ..blank_epic()
         };
         let other = real.create_epic(outside_epic.clone()).await.unwrap();
+        mem.align_next_epic_id(other.0);
         assert_eq!(other, mem.create_epic(outside_epic).await.unwrap());
         wait_for!(rows_real.epic(other).is_some());
         let outside = create_task_both(

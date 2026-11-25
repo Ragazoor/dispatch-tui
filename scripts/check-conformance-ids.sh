@@ -11,14 +11,18 @@
 # `align_next_*_id` with the real id before replaying a create, and never compare
 # the two ids.
 #
-# What it flags: an `assert_eq!` / `assert_ne!` statement (up to its `;`) in
-# tests/memory_caller_conformance.rs or tests/memory_caller_conformance/*.rs
-# whose message says `same ... id`, `generated ... id` or `hand out`. An
-# assertion that needs one anyway carries `// allow-cross-store-id: <why>`
+# What it flags, in tests/memory_caller_conformance.rs or
+# tests/memory_caller_conformance/*.rs, each an `assert_eq!` / `assert_ne!`
+# statement (up to its `;`):
+# - one whose message says `same ... id`, `generated ... id` or `hand out`;
+# - one that holds a twin create's return (`.create_*(`) with no
+#   `align_next_*_id` since the last real create (`real.create_*(`) above it.
+#   That form failed again on agents.rs (task #99433).
+# An assertion that needs one anyway carries `// allow-cross-store-id: <why>`
 # inside the statement.
 #
-# Limits, accepted: a grep over the message text, so an id comparison with no
-# such message, or one worded otherwise, is not seen. Review catches those.
+# Limits, accepted: a grep over the text, so an id comparison worded otherwise,
+# or an align that sets the wrong id, is not seen. Review catches those.
 #
 # Run from the repo root. Exits 1 and lists each offending line.
 set -euo pipefail
@@ -33,13 +37,22 @@ for f in "${files[@]}"; do
         while (/(assert_(?:eq|ne)!\s*\((?:[^;]*?))(;)/sg) {
             my ($stmt, $start) = ($1, $-[1]);
             next if $stmt =~ /allow-cross-store-id:/;
-            next unless $stmt =~ /"[^"]*(?:\bsame\b[^"]*\bid\b|\bgenerated\b[^"]*\bid\b|hand out)[^"]*"/i;
+            my $by_message = $stmt =~ /"[^"]*(?:\bsame\b[^"]*\bid\b|\bgenerated\b[^"]*\bid\b|hand out)[^"]*"/i;
+            my $unaligned = 0;
+            if ($stmt =~ /\.create_\w+\(/) {
+                my $before = substr($_, 0, $start);
+                my ($real_at, $align_at) = (-1, -1);
+                $real_at = $-[0] while $before =~ /\breal\.create_\w+\(/g;
+                $align_at = $-[0] while $before =~ /align_next_\w+_id\(/g;
+                $unaligned = $real_at >= 0 && $align_at < $real_at;
+            }
+            next unless $by_message || $unaligned;
             my $line = 1 + (substr($_, 0, $start) =~ tr/\n//);
             print "$line\n";
         }' "$f")"
     if [[ -n "$hits" ]]; then
         while IFS= read -r line; do
-            echo "$f:$line: asserts the real store and the twin hand out the same generated id" >&2
+            echo "$f:$line: compares a real and a twin generated id without aligning the twin" >&2
         done <<<"$hits"
         found=1
     fi

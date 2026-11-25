@@ -137,8 +137,10 @@ fn memory_caller_serves_agents_like_the_real_module() {
             ..blank_task_in_epic(0)
         };
         let task = real.create_task(mine()).await.unwrap();
+        mem.align_next_task_id(task.0);
         assert_eq!(task, mem.create_task(mine()).await.unwrap());
         let failing = real.create_task(mine()).await.unwrap();
+        mem.align_next_task_id(failing.0);
         assert_eq!(failing, mem.create_task(mine()).await.unwrap());
         wait_for!(rows_real.task(failing).is_some());
 
