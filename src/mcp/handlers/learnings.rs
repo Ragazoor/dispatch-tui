@@ -456,29 +456,32 @@ async fn list_learnings(
             .collect::<Vec<_>>()
             .join("\n\n")
     };
-    if listing.unsorted_cut > 0 {
-        let n = listing.unsorted_cut;
-        let (entries, remain) = if n == 1 {
-            ("entry", "remains")
-        } else {
-            ("entries", "remain")
-        };
+    let n = listing.unsorted_cut;
+    if n > 0 {
         text.push_str(&format!(
-            "\n\n{n} more unsorted {entries} {remain}; pass limit (max 50) or sort these first."
+            "\n\n{n} more unsorted {} {}; pass limit (max 50) or sort these first.",
+            plural(n, "entry", "entries"),
+            plural(n, "remains", "remain"),
         ));
     }
-    if listing.unsorted_held > 0 {
-        let n = listing.unsorted_held;
-        let (entries, wait, them) = if n == 1 {
-            ("entry", "waits", "it")
-        } else {
-            ("entries", "wait", "them")
-        };
+    let n = listing.unsorted_held;
+    if n > 0 {
         text.push_str(&format!(
-            "\n\n{n} unsorted {entries} {wait} for an open epic; its orchestrator sorts {them} when the epic is done."
+            "\n\n{n} unsorted {} {} for an open epic; its orchestrator sorts {} when the epic is done.",
+            plural(n, "entry", "entries"),
+            plural(n, "waits", "wait"),
+            plural(n, "it", "them"),
         ));
     }
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
+}
+
+fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
+    if n == 1 {
+        one
+    } else {
+        many
+    }
 }
 
 /// One row of the list form: what the curator needs to sort the entry.

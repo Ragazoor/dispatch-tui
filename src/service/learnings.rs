@@ -6,12 +6,12 @@ use crate::embeddings::{
     deserialize_candidate_rows, embed_text_for_learning, embed_text_for_query, rag_rank_learnings,
     serialize_embedding, EmbeddingService, RagRankParams, RAG_SIMILARITY_THRESHOLD,
 };
-use crate::models::epics::{
-    descendant_epic_ids, descendant_task_ids, epic_id_lookup, epic_path_with, subtree_tasks,
-};
+use std::collections::HashMap;
+
+use crate::models::epics::{descendant_epic_ids, epic_id_lookup, epic_settled, subtree_tasks};
 use crate::models::{
     EpicId, Learning, LearningId, LearningKind, LearningScope, LearningStatus, LearningVerdict,
-    RetrievalSource, TaskId, TaskStatus,
+    RetrievalSource, TaskId,
 };
 use crate::store::{self, CreateLearningRow, LearningFilter};
 
@@ -459,7 +459,7 @@ impl LearningService {
         include_sorted: bool,
         limit: usize,
     ) -> Result<CurationListing, ServiceError> {
-        let mut learnings = self
+        let learnings = self
             .db
             .list_learnings(store::LearningFilter {
                 status: Some(LearningStatus::Approved),
@@ -468,65 +468,53 @@ impl LearningService {
             .await?;
         let tasks = self.db.list_all().await;
         let epics = self.db.list_epics().await;
-        if let Some(root) = epic {
-            if !epics.iter().any(|e| e.id == root) {
+        let by_id = epic_id_lookup(&epics);
+        let tasks_by_id: HashMap<TaskId, &crate::models::Task> =
+            tasks.iter().map(|t| (t.id, t)).collect();
+        let subtree = match epic {
+            Some(root) if !by_id.contains_key(&root) => {
                 return Err(ServiceError::NotFound(format!("epic {} not found", root.0)));
             }
-            let refs: std::collections::HashSet<String> = descendant_epic_ids(root, &epics)
-                .iter()
-                .map(|e| e.0.to_string())
-                .collect();
-            let subtree_tasks = descendant_task_ids(root, &epics, &tasks);
-            learnings.retain(|l| {
-                (l.scope == LearningScope::Epic
-                    && l.scope_ref.as_ref().is_some_and(|r| refs.contains(r)))
-                    || l.source_task_id.is_some_and(|t| subtree_tasks.contains(&t))
-            });
-        }
+            Some(root) => Some(descendant_epic_ids(root, &epics)),
+            None => None,
+        };
         let mut unsorted_held = 0;
-        let mut has_epic = std::collections::HashSet::new();
-        if epic.is_none() {
-            let by_id = epic_id_lookup(&epics);
-            let task_epics: std::collections::HashMap<TaskId, EpicId> = tasks
-                .iter()
-                .filter_map(|t| t.epic_id.map(|e| (t.id, e)))
-                .collect();
-            learnings.retain(|l| {
-                let own = learning_epics(l, &task_epics);
-                let held = own.iter().any(|&e| {
-                    epic_path_with(e, &by_id)
-                        .iter()
-                        .any(|a| by_id.get(a).is_some_and(|x| x.status != TaskStatus::Done))
-                });
-                if held {
+        let mut listed: Vec<(Batch, Learning)> = Vec::new();
+        for l in learnings {
+            if !include_sorted && l.sorted_at.is_some() {
+                continue;
+            }
+            let own: Vec<EpicId> = learning_epics(&l, &tasks_by_id).collect();
+            let batch = match &subtree {
+                Some(subtree) if own.iter().any(|e| subtree.contains(e)) => Batch::NoEpic,
+                Some(_) => continue,
+                None if own.iter().any(|&e| !epic_settled(e, &by_id)) => {
                     unsorted_held += usize::from(l.sorted_at.is_none());
-                } else if !own.is_empty() {
-                    has_epic.insert(l.id);
+                    continue;
                 }
-                !held
-            });
+                None if own.is_empty() => Batch::NoEpic,
+                None => Batch::Settled,
+            };
+            listed.push((batch, l));
         }
-        if !include_sorted {
-            learnings.retain(|l| l.sorted_at.is_none());
-        }
-        learnings.sort_by_key(|l| (has_epic.contains(&l.id), l.created_at, l.id.0));
-        let unsorted_cut = learnings
+        listed.sort_by_key(|(batch, l)| (*batch, l.created_at, l.id.0));
+        let unsorted_cut = listed
             .iter()
             .skip(limit)
-            .filter(|l| l.sorted_at.is_none())
+            .filter(|(_, l)| l.sorted_at.is_none())
             .count();
-        learnings.truncate(limit);
-        let rows = learnings
+        listed.truncate(limit);
+        let rows = listed
             .into_iter()
-            .map(|learning| {
+            .map(|(_, learning)| {
                 let source = learning.source_task_id.map(|id| {
-                    let task = tasks.iter().find(|t| t.id == id);
+                    let task = tasks_by_id.get(&id);
                     ListedSource {
                         task: id,
                         repo: task.map(|t| t.repo_path.clone()),
                         epic: task
                             .and_then(|t| t.epic_id)
-                            .map(|e| (e, epics.iter().find(|x| x.id == e).map(|x| x.status))),
+                            .map(|e| (e, by_id.get(&e).map(|x| x.status))),
                     }
                 });
                 ListedLearning { learning, source }
@@ -583,17 +571,27 @@ impl LearningService {
     }
 }
 
+/// Where an entry falls in the gardener's order (`learnings.allium`:
+/// gardener_batch_of): no epic first, then epics that are all settled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Batch {
+    NoEpic,
+    Settled,
+}
+
 /// The epics an entry belongs to (`learnings.allium`: Curation): the epic its
 /// scope_ref names when it is epic-scoped, and its source task's epic.
-fn learning_epics(
-    l: &Learning,
-    task_epics: &std::collections::HashMap<TaskId, EpicId>,
-) -> Vec<EpicId> {
+fn learning_epics<'a>(
+    l: &'a Learning,
+    tasks: &'a HashMap<TaskId, &crate::models::Task>,
+) -> impl Iterator<Item = EpicId> + 'a {
     let scoped = (l.scope == LearningScope::Epic)
         .then(|| l.scope_ref.as_deref()?.parse().ok().map(EpicId))
         .flatten();
-    let recorded = l.source_task_id.and_then(|t| task_epics.get(&t).copied());
-    scoped.into_iter().chain(recorded).collect()
+    let recorded = l
+        .source_task_id
+        .and_then(|t| tasks.get(&t).and_then(|t| t.epic_id));
+    scoped.into_iter().chain(recorded)
 }
 
 // ---------------------------------------------------------------------------
