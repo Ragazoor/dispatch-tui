@@ -160,6 +160,23 @@ expect 1 docs/scratch.md 'Call `real_func` to do it.' \
 expect 1 docs/scratch.md 'Use `poll_for` in tests.' \
     'shorthand for a longer real identifier fails'
 
+# --- A backticked name wrapped across two doc-comment lines (#8195). ------
+# A long test name split over two `///` lines is one identifier, not two
+# fragments: the checker joins the open span to the next doc line, with no space
+# when the break falls at an underscore.
+expect 0 src/scratch.rs '/// Pinned by `feed_cycle_reports_removed_task_with
+/// _worktree` in tests.' \
+    'a backticked name wrapped before an underscore resolves as one name'
+expect 0 src/scratch.rs '/// Pinned by `feed_cycle_reports_removed_task_
+/// with_worktree` in tests.' \
+    'a backticked name wrapped after an underscore resolves as one name'
+expect 1 src/scratch.rs '/// Pinned by `feed_cycle_reports_ghost_
+/// task` in tests.' \
+    'a wrapped phantom is still a phantom once joined'
+expect 0 src/scratch.rs '/// Run `cargo
+/// test` first, then `real_function`.' \
+    'a span wrapped at a space joins with a space and is not a candidate'
+
 # --- Escape hatch: allow-phantom-symbol marker. ---------------------------
 expect 0 docs/scratch.md 'Formerly `ghost_function`. <!-- allow-phantom-symbol: removed in #123 -->' \
     'marker on the offending line suppresses the finding'

@@ -240,16 +240,13 @@ extract_candidates() {
             while (match(line, re)) {
                 tok = substr(line, RSTART, RLENGTH)
                 if (substr(line, RSTART + RLENGTH, 1) != "*")
-                    print NR "\t" flag "\t" kind "\t" tok
+                    print ln "\t" flag "\t" kind "\t" tok
                 out = out substr(line, 1, RSTART - 1) " "
                 line = substr(line, RSTART + RLENGTH)
             }
             return out line
         }
-        {
-            flag = (index($0, marker) || index(prev, marker)) ? 1 : 0
-            if (!isrs || $0 ~ /^[[:space:]]*(\/\/\/|\/\/!)/) {
-                line = $0
+        function scan(line,    word) {
                 # Backticked or not — backticking must not launder a citation.
                 # specsym first: it is the most specific shape, and masking it
                 # keeps its PascalCase half out of the later passes.
@@ -263,12 +260,48 @@ extract_candidates() {
                 # word-boundary assertion.
                 while (match(line, /[A-Za-z0-9_]+/)) {
                     word = substr(line, RSTART, RLENGTH)
-                    if (word ~ barere) print NR "\t" flag "\tbare\t" word
+                    if (word ~ barere) print ln "\t" flag "\tbare\t" word
                     line = substr(line, RSTART + RLENGTH)
+                }
+        }
+        function flush() {
+            if (held == "") return
+            ln = held_ln
+            flag = held_flag
+            scan(held)
+            held = ""
+        }
+        # A Rust doc line that ends inside an open backtick span is held and
+        # joined to the next doc line, so a name wrapped across two lines is
+        # checked whole. The join adds no space when the break falls at an
+        # underscore. One line is joined at most.
+        {
+            flag = (index($0, marker) || index(prev, marker)) ? 1 : 0
+            doc = !isrs || $0 ~ /^[[:space:]]*(\/\/\/|\/\/!)/
+            if (!doc) {
+                flush()
+            } else if (held != "") {
+                rest = $0
+                sub(/^[[:space:]]*(\/\/\/|\/\/!)[[:space:]]*/, "", rest)
+                joined = held ((held ~ /_$/ || rest ~ /^_/) ? "" : " ") rest
+                ln = held_ln
+                flag = (flag || held_flag) ? 1 : 0
+                held = ""
+                scan(joined)
+            } else {
+                probe = $0
+                if (isrs && gsub(/`/, "", probe) % 2 == 1) {
+                    held = $0
+                    held_ln = NR
+                    held_flag = flag
+                } else {
+                    ln = NR
+                    scan($0)
                 }
             }
             prev = $0
         }
+        END { flush() }
     ' "$file"
 }
 
