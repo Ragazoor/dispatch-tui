@@ -6,9 +6,13 @@ or can they open only when the operator looks at an agent? Measured on
 
 ## Summary
 
+- **Yes, windows can open only on view, with little delay.** Two ways work:
+  keep the agent in a hidden tmux session and pull it in on view (about 6 ms),
+  or use Claude Code's own `claude --bg` and `claude attach` (about 0.23 s,
+  a lower bound). In both, the agent keeps running out of sight.
 - The window is not what costs. Each agent's `claude` process uses 360-550 MB
   of memory whether its window is open or not. A tmux window and its extra
-  shell pane cost a few MB.
+  shell pane cost a few MB (an estimate, not measured).
 - An agent cannot run with no terminal at all in the form dispatch uses
   (interactive `claude`). It needs a pty. The choice is only *where* that pty
   lives and whether the operator sees it in the status bar.
@@ -23,18 +27,18 @@ or can they open only when the operator looks at an agent? Measured on
   `tmux::new_window` (`new-window -d`, no `-t`), so it lands in the
   board's own session.
 - Each task window has 2 panes: the agent and a companion shell.
-- Orchestrators get their own `orch-*` window (`dispatch::orchestrator`
-  via `tmux::new_window_running`), and epics an `epic-*` window.
+- Orchestrators get their own window (`dispatch::orchestrator` via
+  `tmux::new_window_running`), named `epic-*` or `orch-*`.
 - On the day measured: 8 windows in the `dispatch` session. 3 were task
-  windows, 2 orchestrator, 1 epic, the TUI and btop.
+  windows, 3 orchestrator windows, the TUI and btop.
 
 ## Measurements
 
 | What | Time |
 |---|---|
 | Fresh `claude --model haiku` to a rendered prompt (private tmux socket) | ~1.1 s |
-| `claude attach <id>` to a background session, to a rendered prompt | ~0.23 s |
-| tmux `join-pane` + `break-pane` pair, live claude pane | 7-16 ms |
+| `claude attach <id>` to a background session, to a rendered prompt | ~0.23 s (lower bound: `--bare` probe, empty transcript) |
+| tmux `join-pane` + `break-pane` pair across sessions, live claude pane | ~6 ms |
 | One tmux command (idle bash panes) | ~2 ms |
 
 The 1.1 s is a lower bound. Dispatch launches with `--plugin-dir`, an MCP
@@ -52,11 +56,18 @@ Two ways, smallest first:
    `window-status-format` and `window-status-current-format` to `""` on
    agent windows. Nothing else changes: names, lookups, Space go-to and split
    mode all work as now. Cost: one `set-option -w` at provisioning. Prefix-n/p
-   still cycles through the hidden windows.
+   still cycles through the hidden windows. Tested on a private socket: the
+   format of the hidden window expands to empty, and the operator's
+   `window-status-separator` is empty, so no gap is left. The drawn status
+   line itself was not captured.
 2. **Put agent windows in a second, detached tmux session** (for example
    `dispatch-agents`). The board session then holds only the TUI and what the
    operator opens. Viewing is a `join-pane` into the board (split mode does
    this already) or a `switch-client`. Delay: milliseconds.
+
+   The hidden session needs a placeholder window. Without one, joining its
+   last agent pane into the board destroys the session, and the next
+   `break-pane` back to it fails.
 
    Code that assumes the board's session and must change:
    - `tmux::new_window` passes no `-t`.
@@ -66,8 +77,8 @@ Two ways, smallest first:
    - `tmux::break_pane_to_window` names no destination session.
    - Go-to-task uses `tmux::select_window`; `src` has no `switch-client`.
      `select-window` in another session does not move the operator's client.
-   - Board restart (`startup.allium`) must find agent windows in the other
-     session.
+   - Board restart (`startup.allium`) probably must find agent windows in
+     the other session (not checked).
 
    Name lookup (`tmux::window_target`, `list-panes -a`) and window liveness
    are server-wide already, so they keep working.
@@ -87,9 +98,10 @@ Against it for dispatch:
   window-name rules all assume tmux. That is a rewrite of the dispatch and
   agent-health seams, not a tweak.
 - Agent-view notification kinds (`agent_needs_input`, `agent_completed`)
-  would start to arrive; `NotificationKind` excludes them today.
-- Old `task-*` background sessions from earlier experiments still sit in
-  `claude agents --json` as `blocked`. They are not dispatch's.
+  may start to arrive (not tested); `NotificationKind` excludes them today.
+- Six old background sessions, five named `task-<id>`, sit in
+  `claude agents --json` as `blocked`. Their working directories are task
+  worktrees. Where they came from is unknown.
 
 Worth a separate spike only if the goal is to drop tmux entirely.
 
