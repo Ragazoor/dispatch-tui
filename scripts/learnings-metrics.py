@@ -320,35 +320,7 @@ def verdict_coverage_metrics():
         print("  most often not_applicable: " + ", ".join(f"#{i} ({n})" for i, n in na.most_common(10)))
 
 
-OFF_TOPIC_VERDICTS_TO_MUTE = 3  # the retired dispatch mute's threshold, for reading past verdicts
 MUTE_FROM = "2026-11-08"
-
-
-def mute_metrics():
-    """(learning, repo) pairs the per-repo dispatch mute leaves out right now.
-
-    `core.allium: Learning.off_topic_in_repo`: 3+ not_applicable verdicts from tasks in
-    that repo and no helped. Reads every verdict whose task still exists; a board reads only
-    verdicts on tasks its user holds, so this is an upper bound on any one board's mute.
-    Watch two things: the mute's reach (entries, repos), and whether the not_applicable
-    share of injected pairs falls in the weeks after MUTE_FROM.
-    """
-    V, T = table("learning_verdicts"), table("tasks")
-    repo = {t["id"]: t["repo_path"] for t in T}
-    counts = collections.defaultdict(collections.Counter)
-    for v in V:
-        if v["task_id"] in repo:
-            counts[(v["learning_id"], repo[v["task_id"]])][v["verdict"]] += 1
-    muted = sorted(
-        (k for k, c in counts.items()
-         if c["not_applicable"] >= OFF_TOPIC_VERDICTS_TO_MUTE and c["helped"] == 0),
-        key=lambda k: -counts[k]["not_applicable"],
-    )
-    repos = collections.Counter(os.path.basename(r) for _, r in muted)
-    print(f"muted from dispatch injection now (since {MUTE_FROM}): {len(muted)} (learning, repo) pairs,"
-          f" {len({l for l, _ in muted})} learnings; by repo: {dict(repos.most_common())}")
-
-
 DUPLICATES_DELETED_AT = "2026-11-14 17:30"  # UTC, as the store keeps it; run 10 (task 99042) deleted 10 copies of always-loaded rules
 
 
@@ -463,7 +435,6 @@ if __name__ == "__main__":
     mistakes_metrics()
     user_scope_metrics()
     verdict_coverage_metrics()
-    mute_metrics()
     repo_helped_metrics()
     wrap_up_rating_metrics()
     if "--prs" in sys.argv:

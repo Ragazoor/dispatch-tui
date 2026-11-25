@@ -80,8 +80,8 @@ impl MemoryReducerCaller {
         }
     }
 
-    /// Delete every `learning_verdicts` row matching `pred`, and tell the
-    /// board, as the module's cascades do.
+    /// Delete every `learning_verdicts` row matching `pred`, as the
+    /// module's cascades do.
     pub(super) fn delete_learning_verdict_rows(
         &self,
         tables: &mut Tables,
@@ -95,7 +95,6 @@ impl MemoryReducerCaller {
             .collect();
         for id in ids {
             tables.learning_verdicts.remove(&id);
-            self.rows.remove_learning_verdict(id);
         }
     }
 
@@ -320,7 +319,6 @@ impl MemoryReducerCaller {
         let mut learnings = tables.learnings.clone();
         let mut next_id = tables.next_learning_verdict_id;
         let mut touched = Vec::new();
-        let mut changed = Vec::new();
         for (learning_id, verdict) in &verdicts {
             let learning_id = learning_id.0;
             let Some(row) = learnings.get(&learning_id).cloned() else {
@@ -338,7 +336,6 @@ impl MemoryReducerCaller {
             .map_err(anyhow::Error::msg)?;
             match previous {
                 Some(s) => {
-                    changed.push(s.id);
                     standing.insert(
                         s.id,
                         module::LearningVerdict {
@@ -350,7 +347,6 @@ impl MemoryReducerCaller {
                 None => {
                     let id = next_id;
                     next_id += 1;
-                    changed.push(id);
                     standing.insert(
                         id,
                         module::LearningVerdict {
@@ -380,11 +376,6 @@ impl MemoryReducerCaller {
                 },
             );
             touched.push(learning_id);
-        }
-        for id in &changed {
-            if let Some(row) = standing.get(id) {
-                self.rows.upsert_learning_verdict(&row.clone().into());
-            }
         }
         tables.learning_verdicts = standing;
         tables.next_learning_verdict_id = next_id;

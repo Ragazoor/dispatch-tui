@@ -14,11 +14,11 @@ use crate::spacetime::bindings::{
     RepoPathsTableAccess as _, UserProfilesTableAccess as _, VisibleAgentsTableAccess as _,
     VisibleDispatchRequestsTableAccess as _, VisibleEpicNotesTableAccess as _,
     VisibleEpicOrchestrationsTableAccess as _, VisibleFeedRequestsTableAccess as _,
-    VisibleLearningRetrievalsTableAccess as _, VisibleLearningVerdictsTableAccess as _,
-    VisibleLearningsTableAccess as _, VisibleOrchestratorLogTableAccess as _,
-    VisibleOrchestratorsTableAccess as _, VisiblePollOwnersTableAccess as _,
-    VisibleReadyMarksTableAccess as _, VisibleSessionRequestsTableAccess as _,
-    VisibleWaitingItemsTableAccess as _, VisibleWorkPackageLinksTableAccess as _,
+    VisibleLearningRetrievalsTableAccess as _, VisibleLearningsTableAccess as _,
+    VisibleOrchestratorLogTableAccess as _, VisibleOrchestratorsTableAccess as _,
+    VisiblePollOwnersTableAccess as _, VisibleReadyMarksTableAccess as _,
+    VisibleSessionRequestsTableAccess as _, VisibleWaitingItemsTableAccess as _,
+    VisibleWorkPackageLinksTableAccess as _,
 };
 use crate::sync::SharedRows;
 
@@ -252,14 +252,6 @@ fn shared_views(mode: Mode, rows: &Arc<SharedRows>, db: &bindings::RemoteTables)
         visible_learning_retrievals,
         upsert_learning_retrieval,
         retire_learning_retrieval
-    );
-    wire_view!(
-        mode,
-        rows,
-        db,
-        visible_learning_verdicts,
-        upsert_learning_verdict,
-        retire_learning_verdict
     );
     wire_view!(
         mode,

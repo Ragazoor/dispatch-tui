@@ -828,7 +828,6 @@ const IGNORED_COLUMN_CASES: &[(&str, fn())] = &[
 /// pair. If a decoder starts dropping a column, move the table into
 /// `IGNORED_COLUMN_CASES`.
 const DECODES_EVERY_COLUMN: &[(&str, &str)] = &[
-    ("learning_verdict", "stored raw: no decoder"),
     ("epic_orchestration", "stored raw: no decoder"),
     ("ready_mark", "stored raw: no decoder"),
     ("orchestrator", "stored raw: decoded on read"),

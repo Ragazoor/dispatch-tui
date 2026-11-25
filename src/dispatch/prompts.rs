@@ -652,10 +652,6 @@ impl IntroSpacing {
 
 /// Shared skeleton for every `build_*_prompt` variant:
 /// `{intro}{spacing}{block}\n\n{addendum}\n\n{trailing}`.
-///
-/// Callers build `block` themselves (via `task_block`) since its inputs
-/// aren't otherwise needed here — keeps this under clippy's argument-count
-/// limit.
 fn render_task_prompt(
     intro: &str,
     spacing: IntroSpacing,

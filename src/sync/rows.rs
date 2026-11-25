@@ -134,9 +134,6 @@ struct Rows {
     learning_retrievals: BTreeMap<i64, LearningRetrieval>,
     /// The raw rows behind `learning_retrievals`, for `retire_learning_retrieval`.
     raw_learning_retrievals: BTreeMap<i64, bindings::LearningRetrieval>,
-    /// Standing verdicts on the tasks this person holds, from the
-    /// `visible_learning_verdicts` view, held as the store sends them.
-    learning_verdicts: BTreeMap<i64, bindings::LearningVerdict>,
     /// The tables the store's task, subscription and settings reads need
     /// beyond the ones above (task #4916). None carries a sentinel, an enum or a timestamp a reader
     /// interprets, so they are held as the store sends them.
@@ -280,7 +277,6 @@ impl Rows {
             && self.learnings.is_empty()
             && self.learning_retrievals.is_empty()
             && self.raw_learning_retrievals.is_empty()
-            && self.learning_verdicts.is_empty()
             && self.subscriptions.is_empty()
             && self.unseen_tasks.is_empty()
             && self.bookmarks.is_empty()
@@ -580,17 +576,6 @@ impl SharedRows {
             rows.raw_learning_retrievals.remove(&id);
             rows.learning_retrievals.remove(&id).is_some()
         });
-    }
-
-    pub fn upsert_learning_verdict(&self, row: &bindings::LearningVerdict) {
-        self.write(|rows| {
-            rows.learning_verdicts.insert(row.id, row.clone());
-            true
-        });
-    }
-
-    pub fn remove_learning_verdict(&self, id: i64) {
-        self.write(|rows| rows.learning_verdicts.remove(&id).is_some());
     }
 
     pub fn upsert_subscription(&self, row: &bindings::Subscription) {
@@ -1109,10 +1094,6 @@ impl SharedRows {
                 old,
             )
         });
-    }
-
-    pub fn retire_learning_verdict(&self, old: &bindings::LearningVerdict) {
-        self.write(|rows| remove_if_held(&mut rows.learning_verdicts, &old.id, old));
     }
 
     pub fn retire_unseen_task(&self, old: &bindings::UnseenTask) {
