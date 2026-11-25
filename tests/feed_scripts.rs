@@ -145,6 +145,29 @@ fn log_warning_feed_script_defaults_wrap_up_mode_to_rebase() {
     );
 }
 
+/// feed-scripts.allium FetchLogWarnings.TriageStartsFromTheLiveTree and
+/// AnAgentAsksForTheArchive: the card's triage text checks the quoted head
+/// against the tree first, and hands the archive to the operator, since an agent
+/// has no tool that deletes a task.
+#[test]
+fn log_warning_cards_check_the_head_first_and_hand_the_archive_to_the_operator() {
+    let body = feed_script_code("scripts/fetch-log-warnings.sh");
+    for needle in [
+        "grep the message head",
+        "git log -S",
+        "ask the operator to delete it from the TUI",
+    ] {
+        assert!(
+            body.contains(needle),
+            "the log-warning card's triage text must say {needle:?}"
+        );
+    }
+    assert!(
+        !body.contains("Do NOT delete"),
+        "deleting a card is how the TUI archives it; the card must not forbid it"
+    );
+}
+
 /// feed-scripts.allium BotsConf.TheShippedStateNeverFails: bots.conf carries a
 /// second list, RELEASE_BOT_AUTHORS, documenting `app/kognic-gha-release-bot`
 /// as the example and shipping the list EMPTY. The example lives only in

@@ -564,6 +564,21 @@ contract FetchLogWarnings {
         -- config.log_warning_samples) raw lines, re-applied on every poll, so an open card keeps a
         -- current count.
 
+    @invariant TriageStartsFromTheLiveTree
+        -- A card can outlive its own fix: its timestamps are history, and a
+        -- refactor can move or reword the line it quotes. So the triage
+        -- instructions open with a check that the head still exists (a grep
+        -- across the tree, then git log -S on the head when it is gone). A
+        -- removed or demoted line makes the card stale; a moved or reworded
+        -- one means the bug may live on under a new head; no commit that
+        -- explains the absence is a question for the operator.
+
+    @invariant AnAgentAsksForTheArchive
+        -- Archiving a card is deleting it in the TUI, which retires its
+        -- external id (tasks.allium: RetiredFeedItem). No MCP tool deletes a
+        -- task, so the instructions tell a dispatched agent to give its
+        -- verdict and evidence and ask the operator to delete the card.
+
     @invariant RebaseOnInsert
         -- Every item sets wrap_up_mode rebase, applied on insert only
         -- (feeds.allium: FeedItem.wrap_up_mode), so a card whose path the user

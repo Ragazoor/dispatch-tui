@@ -29,9 +29,10 @@
 #   3. Real but transient -> upstream flakiness you still want logged.
 #                            ARCHIVE the card.
 #
-# Archive, never delete. An archived task keeps its external id, so the feed
-# matches it on every later poll and creates nothing. A DELETED task takes that
-# id with it, and the next poll inserts the card all over again.
+# Archiving is the TUI's delete: it retires the card's external id under this
+# epic (tasks.allium: RetiredFeedItem), so no later poll recreates it. No MCP
+# tool deletes a task, so the card asks the agent to hand that step to the
+# operator.
 #
 # Every item is emitted with wrap_up_mode "rebase", because all three outcomes
 # above land on the repo the log came from. See docs/specs/feed-scripts.allium.
@@ -173,7 +174,14 @@ END {
             description: (
               "\($f.count) occurrence(s), first \($f.first), last \($f.last).\n"
               + "\nModule: \($f.target)\nLevel:  \($f.level)\n"
-              + "\nTriage this record. It is exactly one of three things.\n"
+              + "\nFirst check the line still exists: grep the message head across\n"
+              + "the tree. If it is gone, run git log -S on the head in the module\n"
+              + "above. A commit that removed the line or demoted it below this\n"
+              + "level means the card is stale and needs archiving. A commit that\n"
+              + "moved or reworded it means the bug may live on under a new head:\n"
+              + "triage that line instead. If no commit explains it, ask the\n"
+              + "operator.\n"
+              + "\nThen triage the record. It is exactly one of three things.\n"
               + "\n1. A REAL BUG. Fix it.\n"
               + "\n2. A FALSE POSITIVE: the code is behaving correctly and the log\n"
               + "   line is what is wrong — it warns about something expected, or\n"
@@ -186,9 +194,11 @@ END {
               + "   working as intended — archive this one, then confirm and\n"
               + "   archive its replacement once.\n"
               + "\n3. REAL BUT TRANSIENT — upstream flakiness that is worth keeping\n"
-              + "   at this level. ARCHIVE this card. Archiving is permanent: the\n"
-              + "   feed will never recreate it. Do NOT delete it; a deleted card\n"
-              + "   comes back on the next poll.\n"
+              + "   at this level. ARCHIVE this card.\n"
+              + "\nTo archive is to delete the card from the TUI: that retires its\n"
+              + "id, so the feed never recreates it. An agent cannot delete a task.\n"
+              + "When a card needs archiving, give your verdict and its evidence\n"
+              + "and ask the operator to delete it from the TUI.\n"
               + "\nSample lines:\n"
               + ($f.samples | split("\u001f") | join("\n"))
             ),
