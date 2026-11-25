@@ -1252,10 +1252,9 @@ fn a_refresh_keeps_an_open_pickers_cursor_on_a_real_row() {
     assert_eq!(picker_cursor(&app), 1, "one package + the new-package row");
 }
 
-// `U` and `R` act on the epic the user is inside, under InsideEpicView. A
-// package view is not an epic, so that context must not hold there (the keys
-// would claim the press and silently do nothing while help listed them as
-// live). Leaving the view is a separate context that does hold.
+// `I` acts on the epic the user is inside, under InsideEpicView. A package
+// view is not an epic, so that context must not hold there (the key would
+// claim the press and silently do nothing while help listed it as live). Leaving the view is a separate context that does hold.
 #[test]
 fn the_epic_only_context_does_not_hold_in_a_package_view() {
     use crate::keybindings::KeyContext as C;

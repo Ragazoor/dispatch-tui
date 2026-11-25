@@ -496,41 +496,31 @@ impl TuiRuntime {
         }
         // A change TO a non-empty command, for the take-over prompt below.
         let feed_command_changed = matches!(edit.feed_command, Some(Some(_)));
-        if params.updated_field_names().is_empty() {
-            emit_parse_errors(app, &parse_errors);
-            if let Some(group_by_repo) = grouping {
-                if self.write_group_by_repo(app, epic_id, group_by_repo).await {
-                    edit.group_by_repo = Some(group_by_repo);
-                    app.update(Message::Epic(crate::tui::messages::EpicMessage::Edited(
-                        edit,
-                    )));
-                }
+        let fields_sent = !params.updated_field_names().is_empty();
+        if fields_sent {
+            if let Err(e) = self.epic_svc.update_epic(params).await {
+                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                    Self::db_error("updating epic", e),
+                )));
+                // Return before the parse-error report and the optimistic update
+                // below. The write was refused — a sub-floor feed_interval_secs is
+                // the reachable case (epics.allium: EditEpic) — so saying "Edit
+                // accepted" or applying it locally would report an error while
+                // showing the user evidence it succeeded.
+                return vec![];
             }
-            if let Some(change) = orchestration {
-                self.write_orchestration_change(app, epic_id, change).await;
-            }
-            return vec![];
-        }
-        if let Err(e) = self.epic_svc.update_epic(params).await {
-            app.update(Message::System(crate::tui::messages::SystemMessage::Error(
-                Self::db_error("updating epic", e),
-            )));
-            // Return before the parse-error report and the optimistic update
-            // below. The write was refused — a sub-floor feed_interval_secs is
-            // the reachable case (epics.allium: EditEpic) — so saying "Edit
-            // accepted" or applying it locally would report an error while
-            // showing the user evidence it succeeded.
-            return vec![];
         }
         emit_parse_errors(app, &parse_errors);
         if let Some(group_by_repo) = grouping {
-            if self.write_group_by_repo(app, epic_id, group_by_repo).await {
-                edit.group_by_repo = Some(group_by_repo);
-            }
+            self.write_group_by_repo(app, epic_id, group_by_repo).await;
         }
-        let mut cmds = app.update(Message::Epic(crate::tui::messages::EpicMessage::Edited(
-            edit,
-        )));
+        let mut cmds = if fields_sent {
+            app.update(Message::Epic(crate::tui::messages::EpicMessage::Edited(
+                edit,
+            )))
+        } else {
+            vec![]
+        };
         if let Some(change) = orchestration {
             self.write_orchestration_change(app, epic_id, change).await;
         }
@@ -565,14 +555,8 @@ impl TuiRuntime {
 
 impl TuiRuntime {
     /// The save's grouping write, after the epic's other fields and before
-    /// the switch (`epics.allium: GroupByRepoFromEditor`). Whether the store
-    /// accepted it.
-    async fn write_group_by_repo(
-        &self,
-        app: &mut App,
-        epic: models::EpicId,
-        group_by_repo: bool,
-    ) -> bool {
+    /// the switch (`epics.allium: GroupByRepoFromEditor`).
+    async fn write_group_by_repo(&self, app: &mut App, epic: models::EpicId, group_by_repo: bool) {
         match self
             .epic_svc
             .set_epic_group_by_repo(epic, group_by_repo)
@@ -581,13 +565,11 @@ impl TuiRuntime {
             Ok(()) => {
                 // The same transaction may have moved tasks between epics.
                 self.exec_refresh_epics_from_db(app).await;
-                true
             }
             Err(e) => {
                 app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                     format!("Group by repo was not changed: {e}"),
                 )));
-                false
             }
         }
     }

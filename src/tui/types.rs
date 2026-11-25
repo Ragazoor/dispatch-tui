@@ -479,7 +479,6 @@ pub struct EpicEdit {
     pub description: Option<String>,
     pub feed_command: Option<Option<String>>,
     pub feed_interval_secs: Option<Option<i64>>,
-    pub group_by_repo: Option<bool>,
 }
 
 impl EpicEdit {
@@ -491,7 +490,6 @@ impl EpicEdit {
             description: None,
             feed_command: None,
             feed_interval_secs: None,
-            group_by_repo: None,
         }
     }
 }

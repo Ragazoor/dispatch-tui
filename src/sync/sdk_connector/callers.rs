@@ -655,7 +655,7 @@ impl ReducerCaller for SdkReducerCaller {
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
-            "the group-by-repo toggle",
+            "setting group-by-repo",
             set_epic_group_by_repo_then(id.0, group_by_repo)
         )
     }

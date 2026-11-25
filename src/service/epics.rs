@@ -437,7 +437,7 @@ impl EpicService {
         Ok(self.db.flatten_epic(root).await?)
     }
 
-    /// The group-by-repo toggle: the flag and, for a non-feed epic, the regroup
+    /// Sets group-by-repo: the flag and, for a non-feed epic, the regroup
     /// or flatten, in one store transaction.
     pub async fn set_epic_group_by_repo(
         &self,
