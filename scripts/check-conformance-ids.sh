@@ -17,7 +17,6 @@
 # - one whose message says `same ... id`, `generated ... id` or `hand out`;
 # - one that holds a twin create's return (`.create_*(`) with no
 #   `align_next_*_id` since the last real create (`real.create_*(`) above it.
-#   That form failed again on agents.rs (task #99433).
 # An assertion that needs one anyway carries `// allow-cross-store-id: <why>`
 # inside the statement.
 #
