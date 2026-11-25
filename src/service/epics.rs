@@ -374,7 +374,7 @@ impl EpicService {
 
         // One store call for the patch, so a refused part leaves nothing applied
         // (epics.allium: UpdateEpicIsOneTransaction). It recalculates the
-        // epic and its ancestors, and the parent it left, in the same
+        // epic's parent chain, and the parent it left, in the same
         // transaction (store-split.allium X3).
         self.db.update_epic(epic_id, &patch).await?;
 
