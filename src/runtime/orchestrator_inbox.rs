@@ -149,13 +149,15 @@ pub(super) mod fake {
         let into = lines.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
+                let stream = stream.unwrap();
                 let mut line = String::new();
-                std::io::BufReader::new(stream.unwrap())
+                std::io::BufReader::new(&stream)
                     .read_line(&mut line)
                     .unwrap();
                 let frame: serde_json::Value = serde_json::from_str(&line).unwrap();
                 let content = frame["message"]["content"].as_str().unwrap().to_owned();
                 into.lock().unwrap().push(content);
+                drop(stream);
             }
         });
         lines
