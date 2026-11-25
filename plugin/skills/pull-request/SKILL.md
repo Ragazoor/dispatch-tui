@@ -16,7 +16,7 @@ If the repo has its own PR template, or the task or the knowledge base gives PR 
 
 ## What goes in
 
-A PR is one change. Before you write anything, read the commit list and the whole diff against the base branch, so you know what actually shipped and what a user will notice. If something unrelated rode along (a drive-by fix, a formatting sweep, a stray file), take it out or give it its own PR. Generated files, snapshots and lock files can stay; when they are most of the diff, one line saying so lets the reviewer skip them.
+A PR is one change. Before you write anything, read the commit list and the whole diff against the base branch, so you know what actually shipped and what a user will notice. Read them against the base as the remote has it: run `git fetch origin <base>` and use `origin/<base>...HEAD`. In a dispatch worktree the local base branch moves only when someone pulls in the main checkout, so it can lag by many commits, and a diff against it shows other people's merged work as yours. The commit list should hold only commits you wrote; one you do not recognise means the ref is stale. If something unrelated rode along (a drive-by fix, a formatting sweep, a stray file), take it out or give it its own PR. Generated files, snapshots and lock files can stay; when they are most of the diff, one line saying so lets the reviewer skip them.
 
 ## Title
 

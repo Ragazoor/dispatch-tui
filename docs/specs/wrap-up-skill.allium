@@ -797,6 +797,14 @@ surface WrapUpSession {
         -- question on (OrchestratorAnswerLine). With an argument or a preset
         -- mode nobody is asked.
 
+    @guarantee RebaseNeedsTheMainCheckoutOnTheBase
+        -- The rebase path rebases and fast-forwards in the main checkout,
+        -- which must be on the base branch (pr-workflow.allium:
+        -- WrapUpRebase). For a task whose base branch is a feature branch
+        -- that checkout is usually on the repo default, so session_wrap-up
+        -- refuses the rebase. The skill says so in its path description, and
+        -- the agent names it when it asks which path (AskForPath).
+
     @guarantee RefusedTaskStopsEarly
         -- When task_search prints a "Wrap-up: refused" line the skill shows it and
         -- stops before the simplify, retro and commit steps, because session_wrap-up

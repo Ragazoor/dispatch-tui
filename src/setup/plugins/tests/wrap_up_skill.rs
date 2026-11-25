@@ -244,6 +244,10 @@ fn wrap_up_skill_text_holds_each_session_guarantee() {
             "doesn't follow the dispatch naming convention",
         ),
         ("PathIsTheOperatorsChoice", "Ignore any other argument"),
+        (
+            "RebaseNeedsTheMainCheckoutOnTheBase",
+            "When `{base_branch}` is a feature branch, that checkout is usually on `main` and the rebase is refused",
+        ),
         ("PathIsTheOperatorsChoice", "Otherwise ask and wait"),
         (
             "PathIsTheOperatorsChoice",

@@ -35,6 +35,8 @@ fn pull_request_skill_text_holds_each_session_guarantee() {
         ("NeverForcePushes", "never force-push"),
         ("ReusesAnExistingPr", "already exists"),
         ("KeepsItCurrent", "not a log of review rounds"),
+        ("DiffsAgainstTheRemoteBase", "git fetch origin <base>"),
+        ("DiffsAgainstTheRemoteBase", "origin/<base>...HEAD"),
     ] {
         assert!(
             content.contains(needle),

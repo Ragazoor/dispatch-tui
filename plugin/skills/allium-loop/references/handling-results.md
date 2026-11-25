@@ -17,8 +17,14 @@ Detail for step 3 of "Each Iteration": what to do when the subagent's result arr
    - **A real report was returned** (both labels present): increment `runs_completed` in the state <!-- allow-phantom-symbol: allium-loop's own state-file field, schema declared only in this skill's prose -->
      file by exactly 1 and reset `retry_count` to `0`. Then update `consecutive_no_change_runs`: if <!-- allow-phantom-symbol: allium-loop's own state-file field, schema declared only in this skill's prose -->
      this run's `SUMMARY` reports no changes, increment it by 1; otherwise reset it to `0`.
-     - **`CONVERGED: yes`**: delete `.claude/allium-loop-state.local.md` and report success to
-       the user, including the final `SUMMARY`.
+     - **`CONVERGED: yes`**: the label is a claim, not evidence. Before you end the loop,
+       dispatch a fresh `allium:witness` agent (Agent tool, `subagent_type: "allium:witness"`) on
+       the branch. Give it the design document, the verify command and this run's `SUMMARY`, and
+       ask it to re-run the verify command and a fresh weed and say whether the claim holds.
+       - If it certifies the claim: delete `.claude/allium-loop-state.local.md` and report success to
+         the user, including the final `SUMMARY`.
+       - If it does not certify the claim, tell the user what it found and treat the report as
+         `CONVERGED: no` under the two cases below.
      - **`CONVERGED: no`** and either `runs_completed >= max_iterations` or
        `consecutive_no_change_runs >= 2`: delete the state file, summarize to the user exactly
        what's unresolved and why, and stop. Never emit a false convergence claim to exit early.

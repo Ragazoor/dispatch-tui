@@ -145,6 +145,11 @@ fn allium_loop_text_holds_each_session_guarantee() {
             "delete `.claude/allium-loop-state.local.md` and report success to the user, including the final `SUMMARY`",
         ),
         ("LoopContinues", "dispatch the next iteration (repeat step 1 above)"),
+        ("ConvergenceIsWitnessed", "dispatch a fresh `allium:witness` agent"),
+        (
+            "ConvergenceIsWitnessed",
+            "If it does not certify the claim, tell the user what it found and treat the report as `CONVERGED: no`",
+        ),
         (
             "FailureIsRetriedOnce",
             "delete the state file and tell the user this iteration",

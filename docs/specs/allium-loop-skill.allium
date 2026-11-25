@@ -46,7 +46,11 @@
 --     overrides it.
 --   - "CONVERGED: yes" is a claim, not evidence, and the driver acts on the
 --     label. So the label is gated: a report that names an open item and
---     says yes ends the loop with work outstanding, unseen.
+--     says yes ends the loop with work outstanding, unseen. And it is
+--     witnessed: an iteration once said yes after skipping its last weed,
+--     and a fresh weed then found a check that could never fail. A fresh
+--     allium:witness agent re-checks a yes before the loop ends, so the
+--     driver still verifies nothing itself.
 --   - Ambiguity is a stop condition. An open question or a test that
 --     contradicts correct code pauses the iteration to ask the user, and the
 --     answer is written down in the same run, because the next agent is
@@ -590,10 +594,24 @@ rule IterationFailedTwice {
         -- treated as no progress.
 }
 
-rule LoopConverged {
+rule ConvergenceClaimIsWitnessed {
     when: IterationBooked(loop, report)
 
     requires: report.converged = true
+
+    ensures: WitnessDispatchRequested(loop: loop, report: report)
+
+    @guidance
+        -- The driver dispatches a fresh allium:witness agent on the branch
+        -- with the design document, the verify command and the report's
+        -- SUMMARY. It re-runs the verify command and a fresh weed and says
+        -- whether the claim holds (ConvergenceIsWitnessed).
+}
+
+rule LoopConverged {
+    when: WitnessReturned(loop, report, certified)
+
+    requires: certified
 
     ensures: loop.stage = converged
     ensures: loop.final_summary = report.summary
@@ -604,6 +622,39 @@ rule LoopConverged {
         -- The state file is deleted and success reported with the final
         -- SUMMARY. The label is a claim, so the report that carries it
         -- passed the convergence gate (ConvergenceIsGated).
+}
+
+rule WitnessRejectsTheClaim {
+    when: WitnessReturned(loop, report, certified)
+
+    requires: not certified
+    requires: not loop.budget_spent
+    requires: not loop.stalled
+
+    ensures: IterationDispatchRequested(loop)
+    -- observable output; no rule listens
+    ensures: UserToldWitnessDisagreed()
+
+    @guidance
+        -- The user is told what the witness found, and the report counts as
+        -- a no: the next iteration starts from the repo as it is.
+}
+
+rule WitnessRejectsTheClaimAtTheLimit {
+    when: WitnessReturned(loop, report, certified)
+
+    requires: not certified
+    requires: loop.budget_spent or loop.stalled
+
+    ensures: loop.stage = stopped
+    ensures: loop.stop_reason =
+        if loop.budget_spent: budget_spent else: no_progress
+    -- observable output; no rule listens
+    ensures: UserToldWhatIsUnresolved()
+
+    @guidance
+        -- As LoopStopsUnconverged: a rejected claim is a no, so the budget
+        -- and stall limits apply to it the same way.
 }
 
 rule LoopStopsUnconverged {
@@ -672,6 +723,7 @@ surface AlliumLoopInvocation {
 
     provides:
         AgentResultArrived(iteration, report)
+        WitnessReturned(loop, report, certified)
         AlliumLoopRequested(request)
         UserChoseResume(loop)
         UserChoseAbandon(loop)
@@ -775,6 +827,13 @@ surface AlliumLoopSession {
         -- empty. Anything left pending a decision is divergence and is
         -- no. A deleted test needs its surviving replacement named, by
         -- function and file, asserting the same direction.
+
+    @guarantee ConvergenceIsWitnessed
+        -- A yes ends the loop only after a fresh allium:witness agent has
+        -- re-run the verify command and a fresh weed and certified it. A
+        -- witness that disagrees turns the report into a no, and the user
+        -- is told what it found (ConvergenceClaimIsWitnessed,
+        -- WitnessRejectsTheClaim).
 
     @guarantee DriverKeepsTheBooks
         -- A real report adds one to runs_completed, clears retry_count and
