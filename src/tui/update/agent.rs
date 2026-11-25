@@ -69,6 +69,7 @@ impl App {
         // Prune selections for tasks that no longer exist.
         let valid_ids: HashSet<TaskId> = new_tasks.iter().map(|t| t.id).collect();
         self.select.tasks.retain(|id| valid_ids.contains(id));
+        self.select.parked_tasks.retain(|id| valid_ids.contains(id));
 
         // Skip expensive re-layout when the task list hasn't changed.
         if !Self::tasks_changed(&self.board.tasks, &new_tasks) {
@@ -76,6 +77,7 @@ impl App {
         }
 
         self.board.tasks = new_tasks;
+        self.park_hidden_selection();
         cmds.extend(self.move_skipped_epic_folds());
         self.sync_board_selection();
         self.dirty = true;

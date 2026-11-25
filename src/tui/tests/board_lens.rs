@@ -46,3 +46,100 @@ fn the_flat_active_lens_hides_tasks_without_a_session() {
         .collect();
     assert_eq!(ids, vec![TaskId(2)]);
 }
+
+fn live_done(id: i64) -> Task {
+    let mut t = make_task(id, TaskStatus::Done);
+    t.tmux_window = Some(crate::models::test_tmux_window(&format!("task-{id}")));
+    t
+}
+
+fn idle_done(id: i64) -> Task {
+    let mut t = make_task(id, TaskStatus::Done);
+    t.tmux_window = None;
+    t
+}
+
+fn press(app: &mut App, c: char) {
+    let mods = if c.is_ascii_uppercase() {
+        KeyModifiers::SHIFT
+    } else {
+        KeyModifiers::NONE
+    };
+    app.handle_key(KeyEvent::new(KeyCode::Char(c), mods));
+}
+
+fn select(app: &mut App, id: i64) {
+    app.update(Message::Task(
+        crate::tui::messages::TaskMessage::ToggleSelect(TaskId(id)),
+    ));
+}
+
+fn on_done_column(app: &mut App) {
+    let col = TaskStatus::Done.column_index() + 1;
+    app.selection_mut().set_column(col);
+    app.selection_mut().set_row(col, 0);
+}
+
+#[test]
+fn flat_active_acts_only_on_the_selected_cards_it_shows() {
+    let mut app = App::new(vec![idle_done(1), live_done(2)]);
+    select(&mut app, 1);
+    select(&mut app, 2);
+    cycle_lens_to(&mut app, Lens::FlatActive);
+    on_done_column(&mut app);
+
+    press(&mut app, 'x');
+
+    assert!(matches!(app.input.mode, InputMode::ConfirmBatchDelete));
+    assert_eq!(app.status.message.as_deref(), Some("Delete 1 items? [y/n]"));
+}
+
+#[test]
+fn a_selected_card_flat_active_hides_outlives_a_cleared_selection() {
+    let mut app = App::new(vec![idle_done(1), live_done(2)]);
+    select(&mut app, 1);
+    select(&mut app, 2);
+    cycle_lens_to(&mut app, Lens::FlatActive);
+
+    app.update(Message::Task(
+        crate::tui::messages::TaskMessage::BatchDeleted,
+    ));
+    app.update(Message::ClearSelection);
+    cycle_lens_to(&mut app, Lens::Flat);
+
+    assert!(app.selected_tasks().contains(&TaskId(1)));
+    assert!(!app.selected_tasks().contains(&TaskId(2)));
+}
+
+#[test]
+fn with_only_hidden_cards_selected_flat_active_keys_act_on_the_cursor_card() {
+    let mut app = App::new(vec![idle_done(1), live_done(2)]);
+    select(&mut app, 1);
+    cycle_lens_to(&mut app, Lens::FlatActive);
+    on_done_column(&mut app);
+
+    press(&mut app, 'x');
+
+    assert!(
+        matches!(app.input.mode, InputMode::ConfirmDeleteTask(TaskId(2))),
+        "{:?}",
+        app.input.mode
+    );
+}
+
+#[test]
+fn a_selected_card_whose_session_ends_under_flat_active_leaves_the_selection_until_shown() {
+    let mut app = App::new(vec![live_done(1), live_done(2)]);
+    cycle_lens_to(&mut app, Lens::FlatActive);
+    select(&mut app, 1);
+
+    app.update(Message::Task(crate::tui::messages::TaskMessage::Refresh(
+        vec![idle_done(1), live_done(2)],
+    )));
+    assert!(!app.selected_tasks().contains(&TaskId(1)));
+
+    app.update(Message::Task(crate::tui::messages::TaskMessage::Refresh(
+        vec![live_done(1), live_done(2)],
+    )));
+    assert!(app.selected_tasks().contains(&TaskId(1)));
+}

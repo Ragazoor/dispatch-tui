@@ -637,6 +637,11 @@ pub struct SelectionState {
     pub tasks: HashSet<TaskId>,
     pub epics: HashSet<EpicId>,
     pub pending_done: Vec<TaskId>,
+    /// Selected cards the only-active filter hides, held apart from
+    /// `tasks` and `epics` so no key acts on them; see
+    /// `App::park_hidden_selection`.
+    pub(in crate::tui) parked_tasks: HashSet<TaskId>,
+    pub(in crate::tui) parked_epics: HashSet<EpicId>,
 }
 
 impl SelectionState {

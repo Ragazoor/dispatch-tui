@@ -446,3 +446,74 @@ impl App {
         cmds
     }
 }
+
+impl App {
+    /// Under flat_active, move the selected cards the lens hides out of the
+    /// selection into the parked sets, and parked cards it shows back in;
+    /// under any other lens, every parked card goes back
+    /// (`board-layout.allium`, "Board Lens").
+    pub(in crate::tui) fn park_hidden_selection(&mut self) {
+        let only_active = self.filter.lens.only_active();
+        let tasks = &self.board.tasks;
+        let task_shown = |id: &TaskId| {
+            !only_active
+                || tasks
+                    .iter()
+                    .find(|t| t.id == *id)
+                    .is_some_and(|t| self.filter.task_matches(t))
+        };
+        let view = self.view();
+        let epic_shown = |id: &EpicId| {
+            !only_active
+                || crate::tui::search::epic_active_matches_for_ids(
+                    tasks,
+                    &view.unhidden_subtree(*id),
+                )
+        };
+        let park_tasks: Vec<TaskId> = self
+            .select
+            .tasks
+            .iter()
+            .filter(|id| !task_shown(id))
+            .copied()
+            .collect();
+        let unpark_tasks: Vec<TaskId> = self
+            .select
+            .parked_tasks
+            .iter()
+            .filter(|id| task_shown(id))
+            .copied()
+            .collect();
+        let park_epics: Vec<EpicId> = self
+            .select
+            .epics
+            .iter()
+            .filter(|id| !epic_shown(id))
+            .copied()
+            .collect();
+        let unpark_epics: Vec<EpicId> = self
+            .select
+            .parked_epics
+            .iter()
+            .filter(|id| epic_shown(id))
+            .copied()
+            .collect();
+        let sel = &mut self.select;
+        for id in park_tasks {
+            sel.tasks.remove(&id);
+            sel.parked_tasks.insert(id);
+        }
+        for id in unpark_tasks {
+            sel.parked_tasks.remove(&id);
+            sel.tasks.insert(id);
+        }
+        for id in park_epics {
+            sel.epics.remove(&id);
+            sel.parked_epics.insert(id);
+        }
+        for id in unpark_epics {
+            sel.parked_epics.remove(&id);
+            sel.epics.insert(id);
+        }
+    }
+}

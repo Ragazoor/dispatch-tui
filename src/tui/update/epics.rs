@@ -184,7 +184,9 @@ impl App {
         self.board.epics = epics;
         let valid_ids: HashSet<EpicId> = self.board.epics.iter().map(|e| e.id).collect();
         self.select.epics.retain(|id| valid_ids.contains(id));
+        self.select.parked_epics.retain(|id| valid_ids.contains(id));
         self.invalidate_layout_cache();
+        self.park_hidden_selection();
         self.move_skipped_epic_folds()
     }
 
