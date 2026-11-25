@@ -349,3 +349,14 @@ fn the_settings_files_are_the_shared_one_and_one_per_review_tag() {
         ]
     );
 }
+
+#[test]
+fn each_merge_rule_renders_every_template_field() {
+    for tag in REVIEW_TAGS {
+        let rule = content(Some(tag))["autoMode"]["allow"][1]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(!rule.contains('{'), "{tag:?}: unfilled field in {rule}");
+    }
+}

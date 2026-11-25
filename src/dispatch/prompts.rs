@@ -847,7 +847,12 @@ fn pr_review_addendum(review_command: &str, pr_url: Option<&str>) -> String {
         .trim_end_matches('\n')
         .replace("{find_pr}", &find_pr)
         .replace("{review_command}", review_command)
+        .replace("{relayed_answer}", RELAYED_ANSWER.trim_end())
 }
+
+/// The review runbooks' one line on an operator answer the epic's
+/// orchestrator relays (`AnOperatorAnswerMayComeThroughTheOrchestrator`).
+const RELAYED_ANSWER: &str = include_str!("prompts/relayed-answer.md");
 
 /// What a `pr_review` task runs when the host has no `review_command`
 /// setting (`config.default_review_command` in `docs/specs/settings.allium`).
@@ -995,6 +1000,7 @@ task_update(task_ids=[{task_id_str}], url=<URL>, url_type=\"pr\") before going o
             ("AUTHOR", &author),
             ("DECISION", decision.trim_end()),
             ("MERGE", &merge),
+            ("RELAYED_ANSWER", RELAYED_ANSWER.trim_end()),
         ],
     )
 }
@@ -1040,6 +1046,7 @@ task_update(task_ids=[{task_id_str}], url=<URL>, url_type=\"pr\") before going o
             ("PR", &pr),
             ("AUTHOR", &author),
             ("AUTHOR_CHECK", &author_check),
+            ("RELAYED_ANSWER", RELAYED_ANSWER.trim_end()),
         ],
     )
 }

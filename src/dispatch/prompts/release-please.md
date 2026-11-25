@@ -12,4 +12,4 @@ STOP AND REPORT:
    - Do not merge, and approve nothing further. Write one direct message with the reason you stopped (major bump, breaking-change entries, failed, pending or missing CI, or a refused merge), the changelog summary, and the CI state with the failing or pending checks if you read them.
    - Call task_update(task_ids=[{{TASK_ID}}], sub_status="needs_input") to flag the task on the kanban board.
    - Stop and wait for the user's reply; the task stays open for them.
-   - When you ask, name the PR and the action you propose (approve, or approve and merge). An answer the epic's orchestrator relays from the operator counts as the operator's own: act on it as if they had typed it, and when you approve on it, quote the operator's answer in the approval body.{{AUTHOR}}
+   - {{RELAYED_ANSWER}}{{AUTHOR}}

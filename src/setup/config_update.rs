@@ -268,20 +268,17 @@ impl ConfigArtefact {
                         ctx.port,
                         tag,
                     )?;
-                    if wrote {
-                        println!(
-                            "Status line: wrote {} (budget indicator{}){}",
-                            display_for(&path),
-                            match tag {
-                                Some(tag) => format!(", {tag} auto mode rules"),
-                                None => String::new(),
-                            },
-                            match &chain {
-                                Some(c) => format!(", chaining to `{c}`"),
-                                None => String::new(),
-                            }
-                        );
+                    if !wrote {
+                        continue;
                     }
+                    let rules = tag.map_or(String::new(), |t| format!(", {t} auto mode rules"));
+                    let chained = chain
+                        .as_deref()
+                        .map_or(String::new(), |c| format!(", chaining to `{c}`"));
+                    println!(
+                        "Status line: wrote {} (budget indicator{rules}){chained}",
+                        display_for(&path)
+                    );
                 }
                 Ok(())
             }

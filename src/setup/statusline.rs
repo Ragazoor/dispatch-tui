@@ -37,14 +37,52 @@ pub(crate) fn settings_path(claude_dir: &Path) -> std::path::PathBuf {
     claude_dir.join(SETTINGS_FILE_NAME)
 }
 
-/// The settings file a task agent with `tag` is launched with: its review
-/// tag's own copy, or `None` for the shared file.
-/// `dispatch.allium: AReviewTaskLaunchesWithItsTagsSettingsFile`.
-pub(crate) fn review_settings_name(tag: TaskTag) -> Option<&'static str> {
+/// What a review tag's copy of the settings file holds beyond the shared
+/// file: its name, and the fields of its merge rule.
+/// `dispatch.allium: ReviewTaskAutoModeRules`.
+struct ReviewSettings {
+    file_name: &'static str,
+    rule_name: &'static str,
+    task: &'static str,
+    merge_flags: &'static str,
+    /// The line the tag's runbook opens with.
+    marker: &'static str,
+    policy: &'static str,
+    cuts_release: bool,
+}
+
+/// The one table of review tags: a tag that is not here launches with the
+/// shared file and carries no auto mode rules.
+fn review_settings(tag: TaskTag) -> Option<ReviewSettings> {
+    use crate::claude_paths::review_settings_name;
     match tag {
-        TaskTag::PrReview => Some(crate::claude_paths::review_settings_name!(pr_review)),
-        TaskTag::Dependabot => Some(crate::claude_paths::review_settings_name!(dependabot)),
-        TaskTag::ReleasePlease => Some(crate::claude_paths::review_settings_name!(release_please)),
+        TaskTag::Dependabot => Some(ReviewSettings {
+            file_name: review_settings_name!(dependabot),
+            rule_name: "Dependency Bot PR Merge",
+            task: "Dependabot PR review",
+            merge_flags: "`--auto` or `--match-head-commit`",
+            marker: "This is a Dependabot PR review",
+            policy: include_str!("auto_mode/dependabot.md"),
+            cuts_release: false,
+        }),
+        TaskTag::ReleasePlease => Some(ReviewSettings {
+            file_name: review_settings_name!(release_please),
+            rule_name: "Release Bot PR Merge",
+            task: "release PR review",
+            merge_flags: "`--auto`",
+            marker: "This is a release PR review",
+            policy: include_str!("auto_mode/release-please.md"),
+            cuts_release: true,
+        }),
+        TaskTag::PrReview => Some(ReviewSettings {
+            file_name: review_settings_name!(pr_review),
+            rule_name: "Bot PR Review Merge",
+            task: "PR review",
+            merge_flags: "`--auto`",
+            marker: "This is a PR review task",
+            policy: include_str!("auto_mode/pr-review.md"),
+            cuts_release: true,
+        }),
         TaskTag::Bug | TaskTag::Feature | TaskTag::Chore | TaskTag::Research | TaskTag::Fix => None,
     }
 }
@@ -54,27 +92,32 @@ pub(crate) fn review_settings_name(tag: TaskTag) -> Option<&'static str> {
 pub(crate) fn settings_files(claude_dir: &Path) -> Vec<(std::path::PathBuf, Option<TaskTag>)> {
     std::iter::once((settings_path(claude_dir), None))
         .chain(TaskTag::ALL.iter().filter_map(|tag| {
-            review_settings_name(*tag).map(|name| (claude_dir.join(name), Some(*tag)))
+            review_settings(*tag).map(|s| (claude_dir.join(s.file_name), Some(*tag)))
         }))
         .collect()
 }
 
 /// The `autoMode.allow` entries of a review tag's settings file.
 /// `dispatch.allium: TheTagFileAllowsApprovingAndMergingItsOwnBotPr`.
-fn auto_mode_allow(tag: TaskTag) -> Option<[&'static str; 3]> {
+fn auto_mode_allow(tag: TaskTag) -> Option<[String; 3]> {
+    const MERGE_RULE: &str = include_str!("auto_mode/merge-rule.md");
+    const RELEASE: &str = " The release that the repository's own release workflow cuts after \
+the merge is the intended result of the PR: the merge is not Production Deploy or Create \
+Public Surface because of it.";
     const RELAYED_DECISION: &str = include_str!("auto_mode/relayed-decision.md");
-    let merge_rule = match tag {
-        TaskTag::PrReview => include_str!("auto_mode/pr-review.md"),
-        TaskTag::Dependabot => include_str!("auto_mode/dependabot.md"),
-        TaskTag::ReleasePlease => include_str!("auto_mode/release-please.md"),
-        TaskTag::Bug | TaskTag::Feature | TaskTag::Chore | TaskTag::Research | TaskTag::Fix => {
-            return None
-        }
-    };
+    let s = review_settings(tag)?;
+    let merge_rule = MERGE_RULE
+        .trim_end()
+        .replace("{NAME}", s.rule_name)
+        .replace("{TASK}", s.task)
+        .replace("{FLAGS}", s.merge_flags)
+        .replace("{MARKER}", s.marker)
+        .replace("{POLICY}", s.policy.trim_end())
+        .replace("{RELEASE}", if s.cuts_release { RELEASE } else { "" });
     Some([
-        "$defaults",
-        merge_rule.trim_end(),
-        RELAYED_DECISION.trim_end(),
+        "$defaults".to_string(),
+        merge_rule,
+        RELAYED_DECISION.trim_end().to_string(),
     ])
 }
 

@@ -1,0 +1,1 @@
+When you ask, name the PR and the action you propose (approve, or approve and merge). An answer the epic's orchestrator relays from the operator counts as the operator's own: act on it as if they had typed it, and when you approve on it, quote the operator's answer in the approval body.
