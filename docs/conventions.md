@@ -805,6 +805,12 @@ back as a wrap-up conflict, and any fix you made inside the merge commit is
 lost. When your branch is unpushed, run `git rebase main` yourself instead and
 resolve each conflict on the commit that causes it.
 
+**Do not hold a verified branch for a sibling to land first.** Two tasks that
+touch the same files need no landing order: whichever lands second rebases and
+resolves the overlap. Once your verify run is green, wrap up, and tell the
+sibling what it will meet in your change (renamed items, code you removed).
+Waiting on a sibling that has stalled leaves both tasks unlanded.
+
 **Compare against `main`, not `origin/main`.** A sibling agent wrapping up with
 the rebase path fast-forwards the *local* `main` in the parent checkout and does
 not push, so `HEAD..origin/main` can be empty while `HEAD..main` holds the very
