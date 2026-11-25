@@ -52,10 +52,22 @@ For each finding from the weed agent:
   behavior to add and where it was found. No `model` override, same reasoning as step 2.
 - **Spec bug** (spec is wrong, code is correct): same as undocumented behavior — dispatch
   `allium:tend` to update the spec to match the code.
-- **Code bug** (code contradicts a correct spec): do NOT fix automatically. Use
-  `AskUserQuestion` to describe the bug and ask whether it should be fixed. Only fix if the user
+- **Code bug** (code contradicts a correct spec): do NOT fix automatically. Describe the bug
+  and ask whether it should be fixed, in the one question below. Only fix if the user
   confirms, then run `{{VERIFY_COMMAND}}` to confirm the fix doesn't regress anything else. If
   declined, leave it and say so in your final report — do not silently drop it.
+
+Ask once, with `AskUserQuestion`, not once per finding. Group the findings by the layer the fix
+touches and offer each group as one proposal to approve:
+
+- board-side fixes made in this run, each with a failing test first;
+- spec follows code, where the code misleads nobody;
+- one batched follow-up task for every SpacetimeDB module fix, because each needs a rules-version
+  bump, a `module.wasm` rebuild, new bindings and the `memory_caller` mirror;
+- real design calls, each with your recommendation and its cost.
+
+Recommend fixing a bounded code bug or test gap in this run, with its drift test, rather than
+filing a follow-up. A misleading reply text is never resolved by writing it into the spec.
 
 If step 2 found zero findings, there is nothing to process here.
 

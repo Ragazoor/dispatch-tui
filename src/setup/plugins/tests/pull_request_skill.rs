@@ -23,6 +23,10 @@ fn pull_request_skill_text_holds_each_session_guarantee() {
         ("TitleIsOneAction", "72 characters"),
         ("OpeningCarriesThePr", "first 500 characters"),
         ("ShowsTheChangeWhereItHasAShape", "before/after"),
+        (
+            "ShowsTheChangeWhereItHasAShape",
+            "A small config change needs two or three sentences",
+        ),
         ("LeavesOutWhatTheReviewerHas", "table of contents"),
         ("OperatorPreferences", "bullet lists"),
         ("OperatorPreferences", "dangerous or breaking"),

@@ -248,6 +248,28 @@ trait.** `EpicService` holds `Arc<dyn TaskAndEpicStore>` *and*
 re-scopes its learnings first. The trait-per-table split outlived the
 shared/local one: a consumer should still hold the narrowest traits it calls.
 
+**Send the write and let the store refuse it.** A board-side service does not
+refuse a store write because the id is missing from the board's local snapshot
+(`rows`). The snapshot lags the store, so that check refuses writes the store
+would accept. Send the write and show the store's refusal; read the snapshot
+only for names in messages. The operator confirmed this for the admin workspace
+writes.
+
+**A write built from the board's copy sends every pointer it holds.**
+`PersistFields::from_task` (`src/tui/commands/task.rs::PersistFields`) carries
+the copy's worktree, host, URL, sort order and done time, and the store takes
+them all. A write meant to change one thing drops the others explicitly, as
+`PersistFields::detaching` does, or a stale board copy overwrites newer store
+values.
+
+**Compare a store stamp only with another store stamp.** A time the module
+takes from its own clock (`spacetime/module/src/support.rs::now`) is never
+compared with the board's clock. The in-memory twin keeps its own clock
+(`docs/specs/spacetime-memory-store.allium`) and the store stamps whole
+milliseconds, so such a comparison passes or fails by chance. Compare it with
+another store stamp, or order by log entry id. Some columns hold a time the
+board sent, such as a create's stamps; those are on the board's clock already.
+
 ## Service trait narrowing — `Arc<dyn TaskServiceApi>` / `Arc<dyn EpicServiceApi>`
 
 Parallel to DB trait narrowing, the service layer exposes these traits in `src/service/api.rs`:
@@ -380,6 +402,7 @@ The specs' own rules for tense and actors are in `docs/specs/core.allium` ("How 
 - **A value that lives in code is a config entry, not a literal.** Write a version constant or a limit as a config entry whose default is a black-box function call, and cite the code constant in its comment (`rules_version` in `docs/specs/sync.allium` cites `spacetime/module/src/rules.rs::RULES_VERSION`). A literal has to be kept in step by hand, and `sync.allium` once held a rules version of 9 while the code was at 45. Other specs cite the config name, so the default can change without touching them.
 - **An MCP tool's trigger keeps the tool's wire argument names.** `McpEpicCreate(…, parent_epic_id?)` in `docs/specs/epics.allium` uses the argument name even though the entity field is `Epic.parent`; only references to the entity's fields use the field name. Check a rule's parameter list against the handler's `*Args` struct in `src/mcp/handlers/`: `epic_update` takes `plan_path`, not `plan`.
 - **A refactor may reshape an entity.** When a behaviour-preserving refactor gives the code a type that makes illegal states unrepresentable (parallel booleans becoming one sum type), reshape the entity to match: two exclusive boolean fields become one nullable sub-entity with variants, rules that read both collapse to one read, and rules that set one construct a variant. That is modelling, not a behaviour change, so a brief that says "if the spec must change, stop and ask" does not forbid it. Leaving the entity flat lets the spec admit states the type forbids, and the next weed run reads the new type as drift. It *is* a behaviour change, and the time to ask, when the reshape forces you to add, drop or re-target an `ensures` clause, or leaves a rule whose `requires` matches no state.
+- **One owner for shared facts does not restate core's defaults.** When two specs write the same entity facts and you give them one owner, do not add `ensures` lines that restate a field default from `core.allium` (an Agent's `live_subagents = 0`, `stop_pending = false`); say it in one guidance sentence. Then check the code for unconditional writes that the removed lines covered: the dispatch claim deletes every `SubagentEntry` of the task, not only the replaced agent's (`spacetime/module/src/agent_state.rs::delete_all_subagents`), and only the dropped `RequestDispatch` ensures had said so.
 - **A spec written ahead of its code goes in `docs/specs/`, in a new file.** When a design is specified now and built by later tasks, its header says it is not built yet, and the existing specs keep describing the system as it runs. The operator chose this over keeping such a spec under `docs/plans/`.
 - **The spec that owns an entity is the one whose rules use it.** To decide where an entity lives, count the specs that read or write it in rules, `given` blocks or fields. A grep of every file that names it also counts comments and cross-references, and a "keep it in core, it has several consumers" argument built on such a count was overturned.
 - **The split is per domain, and it stays that way.** `allium check` treats each file as its own module, so more files mean more unresolved cross-spec triggers in the `info` output, not less noise. Line count does not identify a spec that needs splitting: a long spec can be dense with constructs. Measure the longest run of lines that declares no construct instead. That prose is invisible to `allium:weed` and `allium:propagate`, and in the 2026-09-09 audit (`docs/plans/2026-09-09-4738-allium-spec-audit.md`) the two outliers were a second domain grown inside a spec whose header said it was not there. If a spec looks too big, measure that run before proposing a split, and leave a long spec alone when its constructs are dense and its Scope header still matches. Task MCP tools have their own spec while the epic and learning MCP tools stay with their domain; do not regularise that, because splitting by interface and by domain at once gives every change two homes.
@@ -389,6 +412,8 @@ The specs' own rules for tense and actors are in `docs/specs/core.allium` ("How 
 `Store` (`src/store/mod.rs`) holds no data of its own and no connection: its reads answer from the connection's `SharedRows` and its writes go through a `ReducerCaller` (see "The store seam" above). Every `*Store` trait method is `async fn` and is the implementation itself, in `src/store/queries/`, not a hop to one.
 
 **A routed call is not a transaction.** Each writer method is one reducer call, and SpacetimeDB runs a reducer to completion before the next, so a rule that must be atomic belongs in a reducer (`spacetime/module/src/`, mirrored by `src/sync/memory_caller/`), not in a sequence of port calls: two calls can be interleaved by another host's write between them. `try_record_stop`, `record_user_prompt_submit`, the claim methods and `batch_delete` are single reducers for this reason.
+
+**A status rule goes where `patch_task` applies the status.** The board's move to Done (`ConfirmDone`, the `x` key) and its column moves are plain status writes through `update_task`/`patch_task`, not `close_task`. A rule placed only in the `close_task` reducer (`spacetime/module/src/session_request.rs::close_task`) does not cover them: in task #99068 a dispatch that `close_task` would cancel was still accepted when the operator pressed `x` mid-launch. Put a status-transition rule where the `patch_task` reducer (`spacetime/module/src/tasks_epics.rs::patch_task`) applies the status, as the phoenix respawn is (`docs/specs/tasks.allium`).
 
 **The trait bundles do not nest the way the names suggest.** `TaskAndEpicStore` is `TaskCrud + EpicCrud` and is emphatically *not* a supertrait of `TaskReadStore`, which adds `RepoConfigStore + HostStore + SettingsStore + IdentityCredentialStore` (and more) on top of `TaskRead + EpicRead`. So a handle typed `Arc<dyn TaskAndEpicStore>` — which is what `EpicService` holds — cannot be coerced to `&dyn TaskReadStore`, and "the write store obviously covers the reads" is false. Only `TaskStore` bundles everything. Check the bounds in `src/store/mod.rs` before designing against an assumed hierarchy: this is why `TaskService`, whose `dispatch` prologue reads the settings/learning surface, holds `Arc<dyn TaskStore>` rather than the narrower write bundle its CRUD methods alone would need.
 
@@ -405,6 +430,7 @@ The rule: if you're only changing what the screen looks like without touching ex
 
 - **A card indicator shows its healthy state too, in its own colour.** `[ci:pass]` is green, not hidden (`CiLabelOnEveryPr` in `docs/specs/feed-scripts.allium`). Absence must mean one thing: if a hidden pass and a PR with no checks both render as nothing, the reader cannot tell "green" from "nothing ran" and stops trusting the badge. Reserve absence for "unknown".
 - **A column's ordering key has three readers, not two.** The two sort sites in the column builder (hierarchical and flattened) draw with it, and the manual reorder key reads the same value off the two cards it swaps. Change the key in the sort sites alone and the reorder writes a value the column no longer reads: it persists and the card does not move, with no error and no failing test. Before changing how a column orders itself, find every reader of the key. A card ordered by state it does not own (an epic card in Done, ranked by its subtasks) cannot be reordered by hand, so decide to refuse the reorder there, as `docs/specs/board-layout.allium` does, rather than leave a key that writes and does nothing.
+- **A new mark joins the ◆ family, and the operator picks its hue.** The operator prefers one shared glyph told apart by hue over a new glyph per meaning: the new-task signal and the bookmark are both ◆ (`docs/specs/board-visuals.allium`, "Bookmark"). Ask which hue a new mark gets rather than proposing one. The operator chose the bookmark's green, kept apart from GREEN's Done meaning.
 - **A new way to group or browse work is a board view on the kanban.** Build it as cards you enter with Space, columns by status, and `q` to leave, as epics and work packages are. Do not build a new window, an overlay list, or a checklist with status fields of its own: that design was rejected for work packages as a return of the removed to-do list.
 
 ## Keybinding telemetry — every arm records, no-ops stay silent
@@ -415,9 +441,12 @@ Adding a key arm therefore means adding its record. Use the helpers rather than 
 
 - `App::dispatch_keyed(msg, action, key)` — the arm dispatches a `Message` and always takes effect.
 - `App::dispatch_handler_keyed(handler, action, key)` — the arm delegates to a `handle_key_*` sub-handler that may no-op; it records only when the handler returned commands.
+- `App::dispatch_prompting_handler_keyed(handler, action, key)` — as above, for a handler whose effect can be opening a confirmation: it also records when the input mode changed (`x`, `T`).
 - A bare `key_event(action, key)` pushed onto the returned vec — for an arm that mutates inline (see the inline-mutation boundary above) and so has no `Message` to dispatch. Guard it behind the same condition the mutation is guarded by.
 
 Conventions for the two fields: `action` names the *effect* (`navigate_row_down`, `close_detail`), never the key, so a rebinding keeps the history and two bindings for one effect aggregate together; one action id is one direction or one value, so no handler reads the key to decide what to do; `detail` is the key as typed, from `key_label` (`"j"`, `"Down"`, `"Esc"`, `" "`). Confirmation dialogs record both outcomes as an `<action>_yes` / `<action>_no` pair — a prompt that is nearly always declined is one worth deleting, and only the pair shows that. Text entry is not instrumented per character: only the commit and cancel of a text mode are recorded.
+
+`dispatch_keyed` records on every press, so it is only for an arm that always takes effect. A key that can find nothing to act on goes through a handler helper or a guard, because only navigation may record without an effect (`docs/specs/keybindings.allium`, `KeyInput`). A handler that only changes local state (the selection, a fold) returns no command, so the helpers cannot see its effect: guard the arm on the handler's own predicate, as the filter's fold keys do with `filter_fold_target`. Pin each such arm with a test that the no-op press records nothing (`assert_silent` in `src/tui/tests/usage.rs`).
 
 Because the record is one more `Command` in the returned vec, a test that asserts an exact command list must wrap the call in `without_usage(...)` (`src/tui/tests/helpers.rs`). Per-arm assertions live in `src/tui/tests/usage.rs`.
 
@@ -832,6 +861,10 @@ Derive such a tag from the deployment's list of what the runbook fits, not from 
 
 When an enum's variants decide which lines a prompt emits, derive each condition with an exhaustive `match`, never `==`, `!=` or `matches!`. A comparison has an unwritten false arm, so a variant added later compiles, takes that arm on every line, and the only symptom is an agent that was never told something. This bug shipped twice. `src/dispatch/prompts.rs::Preceding::addendum_settles_tdd_and_allium` and its two siblings are the pattern. Name each condition after the reason the line is conditional, not after the states that happen to satisfy it, and where the condition is two independent reasons, write both. This earns its length where a wrong answer is silent; an enum whose misuse a test or the compiler catches loudly can use a comparison. If the match would change what an existing state emits, that is a behaviour change: spec first.
 
+### Trimming a step keeps the cases it names
+
+When you trim a skill step, do not replace an explicit instruction with "as the X skill describes". Agents follow the step's own words, and a case the step stops naming is dropped: the wrap-up rating step lost `not_applicable` this way, and full rating fell from 90% to 51% (learnings iteration run, 2026-11-18). "Name a skill and stop" is for a step whose whole behaviour comes from the skill; a step that lists cases keeps them. Before you trim a step, pin each case it must keep with a guarantee-text test in the skill's test module.
+
 ### Measure a guardrail before removing it
 
 Before you propose removing a lifecycle guardrail or a skill step, measure what it has caught, not only what it costs. Session transcripts (`~/.claude/projects/*dispatch--worktrees*/*.jsonl`) and the MCP trajectory files show what the step did on past runs. Wrap-up's simplify step is the example: it cost time and usually changed nothing, but on large diffs its edits caught real bugs, so it is gated on changed lines (`SimplifyOnlyForLargeChanges` in `docs/specs/wrap-up-skill.allium`) rather than removed. For a guardrail with no history to mine, say that the case rests on reasoning, not data.
@@ -841,6 +874,14 @@ Before you propose removing a lifecycle guardrail or a skill step, measure what 
 Repeatable audits (codebase reviews, prompt and context-engineering audits, spec housekeeping) leave a dated report in `docs/plans/`. Read the previous one before proposing anything. A fresh pass re-derives findings an earlier one declined with reasons it had evidence for, such as where a repeated line sits in the control flow. Reading it also shows the reverse: a change an earlier audit made that later turned a premise false. `repo-health-review` does this for codebase reviews; every other repeat audit should too.
 
 **The context-engineering pass is a drift audit.** Diff the agent-facing prose (`CLAUDE.md`, `plugin/skills/`, the prompt builders and runbooks in `src/dispatch/`, the MCP tool descriptions) against the last pass (`git log --grep context-engineering`, or the task's predecessors) instead of re-reading all of it. Expect most regrowth in `CLAUDE.md`. The prompt strings are pinned by `docs/specs/dispatch-prompt.allium` and snapshots, so a change there is spec-first. `task_update`'s description lists every field on purpose (`docs/specs/mcp-task-tools.allium`); do not trim it. Ask before removing a rule that reads as the operator's preference, even when it looks like over-constraint.
+
+### Planning the Allium housekeeping review
+
+The recurring Allium spec housekeeping review leaves its plan in `docs/plans/` (`*-allium-spec-housekeeping.md`). Merge sequential packages that edit the same spec into one task: each dispatched spec task pays a cold worktree, the full gates, `allium:weed` and a re-read, so a same-file pair costs double for nothing. Put every cross-spec trigger rename into one last package, because renames that touch emitters in many specs make most of the ordering edges. Cut packages that duplicate open backlog work. The operator cut a 30-task plan to 24 this way (2026-11-20). When a reviewer agent corrects an earlier checker fact, check the correction on a scratch copy before it goes into the plan: one such correction that round was wrong.
+
+## Config a tool writes is JSON
+
+A dispatch config file that an MCP tool or a TUI feature writes, rather than a person, is JSON with one self-contained entry per item, not TOML or YAML. `keybindings.json` is the example (`src/keybindings/overrides.rs`). The operator decided this for that file (task #99351): nobody edits it by hand, `serde_json` is already a dependency, it needs no comments, and one entry per item matches the MCP tool's argument and keeps one bad entry from breaking the rest. Do not argue for hand-editing comfort in such a file, and give its MCP write tool a TUI twin.
 
 ## Conventional commits
 

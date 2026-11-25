@@ -334,6 +334,10 @@ fn wrap_up_skill_text_holds_each_session_guarantee() {
             "RateBeforeClosing",
             "each `learning_search` result you acted on and have not rated yet",
         ),
+        (
+            "RateBeforeClosing",
+            "`not_applicable` for one you read closely that did not fit",
+        ),
         ("ClosingSequenceRunsInOneTurn", "back to back in one turn"),
         ("RefusalIsShownAsWritten", "show the user the exact message"),
         ("RefusalIsShownAsWritten", "suggest resolution steps"),

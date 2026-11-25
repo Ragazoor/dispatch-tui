@@ -70,6 +70,6 @@ If your task's prompt names an orchestrator, send it a short outcome report firs
 
 Then run these back to back in one turn; any pause risks going idle with `{base_branch}` already fast-forwarded and the task still in its old status.
 
-1. **Rate retrieved knowledge** in one `learning_rate` call: each `learning_search` result you acted on and have not rated yet (`helped` or `wrong`). Skip the call when there is none. The `learnings` skill has the details.
+1. **Rate retrieved knowledge** in one `learning_rate` call: each `learning_search` result you acted on and have not rated yet: `helped` when it applied and was useful, `wrong` when it misled you or is out of date, `not_applicable` for one you read closely that did not fit. Skip the call when there is none.
 2. **`session_wrap-up(task_id, action)`.** It returns an **Exit token**. If it refuses — uncommitted changes, a rebase conflict — show the user the exact message. For a dirty tree, commit (Step 6) and call `session_wrap-up` again; for a conflict, suggest resolution steps. Any other refusal (a backlog or review-tagged task, no worktree, the main checkout not on `{base_branch}`): show the exact message and stop. Do not call `session_exit` without a token.
 3. **`session_exit(task_id, token, action)`**, plus `pr_url` on the pr path only. Make it your final action. If it errors, or succeeds but reports that the close did not take effect, read `references/exit-session-errors.md` before reacting.

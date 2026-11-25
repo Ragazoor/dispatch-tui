@@ -210,7 +210,9 @@ surface PullRequestSession {
     @guarantee ShowsTheChangeWhereItHasAShape
         -- Where the change has a shape, the body shows it: a table, a
         -- before/after, a few lines of example or a small diagram. A bug fix
-        -- may need only two sentences. What a reviewer must not miss (a
+        -- may need only two sentences, and a small config change two or
+        -- three: the problem, the fix and the one caveat, with no
+        -- before/after table. What a reviewer must not miss (a
         -- breaking change, a deploy order, a change another team must make)
         -- is said once, plainly (WriteTitleAndBody).
 

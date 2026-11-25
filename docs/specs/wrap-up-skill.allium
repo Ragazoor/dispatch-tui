@@ -496,7 +496,8 @@ rule RateKnowledgeAndWrapUp {
 
     @guidance
         -- learning_search results the agent acted on and has not rated are
-        -- rated first, as the learnings skill describes (RateBeforeClosing).
+        -- rated first, each helped, wrong or not_applicable
+        -- (RateBeforeClosing).
         -- Then session_wrap-up is
         -- called with the task and the action. The three steps of the
         -- closing sequence run back to back (ClosingSequenceRunsInOneTurn).
@@ -882,9 +883,11 @@ surface WrapUpSession {
 
     @guarantee RateBeforeClosing
         -- Before session_wrap-up is called, the agent rates the
-        -- learning_search results it acted on and has not rated yet (helped
-        -- or wrong), as the learnings skill describes
-        -- (RateKnowledgeAndWrapUp).
+        -- learning_search results it acted on and has not rated yet: helped,
+        -- wrong, or not_applicable for one it read closely that did not fit.
+        -- The step names all three itself: when it named two and pointed at
+        -- the learnings skill for the rest, agents stopped using
+        -- not_applicable (RateKnowledgeAndWrapUp).
 
     @guarantee ClosingSequenceRunsInOneTurn
         -- Rating, session_wrap-up and session_exit run back to back in one turn. A

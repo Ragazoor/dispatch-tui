@@ -6,6 +6,7 @@ mod board_hides;
 mod board_lens;
 mod budget;
 mod build_output;
+mod card_key_paths;
 mod column_sections;
 mod commands;
 mod confirm_done;

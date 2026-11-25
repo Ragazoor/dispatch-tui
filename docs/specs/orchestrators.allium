@@ -315,6 +315,9 @@ rule SwitchOrchestratorOn {
         -- One store write. The refusals read "epic <id> already has an
         -- orchestrator" and "epic <id> (<title>) above this one has an
         -- orchestrator" or "... below this one ...", and write nothing.
+        -- Switching on starts real agents, so the operator names the epic
+        -- and the tasks it may start. An acting orchestrator agent does not
+        -- approve that for the operator (OrchestratorAnswerLine: MustPassOn).
 }
 
 rule ChangeOrchestratorSettings {
@@ -1233,7 +1236,11 @@ surface OrchestratorAnswerLine {
         -- Questions about the work: scope, approach, how to read the task or
         -- the plan. A plan confirmation, when the plan fits the task and the
         -- epic's goal. The wrap-up path, when the task or the epic already
-        -- states a preferred one. "May I approve or merge this PR?" from a
+        -- states a preferred one. In practice a description that names a
+        -- path makes the task's agent call the wrap-up skill with that path
+        -- as its argument, so nobody is asked (wrap-up-skill.allium:
+        -- PathIsTheOperatorsChoice); a trial of this answer leaves the path
+        -- out of the description. "May I approve or merge this PR?" from a
         -- review task, when its review found nothing blocking and the checks
         -- pass. Coordination between agents: who owns a file, who waits for
         -- whom.

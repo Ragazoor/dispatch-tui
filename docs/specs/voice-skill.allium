@@ -312,6 +312,11 @@ surface VoiceSession {
         -- The draft is shown in the chat only. Nothing is posted to Slack
         -- unless the operator asks in this session (ShowDraft).
 
+    @guarantee LinksAreMarkdown
+        -- A link in a draft is a Markdown link, [text](url), never Slack's
+        -- <url|text> form, which pastes as raw text for the operator
+        -- (ShowDraft).
+
     @guarantee SampleIsVerbatim
         -- The proposed sample file holds the operator's final text exactly as
         -- pasted (ProposeChanges).

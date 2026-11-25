@@ -44,6 +44,8 @@ Match the samples, not a generic polished tone. Measure them as
 `kognic-slides:voice` does: how they open, the length and rhythm of sentences,
 what they never do (closers, softeners, exclamation marks).
 
+Write a link as a Markdown link, `[text](url)`, never Slack's `<url|text>` form: that form pastes as raw text.
+
 Show the draft in the chat only. Never post to Slack, and never send or
 schedule a message, unless the user asks in this session. Then stop and wait.
 

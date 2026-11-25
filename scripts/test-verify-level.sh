@@ -6,7 +6,8 @@
 #   - nothing changed (no commits ahead of the base, no edits, no untracked
 #     files) prints "none";
 #   - only paths no test or gate reads as code changed prints "gates";
-#   - anything else prints "full", and so does a base with no merge-base.
+#   - anything else prints "full", and so does a base with no merge-base;
+#   - every docs/ path a test source reads prints "full".
 # Uncommitted and untracked files count, because verify runs before the commit.
 #
 # Hermetic: every case runs in a temp git repository.
@@ -155,5 +156,32 @@ expect gates "base passed as an argument" other
 
 fresh
 expect full "unknown base: no merge-base" no-such-branch
+
+# Every doc a test reads must count as code. Scan the test sources for repo
+# reads of a docs/ path and check that changing it makes verify run the tests.
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+read_docs="$(
+    find "$ROOT/src" "$ROOT/tests" "$ROOT/spacetime/module-tests" -name '*.rs' -print0 2>/dev/null |
+        xargs -0 perl -0777 -ne '
+            while (/(?:repo_file|repo_path)\(\s*&?"(docs\/[^"]*)"|CARGO_MANIFEST_DIR"\)\)?\s*\.join\(\s*"(docs\/[^"]*)"/g) {
+                print(($1 // $2), "\n");
+            }' |
+        sort -u
+)"
+case "$read_docs" in
+    *docs/guide/index.html*) ;;
+    *) fail "the scan for docs that tests read found none of the known ones: $read_docs" ;;
+esac
+for doc in $read_docs; do
+    fresh
+    if [ -d "$ROOT/$doc" ]; then
+        target="$doc/probe"
+    else
+        target="$doc"
+    fi
+    mkdir -p "$(dirname "$target")"
+    echo b >>"$target"
+    expect full "a test reads $doc"
+done
 
 echo "verify-level self-test: ok"

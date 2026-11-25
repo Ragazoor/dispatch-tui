@@ -45,6 +45,8 @@ fn voice_skill_text_holds_each_session_guarantee() {
             "do not fall back to the default",
         ),
         ("DraftStaysInChat", "Show the draft in the chat only"),
+        ("LinksAreMarkdown", "a Markdown link, `[text](url)`"),
+        ("LinksAreMarkdown", "never Slack's `<url|text>` form"),
         (
             "DraftStaysInChat",
             "Never post to Slack, and never send or schedule a message",
