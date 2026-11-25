@@ -60,6 +60,75 @@ fn bad_keys(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// What the README says each key does, as the actions it names. A key may run
+/// more actions than these; each one listed must still be bound to the key.
+const README_KEY_ACTIONS: &[(&str, &[&str])] = &[
+    ("?", &["toggle_help"]),
+    ("D", &["quick_dispatch"]),
+    ("Prefix+e", &["toggle_agent_tree"]),
+    ("Q", &["exit_all_epics"]),
+    (
+        "Space",
+        &[
+            "dispatch_task",
+            "enter_epic",
+            "enter_work_package",
+            "jump_to_tmux",
+            "resume_task",
+            "toggle_diff",
+        ],
+    ),
+    ("n", &["create_task"]),
+    ("q", &["exit_epic"]),
+    ("s", &["toggle_split_mode"]),
+    ("u", &["set_display_name"]),
+    ("v", &["open_in_editor"]),
+    ("w", &["link_work_package"]),
+];
+
+/// The actions `key` runs in the README's namespaces, sorted.
+fn actions_of(key: &str) -> Vec<&'static str> {
+    let mut actions: Vec<&'static str> = crate::keybindings::KEY_BINDINGS
+        .iter()
+        .filter(|b| readme_namespace(b.namespace) && b.keys.contains(&key))
+        .map(|b| b.action)
+        .collect();
+    actions.sort_unstable();
+    actions.dedup();
+    actions
+}
+
+/// Each README key with a pinned action the key does not run, or with no pin,
+/// and each pin whose key the README does not name.
+fn key_meaning_drift(text: &str, pins: &[(&str, &[&str])]) -> Vec<String> {
+    let mut keys: Vec<String> = spans(text).into_iter().filter(|s| is_key(s)).collect();
+    keys.sort();
+    keys.dedup();
+    let mut out = Vec::new();
+    for key in &keys {
+        let bound = actions_of(key);
+        match pins.iter().find(|(k, _)| k == key) {
+            Some((_, pinned)) => {
+                let lost: Vec<&str> = pinned
+                    .iter()
+                    .copied()
+                    .filter(|a| !bound.contains(a))
+                    .collect();
+                if !lost.is_empty() {
+                    out.push(format!("{key}: runs none of {lost:?}; it runs {bound:?}"));
+                }
+            }
+            None => out.push(format!("{key}: unpinned -> {bound:?}")),
+        }
+    }
+    for (key, pinned) in pins {
+        if !keys.iter().any(|k| k == key) {
+            out.push(format!("{key}: {pinned:?} -> not in the README"));
+        }
+    }
+    out
+}
+
 fn bad_tags(text: &str) -> Vec<String> {
     let tags: Vec<&str> = crate::models::TaskTag::ALL
         .iter()
@@ -105,6 +174,15 @@ fn readme_keys_are_bound_on_the_board_the_agent_tree_or_tmux() {
 }
 
 #[test]
+fn readme_keys_keep_the_meaning_the_readme_gives_them() {
+    let drift = key_meaning_drift(&readme(), README_KEY_ACTIONS);
+    assert!(
+        drift.is_empty(),
+        "README keys whose meaning README_KEY_ACTIONS does not match; reread the README's sentence for each key, fix it if it is wrong, then update the pin: {drift:#?}"
+    );
+}
+
+#[test]
 fn readme_tags_are_task_tags() {
     let bad = bad_tags(&readme());
     assert!(
@@ -142,6 +220,19 @@ fn the_readme_checks_catch_names_the_code_no_longer_has() {
     assert_eq!(bad_tags("**Tags** — `bug`, `epic`."), ["epic"]);
     assert_eq!(bad_tools("Use `agent_message` to talk."), ["agent_message"]);
     assert_eq!(bad_skills("Type `/wrap-down`."), ["/wrap-down"]);
+    assert_eq!(
+        key_meaning_drift("Press `n`.", &[("n", &["delete_task"])]),
+        [r#"n: runs none of ["delete_task"]; it runs ["create_task"]"#],
+        "a key still bound but to another action"
+    );
+    assert_eq!(
+        key_meaning_drift("Press `n`.", &[]),
+        [r#"n: unpinned -> ["create_task"]"#]
+    );
+    assert_eq!(
+        key_meaning_drift("No keys.", &[("n", &["create_task"])]),
+        [r#"n: ["create_task"] -> not in the README"#]
+    );
     assert!(
         bad_keys("```\n`x`\n```").is_empty(),
         "a fenced block is not prose"
