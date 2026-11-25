@@ -1108,6 +1108,13 @@ fn memory_caller_matches_the_real_reducers() {
             .is_some_and(|t| t.status == TaskStatus::Running));
         mem.patch_task(task_id_mem, run()).await.unwrap();
         compare_task(task_id_real.0);
+        let missing_real = real.patch_task(TaskId(999_999), run()).await.unwrap();
+        let missing_mem = mem.patch_task(TaskId(999_999), run()).await.unwrap();
+        assert!(
+            missing_real.won(),
+            "patching a missing task is a no-op, not a refusal"
+        );
+        assert_eq!(missing_real.won(), missing_mem.won(), "patch of a missing task");
         // The hook facts are the current agent's (agents A4), and an agent
         // comes from the backfill: a worktree and none.
         let backfilled = instance.call("backfill_agents", &[]);

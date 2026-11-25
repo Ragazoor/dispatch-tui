@@ -882,6 +882,12 @@ entity Task {
     -- tasks are unowned only because most of them have never been dispatched,
     -- which is a fact about the population and not a rule about the status.
     --
+    -- Closing a task does not release its worktree either: no close path
+    -- clears the pointer, so most tasks that hold one are done, and the
+    -- directory it names may be long gone from disk. A rule keyed on
+    -- `worktree != null` covers done tasks too; count the live store before
+    -- sizing anything per worktree.
+    --
     -- The is_detached derivation above excludes `status = backlog`, so it
     -- declares a backlog task with a worktree and no window uninteresting.
     -- It is not uninteresting to ownership, and this invariant is where that

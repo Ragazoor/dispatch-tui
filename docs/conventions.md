@@ -471,6 +471,8 @@ Getting this wrong is not a style problem. `TuiRuntime::bootstrap` resolved `$HO
 
 Any `unsafe` block must have a `// SAFETY:` comment directly above it explaining why the invariant holds. Reviewer sign-off is required before merging. This policy is also stated in `CLAUDE.md`.
 
+The tree has one: `src/process.rs::detach_from_terminal`, which calls `setsid` in a pre-exec hook so every bounded child leads its own session with no controlling terminal. The standard library has no `setsid`, and macOS ships no `setsid` binary, so a wrapper command would not be portable. Its tests come in a pair on purpose: `run_bounded_children_have_no_controlling_terminal` passes trivially when the test run itself has no terminal, so `run_bounded_children_lead_their_own_session` checks the session directly.
+
 ## Sub-status validation TOCTOU
 
 `TaskService::update_task()` (`src/service/tasks/crud.rs`) reads the existing task to validate the requested sub-status before applying the patch. This is a TOCTOU window: a concurrent MCP call could change the task status between the read and the write. This is intentional and accepted — simultaneous status changes from two agents on the same task are considered a user error, and the window is too small to be worth a transaction-level fix.

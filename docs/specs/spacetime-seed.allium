@@ -226,7 +226,11 @@ contract IdSequenceCounter {
 -- automigrates a removed table only while it is empty: a table holding any
 -- row refuses the publish ("table contains data"), and even an empty one
 -- disconnects every client. So all three stay in the module, never written,
--- and a dump of any of them is always empty. They stay in this list because
+-- and a dump of any of them is always empty. The publish tests
+-- (tests/spacetime_module/publish.rs) publish over empty tables, so they pass
+-- a removal the live store would refuse; to check one, insert a row between
+-- the two publishes. Removing a table that may hold rows is a two-step deploy
+-- (clear its rows, then remove it) and is the user's call, not a task's. They stay in this list because
 -- the store still holds them and "complete" means every table it holds.
 --
 -- A fourth, `task_watchers`, is dead too (there is no watch tool). It stays

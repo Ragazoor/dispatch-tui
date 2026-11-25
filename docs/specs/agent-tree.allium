@@ -4022,6 +4022,12 @@ surface AgentTreeDiffPane {
         -- for which region each existing motion key acted on. A pane needs
         -- none of those, and it can be resized and zoomed with the tmux the
         -- user already knows.
+        --
+        -- The same reason keeps the pane in tmux. Moving the agent tree and
+        -- its diff into a Claude Code mod Pane was built and reverted, at the
+        -- user's call: a docked mod pane takes a width Claude Code picks and
+        -- has no resize or zoom by hand (docs/plans/mods-agent-tree-design.md).
+        -- A proposal to move a companion surface out of tmux has to keep both.
 
     @guarantee DiffLinesTruncateRatherThanWrap
         -- A diff line wider than the pane is cut at the pane's edge. It is not

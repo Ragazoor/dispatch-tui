@@ -429,6 +429,16 @@ contract StoreWriteChecks {
         -- So a board never files work on, or credits it to, an identity other
         -- than its own, and every created_by names someone a card can show
         -- (people.allium: CreatorIsShownByName).
+
+    @invariant APatchOnAMissingTaskChangesNothing
+        -- patch_task on an id with no task returns success and writes
+        -- nothing. Its callers include hooks and watchers that race a delete,
+        -- and that race is not a mistake. So a "task not found" an operator
+        -- or agent sees comes from the service layer's own read of the task,
+        -- never from this reducer; a test of that answer runs against the
+        -- store-backed handle. The reducers that move a task between epics
+        -- (set_task_epic, update_task) refuse a missing task instead
+        -- (tasks.allium: UpdateTaskIsOneTransaction).
 }
 
 ------------------------------------------------------------
