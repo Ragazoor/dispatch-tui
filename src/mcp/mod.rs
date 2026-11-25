@@ -268,6 +268,12 @@ fn router_over(state: McpState, bound_port: Option<u16>) -> Router {
             crate::hooks::wire::PANE_VIEW_PATH,
             post(handlers::handle_pane_view),
         )
+        // An orchestrator's pane reads here -- `BoardEpicPaneView` in
+        // `docs/specs/epic-pane.allium`.
+        .route(
+            crate::hooks::wire::EPIC_PANE_VIEW_PATH,
+            post(handlers::handle_epic_pane_view),
+        )
         // ...and ask it to resume a detached agent -- `ResumeIsTheBoardsOwnResume`.
         .route(
             crate::hooks::wire::PANE_RESUME_PATH,

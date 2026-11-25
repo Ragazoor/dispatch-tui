@@ -8,7 +8,7 @@
 //! orchestrators need ([`plan_orchestrators`], pure). The store decides each
 //! change to a row; this runner only opens and closes windows around it.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -78,7 +78,7 @@ pub(super) fn plan_orchestrators(
     tasks: &[Task],
     orchestrators: &[Orchestrator],
     windows: Option<&HashSet<String>>,
-    seen_here: &BTreeSet<EpicId>,
+    seen_here: &BTreeMap<EpicId, Option<TmuxWindow>>,
 ) -> Vec<OrchestratorAction> {
     let open = epics_with_open_work(epics, tasks);
     let mut actions = Vec::new();
@@ -116,14 +116,17 @@ pub(super) fn plan_orchestrators(
             actions.push(OrchestratorAction::End(o.clone()));
         }
     }
-    for epic in seen_here {
+    for (epic, window) in seen_here {
         let still_here = orchestrators
             .iter()
             .any(|o| o.host == host && o.epic_id == *epic);
         if !still_here {
-            actions.push(OrchestratorAction::CloseGone(TmuxWindow::for_orchestrator(
-                *epic,
-            )));
+            // The window the row recorded: one opened under an older name
+            // keeps it.
+            let window = window
+                .clone()
+                .unwrap_or_else(|| TmuxWindow::for_orchestrator(*epic));
+            actions.push(OrchestratorAction::CloseGone(window));
         }
     }
     actions
@@ -141,7 +144,7 @@ pub(super) struct OrchestratorHost {
     sessions: PathBuf,
     /// The epics of the rows on this host at the last tick
     /// (`plan_orchestrators`' `seen_here`).
-    seen_here: Arc<std::sync::Mutex<BTreeSet<EpicId>>>,
+    seen_here: Arc<std::sync::Mutex<BTreeMap<EpicId, Option<TmuxWindow>>>>,
     wakes: Arc<std::sync::Mutex<std::collections::HashMap<EpicId, WakeState>>>,
     /// Where the board hears what a tick did (`NotifyEpicFinished`, an
     /// open that found nothing to start). `None` in tests that do not
@@ -210,7 +213,7 @@ impl OrchestratorHost {
             data_dir,
             claude_json,
             sessions,
-            seen_here: Arc::new(std::sync::Mutex::new(BTreeSet::new())),
+            seen_here: Arc::new(std::sync::Mutex::new(BTreeMap::new())),
             wakes: Arc::default(),
             board: None,
             opener: OrchestratorOpener::default(),
@@ -264,7 +267,7 @@ impl OrchestratorHost {
             orchestrators
                 .iter()
                 .filter(|o| o.host == host)
-                .map(|o| o.epic_id)
+                .map(|o| (o.epic_id, o.tmux_window.clone()))
                 .collect(),
         );
         let here = orchestrators.iter().any(|o| o.host == host);
@@ -603,10 +606,12 @@ impl OrchestratorHost {
         let runner = self.runner.clone();
         let claude_json = self.claude_json.clone();
         let name = o.name.clone();
+        let epic_id = o.epic_id;
         let launched = tokio::task::spawn_blocking(move || {
             crate::dispatch::launch_orchestrator(
                 &crate::dispatch::OrchestratorLaunch {
                     name: &name,
+                    epic: epic_id,
                     window: &window,
                     dir: &dir,
                     prompt: &prompt,
@@ -677,6 +682,7 @@ impl OrchestratorHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::test_tmux_window;
     use crate::models::{EpicBuilder, StartRule, TaskBuilder};
     use OrchestratorAction::*;
 
@@ -725,7 +731,7 @@ mod tests {
         rows: &[Orchestrator],
         names: Option<&HashSet<String>>,
     ) -> Vec<OrchestratorAction> {
-        plan_orchestrators(HOST, epics, switches, tasks, rows, names, &BTreeSet::new())
+        plan_orchestrators(HOST, epics, switches, tasks, rows, names, &BTreeMap::new())
     }
 
     #[test]
@@ -778,7 +784,7 @@ mod tests {
             &[switch(1)],
             &tasks,
             &rows,
-            Some(&windows(&["orch-1", "TUI"])),
+            Some(&windows(&["epic-1", "TUI"])),
         );
 
         assert!(actions.is_empty(), "{actions:?}");
@@ -795,7 +801,7 @@ mod tests {
             &[switch(1)],
             &tasks,
             &rows,
-            Some(&windows(&["orch-1"])),
+            Some(&windows(&["epic-1"])),
         );
 
         assert_eq!(actions, vec![End(rows[0].clone())]);
@@ -870,11 +876,11 @@ mod tests {
 
     #[test]
     fn the_window_of_a_row_seen_here_that_went_is_closed() {
-        let names = windows(&["orch-7", "orch-1"]);
+        let names = windows(&["epic-7", "epic-1"]);
         let epics = [EpicBuilder::new(1).build()];
         let tasks = [task(10, 1, TaskStatus::Running)];
         let rows = [live(row(5, 1, HOST))];
-        let seen = BTreeSet::from([EpicId(1), EpicId(7)]);
+        let seen = BTreeMap::from([(EpicId(1), None), (EpicId(7), None)]);
 
         let actions = plan_orchestrators(
             HOST,
@@ -892,11 +898,23 @@ mod tests {
         );
     }
 
+    /// A session started before the window was named after its epic keeps
+    /// its old window, and switching it off closes that one.
+    #[test]
+    fn the_window_closed_is_the_one_the_row_recorded() {
+        let names = windows(&["orch-7"]);
+        let seen = BTreeMap::from([(EpicId(7), Some(test_tmux_window("orch-7")))]);
+
+        let actions = plan_orchestrators(HOST, &[], &[], &[], &[], Some(&names), &seen);
+
+        assert_eq!(actions, vec![CloseGone(test_tmux_window("orch-7"))]);
+    }
+
     /// Another board on the same tmux server, or this board before its rows
     /// arrive, sees windows it never saw a row for: it closes none of them.
     #[test]
     fn a_window_this_board_never_saw_a_row_for_is_left_alone() {
-        let names = windows(&["orch-7", "orch-1"]);
+        let names = windows(&["epic-7", "epic-1"]);
         let epics = [EpicBuilder::new(1).build()];
 
         assert!(plan(&epics, &[], &[], &[], Some(&names)).is_empty());
@@ -963,10 +981,12 @@ mod tests {
                 // Tick 1: the plan's listing; the row is created.
                 listing(""),
                 // Tick 2: the plan's listing, the launch's two window checks,
-                // and the new window.
+                // the new window, and the epic pane's split and role mark.
                 listing(""),
                 listing(""),
                 listing(""),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok_with_stdout(b"%9\n"),
                 MockProcessRunner::ok(),
                 // Tick 3: the plan's listing; the epic is done, so the summary
                 // ask goes to the inbox.

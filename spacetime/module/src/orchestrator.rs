@@ -11,7 +11,7 @@ use super::*;
 
 /// `orchestrator_window(o)` in `orchestrators.allium`.
 pub fn orchestrator_window_name(epic_id: i64) -> String {
-    format!("orch-{epic_id}")
+    format!("epic-{epic_id}")
 }
 
 /// Whether an agent or an orchestrator holds `name`

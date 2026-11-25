@@ -16,9 +16,9 @@ use axum::{
 };
 
 use crate::hooks::wire::{
-    Answer, HookRequest, HookResponse, ObserveOutcome, ObservedEvent, OrchestratorEvent, PaneAgent,
-    PaneEpic, PaneOrchestrator, PaneResumeAnswer, PaneResumeRequest, PaneTask, PaneView,
-    PaneViewRequest, Question,
+    Answer, EpicPaneTask, EpicPaneView, EpicPaneViewRequest, HookRequest, HookResponse,
+    ObserveOutcome, ObservedEvent, OrchestratorEvent, PaneAgent, PaneEpic, PaneOrchestrator,
+    PaneResumeAnswer, PaneResumeRequest, PaneTask, PaneView, PaneViewRequest, Question,
 };
 use crate::mcp::{trajectory, BackgroundWrite, McpState};
 use crate::models::{HookEventKind, TaskId, TaskStatus};
@@ -126,6 +126,67 @@ pub async fn handle_pane_view(
             worktree: task.worktree,
             base_branch: task.base_branch,
         });
+    Ok(Json(PaneView {
+        task,
+        ..agents_view(&state).await
+    }))
+}
+
+/// `BoardEpicPaneView` (`docs/specs/epic-pane.allium`): an orchestrator's
+/// pane's read. Answered from the board's own rows; changes nothing.
+pub async fn handle_epic_pane_view(
+    State(state): State<Arc<McpState>>,
+    Json(request): Json<EpicPaneViewRequest>,
+) -> Json<EpicPaneView> {
+    let (agents, epics, tasks, open_items, orchestrations, ready) = tokio::join!(
+        agents_view(&state),
+        state.db.list_epics(),
+        state.db.list_all_tasks_with_epic_id(),
+        state.db.list_waiting_items(),
+        state.db.list_epic_orchestrations(),
+        state.db.ready_task_ids()
+    );
+    let board = crate::models::OrchestrationBoard {
+        orchestrations,
+        open_items,
+        ..Default::default()
+    };
+    let ready = ready.into_iter().collect();
+    let epic_title = epics
+        .iter()
+        .find(|e| e.id == request.epic_id)
+        .map(|e| e.title.clone());
+    let rows = crate::models::epic_pane_rows(request.epic_id, &epics, &tasks, &board, &ready)
+        .into_iter()
+        .map(|row| EpicPaneTask {
+            id: row.task.id,
+            agent_name: row.task.agent_name.clone().unwrap_or_default(),
+            title: row.task.title.clone(),
+            stage: row.stage,
+            // The card's own section word, so the row and the card agree.
+            sub_status: (row.stage != crate::models::EpicPaneStage::Ready)
+                .then(|| crate::models::ColumnSection::for_task(row.task))
+                .flatten()
+                .map(|s| s.header_label().to_string()),
+            waiting: row.waiting,
+            tmux_window: row
+                .task
+                .tmux_window
+                .as_ref()
+                .map(|w| w.as_str().to_string()),
+            detached: row.task.is_detached(),
+        })
+        .collect();
+    Json(EpicPaneView {
+        epic_title,
+        rows,
+        agents,
+    })
+}
+
+/// The agents half of a pane's answer, the same for a task's pane and an
+/// orchestrator's: every listed agent and orchestrator, with no task.
+async fn agents_view(state: &McpState) -> PaneView {
     let ((mut live_tasks, mut detached_tasks), epics, orchestrators) = tokio::join!(
         state.db.list_agent_tasks(),
         state.db.list_epics(),
@@ -194,13 +255,13 @@ pub async fn handle_pane_view(
             })
         })
         .collect();
-    Ok(Json(PaneView {
-        task,
+    PaneView {
+        task: None,
         live_agents,
         detached_agents,
         hidden_agents,
         orchestrators,
-    }))
+    }
 }
 
 /// `OrchestratorsAreThisMachinesLiveOnes` (`docs/specs/agent-tree.allium`):
@@ -255,15 +316,16 @@ pub(super) fn first_undecodable_warning(task_id: TaskId) -> bool {
 async fn observe(state: &McpState, event: ObservedEvent) -> ObserveOutcome {
     // A pane keypress is usage, not a change to the task: it is recorded and
     // nothing is re-read or refreshed.
-    if let ObservedEvent::PaneKey { action, key, .. } = &event {
-        crate::service::record_usage_event_logged(
-            state.db.as_ref(),
-            &crate::models::UsageEvent::pane_key(action, key),
-        )
-        .await;
+    let Some(task_id) = event.task_id() else {
+        if let ObservedEvent::PaneKey { action, key } = &event {
+            crate::service::record_usage_event_logged(
+                state.db.as_ref(),
+                &crate::models::UsageEvent::pane_key(action, key),
+            )
+            .await;
+        }
         return ObserveOutcome::Applied;
-    }
-    let task_id = event.task_id();
+    };
     match apply(state, task_id, event).await {
         Ok(()) => {
             // agent-health.allium: HookEventsPushALiveRefresh. Scoped to this

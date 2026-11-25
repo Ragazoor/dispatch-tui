@@ -62,6 +62,7 @@ fn launch_with(f: &Fixture, may_resume: bool) {
     dispatch::launch_orchestrator(
         &dispatch::OrchestratorLaunch {
             name: NAME,
+            epic: EpicId(7),
             window: &f.window,
             dir: &f.dir,
             prompt: PROMPT,
@@ -83,7 +84,7 @@ fn the_session_runs_in_its_own_window_and_directory_under_its_name() {
 
     launch(&f);
 
-    assert!(f.server.has_window("orch-7"));
+    assert!(f.server.has_window("epic-7"));
     let line = await_stub_line(&f.server, |l| l.name == "claude").expect("claude started");
     assert_eq!(canonical(&line.cwd), dir_str(&f.dir));
     assert!(
@@ -123,13 +124,42 @@ fn the_session_carries_its_own_caller_identity_and_hook_name() {
     let entry = &written["mcpServers"]["dispatch"];
     assert_eq!(entry["headers"]["X-Caller-Orchestrator"], NAME);
     assert!(entry.get("headersHelper").is_none());
-    let pane = f.server.pane_ids("orch-7")[0].clone();
-    let start = f.server.pane_start_command(&pane);
+    let start = f
+        .server
+        .pane_ids("epic-7")
+        .iter()
+        .map(|pane| f.server.pane_start_command(pane))
+        .find(|start| start.contains("DISPATCH_ORCHESTRATOR"))
+        .expect("the orchestrator's own pane");
     assert!(
         start.contains(&format!("DISPATCH_ORCHESTRATOR={NAME}")),
         "{start}"
     );
     assert!(start.contains("-u DISPATCH_TASK_ID"), "{start}");
+}
+
+/// epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch. The window gets the
+/// side pane a task window gets, running the epic's pane and marked with the
+/// companion role, on the left of the orchestrator's own pane.
+#[test]
+fn the_window_opens_with_the_epic_pane_beside_the_session() {
+    let Some(f) = setup_or_skip() else { return };
+
+    launch(&f);
+
+    let line = await_stub_line(&f.server, |l| l.name == "dispatch").expect("the pane started");
+    assert!(line.args.contains("epic-pane 7"), "{}", line.args);
+    let panes = f.server.pane_ids("epic-7");
+    assert_eq!(panes.len(), 2);
+    let marked: Vec<&String> = panes
+        .iter()
+        .filter(|p| f.server.pane_option(p, "@dispatch_pane_role") == "agent_tree")
+        .collect();
+    assert_eq!(marked.len(), 1, "{panes:?}");
+    assert!(!f
+        .server
+        .pane_start_command(marked[0])
+        .contains("DISPATCH_ORCHESTRATOR"));
 }
 
 #[test]
@@ -188,11 +218,11 @@ fn a_start_after_a_death_does_not_continue() {
 #[test]
 fn a_launch_replaces_a_window_left_with_the_same_name() {
     let Some(f) = setup_or_skip() else { return };
-    f.server.tmux_ok(&["new-window", "-d", "-n", "orch-7"]);
+    f.server.tmux_ok(&["new-window", "-d", "-n", "epic-7"]);
 
     launch(&f);
 
-    assert_eq!(f.server.count_windows_named("orch-7"), 1);
+    assert_eq!(f.server.count_windows_named("epic-7"), 1);
     assert!(await_stub_line(&f.server, |l| l.name == "claude").is_some());
 }
 
@@ -204,7 +234,7 @@ fn ending_closes_the_window() {
 
     dispatch::end_orchestrator(&f.window, &f.server.runner()).expect("end");
 
-    assert!(!f.server.has_window("orch-7"));
+    assert!(!f.server.has_window("epic-7"));
     assert!(f.server.has_window("board"));
     assert_eq!(
         stub_lines(&f.server)

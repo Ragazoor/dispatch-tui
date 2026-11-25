@@ -194,6 +194,12 @@
 --     offers to start an orchestrator when the epic has none.
 --   - O16, notifications are for an item that waits for the operator and for
 --     a finished epic, and nothing else.
+--   - O19, an orchestrator is another kind of agent, not a thing apart.
+--     What makes a task agent's window good to work with applies to its
+--     window too. Its window is named after its epic, "epic-<epic id>",
+--     not "orch-<epic id>", and it gets the side pane a task window has,
+--     with its epic's open work in place of the file tree
+--     (epic-pane.allium).
 
 use "./core.allium" as core
 use "./store-split.allium" as split
@@ -461,7 +467,9 @@ rule OrchestratorWindowGone {
     @guidance
         -- The session ended without the board ending it: Claude exited, the
         -- window was closed by hand, or the machine restarted. The window
-        -- runs claude as its own process, so it closes when claude does. A
+        -- runs claude as its own process, so it closes when claude does: its
+        -- side pane leaves with it (epic-pane.allium:
+        -- EpicPaneLeavesWithItsSession). A
         -- launch that fails after its start was recorded ends the same way.
 }
 
@@ -488,7 +496,15 @@ rule StartOrchestratorSession {
     @guidance
         -- The start is written to the store before the window opens, in one
         -- write that checks the restart budget, so two ticks never launch
-        -- twice. orchestrator_window(o) is "orch-<epic id>".
+        -- twice. orchestrator_window(o) is "epic-<epic id>" (O19). A session
+        -- started before O19 keeps the "orch-<epic id>" window it opened:
+        -- the row records the window it holds, so the board finds it and
+        -- ends it by that name, and the next start opens under the new one.
+        --
+        -- Once the window is open and claude was sent to it, the board
+        -- splits the orchestrator's pane into it (OrchestratorWindowOpened;
+        -- epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch), as a task
+        -- window gets its side pane.
         --
         -- The session runs in a directory of its own under the data
         -- directory, orchestrators/epic-<epic id>, which is in no repository

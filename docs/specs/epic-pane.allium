@@ -1,0 +1,467 @@
+-- allium: 3
+-- epic-pane.allium
+--
+-- Scope: The companion pane inside an orchestrator's tmux window. An
+--        orchestrator works like a task agent in its own window, so its window
+--        gets the side pane a task window has. The pane has two views: the
+--        Agents view, which is the agent-tree pane's agents section, and the
+--        Epic view, which lists the open work of the orchestrator's epic by
+--        stage, in place of the file tree an orchestrator has no worktree for.
+-- Includes: When the pane opens and closes (at the session's launch, by the
+--           agent-tree toggle, by its exit key, with the window); the two views
+--           and the key that flips between them; what the Epic view lists,
+--           how it groups and orders the rows and what a row shows; what Space
+--           and Enter do on a row; the board read behind the Epic view.
+-- Excludes: The Agents view's own behaviour, which is agent-tree.allium's
+--           agents section unchanged (EpicPaneAgentsViewIsTheAgentsSection);
+--           the orchestrator's session and its window name
+--           (orchestrators.allium: StartOrchestratorSession); the toggle
+--           binding (agent-tree.allium: BindAgentTreeToggle); the keys' table
+--           (keybindings.allium: agent_tree.epic); how long a task has been in
+--           its stage, which the store does not record.
+-- Dependencies: Task, Epic, Orchestrator, ReadyMark, WaitingItem, TmuxWindow,
+--               TmuxPane from core.allium; PaneView, BoardPaneView,
+--               AgentListFilter and AgentWindowSelected from agent-tree.allium.
+--
+-- Decisions taken with the operator, recorded so they are not re-litigated:
+--   - E1, an orchestrator is another kind of agent, not a thing apart: what
+--     makes working with a task agent's window good applies to its window
+--     too. This spec gives it the side pane; the window's name is
+--     orchestrators.allium's (O19).
+--   - E2, the Epic view lists every task of the epic's subtree that is not
+--     done and is the orchestrator's business: running, in review, or a
+--     backlog task the orchestrator may start. Ready means what the
+--     orchestrator's start rule means (orchestrators.allium:
+--     counts_as_ready): a task with the ready mark, or under start rule
+--     everything any backlog task. Any other backlog task is not listed.
+--   - E3, a row names the task by its agent name and its title, never by its
+--     id. It shows the sub-status the board shows and a mark when an item
+--     about the task waits for the operator. It does not show how long the
+--     task has been in its stage: the store keeps no such time, and the
+--     operator chose not to add one here.
+--   - E4, the Epic view shows the whole epic. The board's repo filter and
+--     epic hide-list do not narrow it: the pane belongs to one epic, and a
+--     hidden task of that epic is still the orchestrator's work.
+
+use "./core.allium" as core
+use "./agent-tree.allium" as tree
+
+------------------------------------------------------------
+-- Value Types
+------------------------------------------------------------
+
+-- One listed task of the Epic view, as the board answered it.
+value EpicPaneRow {
+    task: core/Task
+    stage: EpicPaneStage
+    -- An open core/WaitingItem names this task.
+    waiting: Boolean
+}
+
+-- The board's answer to an epic pane: the epic, the rows of its Epic view,
+-- and the same agents answer a task's pane gets.
+--
+-- Named only as BoardEpicPaneView.epic_pane_view's return type, so it is
+-- reported as definition.unused, as agent-tree.allium's PaneView once was:
+-- allium check does not count a bare contract return type as a use.
+value EpicPaneView {
+    -- Null when the board does not hold the epic: not arrived yet, or deleted.
+    epic: core/Epic?
+    rows: [EpicPaneRow]
+    agents: tree/PaneView
+}
+
+------------------------------------------------------------
+-- Contracts
+------------------------------------------------------------
+
+contract BoardEpicPaneView {
+    -- The board's answer for epic `epic_id`. A board that could not be
+    -- reached or answered in a form the pane cannot read gives no answer:
+    -- that is a failed read, never an empty view.
+    epic_pane_view: (epic_id: Integer) -> EpicPaneView
+
+    @invariant AskingChangesNothing
+        -- As BoardPaneView's: answering writes nothing anywhere.
+
+    @invariant RowsAreTheSubtreesOpenWork
+        -- rows holds exactly the tasks of the epic and of every epic below
+        -- it, at any depth, that are running (stage running), in review
+        -- (stage review), or in backlog and counts_as_ready
+        -- (orchestrators.allium: a core/ReadyMark, or the epic's start rule
+        -- is everything) (stage ready). A done task, and a backlog task that
+        -- does not count as ready, are not rows. The board's
+        -- repo filter and epic hide-list do not narrow rows (E4).
+
+    @invariant RowsKeepTheBoardsOrder
+        -- rows comes grouped by stage, running first, then review, then
+        -- ready; inside a stage in the board's own card order: sort_order,
+        -- a null sorting as the task's id, then the id.
+
+    @invariant AgentsAsForATaskPane
+        -- agents is what BoardPaneView.pane_view answers, every invariant
+        -- of it included, with its task null: the epic pane has no task.
+
+    @invariant WaitingIsAnOpenItemOfTheTask
+        -- A row's waiting holds exactly when an open core/WaitingItem names
+        -- the row's task, on any host.
+}
+
+------------------------------------------------------------
+-- Enumerations
+------------------------------------------------------------
+
+enum EpicPaneStage { running | review | ready }
+
+-- The pane's two views. It starts on agents, as a task's pane does.
+enum EpicPaneFocus { agents | epic }
+
+------------------------------------------------------------
+-- Entities
+------------------------------------------------------------
+
+-- The companion pane inside one orchestrator's tmux window. Like
+-- tree/AgentTreePane it is no stored record: the pane is found in tmux by the
+-- same role marker (tree/HideAgentTreePane, "How the companion pane is
+-- identified").
+entity EpicPane {
+    window: core/TmuxWindow
+    orchestrator: core/Orchestrator
+    epic: orchestrator.epic
+
+    status: shown | hidden
+    tmux_pane: core/TmuxPane when status = shown
+
+    focus: EpicPaneFocus
+
+    -- The Epic view's rows, from the last successful read; a failed read
+    -- leaves them. Empty before the first read.
+    listed_rows: [EpicPaneRow]
+    -- Whether a read has succeeded since the renderer started.
+    read_once: Boolean
+    -- Whether the last successful read held the epic.
+    epic_found: Boolean
+    -- The task under the Epic view's cursor, a task of listed_rows; null when
+    -- that list is empty.
+    selected_row: core/Task?
+    last_rows_listed_at: Timestamp
+
+    -- The Agents view's state, the same fields tree/AgentTreePane holds for
+    -- its agents section, with the same meaning.
+    listed_agents: [core/Task]
+    listed_orchestrators: [core/Orchestrator]
+    agent_filter: tree/AgentListFilter
+    hidden_agent_count: Integer
+    selected_agent: core/Task?
+    pending_jump: core/Task?
+    pending_jump_reads: Integer
+
+    error_notice: String?
+
+    rows_refresh_due: status = shown and last_rows_listed_at + config.epic_pane_refresh_interval <= now
+}
+
+config {
+    -- How often the Epic view re-reads the board. The agents section keeps
+    -- its own timer (agent-tree.allium: agent_tree_agents_refresh_interval).
+    epic_pane_refresh_interval: Duration = 1.second
+}
+
+------------------------------------------------------------
+-- Rules
+------------------------------------------------------------
+
+rule SplitEpicPaneOnOrchestratorLaunch {
+    -- Every orchestrator window gets the pane the moment its session opens it.
+    when: OrchestratorWindowOpened(orchestrator)
+
+    requires: orchestrator.tmux_window != null
+
+    ensures: EpicPane.created(
+        window: orchestrator.tmux_window,
+        orchestrator: orchestrator,
+        status: shown,
+        tmux_pane: core/TmuxPane.created(),
+        focus: agents,
+        listed_rows: [],
+        read_once: false,
+        epic_found: false,
+        selected_row: null,
+        last_rows_listed_at: now - config.epic_pane_refresh_interval,
+        listed_agents: [],
+        listed_orchestrators: [],
+        agent_filter: running,
+        hidden_agent_count: 0,
+        selected_agent: null,
+        pending_jump: null,
+        pending_jump_reads: 0,
+        error_notice: null
+    )
+
+    @guidance
+        -- OrchestratorWindowOpened is the launch of StartOrchestratorSession
+        -- (orchestrators.allium) succeeding: the window exists and claude was
+        -- sent to it. The split is the one a task window gets
+        -- (tree/SplitAgentTreePaneOnAgentLaunch): on the left, at
+        -- config.agent_tree_pane_percent, focus kept on the orchestrator's
+        -- own pane, carrying the agent-tree role marker, started in the
+        -- orchestrator's directory. It runs `dispatch epic-pane <epic id>`.
+        -- A split that fails is logged and the session still starts.
+}
+
+rule HideEpicPane {
+    when: tree/ToggleAgentTreePane(user)
+
+    let pane = EpicPane{window: current_tmux_window()}
+
+    requires: exists pane
+    requires: pane.status = shown
+
+    ensures: pane.status = hidden
+    ensures: pane.tmux_pane = null
+
+    @guidance
+        -- The same toggle key as a task window's. The window is an
+        -- orchestrator's when its name is `epic-<epic id>`
+        -- (orchestrators.allium: orchestrator_window); the pane is found by
+        -- its role marker and killed, as tree/HideAgentTreePane does.
+}
+
+rule ShowEpicPane {
+    when: tree/ToggleAgentTreePane(user)
+
+    let pane = EpicPane{window: current_tmux_window()}
+
+    requires: exists pane
+    requires: pane.status = hidden
+
+    ensures: pane.status = shown
+    ensures: pane.tmux_pane = core/TmuxPane.created()
+    -- A fresh renderer, with fresh view state: as tree/ShowAgentTreePane.
+    ensures: pane.focus = agents
+    ensures: pane.listed_rows = []
+    ensures: pane.read_once = false
+    ensures: pane.epic_found = false
+    ensures: pane.selected_row = null
+    ensures: pane.last_rows_listed_at = now - config.epic_pane_refresh_interval
+    ensures: pane.listed_agents = []
+    ensures: pane.agent_filter = running
+    ensures: pane.hidden_agent_count = 0
+    ensures: pane.selected_agent = null
+    ensures: pane.pending_jump = null
+    ensures: pane.pending_jump_reads = 0
+    ensures: pane.error_notice = null
+
+    @guidance
+        -- The epic id comes from the window's name. An orchestrator window
+        -- that has no pane (its split failed, or it predates this spec) gets
+        -- one on the first toggle, as a task window does (tree/ShowAgentTreePane:
+        -- "Retrofit on toggle"). A window still named `orch-<epic id>` from
+        -- before O19 is not recognised and the toggle does nothing there: the
+        -- next session opens under the new name.
+}
+
+rule ExitEpicPane {
+    -- q or Ctrl-C stops the renderer, and tmux closes the pane with it.
+    when: ExitEpicPaneKeyPressed(user, pane)
+
+    requires: pane.status = shown
+
+    ensures: pane.status = hidden
+    ensures: pane.tmux_pane = null
+}
+
+rule EpicPaneLeavesWithItsSession {
+    -- The orchestrator's own pane went from the window (claude exited, or the
+    -- pane was closed by hand) and the epic pane is the last pane left there.
+    -- The pane exits, so tmux closes the window, and the board reads the
+    -- session as ended (orchestrators.allium: OrchestratorWindowGone), as it
+    -- did before the window had a side pane.
+    when: EpicPaneLeftAlone(pane)
+
+    requires: pane.status = shown
+
+    ensures: pane.status = hidden
+    ensures: pane.tmux_pane = null
+
+    @guidance
+        -- tmux closes a window only with its last pane, so without this a
+        -- dead session's window would stay open behind its side pane and the
+        -- board would never restart it. The pane asks tmux how many panes its
+        -- own window holds, by its own pane id ($TMUX_PANE), on its read
+        -- timer. A tmux that cannot answer is not taken as "alone".
+}
+
+rule DiscardEpicPaneOnWindowCleared {
+    -- The orchestrator's window went: the session ended, died, or the switch
+    -- went off. The pane was inside the window and goes with it.
+    when: orchestrator: core/Orchestrator.tmux_window transitions_to null
+
+    let pane = EpicPane{orchestrator: orchestrator}
+
+    requires: exists pane
+
+    ensures: not exists pane
+}
+
+rule RefreshEpicPaneRows {
+    -- A shown pane re-reads the board on its own timer.
+    when: pane: EpicPane.rows_refresh_due
+
+    requires: board_epic_view(pane.epic).ok
+
+    let answer = board_epic_view(pane.epic).value
+
+    ensures: pane.last_rows_listed_at = now
+    ensures: pane.read_once = true
+    ensures: pane.epic_found = answer.epic != null
+    ensures: pane.listed_rows = answer.rows
+    -- The cursor follows its task; when the task left the list it keeps its
+    -- row index, clamped to the last row; null when the list is empty.
+    ensures: pane.selected_row =
+        if pane.selected_row != null and pane.selected_row in tasks_of(answer.rows): pane.selected_row
+        else: row_at_clamped(tasks_of(answer.rows), row_index_of(tasks_of(pane.listed_rows), pane.selected_row))
+    -- A successful read ends a notice an earlier failed read left.
+    ensures:
+        if pane.error_notice = epic_read_failed_reason(): pane.error_notice = null
+
+    @guidance
+        -- board_epic_view(epic) is BoardEpicPaneView.epic_pane_view, run
+        -- beside the renderer so a slow board never delays a key. The same
+        -- read answers the Agents view's list (EpicPaneAgentsViewIsTheAgentsSection).
+        -- tasks_of(rows) is the rows' tasks in order; row_index_of and
+        -- row_at_clamped are agent-tree.allium's (CycleAgentListFilter).
+}
+
+rule EpicPaneReadFailureKeepsLastRows {
+    when: pane: EpicPane.rows_refresh_due
+
+    requires: not board_epic_view(pane.epic).ok
+
+    ensures: pane.last_rows_listed_at = now
+    ensures: pane.error_notice = epic_read_failed_reason()
+
+    @guidance
+        -- epic_read_failed_reason() names the board's address, as the agents
+        -- section's failed read does (tree/AgentTreeAgentListFailureKeepsLastList).
+        -- The rows stay as they were.
+}
+
+rule SwitchEpicPaneView {
+    -- `s` flips between the Agents view and the Epic view.
+    when: SwitchEpicPaneViewKeyPressed(user, pane)
+
+    requires: pane.status = shown
+
+    ensures: pane.focus = if pane.focus = agents: epic else: agents
+
+    @guidance
+        -- The key that flips a task's pane between its browse view and its
+        -- agents view (tree/SwitchAgentTreeView). Each view keeps its cursor
+        -- while hidden.
+}
+
+rule JumpFromEpicView {
+    -- Space or Enter on a row whose agent has a live window switches tmux
+    -- to that window.
+    when: EpicRowActivated(user, pane, target)
+
+    requires: pane.focus = epic
+    requires: target in tasks_of(pane.listed_rows)
+    requires: tree/is_live_agent(target)
+
+    -- observable output; no rule listens
+    ensures: tree/AgentWindowSelected(window: tree/current_agent(target).tmux_window)
+    ensures: pane.pending_jump = null
+}
+
+rule ResumeFromEpicView {
+    -- Space or Enter on a running or review row whose agent is detached asks
+    -- the board to resume it, as the Agents view does.
+    when: EpicRowActivated(user, pane, target)
+
+    requires: pane.focus = epic
+    requires: target in tasks_of(pane.listed_rows)
+    requires: target.is_detached
+
+    -- observable output; no rule listens: the pane sends it to the board
+    -- through BoardPaneView.resume_agent
+    ensures: tree/AgentResumeRequested(pane: pane, target: target)
+
+    @guidance
+        -- The answer is handled as in the Agents view
+        -- (tree/AgentTreeResumeAccepted, tree/AgentTreeResumeRefusedIsVisible,
+        -- tree/ResumeJumpWaitEnds): an accepted resume jumps to the window
+        -- once a read shows it attached. A ready row, and a row with no
+        -- worktree yet, has nothing to jump to or resume: Space does nothing
+        -- there and records nothing.
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+surface EpicPaneSurface {
+    facing user: core/Operator
+
+    context pane: EpicPane
+
+    exposes:
+        pane.status
+        pane.focus
+        pane.listed_rows
+        pane.selected_row
+        pane.epic_found
+        pane.error_notice
+
+    contracts:
+        demands BoardEpicPaneView
+
+    provides:
+        ExitEpicPaneKeyPressed(user, pane)
+        SwitchEpicPaneViewKeyPressed(user, pane)
+        EpicRowActivated(user, pane, target)
+
+    @guarantee EpicPaneAgentsViewIsTheAgentsSection
+        -- The Agents view is agent-tree.allium's agents section, unchanged:
+        -- the same rows, groups, filter, keys, jump, resume and notices
+        -- (tree/RefreshAgentTreeAgentList, tree/CycleAgentListFilter,
+        -- tree/JumpToAgentWindow, tree/JumpToOrchestratorWindow,
+        -- tree/ResumeDetachedAgentFromThePane and the rules after them), read
+        -- with no own task: every task row is another task's. The pane's own
+        -- orchestrator leads its epic's group like any listed orchestrator,
+        -- and Space on it jumps to the window the pane is already in.
+
+    @guarantee EpicViewLayout
+        -- The Epic view draws the epic's title in the pane's top border,
+        -- then one group per stage that has rows, in the order Running,
+        -- Review, Ready. A group starts with a header line naming the stage
+        -- and its row count, as "Running (3)". A stage with no rows draws no
+        -- header. Headers are decoration: never selectable, stepped over by
+        -- the cursor.
+
+    @guarantee EpicRowShowsNameTitleAndState
+        -- A row reads: a marker, the agent's name, the title, and, for a
+        -- running or review row, the sub-status in the board's own words
+        -- (active, needs input, stale, crashed, conflict, awaiting review,
+        -- changes requested, approved). The title is cut to fit the pane's
+        -- width; the name and the sub-status are not. The marker is "!" in
+        -- the warning colour when the row's waiting holds, "●" when its
+        -- agent has a live window, "○" when it is detached, and a blank
+        -- otherwise. The task's id is never shown (E3).
+
+    @guarantee EpicViewEmptyStates
+        -- Before the first successful read the view says it is waiting for
+        -- the board. A read without the epic says the board does not hold
+        -- epic <id>. An epic with no listed rows says it has no open tasks.
+
+    @guarantee EpicViewCursorKeys
+        -- The cursor motions of the agents section (j/k, Up/Down, gg, G,
+        -- Ctrl-D, Ctrl-U) move the Epic view's cursor, with the same clamp
+        -- and half-page rules (keybindings.allium: agent_tree.epic).
+
+    @guarantee EpicPaneNotice
+        -- error_notice shows in the pane's bottom border, which turns red
+        -- while it is set, and the next key press clears it, as in a task's
+        -- pane (tree/AgentTreeNoticeRedensBorder, tree/ClearAgentTreeErrorNotice).
+}

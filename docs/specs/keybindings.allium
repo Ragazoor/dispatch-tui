@@ -263,6 +263,7 @@ contract KeybindingDriftGate {
 --   agent_tree_tree              agent_tree.tree              companion pane, file-tree section
 --   agent_tree_commits           agent_tree.commits           companion pane, Commits section
 --   agent_tree_agents            agent_tree.agents            companion pane, Agents section
+--   agent_tree_epic              agent_tree.epic              an orchestrator's pane, Epic view (epic-pane.allium)
 --   agent_diff                   agent_diff                   the agent-tree diff pane
 --   tmux_global                  tmux.global                  prefixed tmux bindings
 --
@@ -360,6 +361,19 @@ contract KeybindingDriftGate {
 --                                               or with no row, it does
 --                                               nothing and records nothing
 --     h, l, Left and Right have no row here and do nothing.
+--   agent_tree.epic (an orchestrator's pane, epic-pane.allium; its Agents
+--   view is agent_tree.agents)
+--     exit_pane, toggle_focus, navigate_row_down, navigate_row_up,
+--     navigate_row_first, navigate_row_last, navigate_half_page_down,
+--     navigate_half_page_up — the same keys as in agent_tree.tree
+--     jump_to_agent              Space, Enter   takes effect (and records)
+--                                               only on a row whose agent
+--                                               has a window (it jumps there)
+--                                               or is detached (it resumes
+--                                               it); on a ready row, or with
+--                                               no row, it does nothing and
+--                                               records nothing
+--     Tab, BackTab, h, l, Left and Right have no row here and do nothing.
 --   agent_diff
 --     exit_pane                  q, Ctrl+C
 --     navigate_row_down          j, Down
@@ -404,7 +418,8 @@ enum KeyNamespace {
     board_confirm_start_orchestrator | board_confirm_resolve_item |
     board_key_editor | board_key_editor_search | board_key_capture |
     board_confirm_discard_key_edits |
-    agent_tree_tree | agent_tree_commits | agent_tree_agents | agent_diff |
+    agent_tree_tree | agent_tree_commits | agent_tree_agents | agent_tree_epic |
+    agent_diff |
     tmux_global
 }
 
@@ -1662,7 +1677,8 @@ surface KeyInput {
         -- the same for whatever modified key a row lists.
 
     @guarantee PanesRecordUsageLikeTheBoard
-        -- The agent-tree companion pane and the diff pane record each press
+        -- The agent-tree companion pane, the diff pane and an orchestrator's
+        -- pane (epic-pane.allium) record each press
         -- that takes effect exactly as the board does
         -- (observability.allium: KeypressRecordsFeatureUsage), under the
         -- row's action id, with the key_label as detail. They are separate
@@ -1670,7 +1686,7 @@ surface KeyInput {
         -- (agent-tree.allium: PanesReadThroughTheBoard), so the board does
         -- the recording: each press that takes effect is sent to the running
         -- board over the board's port — the hook endpoint, as
-        -- ObservedEvent::PaneKey { task_id, action, key } — and the board
+        -- ObservedEvent::PaneKey { action, key }, which names no task — and the board
         -- records the keybinding usage event through
         -- record_usage_event_logged, so a failed write warns on the usage
         -- target (observability.allium: UsageWriteFailureIsSilent). The board

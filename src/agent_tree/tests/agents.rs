@@ -102,6 +102,7 @@ fn a_fresh_pane_with_only_detached_agents_shows_none_under_a_running_badge() {
     let title = crate::agent_tree::render::agents::agents_title(
         crate::keybindings::KEY_BINDINGS,
         rig.state.agents.filter(),
+        None,
     );
     assert!(title.contains("[running]"), "{title}");
 }
@@ -907,7 +908,7 @@ async fn the_boards_orchestrators_lead_their_epic_groups() {
     let five = pane_epic(5, &["Five"]);
     let orchestrator = |epic: &crate::hooks::wire::PaneEpic| crate::hooks::wire::PaneOrchestrator {
         name: format!("orch {}", epic.id.0),
-        tmux_window: format!("orch-{}", epic.id.0),
+        tmux_window: format!("epic-{}", epic.id.0),
         epic: epic.clone(),
     };
     let board = FakeBoard(Ok(crate::hooks::wire::PaneView {
@@ -935,7 +936,7 @@ async fn the_boards_orchestrators_lead_their_epic_groups() {
             AgentRowId::Orchestrator(five.id),
         ]
     );
-    assert_eq!(rows[0].window, Some(test_tmux_window("orch-3")));
+    assert_eq!(rows[0].window, Some(test_tmux_window("epic-3")));
     assert!(!rows[0].is_own);
 }
 
@@ -1050,7 +1051,8 @@ fn the_drawn_section_titles_name_the_users_keys_from_the_override_file() {
     let agents = draw(&mut state);
     assert!(
         agents.contains(
-            crate::agent_tree::render::agents::agents_title(remapped, AgentFilter::Running).trim()
+            crate::agent_tree::render::agents::agents_title(remapped, AgentFilter::Running, None)
+                .trim()
         ),
         "{agents}"
     );

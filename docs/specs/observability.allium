@@ -302,7 +302,8 @@ rule UsageWriteFailureIsSilent {
 rule KeypressRecordsFeatureUsage {
     -- Every keypress the TUI acts on records exactly one keybinding usage
     -- event, naming the effect it had and the key that produced it. "The
-    -- TUI" here includes the agent-tree companion pane and its diff pane:
+    -- TUI" here includes the agent-tree companion pane, its diff pane and an
+    -- orchestrator's pane (epic-pane.allium):
     -- they are separate processes from the board, and each press of theirs
     -- is recorded under the same rule — by the board, to which the pane sends
     -- it (see the guidance below). The action recorded is always the action
@@ -379,9 +380,9 @@ rule KeypressRecordsFeatureUsage {
         -- still recorded: the key that opened the field, the cursor moves in
         -- a field that also drives a candidate list, and the submit or cancel
         -- that closes it.
-        -- The agent-tree companion and diff panes open no store connection;
-        -- each press that takes effect is sent to the running board over its
-        -- hook endpoint with its task id, action and key, and the board
+        -- The agent-tree companion, diff and orchestrator's panes open no store
+        -- connection; each press that takes effect is sent to the running
+        -- board over its hook endpoint with its action and key, and the board
         -- records it like its own presses, without treating it as a task
         -- change, so no refresh is pushed. The
         -- send runs beside the pane's render loop, the pane waits for

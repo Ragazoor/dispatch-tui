@@ -25,4 +25,6 @@ mod tests;
 
 pub use dispatch::handle_mcp;
 pub use dispatch::TOOL_NAMES;
-pub use hooks::{handle_hook, handle_hook_body, handle_pane_resume, handle_pane_view};
+pub use hooks::{
+    handle_epic_pane_view, handle_hook, handle_hook_body, handle_pane_resume, handle_pane_view,
+};

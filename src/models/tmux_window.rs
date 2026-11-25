@@ -20,6 +20,9 @@ use super::TaskId;
 /// The `task-` prefix every dispatched agent's window name carries.
 const TASK_WINDOW_PREFIX: &str = "task-";
 
+/// The prefix an epic orchestrator's window name carries.
+const ORCHESTRATOR_WINDOW_PREFIX: &str = "epic-";
+
 /// The prefix the board's own popped-out editor windows carry.
 const EDITOR_WINDOW_PREFIX: &str = "dispatch-edit-";
 
@@ -156,7 +159,10 @@ impl TmuxWindow {
     /// The window name of epic `epic_id`'s orchestrator: the name the store
     /// records for it.
     pub fn for_orchestrator(epic_id: super::EpicId) -> Self {
-        Self(Cow::Owned(format!("orch-{}", epic_id.0)))
+        Self(Cow::Owned(format!(
+            "{ORCHESTRATOR_WINDOW_PREFIX}{}",
+            epic_id.0
+        )))
     }
 
     /// The window name for a popped-out editor, disambiguated by `nanos`.
@@ -212,6 +218,15 @@ impl TmuxWindow {
     pub fn task_id(&self) -> Option<TaskId> {
         self.0.strip_prefix(TASK_WINDOW_PREFIX)?.parse().ok()
     }
+
+    /// The epic whose orchestrator this window belongs to, or `None` for any
+    /// other window.
+    pub fn orchestrated_epic(&self) -> Option<super::EpicId> {
+        self.0
+            .strip_prefix(ORCHESTRATOR_WINDOW_PREFIX)?
+            .parse()
+            .ok()
+    }
 }
 
 /// Compare a window against a literal name without unwrapping it first.
@@ -258,6 +273,22 @@ mod tests {
     fn task_id_roundtrips_with_for_task() {
         let window = TmuxWindow::for_task(TaskId(42));
         assert_eq!(window.task_id(), Some(TaskId(42)));
+    }
+
+    #[test]
+    fn an_orchestrator_window_is_named_after_its_epic() {
+        let window = TmuxWindow::for_orchestrator(crate::models::EpicId(7));
+        assert_eq!(window.as_str(), "epic-7");
+        assert_eq!(window.orchestrated_epic(), Some(crate::models::EpicId(7)));
+        assert_eq!(window.task_id(), None);
+    }
+
+    #[test]
+    fn orchestrated_epic_is_none_for_other_windows() {
+        for name in ["TUI", "task-7", "orch-7", "epic-", "epic-abc"] {
+            let window = TmuxWindow::parse(name).expect("valid window name");
+            assert_eq!(window.orchestrated_epic(), None, "{name}");
+        }
     }
 
     #[test]

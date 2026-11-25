@@ -3,6 +3,7 @@ use super::*;
 mod crud;
 mod dispatch;
 mod dispatch_requests;
+mod epic_pane;
 mod pane_filter;
 mod resume;
 mod session_requests;

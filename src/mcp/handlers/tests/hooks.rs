@@ -146,7 +146,6 @@ async fn a_pane_keypress_is_recorded_as_keybinding_usage() {
     )
     .await;
     let request = HookRequest::Observe(ObservedEvent::PaneKey {
-        task_id: TaskId(1),
         action: "navigate_half_page_down".to_string(),
         key: "d".to_string(),
     });

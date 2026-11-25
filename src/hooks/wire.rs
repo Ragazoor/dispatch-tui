@@ -88,25 +88,24 @@ pub enum ObservedEvent {
         target: String,
         body: String,
     },
-    /// A key pressed in the task's agent-tree or diff pane that took effect:
-    /// the row's action id and the key as the board records it. The pane has
-    /// no store connection, so the board records the usage event
+    /// A key pressed in an agent-tree, diff or orchestrator's pane that took
+    /// effect: the row's action id and the key as the board records it. The
+    /// pane has no store connection, so the board records the usage event
     /// (`PanesRecordUsageLikeTheBoard` in `docs/specs/keybindings.allium`).
-    PaneKey {
-        task_id: TaskId,
-        action: String,
-        key: String,
-    },
+    /// It names no task: usage is recorded per key, and an orchestrator's
+    /// pane has none.
+    PaneKey { action: String, key: String },
 }
 
 impl ObservedEvent {
-    pub fn task_id(&self) -> TaskId {
+    /// The task the observation is about; `None` for a pane keypress.
+    pub fn task_id(&self) -> Option<TaskId> {
         match self {
             Self::Event { task_id, .. }
             | Self::Subagent { task_id, .. }
             | Self::SubagentClear { task_id }
-            | Self::PeerMessage { task_id, .. }
-            | Self::PaneKey { task_id, .. } => *task_id,
+            | Self::PeerMessage { task_id, .. } => Some(*task_id),
+            Self::PaneKey { .. } => None,
         }
     }
 
@@ -291,6 +290,49 @@ pub struct PaneEpicRef {
     pub title: String,
 }
 
+// ---------------------------------------------------------------------------
+// BoardEpicPaneView (epic-pane.allium): what the board answers an
+// orchestrator's pane.
+// ---------------------------------------------------------------------------
+
+/// The path the board answers an orchestrator's pane on, beside
+/// [`PANE_VIEW_PATH`]. POST, with an [`EpicPaneViewRequest`] body; the answer
+/// is an [`EpicPaneView`].
+pub const EPIC_PANE_VIEW_PATH: &str = "/epic-pane-view";
+
+/// An orchestrator's pane's question: what is open in this epic?
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpicPaneViewRequest {
+    pub epic_id: EpicId,
+}
+
+/// `epic-pane.allium`'s `EpicPaneView`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpicPaneView {
+    /// The epic's title; absent when the board does not hold the epic.
+    pub epic_title: Option<String>,
+    /// The Epic view's rows, grouped by stage and in the board's card order.
+    pub rows: Vec<EpicPaneTask>,
+    /// The Agents view's answer, as a task's pane gets it, with no task.
+    pub agents: PaneView,
+}
+
+/// One row of the Epic view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpicPaneTask {
+    pub id: TaskId,
+    pub agent_name: String,
+    pub title: String,
+    pub stage: crate::models::EpicPaneStage,
+    /// The board's word for the sub-status; absent for a ready row.
+    pub sub_status: Option<String>,
+    pub waiting: bool,
+    /// The agent's window when it has one.
+    pub tmux_window: Option<String>,
+    /// Running or in review with a worktree and no window: Space resumes it.
+    pub detached: bool,
+}
+
 /// The path a companion pane asks the board to resume a detached agent on,
 /// beside [`PANE_VIEW_PATH`]. POST, with a [`PaneResumeRequest`] body; the
 /// answer is a [`PaneResumeAnswer`]. See `BoardPaneView.resume_agent` and
@@ -348,6 +390,23 @@ mod pane_epic_tests {
         let view: PaneView =
             serde_json::from_str(r#"{"task":null,"live_agents":[]}"#).expect("parse");
         assert!(view.orchestrators.is_empty());
+    }
+
+    /// A task pane started before the keypress stopped naming its task still
+    /// sends `task_id`; the board reads it all the same.
+    #[test]
+    fn a_pane_keypress_that_still_names_its_task_reads() {
+        let event: ObservedEvent = serde_json::from_str(
+            r#"{"event":"pane_key","task_id":4,"action":"exit_pane","key":"q"}"#,
+        )
+        .expect("parse");
+        assert_eq!(
+            event,
+            ObservedEvent::PaneKey {
+                action: "exit_pane".into(),
+                key: "q".into()
+            }
+        );
     }
 
     #[test]

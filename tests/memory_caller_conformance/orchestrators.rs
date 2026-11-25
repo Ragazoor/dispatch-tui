@@ -382,7 +382,7 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         let (id_real, id_mem) = (id_of(&rows_real), id_of(&rows_mem));
         assert_eq!(id_real, id_mem, "ids are assigned alike");
         let id = id_real;
-        let window = format!("orch-{}", epic.0);
+        let window = format!("epic-{}", epic.0);
 
         // Start, die, the one restart, die again: the budget is spent.
         assert_eq!(both!(start_orchestrator_session(id, host, false)), None);

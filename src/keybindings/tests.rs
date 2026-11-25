@@ -928,11 +928,11 @@ fn pane_section_titles_name_their_rows_keys() {
         );
     }
     assert_eq!(
-        agents_title(KEY_BINDINGS, AgentFilter::All),
+        agents_title(KEY_BINDINGS, AgentFilter::All, None),
         " Agents (Tab: running, s: browse) "
     );
     assert_eq!(
-        agents_title(KEY_BINDINGS, AgentFilter::Running),
+        agents_title(KEY_BINDINGS, AgentFilter::Running, None),
         " Agents [running] (Tab: all, s: browse) "
     );
     assert_eq!(commits_title(KEY_BINDINGS), " Commits (Tab, s: agents) ");
@@ -955,11 +955,11 @@ fn pane_section_titles_name_the_users_keys_from_the_override_file() {
     )
     .table;
     assert_eq!(
-        agents_title(table, AgentFilter::All),
+        agents_title(table, AgentFilter::All, None),
         " Agents (Ctrl+F: running, Ctrl+B: browse) "
     );
     assert_eq!(
-        agents_title(table, AgentFilter::Running),
+        agents_title(table, AgentFilter::Running, None),
         " Agents [running] (Ctrl+F: all, Ctrl+B: browse) "
     );
     assert_eq!(commits_title(table), " Commits (Ctrl+W, s: agents) ");

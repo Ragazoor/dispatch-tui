@@ -396,8 +396,14 @@ use super::*;
 /// (`orchestrators.allium: OrchestratorClosesATask`). A reducer an old module
 /// lacks.
 ///
+/// Bumped: an orchestrator's session records the window `epic-<epic id>`,
+/// not `orch-<epic id>` (`orchestrator_window_name`; `orchestrators.allium:
+/// StartOrchestratorSession`, O19). A board on an older build opens
+/// `orch-<epic id>`, finds the recorded window missing, and reads every
+/// session it starts as dead.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 74;
+pub const RULES_VERSION: i64 = 75;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

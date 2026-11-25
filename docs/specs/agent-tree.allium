@@ -213,9 +213,8 @@ value AgentCommit {
 -- whose agent is detached (core/Task.is_detached), narrowed by the board's
 -- filter (ListsFollowTheBoardFilter), as RefreshAgentTreeAgentList lists them.
 --
--- Named only as BoardPaneView.pane_view's return type, PaneView is reported
--- as definition.unused: allium check does not count a bare contract return
--- type as a use.
+-- Returned by BoardPaneView.pane_view, and carried as the agents half of an
+-- orchestrator's pane's answer (epic-pane.allium: EpicPaneView).
 value PaneView {
     -- Never narrowed by the filter: the tree and the commits section of a
     -- pane whose own agent the board hides still show its work.
@@ -451,9 +450,10 @@ entity AgentTreePane {
     -- (see OneCompanionPanePerAgentWindow).
     window: core/TmuxWindow
 
-    -- The task this pane renders. Required: a companion pane exists only for a
-    -- task-agent window; a window with no task gets no pane at all — see
+    -- The task this pane renders. Required: this pane exists only for a
+    -- task-agent window; a window with no task gets no tree pane — see
     -- SplitAgentTreePaneOnAgentLaunch's "Only task windows get a pane" note.
+    -- An orchestrator's window gets epic-pane.allium's EpicPane instead.
     --
     -- The task supplies two things the git queries need and nothing else can:
     -- its worktree (pane.root) and its base_branch. The worktree is all the
@@ -1042,8 +1042,13 @@ rule SplitAgentTreePaneOnAgentLaunch {
         -- first place. Such a pane would also be covered by neither
         -- pane-teardown rule below, since both key off a Task. This holds by
         -- structure: every window-creation path that launches an agent has a
-        -- task. The toggle, which acts on any focused window, is a no-op on a
-        -- window whose name is not `task-<id>`.
+        -- task. An orchestrator's window has no task either, and gets a pane
+        -- of its own kind (epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch),
+        -- which shows its epic's work in place of a tree. The toggle, which
+        -- acts on any focused window, opens and closes that pane on a window
+        -- named `epic-<epic id>` (epic-pane.allium: HideEpicPane, ShowEpicPane)
+        -- and is a no-op on a window whose name is neither that nor
+        -- `task-<id>`.
 }
 
 rule HideAgentTreePane {
@@ -1145,13 +1150,14 @@ rule HideAgentTreePane {
         -- window's companion pane to the task the new name implies
         -- (see SwapSplitPane's guidance).
         --
-        -- A window name that doesn't parse as `task-<id>` (the inverse of
-        -- src/models/tmux_window.rs::for_task — the board's own TUI window,
-        -- an editor window, anything else) never reaches the `exists pane`
-        -- check at all: src/dispatch/agents.rs::toggle_agent_tree_pane
-        -- short-circuits to a no-op before issuing
-        -- any tmux call, which stands in for "not exists pane" without a
-        -- record to test.
+        -- A window name that parses as neither `task-<id>` (the inverse of
+        -- src/models/tmux_window.rs::for_task) nor `epic-<epic id>` (an
+        -- orchestrator's window, whose pane is epic-pane.allium's) — the
+        -- board's own TUI window, an editor window, anything else — never
+        -- reaches the `exists pane` check at all:
+        -- src/dispatch/agents.rs::toggle_agent_tree_pane short-circuits to a
+        -- no-op before issuing any tmux call, which stands in for "not exists
+        -- pane" without a record to test.
         --
         -- An argv string that is not a window NAME at all is a third no-op,
         -- one step earlier still. The keybinding hands this process whatever
@@ -3460,8 +3466,9 @@ surface AgentTreeCompanionPane {
         -- task agent's row. It is indented like the group's task rows. The
         -- agents filter shows it under `running` as well as `all`, since
         -- it is always live. Space or Enter on it jumps to its window
-        -- (JumpToOrchestratorWindow); it is never the pane's own row and has
-        -- no resume.
+        -- (JumpToOrchestratorWindow); it is never a task pane's own row and
+        -- has no resume. In an orchestrator's own pane (epic-pane.allium) its
+        -- row is listed like any other and jumps to the window already shown.
 
     @guarantee AgentListNamesHiddenAgents
         -- When pane.hidden_agent_count is above zero, the agents section ends

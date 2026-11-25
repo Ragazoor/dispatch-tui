@@ -178,6 +178,15 @@ enum Commands {
         #[command(flatten)]
         board: dispatch_tui::hooks::BoardAddress,
     },
+    /// Render the side pane in an epic orchestrator's window: the agents list
+    /// and the epic's open work by stage (see docs/specs/epic-pane.allium).
+    /// Runs as its own process in a tmux pane, like `agent-tree`.
+    EpicPane {
+        /// Epic ID whose open work to render
+        epic_id: i64,
+        #[command(flatten)]
+        board: dispatch_tui::hooks::BoardAddress,
+    },
     /// Render the diffs of whatever that task's agent-tree pane currently has
     /// open (see docs/specs/agent-tree.allium's AgentTreeDiffPane surface).
     /// Split beneath the tree by the tree itself; a separate process for the
@@ -359,6 +368,7 @@ fn is_pane_command(command: &Commands) -> bool {
         command,
         Commands::AgentTree { .. }
             | Commands::AgentDiff { .. }
+            | Commands::EpicPane { .. }
             | Commands::ToggleAgentTreePane { .. }
     )
 }
@@ -509,6 +519,18 @@ async fn cmd_agent_tree(
     // Best-effort: a renderer that cannot open the log still renders.
     let _ = init_app_log_subscriber(data_dir);
     dispatch_tui::cli::agent_tree::run(data_dir, board_port, task_id).await
+}
+
+/// The side pane in an orchestrator's window. Same alternate-screen
+/// constraint as [`cmd_agent_tree`], so the same best-effort log redirection.
+async fn cmd_epic_pane(data_dir: &std::path::Path, board_port: u16, epic_id: i64) -> Result<()> {
+    let _ = init_app_log_subscriber(data_dir);
+    dispatch_tui::agent_tree::epic_pane::run(
+        data_dir,
+        board_port,
+        dispatch_tui::models::EpicId(epic_id),
+    )
+    .await
 }
 
 /// The diff pane beneath the tree. Same alternate-screen constraint as
@@ -1023,6 +1045,9 @@ async fn run_async(
         Commands::AgentTree { task_id, board } => {
             cmd_agent_tree(data_dir, board.port, task_id).await?
         }
+        Commands::EpicPane { epic_id, board } => {
+            cmd_epic_pane(data_dir, board.port, epic_id).await?
+        }
         Commands::AgentDiff { task_id, board } => {
             cmd_agent_diff(data_dir, board.port, task_id).await?
         }
@@ -1209,6 +1234,12 @@ mod tests {
         .await
         .unwrap_err();
         assert!(error.to_string().contains("Failed to parse"), "{error}");
+    }
+
+    #[test]
+    fn epic_pane_takes_its_epic_id() {
+        let cli = Cli::try_parse_from(["dispatch", "epic-pane", "7"]).unwrap();
+        assert!(matches!(cli.command, Commands::EpicPane { epic_id: 7, .. }));
     }
 
     #[test]

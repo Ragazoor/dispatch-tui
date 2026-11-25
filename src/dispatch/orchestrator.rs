@@ -4,7 +4,9 @@
 //!
 //! An orchestrator is no task agent: it has no worktree, no task and no
 //! verify command. It runs in a directory of its own under the data
-//! directory, in a window whose only process is `claude`, so the window
+//! directory, in a window whose only processes are `claude` and its side pane,
+//! which exits when `claude`'s pane goes (`epic-pane.allium:
+//! EpicPaneLeavesWithItsSession`), so the window
 //! closes when the session ends.
 
 use std::path::{Path, PathBuf};
@@ -36,6 +38,8 @@ pub fn orchestrator_dir(data_dir: &Path, epic_id: crate::models::EpicId) -> Path
 /// What one launch needs.
 pub struct OrchestratorLaunch<'a> {
     pub name: &'a str,
+    /// The orchestrated epic, which its side pane shows.
+    pub epic: crate::models::EpicId,
     pub window: &'a TmuxWindow,
     pub dir: &'a Path,
     pub prompt: &'a str,
@@ -90,6 +94,8 @@ pub fn launch_orchestrator(
     tmux::kill_window_if_present(launch.window, runner)?;
     tmux::new_window_running(launch.window, &dir, &argv, runner)
         .context("failed to open the orchestrator's window")?;
+    // `epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch`.
+    super::agents::spawn_epic_pane(launch.window, launch.epic, Some(&dir), runner);
     tracing::info!(orchestrator = launch.name, window = %launch.window.as_str(), resume, "orchestrator started");
     Ok(())
 }

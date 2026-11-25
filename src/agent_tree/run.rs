@@ -291,22 +291,26 @@ pub(crate) struct ResumeRequests {
 impl ResumeRequests {
     /// Ask for `task` to be resumed. A worker that has gone away is a board
     /// that cannot be asked, shown as such.
-    fn request(&self, task: TaskId, state: &mut RenderState) {
+    pub(crate) fn request(&self, task: TaskId, state: &mut RenderState) {
         if self.requests.send(task).is_err() {
             state.adopt_resume_answer(task, Err("the resume worker has stopped".to_string()));
         }
     }
 
     /// Take every answer that has arrived since the last pass.
-    fn drain(&self, state: &mut RenderState) {
+    /// Whether any answer arrived.
+    pub(crate) fn drain(&self, state: &mut RenderState) -> bool {
+        let mut any = false;
         while let Ok((task, answer)) = self.answers.try_recv() {
             state.adopt_resume_answer(task, answer);
+            any = true;
         }
+        any
     }
 }
 
 /// Start the worker that sends resume requests to the board.
-fn spawn_resume_worker(
+pub(crate) fn spawn_resume_worker(
     source: std::sync::Arc<dyn crate::agent_tree::pane::PaneViewSource>,
 ) -> (ResumeRequests, tokio::task::JoinHandle<()>) {
     let (requests, mut incoming) = tokio::sync::mpsc::unbounded_channel::<TaskId>();
@@ -531,7 +535,7 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
     let (agent_reads, poller) =
         spawn_agent_list_poller(source.clone(), task_id, AGENTS_REFRESH_INTERVAL);
     let (resumes, resume_worker) = spawn_resume_worker(source.clone());
-    let mut usage = crate::agent_tree::pane::PaneUsage::new(board_port, task_id);
+    let mut usage = crate::agent_tree::pane::PaneUsage::new(board_port);
     // Before the startup screen, which already answers the exit keys
     // (keybindings.allium: PanesLoadTheirOwnTable).
     let key_table = crate::keybindings::load_key_table(
@@ -595,12 +599,21 @@ pub(crate) async fn read_agent_list(
             source.board_address()
         )
     })?;
+    Ok(agent_list_from(view, Some(own)))
+}
+
+/// The agents section's rows from one board answer. `own` is the pane's own
+/// task, dimmed and not jumpable; an orchestrator's pane has none.
+pub(crate) fn agent_list_from(
+    view: crate::hooks::wire::PaneView,
+    own: Option<TaskId>,
+) -> AgentList {
     let row = |agent: crate::hooks::wire::PaneAgent, window: Option<TmuxWindow>| AgentRow {
         id: crate::agent_tree::render::agents::AgentRowId::Task(agent.id),
         title: agent.title,
         agent_name: agent.agent_name,
         window,
-        is_own: agent.id == own,
+        is_own: Some(agent.id) == own,
         epic: agent.epic,
     };
     let hidden = view.hidden_agents;
@@ -621,7 +634,7 @@ pub(crate) async fn read_agent_list(
     // Grouped by epic and laid out as the compact epic tree; epicless last,
     // tasks by id inside a group (RefreshAgentTreeAgentList's grouped_by_epic).
     crate::agent_tree::render::agents::order_rows(&mut rows);
-    Ok(AgentList { rows, hidden })
+    AgentList { rows, hidden }
 }
 
 /// Read the board's task list on its own timer and send each read, reduced to
@@ -636,6 +649,23 @@ pub(crate) fn spawn_agent_list_poller(
     own: TaskId,
     every: Duration,
 ) -> (AgentReads, tokio::task::JoinHandle<()>) {
+    spawn_board_poller(every, move || {
+        let source = source.clone();
+        async move { read_agent_list(&*source, own).await }
+    })
+}
+
+/// Run `read` on a timer beside a pane's render loop and send every answer to
+/// it; stops when the loop has gone.
+pub(crate) fn spawn_board_poller<T, F, Fut>(
+    every: Duration,
+    read: F,
+) -> (std::sync::mpsc::Receiver<T>, tokio::task::JoinHandle<()>)
+where
+    T: Send + 'static,
+    F: Fn() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = T> + Send,
+{
     let (tx, rx) = std::sync::mpsc::channel();
     let handle = tokio::spawn(async move {
         // Every read is sent, changed or not: a pending resume jump counts
@@ -643,13 +673,11 @@ pub(crate) fn spawn_agent_list_poller(
         // failed leaves the list exactly as it was. Re-adopting an identical
         // list is harmless — the cursor stays on its task.
         // `interval`'s first tick resolves immediately, so the read below still
-        // fires right away on the first pass — the tick before it only delays
-        // every pass after that, same as the sleep-after-read it replaces.
+        // fires right away on the first pass.
         let mut ticker = tokio::time::interval(every);
         loop {
             ticker.tick().await;
-            let read = read_agent_list(&*source, own).await;
-            if tx.send(read).is_err() {
+            if tx.send(read().await).is_err() {
                 return;
             }
         }

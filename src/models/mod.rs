@@ -71,6 +71,8 @@ pub mod agents;
 pub use agents::*;
 pub mod orchestration;
 pub use orchestration::*;
+pub mod epic_pane;
+pub use epic_pane::{epic_pane_rows, EpicPaneRow, EpicPaneStage};
 pub mod feed_request;
 pub use feed_request::*;
 pub mod session_request;

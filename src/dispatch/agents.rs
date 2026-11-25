@@ -111,6 +111,9 @@ const AGENT_TREE_PANE_PERCENT: u8 = 30;
 /// ([`tmux::PANE_ROLE_OPTION`]), not by what it is running.
 const AGENT_TREE_SUBCOMMAND: &str = "agent-tree";
 
+/// The subcommand an orchestrator's side pane runs (`epic-pane.allium`).
+const EPIC_PANE_SUBCOMMAND: &str = "epic-pane";
+
 /// The companion agent-tree pane in `window`, if it has one.
 ///
 /// Identified by the role marker [`spawn_agent_tree_pane`] writes on the pane,
@@ -172,23 +175,55 @@ fn spawn_agent_tree_pane(
     worktree: Option<&str>,
     runner: &dyn ProcessRunner,
 ) {
-    let id_arg = task_id.0.to_string();
+    spawn_companion_pane(
+        tmux_window,
+        AGENT_TREE_SUBCOMMAND,
+        task_id.0,
+        worktree,
+        runner,
+    );
+}
+
+/// Split the side pane into an epic orchestrator's window: `dispatch
+/// epic-pane <epic_id>`, marked with the same role as a task's tree pane, so
+/// the toggle finds and hides it the same way (`epic-pane.allium:
+/// SplitEpicPaneOnOrchestratorLaunch`). Best-effort like the task's.
+pub(crate) fn spawn_epic_pane(
+    tmux_window: &TmuxWindow,
+    epic: crate::models::EpicId,
+    dir: Option<&str>,
+    runner: &dyn ProcessRunner,
+) {
+    spawn_companion_pane(tmux_window, EPIC_PANE_SUBCOMMAND, epic.0, dir, runner);
+}
+
+/// The split both side panes share: `dispatch <subcommand> <id>` on the left
+/// of the window, marked with the companion role.
+fn spawn_companion_pane(
+    tmux_window: &TmuxWindow,
+    subcommand: &str,
+    id: i64,
+    start_dir: Option<&str>,
+    runner: &dyn ProcessRunner,
+) {
+    let id_arg = id.to_string();
     // Passed as argv (`split-window --`), so the binary needs no shell quoting.
     let dispatch_bin = runner.agent_binaries().dispatch;
     let pane = match tmux::split_window_horizontal_running(
         tmux_window.as_str(),
         AGENT_TREE_PANE_PERCENT,
-        &[&dispatch_bin, AGENT_TREE_SUBCOMMAND, &id_arg],
-        worktree,
+        &[&dispatch_bin, subcommand, &id_arg],
+        start_dir,
         runner,
     ) {
         Ok(pane) => pane,
         Err(e) => {
             tracing::warn!(
-                task_id = task_id.0,
+                id,
+                subcommand,
                 %tmux_window,
                 error = %e,
-                "failed to open agent-tree companion pane"
+                "failed to open the companion pane"
             );
             return;
         }
@@ -206,10 +241,10 @@ fn spawn_agent_tree_pane(
         runner,
     ) {
         tracing::warn!(
-            task_id = task_id.0,
+            id,
             %pane,
             error = %e,
-            "failed to mark the agent-tree companion pane with its role"
+            "failed to mark the companion pane with its role"
         );
     }
 }
@@ -246,8 +281,13 @@ fn window_worktree(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Option<St
 /// A no-op (not an error) for any window that isn't a task-agent window —
 /// pressing the toggle key in the board TUI's own window does nothing.
 pub fn toggle_agent_tree_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
-    let Some(task_id) = window.task_id() else {
-        return Ok(());
+    // A task's window gets the tree; an orchestrator's gets the epic pane
+    // (`epic-pane.allium: ShowEpicPane`), started with no directory: its
+    // window carries no worktree.
+    let owner = match (window.task_id(), window.orchestrated_epic()) {
+        (Some(task_id), _) => Ok(task_id),
+        (None, Some(epic)) => Err(epic),
+        (None, None) => return Ok(()),
     };
 
     // One lookup, both roles. Asking per role would pay a round-trip each and,
@@ -259,8 +299,13 @@ pub fn toggle_agent_tree_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) -
         .any(|(_, role)| role == tmux::PANE_ROLE_AGENT_TREE);
 
     if !shown {
-        let worktree = window_worktree(window, runner);
-        spawn_agent_tree_pane(window, task_id, worktree.as_deref(), runner);
+        match owner {
+            Ok(task_id) => {
+                let worktree = window_worktree(window, runner);
+                spawn_agent_tree_pane(window, task_id, worktree.as_deref(), runner);
+            }
+            Err(epic) => spawn_epic_pane(window, epic, None, runner),
+        }
         return Ok(());
     }
 

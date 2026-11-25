@@ -1,0 +1,228 @@
+//! What an orchestrator's pane lists of its epic: the epic's open work by
+//! stage (`docs/specs/epic-pane.allium`: `BoardEpicPaneView`).
+
+use serde::{Deserialize, Serialize};
+
+use std::collections::HashSet;
+
+use super::{descendant_epic_ids, Epic, EpicId, OrchestrationBoard, Task, TaskId, TaskStatus};
+
+/// `epic-pane.allium`'s `EpicPaneStage`, in the order the view draws them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EpicPaneStage {
+    Running,
+    Review,
+    Ready,
+}
+
+impl EpicPaneStage {
+    /// The group header's word.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Running => "Running",
+            Self::Review => "Review",
+            Self::Ready => "Ready",
+        }
+    }
+}
+
+/// One listed task of the Epic view.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EpicPaneRow<'a> {
+    pub task: &'a Task,
+    pub stage: EpicPaneStage,
+    /// An open waiting item names the task.
+    pub waiting: bool,
+}
+
+/// The rows of `epic`'s Epic view, grouped by stage and in the board's card
+/// order inside a stage (`RowsAreTheSubtreesOpenWork`, `RowsKeepTheBoardsOrder`,
+/// `WaitingIsAnOpenItemOfTheTask`).
+/// `board` supplies the orchestrations and the waiting items; `ready` is the
+/// tasks with a ready mark.
+pub fn epic_pane_rows<'a>(
+    epic: EpicId,
+    epics: &[Epic],
+    tasks: &'a [Task],
+    board: &OrchestrationBoard,
+    ready: &HashSet<TaskId>,
+) -> Vec<EpicPaneRow<'a>> {
+    let subtree = descendant_epic_ids(epic, epics);
+    let waiting: HashSet<TaskId> = board
+        .open_items
+        .iter()
+        .filter(|i| i.is_open())
+        .filter_map(|i| i.task_id)
+        .collect();
+    let mut rows: Vec<EpicPaneRow<'a>> = tasks
+        .iter()
+        .filter(|t| t.epic_id.is_some_and(|e| subtree.contains(&e)))
+        .filter_map(|task| {
+            let stage = match task.status {
+                TaskStatus::Running => EpicPaneStage::Running,
+                TaskStatus::Review => EpicPaneStage::Review,
+                TaskStatus::Backlog if counts_as_ready(task, epics, board, ready) => {
+                    EpicPaneStage::Ready
+                }
+                TaskStatus::Backlog | TaskStatus::Done => return None,
+            };
+            Some(EpicPaneRow {
+                task,
+                stage,
+                waiting: waiting.contains(&task.id),
+            })
+        })
+        .collect();
+    rows.sort_by_key(|r| (r.stage, r.task.sort_key(), r.task.id.0));
+    rows
+}
+
+/// `orchestrators.allium`'s `counts_as_ready`: the task has a ready mark,
+/// or the orchestration covering it starts everything.
+fn counts_as_ready(
+    task: &Task,
+    epics: &[Epic],
+    board: &OrchestrationBoard,
+    ready: &HashSet<TaskId>,
+) -> bool {
+    ready.contains(&task.id)
+        || board
+            .covering(task.epic_id, epics)
+            .is_some_and(|on| on.start_rule == super::StartRule::Everything)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{EpicBuilder, TaskBuilder, WaitingItem};
+
+    fn epics() -> Vec<Epic> {
+        vec![
+            EpicBuilder::new(1).build(),
+            EpicBuilder::new(2).parent(Some(1)).build(),
+            EpicBuilder::new(3).build(),
+        ]
+    }
+
+    fn task(id: i64, epic: i64, status: TaskStatus) -> Task {
+        TaskBuilder::new(id).epic(Some(epic)).status(status).build()
+    }
+
+    fn item(task: i64, resolved: bool) -> WaitingItem {
+        WaitingItem {
+            id: task,
+            epic_id: EpicId(1),
+            host: "elsewhere".into(),
+            task_id: Some(TaskId(task)),
+            about: "a question".into(),
+            tried: String::new(),
+            recommendation: String::new(),
+            raised_at: chrono::Utc::now(),
+            resolved_at: resolved.then(chrono::Utc::now),
+        }
+    }
+
+    fn listed(rows: &[EpicPaneRow<'_>]) -> Vec<(i64, EpicPaneStage)> {
+        rows.iter().map(|r| (r.task.id.0, r.stage)).collect()
+    }
+
+    #[test]
+    fn rows_are_the_open_work_of_the_whole_subtree_by_stage() {
+        let tasks = vec![
+            task(10, 1, TaskStatus::Backlog),
+            task(11, 2, TaskStatus::Review),
+            task(12, 1, TaskStatus::Running),
+            task(13, 2, TaskStatus::Backlog),
+            task(14, 1, TaskStatus::Done),
+            task(15, 3, TaskStatus::Running),
+        ];
+        let ready = HashSet::from([TaskId(13)]);
+
+        let rows = epic_pane_rows(
+            EpicId(1),
+            &epics(),
+            &tasks,
+            &OrchestrationBoard::default(),
+            &ready,
+        );
+
+        assert_eq!(
+            listed(&rows),
+            vec![
+                (12, EpicPaneStage::Running),
+                (11, EpicPaneStage::Review),
+                (13, EpicPaneStage::Ready),
+            ]
+        );
+    }
+
+    #[test]
+    fn under_start_rule_everything_every_backlog_task_is_ready() {
+        let tasks = vec![
+            task(10, 1, TaskStatus::Backlog),
+            task(11, 2, TaskStatus::Backlog),
+        ];
+        let board = OrchestrationBoard {
+            orchestrations: vec![crate::models::EpicOrchestration {
+                epic_id: EpicId(1),
+                start_rule: crate::models::StartRule::Everything,
+                max_parallel: None,
+                switched_on_at: chrono::Utc::now(),
+            }],
+            ..Default::default()
+        };
+
+        let rows = epic_pane_rows(EpicId(1), &epics(), &tasks, &board, &HashSet::new());
+
+        assert_eq!(
+            listed(&rows),
+            vec![(10, EpicPaneStage::Ready), (11, EpicPaneStage::Ready)]
+        );
+    }
+
+    #[test]
+    fn a_stage_keeps_the_boards_card_order() {
+        let mut first = task(30, 1, TaskStatus::Running);
+        first.sort_order = Some(1);
+        let tasks = vec![
+            task(20, 1, TaskStatus::Running),
+            first,
+            task(5, 1, TaskStatus::Running),
+        ];
+
+        let rows = epic_pane_rows(
+            EpicId(1),
+            &epics(),
+            &tasks,
+            &OrchestrationBoard::default(),
+            &HashSet::new(),
+        );
+
+        assert_eq!(
+            listed(&rows)
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect::<Vec<_>>(),
+            vec![30, 5, 20]
+        );
+    }
+
+    #[test]
+    fn a_row_waits_when_an_open_item_names_its_task() {
+        let tasks = vec![
+            task(10, 1, TaskStatus::Running),
+            task(11, 1, TaskStatus::Running),
+            task(12, 1, TaskStatus::Running),
+        ];
+        let board = OrchestrationBoard {
+            open_items: vec![item(10, false), item(11, true)],
+            ..Default::default()
+        };
+
+        let rows = epic_pane_rows(EpicId(1), &epics(), &tasks, &board, &HashSet::new());
+
+        let waiting: Vec<(i64, bool)> = rows.iter().map(|r| (r.task.id.0, r.waiting)).collect();
+        assert_eq!(waiting, vec![(10, true), (11, false), (12, false)]);
+    }
+}

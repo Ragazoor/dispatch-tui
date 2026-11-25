@@ -27,7 +27,6 @@
 # only as literals is credited once a contract operation takes it as a
 # parameter and a rule calls it (startup.allium: ReportTheStartupAbort).
 
-docs/specs/agent-tree.allium	allium.definition.unused	Value 'PaneView' is declared but not referenced elsewhere.
 docs/specs/agent-tree.allium	allium.definition.unused	Value 'PaneResumeAnswer' is declared but not referenced elsewhere.
 docs/specs/dispatch-prompt.allium	allium.definition.unused	Value 'Bump' is declared but not referenced elsewhere.
 docs/specs/dispatch-prompt.allium	allium.definition.unused	Value 'Preceding' is declared but not referenced elsewhere.
@@ -44,3 +43,4 @@ docs/specs/core.allium	allium.externalEntity.missingSourceHint	External entity '
 docs/specs/core.allium	allium.externalEntity.missingSourceHint	External entity 'UserIdentity' has no obvious governing specification import in this module.
 docs/specs/learnings.allium	allium.definition.unused	Value 'LearningCaller' is declared but not referenced elsewhere.
 docs/specs/learnings.allium	allium.definition.unused	Value 'Sort' is declared but not referenced elsewhere.
+docs/specs/epic-pane.allium	allium.definition.unused	Value 'EpicPaneView' is declared but not referenced elsewhere.

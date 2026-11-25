@@ -34,17 +34,15 @@ pub(crate) fn half_page(viewport_rows: usize) -> usize {
 /// board drops the press with a warning, as an observed hook event is dropped.
 pub(crate) struct PaneUsage {
     port: u16,
-    task_id: TaskId,
     handle: tokio::runtime::Handle,
     pending: Vec<tokio::task::JoinHandle<()>>,
 }
 
 impl PaneUsage {
     /// Must be called from within the runtime that runs the pane.
-    pub(crate) fn new(port: u16, task_id: TaskId) -> Self {
+    pub(crate) fn new(port: u16) -> Self {
         Self {
             port,
-            task_id,
             handle: tokio::runtime::Handle::current(),
             pending: Vec::new(),
         }
@@ -53,10 +51,9 @@ impl PaneUsage {
     pub(crate) fn record(&mut self, events: Vec<crate::models::UsageEvent>) {
         self.pending.retain(|h| !h.is_finished());
         for event in events {
-            let (port, task_id) = (self.port, self.task_id);
+            let port = self.port;
             self.pending.push(self.handle.spawn(async move {
                 let observed = crate::hooks::wire::ObservedEvent::PaneKey {
-                    task_id,
                     action: event.action.clone(),
                     key: event.detail.clone().unwrap_or_default(),
                 };

@@ -311,3 +311,44 @@ async fn no_pane_renderer_creates_a_database() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// epic-pane.allium: BoardEpicPaneView, through the router
+// ---------------------------------------------------------------------------
+
+/// An orchestrator's pane reads its epic's open work over the board's port,
+/// with the route, the wire types and the client exercised together.
+#[tokio::test]
+async fn the_board_answers_an_orchestrators_pane_with_its_epics_open_work() {
+    use dispatch_tui::models::{CreateTaskRequest, EpicPaneStage};
+    use dispatch_tui::store::EpicCrud;
+
+    let board = spawn_board().await;
+    let epic = board
+        .db
+        .create_epic("Orchestrated", "", None)
+        .await
+        .unwrap();
+    let id = board
+        .db
+        .create_task(CreateTaskRequest {
+            epic_id: Some(epic.id),
+            ..CreateTaskRequest::fixture("Running work", "/r")
+        })
+        .await
+        .unwrap();
+    board.db.give_agent(id);
+    board
+        .db
+        .patch_task(id, &TaskPatch::new().status(TaskStatus::Running))
+        .await
+        .unwrap();
+
+    let view = dispatch_tui::hooks::fetch_epic_pane_view(board.port, epic.id)
+        .await
+        .expect("a running board must answer");
+
+    assert_eq!(view.epic_title.as_deref(), Some("Orchestrated"));
+    let rows: Vec<_> = view.rows.iter().map(|r| (r.id, r.stage)).collect();
+    assert_eq!(rows, vec![(id, EpicPaneStage::Running)]);
+}

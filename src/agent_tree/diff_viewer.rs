@@ -773,7 +773,7 @@ fn run_loop<B: Backend>(
 /// startup screen (keybindings.allium: PanesLoadTheirOwnTable).
 pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()> {
     let source = crate::agent_tree::pane::BoardPaneSource { port: board_port };
-    let mut usage = crate::agent_tree::pane::PaneUsage::new(board_port, task_id);
+    let mut usage = crate::agent_tree::pane::PaneUsage::new(board_port);
     let key_table =
         crate::keybindings::load_key_table(data_dir, crate::keybindings::KeyTableReader::DiffPane)
             .table;

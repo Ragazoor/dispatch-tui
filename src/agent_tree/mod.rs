@@ -19,6 +19,7 @@
 pub mod changes;
 pub mod diff_pane;
 pub mod diff_viewer;
+pub mod epic_pane;
 pub mod keys;
 pub mod list_cursor;
 pub mod model;

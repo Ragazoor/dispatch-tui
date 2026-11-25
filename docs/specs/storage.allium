@@ -79,7 +79,7 @@ entity DataDirectory {
 -- built, no migration runs and no connection is opened, for any
 -- purpose, in production or in a test. Not for the board, not for
 -- MCP, not for `repo`, `plan`, `prune-repo-paths`, `agent-tree`,
--- `agent-diff`, the hooks, `uninstall` or any subcommand added later.
+-- `agent-diff`, `epic-pane`, the hooks, `uninstall` or any subcommand added later.
 -- The shared domain is read from and written to the store (sync.allium:
 -- AConnectedBoardDrawsOnlyDeliveredRows, BoardWritesThroughTheStore); this
 -- install's identity is read from and written to the host file

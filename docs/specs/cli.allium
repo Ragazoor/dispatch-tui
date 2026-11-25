@@ -32,7 +32,8 @@
 --           observability.allium: StatusLineDecorator); `verify-feed` (see
 --           feeds.allium: VerifyFeed); what `agent-tree`, `agent-diff` and
 --           `toggle-agent-tree-pane` show and how they wait for their task
---           (see agent-tree.allium, "Companion Pane Startup"); what
+--           (see agent-tree.allium, "Companion Pane Startup"), and what
+--           `epic-pane` shows (see epic-pane.allium); what
 --           the snapshot commands and the import write into a store and when
 --           they refuse (see spacetime-seed.allium: SnapshotCommandLine,
 --           ImportOldStore), and which store the import writes into (see
@@ -117,7 +118,10 @@ entity CliInvocation {
 }
 
 -- A companion-pane renderer (`agent-tree` or `agent-diff`) and the terminal
--- it borrows from its tmux pane.
+-- it borrows from its tmux pane. An orchestrator's pane (`epic-pane`,
+-- epic-pane.allium) borrows its terminal the same way and gives it back the
+-- same way; it is given an epic id in place of a task id and waits for no
+-- task.
 entity PaneRenderer {
     invocation: CliInvocation
     task_id: Integer              -- the only argument it is given
@@ -664,7 +668,7 @@ rule PaneRendererGivesTheTerminalBack {
     ensures: renderer.terminal_taken = false
 
     @guidance
-        -- `agent-tree` and `agent-diff` take their pane's terminal (raw mode,
+        -- `agent-tree`, `agent-diff` and `epic-pane` take their pane's terminal (raw mode,
         -- the alternate screen, the cursor hidden) for as long as they run.
         -- However the renderer ends — the user's exit key, or an error from
         -- inside the render loop — the terminal is restored before the
@@ -799,7 +803,7 @@ surface DispatchCommandLine {
 
     @guarantee NoSubcommandOpensSqlite
         -- No subcommand opens a SQLite database: not `repo`, `plan`,
-        -- `prune-repo-paths`, `agent-tree`, `agent-diff`, the hooks,
+        -- `prune-repo-paths`, `agent-tree`, `agent-diff`, `epic-pane`, the hooks,
         -- `uninstall` (whose `--purge` neither reads nor deletes a leftover
         -- tasks.db — UninstallForgetsThisMachine) nor any
         -- other, and the board does not either (storage.allium:
@@ -853,6 +857,7 @@ surface DispatchCommandLine {
         --   pr-gate <id>                pr-workflow.allium: PrLearningsGate
         --   agent-tree <task_id>        agent-tree.allium; PaneRendererGivesTheTerminalBack
         --   agent-diff <task_id>        agent-tree.allium; PaneRendererGivesTheTerminalBack
+        --   epic-pane <epic_id>         epic-pane.allium; PaneRendererGivesTheTerminalBack
         --   toggle-agent-tree-pane <w>  agent-tree.allium: ToggleAgentTreePane
         --   statusline                  observability.allium: StatusLineDecorator
         --   verify-feed <command>       feeds.allium: VerifyFeed

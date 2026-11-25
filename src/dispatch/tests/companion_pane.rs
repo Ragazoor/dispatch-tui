@@ -224,6 +224,57 @@ fn a_failing_role_marker_write_does_not_fail_the_toggle() {
     assert_eq!(calls[3].1[0], "set-option", "calls: {calls:?}");
 }
 
+/// epic-pane.allium: ShowEpicPane. An orchestrator's window gets its side
+/// pane on the toggle, running the epic's pane and marked like a task's.
+#[test]
+fn toggle_splits_the_epic_pane_in_an_orchestrators_window() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"%1 \n"),
+        MockProcessRunner::ok_with_stdout(b"%2\n"), // split-window
+        MockProcessRunner::ok(),                    // set-option
+    ])
+    .with_windows(&["epic-7"]);
+
+    toggle_agent_tree_pane(&test_tmux_window("epic-7"), &mock).unwrap();
+
+    let calls = mock.recorded_calls();
+    let split = &calls[1].1;
+    assert_eq!(split[0], "split-window", "calls: {calls:?}");
+    assert_eq!(
+        &split[split.len() - 2..],
+        ["epic-pane", "7"],
+        "calls: {calls:?}"
+    );
+    assert_eq!(
+        calls[2].1[5],
+        tmux::PANE_ROLE_AGENT_TREE,
+        "calls: {calls:?}"
+    );
+}
+
+/// epic-pane.allium: HideEpicPane.
+#[test]
+fn toggle_hides_the_epic_pane_in_an_orchestrators_window() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n"),
+        MockProcessRunner::ok(), // kill-pane
+    ])
+    .with_windows(&["epic-7"]);
+
+    toggle_agent_tree_pane(&test_tmux_window("epic-7"), &mock).unwrap();
+
+    assert_eq!(mock.recorded_calls()[1].1, vec!["kill-pane", "-t", "%2"]);
+}
+
+/// A window still named the old way is not an orchestrator's to the toggle
+/// (epic-pane.allium: ShowEpicPane's guidance).
+#[test]
+fn toggle_is_a_no_op_for_an_old_orch_window() {
+    let mock = MockProcessRunner::new(vec![]).with_queued_window_lookup();
+    toggle_agent_tree_pane(&test_tmux_window("orch-7"), &mock).unwrap();
+    assert!(mock.recorded_calls().is_empty());
+}
+
 #[test]
 fn toggle_is_a_no_op_for_a_window_that_is_not_a_task_window() {
     let mock = MockProcessRunner::new(vec![]).with_queued_window_lookup();

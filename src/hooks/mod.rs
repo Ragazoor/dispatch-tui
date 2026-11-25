@@ -15,7 +15,7 @@ use anyhow::{Context, Result};
 use http_body_util::BodyExt;
 use hyper_util::rt::TokioIo;
 
-use crate::models::{BackgroundWork, HookEventKind, NotificationKind, TaskId};
+use crate::models::{BackgroundWork, EpicId, HookEventKind, NotificationKind, TaskId};
 use wire::{
     Answer, HookRequest, HookResponse, ObserveOutcome, ObservedEvent, OrchestratorEvent, Question,
     HOOK_PATH,
@@ -63,7 +63,9 @@ pub async fn deliver(port: u16, event: ObservedEvent) -> Result<()> {
         // that reports. The events that decide inside their own write never
         // produce this answer, so they stay quiet without a branch here.
         HookResponse::Observed(ObserveOutcome::TaskNotFound) => {
-            eprintln!("Task {task_id} not found, skipping");
+            if let Some(task_id) = task_id {
+                eprintln!("Task {task_id} not found, skipping");
+            }
             Ok(())
         }
         HookResponse::Observed(ObserveOutcome::Failed { reason }) => Err(anyhow::anyhow!(
@@ -352,6 +354,18 @@ pub async fn fetch_pane_view(port: u16, task_id: TaskId) -> Result<wire::PaneVie
     .await
 }
 
+/// Ask the running board on `port` for epic `epic_id`'s
+/// [`wire::EpicPaneView`] (epic-pane.allium: BoardEpicPaneView). Every failure
+/// is an `Err` naming the address tried, never an empty view.
+pub async fn fetch_epic_pane_view(port: u16, epic_id: EpicId) -> Result<wire::EpicPaneView> {
+    ask_board(
+        port,
+        wire::EPIC_PANE_VIEW_PATH,
+        &wire::EpicPaneViewRequest { epic_id },
+    )
+    .await
+}
+
 /// One companion-pane call to the board on `port`, bounded by
 /// [`DELIVERY_TIMEOUT`]. Every failure names the address tried.
 async fn ask_board<Req, Resp>(port: u16, path: &str, request: &Req) -> Result<Resp>
@@ -522,7 +536,7 @@ mod tests {
                 body: "x".into(),
             }
             .task_id(),
-            TaskId(42)
+            Some(TaskId(42))
         );
     }
 }

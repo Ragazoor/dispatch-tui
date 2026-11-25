@@ -127,6 +127,9 @@ pub struct AgentsSection {
     /// Agents the board's filter left out, named on the section's last line
     /// (`AgentListNamesHiddenAgents`).
     hidden: usize,
+    /// What the title calls the pane's other view: an orchestrator's pane
+    /// flips to its Epic view, a task's to browsing. `None` is a task's.
+    other_view: Option<&'static str>,
 }
 
 impl AgentsSection {
@@ -202,6 +205,11 @@ impl AgentsSection {
         self.hidden = hidden;
     }
 
+    /// Name the pane's other view in the title (an orchestrator's pane).
+    pub fn set_other_view(&mut self, name: &'static str) {
+        self.other_view = Some(name);
+    }
+
     pub fn selected(&self) -> Option<&AgentRow> {
         self.rows.get(self.cursor)
     }
@@ -237,13 +245,15 @@ impl ListCursor for AgentsSection {
 pub(crate) fn agents_title(
     table: &'static [crate::keybindings::KeyBinding],
     filter: AgentFilter,
+    other_view: Option<&str>,
 ) -> String {
     use crate::keybindings::{first_key, KeyNamespace as N};
     let cycle = first_key(table, N::AgentTreeAgents, "cycle_agent_filter");
     let focus = first_key(table, N::AgentTreeAgents, "toggle_focus");
+    let other = other_view.unwrap_or("browse");
     match filter {
-        AgentFilter::All => format!(" Agents ({cycle}: running, {focus}: browse) "),
-        AgentFilter::Running => format!(" Agents [running] ({cycle}: all, {focus}: browse) "),
+        AgentFilter::All => format!(" Agents ({cycle}: running, {focus}: {other}) "),
+        AgentFilter::Running => format!(" Agents [running] ({cycle}: all, {focus}: {other}) "),
     }
 }
 
@@ -496,7 +506,7 @@ pub fn render_agents(
     let mut block = Block::default()
         .borders(Borders::ALL)
         .border_style(border)
-        .title(agents_title(table, section.filter));
+        .title(agents_title(table, section.filter, section.other_view));
     // The agents view is the whole pane, so a notice has no tree border to sit
     // on: it goes on this one (TwoViewsShareThePane).
     if let Some(text) = notice {
@@ -964,7 +974,7 @@ mod tests {
     fn orchestrator_in(epic: i64, breadcrumb: &[&str]) -> AgentRow {
         orchestrator_row(crate::hooks::wire::PaneOrchestrator {
             name: "maple".into(),
-            tmux_window: format!("orch-{epic}"),
+            tmux_window: format!("epic-{epic}"),
             epic: test_pane_epic(epic, breadcrumb),
         })
         .expect("window parses")
@@ -1031,7 +1041,7 @@ mod tests {
         section.set_rows(vec![orchestrator_in(3, &["Three"])]);
         assert_eq!(
             section.space_action(),
-            Some(KeyAction::JumpTo(test_tmux_window("orch-3")))
+            Some(KeyAction::JumpTo(test_tmux_window("epic-3")))
         );
     }
 

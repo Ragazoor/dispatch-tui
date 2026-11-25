@@ -114,6 +114,7 @@ fn dispatch_key(state: &mut RenderState, root: &TreeNode, key: KeyEvent) -> KeyA
         Focus::Tree => KeyNamespace::AgentTreeTree,
         Focus::Commits => KeyNamespace::AgentTreeCommits,
         Focus::Agents => KeyNamespace::AgentTreeAgents,
+        Focus::Epic => KeyNamespace::AgentTreeEpic,
     };
 
     // A chord (`gg`): its first half is pending input, not a lookup, and only
@@ -172,7 +173,7 @@ fn run_tree_action(
             state.focus = match state.focus {
                 Focus::Tree => Focus::Commits,
                 Focus::Commits => Focus::Tree,
-                Focus::Agents => return None,
+                Focus::Agents | Focus::Epic => return None,
             };
             state.browse_focus = state.focus;
             KeyAction::Continue
@@ -247,7 +248,11 @@ fn run_tree_action(
             KeyAction::Continue
         }
         "jump_to_agent" => {
-            let action = state.agents.space_action()?;
+            let action = if ns == crate::keybindings::KeyNamespace::AgentTreeEpic {
+                state.epic.space_action()?
+            } else {
+                state.agents.space_action()?
+            };
             // JumpToAgentWindow: jumping elsewhere ends any resume wait.
             if matches!(action, KeyAction::JumpTo(_)) {
                 state.pending_jump = None;
@@ -270,8 +275,11 @@ fn run_tree_action(
     // ForgetPendingResumeJump listens for the agents cursor motions alone
     // (AgentTreeAgentCursorMoved). A filter flip moves the cursor without
     // being one (CycleAgentListFilter).
-    if matches!(ns, crate::keybindings::KeyNamespace::AgentTreeAgents)
-        && action.starts_with("navigate_")
+    if matches!(
+        ns,
+        crate::keybindings::KeyNamespace::AgentTreeAgents
+            | crate::keybindings::KeyNamespace::AgentTreeEpic
+    ) && action.starts_with("navigate_")
     {
         state.forget_pending_jump_if_moved();
     }
@@ -291,6 +299,21 @@ enum Edge {
     Last,
 }
 
+/// The focused list section for `ns`, or `None` for the file tree, which
+/// moves through its own widget.
+fn list_mut(
+    state: &mut RenderState,
+    ns: crate::keybindings::KeyNamespace,
+) -> Option<&mut dyn ListCursor> {
+    use crate::keybindings::KeyNamespace;
+    match ns {
+        KeyNamespace::AgentTreeAgents => Some(&mut state.agents),
+        KeyNamespace::AgentTreeEpic => Some(&mut state.epic),
+        KeyNamespace::AgentTreeCommits => Some(&mut state.commits),
+        _ => None,
+    }
+}
+
 /// navigate_row_down / navigate_row_up: one row in the focused section.
 // `TreeState`'s navigation methods return whether anything changed; the loop
 // redraws unconditionally, so the answer is discarded. The jump motions
@@ -299,17 +322,18 @@ enum Edge {
 // reach a target. With nothing selected yet they all land on the first row,
 // as `j`/`k` do from that state.
 fn navigate_row(state: &mut RenderState, ns: crate::keybindings::KeyNamespace, step: Step) {
-    use crate::keybindings::KeyNamespace;
-    let down = step == Step::Down;
-    match (ns, down) {
-        (KeyNamespace::AgentTreeAgents, true) => state.agents.down(),
-        (KeyNamespace::AgentTreeAgents, false) => state.agents.up(),
-        (KeyNamespace::AgentTreeCommits, true) => state.commits.down(),
-        (KeyNamespace::AgentTreeCommits, false) => state.commits.up(),
-        (_, true) => {
+    if let Some(list) = list_mut(state, ns) {
+        match step {
+            Step::Down => list.down(),
+            Step::Up => list.up(),
+        }
+        return;
+    }
+    match step {
+        Step::Down => {
             state.tree_state.key_down();
         }
-        (_, false) => {
+        Step::Up => {
             state.tree_state.key_up();
         }
     }
@@ -318,16 +342,18 @@ fn navigate_row(state: &mut RenderState, ns: crate::keybindings::KeyNamespace, s
 /// navigate_row_first / navigate_row_last: jump to the first or last row of
 /// the focused section.
 fn navigate_to_edge(state: &mut RenderState, ns: crate::keybindings::KeyNamespace, edge: Edge) {
-    use crate::keybindings::KeyNamespace;
-    match (ns, edge) {
-        (KeyNamespace::AgentTreeAgents, Edge::First) => state.agents.top(),
-        (KeyNamespace::AgentTreeAgents, Edge::Last) => state.agents.bottom(),
-        (KeyNamespace::AgentTreeCommits, Edge::First) => state.commits.top(),
-        (KeyNamespace::AgentTreeCommits, Edge::Last) => state.commits.bottom(),
-        (_, Edge::First) => {
+    if let Some(list) = list_mut(state, ns) {
+        match edge {
+            Edge::First => list.top(),
+            Edge::Last => list.bottom(),
+        }
+        return;
+    }
+    match edge {
+        Edge::First => {
             state.tree_state.select_first();
         }
-        (_, Edge::Last) => {
+        Edge::Last => {
             state.tree_state.select_last();
         }
     }
@@ -341,19 +367,20 @@ fn navigate_half_page(
     step: Step,
     half_page: usize,
 ) {
-    use crate::keybindings::KeyNamespace;
-    let down = step == Step::Down;
-    match (ns, down) {
-        (KeyNamespace::AgentTreeAgents, true) => state.agents.half_page_down(),
-        (KeyNamespace::AgentTreeAgents, false) => state.agents.half_page_up(),
-        (KeyNamespace::AgentTreeCommits, true) => state.commits.half_page_down(),
-        (KeyNamespace::AgentTreeCommits, false) => state.commits.half_page_up(),
-        (_, true) => {
+    if let Some(list) = list_mut(state, ns) {
+        match step {
+            Step::Down => list.half_page_down(),
+            Step::Up => list.half_page_up(),
+        }
+        return;
+    }
+    match step {
+        Step::Down => {
             state
                 .tree_state
                 .select_relative(|current| current.map_or(0, |c| c.saturating_add(half_page)));
         }
-        (_, false) => {
+        Step::Up => {
             state
                 .tree_state
                 .select_relative(|current| current.map_or(0, |c| c.saturating_sub(half_page)));

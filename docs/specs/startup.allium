@@ -2791,7 +2791,7 @@ surface OperatorConfigurationLocations {
         -- The commands other than the board launch follow the same rule, per
         -- command (cli.allium: DispatchCommandLine). One that needs the
         -- default data directory (`store import`, `repo`, `prune-repo-paths`,
-        -- `plan`, `agent-tree`, `agent-diff`, `uninstall`) fails naming the
+        -- `plan`, `agent-tree`, `agent-diff`, `epic-pane`, `uninstall`) fails naming the
         -- home directory before it reads or writes anything. `statusline`,
         -- `caller-headers`, the hooks and `verify-feed` never resolve it:
         -- the decorator is handed the snapshot's location in its arguments
