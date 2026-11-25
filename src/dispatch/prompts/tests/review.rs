@@ -1094,6 +1094,10 @@ fn every_review_runbook_accepts_an_answer_the_orchestrator_relays() {
     for (name, text) in prompts {
         assert!(text.contains(RELAY), "{name}: got: {text}");
         assert!(
+            text.contains("name the PR and the action you propose"),
+            "{name}: the relay rule needs the question to name both, got: {text}"
+        );
+        assert!(
             text.contains("quote"),
             "{name}: the approval quotes the answer, got: {text}"
         );

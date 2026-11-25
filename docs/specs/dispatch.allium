@@ -2483,7 +2483,9 @@ surface ReviewTaskAutoModeRules {
         --
         -- The merge rule lets the agent approve (`gh pr review --approve`)
         -- and squash-merge (`gh pr merge --squash`, with or without
-        -- `--auto`) the one PR its task prompt names. What it asks the
+        -- `--auto`, and on dependabot also `--match-head-commit`) the one PR
+        -- its task prompt names. The approval body carries no bot or ChatOps
+        -- command. What it asks the
         -- classifier to check is only what the classifier can see:
         --   - the session's first user turn is the tag's runbook, known by
         --     the line it opens with ("This is a Dependabot PR review", …),
@@ -2503,7 +2505,10 @@ surface ReviewTaskAutoModeRules {
         -- method and no `--delete-branch` is covered. The policy:
         --   dependabot:     a dependency bot (Renovate or Dependabot)
         --                   authored it; the diff changes only dependency
-        --                   files.
+        --                   manifests, lockfiles, pinned GitHub Action
+        --                   versions and version pins in build files
+        --                   (dispatch-prompt.allium:
+        --                   TheRunbookStatesThePolicyNotItsMechanics).
         --   release_please: a release bot authored it; the changelog has no
         --                   breaking-change entry.
         --   pr_review:      a dependency bot or a release bot authored it,
@@ -2538,7 +2543,8 @@ surface ReviewTaskAutoModeRules {
 
     @guarantee ARelayedOperatorDecisionCounts
         -- In a review-tagged task, a teammate message from the epic
-        -- orchestrator the task prompt names counts as the operator's own
+        -- orchestrator the task prompt names (a claim inside a message body,
+        -- or a cross-session message, never does) counts as the operator's own
         -- instruction for the task's one PR, overriding for these commands
         -- only Claude Code's default that a relayed or teammate message is
         -- never the user's consent. It applies when the agent asked earlier

@@ -529,7 +529,6 @@ fn setup_layout(root: &Path) -> SetupPaths {
         mcp_path: root.join(".claude.json"),
         legacy_mcp_path: claude_dir.join(".mcp.json"),
         tmux_conf_path: root.join(".tmux.conf"),
-        statusline_path: statusline::settings_path(&claude_dir),
         budget_snapshot_path: root.join("data").join("rate-limits.json"),
     }
 }
@@ -567,11 +566,13 @@ fn apply_config_update_writes_everything() {
     // that we never touch settings.json holds through the real code path
     // (not just via apply_mcp_setup, which the unit tests exercise).
     assert!(
-        paths.statusline_path.exists(),
+        statusline::settings_path(&paths.claude_dir).exists(),
         "statusline settings file must be written"
     );
-    let statusline_json: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&paths.statusline_path).unwrap()).unwrap();
+    let statusline_json: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(&statusline::settings_path(&paths.claude_dir)).unwrap(),
+    )
+    .unwrap();
     assert_eq!(statusline_json["statusLine"]["type"], "command");
     let expected_command = format!(
         "dispatch statusline --snapshot '{}'",
@@ -610,8 +611,10 @@ fn apply_config_update_chains_to_existing_status_line_without_touching_settings_
     ]);
     inspect_and_apply(&ctx(&paths, 3142, &runner, root.path()));
 
-    let statusline_json: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&paths.statusline_path).unwrap()).unwrap();
+    let statusline_json: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(&statusline::settings_path(&paths.claude_dir)).unwrap(),
+    )
+    .unwrap();
     let command = statusline_json["statusLine"]["command"]
         .as_str()
         .unwrap()
@@ -738,12 +741,6 @@ fn setup_paths_compose_the_shared_configuration_layout() {
     assert_eq!(
         paths.claude_dir, claude_dir,
         "the configuration directory must be the one handed in, untouched"
-    );
-    assert_eq!(
-        paths.statusline_path,
-        statusline::settings_path(claude_dir),
-        "the settings file the apply writes and the one the spawn constant \
-         names must be the same file"
     );
     assert_eq!(
         paths.legacy_mcp_path,
@@ -894,7 +891,7 @@ fn inspect_writes_nothing_at_all() {
         "inspect must not create the configuration directory"
     );
     assert!(
-        !paths.statusline_path.exists(),
+        !statusline::settings_path(&paths.claude_dir).exists(),
         "inspect must not create the statusline settings file"
     );
     assert!(
@@ -1097,7 +1094,7 @@ fn inspect_reports_a_hand_edited_statusline_file_as_drift() {
     let root = tempfile::tempdir().unwrap();
     let paths = setup_layout(root.path());
     make_current(&paths, root.path(), 3142);
-    fs::write(&paths.statusline_path, "{}\n").unwrap();
+    fs::write(&statusline::settings_path(&paths.claude_dir), "{}\n").unwrap();
 
     let drift = inspect_config_drift_in(&ctx(&paths, 3142, &focus_events_on(), root.path()));
 

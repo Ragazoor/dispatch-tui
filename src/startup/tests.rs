@@ -556,7 +556,6 @@ fn layout(root: &Path) -> SetupPaths {
         mcp_path: root.join(".claude.json"),
         legacy_mcp_path: claude_dir.join(".mcp.json"),
         tmux_conf_path: root.join(".tmux.conf"),
-        statusline_path: crate::setup::statusline::settings_path(&claude_dir),
         budget_snapshot_path: root.join("data").join("rate-limits.json"),
     }
 }

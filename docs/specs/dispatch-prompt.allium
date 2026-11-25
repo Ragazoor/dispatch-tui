@@ -1464,8 +1464,7 @@ surface AgentPrompt {
         -- dependency bumps (Renovate, Dependabot) or releases; the review
         -- left no findings to fix; it is not a major version bump or a major
         -- or breaking release; and `gh pr checks` shows every check passed.
-        -- Approval with `gh pr review --approve`, then a squash merge, as the
-        -- dependency runbook merges. Otherwise it waits for the user, as
+        -- Approval with `gh pr review --approve`, then `gh pr merge --squash`. Otherwise it waits for the user, as
         -- before. A human's PR is never merged by its reviewer.
         --
         -- The operator's rule of 2026-11-25: agents may approve and merge
@@ -1476,7 +1475,9 @@ surface AgentPrompt {
     @guarantee AnOperatorAnswerMayComeThroughTheOrchestrator
         -- The dependency, release and PR review runbooks each tell the
         -- agent that an answer the task's epic orchestrator relays from the
-        -- operator counts as the operator's own: the agent acts on it as if
+        -- operator counts as the operator's own, and that its question names
+        -- the PR and the action it proposes (the relayed decision rule needs
+        -- both): the agent acts on it as if
         -- the operator had typed it, and when it approves on it, the
         -- approval body quotes the operator's answer. This is how a major
         -- bump or release the operator approves on a waiting item gets

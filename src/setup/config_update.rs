@@ -64,7 +64,6 @@ pub struct SetupPaths {
     pub mcp_path: PathBuf,
     pub legacy_mcp_path: PathBuf,
     pub tmux_conf_path: PathBuf,
-    pub statusline_path: PathBuf,
     /// Where the statusLine decorator is told to publish the budget snapshot.
     /// Fixed per machine and independent of `--data-dir` — see
     /// `docs/specs/observability.allium`:
@@ -97,7 +96,6 @@ impl SetupPaths {
     ) -> Self {
         Self {
             legacy_mcp_path: claude_dir.join(".mcp.json"),
-            statusline_path: statusline::settings_path(claude_dir),
             claude_dir: claude_dir.to_path_buf(),
             mcp_path: mcp_path.to_path_buf(),
             tmux_conf_path: tmux_conf_path.to_path_buf(),
