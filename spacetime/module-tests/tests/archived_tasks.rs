@@ -18,7 +18,9 @@ fn done_user_task(store: &Store, title: &str, owner: &str) -> i64 {
         },
     );
     store
-        .call(owner, |ctx| patch_task(ctx, id, status_patch("done")))
+        .call(owner, |ctx| {
+            patch_task(ctx, id, status_patch("done"), "operator".to_string())
+        })
         .expect("patch_task");
     id
 }

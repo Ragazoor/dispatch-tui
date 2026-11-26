@@ -480,7 +480,9 @@ fn retention_keeps_open_teardowns_and_prunes_old_terminal_and_stale_refresh_rows
 // -- Q2: nobody aims another host's teardown with a task patch ------------------
 
 fn patch_as(store: &Store, who: &str, task: i64, patch: TaskPatch) -> Result<(), String> {
-    store.call(who, |ctx| patch_task(ctx, task, patch))
+    store.call(who, |ctx| {
+        patch_task(ctx, task, patch, "operator".to_string())
+    })
 }
 
 fn a_feed_task_held_by(host: &str) -> (Store, i64) {

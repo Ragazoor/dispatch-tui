@@ -324,14 +324,18 @@ fn a_task_move_or_detach_keeps_its_claim_and_bookmarks() {
     everyone.sort();
 
     store
-        .call("alice", |ctx| set_task_epic(ctx, task, two, String::new()))
+        .call("alice", |ctx| {
+            set_task_epic(ctx, task, two, String::new(), "operator".to_string())
+        })
         .expect("move");
     assert_eq!(store.task(task).epic_id, two);
     assert_eq!(claim_hosts(&store), vec!["h-bob".to_string()], "move");
     assert_eq!(bookmarked(&store), everyone, "move");
 
     store
-        .call("carol", |ctx| set_task_epic(ctx, task, 0, String::new()))
+        .call("carol", |ctx| {
+            set_task_epic(ctx, task, 0, String::new(), "operator".to_string())
+        })
         .expect("detach");
     assert_eq!(store.task(task).owner, identity_of("carol"));
     assert_eq!(claim_hosts(&store), vec!["h-bob".to_string()], "detach");

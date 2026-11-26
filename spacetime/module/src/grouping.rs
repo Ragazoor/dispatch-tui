@@ -133,6 +133,7 @@ fn relink_task(ctx: &ReducerContext, task: Task, target: i64) -> Result<(), Stri
             updated_at: now(ctx),
             ..task
         },
+        &system_actor(SYSTEM_ROUTING),
     )?;
     // The task left its epic, so its unseen mark ends
     // (`UnseenMarkEndsWithTheTaskLeavingItsEpic`).

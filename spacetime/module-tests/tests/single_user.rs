@@ -55,7 +55,9 @@ fn anyone_may_detach_a_task_and_it_lands_on_their_board() {
     let epic = alices_epic(&store);
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
-        .call("bob", |ctx| set_task_epic(ctx, task, 0, String::new()))
+        .call("bob", |ctx| {
+            set_task_epic(ctx, task, 0, String::new(), "operator".to_string())
+        })
         .expect("R7: anyone may detach");
     let row = store.task(task);
     assert_eq!(row.epic_id, 0);
@@ -85,7 +87,9 @@ fn a_follower_receives_an_epic_someone_else_created() {
     let store = world();
     let epic = alices_epic(&store);
     store
-        .call("bob", |ctx| subscribe_to_epic(ctx, identity_of("bob"), epic))
+        .call("bob", |ctx| {
+            subscribe_to_epic(ctx, identity_of("bob"), epic)
+        })
         .expect("R2: bob may follow it");
     let ctx = store.call("bob", |ctx| Ok(covered_epics_of(ctx, &identity_of("bob"))))
         .expect("read");
@@ -136,7 +140,9 @@ fn old_private_and_workspace_rows_stand_in_nobodys_way() {
     let task = store.create("alice", epic_task("t", private, "backlog"));
 
     store
-        .call("bob", |ctx| subscribe_to_epic(ctx, identity_of("bob"), private))
+        .call("bob", |ctx| {
+            subscribe_to_epic(ctx, identity_of("bob"), private)
+        })
         .expect("bob may follow a private epic");
     let covered = store
         .call("bob", |ctx| Ok(covered_epics_of(ctx, &identity_of("bob"))))
@@ -147,7 +153,9 @@ fn old_private_and_workspace_rows_stand_in_nobodys_way() {
     );
 
     store
-        .call("bob", |ctx| set_task_epic(ctx, task, other, String::new()))
+        .call("bob", |ctx| {
+            set_task_epic(ctx, task, other, String::new(), "operator".to_string())
+        })
         .expect("bob moves the task across workspaces");
     assert_eq!(store.task(task).epic_id, other);
 

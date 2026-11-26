@@ -37,7 +37,14 @@ fn running_epic_task() -> (Store, i64) {
 fn dispatch_running(store: Store, id: i64) -> (Store, i64) {
     store
         .call("alice", |ctx| {
-            request_dispatch(ctx, id, HOST_A.into(), "user".into(), String::new())
+            request_dispatch(
+                ctx,
+                id,
+                HOST_A.into(),
+                "user".into(),
+                String::new(),
+                "operator".to_string(),
+            )
         })
         .expect("request_dispatch");
     let request = store
@@ -428,7 +435,9 @@ fn every_hook_write_refuses_a_viewer_who_does_not_own_the_tasks_host() {
         (
             // An agent id with no entry: the call would delete nothing.
             "subagent_stop",
-            store.call("bob", |ctx| subagent_stop(ctx, id, "b9".into(), "s1".into())),
+            store.call("bob", |ctx| {
+                subagent_stop(ctx, id, "b9".into(), "s1".into())
+            }),
         ),
         (
             // The detach's draining clear: it would apply the deferred Stop.

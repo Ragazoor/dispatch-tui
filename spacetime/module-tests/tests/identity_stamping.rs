@@ -35,7 +35,7 @@ fn a_signalled_epic_less_create_takes_the_caller_as_owner() {
     let store = Store::new();
     store
         .call("bob", |ctx| {
-            create_task_signalled(ctx, user_task("T", "alice"))
+            create_task_signalled(ctx, user_task("T", "alice"), "operator".to_string())
         })
         .expect("create");
     let task = store
@@ -67,7 +67,9 @@ fn a_tasks_creator_detaches_it_onto_their_own_board_whatever_owner_is_named() {
     let id = store.create("alice", epic_task("T", epic, "backlog"));
 
     store
-        .call("alice", |ctx| set_task_epic(ctx, id, 0, "nobody".into()))
+        .call("alice", |ctx| {
+            set_task_epic(ctx, id, 0, "nobody".into(), "operator".to_string())
+        })
         .expect("the creator may detach");
     assert_eq!(store.task(id).epic_id, 0);
     assert_eq!(store.task(id).owner, identity_of("alice"));
@@ -81,7 +83,9 @@ fn a_person_who_did_not_create_a_task_may_detach_it() {
     let id = store.create("alice", epic_task("T", epic, "backlog"));
 
     store
-        .call("bob", |ctx| set_task_epic(ctx, id, 0, "alice".into()))
+        .call("bob", |ctx| {
+            set_task_epic(ctx, id, 0, "alice".into(), "operator".to_string())
+        })
         .expect("anyone may detach");
     assert_eq!(store.task(id).epic_id, 0);
     assert_eq!(store.task(id).owner, identity_of("bob"));
@@ -100,7 +104,10 @@ fn update_task_detaches_onto_the_callers_board() {
                 Some(0),
                 identity_of("alice"),
                 String::new(),
-                TaskPatch::default(), String::new(), None,
+                TaskPatch::default(),
+                String::new(),
+                None,
+                "operator".to_string(),
             )
         })
         .expect("anyone may detach");
@@ -115,7 +122,9 @@ fn the_store_itself_may_name_the_owner_of_a_detached_task() {
     let id = store.create("alice", epic_task("T", epic, "backlog"));
 
     store
-        .call_as_scheduler(|ctx| set_task_epic(ctx, id, 0, identity_of("bob")))
+        .call_as_scheduler(|ctx| {
+            set_task_epic(ctx, id, 0, identity_of("bob"), "operator".to_string())
+        })
         .expect("detach");
     assert_eq!(store.task(id).owner, identity_of("bob"));
 }

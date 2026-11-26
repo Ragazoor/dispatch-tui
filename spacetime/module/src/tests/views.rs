@@ -101,6 +101,9 @@ impl StoreReads for Store {
     fn ready_mark_of(&self, _: i64) -> Option<ReadyMark> {
         None
     }
+    fn changes_of_task(&self, _: i64) -> Vec<TaskChange> {
+        Vec::new()
+    }
     fn orchestrator(&self, id: i64) -> Option<Orchestrator> {
         self.orchestrators.iter().find(|o| o.id == id).cloned()
     }

@@ -21,7 +21,9 @@ fn setup(store: &Store) -> (i64, i64, Orchestrator) {
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     store
-        .call("alice", |ctx| ensure_orchestrator(ctx, epic, HOST.to_string()))
+        .call("alice", |ctx| {
+            ensure_orchestrator(ctx, epic, HOST.to_string())
+        })
         .expect("ensure");
     let o = store
         .db()
@@ -150,14 +152,20 @@ fn a_covered_task_entering_review_is_logged_once_per_entry() {
     let store = Store::new();
     let (epic, task, _) = setup(&store);
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("running")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("running"), "operator".to_string())
+        })
         .expect("running");
 
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("review")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("review"), "operator".to_string())
+        })
         .expect("review");
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("review")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("review"), "operator".to_string())
+        })
         .expect("review again");
 
     let reviews: Vec<_> = log(&store, epic)
@@ -177,7 +185,9 @@ fn a_task_no_orchestrator_covers_logs_nothing_on_review() {
     let task = store.create("alice", epic_task("t", epic, "running"));
 
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("review")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("review"), "operator".to_string())
+        })
         .expect("review");
 
     assert!(log(&store, epic).is_empty());

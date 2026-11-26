@@ -20,7 +20,14 @@ fn host_and_task(store: &Store) -> i64 {
 
 fn request(store: &Store, task_id: i64) -> Result<(), String> {
     store.call("alice", |ctx| {
-        request_dispatch(ctx, task_id, HOST_A.into(), "user".into(), String::new())
+        request_dispatch(
+            ctx,
+            task_id,
+            HOST_A.into(),
+            "user".into(),
+            String::new(),
+            "operator".to_string(),
+        )
     })
 }
 
@@ -43,7 +50,14 @@ fn request_as(
     mode: &str,
 ) -> Result<(), String> {
     store.call(who, |ctx| {
-        request_dispatch(ctx, task_id, host.into(), origin.into(), mode.into())
+        request_dispatch(
+            ctx,
+            task_id,
+            host.into(),
+            origin.into(),
+            mode.into(),
+            "operator".to_string(),
+        )
     })
 }
 
@@ -84,7 +98,9 @@ fn sweep(store: &Store, who: &str, host: &str) -> Result<(), String> {
 
 fn patch(store: &Store, id: i64, patch: TaskPatch) {
     store
-        .call("alice", |ctx| patch_task(ctx, id, patch))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, patch, "operator".to_string())
+        })
         .expect("patch_task");
 }
 
@@ -165,7 +181,14 @@ fn only_the_hosts_owner_may_request_on_it() {
     let store = Store::new();
     let id = host_and_task(&store);
     let refused = store.call("mallory", |ctx| {
-        request_dispatch(ctx, id, HOST_A.into(), "user".into(), String::new())
+        request_dispatch(
+            ctx,
+            id,
+            HOST_A.into(),
+            "user".into(),
+            String::new(),
+            "operator".to_string(),
+        )
     });
     assert!(refused.is_err());
     assert_eq!(store.db().dispatch_requests().iter().count(), 0);
@@ -668,7 +691,9 @@ fn close_task_fails_the_tasks_open_dispatch_request() {
     let req = only_request(&store).id;
 
     store
-        .call("alice", |ctx| close_task(ctx, id, HOST_A.into()))
+        .call("alice", |ctx| {
+            close_task(ctx, id, HOST_A.into(), "operator".to_string())
+        })
         .expect("close_task");
 
     let row = only_request(&store);

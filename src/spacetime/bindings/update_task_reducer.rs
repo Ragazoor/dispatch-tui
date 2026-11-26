@@ -16,6 +16,7 @@ pub(super) struct UpdateTaskArgs {
     pub patch: TaskPatch,
     pub subscriber: String,
     pub bookmarked: Option<bool>,
+    pub actor: String,
 }
 
 impl From<UpdateTaskArgs> for super::Reducer {
@@ -28,6 +29,7 @@ impl From<UpdateTaskArgs> for super::Reducer {
             patch: args.patch,
             subscriber: args.subscriber,
             bookmarked: args.bookmarked,
+            actor: args.actor,
         }
     }
 }
@@ -56,6 +58,7 @@ pub trait update_task {
         patch: TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
+        actor: String,
     ) -> __sdk::Result<()> {
         self.update_task_then(
             id,
@@ -65,6 +68,7 @@ pub trait update_task {
             patch,
             subscriber,
             bookmarked,
+            actor,
             |_, _| {},
         )
     }
@@ -84,6 +88,7 @@ pub trait update_task {
         patch: TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -101,6 +106,7 @@ impl update_task for super::RemoteReducers {
         patch: TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -115,6 +121,7 @@ impl update_task for super::RemoteReducers {
                 patch,
                 subscriber,
                 bookmarked,
+                actor,
             },
             callback,
         )

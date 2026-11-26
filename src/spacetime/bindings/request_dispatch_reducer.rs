@@ -11,6 +11,7 @@ pub(super) struct RequestDispatchArgs {
     pub requester: String,
     pub origin: String,
     pub mode: String,
+    pub actor: String,
 }
 
 impl From<RequestDispatchArgs> for super::Reducer {
@@ -20,6 +21,7 @@ impl From<RequestDispatchArgs> for super::Reducer {
             requester: args.requester,
             origin: args.origin,
             mode: args.mode,
+            actor: args.actor,
         }
     }
 }
@@ -45,8 +47,9 @@ pub trait request_dispatch {
         requester: String,
         origin: String,
         mode: String,
+        actor: String,
     ) -> __sdk::Result<()> {
-        self.request_dispatch_then(task_id, requester, origin, mode, |_, _| {})
+        self.request_dispatch_then(task_id, requester, origin, mode, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `request_dispatch` to run as soon as possible,
@@ -61,6 +64,7 @@ pub trait request_dispatch {
         requester: String,
         origin: String,
         mode: String,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -75,6 +79,7 @@ impl request_dispatch for super::RemoteReducers {
         requester: String,
         origin: String,
         mode: String,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -86,6 +91,7 @@ impl request_dispatch for super::RemoteReducers {
                 requester,
                 origin,
                 mode,
+                actor,
             },
             callback,
         )

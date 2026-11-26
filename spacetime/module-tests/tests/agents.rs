@@ -61,7 +61,14 @@ fn backlog_task() -> (Store, i64) {
 
 fn dispatch(store: &Store, task: i64, mode: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
-        request_dispatch(ctx, task, HOST_A.into(), "user".into(), mode.into())
+        request_dispatch(
+            ctx,
+            task,
+            HOST_A.into(),
+            "user".into(),
+            mode.into(),
+            "operator".to_string(),
+        )
     })
 }
 
@@ -108,7 +115,9 @@ fn dispatch_and_provision(store: &Store, task: i64) {
 }
 
 fn patch(store: &Store, task: i64, patch: TaskPatch) -> Result<(), String> {
-    store.call("alice", |ctx| patch_task(ctx, task, patch))
+    store.call("alice", |ctx| {
+        patch_task(ctx, task, patch, "operator".to_string())
+    })
 }
 
 fn move_task(store: &Store, task: i64, status: &str, sub_status: &str) {

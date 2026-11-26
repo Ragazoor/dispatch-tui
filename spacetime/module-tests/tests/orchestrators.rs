@@ -156,7 +156,9 @@ fn changing_settings_changes_only_what_is_named() {
     );
 
     store
-        .call("alice", |ctx| change_orchestrator_settings(ctx, epic, None, Some(0)))
+        .call("alice", |ctx| {
+            change_orchestrator_settings(ctx, epic, None, Some(0))
+        })
         .expect("back to the default");
     let row = orchestration(&store, epic).unwrap();
     assert_eq!(row.max_parallel, 0);
@@ -299,7 +301,9 @@ fn an_agents_mark_names_a_known_agent() {
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     store
-        .call("alice", |ctx| ensure_orchestrator(ctx, epic, "host-a".into()))
+        .call("alice", |ctx| {
+            ensure_orchestrator(ctx, epic, "host-a".into())
+        })
         .expect("ensure");
     let name = store
         .db()
@@ -356,10 +360,14 @@ fn clearing_is_idempotent() {
     mark(&store, task, "operator", "").expect("mark");
 
     store
-        .call("alice", |ctx| clear_ready_mark(ctx, task))
+        .call("alice", |ctx| {
+            clear_ready_mark(ctx, task, "operator".to_string())
+        })
         .expect("clear");
     store
-        .call("alice", |ctx| clear_ready_mark(ctx, task))
+        .call("alice", |ctx| {
+            clear_ready_mark(ctx, task, "operator".to_string())
+        })
         .expect("clear again");
     assert!(ready(&store, task).is_none());
 }
@@ -382,19 +390,22 @@ fn leaving_backlog_drops_the_mark_and_coming_back_does_not_restore_it() {
                     title: Some("renamed".into()),
                     ..TaskPatch::default()
                 },
+                "operator".to_string(),
             )
         })
         .expect("a patch that stays in backlog");
     assert!(ready(&store, task).is_some(), "staying in backlog keeps it");
 
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("review")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("review"), "operator".to_string())
+        })
         .expect("move to review");
     assert!(ready(&store, task).is_none());
 
     store
         .call("alice", |ctx| {
-            patch_task(ctx, task, status_patch("backlog"))
+            patch_task(ctx, task, status_patch("backlog"), "operator".to_string())
         })
         .expect("move back");
     assert!(

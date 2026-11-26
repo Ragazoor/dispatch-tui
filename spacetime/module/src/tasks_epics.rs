@@ -15,10 +15,10 @@ use super::*;
 ///
 /// Upserts by id, which is what makes a re-seed a no-op. An id of zero means
 /// "generate one", so it can only be an insert.
-pub(crate) fn write_task(ctx: &ReducerContext, row: Task) -> Result<(), String> {
+pub(crate) fn write_task(ctx: &ReducerContext, row: Task, actor: &str) -> Result<(), String> {
     // The six live-session facts are the current agent's since A4: the Task
     // row never holds one, whatever the caller built it from.
-    write_task_keeping_session_facts(ctx, without_session_facts(row))
+    store_task(ctx, without_session_facts(row), Some(actor)).map(|_| ())
 }
 
 /// [`write_task`] without blanking the six session facts: for `seed_tasks`
@@ -28,13 +28,15 @@ pub(crate) fn write_task_keeping_session_facts(
     ctx: &ReducerContext,
     row: Task,
 ) -> Result<(), String> {
-    store_task(ctx, row).map(|_| ())
+    store_task(ctx, row, None).map(|_| ())
 }
 
 /// The body of [`write_task_keeping_session_facts`], answering the row as
 /// stored. A create's generated id exists only here, and
 /// [`create_task_signalled`] needs it in the same transaction.
-fn store_task(ctx: &ReducerContext, row: Task) -> Result<Task, String> {
+/// `actor` is who made the write; `None` for a restore, which records no
+/// change (`tasks.allium: TaskWriteRecordsItsChange`).
+fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Task, String> {
     validate_task_ownership(row.epic_id, &row.owner)
         .map_err(|why| format!("task {}: {why}", row.id))?;
     validate_status("task", row.id, &row.status)?;
@@ -80,6 +82,9 @@ fn store_task(ctx: &ReducerContext, row: Task) -> Result<Task, String> {
         // `agents.allium`: EndAgentWhenWorktreeGoes, in the same transaction
         // as the write.
         follow_task_write(&mut AgentTables(ctx), prior.as_ref(), &row);
+        if let Some(actor) = actor {
+            record_task_changes(ctx, prior.as_ref(), &row, actor);
+        }
         Ok(row)
     } else {
         let created = row.id == 0;
@@ -89,6 +94,9 @@ fn store_task(ctx: &ReducerContext, row: Task) -> Result<Task, String> {
         // seed keeps its id and brings its own agents.
         if created {
             assign_agent_on_task_created(&mut AgentTables(ctx), row.id);
+            if let Some(actor) = actor {
+                record_task_changes(ctx, None, &row, actor);
+            }
         }
         Ok(row)
     }
@@ -384,7 +392,8 @@ pub fn apply_epic_patch(row: &mut Epic, patch: EpicPatch) {
 /// on its subscription, because a reducer returns no value — see
 /// `sync.allium: EveryMutationIsAtomicAndAnswered`.
 #[spacetimedb::reducer]
-pub fn create_task(ctx: &ReducerContext, row: Task) -> Result<(), String> {
+pub fn create_task(ctx: &ReducerContext, row: Task, actor: String) -> Result<(), String> {
+    validate_actor(&actor)?;
     check_new_task_aim(ctx, &row)?;
     check_epic_exists(ctx, "task", row.epic_id)?;
     // Into the per-repo sub-epic when the epic named is a grouped root
@@ -403,6 +412,7 @@ pub fn create_task(ctx: &ReducerContext, row: Task) -> Result<(), String> {
             created_by,
             ..row
         },
+        &actor,
     )?;
     recalculate_epic_chain(ctx, epic_id);
     Ok(())
@@ -436,7 +446,8 @@ fn stamp_new_task(ctx: &ReducerContext, row: &Task) -> (String, String) {
 /// call, and widening `create_task` would break every existing caller and
 /// binding. A task with no epic is created plain: nobody follows it.
 #[spacetimedb::reducer]
-pub fn create_task_signalled(ctx: &ReducerContext, row: Task) -> Result<(), String> {
+pub fn create_task_signalled(ctx: &ReducerContext, row: Task, actor: String) -> Result<(), String> {
+    validate_actor(&actor)?;
     check_new_task_aim(ctx, &row)?;
     check_epic_exists(ctx, "task", row.epic_id)?;
     let epic_id = route_to_repo_group(ctx, row.epic_id, &row.repo_path);
@@ -450,6 +461,7 @@ pub fn create_task_signalled(ctx: &ReducerContext, row: Task) -> Result<(), Stri
             created_by,
             ..row
         }),
+        Some(&actor),
     )?;
     mark_task_unseen_for_everyone(ctx, stored.id, epic_id);
     recalculate_epic_chain(ctx, epic_id);
@@ -463,8 +475,14 @@ pub fn create_task_signalled(ctx: &ReducerContext, row: Task) -> Result<(), Stri
 /// meanwhile, and that is a race rather than a mistake — the same bargain the
 /// SQLite side already makes.
 #[spacetimedb::reducer]
-pub fn patch_task(ctx: &ReducerContext, id: i64, patch: TaskPatch) -> Result<(), String> {
-    patch_task_row(ctx, id, patch, false, None)
+pub fn patch_task(
+    ctx: &ReducerContext,
+    id: i64,
+    patch: TaskPatch,
+    actor: String,
+) -> Result<(), String> {
+    validate_actor(&actor)?;
+    patch_task_row(ctx, id, patch, false, None, &actor)
 }
 
 /// [`patch_task`]'s body, shared with [`update_task`] so the two cannot drift.
@@ -480,6 +498,7 @@ pub(crate) fn patch_task_row(
     patch: TaskPatch,
     store_owns_completion: bool,
     close_host: Option<&str>,
+    actor: &str,
 ) -> Result<(), String> {
     let Some(mut row) = ctx.db.tasks().id().find(id) else {
         return Ok(());
@@ -557,7 +576,7 @@ pub(crate) fn patch_task_row(
     let closed_task =
         (close_host.is_some() && finished && close_has_host_work(&row, "")).then(|| row.clone());
     let given_up = launch_given_up_by(&prior_status, &row.status);
-    write_task(ctx, row)?;
+    write_task(ctx, row, actor)?;
     // `HandMoveReleasesAWindowTheBoardDidNotSee`: a window still held after the
     // patch is one the board's copy lacked, so it sent no kill. Its close row
     // also runs `ClosePrOnDone`, so it stands in for the windowless one below.
@@ -635,6 +654,7 @@ pub(crate) fn delete_task_side_effects(ctx: &ReducerContext, task_id: i64) {
     delete_agent_state_for(ctx, task_id);
     clear_task_marks(ctx, task_id);
     delete_ready_mark(ctx, task_id);
+    delete_task_changes(ctx, task_id);
     resolve_items_of_deleted_task(ctx, task_id);
     // agents.allium: AgentsGoWithTheirTask. That frees their names (A4).
     delete_agents_of(&mut AgentTables(ctx), task_id);
@@ -664,12 +684,20 @@ pub fn set_task_epic(
     id: i64,
     epic_id: i64,
     owner: String,
+    actor: String,
 ) -> Result<(), String> {
-    move_task_row(ctx, id, epic_id, owner)
+    validate_actor(&actor)?;
+    move_task_row(ctx, id, epic_id, owner, &actor)
 }
 
 /// [`set_task_epic`]'s body, shared with [`update_task`].
-fn move_task_row(ctx: &ReducerContext, id: i64, epic_id: i64, owner: String) -> Result<(), String> {
+fn move_task_row(
+    ctx: &ReducerContext,
+    id: i64,
+    epic_id: i64,
+    owner: String,
+    actor: &str,
+) -> Result<(), String> {
     // A missing task is a refusal, not a no-op: the caller owes the operator
     // a not-found answer a pre-read of a stale view cannot give.
     let Some(task) = ctx.db.tasks().id().find(id) else {
@@ -699,6 +727,7 @@ fn move_task_row(ctx: &ReducerContext, id: i64, epic_id: i64, owner: String) -> 
             updated_at: now(ctx),
             ..task
         },
+        actor,
     )?;
     clear_unseen_for_task(ctx, id);
     // Both, and in that order. The one it left may now be complete; the one it
@@ -742,7 +771,9 @@ pub fn update_task(
     patch: TaskPatch,
     subscriber: String,
     bookmarked: Option<bool>,
+    actor: String,
 ) -> Result<(), String> {
+    validate_actor(&actor)?;
     if ctx.db.tasks().id().find(id).is_none() {
         return Err(format!("task {id} not found"));
     }
@@ -756,14 +787,14 @@ pub fn update_task(
     let relink_first = patch.repo_path.is_some();
     match epic_id {
         Some(epic_id) if relink_first => {
-            move_task_row(ctx, id, epic_id, owner)?;
-            patch_task_row(ctx, id, patch, true, Some(&host))?;
+            move_task_row(ctx, id, epic_id, owner, &actor)?;
+            patch_task_row(ctx, id, patch, true, Some(&host), &actor)?;
         }
         Some(epic_id) => {
-            patch_task_row(ctx, id, patch, true, Some(&host))?;
-            move_task_row(ctx, id, epic_id, owner)?;
+            patch_task_row(ctx, id, patch, true, Some(&host), &actor)?;
+            move_task_row(ctx, id, epic_id, owner, &actor)?;
         }
-        None => patch_task_row(ctx, id, patch, true, Some(&host))?,
+        None => patch_task_row(ctx, id, patch, true, Some(&host), &actor)?,
     }
     match bookmarked {
         Some(bookmarked) => write_bookmark(ctx, subscriber, id, bookmarked),
@@ -786,7 +817,9 @@ pub fn update_task(
 pub fn batch_patch_sub_status(
     ctx: &ReducerContext,
     updates: Vec<SubStatusUpdate>,
+    actor: String,
 ) -> Result<(), String> {
+    validate_actor(&actor)?;
     let stamp = now(ctx);
     for update in updates {
         let Some(row) = ctx.db.tasks().id().find(update.task_id) else {
@@ -803,6 +836,7 @@ pub fn batch_patch_sub_status(
                 updated_at: stamp.clone(),
                 ..row
             },
+            &actor,
         );
     }
     Ok(())
@@ -938,11 +972,9 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     if command_changed {
         // Only the setter's own host may run the command now.
         let setter = caller_identity(ctx);
-        crate::config::release_poll_claims(
-            ctx,
-            &std::collections::HashSet::from([id]),
-            |owner| owner != setter,
-        );
+        crate::config::release_poll_claims(ctx, &std::collections::HashSet::from([id]), |owner| {
+            owner != setter
+        });
     }
 
     // The parent chain, never the epic itself: its children did not change,

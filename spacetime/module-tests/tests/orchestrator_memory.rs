@@ -28,7 +28,9 @@ fn setup(store: &Store) -> (i64, i64, Orchestrator) {
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     store
-        .call("alice", |ctx| ensure_orchestrator(ctx, epic, HOST.to_string()))
+        .call("alice", |ctx| {
+            ensure_orchestrator(ctx, epic, HOST.to_string())
+        })
         .expect("ensure");
     let o = store
         .db()
@@ -69,7 +71,9 @@ fn raise(store: &Store, name: &str, task: i64) -> Result<(), String> {
 
 fn done(store: &Store, task: i64) {
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("done"), "operator".to_string())
+        })
         .expect("done");
 }
 
@@ -215,7 +219,9 @@ fn a_close_is_made_only_by_a_caller_acting_for_its_orchestrators_host() {
 
 fn patch(store: &Store, task: i64, patch: TaskPatch) {
     store
-        .call("alice", |ctx| patch_task(ctx, task, patch))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, patch, "operator".to_string())
+        })
         .expect("patch");
 }
 
@@ -505,7 +511,9 @@ fn switching_off_resolves_the_epics_items_and_keeps_its_memory() {
     let (epic, task, o) = setup(&store);
     raise(&store, &o.name, task).expect("raise");
     store
-        .call("alice", |ctx| write_epic_note(ctx, o.name.clone(), "v3 next".into()))
+        .call("alice", |ctx| {
+            write_epic_note(ctx, o.name.clone(), "v3 next".into())
+        })
         .expect("note");
 
     store
@@ -523,7 +531,9 @@ fn deleting_the_epic_removes_its_memory() {
     let (epic, task, o) = setup(&store);
     raise(&store, &o.name, task).expect("raise");
     store
-        .call("alice", |ctx| write_epic_note(ctx, o.name.clone(), "v3 next".into()))
+        .call("alice", |ctx| {
+            write_epic_note(ctx, o.name.clone(), "v3 next".into())
+        })
         .expect("note");
     done(&store, task);
 
@@ -542,7 +552,9 @@ fn notes_are_written_changed_and_removed_by_their_orchestrator() {
     let (epic, _, o) = setup(&store);
 
     store
-        .call("alice", |ctx| write_epic_note(ctx, o.name.clone(), "use v3".into()))
+        .call("alice", |ctx| {
+            write_epic_note(ctx, o.name.clone(), "use v3".into())
+        })
         .expect("write");
     let note = notes(&store, epic).pop().expect("a note");
     assert!(!note.done && !note.written_at.is_empty());
@@ -556,12 +568,16 @@ fn notes_are_written_changed_and_removed_by_their_orchestrator() {
     assert_eq!((changed.text.as_str(), changed.done), ("use v4", true));
 
     let nothing = store
-        .call("alice", |ctx| change_epic_note(ctx, o.name.clone(), note.id, None, None))
+        .call("alice", |ctx| {
+            change_epic_note(ctx, o.name.clone(), note.id, None, None)
+        })
         .unwrap_err();
     assert!(nothing.contains("needs its text, its done tick, or both"), "{nothing}");
 
     store
-        .call("alice", |ctx| remove_epic_note(ctx, o.name.clone(), note.id))
+        .call("alice", |ctx| {
+            remove_epic_note(ctx, o.name.clone(), note.id)
+        })
         .expect("remove");
     assert!(notes(&store, epic).is_empty());
 }
@@ -573,19 +589,27 @@ fn another_epics_orchestrator_cannot_touch_a_note() {
     let other = store.create_epic("alice", "Other");
     store.create("alice", epic_task("y", other, "backlog"));
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, other, None, None))
+        .call("alice", |ctx| {
+            switch_orchestrator_on(ctx, other, None, None)
+        })
         .expect("switch on");
     store
-        .call("alice", |ctx| ensure_orchestrator(ctx, other, HOST.to_string()))
+        .call("alice", |ctx| {
+            ensure_orchestrator(ctx, other, HOST.to_string())
+        })
         .expect("ensure");
     let theirs = store.db().orchestrators().epic_id().filter(other).next().unwrap();
     store
-        .call("alice", |ctx| write_epic_note(ctx, o.name.clone(), "mine".into()))
+        .call("alice", |ctx| {
+            write_epic_note(ctx, o.name.clone(), "mine".into())
+        })
         .expect("write");
     let note = store.db().epic_notes().iter().next().unwrap().id;
 
     let why = store
-        .call("alice", |ctx| remove_epic_note(ctx, theirs.name.clone(), note))
+        .call("alice", |ctx| {
+            remove_epic_note(ctx, theirs.name.clone(), note)
+        })
         .unwrap_err();
 
     assert!(why.contains(&format!("note {note} belongs to epic")), "{why}");
@@ -597,13 +621,17 @@ fn the_summary_waits_for_a_done_epic() {
     let (epic, task, o) = setup(&store);
 
     let early = store
-        .call("alice", |ctx| record_orchestrator_summary(ctx, o.name.clone(), "all done".into()))
+        .call("alice", |ctx| {
+            record_orchestrator_summary(ctx, o.name.clone(), "all done".into())
+        })
         .unwrap_err();
     assert!(early.contains("is not done"), "{early}");
 
     done(&store, task);
     store
-        .call("alice", |ctx| record_orchestrator_summary(ctx, o.name.clone(), "all done".into()))
+        .call("alice", |ctx| {
+            record_orchestrator_summary(ctx, o.name.clone(), "all done".into())
+        })
         .expect("summary");
 
     let entry = log(&store, epic).pop().expect("an entry");
@@ -616,16 +644,24 @@ fn the_session_writes_its_start_and_end() {
     let (epic, _, o) = setup(&store);
 
     store
-        .call("alice", |ctx| start_orchestrator_session(ctx, o.id, HOST.into(), false))
+        .call("alice", |ctx| {
+            start_orchestrator_session(ctx, o.id, HOST.into(), false)
+        })
         .expect("start");
     store
-        .call("alice", |ctx| end_orchestrator_session(ctx, o.id, HOST.into(), true))
+        .call("alice", |ctx| {
+            end_orchestrator_session(ctx, o.id, HOST.into(), true)
+        })
         .expect("died");
     store
-        .call("alice", |ctx| start_orchestrator_session(ctx, o.id, HOST.into(), true))
+        .call("alice", |ctx| {
+            start_orchestrator_session(ctx, o.id, HOST.into(), true)
+        })
         .expect("restart");
     store
-        .call("alice", |ctx| end_orchestrator_session(ctx, o.id, HOST.into(), false))
+        .call("alice", |ctx| {
+            end_orchestrator_session(ctx, o.id, HOST.into(), false)
+        })
         .expect("end");
 
     let texts: Vec<_> = log(&store, epic)
@@ -650,7 +686,9 @@ fn an_orchestrator_that_keeps_dying_raises_one_item() {
     let (epic, _, o) = setup(&store);
     let down = |store: &Store| {
         store
-            .call("alice", |ctx| raise_orchestrator_down_item(ctx, o.id, HOST.into()))
+            .call("alice", |ctx| {
+                raise_orchestrator_down_item(ctx, o.id, HOST.into())
+            })
             .expect("raise down item")
     };
 
@@ -659,10 +697,14 @@ fn an_orchestrator_that_keeps_dying_raises_one_item() {
 
     for _ in 0..2 {
         store
-            .call("alice", |ctx| start_orchestrator_session(ctx, o.id, HOST.into(), false))
+            .call("alice", |ctx| {
+                start_orchestrator_session(ctx, o.id, HOST.into(), false)
+            })
             .expect("start");
         store
-            .call("alice", |ctx| end_orchestrator_session(ctx, o.id, HOST.into(), true))
+            .call("alice", |ctx| {
+                end_orchestrator_session(ctx, o.id, HOST.into(), true)
+            })
             .expect("died");
     }
     down(&store);
@@ -681,7 +723,9 @@ fn a_note_is_written_only_by_a_caller_acting_for_its_orchestrators_host() {
     store.enrol("zed");
 
     let why = store
-        .call("zed", |ctx| write_epic_note(ctx, o.name.clone(), "x".into()))
+        .call("zed", |ctx| {
+            write_epic_note(ctx, o.name.clone(), "x".into())
+        })
         .unwrap_err();
 
     assert!(!why.is_empty());
@@ -696,7 +740,9 @@ fn only_an_orchestrator_writes_its_memory() {
     let why = raise(&store, "plain-session", task).unwrap_err();
     assert!(why.contains("no orchestrator is named plain-session"), "{why}");
     let why = store
-        .call("alice", |ctx| write_epic_note(ctx, "plain-session".into(), "x".into()))
+        .call("alice", |ctx| {
+            write_epic_note(ctx, "plain-session".into(), "x".into())
+        })
         .unwrap_err();
     assert!(why.contains("no orchestrator is named plain-session"), "{why}");
 }

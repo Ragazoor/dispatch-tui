@@ -8,12 +8,14 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ClearReadyMarkArgs {
     pub task_id: i64,
+    pub actor: String,
 }
 
 impl From<ClearReadyMarkArgs> for super::Reducer {
     fn from(args: ClearReadyMarkArgs) -> Self {
         Self::ClearReadyMark {
             task_id: args.task_id,
+            actor: args.actor,
         }
     }
 }
@@ -33,8 +35,8 @@ pub trait clear_ready_mark {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`clear_ready_mark:clear_ready_mark_then`] to run a callback after the reducer completes.
-    fn clear_ready_mark(&self, task_id: i64) -> __sdk::Result<()> {
-        self.clear_ready_mark_then(task_id, |_, _| {})
+    fn clear_ready_mark(&self, task_id: i64, actor: String) -> __sdk::Result<()> {
+        self.clear_ready_mark_then(task_id, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `clear_ready_mark` to run as soon as possible,
@@ -46,6 +48,7 @@ pub trait clear_ready_mark {
     fn clear_ready_mark_then(
         &self,
         task_id: i64,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -57,12 +60,13 @@ impl clear_ready_mark for super::RemoteReducers {
     fn clear_ready_mark_then(
         &self,
         task_id: i64,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(ClearReadyMarkArgs { task_id }, callback)
+            .invoke_reducer_with_callback(ClearReadyMarkArgs { task_id, actor }, callback)
     }
 }

@@ -26,7 +26,14 @@ fn scheduled_task(store: &Store, phoenix: bool) -> i64 {
 
 fn request(store: &Store, task_id: i64, origin: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
-        request_dispatch(ctx, task_id, HOST_A.into(), origin.into(), String::new())
+        request_dispatch(
+            ctx,
+            task_id,
+            HOST_A.into(),
+            origin.into(),
+            String::new(),
+            "operator".to_string(),
+        )
     })
 }
 
@@ -178,12 +185,14 @@ fn a_hand_move_out_of_backlog_cancels_the_run_and_a_move_back_does_not_rearm() {
     let store = Store::new();
     let task = scheduled_task(&store, false);
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("review")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("review"), "operator".to_string())
+        })
         .unwrap();
     assert_eq!(store.task(task).next_due, "");
     store
         .call("alice", |ctx| {
-            patch_task(ctx, task, status_patch("backlog"))
+            patch_task(ctx, task, status_patch("backlog"), "operator".to_string())
         })
         .unwrap();
     assert_eq!(store.task(task).next_due, "", "a spent one-off stays spent");
@@ -209,7 +218,7 @@ fn a_hand_move_back_to_backlog_rearms_a_fired_phoenix() {
 
     store
         .call("alice", |ctx| {
-            patch_task(ctx, task, status_patch("backlog"))
+            patch_task(ctx, task, status_patch("backlog"), "operator".to_string())
         })
         .unwrap();
     let after = store.task(task);
@@ -228,7 +237,9 @@ fn a_close_with_an_open_scheduled_launch_leaves_no_schedule_state_on_done() {
         store.advance_secs(61);
         request(&store, task, "schedule").unwrap();
         store
-            .call("alice", |ctx| close_task(ctx, task, HOST_A.into()))
+            .call("alice", |ctx| {
+                close_task(ctx, task, HOST_A.into(), "operator".to_string())
+            })
             .unwrap();
 
         let after = store.task(task);
@@ -247,12 +258,14 @@ fn a_closed_one_off_moved_back_to_backlog_stays_spent() {
     let task = scheduled_task(&store, false);
     request(&store, task, "user").unwrap();
     store
-        .call("alice", |ctx| close_task(ctx, task, HOST_A.into()))
+        .call("alice", |ctx| {
+            close_task(ctx, task, HOST_A.into(), "operator".to_string())
+        })
         .unwrap();
     assert_eq!(store.task(task).next_due, "");
     store
         .call("alice", |ctx| {
-            patch_task(ctx, task, status_patch("backlog"))
+            patch_task(ctx, task, status_patch("backlog"), "operator".to_string())
         })
         .unwrap();
     assert_eq!(store.task(task).next_due, "");
@@ -267,12 +280,14 @@ fn a_hand_move_of_a_claimed_one_off_into_done_spends_it() {
     request(&store, task, "user").unwrap();
     assert!(!store.task(task).next_due.is_empty(), "the claim keeps it");
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("done"), "operator".to_string())
+        })
         .unwrap();
     assert_eq!(store.task(task).next_due, "");
     store
         .call("alice", |ctx| {
-            patch_task(ctx, task, status_patch("backlog"))
+            patch_task(ctx, task, status_patch("backlog"), "operator".to_string())
         })
         .unwrap();
     assert_eq!(store.task(task).next_due, "");

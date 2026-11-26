@@ -140,7 +140,9 @@ fn moving_a_task_out_of_its_epic_clears_the_mark() {
     let task = store.create_signalled("alice", epic_task("new", from, "backlog"));
 
     store
-        .call("alice", |ctx| set_task_epic(ctx, task, to, String::new()))
+        .call("alice", |ctx| {
+            set_task_epic(ctx, task, to, String::new(), "operator".to_string())
+        })
         .expect("set_task_epic");
 
     assert!(unseen_for(&store, "bob").is_empty());
@@ -155,7 +157,9 @@ fn finishing_a_task_clears_the_mark() {
     let task = store.create_signalled("alice", epic_task("new", epic, "running"));
 
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("done"), "operator".to_string())
+        })
         .expect("patch_task");
 
     assert!(unseen_for(&store, "bob").is_empty());

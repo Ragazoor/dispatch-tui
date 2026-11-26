@@ -9,6 +9,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub(super) struct CloseTaskArgs {
     pub task_id: i64,
     pub host: String,
+    pub actor: String,
 }
 
 impl From<CloseTaskArgs> for super::Reducer {
@@ -16,6 +17,7 @@ impl From<CloseTaskArgs> for super::Reducer {
         Self::CloseTask {
             task_id: args.task_id,
             host: args.host,
+            actor: args.actor,
         }
     }
 }
@@ -35,8 +37,8 @@ pub trait close_task {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`close_task:close_task_then`] to run a callback after the reducer completes.
-    fn close_task(&self, task_id: i64, host: String) -> __sdk::Result<()> {
-        self.close_task_then(task_id, host, |_, _| {})
+    fn close_task(&self, task_id: i64, host: String, actor: String) -> __sdk::Result<()> {
+        self.close_task_then(task_id, host, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `close_task` to run as soon as possible,
@@ -49,6 +51,7 @@ pub trait close_task {
         &self,
         task_id: i64,
         host: String,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -61,12 +64,19 @@ impl close_task for super::RemoteReducers {
         &self,
         task_id: i64,
         host: String,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(CloseTaskArgs { task_id, host }, callback)
+        self.imp.invoke_reducer_with_callback(
+            CloseTaskArgs {
+                task_id,
+                host,
+                actor,
+            },
+            callback,
+        )
     }
 }

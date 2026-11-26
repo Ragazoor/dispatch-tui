@@ -280,6 +280,13 @@ pub(crate) fn fence_subagent_session(ctx: &ReducerContext, task_id: i64, incomin
 ///
 /// `last_pre_tool_use_at`/`last_notification_at` are cleared to the module's
 /// empty-string sentinel.
+/// [`write_task`] for a hook reducer: the task's current agent made the
+/// change (`tasks.allium: ActorOfAStoreWrite`).
+fn write_hook_task(ctx: &ReducerContext, row: Task) -> Result<(), String> {
+    let actor = hook_actor(current_agent(&AgentTables(ctx), row.id).as_ref());
+    write_task(ctx, row, &actor)
+}
+
 pub(crate) fn apply_pending_stop_if_drained(
     ctx: &ReducerContext,
     task_id: i64,
@@ -306,7 +313,7 @@ pub(crate) fn apply_pending_stop_if_drained(
 pub(crate) fn flip_to_review(ctx: &ReducerContext, row: Task) -> Result<(), String> {
     let epic_id = row.epic_id;
     let id = row.id;
-    write_task(
+    write_hook_task(
         ctx,
         Task {
             status: REVIEW.into(),
@@ -609,7 +616,7 @@ pub fn record_pre_tool_use(
         last_pre_tool_use_at: at,
         ..agent
     });
-    write_task(ctx, Task { sub_status, ..row })
+    write_hook_task(ctx, Task { sub_status, ..row })
 }
 
 /// `HookNotification` in `docs/specs/agent-health.allium`. `mode` arrives
@@ -646,7 +653,7 @@ pub fn record_notification(
     match mode.as_str() {
         "clear" => {
             stamp(ctx, String::new());
-            write_task(
+            write_hook_task(
                 ctx,
                 Task {
                     sub_status: ACTIVE.into(),
@@ -656,7 +663,7 @@ pub fn record_notification(
         }
         "raise" => {
             stamp(ctx, at);
-            write_task(
+            write_hook_task(
                 ctx,
                 Task {
                     sub_status: NEEDS_INPUT.into(),
@@ -671,7 +678,7 @@ pub fn record_notification(
                 .is_some_and(|a| a.live_subagents > 0 || a.waiting_on_background());
             if !busy {
                 stamp(ctx, at);
-                write_task(
+                write_hook_task(
                     ctx,
                     Task {
                         sub_status: NEEDS_INPUT.into(),
@@ -724,7 +731,7 @@ pub fn record_user_prompt_submit(
             ..agent
         }
     });
-    write_task(
+    write_hook_task(
         ctx,
         Task {
             status: RUNNING.into(),
@@ -755,7 +762,7 @@ pub fn mark_pr_learnings_gate_shown(
     if !row.pr_learnings_gate_shown_at.is_empty() {
         return Err(format!("task {id} has already shown the PR learnings gate"));
     }
-    write_task(
+    write_hook_task(
         ctx,
         Task {
             pr_learnings_gate_shown_at: at,

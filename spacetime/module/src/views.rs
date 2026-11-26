@@ -48,6 +48,7 @@ pub trait StoreReads {
     fn bookmarks_of(&self, subscriber: &str) -> Vec<Bookmark>;
     fn orchestration_of(&self, epic_id: i64) -> Option<EpicOrchestration>;
     fn ready_mark_of(&self, task_id: i64) -> Option<ReadyMark>;
+    fn changes_of_task(&self, task_id: i64) -> Vec<TaskChange>;
     fn orchestrator(&self, id: i64) -> Option<Orchestrator>;
     fn orchestrator_named(&self, name: &str) -> Option<Orchestrator>;
     fn orchestrators_of_epic(&self, epic_id: i64) -> Vec<Orchestrator>;
@@ -192,6 +193,9 @@ macro_rules! impl_store_reads {
             }
             fn ready_mark_of(&self, task_id: i64) -> Option<ReadyMark> {
                 self.db.ready_marks().task_id().find(task_id)
+            }
+            fn changes_of_task(&self, task_id: i64) -> Vec<TaskChange> {
+                self.db.task_changes().task_id().filter(&task_id).collect()
             }
             fn orchestrator(&self, id: i64) -> Option<Orchestrator> {
                 self.db.orchestrators().id().find(id)
@@ -817,6 +821,11 @@ fn visible_waiting_items(ctx: &ViewContext) -> Vec<WaitingItem> {
 #[spacetimedb::view(accessor = visible_ready_marks, public)]
 fn visible_ready_marks(ctx: &ViewContext) -> Vec<ReadyMark> {
     ready_marks_of_held(ctx, &sender(ctx))
+}
+
+#[spacetimedb::view(accessor = visible_task_changes, public)]
+fn visible_task_changes(ctx: &ViewContext) -> Vec<TaskChange> {
+    task_changes_of_held(ctx, &sender(ctx))
 }
 
 #[spacetimedb::view(accessor = visible_agents, public)]

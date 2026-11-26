@@ -496,12 +496,14 @@ pub fn orchestrator_request_dispatch(
     reason: String,
 ) -> Result<(), String> {
     let entry = check_orchestrator_start(ctx, &name, &requester, task_id, &reason)?;
+    let actor = orchestrator_actor(&name);
     request_dispatch(
         ctx,
         task_id,
         requester,
         "mcp".to_string(),
         String::new(),
+        actor,
     )?;
     insert_log_entry(ctx, entry);
     Ok(())
@@ -519,7 +521,7 @@ pub fn orchestrator_close_task(
 ) -> Result<(), String> {
     let entry = check_orchestrator_close(ctx, &name, &host, task_id, &reason)?;
     require_acting_for(ctx, &entry.host)?;
-    close_task(ctx, task_id, host)?;
+    close_task(ctx, task_id, host, orchestrator_actor(&name))?;
     insert_log_entry(ctx, entry);
     Ok(())
 }

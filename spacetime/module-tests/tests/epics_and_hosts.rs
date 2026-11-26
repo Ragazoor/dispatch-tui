@@ -32,7 +32,9 @@ fn batch_patch_sub_status_applies_the_whole_batch_in_one_call() {
         },
     ];
     store
-        .call("alice", |ctx| batch_patch_sub_status(ctx, updates))
+        .call("alice", |ctx| {
+            batch_patch_sub_status(ctx, updates, "operator".to_string())
+        })
         .expect("a missing id must not fail the batch");
 
     assert_eq!(store.task(a).sub_status, "active");

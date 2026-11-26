@@ -10,12 +10,14 @@ use super::sub_status_update_type::SubStatusUpdate;
 #[sats(crate = __lib)]
 pub(super) struct BatchPatchSubStatusArgs {
     pub updates: Vec<SubStatusUpdate>,
+    pub actor: String,
 }
 
 impl From<BatchPatchSubStatusArgs> for super::Reducer {
     fn from(args: BatchPatchSubStatusArgs) -> Self {
         Self::BatchPatchSubStatus {
             updates: args.updates,
+            actor: args.actor,
         }
     }
 }
@@ -35,8 +37,12 @@ pub trait batch_patch_sub_status {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`batch_patch_sub_status:batch_patch_sub_status_then`] to run a callback after the reducer completes.
-    fn batch_patch_sub_status(&self, updates: Vec<SubStatusUpdate>) -> __sdk::Result<()> {
-        self.batch_patch_sub_status_then(updates, |_, _| {})
+    fn batch_patch_sub_status(
+        &self,
+        updates: Vec<SubStatusUpdate>,
+        actor: String,
+    ) -> __sdk::Result<()> {
+        self.batch_patch_sub_status_then(updates, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `batch_patch_sub_status` to run as soon as possible,
@@ -48,6 +54,7 @@ pub trait batch_patch_sub_status {
     fn batch_patch_sub_status_then(
         &self,
         updates: Vec<SubStatusUpdate>,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -59,12 +66,13 @@ impl batch_patch_sub_status for super::RemoteReducers {
     fn batch_patch_sub_status_then(
         &self,
         updates: Vec<SubStatusUpdate>,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(BatchPatchSubStatusArgs { updates }, callback)
+            .invoke_reducer_with_callback(BatchPatchSubStatusArgs { updates, actor }, callback)
     }
 }

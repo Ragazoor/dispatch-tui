@@ -767,7 +767,7 @@ pub(crate) fn respawn_phoenix_successor_of(
 ) -> bool {
     let epic_id = route_to_repo_group(ctx, closed.epic_id, &closed.repo_path);
     let successor = phoenix_successor(closed, epic_id, stamp, &caller_identity(ctx));
-    write_task(ctx, successor).is_ok()
+    write_task(ctx, successor, &system_actor(SYSTEM_SCHEDULE)).is_ok()
 }
 
 // -- Reducers -----------------------------------------------------------------
@@ -819,7 +819,7 @@ pub fn claim_session_request(
     require_acting_for(ctx, &host)?;
     if let Some(task) = ctx.db.tasks().id().find(row.task_id) {
         if let Some(cleared) = clear_conflict_on_claim(&row.kind, task, &stamp) {
-            write_task(ctx, cleared)?;
+            write_task(ctx, cleared, &system_actor(SYSTEM_REACTOR))?;
         }
     }
     ctx.db
@@ -874,7 +874,7 @@ pub fn report_session_request_failed(
     if conflict {
         if let Some(task) = ctx.db.tasks().id().find(task_id) {
             if let Some(conflicted) = apply_rebase_conflict(task, &now(ctx)) {
-                write_task(ctx, conflicted)?;
+                write_task(ctx, conflicted, &system_actor(SYSTEM_REACTOR))?;
             }
         }
     }
@@ -891,7 +891,9 @@ pub fn request_exit_session(
     token: i64,
     action: String,
     pr_url: String,
+    actor: String,
 ) -> Result<(), String> {
+    validate_actor(&actor)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));
     };
@@ -926,7 +928,7 @@ pub fn request_exit_session(
     {
         closed.phoenix = false;
     }
-    write_task(ctx, closed)?;
+    write_task(ctx, closed, &actor)?;
     close_agent_session(&mut AgentTables(ctx), task_id);
     recalculate_epic_chain(ctx, epic_id);
 
@@ -952,7 +954,13 @@ pub fn request_exit_session(
 /// row with its backstop timer. No token is issued, checked or consumed. A
 /// missing task is refused.
 #[spacetimedb::reducer]
-pub fn close_task(ctx: &ReducerContext, task_id: i64, host: String) -> Result<(), String> {
+pub fn close_task(
+    ctx: &ReducerContext,
+    task_id: i64,
+    host: String,
+    actor: String,
+) -> Result<(), String> {
+    validate_actor(&actor)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));
     };
@@ -967,7 +975,7 @@ pub fn close_task(ctx: &ReducerContext, task_id: i64, host: String) -> Result<()
     {
         closed.phoenix = false;
     }
-    write_task(ctx, closed)?;
+    write_task(ctx, closed, &actor)?;
     // store-split.allium: CloseFailsOpenRequests, for dispatch requests too.
     fail_open_dispatch_requests_of(ctx, task_id, DISPATCH_REASON_TASK_CLOSED);
     close_agent_session(&mut AgentTables(ctx), task_id);

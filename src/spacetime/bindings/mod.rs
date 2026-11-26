@@ -185,6 +185,7 @@ pub mod subscribe_to_epic_reducer;
 pub mod subscription_type;
 pub mod switch_orchestrator_off_reducer;
 pub mod switch_orchestrator_on_reducer;
+pub mod task_change_type;
 pub mod task_patch_type;
 pub mod task_shell_type;
 pub mod task_subagent_type;
@@ -215,6 +216,7 @@ pub mod visible_orchestrators_table;
 pub mod visible_poll_owners_table;
 pub mod visible_ready_marks_table;
 pub mod visible_session_requests_table;
+pub mod visible_task_changes_table;
 pub mod visible_task_subagents_table;
 pub mod visible_task_watchers_table;
 pub mod visible_waiting_items_table;
@@ -406,6 +408,7 @@ pub use subscribe_to_epic_reducer::subscribe_to_epic;
 pub use subscription_type::Subscription;
 pub use switch_orchestrator_off_reducer::switch_orchestrator_off;
 pub use switch_orchestrator_on_reducer::switch_orchestrator_on;
+pub use task_change_type::TaskChange;
 pub use task_patch_type::TaskPatch;
 pub use task_shell_type::TaskShell;
 pub use task_subagent_type::TaskSubagent;
@@ -436,6 +439,7 @@ pub use visible_orchestrators_table::*;
 pub use visible_poll_owners_table::*;
 pub use visible_ready_marks_table::*;
 pub use visible_session_requests_table::*;
+pub use visible_task_changes_table::*;
 pub use visible_task_subagents_table::*;
 pub use visible_task_watchers_table::*;
 pub use visible_waiting_items_table::*;
@@ -474,6 +478,7 @@ pub enum Reducer {
     },
     BatchPatchSubStatus {
         updates: Vec<SubStatusUpdate>,
+        actor: String,
     },
     BurnIdSequence {
         table: String,
@@ -510,6 +515,7 @@ pub enum Reducer {
     ClaimStoreOwner,
     ClearReadyMark {
         task_id: i64,
+        actor: String,
     },
     ClearSetting {
         host: String,
@@ -518,6 +524,7 @@ pub enum Reducer {
     CloseTask {
         task_id: i64,
         host: String,
+        actor: String,
     },
     CreateEpic {
         row: Epic,
@@ -527,9 +534,11 @@ pub enum Reducer {
     },
     CreateTask {
         row: Task,
+        actor: String,
     },
     CreateTaskSignalled {
         row: Task,
+        actor: String,
     },
     CreateWorkPackage {
         row: WorkPackage,
@@ -641,6 +650,7 @@ pub enum Reducer {
     PatchTask {
         id: i64,
         patch: TaskPatch,
+        actor: String,
     },
     PatchWorkPackage {
         id: i64,
@@ -763,12 +773,14 @@ pub enum Reducer {
         requester: String,
         origin: String,
         mode: String,
+        actor: String,
     },
     RequestExitSession {
         task_id: i64,
         token: i64,
         action: String,
         pr_url: String,
+        actor: String,
     },
     RequestFeedRefresh {
         epic_id: i64,
@@ -896,6 +908,7 @@ pub enum Reducer {
         id: i64,
         epic_id: i64,
         owner: String,
+        actor: String,
     },
     SetVerifyCommand {
         path: String,
@@ -962,6 +975,7 @@ pub enum Reducer {
         patch: TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
+        actor: String,
     },
     UpdateWorkPackageWithLinks {
         id: i64,
@@ -1147,8 +1161,10 @@ Reducer::BatchDelete{
 }),
             Reducer::BatchPatchSubStatus{
                 updates,
+                actor,
 }             => __sats::bsatn::to_vec(&batch_patch_sub_status_reducer::BatchPatchSubStatusArgs {
                 updates: updates.clone(),
+                actor: actor.clone(),
 }),
             Reducer::BurnIdSequence{
                 table,
@@ -1211,8 +1227,10 @@ Reducer::BatchDelete{
                 }),
 Reducer::ClearReadyMark{
                 task_id,
+                actor,
 }             => __sats::bsatn::to_vec(&clear_ready_mark_reducer::ClearReadyMarkArgs {
                 task_id: task_id.clone(),
+                actor: actor.clone(),
 }),
             Reducer::ClearSetting{
                 host,
@@ -1224,9 +1242,11 @@ Reducer::ClearReadyMark{
             Reducer::CloseTask{
                 task_id,
                 host,
+                actor,
 }             => __sats::bsatn::to_vec(&close_task_reducer::CloseTaskArgs {
                 task_id: task_id.clone(),
                 host: host.clone(),
+                actor: actor.clone(),
 }),
             Reducer::CreateEpic{
                 row,
@@ -1240,13 +1260,17 @@ Reducer::ClearReadyMark{
 }),
             Reducer::CreateTask{
                 row,
+                actor,
 }             => __sats::bsatn::to_vec(&create_task_reducer::CreateTaskArgs {
                 row: row.clone(),
+                actor: actor.clone(),
 }),
             Reducer::CreateTaskSignalled{
                 row,
+                actor,
 }             => __sats::bsatn::to_vec(&create_task_signalled_reducer::CreateTaskSignalledArgs {
                 row: row.clone(),
+                actor: actor.clone(),
 }),
             Reducer::CreateWorkPackage{
                 row,
@@ -1439,9 +1463,11 @@ Reducer::ClearReadyMark{
             Reducer::PatchTask{
                 id,
                 patch,
+                actor,
 }             => __sats::bsatn::to_vec(&patch_task_reducer::PatchTaskArgs {
                 id: id.clone(),
                 patch: patch.clone(),
+                actor: actor.clone(),
 }),
             Reducer::PatchWorkPackage{
                 id,
@@ -1657,22 +1683,26 @@ Reducer::RaiseOrchestratorDownItem{
                 requester,
                 origin,
                 mode,
+                actor,
 }             => __sats::bsatn::to_vec(&request_dispatch_reducer::RequestDispatchArgs {
                 task_id: task_id.clone(),
                 requester: requester.clone(),
                 origin: origin.clone(),
                 mode: mode.clone(),
+                actor: actor.clone(),
 }),
             Reducer::RequestExitSession{
                 task_id,
                 token,
                 action,
                 pr_url,
+                actor,
 }             => __sats::bsatn::to_vec(&request_exit_session_reducer::RequestExitSessionArgs {
                 task_id: task_id.clone(),
                 token: token.clone(),
                 action: action.clone(),
                 pr_url: pr_url.clone(),
+                actor: actor.clone(),
 }),
             Reducer::RequestFeedRefresh{
                 epic_id,
@@ -1886,10 +1916,12 @@ Reducer::RaiseOrchestratorDownItem{
                 id,
                 epic_id,
                 owner,
+                actor,
 }             => __sats::bsatn::to_vec(&set_task_epic_reducer::SetTaskEpicArgs {
                 id: id.clone(),
                 epic_id: epic_id.clone(),
                 owner: owner.clone(),
+                actor: actor.clone(),
 }),
             Reducer::SetVerifyCommand{
                 path,
@@ -2000,6 +2032,7 @@ Reducer::RaiseOrchestratorDownItem{
                 patch,
                 subscriber,
                 bookmarked,
+                actor,
 }             => __sats::bsatn::to_vec(&update_task_reducer::UpdateTaskArgs {
                 id: id.clone(),
                 epic_id: epic_id.clone(),
@@ -2008,6 +2041,7 @@ Reducer::RaiseOrchestratorDownItem{
                 patch: patch.clone(),
                 subscriber: subscriber.clone(),
                 bookmarked: bookmarked.clone(),
+                actor: actor.clone(),
 }),
             Reducer::UpdateWorkPackageWithLinks{
                 id,
@@ -2065,6 +2099,7 @@ pub struct DbUpdate {
     visible_poll_owners: __sdk::TableUpdate<PollOwner>,
     visible_ready_marks: __sdk::TableUpdate<ReadyMark>,
     visible_session_requests: __sdk::TableUpdate<SessionRequest>,
+    visible_task_changes: __sdk::TableUpdate<TaskChange>,
     visible_task_subagents: __sdk::TableUpdate<TaskSubagent>,
     visible_task_watchers: __sdk::TableUpdate<TaskWatcher>,
     visible_waiting_items: __sdk::TableUpdate<WaitingItem>,
@@ -2163,6 +2198,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                     .append(visible_ready_marks_table::parse_table_update(table_update)?),
                 "visible_session_requests" => db_update.visible_session_requests.append(
                     visible_session_requests_table::parse_table_update(table_update)?,
+                ),
+                "visible_task_changes" => db_update.visible_task_changes.append(
+                    visible_task_changes_table::parse_table_update(table_update)?,
                 ),
                 "visible_task_subagents" => db_update.visible_task_subagents.append(
                     visible_task_subagents_table::parse_table_update(table_update)?,
@@ -2284,6 +2322,8 @@ impl __sdk::DbUpdate for DbUpdate {
             "visible_session_requests",
             &self.visible_session_requests,
         );
+        diff.visible_task_changes = cache
+            .apply_diff_to_table::<TaskChange>("visible_task_changes", &self.visible_task_changes);
         diff.visible_task_subagents = cache.apply_diff_to_table::<TaskSubagent>(
             "visible_task_subagents",
             &self.visible_task_subagents,
@@ -2393,6 +2433,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "visible_session_requests" => db_update
                     .visible_session_requests
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "visible_task_changes" => db_update
+                    .visible_task_changes
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "visible_task_subagents" => db_update
                     .visible_task_subagents
@@ -2506,6 +2549,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "visible_session_requests" => db_update
                     .visible_session_requests
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "visible_task_changes" => db_update
+                    .visible_task_changes
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "visible_task_subagents" => db_update
                     .visible_task_subagents
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2562,6 +2608,7 @@ pub struct AppliedDiff<'r> {
     visible_poll_owners: __sdk::TableAppliedDiff<'r, PollOwner>,
     visible_ready_marks: __sdk::TableAppliedDiff<'r, ReadyMark>,
     visible_session_requests: __sdk::TableAppliedDiff<'r, SessionRequest>,
+    visible_task_changes: __sdk::TableAppliedDiff<'r, TaskChange>,
     visible_task_subagents: __sdk::TableAppliedDiff<'r, TaskSubagent>,
     visible_task_watchers: __sdk::TableAppliedDiff<'r, TaskWatcher>,
     visible_waiting_items: __sdk::TableAppliedDiff<'r, WaitingItem>,
@@ -2694,6 +2741,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<SessionRequest>(
             "visible_session_requests",
             &self.visible_session_requests,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<TaskChange>(
+            "visible_task_changes",
+            &self.visible_task_changes,
             event,
         );
         callbacks.invoke_table_row_callbacks::<TaskSubagent>(
@@ -3405,6 +3457,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         visible_poll_owners_table::register_table(client_cache);
         visible_ready_marks_table::register_table(client_cache);
         visible_session_requests_table::register_table(client_cache);
+        visible_task_changes_table::register_table(client_cache);
         visible_task_subagents_table::register_table(client_cache);
         visible_task_watchers_table::register_table(client_cache);
         visible_waiting_items_table::register_table(client_cache);
@@ -3440,6 +3493,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "visible_poll_owners",
         "visible_ready_marks",
         "visible_session_requests",
+        "visible_task_changes",
         "visible_task_subagents",
         "visible_task_watchers",
         "visible_waiting_items",

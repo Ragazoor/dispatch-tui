@@ -123,7 +123,7 @@ pub fn burn_id_sequence(ctx: &ReducerContext, table: String, ceiling: i64) -> Re
 #[spacetimedb::reducer]
 pub fn probe_generated_task_id(ctx: &ReducerContext) -> Result<(), String> {
     require_restore_authority(ctx)?;
-    write_task(
+    write_task_keeping_session_facts(
         ctx,
         Task {
             title: "probe".into(),

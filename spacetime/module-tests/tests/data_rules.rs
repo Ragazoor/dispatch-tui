@@ -20,7 +20,9 @@ fn an_illegal_sub_status_is_refused_at_the_reducer_with_the_old_wording() {
         ..TaskPatch::default()
     };
     let why = store
-        .call("alice", |ctx| patch_task(ctx, id, bad))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, bad, "operator".to_string())
+        })
         .expect_err("active is not a backlog sub-status");
     assert!(
         why.contains("sub_status 'active' is not valid for status 'backlog'"),
@@ -34,7 +36,9 @@ fn an_illegal_sub_status_is_refused_at_the_reducer_with_the_old_wording() {
         ..TaskPatch::default()
     };
     store
-        .call("alice", |ctx| patch_task(ctx, id, both))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, both, "operator".to_string())
+        })
         .expect("running accepts active");
 }
 
@@ -575,7 +579,9 @@ fn a_create_with_an_unfit_sub_status_is_refused_and_a_seed_resets_it() {
     assert_eq!(store.task(7).sub_status, "none");
     store.db().tasks().id().delete(7);
     let why = store
-        .call("alice", |ctx| create_task(ctx, unfit_task(0)))
+        .call("alice", |ctx| {
+            create_task(ctx, unfit_task(0), "operator".to_string())
+        })
         .expect_err("a create carrying an unfit pair");
     assert!(why.contains("is not valid for status"), "{why}");
     assert_eq!(store.db().tasks().iter().count(), 0);

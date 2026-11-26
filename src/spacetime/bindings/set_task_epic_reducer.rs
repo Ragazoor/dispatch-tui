@@ -10,6 +10,7 @@ pub(super) struct SetTaskEpicArgs {
     pub id: i64,
     pub epic_id: i64,
     pub owner: String,
+    pub actor: String,
 }
 
 impl From<SetTaskEpicArgs> for super::Reducer {
@@ -18,6 +19,7 @@ impl From<SetTaskEpicArgs> for super::Reducer {
             id: args.id,
             epic_id: args.epic_id,
             owner: args.owner,
+            actor: args.actor,
         }
     }
 }
@@ -37,8 +39,14 @@ pub trait set_task_epic {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`set_task_epic:set_task_epic_then`] to run a callback after the reducer completes.
-    fn set_task_epic(&self, id: i64, epic_id: i64, owner: String) -> __sdk::Result<()> {
-        self.set_task_epic_then(id, epic_id, owner, |_, _| {})
+    fn set_task_epic(
+        &self,
+        id: i64,
+        epic_id: i64,
+        owner: String,
+        actor: String,
+    ) -> __sdk::Result<()> {
+        self.set_task_epic_then(id, epic_id, owner, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `set_task_epic` to run as soon as possible,
@@ -52,6 +60,7 @@ pub trait set_task_epic {
         id: i64,
         epic_id: i64,
         owner: String,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -65,12 +74,20 @@ impl set_task_epic for super::RemoteReducers {
         id: i64,
         epic_id: i64,
         owner: String,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(SetTaskEpicArgs { id, epic_id, owner }, callback)
+        self.imp.invoke_reducer_with_callback(
+            SetTaskEpicArgs {
+                id,
+                epic_id,
+                owner,
+                actor,
+            },
+            callback,
+        )
     }
 }

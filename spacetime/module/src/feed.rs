@@ -186,7 +186,7 @@ pub(crate) fn upsert_feed_item(
     // write_task's stamp-on-Done-insert logic covers the INSERT branch; on
     // the UPDATE branch `status`/`completed_at` are carried over unchanged
     // from `existing`, so the condition cannot fire there.
-    let _ = write_task(ctx, row);
+    let _ = write_task(ctx, row, &system_actor(SYSTEM_FEED));
 }
 
 /// `UpsertFeedTasks`' coming-back clause: a task kept in done when its item
@@ -336,7 +336,15 @@ pub(crate) fn keep_left_feed_task(ctx: &ReducerContext, task: Task, ingest_host:
         return;
     };
     if finishing
-        && patch_task_row(ctx, task.id, left_feed_done_patch(), true, Some(ingest_host)).is_err()
+        && patch_task_row(
+            ctx,
+            task.id,
+            left_feed_done_patch(),
+            true,
+            Some(ingest_host),
+            &system_actor(SYSTEM_FEED),
+        )
+        .is_err()
     {
         return;
     }
@@ -347,6 +355,7 @@ pub(crate) fn keep_left_feed_task(ctx: &ReducerContext, task: Task, ingest_host:
                 left_feed: true,
                 ..row
             },
+            &system_actor(SYSTEM_FEED),
         );
     }
 }

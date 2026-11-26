@@ -956,6 +956,25 @@ pub struct WaitingItem {
     pub resolved_at: String,
 }
 
+/// One change to a task and who made it (`core.allium: TaskChange`,
+/// `tasks.allium: TaskWriteRecordsItsChange`). Append-only; removed with
+/// the task's row. Not in the snapshot (`spacetime-seed.allium`).
+/// `from_value` and `to_value` are `""` for absent.
+#[spacetimedb::table(accessor = task_changes)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct TaskChange {
+    #[primary_key]
+    #[auto_inc]
+    pub id: i64,
+    #[index(btree)]
+    pub task_id: i64,
+    pub at: String,
+    pub field: String,
+    pub from_value: String,
+    pub to_value: String,
+    pub actor: String,
+}
+
 /// The ready mark on a backlog task (`core.allium: ReadyMark`). Not in the
 /// snapshot (`spacetime-seed.allium`).
 #[spacetimedb::table(accessor = ready_marks)]

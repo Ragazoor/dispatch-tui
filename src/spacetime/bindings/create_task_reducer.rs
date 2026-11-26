@@ -10,11 +10,15 @@ use super::task_type::Task;
 #[sats(crate = __lib)]
 pub(super) struct CreateTaskArgs {
     pub row: Task,
+    pub actor: String,
 }
 
 impl From<CreateTaskArgs> for super::Reducer {
     fn from(args: CreateTaskArgs) -> Self {
-        Self::CreateTask { row: args.row }
+        Self::CreateTask {
+            row: args.row,
+            actor: args.actor,
+        }
     }
 }
 
@@ -33,8 +37,8 @@ pub trait create_task {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`create_task:create_task_then`] to run a callback after the reducer completes.
-    fn create_task(&self, row: Task) -> __sdk::Result<()> {
-        self.create_task_then(row, |_, _| {})
+    fn create_task(&self, row: Task, actor: String) -> __sdk::Result<()> {
+        self.create_task_then(row, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `create_task` to run as soon as possible,
@@ -46,6 +50,7 @@ pub trait create_task {
     fn create_task_then(
         &self,
         row: Task,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -57,12 +62,13 @@ impl create_task for super::RemoteReducers {
     fn create_task_then(
         &self,
         row: Task,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(CreateTaskArgs { row }, callback)
+            .invoke_reducer_with_callback(CreateTaskArgs { row, actor }, callback)
     }
 }

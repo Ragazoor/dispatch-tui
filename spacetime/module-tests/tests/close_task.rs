@@ -15,7 +15,14 @@ use spacetimedb::Table;
 fn dispatch_to_running(store: &Store, task_id: i64) {
     store
         .call("alice", |ctx| {
-            request_dispatch(ctx, task_id, HOST_A.into(), "user".into(), String::new())
+            request_dispatch(
+                ctx,
+                task_id,
+                HOST_A.into(),
+                "user".into(),
+                String::new(),
+                "operator".to_string(),
+            )
         })
         .expect("request_dispatch");
     let request = store
@@ -68,11 +75,15 @@ fn wrappable(statuses: &[&str]) -> (Store, i64, Vec<i64>) {
 }
 
 fn close(store: &Store, task: i64, host: &str) -> Result<(), String> {
-    store.call("alice", |ctx| close_task(ctx, task, host.into()))
+    store.call("alice", |ctx| {
+        close_task(ctx, task, host.into(), "operator".to_string())
+    })
 }
 
 fn patch(store: &Store, task: i64, patch: TaskPatch) -> Result<(), String> {
-    store.call("alice", |ctx| patch_task(ctx, task, patch))
+    store.call("alice", |ctx| {
+        patch_task(ctx, task, patch, "operator".to_string())
+    })
 }
 
 fn current_agent(store: &Store, task: i64) -> Agent {
@@ -446,7 +457,17 @@ fn patch_task_into_done_respawns_a_phoenix_task() {
 /// `update_task`, moving `id` to `status`, as `HOST_A`'s board would.
 fn update_to(store: &Store, id: i64, patch: TaskPatch) -> Result<(), String> {
     store.call("alice", |ctx| {
-        update_task(ctx, id, None, String::new(), HOST_A.into(), patch, String::new(), None)
+        update_task(
+            ctx,
+            id,
+            None,
+            String::new(),
+            HOST_A.into(),
+            patch,
+            String::new(),
+            None,
+            "operator".to_string(),
+        )
     })
 }
 

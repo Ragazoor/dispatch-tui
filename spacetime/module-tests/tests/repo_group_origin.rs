@@ -112,7 +112,9 @@ fn flattening_a_grouped_epic_clears_the_unseen_marks_of_its_tasks() {
             ..epic_task("s", sub, "backlog")
         };
         store
-            .call("alice", |ctx| create_task_signalled(ctx, row))
+            .call("alice", |ctx| {
+                create_task_signalled(ctx, row, "operator".to_string())
+            })
             .expect("signalled");
         store.db().tasks().iter().map(|t| t.id).max().expect("task")
     };

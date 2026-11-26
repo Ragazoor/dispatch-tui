@@ -566,12 +566,6 @@ entity SessionRequest {
     -- written by the module from the call. Always host.owner when the request
     -- was written.
     requested_by: core/UserIdentity
-    -- Who asked for the wrap-up, exit or close (tasks.allium:
-    -- ActorOfAClientWrite), written from the call. Every task change the
-    -- request's serve makes names it (tasks.allium: ActorOfAStoreWrite).
-    -- Absent on a row written before the column existed; a change then
-    -- names system reactor.
-    actor: core/ChangeActor?
     state: SessionRequestState
     requested_at: Timestamp
     -- Set by HostClaimsSessionRequest. Null on a row written done (a wrap_up row

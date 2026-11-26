@@ -299,18 +299,28 @@ pub fn mark_task_ready(
     agent_name: String,
 ) -> Result<(), String> {
     if let Some(row) = check_mark_task_ready(ctx, task_id, &marked_by, &agent_name)? {
+        let actor = ready_mark_actor(
+            &row.marked_by,
+            &row.agent_name,
+            ctx.orchestrator_named(&row.agent_name).is_some(),
+        );
         ctx.db.ready_marks().insert(ReadyMark {
             marked_at: now(ctx),
             ..row
         });
+        record_ready_change(ctx, task_id, true, &actor);
     }
     Ok(())
 }
 
 #[spacetimedb::reducer]
-pub fn clear_ready_mark(ctx: &ReducerContext, task_id: i64) -> Result<(), String> {
+pub fn clear_ready_mark(ctx: &ReducerContext, task_id: i64, actor: String) -> Result<(), String> {
+    validate_actor(&actor)?;
     check_clear_ready_mark(ctx, task_id)?;
-    delete_ready_mark(ctx, task_id);
+    if ctx.db.ready_marks().task_id().find(task_id).is_some() {
+        delete_ready_mark(ctx, task_id);
+        record_ready_change(ctx, task_id, false, &actor);
+    }
     Ok(())
 }
 
@@ -344,6 +354,15 @@ pub fn orchestrations_of_held(r: &impl StoreReads, who: &str) -> Vec<EpicOrchest
     held_epics_of(r, who)
         .into_iter()
         .filter_map(|e| r.orchestration_of(e.id))
+        .collect()
+}
+
+/// `sync.allium`: the changes of the tasks the caller holds
+/// (`core.allium: TaskChange`).
+pub fn task_changes_of_held(r: &impl StoreReads, who: &str) -> Vec<TaskChange> {
+    held_tasks_of(r, who)
+        .into_iter()
+        .flat_map(|t| r.changes_of_task(t.id))
         .collect()
 }
 

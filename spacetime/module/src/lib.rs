@@ -63,10 +63,11 @@ macro_rules! apply_patch {
 }
 
 mod agent;
-mod archive;
 mod agent_state;
+mod archive;
 mod blanks;
 mod bookmark;
+mod change_record;
 mod config;
 mod dispatch_request;
 mod feed;
@@ -95,10 +96,11 @@ mod user_profile;
 mod views;
 
 pub use agent::*;
-pub use archive::*;
 pub use agent_state::*;
+pub use archive::*;
 pub use blanks::*;
 pub use bookmark::*;
+pub use change_record::*;
 pub use config::*;
 pub use dispatch_request::*;
 pub use feed::*;

@@ -17,7 +17,14 @@ fn switch_on(store: &Store, epic: i64, max: Option<i64>) {
 
 fn request_on(store: &Store, task: i64, host: &str, origin: &str) -> Result<(), String> {
     store.call("alice", |ctx| {
-        request_dispatch(ctx, task, host.into(), origin.into(), String::new())
+        request_dispatch(
+            ctx,
+            task,
+            host.into(),
+            origin.into(),
+            String::new(),
+            "operator".to_string(),
+        )
     })
 }
 
@@ -67,7 +74,9 @@ fn start_live(store: &Store, task: i64) {
 
 fn patch(store: &Store, task: i64, patch: TaskPatch) {
     store
-        .call("alice", |ctx| patch_task(ctx, task, patch))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, patch, "operator".to_string())
+        })
         .expect("patch_task");
 }
 

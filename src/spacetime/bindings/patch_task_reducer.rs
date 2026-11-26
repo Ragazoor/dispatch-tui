@@ -11,6 +11,7 @@ use super::task_patch_type::TaskPatch;
 pub(super) struct PatchTaskArgs {
     pub id: i64,
     pub patch: TaskPatch,
+    pub actor: String,
 }
 
 impl From<PatchTaskArgs> for super::Reducer {
@@ -18,6 +19,7 @@ impl From<PatchTaskArgs> for super::Reducer {
         Self::PatchTask {
             id: args.id,
             patch: args.patch,
+            actor: args.actor,
         }
     }
 }
@@ -37,8 +39,8 @@ pub trait patch_task {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`patch_task:patch_task_then`] to run a callback after the reducer completes.
-    fn patch_task(&self, id: i64, patch: TaskPatch) -> __sdk::Result<()> {
-        self.patch_task_then(id, patch, |_, _| {})
+    fn patch_task(&self, id: i64, patch: TaskPatch, actor: String) -> __sdk::Result<()> {
+        self.patch_task_then(id, patch, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `patch_task` to run as soon as possible,
@@ -51,6 +53,7 @@ pub trait patch_task {
         &self,
         id: i64,
         patch: TaskPatch,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -63,12 +66,13 @@ impl patch_task for super::RemoteReducers {
         &self,
         id: i64,
         patch: TaskPatch,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(PatchTaskArgs { id, patch }, callback)
+            .invoke_reducer_with_callback(PatchTaskArgs { id, patch, actor }, callback)
     }
 }

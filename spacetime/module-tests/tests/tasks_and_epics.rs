@@ -30,7 +30,7 @@ fn the_store_refuses_a_user_board_task_with_no_owner() {
     };
     // A person's epic-less task is stamped with them (`identity_stamping.rs`),
     // so only the store itself, which names an owner, can leave one blank.
-    let refused = store.call_as_scheduler(|ctx| create_task(ctx, row));
+    let refused = store.call_as_scheduler(|ctx| create_task(ctx, row, "operator".to_string()));
     assert!(refused.is_err(), "an epic-less task needs an owner");
     assert_eq!(store.db().tasks().iter().count(), 0, "nothing was written");
 }
@@ -49,7 +49,9 @@ fn an_epics_status_is_derived_from_every_hosts_children() {
     );
 
     store
-        .call("bob", |ctx| patch_task(ctx, b, status_patch("done")))
+        .call("bob", |ctx| {
+            patch_task(ctx, b, status_patch("done"), "operator".to_string())
+        })
         .expect("patch_task");
     assert_eq!(store.epic(epic).status, "done");
 }
@@ -62,7 +64,9 @@ fn patching_a_task_to_done_stamps_completion_from_the_stores_clock() {
 
     store.advance_secs(90);
     store
-        .call("alice", |ctx| patch_task(ctx, id, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("done"), "operator".to_string())
+        })
         .expect("patch_task");
     assert_eq!(store.task(id).completed_at, "2026-10-10 12:01:30.000");
 }
@@ -71,7 +75,9 @@ fn patching_a_task_to_done_stamps_completion_from_the_stores_clock() {
 fn patching_a_missing_task_is_a_silent_no_op() {
     let store = Store::new();
     store
-        .call("alice", |ctx| patch_task(ctx, 404, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, 404, status_patch("done"), "operator".to_string())
+        })
         .expect("a missing id is not an error");
 }
 
@@ -80,7 +86,9 @@ fn deleting_an_undone_task_is_refused_at_the_reducer() {
     let store = Store::new();
     let id = store.create("alice", user_task("still running", "alice"));
     store
-        .call("alice", |ctx| patch_task(ctx, id, status_patch("running")))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("running"), "operator".to_string())
+        })
         .expect("patch_task");
 
     let refused = store.call("alice", |ctx| delete_task(ctx, id));
@@ -89,7 +97,9 @@ fn deleting_an_undone_task_is_refused_at_the_reducer() {
     assert!(store.db().tasks().id().find(id).is_some());
 
     store
-        .call("alice", |ctx| patch_task(ctx, id, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("done"), "operator".to_string())
+        })
         .expect("patch_task");
     store
         .call("alice", |ctx| delete_task(ctx, id))
@@ -114,7 +124,9 @@ fn deleting_the_last_unfinished_child_lets_the_epic_finish() {
         .expect("the open child")
         .id;
     store
-        .call("alice", |ctx| patch_task(ctx, open, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, open, status_patch("done"), "operator".to_string())
+        })
         .expect("patch_task");
     store
         .call("alice", |ctx| delete_task(ctx, open))
@@ -127,7 +139,9 @@ fn deleting_the_last_unfinished_child_lets_the_epic_finish() {
 fn moving_a_task_into_an_epic_that_does_not_exist_is_refused() {
     let store = Store::new();
     let id = store.create("alice", user_task("stays put", "alice"));
-    let refused = store.call("alice", |ctx| set_task_epic(ctx, id, 9_999, String::new()));
+    let refused = store.call("alice", |ctx| {
+        set_task_epic(ctx, id, 9_999, String::new(), "operator".to_string())
+    });
     let why = refused.expect_err("a missing epic is refused");
     assert!(why.contains("does not exist"), "{why}");
     assert_eq!(store.task(id).epic_id, 0, "the task did not move");
@@ -138,7 +152,9 @@ fn moving_a_task_that_does_not_exist_is_refused() {
     let store = Store::new();
     let epic = store.create_epic("alice", "Shared");
     let why = store
-        .call("alice", |ctx| set_task_epic(ctx, 404, epic, String::new()))
+        .call("alice", |ctx| {
+            set_task_epic(ctx, 404, epic, String::new(), "operator".to_string())
+        })
         .expect_err("the caller learns the task is gone");
     assert!(why.contains("not found"), "{why}");
 }
@@ -197,14 +213,18 @@ fn finishing_an_epic_stamps_a_completion_and_reopening_keeps_it() {
 
     store.advance_secs(30);
     store
-        .call("alice", |ctx| patch_task(ctx, id, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("done"), "operator".to_string())
+        })
         .expect("patch_task");
     let stamped = store.epic(epic).completed_at;
     assert_eq!(stamped, "2026-10-10 12:00:30.000");
 
     store.advance_secs(30);
     store
-        .call("alice", |ctx| patch_task(ctx, id, status_patch("running")))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("running"), "operator".to_string())
+        })
         .expect("patch_task");
     assert_eq!(store.epic(epic).status, "backlog");
     assert_eq!(
@@ -225,14 +245,18 @@ fn two_hosts_patching_different_fields_of_one_task_converge() {
         ..TaskPatch::default()
     };
     store
-        .call("alice", |ctx| patch_task(ctx, id, rename))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, rename, "operator".to_string())
+        })
         .expect("patch_task");
     let move_it = TaskPatch {
         worktree: Some("/wt/host-b".into()),
         ..TaskPatch::default()
     };
     store
-        .call("bob", |ctx| patch_task(ctx, id, move_it))
+        .call("bob", |ctx| {
+            patch_task(ctx, id, move_it, "operator".to_string())
+        })
         .expect("patch_task");
 
     assert_eq!(
@@ -334,7 +358,17 @@ fn update_task_relinks_and_patches_in_one_call() {
     };
     store
         .call("alice", |ctx| {
-            update_task(ctx, id, Some(epic), String::new(), String::new(), patch, String::new(), None)
+            update_task(
+                ctx,
+                id,
+                Some(epic),
+                String::new(),
+                String::new(),
+                patch,
+                String::new(),
+                None,
+                "operator".to_string(),
+            )
         })
         .expect("update_task");
     let task = store.task(id);
@@ -355,7 +389,17 @@ fn update_task_with_an_illegal_patch_leaves_the_relink_undone() {
     };
     let why = store
         .call("alice", |ctx| {
-            update_task(ctx, id, Some(epic), String::new(), String::new(), patch, String::new(), None)
+            update_task(
+                ctx,
+                id,
+                Some(epic),
+                String::new(),
+                String::new(),
+                patch,
+                String::new(),
+                None,
+                "operator".to_string(),
+            )
         })
         .expect_err("the sub_status is illegal for backlog");
     assert!(why.contains("not valid for status"), "{why}");
@@ -374,7 +418,17 @@ fn update_task_into_a_missing_epic_changes_nothing() {
     };
     let why = store
         .call("alice", |ctx| {
-            update_task(ctx, id, Some(9_999), String::new(), String::new(), patch, String::new(), None)
+            update_task(
+                ctx,
+                id,
+                Some(9_999),
+                String::new(),
+                String::new(),
+                patch,
+                String::new(),
+                None,
+                "operator".to_string(),
+            )
         })
         .expect_err("a missing epic is refused");
     assert!(why.contains("does not exist"), "{why}");
@@ -392,7 +446,10 @@ fn update_task_on_a_missing_task_is_refused() {
                 None,
                 String::new(),
                 String::new(),
-                status_patch("done"), String::new(), None,
+                status_patch("done"),
+                String::new(),
+                None,
+                "operator".to_string(),
             )
         })
         .expect_err("the caller learns the task is gone");
@@ -411,7 +468,17 @@ fn update_task_stamps_done_from_the_store_clock_over_a_named_completion() {
     };
     store
         .call("alice", |ctx| {
-            update_task(ctx, id, None, String::new(), String::new(), patch, String::new(), None)
+            update_task(
+                ctx,
+                id,
+                None,
+                String::new(),
+                String::new(),
+                patch,
+                String::new(),
+                None,
+                "operator".to_string(),
+            )
         })
         .expect("update_task");
     assert_eq!(store.task(id).completed_at, "2026-10-10 12:01:30.000");
@@ -422,7 +489,9 @@ fn update_task_keeps_a_named_completion_on_a_task_already_done() {
     let store = Store::new();
     let id = store.create("alice", user_task("t", "alice"));
     store
-        .call("alice", |ctx| patch_task(ctx, id, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("done"), "operator".to_string())
+        })
         .expect("patch_task");
     let patch = TaskPatch {
         completed_at: Some("2001-01-01 00:00:00.000".into()),
@@ -430,7 +499,17 @@ fn update_task_keeps_a_named_completion_on_a_task_already_done() {
     };
     store
         .call("alice", |ctx| {
-            update_task(ctx, id, None, String::new(), String::new(), patch, String::new(), None)
+            update_task(
+                ctx,
+                id,
+                None,
+                String::new(),
+                String::new(),
+                patch,
+                String::new(),
+                None,
+                "operator".to_string(),
+            )
         })
         .expect("update_task");
     assert_eq!(store.task(id).completed_at, "2001-01-01 00:00:00.000");

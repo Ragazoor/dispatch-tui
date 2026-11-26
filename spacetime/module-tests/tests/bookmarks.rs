@@ -101,7 +101,9 @@ fn finishing_a_task_ends_its_bookmarks() {
     set(&store, "bob", task, true).expect("set");
 
     store
-        .call("alice", |ctx| patch_task(ctx, task, status_patch("done")))
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("done"), "operator".to_string())
+        })
         .expect("patch_task");
 
     assert!(store.db().bookmarks().iter().next().is_none());
@@ -117,7 +119,9 @@ fn moving_a_task_to_another_epic_keeps_its_bookmark() {
     set(&store, "alice", task, true).expect("set");
 
     store
-        .call("alice", |ctx| set_task_epic(ctx, task, to, String::new()))
+        .call("alice", |ctx| {
+            set_task_epic(ctx, task, to, String::new(), "operator".to_string())
+        })
         .expect("set_task_epic");
 
     assert_eq!(bookmarks_for(&store, "alice"), vec![task]);
@@ -161,7 +165,9 @@ fn closing_a_task_ends_its_bookmarks_and_unseen_marks() {
     assert!(store.db().unseen_tasks().iter().next().is_some());
 
     store
-        .call("alice", |ctx| close_task(ctx, task, "host-a".into()))
+        .call("alice", |ctx| {
+            close_task(ctx, task, "host-a".into(), "operator".to_string())
+        })
         .expect("close_task");
 
     assert_eq!(store.task(task).status, "done");
@@ -210,6 +216,7 @@ fn update_task_writes_the_fields_and_the_bookmark_together() {
                 retitle("after"),
                 identity_of("alice"),
                 Some(true),
+                "operator".to_string(),
             )
         })
         .expect("update");
@@ -240,6 +247,7 @@ fn update_task_with_a_refused_bookmark_writes_no_field() {
                 patch,
                 identity_of("alice"),
                 Some(true),
+                "operator".to_string(),
             )
         })
         .expect_err("done and bookmarked is refused");

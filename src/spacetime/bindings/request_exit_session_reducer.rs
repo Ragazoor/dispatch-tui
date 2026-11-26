@@ -11,6 +11,7 @@ pub(super) struct RequestExitSessionArgs {
     pub token: i64,
     pub action: String,
     pub pr_url: String,
+    pub actor: String,
 }
 
 impl From<RequestExitSessionArgs> for super::Reducer {
@@ -20,6 +21,7 @@ impl From<RequestExitSessionArgs> for super::Reducer {
             token: args.token,
             action: args.action,
             pr_url: args.pr_url,
+            actor: args.actor,
         }
     }
 }
@@ -45,8 +47,9 @@ pub trait request_exit_session {
         token: i64,
         action: String,
         pr_url: String,
+        actor: String,
     ) -> __sdk::Result<()> {
-        self.request_exit_session_then(task_id, token, action, pr_url, |_, _| {})
+        self.request_exit_session_then(task_id, token, action, pr_url, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `request_exit_session` to run as soon as possible,
@@ -61,6 +64,7 @@ pub trait request_exit_session {
         token: i64,
         action: String,
         pr_url: String,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -75,6 +79,7 @@ impl request_exit_session for super::RemoteReducers {
         token: i64,
         action: String,
         pr_url: String,
+        actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -86,6 +91,7 @@ impl request_exit_session for super::RemoteReducers {
                 token,
                 action,
                 pr_url,
+                actor,
             },
             callback,
         )

@@ -72,6 +72,12 @@ pub struct DispatchRequest {
     /// default, so the table migrates in place.
     #[default(false)]
     pub reused_worktree: bool,
+    /// Who asked for the start (`store-split.allium: DispatchRequest.actor`);
+    /// every task change its serve makes names it. `""` on a row written
+    /// before the column existed. Appended last, with a default, so the table
+    /// migrates in place.
+    #[default("")]
+    pub actor: String,
 }
 
 /// The backstop timer: one scheduled row per open request
@@ -596,6 +602,7 @@ pub(crate) fn fail_dispatch_request(
     reason: &str,
 ) -> Result<(), String> {
     let origin = row.origin.clone();
+    let actor = request_actor(&row.actor);
     let failed = failed_request_row(row, reason, &now(ctx));
     let stamp = failed.finished_at.clone();
     let task_id = failed.task_id;
@@ -608,7 +615,7 @@ pub(crate) fn fail_dispatch_request(
         // write, so the task is back in backlog already disarmed or re-armed.
         let (row, left_no_worktree) = task_after_failed_request(task, &origin, reason, &stamp);
         if let Some(row) = row {
-            write_task(ctx, row)?;
+            write_task(ctx, row, &actor)?;
         }
         if left_no_worktree {
             // agents.allium: EndAgentWhenLaunchFails, with the release.
@@ -679,10 +686,12 @@ pub fn request_dispatch(
     requester: String,
     origin: String,
     mode: String,
+    actor: String,
 ) -> Result<(), String> {
     if requester.is_empty() {
         return Err("a dispatch request must name the requesting host".into());
     }
+    validate_actor(&actor)?;
     require_acting_for(ctx, &requester)?;
     validate_dispatch_origin(&origin)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
@@ -690,7 +699,7 @@ pub fn request_dispatch(
     };
     check_dispatch_request(ctx, &task, &requester, &origin, &now(ctx))?;
     let mode = choose_dispatch_mode(&task, &mode)?;
-    create_dispatch_request(ctx, task, &requester, mode, &origin)
+    create_dispatch_request(ctx, task, &requester, mode, &origin, &actor)
 }
 
 /// The writes of `RequestDispatch` once every `requires` has passed: claim the
@@ -704,13 +713,14 @@ fn create_dispatch_request(
     requester: &str,
     mode: &str,
     origin: &str,
+    actor: &str,
 ) -> Result<(), String> {
     prune_terminal_requests(ctx);
     let stamp = now(ctx);
     let task_id = task.id;
     let epic_id = task.epic_id;
     let claimed = apply_dispatch_claim(task, &stamp);
-    write_task(ctx, claimed.clone())?;
+    write_task(ctx, claimed.clone(), actor)?;
     // agents.allium: StartAgentOnFreshLaunch, in the claim's transaction.
     start_agent_on_fresh_launch(&mut AgentTables(ctx), &claimed, requester, mode);
     delete_all_subagents(ctx, task_id);
@@ -720,6 +730,7 @@ fn create_dispatch_request(
 
     let row = ctx.db.dispatch_requests().insert(DispatchRequest {
         requested_by: caller_identity(ctx),
+        actor: actor.to_string(),
         ..new_dispatch_request(task_id, requester, mode, origin, &stamp)
     });
     let due = dispatch_request_backstop_due_micros(ctx.timestamp.to_micros_since_unix_epoch());
@@ -785,7 +796,11 @@ pub fn report_dispatch_provisioned(
     validate_dispatched_report_for_task(&task)?;
     let row = dispatched_request_row(row, &worktree, &tmux_window, reused_worktree, &stamp);
     let epic_id = task.epic_id;
-    write_task(ctx, apply_dispatched_to_task(task, &row))?;
+    write_task(
+        ctx,
+        apply_dispatched_to_task(task, &row),
+        &request_actor(&row.actor),
+    )?;
     // The window belongs to the agent the claim started (`agents.allium`, A4).
     update_current_agent(&mut AgentTables(ctx), row.task_id, |agent| Agent {
         tmux_window: row.tmux_window.clone(),

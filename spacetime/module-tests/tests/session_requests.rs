@@ -13,7 +13,14 @@ use spacetimedb::Table;
 fn dispatch_to_running(store: &Store, task_id: i64) {
     store
         .call("alice", |ctx| {
-            request_dispatch(ctx, task_id, HOST_A.into(), "user".into(), String::new())
+            request_dispatch(
+                ctx,
+                task_id,
+                HOST_A.into(),
+                "user".into(),
+                String::new(),
+                "operator".to_string(),
+            )
         })
         .expect("request_dispatch");
     let req = store
@@ -128,7 +135,14 @@ fn exit_session_with_the_token_closes_the_task_and_clears_the_window() {
 
     store
         .call("alice", |ctx| {
-            request_exit_session(ctx, id, token, "rebase".into(), String::new())
+            request_exit_session(
+                ctx,
+                id,
+                token,
+                "rebase".into(),
+                String::new(),
+                "operator".to_string(),
+            )
         })
         .expect("request_exit_session");
 
@@ -145,12 +159,26 @@ fn a_spent_token_cannot_close_twice() {
     let token = finished_rebase_wrap_up(&store, id);
     store
         .call("alice", |ctx| {
-            request_exit_session(ctx, id, token, "rebase".into(), String::new())
+            request_exit_session(
+                ctx,
+                id,
+                token,
+                "rebase".into(),
+                String::new(),
+                "operator".to_string(),
+            )
         })
         .expect("first exit");
 
     let again = store.call("alice", |ctx| {
-        request_exit_session(ctx, id, token, "rebase".into(), String::new())
+        request_exit_session(
+            ctx,
+            id,
+            token,
+            "rebase".into(),
+            String::new(),
+            "operator".to_string(),
+        )
     });
     assert!(again.is_err());
 }
@@ -161,7 +189,14 @@ fn exit_session_with_a_token_for_another_action_is_refused_and_writes_nothing() 
     let token = finished_rebase_wrap_up(&store, id);
 
     let refused = store.call("alice", |ctx| {
-        request_exit_session(ctx, id, token, "done".into(), String::new())
+        request_exit_session(
+            ctx,
+            id,
+            token,
+            "done".into(),
+            String::new(),
+            "operator".to_string(),
+        )
     });
     assert!(refused.is_err());
     assert_eq!(store.task(id).status, "running");
@@ -193,7 +228,14 @@ fn closing_a_task_starts_no_next_subtask() {
 
     store
         .call("alice", |ctx| {
-            request_exit_session(ctx, first, token, "rebase".into(), String::new())
+            request_exit_session(
+                ctx,
+                first,
+                token,
+                "rebase".into(),
+                String::new(),
+                "operator".to_string(),
+            )
         })
         .expect("request_exit_session");
 
@@ -274,7 +316,9 @@ fn the_session_backstop_leaves_a_request_that_already_finished() {
 
 fn patch(store: &Store, id: i64, patch: TaskPatch) {
     store
-        .call("alice", |ctx| patch_task(ctx, id, patch))
+        .call("alice", |ctx| {
+            patch_task(ctx, id, patch, "operator".to_string())
+        })
         .expect("patch_task");
 }
 
@@ -318,7 +362,14 @@ fn exit_session(
     pr_url: &str,
 ) -> Result<(), String> {
     store.call("alice", |ctx| {
-        request_exit_session(ctx, task_id, token, action.into(), pr_url.into())
+        request_exit_session(
+            ctx,
+            task_id,
+            token,
+            action.into(),
+            pr_url.into(),
+            "operator".to_string(),
+        )
     })
 }
 
@@ -770,7 +821,16 @@ fn a_teammate_may_not_act_for_my_hosts_session_requests() {
         teammate(&|ctx| claim_session_request(ctx, row, HOST_A.into())),
         teammate(&|ctx| report_session_request_done(ctx, row, HOST_A.into())),
         teammate(&|ctx| report_session_request_failed(ctx, row, HOST_A.into(), "x".into(), false)),
-        teammate(&|ctx| request_exit_session(ctx, two, token, "done".into(), String::new())),
+        teammate(&|ctx| {
+            request_exit_session(
+                ctx,
+                two,
+                token,
+                "done".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+        }),
         teammate(&|ctx| fail_interrupted_session_requests(ctx, HOST_A.into())),
     ];
     for out in refused {

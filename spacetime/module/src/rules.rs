@@ -414,8 +414,13 @@ use super::*;
 /// Stop of a dead session no longer gives back the restart. A board on an
 /// older build mirrors a turn the store refuses.
 ///
+/// Bumped: every task write records its changes with the actor that made
+/// them (`tasks.allium: TaskWriteRecordsItsChange`), and the reducers a
+/// client calls to write a task take that actor as an argument. A board on
+/// an older build calls them without it.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 77;
+pub const RULES_VERSION: i64 = 78;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

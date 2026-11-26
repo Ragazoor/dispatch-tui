@@ -101,7 +101,7 @@ pub fn report_pr_status(
         next.phoenix = false;
     }
     let merged = next.status == DONE;
-    write_task(ctx, next)?;
+    write_task(ctx, next, &system_actor(SYSTEM_PR_POLLER))?;
     if merged {
         // The merge took the window with it (`agents.allium`, A4: the agent's).
         update_current_agent(&mut AgentTables(ctx), task_id, |agent| Agent {
@@ -127,7 +127,7 @@ pub fn report_pr_unreadable(
         return Ok(());
     };
     if let Some(next) = apply_pr_unreadable(task, &now(ctx)) {
-        write_task(ctx, next)?;
+        write_task(ctx, next, &system_actor(SYSTEM_PR_POLLER))?;
     }
     Ok(())
 }

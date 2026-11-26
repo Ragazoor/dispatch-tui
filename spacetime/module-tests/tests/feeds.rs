@@ -144,6 +144,7 @@ fn feed_upsert_updates_feed_fields_and_preserves_user_and_store_fields() {
                     worktree: Some("wt-1".into()),
                     ..TaskPatch::default()
                 },
+                "operator".to_string(),
             )
         })
         .expect("patch_task");
@@ -628,7 +629,7 @@ fn deleting_an_epic_with_an_undone_subtree_task_is_refused_at_the_reducer() {
     // the rule rather than the reducer being broken.
     store
         .call("alice", |ctx| {
-            patch_task(ctx, running, status_patch("done"))
+            patch_task(ctx, running, status_patch("done"), "operator".to_string())
         })
         .expect("patch_task");
     store
@@ -660,7 +661,7 @@ fn batch_delete_refuses_the_whole_batch_when_one_task_is_not_done() {
     // Once both are done the batch is accepted and removes everything.
     store
         .call("alice", |ctx| {
-            patch_task(ctx, running, status_patch("done"))
+            patch_task(ctx, running, status_patch("done"), "operator".to_string())
         })
         .expect("patch_task");
     store

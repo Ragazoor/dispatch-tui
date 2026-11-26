@@ -1,0 +1,300 @@
+//! Every task change names who made it (`core.allium: TaskChange`;
+//! `tasks.allium: TaskWriteRecordsItsChange`, `ActorOfAClientWrite`,
+//! `ActorOfAStoreWrite`, `TaskChangesGoWithTheTask`), run against the
+//! in-memory store.
+
+mod common;
+
+use common::*;
+use dispatch_spacetime_module::*;
+#[allow(unused_imports)]
+use spacetimedb::Table;
+
+/// The task's changes, oldest first, as (field, from, to, actor).
+fn changes(store: &Store, task: i64) -> Vec<(String, String, String, String)> {
+    let mut rows: Vec<TaskChange> = store.db().task_changes().task_id().filter(task).collect();
+    rows.sort_by_key(|c| c.id);
+    rows.into_iter()
+        .map(|c| (c.field, c.from_value, c.to_value, c.actor))
+        .collect()
+}
+
+fn change(field: &str, from: &str, to: &str, actor: &str) -> (String, String, String, String) {
+    (field.into(), from.into(), to.into(), actor.into())
+}
+
+fn agent_of(store: &Store, task: i64) -> String {
+    store
+        .db()
+        .agents()
+        .task_id()
+        .filter(task)
+        .map(|a| a.name)
+        .next()
+        .expect("the task's agent")
+}
+
+#[test]
+fn a_create_records_who_created_the_task() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    store
+        .call("alice", |ctx| {
+            create_task(ctx, epic_task("t", epic, "backlog"), agent_actor("ismail4"))
+        })
+        .expect("create");
+    let task = store.max_task_id();
+    assert_eq!(
+        changes(&store, task),
+        vec![change("created", "", "backlog", "agent:ismail4")]
+    );
+}
+
+#[test]
+fn a_status_move_records_from_to_and_actor() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+    store
+        .call("alice", |ctx| {
+            patch_task(
+                ctx,
+                task,
+                status_patch("review"),
+                orchestrator_actor("maja2"),
+            )
+        })
+        .expect("patch");
+    let recorded = changes(&store, task);
+    assert!(recorded.contains(&change("status", "backlog", "review", "orchestrator:maja2")));
+    assert!(recorded.contains(&change(
+        "sub_status",
+        "none",
+        "awaiting_review",
+        "orchestrator:maja2"
+    )));
+}
+
+#[test]
+fn a_write_that_repeats_the_stored_value_records_nothing() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+    store
+        .call("alice", |ctx| {
+            patch_task(
+                ctx,
+                task,
+                status_patch("backlog"),
+                ACTOR_OPERATOR.to_string(),
+            )
+        })
+        .expect("patch");
+    assert_eq!(changes(&store, task).len(), 1, "only the create");
+}
+
+#[test]
+fn an_epic_move_records_the_epics() {
+    let store = Store::new();
+    let a = store.create_epic("alice", "A");
+    let b = store.create_epic("alice", "B");
+    let task = store.create("alice", epic_task("t", a, "backlog"));
+    store
+        .call("alice", |ctx| {
+            set_task_epic(ctx, task, b, String::new(), ACTOR_SESSION.to_string())
+        })
+        .expect("move");
+    assert!(changes(&store, task).contains(&change(
+        "epic",
+        &a.to_string(),
+        &b.to_string(),
+        "session"
+    )));
+}
+
+#[test]
+fn an_actor_no_client_may_name_is_refused_and_writes_nothing() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+    for bad in ["", "somebody", "system:nonsense", "orchestrator:"] {
+        let refused = store.call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("review"), bad.to_string())
+        });
+        assert!(refused.is_err(), "{bad:?} must be refused");
+    }
+    assert_eq!(store.task(task).status, "backlog");
+}
+
+#[test]
+fn a_ready_mark_names_its_marker_and_a_clear_names_its_caller() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+    store
+        .call("alice", |ctx| {
+            mark_task_ready(ctx, task, "operator".into(), String::new())
+        })
+        .expect("mark");
+    store
+        .call("alice", |ctx| {
+            clear_ready_mark(ctx, task, agent_actor("ismail4"))
+        })
+        .expect("clear");
+    store
+        .call("alice", |ctx| {
+            clear_ready_mark(ctx, task, ACTOR_OPERATOR.to_string())
+        })
+        .expect("a second clear changes nothing");
+    let ready: Vec<_> = changes(&store, task)
+        .into_iter()
+        .filter(|c| c.0 == "ready")
+        .collect();
+    assert_eq!(
+        ready,
+        vec![
+            change("ready", "", "ready", "operator"),
+            change("ready", "ready", "", "agent:ismail4"),
+        ]
+    );
+}
+
+#[test]
+fn an_agents_ready_mark_names_the_agent() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let marker = store.create("alice", epic_task("m", epic, "backlog"));
+    let name = agent_of(&store, marker);
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+    store
+        .call("alice", |ctx| {
+            mark_task_ready(ctx, task, "agent".into(), name.clone())
+        })
+        .expect("mark");
+    assert!(changes(&store, task).contains(&change("ready", "", "ready", &agent_actor(&name))));
+}
+
+#[test]
+fn a_hook_names_the_tasks_own_agent() {
+    let store = Store::new();
+    store.register_host_for(HOST_A, "alice");
+    let task = store.create("alice", user_task("t", "alice"));
+    dispatch_to_running(&store, task, HOST_A);
+    let name = agent_of(&store, task);
+    store
+        .call("alice", |ctx| {
+            record_notification(ctx, task, "raise".into(), "2026-10-10 12:05:00".into())
+        })
+        .expect("notification");
+    assert!(changes(&store, task).contains(&change(
+        "sub_status",
+        "active",
+        "needs_input",
+        &agent_actor(&name)
+    )));
+}
+
+#[test]
+fn a_failed_start_names_whoever_asked_for_it() {
+    let store = Store::new();
+    store.register_host_for(HOST_A, "alice");
+    let task = store.create("alice", user_task("t", "alice"));
+    store
+        .call("alice", |ctx| {
+            request_dispatch(
+                ctx,
+                task,
+                HOST_A.into(),
+                "mcp".into(),
+                String::new(),
+                agent_actor("ismail4"),
+            )
+        })
+        .expect("request");
+    let request = store
+        .db()
+        .dispatch_requests()
+        .iter()
+        .find(|r| r.task_id == task)
+        .expect("the request");
+    assert_eq!(request.actor, "agent:ismail4");
+    store
+        .call("alice", |ctx| {
+            claim_dispatch_request(ctx, request.id, HOST_A.into())
+        })
+        .expect("claim");
+    store
+        .call("alice", |ctx| {
+            report_dispatch_failed(ctx, request.id, HOST_A.into(), "no worktree".into())
+        })
+        .expect("fail");
+    let recorded = changes(&store, task);
+    assert!(recorded.contains(&change("status", "backlog", "running", "agent:ismail4")));
+    assert!(recorded.contains(&change("status", "running", "backlog", "agent:ismail4")));
+}
+
+#[test]
+fn a_pr_report_names_the_pr_poller() {
+    let store = Store::new();
+    store.register_host_for(HOST_A, "alice");
+    let task = store.create(
+        "alice",
+        Task {
+            url: "https://github.com/o/r/pull/1".into(),
+            url_type: "pr".into(),
+            ..user_task("t", "alice")
+        },
+    );
+    dispatch_to_running(&store, task, HOST_A);
+    store
+        .call("alice", |ctx| {
+            patch_task(
+                ctx,
+                task,
+                status_patch("review"),
+                ACTOR_OPERATOR.to_string(),
+            )
+        })
+        .expect("review");
+    store
+        .call("alice", |ctx| {
+            report_pr_status(ctx, task, HOST_A.into(), "MERGED".into(), String::new())
+        })
+        .expect("report");
+    assert!(changes(&store, task).contains(&change(
+        "status",
+        "review",
+        "done",
+        "system:pr_poller"
+    )));
+}
+
+#[test]
+fn a_close_names_its_caller() {
+    let store = Store::new();
+    store.register_host_for(HOST_A, "alice");
+    let task = store.create("alice", user_task("t", "alice"));
+    store
+        .call("alice", |ctx| {
+            close_task(ctx, task, HOST_A.into(), orchestrator_actor("maja2"))
+        })
+        .expect("close");
+    assert!(changes(&store, task).contains(&change(
+        "status",
+        "backlog",
+        "done",
+        "orchestrator:maja2"
+    )));
+}
+
+#[test]
+fn deleting_the_task_removes_its_changes() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "done"));
+    assert!(!changes(&store, task).is_empty());
+    store
+        .call("alice", |ctx| delete_task(ctx, task))
+        .expect("delete");
+    assert!(changes(&store, task).is_empty());
+}

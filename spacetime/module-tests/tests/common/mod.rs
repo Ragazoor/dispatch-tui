@@ -103,7 +103,7 @@ impl Store {
     /// Create a task as `who` and return the id the store gave it.
     pub fn create(&self, who: &str, row: Task) -> i64 {
         let before = self.max_task_id();
-        self.call(who, |ctx| create_task(ctx, row))
+        self.call(who, |ctx| create_task(ctx, row, "operator".to_string()))
             .expect("create_task");
         let id = self.max_task_id();
         assert!(id > before, "create_task wrote no row");
@@ -114,8 +114,10 @@ impl Store {
     /// (`mcp-task-tools.allium: SignalMarksTheTaskForEveryone`).
     pub fn create_signalled(&self, who: &str, row: Task) -> i64 {
         let before = self.max_task_id();
-        self.call(who, |ctx| create_task_signalled(ctx, row))
-            .expect("create_task_signalled");
+        self.call(who, |ctx| {
+            create_task_signalled(ctx, row, "operator".to_string())
+        })
+        .expect("create_task_signalled");
         let id = self.max_task_id();
         assert!(id > before, "create_task_signalled wrote no row");
         id
@@ -218,7 +220,14 @@ pub fn epic_status_patch(status: &str) -> EpicPatch {
 pub fn dispatch_to_running(store: &Store, task_id: i64, host: &str) {
     store
         .call("alice", |ctx| {
-            request_dispatch(ctx, task_id, host.into(), "user".into(), String::new())
+            request_dispatch(
+                ctx,
+                task_id,
+                host.into(),
+                "user".into(),
+                String::new(),
+                "operator".to_string(),
+            )
         })
         .expect("request_dispatch");
     let request = store
@@ -230,7 +239,9 @@ pub fn dispatch_to_running(store: &Store, task_id: i64, host: &str) {
         .max()
         .expect("the request");
     store
-        .call("alice", |ctx| claim_dispatch_request(ctx, request, host.into()))
+        .call("alice", |ctx| {
+            claim_dispatch_request(ctx, request, host.into())
+        })
         .expect("claim");
     store
         .call("alice", |ctx| {
