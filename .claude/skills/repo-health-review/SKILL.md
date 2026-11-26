@@ -30,10 +30,14 @@ drift. This skill asks for those directly.
 3. Your range is `<previous range end>..main`. Record it, with the commit count,
    in your report's header. The next run depends on it.
 
-If no previous report names a range, or its end is not on `main`
-(`git merge-base --is-ancestor <sha> main` fails, e.g. the report was written
-on a branch that was later rebased), use the commits of the last 14 days and
-say so.
+If the previous report's end is not on `main` (`git merge-base
+--is-ancestor <sha> main` fails because the report's branch was rebased), find
+its copy on `main` by subject and confirm with `git log --no-merges
+--cherry-pick --right-only <old-end>...main -- src spacetime/module/src plugin
+scripts tests`: when that lists the same commits as `<copy>..main`, use the
+copy as the start and say so (2026-11-25: `d00aab72` → `21c3c66d`). If no
+report names a range, or no copy is found, use the commits of the last 14 days
+and say so.
 
 If the newest report is dated today (another review task already ran), stop and
 ask the user before writing: a short follow-up over the new commits, or a full
@@ -87,7 +91,12 @@ also changed code. Use these lenses, in this order:
    a code fix.
 5. **Live-data hazards.** Migrations, `RULES_VERSION` bumps, backfills that can
    skip rows already in the live store.
-6. **Gates.** Is `main` green on `cargo test --no-fail-fast` and
+6. **Silent fallbacks.** The operator wants an unexpected case to return an
+   error, not fall back to a default, an empty list, `.ok()`, `let _ =` or a
+   log line. A fallback a spec rule names is fine; cite the rule. A fallback
+   that drives a kill or a delete is a defect either way. The 2026-11-25 run
+   recorded a per-directory count of these sites as the baseline.
+7. **Gates.** Is `main` green on `cargo test --no-fail-fast` and
    `cargo clippy --all-targets -- -D warnings`? Run both and report the result.
    Wrap-up rebases land commits on `main` without the pre-push hook, so a red
    gate is plausible (clippy failed on `main` on 2026-11-04). Before blaming
@@ -150,7 +159,7 @@ Check:
 Write `docs/plans/<YYYY-MM-DD>-codebase-review.md` with:
 
 1. Header: task id, previous report, commit range and count, what was run and
-   the gate results (step 3, lens 6).
+   the gate results (step 3, lens 7).
 2. Executive summary: 3–5 bullets.
 3. Status table of last round's findings (step 1).
 4. Findings, grouped by area, each with an id (e.g. `V1`, `R1`), severity,
@@ -163,4 +172,7 @@ Write `docs/plans/<YYYY-MM-DD>-codebase-review.md` with:
 7. Areas read: every module this run read in full.
 
 The findings section is the input for `/decompose-review`, so keep each finding
-self-contained.
+self-contained. Give new findings id letters no recent report used, so a
+new id never reads as a row of the status table. The review's epic goes under
+the Dispatch epic (#314), not under the review task's own epic (the user's
+choice on 2026-11-26).
