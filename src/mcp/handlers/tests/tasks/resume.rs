@@ -25,7 +25,11 @@ async fn create_detached_task(state: &Arc<McpState>) -> (crate::models::TaskId, 
     let repo = dir.path().to_str().unwrap();
     let id = create_running_task_with_window_in(state, repo, None).await;
     let patch = crate::store::TaskPatch::new().tmux_window(None);
-    state.db_write().patch_task(id, &patch).await.unwrap();
+    state
+        .db_write()
+        .patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let worktree = state.task_svc.get_task(id).await.unwrap().worktree.unwrap();
     std::fs::create_dir_all(&worktree).unwrap();
     (id, dir)
@@ -118,7 +122,11 @@ async fn resume_task_refuses_a_running_task_without_a_worktree() {
     let (state, mut rx) = test_state_with_notify().await;
     let (id, _dir) = create_detached_task(&state).await;
     let patch = crate::store::TaskPatch::new().worktree(None);
-    state.db_write().patch_task(id, &patch).await.unwrap();
+    state
+        .db_write()
+        .patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let resp = resume(&state, json!({ "task_id": id.0 })).await;
 
@@ -155,7 +163,11 @@ async fn resume_task_refuses_a_task_whose_worktree_is_on_another_machine() {
     let (state, mut rx) = test_state_with_notify().await;
     let (id, _dir) = create_detached_task(&state).await;
     let patch = crate::store::TaskPatch::new().host(Some("other-machine"));
-    state.db_write().patch_task(id, &patch).await.unwrap();
+    state
+        .db_write()
+        .patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let resp = resume(&state, json!({ "task_id": id.0 })).await;
 
@@ -218,6 +230,7 @@ async fn the_pane_view_lists_detached_agents_apart_from_live_ones() {
         .patch_task(
             done,
             &crate::store::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();

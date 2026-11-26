@@ -5,10 +5,13 @@ use crate::models::test_tmux_window;
 async fn create_and_get() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "A description",
-            ..CreateTaskRequest::fixture("My Task", "/repo/path")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "A description",
+                ..CreateTaskRequest::fixture("My Task", "/repo/path")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.expect("task should exist");
@@ -24,22 +27,31 @@ async fn create_and_get() {
 #[tokio::test]
 async fn list_all() {
     let db = in_memory_db().await;
-    db.create_task(CreateTaskRequest {
-        description: "desc",
-        ..CreateTaskRequest::fixture("Task A", "/a")
-    })
+    db.create_task(
+        CreateTaskRequest {
+            description: "desc",
+            ..CreateTaskRequest::fixture("Task A", "/a")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap();
-    db.create_task(CreateTaskRequest {
-        description: "desc",
-        ..CreateTaskRequest::fixture("Task B", "/b")
-    })
+    db.create_task(
+        CreateTaskRequest {
+            description: "desc",
+            ..CreateTaskRequest::fixture("Task B", "/b")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap();
-    db.create_task(CreateTaskRequest {
-        description: "desc",
-        ..CreateTaskRequest::fixture("Task C", "/c")
-    })
+    db.create_task(
+        CreateTaskRequest {
+            description: "desc",
+            ..CreateTaskRequest::fixture("Task C", "/c")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap();
     let tasks = db.list_all().await;
@@ -60,11 +72,14 @@ async fn get_nonexistent() {
 async fn create_task_with_plan() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            plan: Some("docs/plan.md"),
-            ..CreateTaskRequest::fixture("Planned Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                plan: Some("docs/plan.md"),
+                ..CreateTaskRequest::fixture("Planned Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -75,10 +90,13 @@ async fn create_task_with_plan() {
 async fn create_task_without_plan() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Simple Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Simple Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -89,11 +107,14 @@ async fn create_task_without_plan() {
 async fn find_task_by_plan_returns_match() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            plan: Some("/plans/my-plan.md"),
-            ..CreateTaskRequest::fixture("Planned", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                plan: Some("/plans/my-plan.md"),
+                ..CreateTaskRequest::fixture("Planned", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -105,11 +126,14 @@ async fn find_task_by_plan_returns_match() {
 #[tokio::test]
 async fn find_task_by_plan_returns_none_when_no_match() {
     let db = in_memory_db().await;
-    db.create_task(CreateTaskRequest {
-        description: "desc",
-        plan: Some("/plans/other.md"),
-        ..CreateTaskRequest::fixture("Other", "/repo")
-    })
+    db.create_task(
+        CreateTaskRequest {
+            description: "desc",
+            plan: Some("/plans/other.md"),
+            ..CreateTaskRequest::fixture("Other", "/repo")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap();
 
@@ -120,10 +144,13 @@ async fn find_task_by_plan_returns_none_when_no_match() {
 #[tokio::test]
 async fn find_task_by_plan_ignores_tasks_without_plan() {
     let db = in_memory_db().await;
-    db.create_task(CreateTaskRequest {
-        description: "desc",
-        ..CreateTaskRequest::fixture("No Plan", "/repo")
-    })
+    db.create_task(
+        CreateTaskRequest {
+            description: "desc",
+            ..CreateTaskRequest::fixture("No Plan", "/repo")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap();
 
@@ -160,17 +187,22 @@ async fn create_task_returning_with_plan() {
 async fn patch_task_applies_all_fields() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("title", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("title", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let patch = TaskPatch::new()
         .status(TaskStatus::Running)
         .plan_path(Some("plan.md"))
         .title("new title");
-    db.patch_task(id, &patch).await.unwrap();
+    db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Running);
     assert_eq!(task.plan_path.as_deref(), Some("plan.md"));
@@ -182,16 +214,21 @@ async fn patch_task_applies_all_fields() {
 async fn patch_task_none_fields_unchanged() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            plan: Some("plan.md"),
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("title", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                plan: Some("plan.md"),
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("title", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let patch = TaskPatch::new();
-    db.patch_task(id, &patch).await.unwrap();
+    db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.title, "title");
     assert_eq!(task.plan_path.as_deref(), Some("plan.md"));
@@ -202,7 +239,10 @@ async fn patch_task_none_fields_unchanged() {
 async fn create_task_defaults_labels_to_empty() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest::fixture("t", "/r"))
+        .create_task(
+            CreateTaskRequest::fixture("t", "/r"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -213,13 +253,20 @@ async fn create_task_defaults_labels_to_empty() {
 async fn patch_task_sets_labels() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest::fixture("t", "/r"))
+        .create_task(
+            CreateTaskRequest::fixture("t", "/r"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let labels = vec!["scala-common".to_string(), "security".to_string()];
-    db.patch_task(id, &TaskPatch::new().labels(&labels))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().labels(&labels),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.labels, labels);
 }
@@ -228,7 +275,10 @@ async fn patch_task_sets_labels() {
 async fn patch_task_round_trips_hook_event_timestamps() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest::fixture("t", "/r"))
+        .create_task(
+            CreateTaskRequest::fixture("t", "/r"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -244,6 +294,7 @@ async fn patch_task_round_trips_hook_event_timestamps() {
         &TaskPatch::new()
             .last_pre_tool_use_at(Some(pre_tool))
             .last_notification_at(Some(notification)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -265,7 +316,10 @@ async fn patch_task_round_trips_hook_event_timestamps() {
 async fn patch_task_round_trips_peer_message_timestamps() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest::fixture("t", "/r"))
+        .create_task(
+            CreateTaskRequest::fixture("t", "/r"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -280,6 +334,7 @@ async fn patch_task_round_trips_peer_message_timestamps() {
         &TaskPatch::new()
             .last_peer_message_sent_at(Some(sent))
             .last_peer_message_received_at(Some(received)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -305,17 +360,28 @@ async fn patch_task_round_trips_peer_message_timestamps() {
 async fn patch_task_none_preserves_labels() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest::fixture("t", "/r"))
+        .create_task(
+            CreateTaskRequest::fixture("t", "/r"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let labels = vec!["keep-me".to_string()];
-    db.patch_task(id, &TaskPatch::new().labels(&labels))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().labels(&labels),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     // Patching unrelated field must not touch labels.
-    db.patch_task(id, &TaskPatch::new().title("new"))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().title("new"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.labels, labels);
 }
@@ -324,15 +390,22 @@ async fn patch_task_none_preserves_labels() {
 async fn patch_task_sets_tag() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("title", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("title", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.patch_task(id, &TaskPatch::new().tag(Some(TaskTag::Bug)))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().tag(Some(TaskTag::Bug)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.tag, Some(TaskTag::Bug));
 }
@@ -341,18 +414,29 @@ async fn patch_task_sets_tag() {
 async fn patch_task_clears_tag() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("title", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("title", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.patch_task(id, &TaskPatch::new().tag(Some(TaskTag::Feature)))
-        .await
-        .unwrap();
-    db.patch_task(id, &TaskPatch::new().tag(None))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().tag(Some(TaskTag::Feature)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().tag(None),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert!(task.tag.is_none());
 }
@@ -361,15 +445,20 @@ async fn patch_task_clears_tag() {
 async fn patch_task_clears_plan() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            plan: Some("plan.md"),
-            ..CreateTaskRequest::fixture("title", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                plan: Some("plan.md"),
+                ..CreateTaskRequest::fixture("title", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let patch = TaskPatch::new().plan_path(None);
-    db.patch_task(id, &patch).await.unwrap();
+    db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert!(task.plan_path.is_none());
 }
@@ -378,10 +467,13 @@ async fn patch_task_clears_plan() {
 async fn patch_task_sets_dispatch_fields() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("title", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("title", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let window = test_tmux_window("session:1-my-task");
@@ -389,7 +481,9 @@ async fn patch_task_sets_dispatch_fields() {
         .worktree(Some("/repo/.worktrees/1-my-task"))
         .tmux_window(Some(&window));
     db.give_agent(id);
-    db.patch_task(id, &patch).await.unwrap();
+    db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.worktree.as_deref(), Some("/repo/.worktrees/1-my-task"));
     assert_eq!(
@@ -402,11 +496,14 @@ async fn patch_task_sets_dispatch_fields() {
 async fn patch_task_clears_dispatch_fields() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("title", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("title", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     // Set dispatch fields first
@@ -415,14 +512,18 @@ async fn patch_task_clears_dispatch_fields() {
         .worktree(Some("/repo/.worktrees/1-my-task"))
         .tmux_window(Some(&window));
     db.give_agent(id);
-    db.patch_task(id, &patch).await.unwrap();
+    db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert!(task.worktree.is_some());
     assert!(task.tmux_window.is_some());
 
     // Clear them
     let patch = TaskPatch::new().worktree(None).tmux_window(None);
-    db.patch_task(id, &patch).await.unwrap();
+    db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert!(task.worktree.is_none());
     assert!(task.tmux_window.is_none());
@@ -432,10 +533,13 @@ async fn patch_task_clears_dispatch_fields() {
 async fn patch_task_status_and_dispatch_together() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("title", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("title", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let window = test_tmux_window("session:1-my-task");
@@ -444,7 +548,9 @@ async fn patch_task_status_and_dispatch_together() {
         .worktree(Some("/repo/.worktrees/1-my-task"))
         .tmux_window(Some(&window));
     db.give_agent(id);
-    db.patch_task(id, &patch).await.unwrap();
+    db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Running);
     assert_eq!(task.worktree.as_deref(), Some("/repo/.worktrees/1-my-task"));
@@ -481,10 +587,13 @@ async fn task_patch_status_and_sub_status_independent() {
 async fn task_roundtrip_with_pr_fields() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("PR task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("PR task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -492,9 +601,13 @@ async fn task_roundtrip_with_pr_fields() {
         "https://github.com/org/repo/pull/42",
         crate::models::UrlType::Pr,
     );
-    db.patch_task(id, &TaskPatch::new().url(Some(&url)))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().url(Some(&url)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.url, Some(url));
@@ -504,10 +617,13 @@ async fn task_roundtrip_with_pr_fields() {
 async fn task_pr_fields_default_to_none() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("No PR", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("No PR", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -519,18 +635,25 @@ async fn patch_sets_and_clears_typed_url_together() {
     use crate::models::{TaskUrl, UrlType};
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("t", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("t", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     // Set
     let url = TaskUrl::new("https://github.com/o/r/pull/9", UrlType::Pr);
-    db.patch_task(id, &TaskPatch::new().url(Some(&url)))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().url(Some(&url)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let t = db.get_task(id).await.unwrap();
     assert_eq!(
         t.url,
@@ -538,9 +661,13 @@ async fn patch_sets_and_clears_typed_url_together() {
     );
 
     // Clear (both columns null)
-    db.patch_task(id, &TaskPatch::new().url(None))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().url(None),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let t = db.get_task(id).await.unwrap();
     assert_eq!(t.url, None);
 }
@@ -549,15 +676,22 @@ async fn patch_sets_and_clears_typed_url_together() {
 async fn patch_task_sets_sort_order() {
     let db = Store::open_in_memory().unwrap();
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("T", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("T", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.patch_task(id, &TaskPatch::new().sort_order(Some(500)))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().sort_order(Some(500)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.sort_order, Some(500));
 }
@@ -566,18 +700,29 @@ async fn patch_task_sets_sort_order() {
 async fn patch_task_clears_sort_order() {
     let db = Store::open_in_memory().unwrap();
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("T", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("T", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.patch_task(id, &TaskPatch::new().sort_order(Some(100)))
-        .await
-        .unwrap();
-    db.patch_task(id, &TaskPatch::new().sort_order(None))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().sort_order(Some(100)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().sort_order(None),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.sort_order, None);
 }
@@ -586,16 +731,23 @@ async fn patch_task_clears_sort_order() {
 async fn task_sub_status_persists() {
     let db = Store::open_in_memory().unwrap();
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.patch_task(id, &TaskPatch::default().sub_status(SubStatus::Stale))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::default().sub_status(SubStatus::Stale),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.sub_status, SubStatus::Stale);
 }
@@ -604,16 +756,23 @@ async fn task_sub_status_persists() {
 async fn task_sub_status_pr_closed_persists_for_review() {
     let db = Store::open_in_memory().unwrap();
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.patch_task(id, &TaskPatch::default().sub_status(SubStatus::PrClosed))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::default().sub_status(SubStatus::PrClosed),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.sub_status, SubStatus::PrClosed);
 }
@@ -622,10 +781,13 @@ async fn task_sub_status_pr_closed_persists_for_review() {
 async fn task_sub_status_defaults_to_none() {
     let db = Store::open_in_memory().unwrap();
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -637,11 +799,14 @@ async fn create_task_sets_default_sub_status_for_running() {
     // create_task with status=Running must produce sub_status=active, not 'none'
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("T", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("T", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -652,10 +817,13 @@ async fn create_task_sets_default_sub_status_for_running() {
 async fn create_task_sets_default_sub_status_for_backlog() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("T", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("T", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -667,13 +835,16 @@ async fn create_task_with_epic_sort_tag_single_insert() {
     let db = in_memory_db().await;
     let epic = db.create_epic("E", "", None).await.unwrap();
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            epic_id: Some(epic.id),
-            sort_order: Some(7),
-            tag: Some(TaskTag::Bug),
-            ..CreateTaskRequest::fixture("T", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                epic_id: Some(epic.id),
+                sort_order: Some(7),
+                tag: Some(TaskTag::Bug),
+                ..CreateTaskRequest::fixture("T", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -700,12 +871,15 @@ async fn batch_delete_removes_a_task_and_an_epic_subtree_together() {
         .unwrap();
     let epic = db.create_epic("E", "", None).await.unwrap();
     let in_epic_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Done,
-            epic_id: Some(epic.id),
-            ..CreateTaskRequest::fixture("in epic", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Done,
+                epic_id: Some(epic.id),
+                ..CreateTaskRequest::fixture("in epic", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

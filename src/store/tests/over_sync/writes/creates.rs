@@ -9,7 +9,10 @@ use super::*;
 async fn a_create_sends_the_row_and_returns_the_generated_id() {
     let (writer, caller) = writer_with(RecordingCaller::default());
 
-    let id = writer.create_task(a_request()).await.unwrap();
+    let id = writer
+        .create_task(a_request(), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     assert_eq!(id, TaskId(42));
     let Some(Sent::CreateTask(row)) = caller.sent().into_iter().next() else {
@@ -29,7 +32,10 @@ async fn a_create_sends_the_row_and_returns_the_generated_id() {
 async fn a_create_is_stamped_with_this_boards_clock() {
     let (writer, caller) = writer_with(RecordingCaller::default());
 
-    writer.create_task(a_request()).await.unwrap();
+    writer
+        .create_task(a_request(), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let Some(Sent::CreateTask(row)) = caller.sent().into_iter().next() else {
         panic!("expected a create");
@@ -44,7 +50,10 @@ async fn a_create_is_stamped_with_this_boards_clock() {
 async fn an_epicless_create_carries_this_users_identity() {
     let (writer, caller) = writer_with(RecordingCaller::default());
 
-    writer.create_task(a_request()).await.unwrap();
+    writer
+        .create_task(a_request(), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let Some(Sent::CreateTask(row)) = caller.sent().into_iter().next() else {
         panic!("expected a create");
@@ -59,10 +68,13 @@ async fn a_create_in_an_epic_carries_no_owner() {
     let (writer, caller) = writer_with(RecordingCaller::default());
 
     writer
-        .create_task(CreateTaskRequest {
-            epic_id: Some(EpicId(3)),
-            ..a_request()
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(EpicId(3)),
+                ..a_request()
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -80,12 +92,18 @@ async fn a_create_in_an_epic_carries_no_owner() {
 async fn a_task_create_carries_the_creator_regardless_of_epic() {
     let (writer, caller) = writer_with(RecordingCaller::default());
 
-    writer.create_task(a_request()).await.unwrap();
     writer
-        .create_task(CreateTaskRequest {
-            epic_id: Some(EpicId(3)),
-            ..a_request()
-        })
+        .create_task(a_request(), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
+    writer
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(EpicId(3)),
+                ..a_request()
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -104,7 +122,11 @@ async fn a_patch_names_only_the_fields_it_changes() {
     let (writer, caller) = writer_with(RecordingCaller::default());
 
     writer
-        .patch_task(TaskId(7), &TaskPatch::new().status(TaskStatus::Running))
+        .patch_task(
+            TaskId(7),
+            &TaskPatch::new().status(TaskStatus::Running),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -123,7 +145,9 @@ async fn a_patch_names_only_the_fields_it_changes() {
 async fn a_refused_write_carries_the_stores_reason() {
     let (writer, caller) = writer_with(RecordingCaller::refusing("store unreachable"));
 
-    let refused = writer.create_task(a_request()).await;
+    let refused = writer
+        .create_task(a_request(), &crate::models::ChangeActor::Operator)
+        .await;
 
     let why = refused.expect_err("a refused write must fail");
     assert!(
@@ -172,7 +196,9 @@ async fn a_repo_path_is_stamped_with_this_boards_clock() {
 async fn a_board_with_no_identity_cannot_create_an_epicless_task() {
     let (writer, caller) = writer_with_no_identity(RecordingCaller::default());
 
-    let refused = writer.create_task(a_request()).await;
+    let refused = writer
+        .create_task(a_request(), &crate::models::ChangeActor::Operator)
+        .await;
 
     assert!(refused
         .expect_err("a user-board task needs a user")
@@ -190,10 +216,13 @@ async fn a_board_with_no_identity_cannot_create_a_task_in_an_epic_either() {
     let (writer, caller) = writer_with_no_identity(RecordingCaller::default());
 
     let refused = writer
-        .create_task(CreateTaskRequest {
-            epic_id: Some(EpicId(3)),
-            ..a_request()
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(EpicId(3)),
+                ..a_request()
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await;
 
     assert!(refused.is_err(), "a create needs a name to stamp");
@@ -227,8 +256,13 @@ async fn a_delete_sends_only_the_id() {
 async fn a_refused_request_is_an_answer_and_an_outage_is_an_error() {
     use crate::store::{DispatchRequestStore, RequestDispatchAnswer};
     let ask = |db: Store| async move {
-        db.request_dispatch(TaskId(1), crate::models::DispatchOrigin::User, None)
-            .await
+        db.request_dispatch(
+            TaskId(1),
+            crate::models::DispatchOrigin::User,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
     };
 
     let (winner, _) = writer_with(RecordingCaller::returning(&[5]));
@@ -258,7 +292,11 @@ async fn a_refused_patch_is_an_error() {
     let (writer, _) = writer_with(RecordingCaller::rejecting());
 
     let refused = writer
-        .patch_task(TaskId(1), &TaskPatch::new().title("t"))
+        .patch_task(
+            TaskId(1),
+            &TaskPatch::new().title("t"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await;
 
     assert!(refused.is_err(), "a declined patch must not report success");
@@ -286,9 +324,16 @@ async fn unsubscribing_from_something_unfollowed_is_false_not_an_error() {
 async fn leaving_an_epic_carries_the_owner_and_joining_one_does_not() {
     let (writer, caller) = writer_with(RecordingCaller::default());
 
-    writer.set_task_epic_id(TaskId(1), None).await.unwrap();
     writer
-        .set_task_epic_id(TaskId(2), Some(EpicId(4)))
+        .set_task_epic_id(TaskId(1), None, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
+    writer
+        .set_task_epic_id(
+            TaskId(2),
+            Some(EpicId(4)),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

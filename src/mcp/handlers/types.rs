@@ -702,10 +702,13 @@ mod fetch_caller_task_tests {
     async fn returns_task_when_found() {
         let db = Store::open_in_memory().unwrap();
         let task_id = db
-            .create_task(CreateTaskRequest {
-                status: TaskStatus::Running,
-                ..CreateTaskRequest::fixture("caller", "/repo")
-            })
+            .create_task(
+                CreateTaskRequest {
+                    status: TaskStatus::Running,
+                    ..CreateTaskRequest::fixture("caller", "/repo")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
 

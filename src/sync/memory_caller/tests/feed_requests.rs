@@ -316,7 +316,7 @@ async fn a_patch_may_not_move_a_task_onto_or_rewrite_another_persons_host() {
     };
 
     let onto = caller
-        .patch_task(task, patch(Some("host-bob"), None))
+        .patch_task(task, patch(Some("host-bob"), None), "operator".to_string())
         .await
         .unwrap();
     assert!(matches!(onto, ReducerOutcome::Refused(_)), "{onto:?}");
@@ -324,7 +324,11 @@ async fn a_patch_may_not_move_a_task_onto_or_rewrite_another_persons_host() {
     // Held by bob's host, nobody else rewrites its worktree.
     caller.lock().tasks.get_mut(&task.0).unwrap().host = "host-bob".into();
     let rewrite = caller
-        .patch_task(task, patch(None, Some("/home/alice/.worktrees/999-other")))
+        .patch_task(
+            task,
+            patch(None, Some("/home/alice/.worktrees/999-other")),
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     assert!(matches!(rewrite, ReducerOutcome::Refused(_)), "{rewrite:?}");
@@ -332,7 +336,11 @@ async fn a_patch_may_not_move_a_task_onto_or_rewrite_another_persons_host() {
     // alice's own host is hers to move a task onto.
     caller.lock().tasks.get_mut(&task.0).unwrap().host = String::new();
     caller
-        .patch_task(task, patch(Some("laptop"), Some("/wt/a")))
+        .patch_task(
+            task,
+            patch(Some("laptop"), Some("/wt/a")),
+            "operator".to_string(),
+        )
         .await
         .unwrap()
         .applied()
@@ -371,7 +379,10 @@ async fn only_a_feed_write_prunes_an_old_finished_feed_request() {
         .unwrap();
 
     clock.advance(chrono::Duration::days(15));
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     super::dispatch_requests::request(&caller, task, "laptop", "user", "dispatch")
         .await
         .applied()

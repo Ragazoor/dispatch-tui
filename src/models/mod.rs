@@ -77,6 +77,8 @@ pub mod feed_request;
 pub use feed_request::*;
 pub mod session_request;
 pub use session_request::*;
+pub mod task_change;
+pub use task_change::*;
 pub mod unreadable;
 pub use unreadable::{
     cannot_decode, row_kind, unreadable_rows_note, UnreadableRow, ORCHESTRATOR_TICK_KINDS,

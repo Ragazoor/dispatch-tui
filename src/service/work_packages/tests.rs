@@ -17,9 +17,12 @@ fn fixture() -> Fixture {
 }
 
 async fn task(db: &Store, title: &str) -> TaskId {
-    db.create_task(CreateTaskRequest::fixture(title, "/repo"))
-        .await
-        .unwrap()
+    db.create_task(
+        CreateTaskRequest::fixture(title, "/repo"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap()
 }
 
 async fn epic(db: &Store, title: &str) -> EpicId {

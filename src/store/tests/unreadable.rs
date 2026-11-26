@@ -13,10 +13,13 @@ async fn orchestrated(db: &Store) -> (EpicId, TaskId) {
         .await
         .unwrap();
     let task = db
-        .create_task(CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..CreateTaskRequest::fixture("t", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let host = db.host_id().to_string();
@@ -59,7 +62,10 @@ async fn a_switch_this_board_cannot_decode_is_an_error_not_switched_off() {
 async fn a_ready_mark_this_board_cannot_decode_is_an_error_not_unmarked() {
     let db = in_memory_db().await;
     let task = db
-        .create_task(CreateTaskRequest::fixture("t", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("t", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.mark_task_ready(task, ReadyMarker::Operator, None)

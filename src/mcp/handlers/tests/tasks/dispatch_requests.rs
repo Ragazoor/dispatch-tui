@@ -101,6 +101,7 @@ async fn dispatch_task_requests_with_origin_mcp_and_lets_the_module_pick_the_mod
     db.patch_task(
         task,
         &store::TaskPatch::new().tag(Some(crate::models::TaskTag::Research)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -216,9 +217,14 @@ async fn dispatch_task_reports_a_refused_request_as_not_in_backlog() {
     let (state, db) = state_with_wait_cap(Duration::ZERO);
     let task = create_task_fixture(&state).await;
     assert!(matches!(
-        db.request_dispatch(task, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        db.request_dispatch(
+            task,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator
+        )
+        .await
+        .unwrap(),
         RequestDispatchAnswer::Requested(_)
     ));
 
@@ -248,6 +254,7 @@ async fn dispatch_task_reports_a_foreign_owned_task_with_the_modules_reason() {
         &store::TaskPatch::new()
             .worktree(Some("/elsewhere/.worktrees/1-test-task"))
             .host(Some("another-machine")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -272,7 +279,12 @@ async fn get_task_shows_the_dispatch_request_line() {
     let (state, db) = state_with_wait_cap(Duration::ZERO);
     let task = create_task_fixture(&state).await;
     let RequestDispatchAnswer::Requested(id) = db
-        .request_dispatch(task, DispatchOrigin::Mcp, None)
+        .request_dispatch(
+            task,
+            DispatchOrigin::Mcp,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap()
     else {
@@ -308,9 +320,14 @@ async fn get_task_shows_the_dispatch_request_line() {
 async fn get_task_shows_an_open_request_without_a_reason() {
     let (state, db) = state_with_wait_cap(Duration::ZERO);
     let task = create_task_fixture(&state).await;
-    db.request_dispatch(task, DispatchOrigin::Mcp, None)
-        .await
-        .unwrap();
+    db.request_dispatch(
+        task,
+        DispatchOrigin::Mcp,
+        None,
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let resp = call(
         &state,

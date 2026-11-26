@@ -64,11 +64,14 @@ fn state_over_db(db: Arc<dyn store::TaskStore>, cap: Duration, answers: usize) -
 /// last component names a branch, and a window.
 async fn wrappable_task(db: &Arc<dyn store::TaskStore>) -> TaskId {
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let window = TmuxWindow::for_task(id);
@@ -79,6 +82,7 @@ async fn wrappable_task(db: &Arc<dyn store::TaskStore>) -> TaskId {
             .worktree(Some(WORKTREE))
             .host(Some(crate::store::MEMORY_HOST_ID))
             .tmux_window(Some(&window)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -209,9 +213,13 @@ async fn a_refusal_in_the_tool_writes_no_request_row() {
 async fn an_underivable_branch_is_refused_before_any_row_is_written() {
     let (state, db) = state_with_wait_cap(Duration::ZERO, 1);
     let task = wrappable_task(&db).await;
-    db.patch_task(task, &store::TaskPatch::new().worktree(Some("/")))
-        .await
-        .unwrap();
+    db.patch_task(
+        task,
+        &store::TaskPatch::new().worktree(Some("/")),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let resp = answer(wrap_up_call(&state, task, "rebase")).await;
 
@@ -493,9 +501,13 @@ async fn exit_session_on_a_task_with_no_window_says_it_has_no_active_session() {
     let (state, db) = state_with_wait_cap(Duration::ZERO, 1);
     let task = wrappable_task(&db).await;
     let text = extract_response_text(&answer(wrap_up_call(&state, task, "done")).await);
-    db.patch_task(task, &store::TaskPatch::new().tmux_window(None))
-        .await
-        .unwrap();
+    db.patch_task(
+        task,
+        &store::TaskPatch::new().tmux_window(None),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let resp = exit_call(&state, task, &token_in(&text), "done", None).await;
 

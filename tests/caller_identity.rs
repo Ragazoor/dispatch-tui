@@ -51,11 +51,14 @@ async fn create_task_via_task_header_does_not_inherit_epic() {
     let (router, db) = common::test_router().await;
     let epic = db.create_epic("e", "", None).await.unwrap();
     let parent_id = db
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            epic_id: Some(epic.id),
-            ..CreateTaskRequest::fixture("parent", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                epic_id: Some(epic.id),
+                ..CreateTaskRequest::fixture("parent", "/r")
+            },
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

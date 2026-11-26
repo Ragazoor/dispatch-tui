@@ -430,7 +430,11 @@ impl TuiRuntime {
             emit_parse_errors(app, &parse_errors);
             return vec![];
         }
-        if let Err(e) = self.task_svc.update_task(params).await {
+        if let Err(e) = self
+            .task_svc
+            .update_task(params, &crate::models::ChangeActor::Operator)
+            .await
+        {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("updating task", e),
             )));

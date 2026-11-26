@@ -25,6 +25,7 @@ async fn running_task(db: &Store) -> Task {
     db.patch_task(
         task.id,
         &crate::store::TaskPatch::new().status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();

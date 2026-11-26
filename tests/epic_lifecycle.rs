@@ -18,21 +18,39 @@ async fn full_epic_lifecycle() {
 
     // 2. Create subtasks linked to epic
     let sub1 = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Extract middleware", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Extract middleware", "/repo")
+            },
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let sub2 = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Add JWT validation", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Add JWT validation", "/repo")
+            },
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(sub1, Some(epic.id)).await.unwrap();
-    db.set_task_epic_id(sub2, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        sub1,
+        Some(epic.id),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.set_task_epic_id(
+        sub2,
+        Some(epic.id),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     // 3. Verify epic status is Backlog (new epics start as Backlog)
     let epic = db.get_epic(epic.id).await.unwrap();
@@ -47,12 +65,20 @@ async fn full_epic_lifecycle() {
 
     // 5. Move all subtasks to Done. The shared store derives the epic's
     // status from its subtasks, so the epic follows them to Done on its own.
-    db.patch_task(sub1, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
-    db.patch_task(sub2, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        sub1,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        sub2,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Done);
 
@@ -77,14 +103,23 @@ async fn delete_epic_with_a_learning_referencing_a_subtask_succeeds() {
     let epic = db.create_epic("Auth Rewrite", "desc", None).await.unwrap();
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Done,
-            ..CreateTaskRequest::fixture("Subtask", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Done,
+                ..CreateTaskRequest::fixture("Subtask", "/repo")
+            },
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(task_id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task_id,
+        Some(epic.id),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     // Insert a learning that references the task as its source.
     let learning_id = db
@@ -133,15 +168,37 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
         ..CreateTaskRequest::fixture(title, "/repo")
     };
 
-    let t1 = db.create_task(req("Task 1")).await.unwrap();
-    let t2 = db.create_task(req("Task 2")).await.unwrap();
-    db.set_task_epic_id(t1, Some(epic.id)).await.unwrap();
-    db.set_task_epic_id(t2, Some(epic.id)).await.unwrap();
-
-    // Tasks dispatched → epic stays backlog
-    db.patch_task(t1, &TaskPatch::new().status(TaskStatus::Running))
+    let t1 = db
+        .create_task(req("Task 1"), &dispatch_tui::models::ChangeActor::Operator)
         .await
         .unwrap();
+    let t2 = db
+        .create_task(req("Task 2"), &dispatch_tui::models::ChangeActor::Operator)
+        .await
+        .unwrap();
+    db.set_task_epic_id(
+        t1,
+        Some(epic.id),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.set_task_epic_id(
+        t2,
+        Some(epic.id),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+
+    // Tasks dispatched → epic stays backlog
+    db.patch_task(
+        t1,
+        &TaskPatch::new().status(TaskStatus::Running),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         db.get_epic(epic.id).await.unwrap().status,
         TaskStatus::Backlog,
@@ -149,9 +206,13 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
     );
 
     // t1 moves to review → epic still backlog
-    db.patch_task(t1, &TaskPatch::new().status(TaskStatus::Review))
-        .await
-        .unwrap();
+    db.patch_task(
+        t1,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         db.get_epic(epic.id).await.unwrap().status,
         TaskStatus::Backlog,
@@ -159,9 +220,13 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
     );
 
     // t1 done, t2 still backlog → epic still backlog
-    db.patch_task(t1, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        t1,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         db.get_epic(epic.id).await.unwrap().status,
         TaskStatus::Backlog,
@@ -169,9 +234,13 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
     );
 
     // All tasks done → epic auto-moves to done
-    db.patch_task(t2, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        t2,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         db.get_epic(epic.id).await.unwrap().status,
         TaskStatus::Done,

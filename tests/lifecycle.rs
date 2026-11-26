@@ -24,6 +24,7 @@ async fn execute(db: &Store, cmds: &[Command]) {
                             .status(task.status)
                             .worktree(task.worktree.as_deref())
                             .tmux_window(task.tmux_window.as_ref()),
+                        &dispatch_tui::models::ChangeActor::Operator,
                     )
                     .await;
             }
@@ -41,11 +42,14 @@ async fn full_lifecycle() {
 
     // 1. Create task with a plan: simulate what exec_insert_task does (DB insert + TaskCreated message)
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "Users can't log in",
-            plan: Some("plan.md"),
-            ..CreateTaskRequest::fixture("Fix auth bug", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "Users can't log in",
+                plan: Some("plan.md"),
+                ..CreateTaskRequest::fixture("Fix auth bug", "/repo")
+            },
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let cmds = app.update(Message::Task(

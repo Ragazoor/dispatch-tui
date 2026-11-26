@@ -48,12 +48,15 @@ async fn make_task(
 ) -> TaskId {
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            status,
-            base_branch,
-            epic_id,
-            ..CreateTaskRequest::fixture(title, "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status,
+                base_branch,
+                epic_id,
+                ..CreateTaskRequest::fixture(title, "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap()
 }

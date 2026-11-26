@@ -117,10 +117,13 @@ async fn get_epic_matches_list_epics_progress_for_grouped_epic() {
     // sub-epic by the regroup.
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            epic_id: Some(root.id),
-            ..CreateTaskRequest::fixture("t", "/x/alpha")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(root.id),
+                ..CreateTaskRequest::fixture("t", "/x/alpha")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state.db_write().regroup_epic(root.id).await.unwrap();
@@ -167,25 +170,31 @@ async fn get_epic_shows_subtask_summary() {
         .unwrap();
     let t1 = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Done,
-            ..CreateTaskRequest::fixture("Sub 1", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Done,
+                ..CreateTaskRequest::fixture("Sub 1", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let t2 = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("Sub 2", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("Sub 2", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(t1, Some(epic.id))
+        .set_task_epic_id(t1, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(t2, Some(epic.id))
+        .set_task_epic_id(t2, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
 
@@ -280,25 +289,31 @@ async fn list_epics_shows_subtask_counts() {
         .unwrap();
     let t1 = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Done,
-            ..CreateTaskRequest::fixture("Done", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Done,
+                ..CreateTaskRequest::fixture("Done", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let t2 = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("Pending", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("Pending", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(t1, Some(epic.id))
+        .set_task_epic_id(t1, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(t2, Some(epic.id))
+        .set_task_epic_id(t2, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
 

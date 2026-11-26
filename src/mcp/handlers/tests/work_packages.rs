@@ -17,7 +17,10 @@ async fn tool(state: &Arc<McpState>, name: &str, arguments: Value) -> JsonRpcRes
 async fn seed_task(state: &McpState, title: &str) -> TaskId {
     state
         .db_write()
-        .create_task(store::CreateTaskRequest::fixture(title, "/repo"))
+        .create_task(
+            store::CreateTaskRequest::fixture(title, "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap()
 }

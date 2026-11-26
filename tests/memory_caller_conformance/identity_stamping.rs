@@ -76,11 +76,19 @@ fn memory_caller_stamps_the_caller_and_guards_unsubscribe() {
             created_by: identity.clone(),
             ..blank_task_in_epic(0)
         };
-        let t = real.create_task(loose.clone()).await.unwrap();
+        let t = real
+            .create_task(loose.clone(), "operator".to_string())
+            .await
+            .unwrap();
         // Delivered only if `owner` is the caller (the `own_tasks` view).
         wait_for!(rows_real.task(t).is_some());
         mem.align_next_task_id(t.0);
-        assert_eq!(mem.create_task(loose).await.unwrap(), t);
+        assert_eq!(
+            mem.create_task(loose, "operator".to_string())
+                .await
+                .unwrap(),
+            t
+        );
         assert!(
             rows_mem.task(t).is_some(),
             "twin must hold the stamped task"
@@ -99,19 +107,27 @@ fn memory_caller_stamps_the_caller_and_guards_unsubscribe() {
             created_by: identity.clone(),
             ..blank_task_in_epic(e)
         };
-        let d = real.create_task(inside.clone()).await.unwrap();
+        let d = real
+            .create_task(inside.clone(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.task(d).is_some());
         mem.align_next_task_id(d.0);
-        assert_eq!(mem.create_task(inside).await.unwrap(), d);
+        assert_eq!(
+            mem.create_task(inside, "operator".to_string())
+                .await
+                .unwrap(),
+            d
+        );
         // Anyone may detach a task onto their own board (R7).
         let applied = |out: ReducerOutcome| matches!(out, ReducerOutcome::Applied(_));
         assert!(applied(
-            real.set_task_epic(d, None, "someone-else".into())
+            real.set_task_epic(d, None, "someone-else".into(), "operator".to_string())
                 .await
                 .unwrap()
         ));
         assert!(applied(
-            mem.set_task_epic(d, None, "someone-else".into())
+            mem.set_task_epic(d, None, "someone-else".into(), "operator".to_string())
                 .await
                 .unwrap()
         ));
@@ -127,8 +143,12 @@ fn memory_caller_stamps_the_caller_and_guards_unsubscribe() {
             ..blank_task_patch()
         };
         let why = refused(
-            real.patch_task(d, name_owner.clone()).await.unwrap(),
-            mem.patch_task(d, name_owner).await.unwrap(),
+            real.patch_task(d, name_owner.clone(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.patch_task(d, name_owner, "operator".to_string())
+                .await
+                .unwrap(),
         );
         assert!(why.contains("owner"), "{why}");
 

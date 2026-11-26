@@ -563,14 +563,16 @@ impl crate::service::TaskServiceApiStub for RefusesTheMark {
     async fn update_task(
         &self,
         params: crate::service::UpdateTaskParams,
+        actor: &crate::models::ChangeActor,
     ) -> Result<crate::service::UpdateTaskResult, crate::service::ServiceError> {
-        self.0.update_task(params).await
+        self.0.update_task(params, actor).await
     }
     async fn create_task(
         &self,
         params: crate::service::CreateTaskParams,
+        actor: &crate::models::ChangeActor,
     ) -> Result<TaskId, crate::service::ServiceError> {
-        self.0.create_task(params).await
+        self.0.create_task(params, actor).await
     }
     async fn get_task(
         &self,

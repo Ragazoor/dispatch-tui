@@ -172,7 +172,10 @@ async fn delete_learning_refuses_a_missing_id() {
 #[tokio::test]
 async fn delete_learning_cascades_its_retrievals() {
     let (caller, rows) = caller();
-    let task_id = caller.create_task(blank_task()).await.unwrap();
+    let task_id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let learning_id = caller.create_learning(blank_learning()).await.unwrap();
     caller
         .record_learning_retrieval(task_id, learning_id, RetrievalSource::QueryLearnings)
@@ -223,7 +226,10 @@ async fn rescope_epic_learnings_moves_matching_epic_scoped_rows() {
 #[tokio::test]
 async fn record_learning_retrieval_inserts_a_row() {
     let (caller, rows) = caller();
-    let task_id = caller.create_task(blank_task()).await.unwrap();
+    let task_id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let learning_id = caller.create_learning(blank_learning()).await.unwrap();
     caller
         .record_learning_retrieval(task_id, learning_id, RetrievalSource::PromptInjection)
@@ -240,7 +246,10 @@ const RATING_TASK: TaskId = TaskId(7);
 async fn with_rating_tasks(caller: &MemoryReducerCaller) {
     for id in [7, 8] {
         caller.align_next_task_id(id);
-        caller.create_task(blank_task()).await.unwrap();
+        caller
+            .create_task(blank_task(), "operator".to_string())
+            .await
+            .unwrap();
     }
 }
 
@@ -441,10 +450,13 @@ async fn archive_stale_learnings_archives_eligible_rows_only() {
 async fn delete_task_keeps_source_task_id_and_hides_retrievals_from_the_board() {
     let (caller, rows) = caller();
     let task_id = caller
-        .create_task(bindings::Task {
-            status: DONE.into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                status: DONE.into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     let sourced = caller

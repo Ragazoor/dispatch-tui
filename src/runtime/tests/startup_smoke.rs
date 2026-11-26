@@ -195,7 +195,10 @@ async fn a_fresh_install_starts_against_a_real_store() {
     let task = first
         .runtime
         .task_svc
-        .create_task(new_task("smoke", None))
+        .create_task(
+            new_task("smoke", None),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .expect("create a task through the service");
     await_task(&first, task).await;
@@ -409,7 +412,10 @@ async fn build_previous_store(out: &Path) {
         created.push(
             ub.runtime
                 .task_svc
-                .create_task(new_task(title, Some(epic.id)))
+                .create_task(
+                    new_task(title, Some(epic.id)),
+                    &crate::models::ChangeActor::Operator,
+                )
                 .await
                 .unwrap(),
         );
@@ -417,7 +423,10 @@ async fn build_previous_store(out: &Path) {
     created.push(
         ub.runtime
             .task_svc
-            .create_task(new_task("standalone", None))
+            .create_task(
+                new_task("standalone", None),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap(),
     );
@@ -434,7 +443,10 @@ async fn build_previous_store(out: &Path) {
     let other_task = ob
         .runtime
         .task_svc
-        .create_task(new_task("other's task", None))
+        .create_task(
+            new_task("other's task", None),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     await_task(&ob, other_task).await;

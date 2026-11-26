@@ -481,11 +481,14 @@ async fn a_failed_create_does_not_kill_a_window_by_that_name() {
 
 async fn seed_task(db: &dyn crate::store::TaskStore) -> models::Task {
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "Original desc",
-            plan: Some("docs/plan.md"),
-            ..CreateTaskRequest::fixture("Original title", "/orig/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "Original desc",
+                plan: Some("docs/plan.md"),
+                ..CreateTaskRequest::fixture("Original title", "/orig/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.get_task(id).await.unwrap()
@@ -576,6 +579,7 @@ async fn finalize_task_edit_clears_url_when_section_emptied() {
                 "https://github.com/o/r/pull/1",
                 UrlType::Pr,
             ))),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -638,7 +642,10 @@ async fn finalize_task_edit_clears_tag_when_section_emptied() {
     let rt = editor_runtime(db.clone(), runner.clone(), tx);
     // Pre-set a tag on the task.
     rt.task_svc
-        .update_task(UpdateTaskParams::for_task(task.id).tag(Some(Some(TaskTag::Bug))))
+        .update_task(
+            UpdateTaskParams::for_task(task.id).tag(Some(Some(TaskTag::Bug))),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(task.id).await.unwrap();
@@ -755,6 +762,7 @@ async fn finalize_task_edit_keeps_a_status_change_made_while_the_editor_was_open
             UpdateTaskParams::for_task(snapshot.id)
                 .status(TaskStatus::Review)
                 .model(Some(crate::models::TaskModel::Opus)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -788,7 +796,10 @@ async fn finalize_task_edit_does_not_show_a_refused_edit() {
     let (tx, _rx) = unbounded_channel();
     let rt = editor_runtime(db.clone(), runner.clone(), tx);
     rt.task_svc
-        .update_task(UpdateTaskParams::for_task(task.id).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(task.id).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     rt.task_svc.delete_task(task.id).await.unwrap();
@@ -860,7 +871,10 @@ async fn finalize_task_edit_does_not_report_parse_errors_of_a_refused_edit() {
     let (tx, _rx) = unbounded_channel();
     let rt = editor_runtime(db.clone(), runner.clone(), tx);
     rt.task_svc
-        .update_task(UpdateTaskParams::for_task(task.id).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(task.id).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     rt.task_svc.delete_task(task.id).await.unwrap();
@@ -897,7 +911,10 @@ async fn finalize_task_edit_keeps_newer_board_data_it_did_not_send() {
     let (tx, _rx) = unbounded_channel();
     let rt = editor_runtime(db.clone(), runner.clone(), tx);
     rt.task_svc
-        .update_task(UpdateTaskParams::for_task(snapshot.id).status(TaskStatus::Review))
+        .update_task(
+            UpdateTaskParams::for_task(snapshot.id).status(TaskStatus::Review),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let mut current = snapshot.clone();

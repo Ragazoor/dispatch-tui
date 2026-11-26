@@ -341,6 +341,7 @@ async fn tick_removed_task_tears_down_its_worktree() {
         &TaskPatch::new()
             .worktree(Some("/repo/a/.worktrees/7-pr-1"))
             .tmux_window(Some(&test_tmux_window("dispatch:pr-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -437,6 +438,7 @@ async fn tick_partially_degraded_emission_does_not_delete_or_tear_down() {
             .sub_status(crate::models::SubStatus::Active)
             .worktree(Some("/repo/a/.worktrees/7-pr-1"))
             .tmux_window(Some(&test_tmux_window("dispatch:pr-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();

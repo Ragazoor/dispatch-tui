@@ -26,7 +26,10 @@ mod dispatch_seam {
     ) -> (TaskService, Task, tempfile::TempDir) {
         let bootstrap = task_svc(db);
         let id = bootstrap
-            .create_task(make_task_params("/placeholder"))
+            .create_task(
+                make_task_params("/placeholder"),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let mut task = bootstrap.get_task(id).await.unwrap();
@@ -35,7 +38,10 @@ mod dispatch_seam {
         let slug = format!("{}-{}", task.id.0, crate::models::slugify(&task.title));
         let (dir, repo_path, _) = crate::dispatch::tests::make_test_repo_with_worktree(&slug);
         bootstrap
-            .update_task(UpdateTaskParams::for_task(id).repo_path(repo_path.clone()))
+            .update_task(
+                UpdateTaskParams::for_task(id).repo_path(repo_path.clone()),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         task.repo_path = repo_path;
@@ -52,9 +58,14 @@ mod dispatch_seam {
     /// Ask, then serve the row as this host's reactor would.
     async fn request_and_serve(svc: &TaskService, task: TaskId) -> ServedDispatch {
         let id = requested(
-            svc.request_dispatch(task, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-                .await
-                .unwrap(),
+            svc.request_dispatch(
+                task,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap(),
         );
         let row = svc.db.dispatch_request(id).await.unwrap();
         svc.serve_dispatch_request(row).await
@@ -130,12 +141,18 @@ mod dispatch_seam {
             &store::TaskPatch::new()
                 .worktree(Some("/elsewhere/.worktrees/1-x"))
                 .host(Some("some-other-machine")),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
 
         let answer = svc
-            .request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
 
@@ -163,11 +180,23 @@ mod dispatch_seam {
         let (s1, s2) = (svc.clone(), svc.clone());
         let id = task.id;
         let h1 = tokio::spawn(async move {
-            s1.request_dispatch(id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-                .await
+            s1.request_dispatch(
+                id,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
         });
-        let h2 =
-            tokio::spawn(async move { s2.request_dispatch(id, DispatchOrigin::Mcp, None).await });
+        let h2 = tokio::spawn(async move {
+            s2.request_dispatch(
+                id,
+                DispatchOrigin::Mcp,
+                None,
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+        });
         let (a, b) = (h1.await.unwrap().unwrap(), h2.await.unwrap().unwrap());
 
         let answers = [&a, &b];
@@ -202,9 +231,12 @@ mod dispatch_seam {
         let runner = DispatchScript::dispatch().shared_runner();
         let (svc, task, _dir) = fixture(&db, runner.clone()).await;
         let epic = make_epic(&epic_svc(&db), "Own-handle epic").await;
-        svc.update_task(UpdateTaskParams::for_task(task.id).epic_id(epic.id))
-            .await
-            .unwrap();
+        svc.update_task(
+            UpdateTaskParams::for_task(task.id).epic_id(epic.id),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
         let outcome = request_and_serve(&svc, task.id).await;
 

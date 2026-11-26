@@ -213,10 +213,13 @@ async fn exec_refresh_from_db_syncs_external_changes() {
     let (rt, mut app) = test_runtime().await;
     // Insert directly into DB, bypassing app
     rt.db_write()
-        .create_task(CreateTaskRequest {
-            description: "Added via CLI",
-            ..CreateTaskRequest::fixture("External", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "Added via CLI",
+                ..CreateTaskRequest::fixture("External", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert!(app.tasks().is_empty());
@@ -251,11 +254,14 @@ async fn exec_refresh_from_db_returns_commands_from_refresh() {
     let (rt, mut app) = test_runtime().await;
     // Insert a task directly into DB as Running
     rt.db_write()
-        .create_task(CreateTaskRequest {
-            description: "Desc",
-            status: models::TaskStatus::Running,
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "Desc",
+                status: models::TaskStatus::Running,
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     // Load it into app
@@ -271,6 +277,7 @@ async fn exec_refresh_from_db_returns_commands_from_refresh() {
         .patch_task(
             task.id,
             &store::TaskPatch::new().status(models::TaskStatus::Review),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -448,7 +455,12 @@ async fn exec_dispatch_agent_lost_claim_provisions_nothing() {
     .unwrap();
     assert!(matches!(
         rt.task_svc
-            .request_dispatch(task.id, models::DispatchOrigin::Mcp, None)
+            .request_dispatch(
+                task.id,
+                models::DispatchOrigin::Mcp,
+                None,
+                &crate::models::ChangeActor::Operator
+            )
             .await
             .unwrap(),
         crate::store::RequestDispatchAnswer::Requested(_)
@@ -757,6 +769,7 @@ async fn cleanup_fixture_owning(
         &store::TaskPatch::new()
             .worktree(worktree)
             .tmux_window(window),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -1016,7 +1029,11 @@ async fn exec_cleanup_tears_down_even_if_another_row_names_the_worktree() {
     .await
     .unwrap();
     rt.db_write()
-        .patch_task(sharer.id, &store::TaskPatch::new().worktree(Some(worktree)))
+        .patch_task(
+            sharer.id,
+            &store::TaskPatch::new().worktree(Some(worktree)),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -1172,6 +1189,7 @@ async fn review_task_with_pr(rt: &TuiRuntime, sub_status: models::SubStatus) -> 
                 .sub_status(sub_status)
                 .tmux_window(Some(&models::TmuxWindow::for_task(id)))
                 .url(Some(&url)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -1680,6 +1698,7 @@ async fn exec_patch_sub_status_updates_db() {
         .patch_task(
             id,
             &store::TaskPatch::new().status(models::TaskStatus::Running),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();

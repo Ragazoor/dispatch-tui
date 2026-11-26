@@ -139,6 +139,7 @@ async fn dispatch_task_clear_worktree_pointer_clears_both_pointers() {
                 .worktree(Some("/repo/.worktrees/1-torn-down"))
                 .tmux_window(Some(&test_tmux_window("task-1")))
                 .host(Some(crate::store::MEMORY_HOST_ID)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();

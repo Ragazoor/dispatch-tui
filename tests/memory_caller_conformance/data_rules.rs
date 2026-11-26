@@ -120,10 +120,18 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             created_by: identity.clone(),
             ..blank_task_in_epic(root)
         };
-        let task = real.create_task(in_root("/x/alpha")).await.unwrap();
+        let task = real
+            .create_task(in_root("/x/alpha"), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.task(task).is_some());
         mem.align_next_task_id(task.0);
-        assert_eq!(mem.create_task(in_root("/x/alpha")).await.unwrap(), task);
+        assert_eq!(
+            mem.create_task(in_root("/x/alpha"), "operator".to_string())
+                .await
+                .unwrap(),
+            task
+        );
         same_task(task.0);
         let sub = rows_real.task(task).unwrap().epic_id.unwrap().0;
         assert_ne!(sub, root, "the task was routed into a repo sub-epic");
@@ -137,8 +145,12 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             ..blank_task_patch()
         };
         let why = refused(
-            real.patch_task(task, illegal.clone()).await.unwrap(),
-            mem.patch_task(task, illegal).await.unwrap(),
+            real.patch_task(task, illegal.clone(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.patch_task(task, illegal, "operator".to_string())
+                .await
+                .unwrap(),
         );
         assert!(why.contains("sub_status 'active' is not valid for status 'backlog'"));
         same_task(task.0);
@@ -149,12 +161,12 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             ..in_root("/x/alpha")
         };
         let real_why = real
-            .create_task(unfit_insert.clone())
+            .create_task(unfit_insert.clone(), "operator".to_string())
             .await
             .expect_err("the store refuses an unfit insert")
             .to_string();
         let mem_why = mem
-            .create_task(unfit_insert)
+            .create_task(unfit_insert, "operator".to_string())
             .await
             .expect_err("the memory caller refuses it too")
             .to_string();
@@ -172,10 +184,12 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             ..blank_task_patch()
         };
         let why = refused(
-            real.patch_task(task, unknown_task_status.clone())
+            real.patch_task(task, unknown_task_status.clone(), "operator".to_string())
                 .await
                 .unwrap(),
-            mem.patch_task(task, unknown_task_status).await.unwrap(),
+            mem.patch_task(task, unknown_task_status, "operator".to_string())
+                .await
+                .unwrap(),
         );
         assert!(why.contains("unknown status \"archived\""), "{why}");
         same_task(task.0);
@@ -225,9 +239,13 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             repo_path: Some("/x/beta".into()),
             ..blank_task_patch()
         };
-        real.patch_task(task, to_beta.clone()).await.unwrap();
+        real.patch_task(task, to_beta.clone(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.epic(EpicId(sub)).is_none());
-        mem.patch_task(task, to_beta).await.unwrap();
+        mem.patch_task(task, to_beta, "operator".to_string())
+            .await
+            .unwrap();
         assert!(rows_mem.epic(EpicId(sub)).is_none());
         same_task(task.0);
         let beta = rows_real.task(task).unwrap().epic_id.unwrap().0;
@@ -358,20 +376,24 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             ..blank_task_patch()
         };
         let why = refused(
-            real.patch_task(task, by_patch.clone()).await.unwrap(),
-            mem.patch_task(task, by_patch).await.unwrap(),
+            real.patch_task(task, by_patch.clone(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.patch_task(task, by_patch, "operator".to_string())
+                .await
+                .unwrap(),
         );
         assert!(why.contains("set_task_epic"), "{why}");
         same_task(task.0);
 
         // -- the batch skips an entry the status does not allow ------------------
         let batch = vec![(task, dispatch_tui::models::SubStatus::Approved)];
-        real.batch_patch_sub_status(batch.clone())
+        real.batch_patch_sub_status(batch.clone(), "operator".to_string())
             .await
             .unwrap()
             .applied()
             .unwrap();
-        mem.batch_patch_sub_status(batch)
+        mem.batch_patch_sub_status(batch, "operator".to_string())
             .await
             .unwrap()
             .applied()
@@ -386,10 +408,10 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         // -- set_task_epic names an epic that does not exist ---------------------
         let missing = EpicId(9_999_999);
         let why = refused(
-            real.set_task_epic(task, Some(missing), String::new())
+            real.set_task_epic(task, Some(missing), String::new(), "operator".to_string())
                 .await
                 .unwrap(),
-            mem.set_task_epic(task, Some(missing), String::new())
+            mem.set_task_epic(task, Some(missing), String::new(), "operator".to_string())
                 .await
                 .unwrap(),
         );
@@ -399,10 +421,10 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         // -- set_task_epic names a task that does not exist -----------------------
         let gone_task = TaskId(9_999_998);
         let why = refused(
-            real.set_task_epic(gone_task, None, "someone".into())
+            real.set_task_epic(gone_task, None, "someone".into(), "operator".to_string())
                 .await
                 .unwrap(),
-            mem.set_task_epic(gone_task, None, "someone".into())
+            mem.set_task_epic(gone_task, None, "someone".into(), "operator".to_string())
                 .await
                 .unwrap(),
         );
@@ -432,6 +454,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 illegal_with_repo.clone(),
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -443,6 +466,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 illegal_with_repo,
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -467,6 +491,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 retitle.clone(),
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -478,6 +503,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 retitle,
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -495,6 +521,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 blank_task_patch(),
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -506,6 +533,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 blank_task_patch(),
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -548,10 +576,16 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             created_by: identity.clone(),
             ..blank_task_in_epic(other)
         };
-        let done_real = real.create_task(finishing("finishing")).await.unwrap();
+        let done_real = real
+            .create_task(finishing("finishing"), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.task(done_real).is_some());
         mem.align_next_task_id(done_real.0);
-        let done_mem = mem.create_task(finishing("finishing")).await.unwrap();
+        let done_mem = mem
+            .create_task(finishing("finishing"), "operator".to_string())
+            .await
+            .unwrap();
         let stale = "2001-01-01 00:00:00.000";
         let to_done = bindings::TaskPatch {
             status: Some("done".into()),
@@ -566,6 +600,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             to_done.clone(),
             String::new(),
             None,
+            "operator".to_string(),
         )
         .await
         .unwrap()
@@ -579,6 +614,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             to_done,
             String::new(),
             None,
+            "operator".to_string(),
         )
         .await
         .unwrap()
@@ -640,20 +676,30 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             created_by: identity.clone(),
             ..blank_task_in_epic(deep_root)
         };
-        let lone_task = real.create_task(lone.clone()).await.unwrap();
+        let lone_task = real
+            .create_task(lone.clone(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.task(lone_task).is_some());
         mem.align_next_task_id(lone_task.0);
-        assert_eq!(mem.create_task(lone).await.unwrap(), lone_task);
+        assert_eq!(
+            mem.create_task(lone, "operator".to_string()).await.unwrap(),
+            lone_task
+        );
         for (status, sub_status) in [("running", "active"), ("review", "awaiting_review")] {
             let move_only = bindings::TaskPatch {
                 status: Some(status.into()),
                 ..blank_task_patch()
             };
-            real.patch_task(lone_task, move_only.clone()).await.unwrap();
+            real.patch_task(lone_task, move_only.clone(), "operator".to_string())
+                .await
+                .unwrap();
             wait_for!(rows_real
                 .task(lone_task)
                 .is_some_and(|t| t.status.as_str() == status));
-            mem.patch_task(lone_task, move_only).await.unwrap();
+            mem.patch_task(lone_task, move_only, "operator".to_string())
+                .await
+                .unwrap();
             assert_eq!(
                 rows_real.task(lone_task).unwrap().sub_status.as_str(),
                 sub_status
@@ -795,10 +841,13 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             created_by: identity.clone(),
             ..blank_task_in_epic(placed)
         };
-        let open_id = real.create_task(open.clone()).await.unwrap();
+        let open_id = real
+            .create_task(open.clone(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.task(open_id).is_some());
         mem.align_next_task_id(open_id.0);
-        mem.create_task(open).await.unwrap();
+        mem.create_task(open, "operator".to_string()).await.unwrap();
         for patch in [
             bindings::EpicPatch {
                 status: Some("done".into()),

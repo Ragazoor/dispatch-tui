@@ -6,7 +6,13 @@ use super::*;
 async fn attach_plan_sets_plan_path() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
     assert_eq!(svc.get_task(id).await.unwrap().plan_path, None);
 
     svc.attach_plan(id, "/abs/plan.md").await.unwrap();
@@ -34,7 +40,13 @@ async fn attach_plan_on_missing_task_is_not_found() {
 async fn mark_pr_learnings_gate_shown_first_then_idempotent() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     assert!(svc.mark_pr_learnings_gate_shown(id).await.unwrap());
     assert!(!svc.mark_pr_learnings_gate_shown(id).await.unwrap());
@@ -46,12 +58,19 @@ async fn mark_pr_learnings_gate_shown_first_then_idempotent() {
 async fn validate_wrap_up_running_with_worktree_succeeds() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     svc.update_task(
         UpdateTaskParams::for_task(id)
             .status(TaskStatus::Running)
             .worktree(FieldUpdate::Set("/repo/.worktrees/feat".into())),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -64,12 +83,19 @@ async fn validate_wrap_up_running_with_worktree_succeeds() {
 async fn validate_wrap_up_review_with_worktree_succeeds() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     svc.update_task(
         UpdateTaskParams::for_task(id)
             .status(TaskStatus::Review)
             .worktree(FieldUpdate::Set("/repo/.worktrees/feat".into())),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -82,7 +108,13 @@ async fn validate_wrap_up_review_with_worktree_succeeds() {
 async fn validate_wrap_up_backlog_task_fails() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     let err = svc.validate_wrap_up(id).await.unwrap_err();
     assert!(matches!(err, ServiceError::Validation(_)));
@@ -100,13 +132,20 @@ async fn validate_wrap_up_refuses_a_review_tagged_task() {
     ] {
         let db = test_db().await;
         let svc = task_svc(&db);
-        let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+        let id = svc
+            .create_task(
+                make_task_params("/repo"),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap();
 
         svc.update_task(
             UpdateTaskParams::for_task(id)
                 .status(TaskStatus::Running)
                 .worktree(FieldUpdate::Set("/repo/.worktrees/feat".into()))
                 .tag(Some(Some(tag))),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -132,11 +171,20 @@ async fn validate_wrap_up_refuses_a_review_tagged_task() {
 async fn validate_wrap_up_refuses_a_review_tag_before_it_checks_status() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
-
-    svc.update_task(UpdateTaskParams::for_task(id).tag(Some(Some(TaskTag::PrReview))))
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
+
+    svc.update_task(
+        UpdateTaskParams::for_task(id).tag(Some(Some(TaskTag::PrReview))),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let ServiceError::Validation(msg) = svc.validate_wrap_up(id).await.unwrap_err() else {
         panic!("expected a validation error");
@@ -150,21 +198,31 @@ async fn validate_wrap_up_refuses_a_review_tag_before_it_checks_status() {
 async fn validate_wrap_up_succeeds_once_a_review_task_is_retagged() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     svc.update_task(
         UpdateTaskParams::for_task(id)
             .status(TaskStatus::Running)
             .worktree(FieldUpdate::Set("/repo/.worktrees/feat".into()))
             .tag(Some(Some(TaskTag::PrReview))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
     svc.validate_wrap_up(id).await.unwrap_err();
 
-    svc.update_task(UpdateTaskParams::for_task(id).tag(Some(Some(TaskTag::Chore))))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).tag(Some(Some(TaskTag::Chore))),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     svc.validate_wrap_up(id).await.unwrap();
 }
 
@@ -180,13 +238,20 @@ async fn validate_wrap_up_allows_every_non_review_tag() {
     ] {
         let db = test_db().await;
         let svc = task_svc(&db);
-        let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+        let id = svc
+            .create_task(
+                make_task_params("/repo"),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap();
 
         svc.update_task(
             UpdateTaskParams::for_task(id)
                 .status(TaskStatus::Running)
                 .worktree(FieldUpdate::Set("/repo/.worktrees/feat".into()))
                 .tag(Some(Some(tag))),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -201,11 +266,20 @@ async fn validate_wrap_up_allows_every_non_review_tag() {
 async fn validate_wrap_up_running_without_worktree_fails() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
-
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
+
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let err = svc.validate_wrap_up(id).await.unwrap_err();
     assert!(matches!(err, ServiceError::Validation(_)));
@@ -217,7 +291,13 @@ async fn validate_wrap_up_running_without_worktree_fails() {
 async fn update_task_pr_finalisation_true_when_first_pr_and_review_status() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     let result = svc
         .update_task(
@@ -227,6 +307,7 @@ async fn update_task_pr_finalisation_true_when_first_pr_and_review_status() {
                     "https://github.com/org/repo/pull/1",
                     crate::models::UrlType::Pr,
                 ))),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -238,7 +319,13 @@ async fn update_task_pr_finalisation_true_when_first_pr_and_review_status() {
 async fn update_task_pr_finalisation_false_when_pr_already_existed() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     svc.update_task(
         UpdateTaskParams::for_task(id).url(crate::service::UrlUpdate::Set(
@@ -247,6 +334,7 @@ async fn update_task_pr_finalisation_false_when_pr_already_existed() {
                 crate::models::UrlType::Pr,
             ),
         )),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -259,6 +347,7 @@ async fn update_task_pr_finalisation_false_when_pr_already_existed() {
                     "https://github.com/org/repo/pull/1",
                     crate::models::UrlType::Pr,
                 ))),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -270,7 +359,13 @@ async fn update_task_pr_finalisation_false_when_pr_already_existed() {
 async fn update_task_pr_finalisation_false_when_not_moving_to_review() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     let result = svc
         .update_task(
@@ -280,6 +375,7 @@ async fn update_task_pr_finalisation_false_when_not_moving_to_review() {
                     crate::models::UrlType::Pr,
                 ),
             )),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -291,7 +387,13 @@ async fn update_task_pr_finalisation_false_when_not_moving_to_review() {
 async fn update_task_pr_finalisation_false_with_non_pr_url() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     // A non-PR-typed url moving to Review is not a PR finalisation.
     let result = svc
@@ -302,6 +404,7 @@ async fn update_task_pr_finalisation_false_with_non_pr_url() {
                     "https://github.com/org/repo/issues/1",
                     crate::models::UrlType::Issue,
                 ))),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();

@@ -161,13 +161,21 @@ async fn upsert_feed_tasks_refreshes_a_task_still_on_the_board_with_a_retired_id
     // triggers allow once the first is gone — stays on the board.
     upsert(&db, epic.id, &[make_feed_item("dup", "Old title")]).await;
     let survivor = make_task(&db, "survivor").await;
-    db.patch_task(survivor.id, &TaskPatch::new().external_id(Some("dup")))
-        .await
-        .unwrap();
+    db.patch_task(
+        survivor.id,
+        &TaskPatch::new().external_id(Some("dup")),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     complete_and_delete(&db, epic.id, "dup").await;
-    db.set_task_epic_id(survivor.id, Some(epic.id))
-        .await
-        .unwrap();
+    db.set_task_epic_id(
+        survivor.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     upsert(&db, epic.id, &[make_feed_item("dup", "New title")]).await;
 
@@ -258,10 +266,16 @@ async fn delete_task_moved_out_of_its_feed_retires_nothing_for_that_feed() {
 
     upsert(&db, epic.id, &[make_feed_item("ext-1", "One")]).await;
     let id = tasks_with_external_id(&db, epic.id, "ext-1").await[0].id;
-    db.set_task_epic_id(id, None).await.unwrap();
-    db.patch_task(id, &TaskPatch::new().status(TaskStatus::Done))
+    db.set_task_epic_id(id, None, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.delete_task(id).await.unwrap();
 
     upsert(&db, epic.id, &[make_feed_item("ext-1", "One")]).await;
@@ -286,15 +300,29 @@ async fn deleting_a_second_task_for_an_already_retired_id_is_a_no_op_on_the_reco
 
     upsert(&db, epic.id, &[make_feed_item("dup", "First")]).await;
     let second = make_task(&db, "second").await;
-    db.patch_task(second.id, &TaskPatch::new().external_id(Some("dup")))
-        .await
-        .unwrap();
+    db.patch_task(
+        second.id,
+        &TaskPatch::new().external_id(Some("dup")),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     complete_and_delete(&db, epic.id, "dup").await;
 
-    db.set_task_epic_id(second.id, Some(epic.id)).await.unwrap();
-    db.patch_task(second.id, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.set_task_epic_id(
+        second.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        second.id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.delete_task(second.id)
         .await
         .expect("retiring an id that is already retired must not fail the delete");

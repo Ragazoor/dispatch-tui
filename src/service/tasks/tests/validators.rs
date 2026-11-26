@@ -20,10 +20,13 @@ async fn update_task_worktree_set_persists() {
     let db = test_db().await;
     let svc = task_svc(&db);
     let id = svc
-        .create_task(CreateTaskParams {
-            description: "d".into(),
-            ..CreateTaskParams::fixture("t", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                description: "d".into(),
+                ..CreateTaskParams::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.give_agent(id);
@@ -34,6 +37,7 @@ async fn update_task_worktree_set_persists() {
             .tmux_window(crate::service::TmuxWindowUpdate::Set(test_tmux_window(
                 "win",
             ))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -47,10 +51,13 @@ async fn update_task_worktree_clear_sets_null() {
     let db = test_db().await;
     let svc = task_svc(&db);
     let id = svc
-        .create_task(CreateTaskParams {
-            description: "d".into(),
-            ..CreateTaskParams::fixture("t", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                description: "d".into(),
+                ..CreateTaskParams::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     // First set a value
@@ -62,6 +69,7 @@ async fn update_task_worktree_clear_sets_null() {
             .tmux_window(crate::service::TmuxWindowUpdate::Set(test_tmux_window(
                 "win",
             ))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -70,6 +78,7 @@ async fn update_task_worktree_clear_sets_null() {
         UpdateTaskParams::for_task(id)
             .worktree(FieldUpdate::Clear)
             .tmux_window(crate::service::TmuxWindowUpdate::Clear),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -83,10 +92,13 @@ async fn update_task_pr_url_set_and_clear() {
     let db = test_db().await;
     let svc = task_svc(&db);
     let id = svc
-        .create_task(CreateTaskParams {
-            description: "d".into(),
-            ..CreateTaskParams::fixture("t", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                description: "d".into(),
+                ..CreateTaskParams::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     // Set PR URL
@@ -97,6 +109,7 @@ async fn update_task_pr_url_set_and_clear() {
                 crate::models::UrlType::Pr,
             ),
         )),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -106,9 +119,12 @@ async fn update_task_pr_url_set_and_clear() {
         Some("https://github.com/org/repo/pull/1")
     );
     // Clear PR URL
-    svc.update_task(UpdateTaskParams::for_task(id).url(crate::service::UrlUpdate::Clear))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).url(crate::service::UrlUpdate::Clear),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(TaskId(id.0)).await.unwrap();
     assert_eq!(task.url, None);
 }

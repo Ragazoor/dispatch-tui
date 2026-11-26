@@ -8,7 +8,10 @@ async fn a_numeric_string_is_still_an_id() {
     let state = test_state().await;
     let id = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let resp = call(
@@ -76,12 +79,20 @@ async fn limit_accepts_a_numeric_string_and_rejects_zero() {
 async fn task_with_agent(state: &Arc<McpState>) -> (crate::models::TaskId, String) {
     let id = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .task_svc
-        .request_dispatch(id, crate::models::DispatchOrigin::Mcp, None)
+        .request_dispatch(
+            id,
+            crate::models::DispatchOrigin::Mcp,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let name = state.db.current_agent(id).await.unwrap().name;
@@ -162,7 +173,10 @@ async fn a_task_not_yet_launched_shows_its_agent_as_not_started() {
     let state = test_state().await;
     let id = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -192,7 +206,10 @@ async fn the_pane_view_carries_the_current_agents_name() {
     let (named, name) = task_with_agent(&state).await;
     let nameless = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("N", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("N", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let window = crate::models::test_tmux_window(&format!("task-{}", named.0));
@@ -203,6 +220,7 @@ async fn the_pane_view_carries_the_current_agents_name() {
             &crate::store::TaskPatch::new()
                 .status(crate::models::TaskStatus::Running)
                 .tmux_window(Some(&window)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -214,6 +232,7 @@ async fn the_pane_view_carries_the_current_agents_name() {
             &crate::store::TaskPatch::new()
                 .status(crate::models::TaskStatus::Running)
                 .tmux_window(Some(&window)),
+            &crate::models::ChangeActor::Operator,
         )
         .await;
     assert!(refused.is_err(), "a window needs an agent to hold it");
@@ -251,16 +270,24 @@ async fn the_pane_view_carries_each_agents_epic_and_own_title() {
         .unwrap();
     let in_sub = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            epic_id: Some(sub.id),
-            ..CreateTaskRequest::fixture("S", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(sub.id),
+                ..CreateTaskRequest::fixture("S", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let (bare, _) = task_with_agent(&state).await;
     state
         .task_svc
-        .request_dispatch(in_sub, crate::models::DispatchOrigin::Mcp, None)
+        .request_dispatch(
+            in_sub,
+            crate::models::DispatchOrigin::Mcp,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     for id in [in_sub, bare] {
@@ -272,6 +299,7 @@ async fn the_pane_view_carries_each_agents_epic_and_own_title() {
                 &crate::store::TaskPatch::new()
                     .status(crate::models::TaskStatus::Running)
                     .tmux_window(Some(&window)),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap();
@@ -308,7 +336,10 @@ async fn the_boards_task_carries_its_display_name() {
     let (id, name) = task_with_agent(&state).await;
     let fresh = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("U", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("U", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

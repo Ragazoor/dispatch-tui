@@ -193,7 +193,7 @@ impl MemoryReducerCaller {
                 ..module::blank_task()
             },
         };
-        let _ = self.write_task(tables, row);
+        let _ = self.write_task(tables, row, &module::system_actor(module::SYSTEM_FEED));
     }
 
     pub(super) fn delete_stale_feed_tasks_in_epic(
@@ -267,6 +267,7 @@ impl MemoryReducerCaller {
                 module::left_feed_done_patch(),
                 true,
                 Some(ingest_host),
+                &module::system_actor(module::SYSTEM_FEED),
             );
             if !matches!(moved, Ok(ReducerOutcome::Applied(_))) {
                 return;
@@ -279,6 +280,7 @@ impl MemoryReducerCaller {
                     left_feed: true,
                     ..row
                 },
+                &module::system_actor(module::SYSTEM_FEED),
             );
         }
     }

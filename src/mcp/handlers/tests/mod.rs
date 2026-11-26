@@ -263,10 +263,13 @@ async fn create_task_fixture(state: &Arc<McpState>) -> crate::models::TaskId {
 async fn create_task_fixture_at(state: &Arc<McpState>, repo_path: &str) -> crate::models::TaskId {
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "test description",
-            ..CreateTaskRequest::fixture("Test Task", repo_path)
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "test description",
+                ..CreateTaskRequest::fixture("Test Task", repo_path)
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap()
 }
@@ -289,13 +292,16 @@ async fn create_running_task_with_window_in(
 ) -> crate::models::TaskId {
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "description",
-            status: TaskStatus::Running,
-            epic_id,
-            sort_order: Some(0),
-            ..CreateTaskRequest::fixture("Running Task", repo_path)
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "description",
+                status: TaskStatus::Running,
+                epic_id,
+                sort_order: Some(0),
+                ..CreateTaskRequest::fixture("Running Task", repo_path)
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let worktree = format!("{repo_path}/.worktrees/{}-running-task", task_id.0);
@@ -307,7 +313,11 @@ async fn create_running_task_with_window_in(
         .host(Some(crate::store::MEMORY_HOST_ID))
         .tmux_window(Some(&window));
     state.db_write().give_agent(task_id);
-    state.db_write().patch_task(task_id, &patch).await.unwrap();
+    state
+        .db_write()
+        .patch_task(task_id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     task_id
 }
 

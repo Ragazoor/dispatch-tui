@@ -30,7 +30,9 @@ async fn seed_with(db: &Store, title: &str, status: TaskStatus, window: bool) ->
         patch = patch.tmux_window(Some(&tmux));
     }
     db.give_agent(id);
-    db.patch_task(id, &patch).await.unwrap();
+    db.patch_task(id, &patch, &dispatch_tui::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     id
 }
 
@@ -45,9 +47,13 @@ async fn the_board_answers_with_the_tasks_worktree_and_base_branch() {
     let board = spawn_board().await;
     let id = seed_task(&board.db, "With a worktree").await;
     let db = board.db.clone();
-    db.patch_task(id, &TaskPatch::new().worktree(Some("/wt/4982-x")))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().worktree(Some("/wt/4982-x")),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let view = fetch_pane_view(board.port, id)
         .await
@@ -332,16 +338,23 @@ async fn the_board_answers_an_orchestrators_pane_with_its_epics_open_work() {
         .unwrap();
     let id = board
         .db
-        .create_task(CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..CreateTaskRequest::fixture("Running work", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..CreateTaskRequest::fixture("Running work", "/r")
+            },
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     board.db.give_agent(id);
     board
         .db
-        .patch_task(id, &TaskPatch::new().status(TaskStatus::Running))
+        .patch_task(
+            id,
+            &TaskPatch::new().status(TaskStatus::Running),
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

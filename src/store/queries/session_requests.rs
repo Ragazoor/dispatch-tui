@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 
-use crate::models::{SessionRequest, SessionRequestId, TaskId, WrapUpMode};
+use crate::models::{ChangeActor, SessionRequest, SessionRequestId, TaskId, WrapUpMode};
 use crate::store::{SessionRequestAnswer, SessionRequestRead, SessionRequestStore};
 use crate::sync::ReducerOutcome;
 
@@ -74,6 +74,7 @@ impl SessionRequestStore for Store {
         token: SessionRequestId,
         action: WrapUpMode,
         pr_url: Option<&str>,
+        actor: &ChangeActor,
     ) -> Result<SessionRequestAnswer> {
         let outcome = self
             .caller
@@ -82,14 +83,15 @@ impl SessionRequestStore for Store {
                 token,
                 action.as_str().to_string(),
                 pr_url.unwrap_or_default().to_string(),
+                actor.as_store(),
             )
             .await?;
         requested(outcome, task, "exit-session request")
     }
 
-    async fn close_task(&self, task: TaskId) -> Result<()> {
+    async fn close_task(&self, task: TaskId, actor: &ChangeActor) -> Result<()> {
         self.caller
-            .close_task(task, self.host.clone())
+            .close_task(task, self.host.clone(), actor.as_store())
             .await?
             .applied()
     }

@@ -312,7 +312,10 @@ mod unconnected {
     #[tokio::test]
     async fn a_create_with_no_connection_is_refused_before_anything_is_sent() {
         let caller = SdkReducerCaller::new(connector(), Arc::new(SettledIdentity::default()));
-        let error = caller.create_task(task("t")).await.unwrap_err();
+        let error = caller
+            .create_task(task("t"), "operator".to_string())
+            .await
+            .unwrap_err();
         assert!(error.to_string().contains("not connected"), "{error}");
     }
 
@@ -421,7 +424,7 @@ mod unconnected {
         refused(
             "close_task",
             caller
-                .close_task(TaskId(1), "host".into())
+                .close_task(TaskId(1), "host".into(), "operator".to_string())
                 .await
                 .unwrap_err(),
         );

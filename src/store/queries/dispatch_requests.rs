@@ -4,7 +4,8 @@
 use anyhow::Result;
 
 use crate::models::{
-    DispatchMode, DispatchOrigin, DispatchRequest, DispatchRequestId, TaskId, TmuxWindow,
+    ChangeActor, DispatchMode, DispatchOrigin, DispatchRequest, DispatchRequestId, TaskId,
+    TmuxWindow,
 };
 use crate::store::{DispatchRequestRead, DispatchRequestStore, RequestDispatchAnswer};
 use crate::sync::ReducerOutcome;
@@ -60,6 +61,7 @@ impl DispatchRequestStore for Store {
         task: TaskId,
         origin: DispatchOrigin,
         mode: Option<DispatchMode>,
+        actor: &ChangeActor,
     ) -> Result<RequestDispatchAnswer> {
         let mode = mode.map(DispatchMode::as_str).unwrap_or_default();
         match self
@@ -69,6 +71,7 @@ impl DispatchRequestStore for Store {
                 self.host.clone(),
                 origin.as_str().to_string(),
                 mode.to_string(),
+                actor.as_store(),
             )
             .await?
         {

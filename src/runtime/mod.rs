@@ -1179,7 +1179,11 @@ impl TuiRuntime {
         app: &mut App,
         params: crate::service::CreateTaskParams,
     ) -> Option<models::Task> {
-        match self.task_svc.create_task_returning(params).await {
+        match self
+            .task_svc
+            .create_task_returning(params, &crate::models::ChangeActor::Operator)
+            .await
+        {
             Ok(task) => Some(task),
             Err(e) => {
                 app.update(Message::System(crate::tui::messages::SystemMessage::Error(

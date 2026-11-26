@@ -8,10 +8,13 @@ use crate::store::{
 
 async fn task_in(db: &Store, epic_id: EpicId) -> crate::models::Task {
     let id = db
-        .create_task(CreateTaskRequest {
-            epic_id: Some(epic_id),
-            ..CreateTaskRequest::fixture("t", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(epic_id),
+                ..CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.get_task(id).await.unwrap()

@@ -11,7 +11,10 @@ async fn the_board_reads_and_the_store_answer_from_the_same_rows() {
     let before = board.revision().await;
 
     let id = db
-        .create_task(CreateTaskRequest::fixture("drawn", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("drawn", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -42,7 +45,10 @@ async fn a_handle_with_no_host_file_refuses_identity() {
 async fn attached_handle_round_trips_a_task_through_the_store() {
     let db = Store::open_in_memory().unwrap();
     let id = db
-        .create_task(CreateTaskRequest::fixture("via store", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("via store", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert_eq!(db.get_task(id).await.unwrap().title, "via store");

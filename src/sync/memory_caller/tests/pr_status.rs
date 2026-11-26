@@ -18,14 +18,17 @@ fn caller() -> (MemoryReducerCaller, Arc<SharedRows>) {
 
 async fn review_task(caller: &MemoryReducerCaller, sub_status: &str) -> TaskId {
     caller
-        .create_task(bindings::Task {
-            status: "review".into(),
-            sub_status: sub_status.into(),
-            url: "https://github.com/acme/repo/pull/7".into(),
-            url_type: "pr".into(),
-            tmux_window: "task-1".into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                status: "review".into(),
+                sub_status: sub_status.into(),
+                url: "https://github.com/acme/repo/pull/7".into(),
+                url_type: "pr".into(),
+                tmux_window: "task-1".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap()
 }

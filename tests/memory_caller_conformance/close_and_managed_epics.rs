@@ -126,7 +126,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
             async move {
                 for caller in [real as &dyn ReducerCaller, mem as &dyn ReducerCaller] {
                     caller
-                        .patch_task(task, patch.clone())
+                        .patch_task(task, patch.clone(), "operator".to_string())
                         .await
                         .unwrap()
                         .applied()
@@ -166,8 +166,12 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
 
         // -- A refusal: no such task --------------------------------------------------
         match (
-            real.close_task(TaskId(999), "host-a".into()).await.unwrap(),
-            mem.close_task(TaskId(999), "host-a".into()).await.unwrap(),
+            real.close_task(TaskId(999), "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.close_task(TaskId(999), "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
         ) {
             (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => assert_eq!(r, m),
             other => panic!("both sides must refuse, got {other:?}"),
@@ -210,6 +214,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                     to_done(),
                     String::new(),
                     None,
+                    "operator".to_string(),
                 )
                 .await
                 .unwrap(),
@@ -221,6 +226,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                     to_done(),
                     String::new(),
                     None,
+                    "operator".to_string(),
                 )
                 .await
                 .unwrap(),
@@ -240,6 +246,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                 to_done(),
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -251,6 +258,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                 to_done(),
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -298,6 +306,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                 to_done(),
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -309,6 +318,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                 to_done(),
                 String::new(),
                 None,
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -370,8 +380,12 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
         wait_for!(rows_real.session_request(r_stuck).is_some());
 
         both_applied(
-            real.close_task(task, "host-a".into()).await.unwrap(),
-            mem.close_task(task, "host-a".into()).await.unwrap(),
+            real.close_task(task, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.close_task(task, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
         );
         wait_for!(rows_real
             .session_request(r_stuck)
@@ -397,8 +411,12 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
 
         // -- A re-close of a done task: no transition ---------------------------------
         both_applied(
-            real.close_task(task, "host-a".into()).await.unwrap(),
-            mem.close_task(task, "host-a".into()).await.unwrap(),
+            real.close_task(task, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.close_task(task, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
         );
         same_task(task);
         assert_eq!(
@@ -411,8 +429,12 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
         let bare = create(in_epic(0)).await;
         wait_for!(rows_real.task(bare).is_some());
         both_applied(
-            real.close_task(bare, "host-a".into()).await.unwrap(),
-            mem.close_task(bare, "host-a".into()).await.unwrap(),
+            real.close_task(bare, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.close_task(bare, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
         );
         wait_for!(rows_real
             .task(bare)
@@ -433,8 +455,12 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
         )
         .await;
         both_applied(
-            real.close_task(linked, "host-a".into()).await.unwrap(),
-            mem.close_task(linked, "host-a".into()).await.unwrap(),
+            real.close_task(linked, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.close_task(linked, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
         );
         wait_for!(!close_shapes(linked).0.is_empty());
         let (real_close, mem_close) = close_shapes(linked);

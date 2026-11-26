@@ -109,6 +109,7 @@ impl Rig {
             .patch_task(
                 task.id,
                 &crate::store::TaskPatch::new().repo_path(&repo_path),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap();
@@ -288,6 +289,7 @@ async fn a_dispatch_without_a_mode_lets_the_module_derive_research() {
     r.db.patch_task(
         task.id,
         &crate::store::TaskPatch::new().tag(Some(models::TaskTag::Research)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -321,7 +323,12 @@ async fn a_refused_request_is_reported_as_abandoned() {
     // Another entry point got there first.
     requested(
         r.rt.task_svc
-            .request_dispatch(task.id, DispatchOrigin::Mcp, None)
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::Mcp,
+                None,
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap(),
     );
@@ -408,7 +415,12 @@ async fn the_host_serves_its_own_requested_rows_and_ignores_others() {
     .unwrap();
     let my_req = requested(
         r.rt.task_svc
-            .request_dispatch(mine.id, DispatchOrigin::Mcp, None)
+            .request_dispatch(
+                mine.id,
+                DispatchOrigin::Mcp,
+                None,
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap(),
     );
@@ -419,6 +431,7 @@ async fn the_host_serves_its_own_requested_rows_and_ignores_others() {
             "other-host".into(),
             "user".into(),
             "dispatch".into(),
+            "operator".to_string(),
         )
         .await
         .unwrap()
@@ -465,6 +478,7 @@ fn seed_requested_row(rows: &SharedRows, id: i64, requested_by: &str) {
         deadline: "2099-01-01 00:00:00.000".into(),
         requested_by: requested_by.into(),
         reused_worktree: false,
+        actor: String::new(),
     });
 }
 
@@ -478,7 +492,12 @@ async fn a_claim_that_could_not_be_sent_is_retried_on_the_next_reload() {
     let (task, _repo) = r.provisionable_task().await;
     let id = requested(
         r.rt.task_svc
-            .request_dispatch(task.id, DispatchOrigin::User, None)
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::User,
+                None,
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap(),
     );
@@ -577,6 +596,7 @@ async fn startup_fails_interrupted_rows_then_serves_requested_ones() {
                 interrupted.id,
                 DispatchOrigin::User,
                 Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap(),
@@ -591,7 +611,12 @@ async fn startup_fails_interrupted_rows_then_serves_requested_ones() {
     let (waiting, _repo) = r.provisionable_task().await;
     let waiting_req = requested(
         r.rt.task_svc
-            .request_dispatch(waiting.id, DispatchOrigin::Mcp, None)
+            .request_dispatch(
+                waiting.id,
+                DispatchOrigin::Mcp,
+                None,
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap(),
     );
@@ -632,7 +657,12 @@ async fn a_board_reload_hands_the_app_this_hosts_dispatch_requests() {
     .unwrap();
     let id = requested(
         r.rt.task_svc
-            .request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap(),
     );
@@ -700,11 +730,18 @@ mod bootstrap {
                 .with_sender("c0ffee")
                 .with_registered_host(host, "c0ffee"),
         );
-        let task = ready(caller.create_task(stamped_task("Interrupted"))).unwrap();
-        ready(caller.request_dispatch(task, host.into(), "user".into(), String::new()))
-            .unwrap()
-            .applied()
-            .unwrap();
+        let task =
+            ready(caller.create_task(stamped_task("Interrupted"), "operator".to_string())).unwrap();
+        ready(caller.request_dispatch(
+            task,
+            host.into(),
+            "user".into(),
+            String::new(),
+            "operator".to_string(),
+        ))
+        .unwrap()
+        .applied()
+        .unwrap();
         assert!(
             ready(caller.claim_dispatch_request(DispatchRequestId(1), host.into()))
                 .unwrap()

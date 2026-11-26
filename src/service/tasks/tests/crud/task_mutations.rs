@@ -8,11 +8,14 @@ async fn create_task_returning_gives_full_task() {
     let svc = task_svc(&db);
 
     let task = svc
-        .create_task_returning(CreateTaskParams {
-            description: "desc".into(),
-            tag: Some(TaskTag::Feature),
-            ..CreateTaskParams::fixture("Full task", "/repo")
-        })
+        .create_task_returning(
+            CreateTaskParams {
+                description: "desc".into(),
+                tag: Some(TaskTag::Feature),
+                ..CreateTaskParams::fixture("Full task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -28,11 +31,14 @@ async fn create_task_with_auto_run_plan_true_persists() {
     let svc = task_svc(&db);
 
     let task = svc
-        .create_task_returning(CreateTaskParams {
-            description: "d".to_string(),
-            auto_run_plan: true,
-            ..CreateTaskParams::fixture("T", "/r".to_string())
-        })
+        .create_task_returning(
+            CreateTaskParams {
+                description: "d".to_string(),
+                auto_run_plan: true,
+                ..CreateTaskParams::fixture("T", "/r".to_string())
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert!(task.auto_run_plan);
@@ -50,10 +56,13 @@ async fn create_task_returning_with_epic() {
         .unwrap();
 
     let task = tsvc
-        .create_task_returning(CreateTaskParams {
-            epic_id: Some(epic.id),
-            ..CreateTaskParams::fixture("Sub", "/repo")
-        })
+        .create_task_returning(
+            CreateTaskParams {
+                epic_id: Some(epic.id),
+                ..CreateTaskParams::fixture("Sub", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -72,12 +81,15 @@ async fn create_task_returning_sets_all_optional_fields_atomically() {
         .unwrap();
 
     let task = tsvc
-        .create_task_returning(CreateTaskParams {
-            epic_id: Some(epic.id),
-            sort_order: Some(3),
-            tag: Some(TaskTag::Feature),
-            ..CreateTaskParams::fixture("Atomic", "/repo")
-        })
+        .create_task_returning(
+            CreateTaskParams {
+                epic_id: Some(epic.id),
+                sort_order: Some(3),
+                tag: Some(TaskTag::Feature),
+                ..CreateTaskParams::fixture("Atomic", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -94,13 +106,20 @@ async fn delete_task_removes_it() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     // The store only deletes a finished task.
-    db.patch_task(id, &crate::store::TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &crate::store::TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     svc.delete_task(id).await.unwrap();
 
@@ -124,7 +143,10 @@ async fn update_task_sets_worktree_and_tmux_window() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -136,6 +158,7 @@ async fn update_task_sets_worktree_and_tmux_window() {
             .tmux_window(crate::service::TmuxWindowUpdate::Set(test_tmux_window(
                 "task-1",
             ))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -154,7 +177,10 @@ async fn update_task_clears_worktree() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -167,6 +193,7 @@ async fn update_task_clears_worktree() {
             .tmux_window(crate::service::TmuxWindowUpdate::Set(test_tmux_window(
                 "task-1",
             ))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -177,6 +204,7 @@ async fn update_task_clears_worktree() {
             .status(TaskStatus::Done)
             .worktree(FieldUpdate::Clear)
             .tmux_window(crate::service::TmuxWindowUpdate::Clear),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -194,13 +222,19 @@ async fn update_task_allows_done_status() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = svc.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Done);
@@ -248,15 +282,21 @@ async fn epic_under(svc: &EpicService, title: &str, parent: Option<EpicId>) -> E
 
 async fn task_in(svc: &TaskService, epic: EpicId, status: TaskStatus) -> TaskId {
     let id = svc
-        .create_task(CreateTaskParams {
-            epic_id: Some(epic),
-            ..make_task_params_on_branch("/repo", "main")
-        })
+        .create_task(
+            CreateTaskParams {
+                epic_id: Some(epic),
+                ..make_task_params_on_branch("/repo", "main")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    svc.update_task(UpdateTaskParams::for_task(id).status(status))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(status),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     id
 }
 
@@ -320,15 +360,21 @@ async fn list_tasks_filters_by_epic_id() {
         .unwrap();
 
     let id1 = svc
-        .create_task(CreateTaskParams {
-            epic_id: Some(epic.id),
-            ..CreateTaskParams::fixture("In epic", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                epic_id: Some(epic.id),
+                ..CreateTaskParams::fixture("In epic", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     let _id2 = svc
-        .create_task(CreateTaskParams::fixture("No epic", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("No epic", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -348,13 +394,19 @@ async fn list_tasks_filters_by_repo_paths() {
     let db = test_db().await;
     let svc = task_svc(&db);
 
-    svc.create_task(CreateTaskParams::fixture("Repo A", "/repo/a"))
-        .await
-        .unwrap();
+    svc.create_task(
+        CreateTaskParams::fixture("Repo A", "/repo/a"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
-    svc.create_task(CreateTaskParams::fixture("Repo B", "/repo/b"))
-        .await
-        .unwrap();
+    svc.create_task(
+        CreateTaskParams::fixture("Repo B", "/repo/b"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let tasks = svc
         .list_tasks(ListTasksFilter {

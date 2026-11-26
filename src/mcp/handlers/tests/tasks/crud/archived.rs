@@ -10,15 +10,22 @@ use crate::models::TaskId;
 async fn archived_task(state: &Arc<McpState>, title: &str, repo: &str) -> TaskId {
     let id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "what it did",
-            ..CreateTaskRequest::fixture(title, repo)
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "what it did",
+                ..CreateTaskRequest::fixture(title, repo)
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .patch_task(id, &crate::store::TaskPatch::new().status(TaskStatus::Done))
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state.db_write().delete_task(id).await.unwrap();
@@ -71,7 +78,10 @@ async fn list_tasks_archived_lists_only_archived_records() {
     let gone = archived_task(&state, "Gone task", "/a").await;
     state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("Live task", "/a"))
+        .create_task(
+            CreateTaskRequest::fixture("Live task", "/a"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

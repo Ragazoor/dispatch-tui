@@ -15,7 +15,9 @@ impl TuiRuntime {
                 .mark_task_ready(task, ReadyMarker::Operator, None)
                 .await
         } else {
-            self.task_svc.clear_ready_mark(task).await
+            self.task_svc
+                .clear_ready_mark(task, &crate::models::ChangeActor::Operator)
+                .await
         };
         if let Err(e) = result {
             app.update(Message::System(SystemMessage::Error(format!(

@@ -29,6 +29,7 @@ impl MemoryReducerCaller {
         tables.task_subagents.retain(|s| s.task_id != task_id);
         self.clear_task_marks(tables, task_id);
         self.delete_ready_mark(tables, task_id);
+        self.delete_task_changes(tables, task_id);
         self.resolve_items_of_deleted_task(tables, task_id);
         // agents.allium: AgentsGoWithTheirTask.
         module::delete_agents_of(&mut self.agent_store(tables), task_id);
@@ -102,6 +103,13 @@ impl MemoryReducerCaller {
         }
     }
 
+    /// Mirrors the module's `write_hook_task`: the task's current agent made
+    /// the change.
+    fn write_hook_task(&self, tables: &mut Tables, row: module::Task) -> Result<(), String> {
+        let actor = self.hook_actor(tables, row.id);
+        self.write_task(tables, row, &actor)
+    }
+
     /// Flip `row` to `Review`, clearing the hook-activity timestamps and the
     /// deferred-Stop bit, and recalculate the epic that leaves as a
     /// derivation input. Mirrors the module's `flip_to_review`.
@@ -112,7 +120,7 @@ impl MemoryReducerCaller {
     ) -> Result<(), String> {
         let epic_id = row.epic_id;
         let id = row.id;
-        self.write_task(
+        self.write_hook_task(
             tables,
             module::Task {
                 status: REVIEW.into(),
@@ -394,7 +402,7 @@ impl MemoryReducerCaller {
                 ..agent
             }
         });
-        match self.write_task(&mut tables, module::Task { sub_status, ..row }) {
+        match self.write_hook_task(&mut tables, module::Task { sub_status, ..row }) {
             Ok(()) => Ok(ReducerOutcome::Applied(vec![])),
             Err(why) => Ok(ReducerOutcome::Refused(why)),
         }
@@ -442,7 +450,7 @@ impl MemoryReducerCaller {
             NotificationWrite::Ignore => Ok(()),
             NotificationWrite::Clear => {
                 stamp(self, &mut tables, String::new());
-                self.write_task(
+                self.write_hook_task(
                     &mut tables,
                     module::Task {
                         sub_status: ACTIVE.into(),
@@ -452,11 +460,11 @@ impl MemoryReducerCaller {
             }
             NotificationWrite::Raise => {
                 stamp(self, &mut tables, at);
-                self.write_task(&mut tables, raised(row))
+                self.write_hook_task(&mut tables, raised(row))
             }
             NotificationWrite::RaiseIfNoOwnWorkLive if !busy => {
                 stamp(self, &mut tables, at);
-                self.write_task(&mut tables, raised(row))
+                self.write_hook_task(&mut tables, raised(row))
             }
             NotificationWrite::RaiseIfNoOwnWorkLive => Ok(()),
         };
@@ -499,7 +507,7 @@ impl MemoryReducerCaller {
                 ..agent
             }
         });
-        if let Err(why) = self.write_task(
+        if let Err(why) = self.write_hook_task(
             &mut tables,
             module::Task {
                 status: RUNNING.into(),
@@ -531,7 +539,7 @@ impl MemoryReducerCaller {
                 "task {id} has already shown the PR learnings gate"
             )));
         }
-        match self.write_task(
+        match self.write_hook_task(
             &mut tables,
             module::Task {
                 pr_learnings_gate_shown_at: at,
@@ -601,7 +609,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_batch_patch_sub_status(
         &self,
         updates: Vec<(TaskId, SubStatus)>,
+        actor: String,
     ) -> Result<ReducerOutcome> {
+        if let Err(why) = module::validate_actor(&actor) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
         let updates = encode::sub_status_updates(&updates);
         let mut tables = self.lock();
         let stamp = self.now();
@@ -618,6 +630,7 @@ impl MemoryReducerCaller {
                     updated_at: stamp.clone(),
                     ..row
                 },
+                &actor,
             );
         }
         Ok(ReducerOutcome::Applied(vec![]))

@@ -11,8 +11,12 @@ use super::super::writes::ReducerOutcome;
 use super::{MemoryReducerCaller, Tables};
 
 impl MemoryReducerCaller {
-    pub(super) fn apply_create_task_signalled(&self, row: bindings::Task) -> Result<TaskId> {
-        let id = self.apply_create_task(row)?;
+    pub(super) fn apply_create_task_signalled(
+        &self,
+        row: bindings::Task,
+        actor: String,
+    ) -> Result<TaskId> {
+        let id = self.apply_create_task(row, actor)?;
         let mut tables = self.lock();
         let epic_id = tables.tasks.get(&id.0).map_or(0, |t| t.epic_id);
         self.mark_task_unseen_for_everyone(&mut tables, id.0, epic_id);

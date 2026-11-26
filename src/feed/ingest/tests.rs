@@ -145,10 +145,13 @@ async fn sync_grouped_feed(
 /// reconcile's stale pass must spare it. Every field but the title and the
 /// epic is the same at all call sites, which is why this is a helper.
 async fn create_manual_task(db: &Store, title: &str, epic: EpicId) -> TaskId {
-    db.create_task(CreateTaskRequest {
-        epic_id: Some(epic),
-        ..CreateTaskRequest::fixture(title, "/repo")
-    })
+    db.create_task(
+        CreateTaskRequest {
+            epic_id: Some(epic),
+            ..CreateTaskRequest::fixture(title, "/repo")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap()
 }

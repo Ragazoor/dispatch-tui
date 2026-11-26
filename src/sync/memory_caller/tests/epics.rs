@@ -33,11 +33,14 @@ async fn epic_flips_to_done_when_every_child_task_is_done_and_back_when_one_regr
     let (caller, rows) = caller();
     let epic_id = caller.create_epic(blank_epic()).await.unwrap();
     let task_id = caller
-        .create_task(bindings::Task {
-            epic_id: epic_id.0,
-            owner: String::new(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: epic_id.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
 
@@ -48,6 +51,7 @@ async fn epic_flips_to_done_when_every_child_task_is_done_and_back_when_one_regr
                 status: Some("done".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -63,6 +67,7 @@ async fn epic_flips_to_done_when_every_child_task_is_done_and_back_when_one_regr
                 status: Some("backlog".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -79,12 +84,15 @@ async fn set_task_epic_recalculates_both_the_source_and_destination_epic() {
     let epic_a = caller.create_epic(blank_epic()).await.unwrap();
     let epic_b = caller.create_epic(blank_epic()).await.unwrap();
     let task_id = caller
-        .create_task(bindings::Task {
-            epic_id: epic_a.0,
-            owner: String::new(),
-            status: "done".into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: epic_a.0,
+                owner: String::new(),
+                status: "done".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     // epic_a is now all-done.
@@ -94,7 +102,7 @@ async fn set_task_epic_recalculates_both_the_source_and_destination_epic() {
     );
 
     caller
-        .set_task_epic(task_id, Some(epic_b), String::new())
+        .set_task_epic(task_id, Some(epic_b), String::new(), "operator".to_string())
         .await
         .unwrap();
 
@@ -126,11 +134,14 @@ async fn delete_epic_cascades_to_sub_epics_and_their_tasks() {
         .await
         .unwrap();
     let task_id = caller
-        .create_task(bindings::Task {
-            epic_id: child.0,
-            owner: String::new(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: child.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     // `delete_epic` refuses while any task in the subtree is not `done`
@@ -142,6 +153,7 @@ async fn delete_epic_cascades_to_sub_epics_and_their_tasks() {
                 status: Some("done".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -165,11 +177,14 @@ async fn delete_epic_refuses_while_a_subtree_task_is_not_done() {
         .await
         .unwrap();
     let task_id = caller
-        .create_task(bindings::Task {
-            epic_id: child.0,
-            owner: String::new(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: child.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
 
@@ -186,11 +201,14 @@ async fn batch_delete_removes_a_plain_task_and_an_epic_subtree_together() {
     let (caller, rows) = caller();
     let plain_epic = caller.create_epic(blank_epic()).await.unwrap();
     let plain_task = caller
-        .create_task(bindings::Task {
-            epic_id: plain_epic.0,
-            owner: String::new(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: plain_epic.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     caller
@@ -200,17 +218,21 @@ async fn batch_delete_removes_a_plain_task_and_an_epic_subtree_together() {
                 status: Some("done".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
 
     let doomed_epic = caller.create_epic(blank_epic()).await.unwrap();
     let doomed_task = caller
-        .create_task(bindings::Task {
-            epic_id: doomed_epic.0,
-            owner: String::new(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: doomed_epic.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     caller
@@ -220,6 +242,7 @@ async fn batch_delete_removes_a_plain_task_and_an_epic_subtree_together() {
                 status: Some("done".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -242,11 +265,14 @@ async fn batch_delete_refuses_and_deletes_nothing_when_one_item_is_not_done() {
     let (caller, rows) = caller();
     let done_epic = caller.create_epic(blank_epic()).await.unwrap();
     let done_task = caller
-        .create_task(bindings::Task {
-            epic_id: done_epic.0,
-            owner: String::new(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: done_epic.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     caller
@@ -256,17 +282,21 @@ async fn batch_delete_refuses_and_deletes_nothing_when_one_item_is_not_done() {
                 status: Some("done".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
 
     let not_done_epic = caller.create_epic(blank_epic()).await.unwrap();
     let not_done_task = caller
-        .create_task(bindings::Task {
-            epic_id: not_done_epic.0,
-            owner: String::new(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: not_done_epic.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
 

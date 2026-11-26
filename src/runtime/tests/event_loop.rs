@@ -143,15 +143,19 @@ async fn apply_loop_event_message_applies_and_marks_dirty() {
 async fn apply_loop_event_resume_task_issues_the_resume_command() {
     let db = test_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            status: models::TaskStatus::Running,
-            ..CreateTaskRequest::fixture("detached", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: models::TaskStatus::Running,
+                ..CreateTaskRequest::fixture("detached", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
         id,
         &crate::store::TaskPatch::new().worktree(Some("/repo/.worktrees/1-detached")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -185,10 +189,13 @@ async fn apply_loop_event_resume_task_issues_the_resume_command() {
 async fn apply_loop_event_tick_triggers_window_sweep() {
     let db = test_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            status: models::TaskStatus::Running,
-            ..CreateTaskRequest::fixture("windowed", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: models::TaskStatus::Running,
+                ..CreateTaskRequest::fixture("windowed", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     // Give the task a live tmux window so the tick has something to sweep.
@@ -196,6 +203,7 @@ async fn apply_loop_event_tick_triggers_window_sweep() {
     db.patch_task(
         id,
         &crate::store::TaskPatch::new().tmux_window(Some(&test_tmux_window("dispatch:1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -537,6 +545,7 @@ mod execute_commands {
             .patch_task(
                 id,
                 &store::TaskPatch::new().status(models::TaskStatus::Done),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap();
@@ -608,6 +617,7 @@ mod host_reactor {
                 task.id,
                 models::DispatchOrigin::User,
                 Some(models::DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap()

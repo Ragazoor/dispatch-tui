@@ -43,9 +43,13 @@ async fn subtree_tasks_with_id(db: &Store, root: EpicId, id: &str) -> Vec<crate:
 async fn retire_by_deleting(db: &Store, root: EpicId, id: &str) {
     let tasks = subtree_tasks_with_id(db, root, id).await;
     assert_eq!(tasks.len(), 1, "fixture: exactly one task for {id}");
-    db.patch_task(tasks[0].id, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        tasks[0].id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.delete_task(tasks[0].id).await.unwrap();
 }
 
@@ -231,9 +235,13 @@ async fn grouped_sync_creates_no_sub_epic_for_a_retired_item_with_no_task() {
         .find(|e| e.title == "repo-a")
         .unwrap();
     for t in db.list_tasks_for_epic(repo_a.id).await {
-        db.patch_task(t.id, &TaskPatch::new().status(TaskStatus::Done))
-            .await
-            .unwrap();
+        db.patch_task(
+            t.id,
+            &TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
     }
     db.delete_epic(repo_a.id).await.unwrap();
 

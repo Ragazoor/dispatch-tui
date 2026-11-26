@@ -8,10 +8,13 @@ mod spawn_refresh_from_db_via_msg_tx {
     async fn spawn_refresh_from_db_sends_task_refresh_via_msg_tx() {
         let db = test_db().await;
         // Create a task so the refresh has something to send.
-        db.create_task(crate::store::CreateTaskRequest {
-            description: "desc",
-            ..crate::store::CreateTaskRequest::fixture("test task", "/repo")
-        })
+        db.create_task(
+            crate::store::CreateTaskRequest {
+                description: "desc",
+                ..crate::store::CreateTaskRequest::fixture("test task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
         let (tx, mut rx) = mpsc::unbounded_channel();
@@ -64,6 +67,7 @@ mod spawn_refresh_task {
                 &store::TaskPatch::new()
                     .status(models::TaskStatus::Running)
                     .sub_status(models::SubStatus::Active),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap();
@@ -109,6 +113,7 @@ mod spawn_refresh_task {
             .patch_task(
                 id,
                 &store::TaskPatch::new().status(models::TaskStatus::Done),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap();
@@ -195,11 +200,14 @@ mod spawn_refresh_epic {
         let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
         let rt = make_runtime(db.clone(), tx, runner).await;
         let epic = db.create_epic("Feed Epic", "desc", None).await.unwrap();
-        db.create_task(crate::store::CreateTaskRequest {
-            description: "from feed",
-            epic_id: Some(epic.id),
-            ..crate::store::CreateTaskRequest::fixture("Feed Task", "/repo")
-        })
+        db.create_task(
+            crate::store::CreateTaskRequest {
+                description: "from feed",
+                epic_id: Some(epic.id),
+                ..crate::store::CreateTaskRequest::fixture("Feed Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

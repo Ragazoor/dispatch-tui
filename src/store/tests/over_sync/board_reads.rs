@@ -19,7 +19,10 @@ use crate::store::{CreateTaskRequest, EpicRead, RepoConfigRead, Store, TaskCrud,
 async fn nothing_is_read_through_to_the_local_store() {
     let db = Store::open_in_memory().unwrap();
     let any_task = db
-        .create_task(CreateTaskRequest::fixture("elsewhere", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("elsewhere", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert!(

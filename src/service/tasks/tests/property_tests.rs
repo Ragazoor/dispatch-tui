@@ -139,7 +139,7 @@ proptest! {
                 None => (None, &task_statuses[..]),
             };
             for status in rest {
-                db.create_task(create(*status)).await.unwrap();
+                db.create_task(create(*status), &crate::models::ChangeActor::Operator).await.unwrap();
             }
             // Seed the baseline the recalc pivots on. An epic's own patch never
             // re-derives it (epics.allium: RecalculateEpicStatus), so the last
@@ -148,7 +148,7 @@ proptest! {
                 .await
                 .unwrap();
             if let Some(status) = last {
-                db.create_task(create(status)).await.unwrap();
+                db.create_task(create(status), &crate::models::ChangeActor::Operator).await.unwrap();
             }
             db.get_epic(epic.id).await.unwrap().status
         });

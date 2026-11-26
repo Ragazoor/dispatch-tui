@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use crate::models::{
-    classify_agent_activity, BackgroundWork, EpicId, HookEventKind, NotificationWrite,
-    SubagentEvent, Task, TaskId, TaskStatus, WrapUpBlock, DEFAULT_BASE_BRANCH,
+    classify_agent_activity, BackgroundWork, ChangeActor, EpicId, HookEventKind, NotificationWrite,
+    SubagentEvent, SystemComponent, Task, TaskId, TaskStatus, WrapUpBlock, DEFAULT_BASE_BRANCH,
 };
 use crate::service::ServiceError;
 use crate::store::{self, CreateTaskRequest, TaskPatch};
@@ -169,6 +169,7 @@ impl TaskService {
     pub async fn update_task(
         &self,
         params: UpdateTaskParams,
+        actor: &ChangeActor,
     ) -> Result<UpdateTaskResult, ServiceError> {
         if !params.has_any_field() {
             return Err(ServiceError::Validation(
@@ -212,7 +213,13 @@ impl TaskService {
         // the caller looked is answered by the module, and mapped to the
         // `NotFound` the pre-checks used to give.
         self.db
-            .update_task(task_id, params.epic_id.map(Some), &patch, params.bookmarked)
+            .update_task(
+                task_id,
+                params.epic_id.map(Some),
+                &patch,
+                params.bookmarked,
+                actor,
+            )
             .await
             .map_err(|e| Self::refusal_as_not_found(e, task_id, params.epic_id))?;
 
@@ -330,6 +337,7 @@ impl TaskService {
         &self,
         task_id: TaskId,
         new_epic: Option<EpicId>,
+        actor: &ChangeActor,
     ) -> Result<(), ServiceError> {
         // No pre-check against the board's cache: the module refuses a missing
         // task ("task N not found") or target epic ("epic M does not exist"),
@@ -342,7 +350,7 @@ impl TaskService {
         // The store routes a task dropped onto a group_by_repo (non-feed) root
         // into its per-repo sub-epic, and recalculates both epics it touched.
         self.db
-            .set_task_epic_id(task_id, new_epic)
+            .set_task_epic_id(task_id, new_epic, actor)
             .await
             .map_err(|e| Self::refusal_as_not_found(e, task_id, new_epic))?;
         Ok(())
@@ -373,13 +381,21 @@ impl TaskService {
         // a silent no-op.
         self.get_task(task_id).await?;
         self.db
-            .patch_task(task_id, &TaskPatch::new().plan_path(Some(plan_path)))
+            .patch_task(
+                task_id,
+                &TaskPatch::new().plan_path(Some(plan_path)),
+                &ChangeActor::Operator,
+            )
             .await
             .map_err(ServiceError::from)
     }
 
-    pub async fn create_task(&self, params: CreateTaskParams) -> Result<TaskId, ServiceError> {
-        Ok(self.create_task_returning(params).await?.id)
+    pub async fn create_task(
+        &self,
+        params: CreateTaskParams,
+        actor: &ChangeActor,
+    ) -> Result<TaskId, ServiceError> {
+        Ok(self.create_task_returning(params, actor).await?.id)
     }
 
     /// [`Self::create_task`], and mark the task unseen for every known person
@@ -387,22 +403,25 @@ impl TaskService {
     pub async fn create_task_signalled(
         &self,
         params: CreateTaskParams,
+        actor: &ChangeActor,
     ) -> Result<TaskId, ServiceError> {
-        Ok(self.create_task_inner(params, true).await?.id)
+        Ok(self.create_task_inner(params, true, actor).await?.id)
     }
 
     /// Create a task and return the full Task object (used by TUI).
     pub async fn create_task_returning(
         &self,
         params: CreateTaskParams,
+        actor: &ChangeActor,
     ) -> Result<Task, ServiceError> {
-        self.create_task_inner(params, false).await
+        self.create_task_inner(params, false, actor).await
     }
 
     async fn create_task_inner(
         &self,
         params: CreateTaskParams,
         signal: bool,
+        actor: &ChangeActor,
     ) -> Result<Task, ServiceError> {
         let (repo_path, plan) = Self::normalize_repo_and_plan(
             &params.repo_path,
@@ -463,9 +482,9 @@ impl TaskService {
             schedule: params.schedule.as_deref(),
         };
         let created = if signal {
-            self.db.create_task_signalled(request).await
+            self.db.create_task_signalled(request, actor).await
         } else {
-            self.db.create_task(request).await
+            self.db.create_task(request, actor).await
         };
         let task_id = created.map_err(|e| Self::refusal_as_epic_not_found(e, params.epic_id))?;
 
@@ -529,9 +548,13 @@ impl TaskService {
     }
 
     /// `tasks.allium: ClearReadyMark`.
-    pub async fn clear_ready_mark(&self, task_id: TaskId) -> Result<(), ServiceError> {
+    pub async fn clear_ready_mark(
+        &self,
+        task_id: TaskId,
+        actor: &ChangeActor,
+    ) -> Result<(), ServiceError> {
         self.db
-            .clear_ready_mark(task_id)
+            .clear_ready_mark(task_id, actor)
             .await
             .map_err(|e| Self::refusal_as_not_found(e, task_id, None))
     }
@@ -574,9 +597,10 @@ impl TaskService {
     pub async fn batch_patch_sub_status(
         &self,
         updates: &[(TaskId, crate::models::SubStatus)],
+        actor: &ChangeActor,
     ) -> Result<(), ServiceError> {
         self.db
-            .batch_patch_sub_status(updates)
+            .batch_patch_sub_status(updates, actor)
             .await
             .map_err(ServiceError::from)
     }
@@ -776,6 +800,7 @@ impl TaskService {
                 .patch_task(
                     target_id,
                     &TaskPatch::new().last_peer_message_received_at(Some(now)),
+                    &ChangeActor::System(SystemComponent::Hooks),
                 )
                 .await
             {
@@ -819,6 +844,7 @@ impl TaskService {
             .patch_task(
                 sender_id,
                 &TaskPatch::new().last_peer_message_sent_at(Some(now)),
+                &ChangeActor::System(SystemComponent::Hooks),
             )
             .await?;
         Ok(now)

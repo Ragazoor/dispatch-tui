@@ -13,13 +13,22 @@ async fn wrap_up_done_recalculates_epic_status() {
 
     let epic = db.create_epic("E", "", None).await.unwrap();
     let task_id = db
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(task_id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task_id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.give_agent(task_id);
     db.patch_task(
         task_id,
@@ -27,6 +36,7 @@ async fn wrap_up_done_recalculates_epic_status() {
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-t"))
             .tmux_window(Some(&test_tmux_window("task-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -77,15 +87,22 @@ async fn wrap_up_pr_recalculates_epic_status() {
     let epic = state.db_write().create_epic("E", "", None).await.unwrap();
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(task_id, Some(epic.id))
+        .set_task_epic_id(
+            task_id,
+            Some(epic.id),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state.db_write().give_agent(task_id);
@@ -97,6 +114,7 @@ async fn wrap_up_pr_recalculates_epic_status() {
                 .host(Some(crate::store::MEMORY_HOST_ID))
                 .worktree(Some("/repo/.worktrees/1-t"))
                 .tmux_window(Some(&test_tmux_window("task-1"))),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -169,14 +187,23 @@ async fn dispatch_task_recalculates_epic_status() {
 
     let epic = db.create_epic("E", "", None).await.unwrap();
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            plan: Some("docs/plan.md"),
-            ..CreateTaskRequest::fixture("Dispatch Me", &repo_path)
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                plan: Some("docs/plan.md"),
+                ..CreateTaskRequest::fixture("Dispatch Me", &repo_path)
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(task_id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task_id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     std::fs::create_dir_all(
         dir.path()

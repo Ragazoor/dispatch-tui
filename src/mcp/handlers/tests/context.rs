@@ -153,11 +153,14 @@ async fn new_task_in(
 ) -> crate::models::TaskId {
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "context resources fixture task",
-            status,
-            ..CreateTaskRequest::fixture(title, "/repo/context")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "context resources fixture task",
+                status,
+                ..CreateTaskRequest::fixture(title, "/repo/context")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap()
 }

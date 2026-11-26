@@ -815,10 +815,13 @@ async fn repo_group_sub_epic(db: &Store, root: EpicId, title: &str) -> EpicId {
     db.patch_epic(root, &EpicPatch::new().group_by_repo(true))
         .await
         .unwrap();
-    db.create_task(crate::store::CreateTaskRequest {
-        epic_id: Some(root),
-        ..crate::store::CreateTaskRequest::fixture("seed", &format!("/x/{title}"))
-    })
+    db.create_task(
+        crate::store::CreateTaskRequest {
+            epic_id: Some(root),
+            ..crate::store::CreateTaskRequest::fixture("seed", &format!("/x/{title}"))
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap();
     db.regroup_epic(root).await.unwrap();

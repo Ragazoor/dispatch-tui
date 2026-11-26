@@ -47,6 +47,7 @@ async fn dispatch(db: &Store, task: TaskId) {
             .status(TaskStatus::Running)
             .worktree(Some("/repo/a/.worktrees/7-pr-1"))
             .tmux_window(Some(&test_tmux_window("dispatch:pr-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -113,9 +114,13 @@ async fn kept_task_with_a_window_gets_a_close_row_for_it() {
 async fn review_task_moves_to_done_when_its_item_leaves() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let (epic, task) = flat_feed_with_pr_1(&db).await;
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Review))
-        .await
-        .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     poll_empty(&db, epic).await;
 
@@ -164,9 +169,13 @@ async fn kept_task_returns_to_backlog_when_its_item_comes_back() {
 async fn task_marked_done_while_its_item_is_present_stays_done() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let (epic, task) = flat_feed_with_pr_1(&db).await;
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     poll_with_pr_1(&db, epic).await;
     poll_with_pr_1(&db, epic).await;
@@ -178,9 +187,13 @@ async fn task_marked_done_while_its_item_is_present_stays_done() {
 async fn task_marked_done_by_hand_is_kept_and_reopens_when_its_item_returns() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let (epic, task) = flat_feed_with_pr_1(&db).await;
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let done = reread(&db, task.id).await;
 
     poll_empty(&db, epic).await;
@@ -196,13 +209,21 @@ async fn task_marked_done_by_hand_is_kept_and_reopens_when_its_item_returns() {
 async fn task_moved_out_of_done_by_hand_stays_put_when_its_item_returns() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let (epic, task) = flat_feed_with_pr_1(&db).await;
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Review))
-        .await
-        .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     poll_empty(&db, epic).await;
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Review))
-        .await
-        .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     poll_with_pr_1(&db, epic).await;
 

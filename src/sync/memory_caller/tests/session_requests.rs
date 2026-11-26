@@ -74,7 +74,10 @@ async fn dispatched_task(caller: &MemoryReducerCaller) -> TaskId {
 }
 
 async fn dispatched_task_in(caller: &MemoryReducerCaller, row: bindings::Task) -> TaskId {
-    let task = caller.create_task(row).await.unwrap();
+    let task = caller
+        .create_task(row, "operator".to_string())
+        .await
+        .unwrap();
     caller.start_agent_for(task.0);
     caller
         .patch_task(
@@ -87,6 +90,7 @@ async fn dispatched_task_in(caller: &MemoryReducerCaller, row: bindings::Task) -
                 host: Some(HOST.into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap()
@@ -128,7 +132,13 @@ async fn exit(
     pr_url: &str,
 ) -> ReducerOutcome {
     caller
-        .request_exit_session(task, token, action.into(), pr_url.into())
+        .request_exit_session(
+            task,
+            token,
+            action.into(),
+            pr_url.into(),
+            "operator".to_string(),
+        )
         .await
         .unwrap()
 }
@@ -191,18 +201,24 @@ async fn a_refused_wrap_up_request_writes_nothing() {
     let (caller, rows) = caller();
 
     // Not running or review.
-    let backlog = caller.create_task(blank_task()).await.unwrap();
+    let backlog = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let why = refusal(wrap_up(&caller, backlog, "rebase").await);
     assert!(why.contains("cannot be wrapped up"), "{why}");
 
     // Running, but with no worktree.
     let no_worktree = caller
-        .create_task(bindings::Task {
-            status: "running".into(),
-            sub_status: "active".into(),
-            host: HOST.into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                status: "running".into(),
+                sub_status: "active".into(),
+                host: HOST.into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     let why = refusal(wrap_up(&caller, no_worktree, "rebase").await);
@@ -328,6 +344,7 @@ async fn the_claim_clears_a_conflict_sub_status() {
                 sub_status: Some("conflict".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -511,6 +528,7 @@ async fn a_conflict_report_sets_the_conflict_sub_status() {
                 sub_status: Some("none".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -672,6 +690,7 @@ async fn an_exit_session_without_a_token_or_a_window_is_refused() {
                 tmux_window: Some(String::new()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -714,11 +733,18 @@ async fn a_later_dispatch_voids_the_exit_token() {
                 sub_status: Some("none".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
     let dispatch = match caller
-        .request_dispatch(task, HOST.into(), "user".into(), "dispatch".into())
+        .request_dispatch(
+            task,
+            HOST.into(),
+            "user".into(),
+            "dispatch".into(),
+            "operator".to_string(),
+        )
         .await
         .unwrap()
     {
@@ -813,11 +839,14 @@ async fn an_exit_session_starts_no_next_subtask() {
     )
     .await;
     let waiting = caller
-        .create_task(bindings::Task {
-            epic_id: epic.0,
-            owner: String::new(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: epic.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     let token = token_for(&caller, task, "done").await;
@@ -929,6 +958,7 @@ async fn deleting_a_task_removes_its_session_rows() {
                     sub_status: Some("none".into()),
                     ..blank_task_patch()
                 },
+                "operator".to_string(),
             )
             .await
             .unwrap();
@@ -1055,7 +1085,10 @@ async fn an_injected_fault_on_a_session_reducer_is_honoured() {
 // -- RequestCloseTask (`store-split.allium` X1) ---------------------------------------------
 
 async fn close(caller: &MemoryReducerCaller, task: TaskId) -> ReducerOutcome {
-    caller.close_task(task, HOST.into()).await.unwrap()
+    caller
+        .close_task(task, HOST.into(), "operator".to_string())
+        .await
+        .unwrap()
 }
 
 fn close_rows(rows: &SharedRows, task: TaskId) -> Vec<crate::models::SessionRequest> {
@@ -1079,6 +1112,7 @@ async fn close_task_applies_the_done_close_and_writes_a_close_row() {
                 stop_pending: Some(true),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -1124,6 +1158,7 @@ async fn a_hand_move_to_backlog_releases_a_window_the_patch_did_not_name() {
                 status: Some("backlog".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -1153,6 +1188,7 @@ async fn update_status(caller: &MemoryReducerCaller, task: TaskId, status: &str)
             patch,
             String::new(),
             None,
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -1205,6 +1241,7 @@ async fn update_task_into_done_releasing_a_window_writes_one_close_row() {
                 url_type: Some("pr".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -1218,7 +1255,10 @@ async fn update_task_into_done_releasing_a_window_writes_one_close_row() {
 #[tokio::test]
 async fn close_task_without_host_work_writes_no_row() {
     let (caller, rows) = caller();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
 
     assert!(close(&caller, task).await.won());
 
@@ -1231,7 +1271,10 @@ async fn close_task_without_host_work_writes_no_row() {
 #[tokio::test]
 async fn close_task_with_a_pr_url_and_no_host_writes_a_row_on_the_argument_host() {
     let (caller, rows) = caller();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller
         .patch_task(
             task,
@@ -1240,6 +1283,7 @@ async fn close_task_with_a_pr_url_and_no_host_writes_a_row_on_the_argument_host(
                 url_type: Some("pr".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -1370,6 +1414,7 @@ async fn patch_task_out_of_running_clears_a_deferred_stop() {
                 stop_pending: Some(true),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -1382,6 +1427,7 @@ async fn patch_task_out_of_running_clears_a_deferred_stop() {
                 sub_status: Some("awaiting_review".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap()
@@ -1410,8 +1456,14 @@ async fn patch_task_into_done_respawns_a_phoenix_task_once() {
         ..blank_task_patch()
     };
 
-    caller.patch_task(task, to_done()).await.unwrap();
-    caller.patch_task(task, to_done()).await.unwrap();
+    caller
+        .patch_task(task, to_done(), "operator".to_string())
+        .await
+        .unwrap();
+    caller
+        .patch_task(task, to_done(), "operator".to_string())
+        .await
+        .unwrap();
 
     let backlog: Vec<_> = rows
         .tasks()

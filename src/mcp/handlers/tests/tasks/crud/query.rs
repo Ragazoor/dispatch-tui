@@ -11,10 +11,13 @@ async fn seed(state: &Arc<McpState>) {
     ] {
         state
             .db_write()
-            .create_task(CreateTaskRequest {
-                description,
-                ..CreateTaskRequest::fixture(title, repo)
-            })
+            .create_task(
+                CreateTaskRequest {
+                    description,
+                    ..CreateTaskRequest::fixture(title, repo)
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
     }

@@ -153,11 +153,14 @@ impl CloseFixture {
     ) -> crate::models::TaskId {
         let id = self
             .db
-            .create_task(CreateTaskRequest {
-                plan: Some("docs/plan.md"),
-                epic_id,
-                ..CreateTaskRequest::fixture(title, repo_path.unwrap_or(&self.repo_path))
-            })
+            .create_task(
+                CreateTaskRequest {
+                    plan: Some("docs/plan.md"),
+                    epic_id,
+                    ..CreateTaskRequest::fixture(title, repo_path.unwrap_or(&self.repo_path))
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         // Mocked git never creates the worktree directory; pre-create it so
@@ -363,6 +366,7 @@ impl crate::service::TaskServiceApiStub for FailingCloseTaskService {
     async fn close_task(
         &self,
         _task_id: crate::models::TaskId,
+        _actor: &crate::models::ChangeActor,
     ) -> Result<(), crate::service::ServiceError> {
         Err(crate::service::ServiceError::Internal(anyhow::anyhow!(
             "simulated persistence failure"
@@ -407,6 +411,7 @@ impl crate::service::TaskServiceApiStub for LostClaimTaskService {
         task_id: crate::models::TaskId,
         _origin: crate::models::DispatchOrigin,
         _mode: Option<crate::models::DispatchMode>,
+        _actor: &crate::models::ChangeActor,
     ) -> Result<crate::store::RequestDispatchAnswer, crate::service::ServiceError> {
         Ok(crate::store::RequestDispatchAnswer::Refused(format!(
             "task {task_id} already holds an open dispatch request"
@@ -544,11 +549,14 @@ async fn wrap_up_rebase_preserves_tmux_window() {
     .await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("Rebase Preserve Window", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("Rebase Preserve Window", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.give_agent(task_id);
@@ -558,6 +566,7 @@ async fn wrap_up_rebase_preserves_tmux_window() {
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-rebase-preserve"))
             .tmux_window(Some(&test_tmux_window("task-99"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -604,11 +613,14 @@ async fn wrap_up_rebase_conflict_sets_conflict_substatus() {
     .await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("Conflict Sub", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("Conflict Sub", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -616,6 +628,7 @@ async fn wrap_up_rebase_conflict_sets_conflict_substatus() {
         &store::TaskPatch::new()
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-conflict-sub")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -661,11 +674,14 @@ async fn wrap_up_rebase_clears_conflict_substatus_on_non_conflict_error() {
     .await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("Stale Conflict", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("Stale Conflict", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -674,6 +690,7 @@ async fn wrap_up_rebase_clears_conflict_substatus_on_non_conflict_error() {
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-stale-conflict"))
             .sub_status(SubStatus::Conflict),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -809,11 +826,14 @@ async fn dispatch_task_returns_error_for_non_backlog_task() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "already running",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("Running Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "already running",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("Running Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -835,7 +855,12 @@ async fn dispatch_task_reports_the_status_a_lost_claim_left_behind() {
         matches!(
             fx.state
                 .task_svc
-                .request_dispatch(task_id, crate::models::DispatchOrigin::User, None)
+                .request_dispatch(
+                    task_id,
+                    crate::models::DispatchOrigin::User,
+                    None,
+                    &crate::models::ChangeActor::Operator
+                )
                 .await
                 .unwrap(),
             crate::store::RequestDispatchAnswer::Requested(_)
@@ -918,7 +943,12 @@ async fn dispatch_task_releases_the_claim_when_provisioning_fails() {
         matches!(
             fx.state
                 .task_svc
-                .request_dispatch(task_id, crate::models::DispatchOrigin::User, None)
+                .request_dispatch(
+                    task_id,
+                    crate::models::DispatchOrigin::User,
+                    None,
+                    &crate::models::ChangeActor::Operator
+                )
                 .await
                 .unwrap(),
             crate::store::RequestDispatchAnswer::Requested(_)
@@ -956,6 +986,7 @@ async fn dispatch_task_respects_tag_routing() {
             &store::TaskPatch::new()
                 .plan_path(None)
                 .tag(Some(crate::models::TaskTag::Feature)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -982,6 +1013,7 @@ async fn dispatch_task_dependabot_tag_routes_through_dispatch_agent() {
         .patch_task(
             task_id,
             &store::TaskPatch::new().tag(Some(crate::models::TaskTag::Dependabot)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();

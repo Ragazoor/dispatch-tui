@@ -17,12 +17,15 @@ async fn grouped_root(caller: &MemoryReducerCaller) -> EpicId {
 
 async fn task_in(caller: &MemoryReducerCaller, epic: EpicId, repo: &str) -> TaskId {
     caller
-        .create_task(bindings::Task {
-            epic_id: epic.0,
-            owner: String::new(),
-            repo_path: repo.into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: epic.0,
+                owner: String::new(),
+                repo_path: repo.into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap()
 }
@@ -39,7 +42,10 @@ fn refusal(outcome: ReducerOutcome) -> String {
 #[tokio::test]
 async fn patch_task_refuses_a_sub_status_that_is_illegal_for_the_status() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let outcome = caller
         .patch_task(
             id,
@@ -47,6 +53,7 @@ async fn patch_task_refuses_a_sub_status_that_is_illegal_for_the_status() {
                 sub_status: Some("active".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -64,7 +71,10 @@ async fn patch_task_refuses_a_sub_status_that_is_illegal_for_the_status() {
 #[tokio::test]
 async fn patch_task_judges_the_sub_status_against_the_status_it_moves_to() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let outcome = caller
         .patch_task(
             id,
@@ -73,6 +83,7 @@ async fn patch_task_judges_the_sub_status_against_the_status_it_moves_to() {
                 sub_status: Some("active".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -86,11 +97,14 @@ async fn patch_task_judges_the_sub_status_against_the_status_it_moves_to() {
 /// A task that is already running, as a dispatch claim leaves it.
 async fn running_task(caller: &MemoryReducerCaller) -> TaskId {
     caller
-        .create_task(bindings::Task {
-            status: "running".into(),
-            sub_status: "active".into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                status: "running".into(),
+                sub_status: "active".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap()
 }
@@ -98,13 +112,19 @@ async fn running_task(caller: &MemoryReducerCaller) -> TaskId {
 #[tokio::test]
 async fn batch_patch_sub_status_skips_an_entry_that_is_illegal_for_the_status() {
     let (caller, rows) = caller();
-    let backlog = caller.create_task(blank_task()).await.unwrap();
+    let backlog = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let running = running_task(&caller).await;
     caller
-        .batch_patch_sub_status(vec![
-            (backlog, crate::models::SubStatus::Approved),
-            (running, crate::models::SubStatus::Stale),
-        ])
+        .batch_patch_sub_status(
+            vec![
+                (backlog, crate::models::SubStatus::Approved),
+                (running, crate::models::SubStatus::Stale),
+            ],
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -143,7 +163,10 @@ async fn record_pre_tool_use_refuses_a_sub_status_that_is_illegal_for_running() 
 async fn patch_task_refuses_epic_id_because_set_task_epic_owns_the_move() {
     let (caller, rows) = caller();
     let epic = caller.create_epic(blank_epic()).await.unwrap();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let outcome = caller
         .patch_task(
             id,
@@ -151,6 +174,7 @@ async fn patch_task_refuses_epic_id_because_set_task_epic_owns_the_move() {
                 epic_id: Some(epic.0),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -321,7 +345,7 @@ async fn set_task_epic_routes_into_the_grouped_roots_sub_epic() {
     let plain = caller.create_epic(blank_epic()).await.unwrap();
     let id = task_in(&caller, plain, "/x/alpha").await;
     caller
-        .set_task_epic(id, Some(root), String::new())
+        .set_task_epic(id, Some(root), String::new(), "operator".to_string())
         .await
         .unwrap();
     let landed = rows.task(id).unwrap().epic_id.unwrap();
@@ -336,7 +360,7 @@ async fn set_task_epic_onto_the_root_it_is_already_grouped_under_is_a_no_op() {
     let id = task_in(&caller, root, "/x/alpha").await;
     let before = rows.task(id).unwrap().epic_id;
     caller
-        .set_task_epic(id, Some(root), String::new())
+        .set_task_epic(id, Some(root), String::new(), "operator".to_string())
         .await
         .unwrap();
     assert_eq!(rows.task(id).unwrap().epic_id, before);
@@ -356,6 +380,7 @@ async fn a_repo_change_moves_the_task_and_removes_the_emptied_sub_epic() {
                 repo_path: Some("/x/beta".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -379,6 +404,7 @@ async fn a_repo_change_keeps_a_sub_epic_that_still_has_tasks() {
                 repo_path: Some("/x/beta".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -404,6 +430,7 @@ async fn a_repo_change_in_a_hand_made_sub_epic_moves_nothing() {
                 repo_path: Some("/x/beta".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -514,6 +541,7 @@ async fn grouped_with_learning(
                 status: Some("done".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -608,14 +636,17 @@ async fn a_refused_patch_leaves_no_phoenix_successor_behind() {
     let epic = caller.create_epic(blank_epic()).await.unwrap();
     // A running phoenix task in an epic: the patch below would respawn it.
     let id = caller
-        .create_task(bindings::Task {
-            epic_id: epic.0,
-            owner: String::new(),
-            status: "running".into(),
-            sub_status: "active".into(),
-            phoenix: true,
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                epic_id: epic.0,
+                owner: String::new(),
+                status: "running".into(),
+                sub_status: "active".into(),
+                phoenix: true,
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     let before = rows.tasks().len();
@@ -629,6 +660,7 @@ async fn a_refused_patch_leaves_no_phoenix_successor_behind() {
                 owner: Some("bob".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();

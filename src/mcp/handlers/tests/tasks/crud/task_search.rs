@@ -29,11 +29,14 @@ async fn make(
 ) -> TaskId {
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description,
-            epic_id: epic,
-            ..CreateTaskRequest::fixture(title, "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description,
+                epic_id: epic,
+                ..CreateTaskRequest::fixture(title, "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap()
 }
@@ -51,7 +54,11 @@ async fn epic(state: &Arc<McpState>, title: &str) -> EpicId {
 async fn archive(state: &Arc<McpState>, id: TaskId) {
     state
         .db_write()
-        .patch_task(id, &crate::store::TaskPatch::new().status(TaskStatus::Done))
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state.db_write().delete_task(id).await.unwrap();
@@ -406,7 +413,11 @@ async fn rows_are_sorted_most_recently_updated_first() {
     clock.advance(chrono::Duration::seconds(10));
     state
         .db_write()
-        .patch_task(a, &crate::store::TaskPatch::new().title("alpha2"))
+        .patch_task(
+            a,
+            &crate::store::TaskPatch::new().title("alpha2"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let text = search_text(&state, json!({})).await;

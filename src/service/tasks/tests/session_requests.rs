@@ -102,7 +102,10 @@ impl Fx {
     async fn running_task_at(&self, worktree: &str) -> TaskId {
         let svc = self.svc(MockProcessRunner::unused());
         let id = svc
-            .create_task(make_task_params_on_branch(REPO, "main"))
+            .create_task(
+                make_task_params_on_branch(REPO, "main"),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         self.dispatch_at(id, worktree).await;
@@ -150,6 +153,7 @@ impl Fx {
                 id,
                 DispatchOrigin::User,
                 Some(crate::models::DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap()
@@ -201,9 +205,15 @@ impl Fx {
         let token = self.token(task, action).await;
         let svc = self.svc(MockProcessRunner::unused());
         asked(
-            svc.request_exit_session(task, token, action, pr_url.map(str::to_string))
-                .await
-                .unwrap(),
+            svc.request_exit_session(
+                task,
+                token,
+                action,
+                pr_url.map(str::to_string),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap(),
         )
     }
 }
@@ -268,7 +278,10 @@ async fn a_refused_wrap_up_request_is_an_answer_and_writes_nothing() {
     let fx = fx();
     let svc = fx.svc(MockProcessRunner::unused());
     let backlog = svc
-        .create_task(make_task_params_on_branch(REPO, "main"))
+        .create_task(
+            make_task_params_on_branch(REPO, "main"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -297,9 +310,15 @@ async fn request_exit_session_closes_through_the_module_and_kills_nothing() {
     let svc = fx.svc(runner.clone());
 
     let id = asked(
-        svc.request_exit_session(task, token, WrapUpMode::Rebase, None)
-            .await
-            .unwrap(),
+        svc.request_exit_session(
+            task,
+            token,
+            WrapUpMode::Rebase,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
 
     let stored = svc.get_task(task).await.unwrap();
@@ -324,7 +343,13 @@ async fn a_refused_exit_session_is_an_answer_with_the_modules_words() {
     let svc = fx.svc(MockProcessRunner::unused());
 
     let none = svc
-        .request_exit_session(task, SessionRequestId(1), WrapUpMode::Done, None)
+        .request_exit_session(
+            task,
+            SessionRequestId(1),
+            WrapUpMode::Done,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -334,7 +359,13 @@ async fn a_refused_exit_session_is_an_answer_with_the_modules_words() {
 
     let token = fx.token(task, WrapUpMode::Pr).await;
     let no_url = svc
-        .request_exit_session(task, token, WrapUpMode::Pr, None)
+        .request_exit_session(
+            task,
+            token,
+            WrapUpMode::Pr,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert!(
@@ -351,6 +382,7 @@ async fn a_refused_exit_session_is_an_answer_with_the_modules_words() {
             token,
             WrapUpMode::Pr,
             Some("https://github.com/o/r/pull/9".into()),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap(),
@@ -420,7 +452,11 @@ async fn a_row_whose_task_is_gone_is_removed_and_its_claim_refused() {
     let stale = fx.row(id).await;
     // A task is deleted only from Done (`tasks.allium: DeleteTask`).
     fx.db
-        .patch_task(task, &store::TaskPatch::new().status(TaskStatus::Done))
+        .patch_task(
+            task,
+            &store::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert!(fx.caller.delete_task(task).await.unwrap().won());
@@ -505,6 +541,7 @@ async fn the_claim_clears_a_previous_conflict_before_the_rebase_runs() {
         .patch_task(
             task,
             &store::TaskPatch::new().sub_status(SubStatus::Conflict),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -570,7 +607,11 @@ async fn serve_ignores_a_row_for_another_host() {
     // The worktree is on the other machine, so the module accepts a wrap-up
     // requested as that host (its owner is this test's user).
     fx.db
-        .patch_task(task, &store::TaskPatch::new().host(Some("another-host")))
+        .patch_task(
+            task,
+            &store::TaskPatch::new().host(Some("another-host")),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let id = match fx
@@ -1007,7 +1048,11 @@ async fn a_close_into_done_of_a_task_with_a_pr_runs_gh_pr_close() {
     let task = fx.running_task().await;
     let url = TaskUrl::new("https://github.com/o/r/pull/9".to_string(), UrlType::Pr);
     fx.db
-        .patch_task(task, &store::TaskPatch::new().url(Some(&url)))
+        .patch_task(
+            task,
+            &store::TaskPatch::new().url(Some(&url)),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let close = fx.close(task, WrapUpMode::Done, None).await;
@@ -1235,7 +1280,9 @@ async fn close_task_closes_through_the_module_and_kills_nothing() {
     let runner = Arc::new(MockProcessRunner::new(vec![]));
     let svc = fx.svc(runner.clone());
 
-    svc.close_task(task).await.unwrap();
+    svc.close_task(task, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let stored = svc.get_task(task).await.unwrap();
     assert_eq!(stored.status, TaskStatus::Done);
@@ -1258,11 +1305,16 @@ async fn close_task_without_host_work_writes_no_row() {
     let fx = fx();
     let svc = fx.svc(MockProcessRunner::unused());
     let task = svc
-        .create_task(make_task_params_on_branch(REPO, "main"))
+        .create_task(
+            make_task_params_on_branch(REPO, "main"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    svc.close_task(task).await.unwrap();
+    svc.close_task(task, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     assert_eq!(svc.get_task(task).await.unwrap().status, TaskStatus::Done);
     assert!(fx.rows.session_requests().is_empty());
@@ -1273,7 +1325,10 @@ async fn close_task_without_host_work_writes_no_row() {
 async fn close_task_of_a_missing_task_is_an_error() {
     let fx = fx();
     let svc = fx.svc(MockProcessRunner::unused());
-    assert!(svc.close_task(TaskId(999_999)).await.is_err());
+    assert!(svc
+        .close_task(TaskId(999_999), &crate::models::ChangeActor::Operator)
+        .await
+        .is_err());
 }
 
 /// A close row is served as an exit_session teardown: claim, kill the window
@@ -1284,11 +1339,15 @@ async fn serve_tears_down_a_close_row_and_closes_the_pr() {
     let task = fx.running_task().await;
     let url = TaskUrl::new("https://github.com/o/r/pull/9".to_string(), UrlType::Pr);
     fx.db
-        .patch_task(task, &store::TaskPatch::new().url(Some(&url)))
+        .patch_task(
+            task,
+            &store::TaskPatch::new().url(Some(&url)),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     fx.svc(MockProcessRunner::unused())
-        .close_task(task)
+        .close_task(task, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
     let runner = Arc::new(MockProcessRunner::new(vec![
@@ -1322,16 +1381,25 @@ async fn serve_a_close_row_without_a_window_only_closes_the_pr() {
     let fx = fx();
     let svc = fx.svc(MockProcessRunner::unused());
     let task = svc
-        .create_task(make_task_params_on_branch(REPO, "main"))
+        .create_task(
+            make_task_params_on_branch(REPO, "main"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let url = TaskUrl::new("https://github.com/o/r/pull/9".to_string(), UrlType::Pr);
     fx.db
-        .patch_task(task, &store::TaskPatch::new().url(Some(&url)))
+        .patch_task(
+            task,
+            &store::TaskPatch::new().url(Some(&url)),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     // No host of its own: the row names the caller's host, which is this one.
-    svc.close_task(task).await.unwrap();
+    svc.close_task(task, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let row = fx.close_row(task).await;
     assert!(row.tmux_window.is_none());
     let runner = Arc::new(MockProcessRunner::new(vec![
@@ -1358,7 +1426,7 @@ async fn a_failed_close_row_has_its_window_killed() {
     let fx = fx();
     let task = fx.running_task().await;
     fx.svc(MockProcessRunner::unused())
-        .close_task(task)
+        .close_task(task, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
     let row = fx.close_row(task).await;
@@ -1387,7 +1455,9 @@ async fn close_task_fails_a_stuck_wrap_up_instead_of_refusing() {
     let svc = fx.svc(MockProcessRunner::unused());
     let stuck = asked(svc.request_wrap_up(task, WrapUpMode::Rebase).await.unwrap());
 
-    svc.close_task(task).await.unwrap();
+    svc.close_task(task, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let stuck = fx.row(stuck).await;
     assert_eq!(stuck.state, SessionRequestState::Failed);
@@ -1408,14 +1478,19 @@ const EDIT_PR_URL: &str = "https://github.com/acme/repo/pull/42";
 async fn edited_task(fx: &Fx, url: Option<TaskUrl>, status: TaskStatus) -> TaskId {
     let svc = fx.svc(MockProcessRunner::unused());
     let id = svc
-        .create_task(make_task_params_on_branch(REPO, "main"))
+        .create_task(
+            make_task_params_on_branch(REPO, "main"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let mut params = UpdateTaskParams::for_task(id).status(status);
     if let Some(url) = url {
         params = params.url(crate::service::UrlUpdate::Set(url));
     }
-    svc.update_task(params).await.unwrap();
+    svc.update_task(params, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     id
 }
 
@@ -1445,7 +1520,10 @@ async fn an_edit_into_done_with_a_pr_leaves_a_close_row_the_host_serves() {
     );
 
     fx.svc(MockProcessRunner::unused())
-        .update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -1502,7 +1580,10 @@ async fn an_edit_with_no_pr_or_no_transition_leaves_no_close_row() {
     let resaved = edited_task(&fx, Some(pr_url()), TaskStatus::Done).await;
     let first = close_rows_of(&fx, resaved).await.len();
     fx.svc(MockProcessRunner::unused())
-        .update_task(UpdateTaskParams::for_task(resaved).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(resaved).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -1541,7 +1622,10 @@ async fn an_edit_into_done_of_a_feed_task_leaves_no_close_row() {
     let id = fx.feed_review_task().await;
 
     fx.svc(MockProcessRunner::unused())
-        .update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -1565,7 +1649,7 @@ async fn serving_a_close_row_of_a_feed_task_kills_the_window_and_leaves_the_pr()
     let id = fx.feed_review_task().await;
     fx.dispatch_at(id, WORKTREE).await;
     fx.svc(MockProcessRunner::unused())
-        .close_task(id)
+        .close_task(id, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
     let row = fx.close_row(id).await;

@@ -20,10 +20,13 @@ async fn verify_command_lookup_matches_task_repo_path() {
 
     // Create a real task row with repo_path pointing at that repo.
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Test task", "/home/me/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Test task", "/home/me/repo")
+            },
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

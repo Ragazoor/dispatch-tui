@@ -28,8 +28,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::models::{
-    Agent, DispatchMode, DispatchOrigin, DispatchRequest, DispatchRequestId, Epic, EpicId,
-    FeedItem, Learning, LearningId, LearningRetrieval, LearningVerdict, NotificationWrite,
+    Agent, ChangeActor, DispatchMode, DispatchOrigin, DispatchRequest, DispatchRequestId, Epic,
+    EpicId, FeedItem, Learning, LearningId, LearningRetrieval, LearningVerdict, NotificationWrite,
     PollScopeId, RetrievalSource, SessionRequest, SessionRequestId, StopOutcome, SubStatus,
     SubagentDrain, Task, TaskId, TmuxWindow, UserPromptOutcome, WorkPackage, WorkPackageId,
     WorkPackageItem, WorkPackageLink, WrapUpMode,
@@ -176,11 +176,17 @@ pub trait TaskCrud: TaskRead {
         task_ids: &[TaskId],
         epic_ids: &[EpicId],
     ) -> Result<DeleteCheck>;
-    async fn create_task(&self, req: CreateTaskRequest<'_>) -> Result<TaskId>;
+    /// `actor`, on this and every task write below, is who makes the change
+    /// (`tasks.allium: ActorOfAClientWrite`).
+    async fn create_task(&self, req: CreateTaskRequest<'_>, actor: &ChangeActor) -> Result<TaskId>;
     /// [`Self::create_task`], marking the task unseen for every known person in
     /// the same transaction
     /// (`mcp-task-tools.allium: SignalMarksTheTaskForEveryone`).
-    async fn create_task_signalled(&self, req: CreateTaskRequest<'_>) -> Result<TaskId>;
+    async fn create_task_signalled(
+        &self,
+        req: CreateTaskRequest<'_>,
+        actor: &ChangeActor,
+    ) -> Result<TaskId>;
     async fn delete_task(&self, id: TaskId) -> Result<()>;
     /// `tasks.allium: SeeTaskByLandingOnIt`: a key left this board's cursor on
     /// `id`'s card, so this board's person's unseen mark on it ends. A board
@@ -200,7 +206,7 @@ pub trait TaskCrud: TaskRead {
         agent_name: Option<&str>,
     ) -> Result<()>;
     /// `tasks.allium: ClearReadyMark`.
-    async fn clear_ready_mark(&self, id: TaskId) -> Result<()>;
+    async fn clear_ready_mark(&self, id: TaskId, actor: &ChangeActor) -> Result<()>;
     /// `tasks.allium: BatchDelete`'s atomic counterpart to looping
     /// [`Self::delete_task`]/[`EpicCrud::delete_epic`] once per selected item.
     /// Validates every task and epic against the store's TRUE state and
@@ -209,7 +215,12 @@ pub trait TaskCrud: TaskRead {
     /// runs in the store because a stale subscription view is what "one
     /// operation, or nothing at all" has to hold up against.
     async fn batch_delete(&self, task_ids: &[TaskId], epic_ids: &[EpicId]) -> Result<()>;
-    async fn patch_task(&self, id: TaskId, patch: &TaskPatch<'_>) -> Result<()>;
+    async fn patch_task(
+        &self,
+        id: TaskId,
+        patch: &TaskPatch<'_>,
+        actor: &ChangeActor,
+    ) -> Result<()>;
     /// The relink and the patch of one task update as ONE store transaction
     /// (`tasks.allium: UpdateTaskIsOneTransaction`). `epic` is `None` to
     /// leave the epic alone, `Some(None)` to detach onto the caller's board,
@@ -225,6 +236,7 @@ pub trait TaskCrud: TaskRead {
         epic: Option<Option<EpicId>>,
         patch: &TaskPatch<'_>,
         bookmarked: Option<bool>,
+        actor: &ChangeActor,
     ) -> Result<()>;
     /// Atomically set `pr_learnings_gate_shown_at` to now if it is currently null.
     /// Returns `true` if this call set it (first `gh pr create` for the task →
@@ -382,7 +394,11 @@ pub trait TaskCrud: TaskRead {
     ) -> Result<FeedIngestOutcome>;
     /// Atomically update `sub_status` for multiple tasks in a single transaction.
     /// Used by the tick to batch all per-task reclassifications into one DB round-trip.
-    async fn batch_patch_sub_status(&self, updates: &[(TaskId, SubStatus)]) -> Result<()>;
+    async fn batch_patch_sub_status(
+        &self,
+        updates: &[(TaskId, SubStatus)],
+        actor: &ChangeActor,
+    ) -> Result<()>;
 }
 
 // ---------------------------------------------------------------------------
@@ -445,6 +461,7 @@ pub trait DispatchRequestStore: DispatchRequestRead {
         task: TaskId,
         origin: DispatchOrigin,
         mode: Option<DispatchMode>,
+        actor: &ChangeActor,
     ) -> Result<RequestDispatchAnswer>;
     /// `orchestrators.allium: OrchestratorStartsATask`: `RequestDispatch` for
     /// orchestrator `name`, with its reason written as the epic's log entry
@@ -544,13 +561,14 @@ pub trait SessionRequestStore: SessionRequestRead {
         token: SessionRequestId,
         action: WrapUpMode,
         pr_url: Option<&str>,
+        actor: &ChangeActor,
     ) -> Result<SessionRequestAnswer>;
     /// `RequestCloseTask` (`task_update`'s done path): the module applies the
     /// Done close in one transaction and, when there is host work on this
     /// host, writes a `close` row for the board to serve. A refusal is an
     /// `Err`, as is a call that got no answer; either way nothing is known to
     /// have landed.
-    async fn close_task(&self, task: TaskId) -> Result<()>;
+    async fn close_task(&self, task: TaskId, actor: &ChangeActor) -> Result<()>;
     /// `orchestrators.allium: OrchestratorClosesATask`: [`Self::close_task`]
     /// for orchestrator `name`, with its reason written as the epic's
     /// `closed_task` log entry in the same transaction. A refusal (a task
@@ -752,6 +770,9 @@ pub trait OrchestratorStore: Send + Sync {
         &self,
         task: TaskId,
     ) -> Vec<crate::models::OrchestratorLogEntry>;
+    /// The changes this board holds of `tasks`, oldest first (`core.allium:
+    /// TaskChange`).
+    async fn task_changes_of(&self, tasks: &[TaskId]) -> Vec<crate::models::TaskChange>;
     /// Every epic note this board holds (`core.allium: EpicNote`).
     async fn list_epic_notes(&self) -> Vec<crate::models::EpicNote>;
     /// Every waiting item this board holds, open or resolved (`core.allium:
@@ -901,7 +922,12 @@ pub trait EpicCrud: EpicRead {
     /// [`patch_epic`](Self::patch_epic)'s no-op.
     async fn update_epic(&self, id: EpicId, patch: &EpicPatch<'_>) -> Result<()>;
     async fn delete_epic(&self, id: EpicId) -> Result<()>;
-    async fn set_task_epic_id(&self, task_id: TaskId, epic_id: Option<EpicId>) -> Result<()>;
+    async fn set_task_epic_id(
+        &self,
+        task_id: TaskId,
+        epic_id: Option<EpicId>,
+        actor: &ChangeActor,
+    ) -> Result<()>;
     /// `epics.allium: RegroupEpic`, decided and applied by the store in one
     /// transaction: every direct task of `root` moves into its per-repo
     /// sub-epic.
@@ -1728,7 +1754,7 @@ impl Store {
         .into();
         let id = self
             .caller
-            .create_task(row.clone())
+            .create_task(row.clone(), "operator".to_string())
             .await
             .expect("creating the task in the store");
         row.id = id.0;

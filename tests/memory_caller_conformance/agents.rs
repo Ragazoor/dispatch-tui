@@ -110,12 +110,12 @@ fn memory_caller_serves_agents_like_the_real_module() {
             let real = &real;
             let mem = &mem;
             async move {
-                real.patch_task(task, patch.clone())
+                real.patch_task(task, patch.clone(), "operator".to_string())
                     .await
                     .unwrap()
                     .applied()
                     .unwrap();
-                mem.patch_task(task, patch)
+                mem.patch_task(task, patch, "operator".to_string())
                     .await
                     .unwrap()
                     .applied()
@@ -136,12 +136,28 @@ fn memory_caller_serves_agents_like_the_real_module() {
             owner: identity.clone(),
             ..blank_task_in_epic(0)
         };
-        let task = real.create_task(mine()).await.unwrap();
+        let task = real
+            .create_task(mine(), "operator".to_string())
+            .await
+            .unwrap();
         mem.align_next_task_id(task.0);
-        assert_eq!(task, mem.create_task(mine()).await.unwrap());
-        let failing = real.create_task(mine()).await.unwrap();
+        assert_eq!(
+            task,
+            mem.create_task(mine(), "operator".to_string())
+                .await
+                .unwrap()
+        );
+        let failing = real
+            .create_task(mine(), "operator".to_string())
+            .await
+            .unwrap();
         mem.align_next_task_id(failing.0);
-        assert_eq!(failing, mem.create_task(mine()).await.unwrap());
+        assert_eq!(
+            failing,
+            mem.create_task(mine(), "operator".to_string())
+                .await
+                .unwrap()
+        );
         wait_for!(rows_real.task(failing).is_some());
 
         // -- AssignAgentOnTaskCreated: a name before any launch ---------------------
@@ -166,14 +182,26 @@ fn memory_caller_serves_agents_like_the_real_module() {
             let mem = &mem;
             async move {
                 let r = request_id(
-                    real.request_dispatch(task, "host-a".into(), "user".into(), mode.into())
-                        .await
-                        .unwrap(),
+                    real.request_dispatch(
+                        task,
+                        "host-a".into(),
+                        "user".into(),
+                        mode.into(),
+                        "operator".to_string(),
+                    )
+                    .await
+                    .unwrap(),
                 );
                 let m = request_id(
-                    mem.request_dispatch(task, "host-a".into(), "user".into(), mode.into())
-                        .await
-                        .unwrap(),
+                    mem.request_dispatch(
+                        task,
+                        "host-a".into(),
+                        "user".into(),
+                        mode.into(),
+                        "operator".to_string(),
+                    )
+                    .await
+                    .unwrap(),
                 );
                 assert!(real
                     .claim_dispatch_request(r, "host-a".into())

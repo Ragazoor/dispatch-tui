@@ -135,6 +135,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
                                 host: Some("host-a".into()),
                                 ..blank_task_patch()
                             },
+                            "operator".to_string(),
                         )
                         .await
                         .unwrap()
@@ -154,6 +155,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
                                 tmux_window: Some(format!("task-{}", task.0)),
                                 ..blank_task_patch()
                             },
+                            "operator".to_string(),
                         )
                         .await
                         .unwrap()
@@ -345,6 +347,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
                 SessionRequestId(r_wrap.0 + 50),
                 "rebase".into(),
                 String::new(),
+                "operator".to_string(),
             )
             .await
             .unwrap(),
@@ -353,30 +356,55 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
                 SessionRequestId(m_wrap.0 + 50),
                 "rebase".into(),
                 String::new(),
+                "operator".to_string(),
             )
             .await
             .unwrap(),
         );
         both_refuse(
-            real.request_exit_session(task, r_wrap, "pr".into(), String::new())
-                .await
-                .unwrap(),
-            mem.request_exit_session(task, m_wrap, "pr".into(), String::new())
-                .await
-                .unwrap(),
+            real.request_exit_session(
+                task,
+                r_wrap,
+                "pr".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
+            mem.request_exit_session(
+                task,
+                m_wrap,
+                "pr".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
         );
         same_task(task);
 
         // -- The close and the token in one transaction -------------------------------
         let r_exit = applied_id(
-            real.request_exit_session(task, r_wrap, "rebase".into(), String::new())
-                .await
-                .unwrap(),
+            real.request_exit_session(
+                task,
+                r_wrap,
+                "rebase".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
         );
         let m_exit = applied_id(
-            mem.request_exit_session(task, m_wrap, "rebase".into(), String::new())
-                .await
-                .unwrap(),
+            mem.request_exit_session(
+                task,
+                m_wrap,
+                "rebase".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
         );
         wait_for!(rows_real
             .task(task)
@@ -395,12 +423,24 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         );
         // The token is spent.
         both_refuse(
-            real.request_exit_session(task, r_wrap, "rebase".into(), String::new())
-                .await
-                .unwrap(),
-            mem.request_exit_session(task, m_wrap, "rebase".into(), String::new())
-                .await
-                .unwrap(),
+            real.request_exit_session(
+                task,
+                r_wrap,
+                "rebase".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
+            mem.request_exit_session(
+                task,
+                m_wrap,
+                "rebase".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
         );
 
         // -- The teardown reports, and a failed one does not revert the close ---------------
@@ -458,22 +498,46 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         same_session(r_pr, m_pr);
         let url = "https://github.com/o/r/pull/9";
         both_refuse(
-            real.request_exit_session(pr_task, r_pr, "pr".into(), String::new())
-                .await
-                .unwrap(),
-            mem.request_exit_session(pr_task, m_pr, "pr".into(), String::new())
-                .await
-                .unwrap(),
+            real.request_exit_session(
+                pr_task,
+                r_pr,
+                "pr".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
+            mem.request_exit_session(
+                pr_task,
+                m_pr,
+                "pr".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
         );
         let r_close = applied_id(
-            real.request_exit_session(pr_task, r_pr, "pr".into(), url.into())
-                .await
-                .unwrap(),
+            real.request_exit_session(
+                pr_task,
+                r_pr,
+                "pr".into(),
+                url.into(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
         );
         let m_close = applied_id(
-            mem.request_exit_session(pr_task, m_pr, "pr".into(), url.into())
-                .await
-                .unwrap(),
+            mem.request_exit_session(
+                pr_task,
+                m_pr,
+                "pr".into(),
+                url.into(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
         );
         wait_for!(rows_real
             .task(pr_task)
@@ -545,6 +609,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
                         sub_status: Some("none".into()),
                         ..blank_task_patch()
                     },
+                    "operator".to_string(),
                 )
                 .await
                 .unwrap()

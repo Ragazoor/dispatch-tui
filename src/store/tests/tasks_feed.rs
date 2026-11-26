@@ -79,9 +79,13 @@ async fn complete_and_delete(db: &Store, epic: EpicId, external_id: &str) -> Tas
         "fixture: exactly one task for {external_id}"
     );
     let id = tasks[0].id;
-    db.patch_task(id, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.delete_task(id).await.unwrap();
     id
 }

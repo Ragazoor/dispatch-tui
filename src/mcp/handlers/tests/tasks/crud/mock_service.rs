@@ -78,10 +78,13 @@ async fn get_task_accepts_string_task_id() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("My Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("My Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -109,10 +112,13 @@ async fn update_task_with_plan() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -137,10 +143,13 @@ async fn update_task_title_only() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Old", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Old", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -169,10 +178,13 @@ async fn update_task_status_optional() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -197,10 +209,13 @@ async fn update_task_title_and_description() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "old desc",
-            ..CreateTaskRequest::fixture("Old", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "old desc",
+                ..CreateTaskRequest::fixture("Old", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -225,10 +240,13 @@ async fn update_task_repo_path() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Test", "/old/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Test", "/old/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -257,10 +275,13 @@ async fn update_task_no_fields_errors() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -281,10 +302,13 @@ async fn patch_task_sets_multiple_fields() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "Desc",
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "Desc",
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -313,11 +337,14 @@ async fn update_task_without_plan_preserves_existing() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            plan: Some("/existing.md"),
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                plan: Some("/existing.md"),
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -345,10 +372,13 @@ async fn update_task_sets_pr_fields() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("PR test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("PR test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -671,19 +701,25 @@ async fn list_tasks_returns_all_when_no_filter() {
     let state = test_state().await;
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc a",
-            ..CreateTaskRequest::fixture("Task A", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc a",
+                ..CreateTaskRequest::fixture("Task A", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc b",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("Task B", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc b",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("Task B", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -705,19 +741,25 @@ async fn list_tasks_filters_by_single_status() {
     let state = test_state().await;
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Backlog Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Backlog Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("Running Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("Running Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -739,28 +781,37 @@ async fn list_tasks_filters_by_multiple_statuses() {
     let state = test_state().await;
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Backlog Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Backlog Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("Running Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("Running Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("Review Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("Review Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

@@ -291,12 +291,16 @@ impl RecordingCaller {
 
 #[async_trait::async_trait]
 impl ReducerCaller for RecordingCaller {
-    async fn create_task(&self, row: bindings::Task) -> anyhow::Result<TaskId> {
+    async fn create_task(&self, row: bindings::Task, _actor: String) -> anyhow::Result<TaskId> {
         self.record(Sent::CreateTask(Box::new(row)))?;
         Ok(TaskId(42))
     }
 
-    async fn create_task_signalled(&self, row: bindings::Task) -> anyhow::Result<TaskId> {
+    async fn create_task_signalled(
+        &self,
+        row: bindings::Task,
+        _actor: String,
+    ) -> anyhow::Result<TaskId> {
         self.record(Sent::CreateTaskSignalled(Box::new(row)))?;
         Ok(TaskId(42))
     }
@@ -357,7 +361,11 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::MarkTaskReady(task, marked_by, agent_name))
     }
 
-    async fn clear_ready_mark(&self, task: TaskId) -> anyhow::Result<ReducerOutcome> {
+    async fn clear_ready_mark(
+        &self,
+        task: TaskId,
+        _actor: String,
+    ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::ClearReadyMark(task))
     }
 
@@ -487,6 +495,7 @@ impl ReducerCaller for RecordingCaller {
         &self,
         id: TaskId,
         patch: bindings::TaskPatch,
+        _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::PatchTask(id, Box::new(patch)))
     }
@@ -500,6 +509,7 @@ impl ReducerCaller for RecordingCaller {
         patch: bindings::TaskPatch,
         _subscriber: String,
         bookmarked: Option<bool>,
+        _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let epic_id = epic_id.map(encode::epic_ref);
         self.answer(Sent::UpdateTask(
@@ -521,6 +531,7 @@ impl ReducerCaller for RecordingCaller {
         id: TaskId,
         epic_id: Option<EpicId>,
         owner: String,
+        _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let epic_id = encode::epic_ref(epic_id);
         self.answer(Sent::SetTaskEpic(id, epic_id, owner))
@@ -1061,6 +1072,7 @@ impl ReducerCaller for RecordingCaller {
     async fn batch_patch_sub_status(
         &self,
         updates: Vec<(TaskId, SubStatus)>,
+        _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::BatchPatchSubStatus(updates.len()))
     }
@@ -1080,6 +1092,7 @@ impl ReducerCaller for RecordingCaller {
         requester: String,
         origin: String,
         mode: String,
+        _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::RequestDispatch(task, requester, origin, mode))
     }
@@ -1187,11 +1200,17 @@ impl ReducerCaller for RecordingCaller {
         token: crate::models::SessionRequestId,
         action: String,
         pr_url: String,
+        _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::RequestExitSession(task, token.0, action, pr_url))
     }
 
-    async fn close_task(&self, task: TaskId, host: String) -> anyhow::Result<ReducerOutcome> {
+    async fn close_task(
+        &self,
+        task: TaskId,
+        host: String,
+        _actor: String,
+    ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::CloseTask(task, host))
     }
 

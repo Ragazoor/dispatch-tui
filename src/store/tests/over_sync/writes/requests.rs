@@ -10,7 +10,12 @@ async fn a_request_names_the_machine_making_it() {
     let (writer, caller) = writer_with(RecordingCaller::returning(&[1]));
 
     writer
-        .request_dispatch(TaskId(3), crate::models::DispatchOrigin::Mcp, None)
+        .request_dispatch(
+            TaskId(3),
+            crate::models::DispatchOrigin::Mcp,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     writer
@@ -18,6 +23,7 @@ async fn a_request_names_the_machine_making_it() {
             TaskId(4),
             crate::models::DispatchOrigin::Quick,
             Some(crate::models::DispatchMode::Quick),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -53,6 +59,7 @@ async fn session_requests_name_the_machine_and_speak_the_modules_vocabulary() {
             SessionRequestId(7),
             WrapUpMode::Done,
             Some("ignored"),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -62,6 +69,7 @@ async fn session_requests_name_the_machine_and_speak_the_modules_vocabulary() {
             SessionRequestId(8),
             WrapUpMode::Pr,
             Some("https://github.com/o/r/pull/9"),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -77,7 +85,10 @@ async fn session_requests_name_the_machine_and_speak_the_modules_vocabulary() {
         .report_session_request_failed(SessionRequestId(8), "boom", true)
         .await
         .unwrap());
-    writer.close_task(TaskId(5)).await.unwrap();
+    writer
+        .close_task(TaskId(5), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     writer.fail_interrupted_session_requests().await.unwrap();
 
     assert_eq!(
@@ -112,12 +123,21 @@ async fn session_requests_name_the_machine_and_speak_the_modules_vocabulary() {
         .await
         .unwrap());
     assert!(
-        loser.close_task(TaskId(1)).await.is_err(),
+        loser
+            .close_task(TaskId(1), &crate::models::ChangeActor::Operator)
+            .await
+            .is_err(),
         "a refused close is an error: nothing is known to have landed"
     );
     let (offline, _) = writer_with(RecordingCaller::refusing("store unreachable"));
     assert!(offline
-        .request_exit_session(TaskId(1), SessionRequestId(1), WrapUpMode::Done, None)
+        .request_exit_session(
+            TaskId(1),
+            SessionRequestId(1),
+            WrapUpMode::Done,
+            None,
+            &crate::models::ChangeActor::Operator
+        )
         .await
         .is_err());
 }

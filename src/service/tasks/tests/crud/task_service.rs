@@ -8,10 +8,13 @@ async fn create_and_get_task() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams {
-            description: "desc".into(),
-            ..CreateTaskParams::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                description: "desc".into(),
+                ..CreateTaskParams::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -26,11 +29,14 @@ async fn create_task_with_tag() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams {
-            sort_order: Some(5),
-            tag: Some(TaskTag::Bug),
-            ..CreateTaskParams::fixture("Bug fix", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                sort_order: Some(5),
+                tag: Some(TaskTag::Bug),
+                ..CreateTaskParams::fixture("Bug fix", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -45,10 +51,13 @@ async fn create_task_with_sort_order() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams {
-            sort_order: Some(42),
-            ..CreateTaskParams::fixture("Sorted", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                sort_order: Some(42),
+                ..CreateTaskParams::fixture("Sorted", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -62,13 +71,19 @@ async fn update_task_status() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = svc.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Running);
@@ -84,12 +99,18 @@ async fn update_task_no_fields_returns_error() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     let err = svc
-        .update_task(UpdateTaskParams::for_task(id))
+        .update_task(
+            UpdateTaskParams::for_task(id),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap_err();
     assert!(matches!(err, ServiceError::Validation(_)));
@@ -101,13 +122,19 @@ async fn update_task_params_builder_compiles() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = svc.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Running);
@@ -119,13 +146,19 @@ async fn update_task_invalid_substatus_for_status() {
     let svc = task_svc(&db);
 
     let id = svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     // active is not valid for backlog
     let err = svc
-        .update_task(UpdateTaskParams::for_task(id).sub_status(SubStatus::Active))
+        .update_task(
+            UpdateTaskParams::for_task(id).sub_status(SubStatus::Active),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap_err();
     assert!(matches!(err, ServiceError::Validation(_)));
@@ -135,14 +168,26 @@ async fn update_task_invalid_substatus_for_status() {
 async fn update_task_entering_done_stamps_completed_at() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Review))
-        .await
-        .unwrap();
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = svc.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Done);
@@ -163,17 +208,29 @@ async fn update_task_entering_done_stamps_completed_at() {
 async fn update_task_leaving_done_keeps_completed_at() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
-
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
+
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let finished = svc.get_task(id).await.unwrap().completed_at;
     assert!(finished.is_some());
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Review))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = svc.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Review);
@@ -187,19 +244,34 @@ async fn update_task_leaving_done_keeps_completed_at() {
 async fn a_round_trip_through_done_preserves_sort_order() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).sort_order(7))
-        .await
-        .unwrap();
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).sort_order(7),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert_eq!(svc.get_task(id).await.unwrap().sort_order, Some(7));
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Backlog))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Backlog),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert_eq!(svc.get_task(id).await.unwrap().sort_order, Some(7));
 }
 
@@ -210,13 +282,20 @@ async fn a_round_trip_through_done_preserves_sort_order() {
 async fn update_task_entering_done_overrides_a_stale_caller_completed_at() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     let stale = chrono::DateTime::from_timestamp(1_600_000_000, 0).unwrap();
     svc.update_task(
         UpdateTaskParams::for_task(id)
             .status(TaskStatus::Done)
             .completed_at(Some(stale)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -234,17 +313,29 @@ async fn update_task_entering_done_overrides_a_stale_caller_completed_at() {
 async fn update_task_edit_while_done_leaves_completed_at_untouched() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
-
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
+
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let after_entry = svc.get_task(id).await.unwrap().completed_at;
 
     // An unrelated field edit while already Done (no status change at all).
-    svc.update_task(UpdateTaskParams::for_task(id).title("Renamed".to_string()))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).title("Renamed".to_string()),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = svc.get_task(id).await.unwrap();
     assert_eq!(task.completed_at, after_entry);
@@ -260,15 +351,27 @@ async fn update_task_non_done_status_change_preserves_sort_order() {
     // which covers a no-status-change edit on an already-Done task.
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
-
-    svc.update_task(UpdateTaskParams::for_task(id).sort_order(7))
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).sort_order(7),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = svc.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Running);
@@ -286,35 +389,56 @@ async fn update_task_done_to_backlog_is_unaffected_by_done_rule() {
     // move must not error.
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).sort_order(4))
-        .await
-        .unwrap();
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).sort_order(4),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let finished = svc.get_task(id).await.unwrap().completed_at;
     assert!(finished.is_some(), "entering done stamps completed_at");
 
     // prev_status(done) is review: the one-step backward move.
     assert_eq!(TaskStatus::Done.prev(), TaskStatus::Review);
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done.prev()))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done.prev()),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = svc.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Review);
     assert_eq!(task.completed_at, finished);
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let refinished = svc.get_task(id).await.unwrap().completed_at;
 
     // The editor's freeform jump from done straight to backlog.
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Backlog))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Backlog),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = svc.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Backlog);
@@ -331,9 +455,12 @@ async fn list_tasks_with_filter() {
     let db = test_db().await;
     let svc = task_svc(&db);
 
-    svc.create_task(CreateTaskParams::fixture("T1", "/repo"))
-        .await
-        .unwrap();
+    svc.create_task(
+        CreateTaskParams::fixture("T1", "/repo"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let tasks = svc
         .list_tasks(ListTasksFilter {
@@ -415,12 +542,18 @@ async fn update_task_with_epic_linkage() {
         .unwrap();
 
     let id = task_svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     task_svc
-        .update_task(UpdateTaskParams::for_task(id).epic_id(epic.id))
+        .update_task(
+            UpdateTaskParams::for_task(id).epic_id(epic.id),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -442,15 +575,21 @@ async fn update_task_status_recalculates_parent_epic() {
         .unwrap();
 
     let id = task_svc
-        .create_task(CreateTaskParams {
-            epic_id: Some(epic.id),
-            ..CreateTaskParams::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                epic_id: Some(epic.id),
+                ..CreateTaskParams::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     task_svc
-        .update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
+        .update_task(
+            UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -477,14 +616,20 @@ async fn update_task_relink_recalculates_old_and_new_epic() {
         .unwrap();
 
     let id = task_svc
-        .create_task(CreateTaskParams {
-            epic_id: Some(epic_a.id),
-            ..CreateTaskParams::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                epic_id: Some(epic_a.id),
+                ..CreateTaskParams::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     task_svc
-        .update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
+        .update_task(
+            UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -495,7 +640,10 @@ async fn update_task_relink_recalculates_old_and_new_epic() {
     );
 
     task_svc
-        .update_task(UpdateTaskParams::for_task(id).epic_id(epic_b.id))
+        .update_task(
+            UpdateTaskParams::for_task(id).epic_id(epic_b.id),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -517,10 +665,19 @@ async fn update_task_relink_recalculates_old_and_new_epic() {
 async fn update_task_into_done_echoes_the_modules_stamp() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     let result = svc
-        .update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -534,14 +691,26 @@ async fn update_task_into_done_echoes_the_modules_stamp() {
 async fn update_task_echoes_a_named_completion_when_not_entering_done() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let named = chrono::DateTime::from_timestamp(1_900_000_000, 0).unwrap();
 
     let result = svc
-        .update_task(UpdateTaskParams::for_task(id).completed_at(Some(named)))
+        .update_task(
+            UpdateTaskParams::for_task(id).completed_at(Some(named)),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

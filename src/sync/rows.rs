@@ -192,6 +192,9 @@ struct Rows {
     /// by id. Arrive scoped to the epics this person holds by their
     /// `visible_*` views.
     orchestrator_log: BTreeMap<i64, bindings::OrchestratorLogEntry>,
+    /// `core.allium: TaskChange`, keyed by id. Arrive scoped to the tasks
+    /// this person holds by the `visible_task_changes` view.
+    task_changes: BTreeMap<i64, bindings::TaskChange>,
     epic_notes: BTreeMap<i64, bindings::EpicNote>,
     waiting_items: BTreeMap<i64, bindings::WaitingItem>,
     /// `people.allium: UserProfile`. Unfiltered (`SubscribeToUserProfiles`):
@@ -362,6 +365,7 @@ impl Rows {
             && self.ready_marks.is_empty()
             && self.orchestrators.is_empty()
             && self.orchestrator_log.is_empty()
+            && self.task_changes.is_empty()
             && self.epic_notes.is_empty()
             && self.waiting_items.is_empty()
             && self.user_profiles.is_empty()
@@ -827,6 +831,28 @@ impl SharedRows {
         self.read(|rows| rows.orchestrator_log.values().cloned().collect())
     }
 
+    pub fn upsert_task_change(&self, row: &bindings::TaskChange) {
+        self.upsert_raw(
+            row_kind::TASK_CHANGE,
+            row.id,
+            row,
+            decode::task_change(row),
+            |rows| &mut rows.task_changes,
+        );
+    }
+
+    pub fn remove_task_change(&self, id: i64) {
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::TASK_CHANGE, id);
+            rows.task_changes.remove(&id).is_some() || unmarked
+        });
+    }
+
+    /// Every task change this subscription holds, oldest first.
+    pub fn task_changes(&self) -> Vec<bindings::TaskChange> {
+        self.read(|rows| rows.task_changes.values().cloned().collect())
+    }
+
     pub fn upsert_epic_note(&self, row: &bindings::EpicNote) {
         self.upsert_raw(
             row_kind::EPIC_NOTE,
@@ -1288,6 +1314,13 @@ impl SharedRows {
         self.write(|rows| {
             let unmarked = rows.retire_unreadable(row_kind::ORCHESTRATOR_LOG_ENTRY, old.id, old);
             remove_if_held(&mut rows.orchestrator_log, &old.id, old) || unmarked
+        });
+    }
+
+    pub fn retire_task_change(&self, old: &bindings::TaskChange) {
+        self.write(|rows| {
+            let unmarked = rows.retire_unreadable(row_kind::TASK_CHANGE, old.id, old);
+            remove_if_held(&mut rows.task_changes, &old.id, old) || unmarked
         });
     }
 

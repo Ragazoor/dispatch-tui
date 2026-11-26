@@ -104,8 +104,12 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
             let mem = &mem;
             async move {
                 (
-                    real.patch_task(task, patch.clone()).await.unwrap(),
-                    mem.patch_task(task, patch).await.unwrap(),
+                    real.patch_task(task, patch.clone(), "operator".to_string())
+                        .await
+                        .unwrap(),
+                    mem.patch_task(task, patch, "operator".to_string())
+                        .await
+                        .unwrap(),
                 )
             }
         };
@@ -133,8 +137,14 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
 
         // An invalid cron creates nothing, on either side.
         let before = rows_real.tasks().len();
-        assert!(real.create_task(mine("every monday")).await.is_err());
-        assert!(mem.create_task(mine("every monday")).await.is_err());
+        assert!(real
+            .create_task(mine("every monday"), "operator".to_string())
+            .await
+            .is_err());
+        assert!(mem
+            .create_task(mine("every monday"), "operator".to_string())
+            .await
+            .is_err());
         assert_eq!(rows_mem.tasks().len(), before);
 
         // -- SetSchedule / ClearSchedule on a patch --------------------------------
@@ -212,12 +222,24 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
 
         // -- RequestDispatch: a schedule-origin request needs a due task -----------
         both_refuse(
-            real.request_dispatch(armed, "host-a".into(), "schedule".into(), String::new())
-                .await
-                .unwrap(),
-            mem.request_dispatch(armed, "host-a".into(), "schedule".into(), String::new())
-                .await
-                .unwrap(),
+            real.request_dispatch(
+                armed,
+                "host-a".into(),
+                "schedule".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
+            mem.request_dispatch(
+                armed,
+                "host-a".into(),
+                "schedule".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
         );
         same_task(armed);
 
@@ -237,8 +259,14 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
             epic_id: root,
             ..mine("0 0 31 2 *")
         };
-        assert!(real.create_task(never.clone()).await.is_err());
-        assert!(mem.create_task(never).await.is_err());
+        assert!(real
+            .create_task(never.clone(), "operator".to_string())
+            .await
+            .is_err());
+        assert!(mem
+            .create_task(never, "operator".to_string())
+            .await
+            .is_err());
         assert_eq!(
             rows_mem.epics().len(),
             epics_before,
@@ -281,12 +309,24 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
         .await;
         wait_for!(rows_real.task(claimed).is_some());
         let (r, m) = (
-            real.request_dispatch(claimed, "host-a".into(), "user".into(), String::new())
-                .await
-                .unwrap(),
-            mem.request_dispatch(claimed, "host-a".into(), "user".into(), String::new())
-                .await
-                .unwrap(),
+            real.request_dispatch(
+                claimed,
+                "host-a".into(),
+                "user".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
+            mem.request_dispatch(
+                claimed,
+                "host-a".into(),
+                "user".into(),
+                String::new(),
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
         );
         assert!(r.won() && m.won(), "{r:?} / {m:?}");
         wait_for!(rows_real
@@ -298,8 +338,12 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
             "the claim keeps it"
         );
         let (r, m) = (
-            real.close_task(claimed, "host-a".into()).await.unwrap(),
-            mem.close_task(claimed, "host-a".into()).await.unwrap(),
+            real.close_task(claimed, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.close_task(claimed, "host-a".into(), "operator".to_string())
+                .await
+                .unwrap(),
         );
         assert!(r.won() && m.won(), "{r:?} / {m:?}");
         wait_for!(rows_real

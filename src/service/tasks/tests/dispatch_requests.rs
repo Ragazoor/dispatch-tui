@@ -99,18 +99,24 @@ impl Fx {
     async fn backlog_task(&self, tag: Option<TaskTag>) -> (Task, tempfile::TempDir) {
         let svc = self.svc(MockProcessRunner::unused());
         let id = svc
-            .create_task(CreateTaskParams {
-                tag,
-                ..make_task_params_on_branch("/placeholder", "main")
-            })
+            .create_task(
+                CreateTaskParams {
+                    tag,
+                    ..make_task_params_on_branch("/placeholder", "main")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let task = svc.get_task(id).await.unwrap();
         let slug = format!("{}-{}", id.0, crate::models::slugify(&task.title));
         let (dir, repo_path, _) = crate::dispatch::tests::make_test_repo_with_worktree(&slug);
-        svc.update_task(UpdateTaskParams::for_task(id).repo_path(repo_path))
-            .await
-            .unwrap();
+        svc.update_task(
+            UpdateTaskParams::for_task(id).repo_path(repo_path),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
         (svc.get_task(id).await.unwrap(), dir)
     }
 
@@ -158,9 +164,14 @@ async fn request_dispatch_writes_a_row_naming_this_host_and_provisions_nothing()
     let svc = fx.svc(runner.clone());
 
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
 
     let row = fx.row(id).await;
@@ -195,9 +206,14 @@ async fn request_dispatch_without_a_mode_lets_the_module_derive_it() {
     let svc = fx.svc(MockProcessRunner::unused());
 
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::Mcp, None)
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::Mcp,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
 
     let row = fx.row(id).await;
@@ -213,13 +229,23 @@ async fn a_refused_request_is_an_answer_and_writes_nothing() {
     let (task, _repo) = fx.backlog_task(None).await;
     let svc = fx.svc(MockProcessRunner::unused());
     requested(
-        svc.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
 
     let second = svc
-        .request_dispatch(task.id, DispatchOrigin::Mcp, None)
+        .request_dispatch(
+            task.id,
+            DispatchOrigin::Mcp,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .expect("a refusal is not an error");
 
@@ -244,9 +270,14 @@ async fn serve_claims_provisions_and_reports_dispatched() {
     let runner = DispatchScript::dispatch().shared_runner();
     let svc = fx.svc(runner);
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
 
     let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
@@ -283,9 +314,14 @@ async fn serve_launches_the_agent_the_row_names() {
     let (task, _repo) = fx.backlog_task(None).await;
     let svc = fx.svc(DispatchScript::dispatch().shared_runner());
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Research))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Research),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
 
     let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
@@ -309,9 +345,14 @@ async fn serve_launches_the_quick_agent_for_a_quick_row() {
     let (task, _repo) = fx.backlog_task(None).await;
     let svc = fx.svc(DispatchScript::dispatch().shared_runner());
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::Quick, Some(DispatchMode::Quick))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::Quick,
+            Some(DispatchMode::Quick),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
 
     let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
@@ -341,6 +382,7 @@ async fn serve_ignores_a_row_for_another_host() {
             "another-host".into(),
             "user".into(),
             "dispatch".into(),
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -370,9 +412,14 @@ async fn serve_provisions_nothing_when_its_claim_is_refused() {
     let runner = Arc::new(MockProcessRunner::new(vec![]));
     let svc = fx.svc(runner.clone());
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
     let stale_copy = fx.row(id).await;
     assert!(fx
@@ -400,9 +447,14 @@ async fn serve_tells_an_unsent_claim_from_a_refused_one() {
     let runner = Arc::new(MockProcessRunner::new(vec![]));
     let svc = fx.svc(runner.clone());
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
     fx.caller
         .fail_next("claim_dispatch_request", InjectedFault::Unsent);
@@ -429,9 +481,14 @@ async fn serve_reports_a_provisioning_failure_and_the_module_releases_the_claim(
             .shared_runner(),
     );
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
 
     let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
@@ -513,9 +570,14 @@ async fn a_stalled_subprocess_fails_the_dispatch_at_the_rows_deadline() {
     });
     let svc = fx.svc(stalling.clone());
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
     // The row sat requested for 55s before this host served it: 5s are left
     // (one deadline from requested_at, whatever the state — D4).
@@ -557,9 +619,14 @@ async fn a_row_served_after_its_deadline_runs_nothing() {
     let runner = Arc::new(MockProcessRunner::new(vec![]));
     let svc = fx.svc(runner.clone());
     let id = requested(
-        svc.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
     fx.clock.advance(chrono::Duration::seconds(61));
 
@@ -646,9 +713,14 @@ async fn a_row_timed_out_under_the_host_is_torn_down_not_recorded() {
     let (task, _repo) = fx.backlog_task(None).await;
     let svc0 = fx.svc(MockProcessRunner::unused());
     let id = requested(
-        svc0.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc0.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
     let caller = fx.caller.clone();
     let runner = Arc::new(OnCall {
@@ -714,9 +786,14 @@ async fn a_task_deleted_under_the_host_is_torn_down() {
     let (task, _repo) = fx.backlog_task(None).await;
     let svc0 = fx.svc(MockProcessRunner::unused());
     let id = requested(
-        svc0.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc0.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
     let caller = fx.caller.clone();
     let db = fx.db.clone();
@@ -734,6 +811,7 @@ async fn a_task_deleted_under_the_host_is_torn_down() {
                     &store::TaskPatch::new()
                         .status(TaskStatus::Done)
                         .sub_status(crate::models::SubStatus::default_for(TaskStatus::Done)),
+                    &crate::models::ChangeActor::Operator,
                 ),
             )
             .unwrap();
@@ -773,9 +851,14 @@ async fn a_task_moved_back_to_backlog_under_the_host_is_torn_down() {
     let (task, _repo) = fx.backlog_task(None).await;
     let svc0 = fx.svc(MockProcessRunner::unused());
     let id = requested(
-        svc0.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc0.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
     let db = fx.db.clone();
     let task_id = task.id;
@@ -789,6 +872,7 @@ async fn a_task_moved_back_to_backlog_under_the_host_is_torn_down() {
                     &store::TaskPatch::new()
                         .status(TaskStatus::Backlog)
                         .sub_status(crate::models::SubStatus::default_for(TaskStatus::Backlog)),
+                    &crate::models::ChangeActor::Operator,
                 ),
             )
             .unwrap();
@@ -836,9 +920,14 @@ async fn a_task_moved_back_to_backlog_under_the_host_is_torn_down() {
     );
 
     requested(
-        svc0.request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
-            .await
-            .unwrap(),
+        svc0.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
     );
 }
 
@@ -852,7 +941,12 @@ async fn a_dispatch_finished_past_the_deadline_is_torn_down_and_failed() {
     let (task, _repo) = fx.backlog_task(None).await;
     let id = requested(
         fx.svc(MockProcessRunner::unused())
-            .request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap(),
     );
@@ -934,7 +1028,12 @@ async fn serve_with_report_faults(
 ) -> (ServedDispatch, DispatchRequestId, Arc<MockProcessRunner>) {
     let id = requested(
         fx.svc(MockProcessRunner::unused())
-            .request_dispatch(task.id, DispatchOrigin::User, Some(DispatchMode::Dispatch))
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap(),
     );

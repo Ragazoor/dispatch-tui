@@ -49,6 +49,7 @@ async fn run(caller: &MemoryReducerCaller, id: TaskId) {
                 sub_status: Some("active".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap()
@@ -177,7 +178,10 @@ async fn unfollow_keeps_a_claim_on_an_epic_still_covered_by_another_follow() {
 #[tokio::test]
 async fn subagent_start_increments_live_subagents() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller.start_agent_for(id.0);
     let live = start_subagent(&caller, id, "agent-a", "session-1").await;
     assert_eq!(live, 1);
@@ -187,7 +191,10 @@ async fn subagent_start_increments_live_subagents() {
 #[tokio::test]
 async fn subagent_start_fences_out_a_stale_session() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller.start_agent_for(id.0);
     start_subagent(&caller, id, "agent-a", "session-1").await;
     // A new session for the same task evicts every row from the old one.
@@ -199,7 +206,10 @@ async fn subagent_start_fences_out_a_stale_session() {
 #[tokio::test]
 async fn subagent_stop_drains_and_flips_a_pending_stop_to_review() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller.start_agent_for(id.0);
     run(&caller, id).await;
     start_subagent(&caller, id, "agent-a", "session-1").await;
@@ -227,7 +237,10 @@ async fn subagent_stop_drains_and_flips_a_pending_stop_to_review() {
 #[tokio::test]
 async fn subagent_clear_drains_every_subagent_for_a_task() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     start_subagent(&caller, id, "agent-a", "session-1").await;
     start_subagent(&caller, id, "agent-b", "session-1").await;
     let drained = caller.subagent_clear(id).await.unwrap();
@@ -238,7 +251,10 @@ async fn subagent_clear_drains_every_subagent_for_a_task() {
 #[tokio::test]
 async fn subagent_clear_and_void_pending_stop_clears_the_flag_without_flipping() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller.start_agent_for(id.0);
     run(&caller, id).await;
     start_subagent(&caller, id, "agent-a", "session-1").await;
@@ -263,7 +279,10 @@ async fn subagent_clear_and_void_pending_stop_clears_the_flag_without_flipping()
 #[tokio::test]
 async fn try_record_stop_refuses_when_the_task_is_not_running() {
     let (caller, _rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let outcome = caller
         .try_record_stop(id, at(TEST_STAMP), crate::models::BackgroundWork::default())
         .await
@@ -274,7 +293,10 @@ async fn try_record_stop_refuses_when_the_task_is_not_running() {
 #[tokio::test]
 async fn try_record_stop_flips_immediately_with_no_live_subagents() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     run(&caller, id).await;
     let outcome = caller
         .try_record_stop(id, at(TEST_STAMP), crate::models::BackgroundWork::default())
@@ -297,12 +319,15 @@ async fn every_hook_write_refuses_a_caller_who_does_not_own_the_tasks_host() {
         .with_sender("bob")
         .with_registered_host("bobs", "bob");
     let id = bob
-        .create_task(bindings::Task {
-            host: "bobs".into(),
-            owner: "bob".into(),
-            created_by: "bob".into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                host: "bobs".into(),
+                owner: "bob".into(),
+                created_by: "bob".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     bob.start_agent_for(id.0);
@@ -372,7 +397,10 @@ async fn every_hook_write_refuses_a_caller_who_does_not_own_the_tasks_host() {
 #[tokio::test]
 async fn record_pre_tool_use_is_a_no_op_unless_running() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller.start_agent_for(id.0);
     // The claim stamps the new agent, so the guard is shown by the stamp not moving.
     let claimed = rows.task(id).unwrap().last_pre_tool_use_at;
@@ -393,7 +421,10 @@ async fn record_pre_tool_use_is_a_no_op_unless_running() {
 #[tokio::test]
 async fn record_notification_raise_then_clear_round_trips() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     run(&caller, id).await;
 
     caller
@@ -418,7 +449,10 @@ async fn record_notification_raise_then_clear_round_trips() {
 #[tokio::test]
 async fn record_notification_raise_if_no_own_work_live_only_fires_when_idle() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller.start_agent_for(id.0);
     run(&caller, id).await;
     start_subagent(&caller, id, "agent-a", "session-1").await;
@@ -446,7 +480,10 @@ async fn record_notification_raise_if_no_own_work_live_only_fires_when_idle() {
 #[tokio::test]
 async fn record_user_prompt_submit_resumes_from_review_and_voids_a_stale_pending_stop() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller.start_agent_for(id.0);
     run(&caller, id).await;
     start_subagent(&caller, id, "agent-a", "session-1").await;
@@ -475,7 +512,10 @@ async fn record_user_prompt_submit_resumes_from_review_and_voids_a_stale_pending
 #[tokio::test]
 async fn record_user_prompt_submit_refuses_a_done_task() {
     let (caller, _rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let outcome = caller
         .record_user_prompt_submit(id, at(TEST_STAMP), at(TEST_STAMP))
         .await
@@ -486,7 +526,10 @@ async fn record_user_prompt_submit_refuses_a_done_task() {
 #[tokio::test]
 async fn mark_pr_learnings_gate_shown_refuses_a_repeat() {
     let (caller, _rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let first = caller
         .mark_pr_learnings_gate_shown(id, at(TEST_STAMP))
         .await
@@ -576,14 +619,23 @@ async fn batch_patch_sub_status_updates_many_and_ignores_missing_ids() {
         sub_status: "active".into(),
         ..blank_task()
     };
-    let a = caller.create_task(running.clone()).await.unwrap();
-    let b = caller.create_task(running).await.unwrap();
+    let a = caller
+        .create_task(running.clone(), "operator".to_string())
+        .await
+        .unwrap();
+    let b = caller
+        .create_task(running, "operator".to_string())
+        .await
+        .unwrap();
     caller
-        .batch_patch_sub_status(vec![
-            (a, SubStatus::Active),
-            (b, SubStatus::Stale),
-            (TaskId(999), SubStatus::Active),
-        ])
+        .batch_patch_sub_status(
+            vec![
+                (a, SubStatus::Active),
+                (b, SubStatus::Stale),
+                (TaskId(999), SubStatus::Active),
+            ],
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -694,12 +746,15 @@ async fn a_foreign_board_cannot_release_the_window_by_patching_the_row() {
         .with_sender("bob")
         .with_registered_host("bobs", "bob");
     let id = bob
-        .create_task(bindings::Task {
-            host: "bobs".into(),
-            owner: "bob".into(),
-            created_by: "bob".into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                host: "bobs".into(),
+                owner: "bob".into(),
+                created_by: "bob".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     bob.start_agent_for(id.0);
@@ -708,13 +763,21 @@ async fn a_foreign_board_cannot_release_the_window_by_patching_the_row() {
         ..blank_task_patch()
     };
     assert!(bob
-        .patch_task(id, window("dispatch:x"))
+        .patch_task(id, window("dispatch:x"), "operator".to_string())
         .await
         .unwrap()
         .won());
     let alice = bob.as_user("alice");
-    assert!(!alice.patch_task(id, window("")).await.unwrap().won());
+    assert!(!alice
+        .patch_task(id, window(""), "operator".to_string())
+        .await
+        .unwrap()
+        .won());
     assert!(rows.task(id).unwrap().tmux_window.is_some());
-    assert!(bob.patch_task(id, window("")).await.unwrap().won());
+    assert!(bob
+        .patch_task(id, window(""), "operator".to_string())
+        .await
+        .unwrap()
+        .won());
     assert!(rows.task(id).unwrap().tmux_window.is_none());
 }

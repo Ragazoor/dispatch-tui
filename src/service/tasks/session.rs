@@ -86,10 +86,11 @@ impl TaskService {
         token: SessionRequestId,
         action: WrapUpMode,
         pr_url: Option<String>,
+        actor: &crate::models::ChangeActor,
     ) -> Result<SessionRequestAnswer, ServiceError> {
         Ok(self
             .db
-            .request_exit_session(task_id, token, action, pr_url.as_deref())
+            .request_exit_session(task_id, token, action, pr_url.as_deref(), actor)
             .await?)
     }
 
@@ -100,8 +101,12 @@ impl TaskService {
     /// [`serve_session_request`](Self::serve_session_request) tears down. The
     /// close is whole or absent: `Err` means it is not known to have landed,
     /// and nothing is torn down here either way.
-    pub async fn close_task(&self, task_id: TaskId) -> Result<(), ServiceError> {
-        self.db.close_task(task_id).await?;
+    pub async fn close_task(
+        &self,
+        task_id: TaskId,
+        actor: &crate::models::ChangeActor,
+    ) -> Result<(), ServiceError> {
+        self.db.close_task(task_id, actor).await?;
         Ok(())
     }
 

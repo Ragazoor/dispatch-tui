@@ -233,15 +233,30 @@ async fn shared_ownership_does_not_make_another_machines_worktree_dispatchable()
     let epic = db.create_epic("E", "", None).await.unwrap();
     let mine = new_backlog_task(&db, epic.id, "mine").await;
     let theirs = new_backlog_task(&db, epic.id, "theirs").await;
-    db.patch_task(mine, &TaskPatch::new().host(Some(&this_host)))
-        .await
-        .unwrap();
-    db.patch_task(theirs, &TaskPatch::new().host(Some("the-other-machine")))
-        .await
-        .unwrap();
+    db.patch_task(
+        mine,
+        &TaskPatch::new().host(Some(&this_host)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        theirs,
+        &TaskPatch::new().host(Some("the-other-machine")),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     use crate::store::{DispatchRequestStore, RequestDispatchAnswer};
-    let request = |id| db.request_dispatch(id, crate::models::DispatchOrigin::User, None);
+    let request = |id| {
+        db.request_dispatch(
+            id,
+            crate::models::DispatchOrigin::User,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
+    };
     assert!(
         matches!(
             request(mine).await.unwrap(),
@@ -288,11 +303,14 @@ async fn new_backlog_task(
     epic: crate::models::EpicId,
     title: &str,
 ) -> crate::models::TaskId {
-    db.create_task(CreateTaskRequest {
-        epic_id: Some(epic),
-        sort_order: Some(1),
-        ..CreateTaskRequest::fixture(title, "/repo")
-    })
+    db.create_task(
+        CreateTaskRequest {
+            epic_id: Some(epic),
+            sort_order: Some(1),
+            ..CreateTaskRequest::fixture(title, "/repo")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap()
 }

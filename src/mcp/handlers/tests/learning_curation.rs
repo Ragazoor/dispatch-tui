@@ -47,7 +47,11 @@ async fn epic(state: &Arc<McpState>, title: &str, parent: Option<EpicId>) -> Epi
 async fn task_in(state: &Arc<McpState>, epic: Option<EpicId>, repo: &str) -> TaskId {
     let mut req = CreateTaskRequest::fixture("T", repo);
     req.epic_id = epic;
-    state.db_write().create_task(req).await.unwrap()
+    state
+        .db_write()
+        .create_task(req, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap()
 }
 
 async fn orchestrator_of(state: &Arc<McpState>, epic: EpicId) -> String {

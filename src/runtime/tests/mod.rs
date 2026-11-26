@@ -505,7 +505,12 @@ pub(super) async fn set_feed_command(db: &Arc<Store>, epic_id: crate::models::Ep
 /// does so itself.
 pub(super) async fn give_current_agent(rt: &TuiRuntime, task: crate::models::TaskId) -> String {
     rt.task_svc
-        .request_dispatch(task, crate::models::DispatchOrigin::Mcp, None)
+        .request_dispatch(
+            task,
+            crate::models::DispatchOrigin::Mcp,
+            None,
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     rt.database
@@ -602,12 +607,15 @@ async fn create_task_returning(
     status: models::TaskStatus,
 ) -> anyhow::Result<models::Task> {
     let id = db
-        .create_task(CreateTaskRequest {
-            description,
-            plan,
-            status,
-            ..CreateTaskRequest::fixture(title, repo_path)
-        })
+        .create_task(
+            CreateTaskRequest {
+                description,
+                plan,
+                status,
+                ..CreateTaskRequest::fixture(title, repo_path)
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await?;
     db.get_task(id)
         .await
@@ -667,6 +675,7 @@ async fn exec_delete_task_removes_from_db() {
         .patch_task(
             id,
             &store::TaskPatch::new().status(models::TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -726,6 +735,7 @@ async fn exec_persist_task_preserves_sub_status() {
                 .status(models::TaskStatus::Review)
                 .sub_status(models::SubStatus::Approved)
                 .url(Some(&url)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -773,6 +783,7 @@ async fn task_with_store_pointers(
                 .worktree(Some("/repo/.worktrees/x"))
                 .tmux_window(Some(&window))
                 .host(Some(crate::store::MEMORY_HOST_ID)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -870,6 +881,7 @@ async fn exec_persist_task_does_not_overwrite_last_pre_tool_use_at() {
                 .status(models::TaskStatus::Running)
                 .sub_status(models::SubStatus::Active)
                 .last_pre_tool_use_at(Some(hook_ts)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -927,6 +939,7 @@ async fn exec_persist_task_writes_back_done_transition_completed_at_immediately(
         .patch_task(
             id,
             &store::TaskPatch::new().status(models::TaskStatus::Review),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -999,6 +1012,7 @@ async fn exec_persist_task_leaving_done_keeps_completed_at_and_sort_order() {
                 .status(models::TaskStatus::Done)
                 .completed_at(Some(finished))
                 .sort_order(Some(7)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -1074,6 +1088,7 @@ async fn exec_persist_task_write_back_does_not_clobber_fresher_board_fields() {
             &store::TaskPatch::new()
                 .status(models::TaskStatus::Review)
                 .last_pre_tool_use_at(Some(hook_ts)),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -1183,6 +1198,7 @@ async fn exec_seed_activity_writes_only_timestamp() {
             &store::TaskPatch::new()
                 .status(models::TaskStatus::Running)
                 .sub_status(models::SubStatus::NeedsInput),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();

@@ -731,6 +731,25 @@ pub fn orchestrator_log_entry(
     })
 }
 
+/// The store's `task_changes` row. An unknown field or actor refuses the row.
+pub fn task_change(row: &bindings::TaskChange) -> Decoded<crate::models::TaskChange> {
+    const T: &str = "task_changes";
+    Ok(crate::models::TaskChange {
+        id: row.id,
+        task_id: TaskId(row.task_id),
+        at: required_timestamp(T, row.id, "at", &row.at)?,
+        field: row
+            .field
+            .parse()
+            .map_err(|e| DecodeError::new(T, row.id, format!("field: {e}")))?,
+        from: text(&row.from_value).map(str::to_string),
+        to: text(&row.to_value).map(str::to_string),
+        actor: crate::models::ChangeActor::parse(&row.actor).ok_or_else(|| {
+            DecodeError::new(T, row.id, format!("actor: unknown actor {:?}", row.actor))
+        })?,
+    })
+}
+
 /// The store's `epic_notes` row.
 pub fn epic_note(row: &bindings::EpicNote) -> Decoded<crate::models::EpicNote> {
     const T: &str = "epic_notes";

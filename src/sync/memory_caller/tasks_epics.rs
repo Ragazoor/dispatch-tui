@@ -21,6 +21,7 @@ impl MemoryReducerCaller {
         &self,
         tables: &mut Tables,
         mut row: module::Task,
+        actor: &str,
     ) -> Result<(), String> {
         Self::validate_task_write(tables, &row, &self.now())?;
         // Mirrors the module's `store_task`: a created row is armed from its
@@ -50,6 +51,10 @@ impl MemoryReducerCaller {
         // Mirrors the module's `store_task`: AssignAgentOnTaskCreated (A17).
         if created {
             module::assign_agent_on_task_created(&mut self.agent_store(tables), id);
+        }
+        // Mirrors the module's `store_task`: TaskWriteRecordsItsChange.
+        if prior.is_some() || created {
+            self.record_task_changes(tables, prior.as_ref(), &row, actor);
         }
         self.rows.upsert_task(&row.into());
         Ok(())
@@ -276,7 +281,8 @@ impl MemoryReducerCaller {
         self.drop_retired_feed_items_for_epics(tables, doomed);
     }
 
-    pub(super) fn apply_create_task(&self, row: bindings::Task) -> Result<TaskId> {
+    pub(super) fn apply_create_task(&self, row: bindings::Task, actor: String) -> Result<TaskId> {
+        module::validate_actor(&actor).map_err(StoreRefusal)?;
         let scope = self.scope();
         let mut tables = self.lock();
         let row = module::Task::from(row);
@@ -306,7 +312,7 @@ impl MemoryReducerCaller {
         // that back with a refused write, and this double has no rollback.
         Self::validate_task_write(&tables, &row, &self.now()).map_err(StoreRefusal)?;
         let epic_id = self.route_to_repo_group(&mut tables, row.epic_id, &row.repo_path);
-        self.write_task(&mut tables, module::Task { epic_id, ..row })
+        self.write_task(&mut tables, module::Task { epic_id, ..row }, &actor)
             // Same wording `SdkReducerCaller::create_task`'s `generated_id` uses
             // for a real refusal, so a caller cannot tell the two backends apart
             // from the error text alone.
@@ -324,8 +330,12 @@ impl MemoryReducerCaller {
         &self,
         id: TaskId,
         patch: bindings::TaskPatch,
+        actor: String,
     ) -> Result<ReducerOutcome> {
-        self.patch_task_row(id, patch, false, None)
+        if let Err(why) = module::validate_actor(&actor) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        self.patch_task_row(id, patch, false, None, &actor)
     }
 
     /// `apply_patch_task`'s body; `store_owns_completion` is the module's
@@ -336,6 +346,7 @@ impl MemoryReducerCaller {
         patch: bindings::TaskPatch,
         store_owns_completion: bool,
         close_host: Option<&str>,
+        actor: &str,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         self.patch_task_row_in(
@@ -344,6 +355,7 @@ impl MemoryReducerCaller {
             module::TaskPatch::from(patch),
             store_owns_completion,
             close_host,
+            actor,
         )
     }
 
@@ -357,6 +369,7 @@ impl MemoryReducerCaller {
         patch: module::TaskPatch,
         store_owns_completion: bool,
         close_host: Option<&str>,
+        actor: &str,
     ) -> Result<ReducerOutcome> {
         let Some(mut row) = tables.tasks.get(&id.0).cloned() else {
             return Ok(ReducerOutcome::Applied(vec![]));
@@ -436,7 +449,7 @@ impl MemoryReducerCaller {
             (close_host.is_some() && finished && module::close_has_host_work(&row, ""))
                 .then(|| row.clone());
         let given_up = module::launch_given_up_by(&prior_status, &row.status);
-        if let Err(why) = self.write_task(tables, row) {
+        if let Err(why) = self.write_task(tables, row, actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
         // Mirrors the module: `HandMoveReleasesAWindowTheBoardDidNotSee`; its
@@ -485,7 +498,11 @@ impl MemoryReducerCaller {
         patch: bindings::TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
+        actor: String,
     ) -> Result<ReducerOutcome> {
+        if let Err(why) = module::validate_actor(&actor) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
         {
             let scope = self.scope();
             let mut tables = self.lock();
@@ -520,21 +537,21 @@ impl MemoryReducerCaller {
         }
         let relink_first = patch.repo_path.is_some();
         let written = match epic_id {
-            None => self.patch_task_row(id, patch, true, Some(&host))?,
+            None => self.patch_task_row(id, patch, true, Some(&host), &actor)?,
             Some(epic_id) => {
                 let epic = (epic_id != 0).then_some(EpicId(epic_id));
                 if relink_first {
-                    let moved = self.apply_set_task_epic(id, epic, owner)?;
+                    let moved = self.apply_set_task_epic(id, epic, owner, actor.clone())?;
                     if matches!(moved, ReducerOutcome::Refused(_)) {
                         return Ok(moved);
                     }
-                    self.patch_task_row(id, patch, true, Some(&host))?
+                    self.patch_task_row(id, patch, true, Some(&host), &actor)?
                 } else {
-                    let patched = self.patch_task_row(id, patch, true, Some(&host))?;
+                    let patched = self.patch_task_row(id, patch, true, Some(&host), &actor)?;
                     if matches!(patched, ReducerOutcome::Refused(_)) {
                         return Ok(patched);
                     }
-                    self.apply_set_task_epic(id, epic, owner)?
+                    self.apply_set_task_epic(id, epic, owner, actor)?
                 }
             }
         };
@@ -625,7 +642,11 @@ impl MemoryReducerCaller {
         id: TaskId,
         epic_id: Option<EpicId>,
         owner: String,
+        actor: String,
     ) -> Result<ReducerOutcome> {
+        if let Err(why) = module::validate_actor(&actor) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
         let epic_id = encode::epic_ref(epic_id);
         let scope = self.scope();
         let mut tables = self.lock();
@@ -652,7 +673,7 @@ impl MemoryReducerCaller {
             updated_at,
             ..task
         };
-        if let Err(why) = self.write_task(&mut tables, row) {
+        if let Err(why) = self.write_task(&mut tables, row, &actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
         self.clear_unseen_for_task(&mut tables, id.0);

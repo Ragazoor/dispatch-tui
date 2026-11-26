@@ -123,10 +123,13 @@ async fn an_orchestrator_whose_row_cannot_be_decoded_is_told_so() {
     db.switch_orchestrator_on(epic.id, None, None)
         .await
         .unwrap();
-    db.create_task(crate::models::CreateTaskRequest {
-        epic_id: Some(epic.id),
-        ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-    })
+    db.create_task(
+        crate::models::CreateTaskRequest {
+            epic_id: Some(epic.id),
+            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap();
     let host = crate::store::HostStore::host_id(&db).to_string();

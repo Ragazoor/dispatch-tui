@@ -133,9 +133,13 @@ async fn hook_user_prompt_submit_returns_to_running_through_the_board() {
     let board = spawn_board().await;
     let id = seed_task(&board.db, "UserPromptSubmit").await;
     let conn = board.db.clone();
-    conn.patch_task(id, &TaskPatch::new().status(TaskStatus::Review))
-        .await
-        .unwrap();
+    conn.patch_task(
+        id,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     drop(conn);
 
     let (ok, stderr) = run_hook(
@@ -566,6 +570,7 @@ async fn seed_detached(
         .patch_task(
             id,
             &TaskPatch::new().worktree(Some(&worktree)).tmux_window(None),
+            &dispatch_tui::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -585,7 +590,11 @@ async fn seed_attached(
     let window = dispatch_tui::models::TmuxWindow::for_task(id);
     board
         .db
-        .patch_task(id, &TaskPatch::new().tmux_window(Some(&window)))
+        .patch_task(
+            id,
+            &TaskPatch::new().tmux_window(Some(&window)),
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     (id, window, dir)

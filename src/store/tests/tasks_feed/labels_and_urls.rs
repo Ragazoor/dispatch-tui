@@ -101,6 +101,7 @@ async fn upsert_feed_tasks_replaces_labels_and_sort_order_on_conflict() {
         &TaskPatch::new()
             .status(TaskStatus::Running)
             .repo_path("/manually-fixed"),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -208,6 +209,7 @@ async fn upsert_feed_tasks_preserves_wrap_up_mode_on_conflict() {
     db.patch_task(
         task_id,
         &TaskPatch::new().wrap_up_mode(Some(crate::models::WrapUpMode::Rebase)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -440,9 +442,13 @@ async fn upsert_feed_tasks_preserves_pr_url_on_conflict() {
         "https://github.com/org/repo/pull/999",
         crate::models::UrlType::Pr,
     );
-    db.patch_task(task_id, &TaskPatch::new().url(Some(&manual)))
-        .await
-        .unwrap();
+    db.patch_task(
+        task_id,
+        &TaskPatch::new().url(Some(&manual)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     // Re-run upsert; url on the existing task must not be overwritten.
     db.ingest_feed(

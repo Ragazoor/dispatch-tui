@@ -5,9 +5,12 @@ use super::*;
 use crate::models::{WorkPackageId, WorkPackageItem, WorkPackageLink};
 
 async fn task(db: &Store, title: &str) -> TaskId {
-    db.create_task(CreateTaskRequest::fixture(title, "/repo"))
-        .await
-        .unwrap()
+    db.create_task(
+        CreateTaskRequest::fixture(title, "/repo"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap()
 }
 
 #[tokio::test]
@@ -155,9 +158,13 @@ async fn deleting_an_item_removes_its_links_in_every_package() {
         .await
         .unwrap();
 
-    db.patch_task(doomed, &TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        doomed,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.delete_task(doomed).await.unwrap();
 
     assert_eq!(
@@ -178,10 +185,16 @@ async fn deleting_an_epic_removes_the_links_of_everything_in_its_subtree() {
     let epic = db.create_epic("E", "", None).await.unwrap().id;
     let sub = db.create_epic("S", "", Some(epic)).await.unwrap().id;
     let inner = task(&db, "inner").await;
-    db.set_task_epic_id(inner, Some(sub)).await.unwrap();
-    db.patch_task(inner, &TaskPatch::new().status(TaskStatus::Done))
+    db.set_task_epic_id(inner, Some(sub), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
+    db.patch_task(
+        inner,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     for item in [
         WorkPackageItem::Epic(epic),
         WorkPackageItem::Epic(sub),

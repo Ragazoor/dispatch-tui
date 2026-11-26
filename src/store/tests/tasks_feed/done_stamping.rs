@@ -18,9 +18,13 @@ async fn upsert_feed_tasks_preserves_status() {
 
     // Simulate user moving task to Running
     let tasks = db.list_tasks_for_epic(epic.id).await;
-    db.patch_task(tasks[0].id, &TaskPatch::new().status(TaskStatus::Running))
-        .await
-        .unwrap();
+    db.patch_task(
+        tasks[0].id,
+        &TaskPatch::new().status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     // Re-run upsert with updated title and different status
     let updated = vec![crate::models::FeedItem {
@@ -89,6 +93,7 @@ async fn upsert_feed_tasks_updates_a_done_tasks_sort_order_and_keeps_its_complet
         &TaskPatch::new()
             .status(TaskStatus::Done)
             .completed_at(Some(finished)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -162,11 +167,14 @@ async fn create_task_stamps_a_task_created_straight_into_done() {
     let db = in_memory_db().await;
     let before = chrono::Utc::now() - chrono::Duration::seconds(1);
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Done,
-            ..CreateTaskRequest::fixture("Already finished", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Done,
+                ..CreateTaskRequest::fixture("Already finished", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let after = chrono::Utc::now() + chrono::Duration::seconds(1);
@@ -188,10 +196,13 @@ async fn create_task_stamps_a_task_created_straight_into_done() {
 async fn create_task_does_not_stamp_a_task_created_outside_done() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("Open", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("Open", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

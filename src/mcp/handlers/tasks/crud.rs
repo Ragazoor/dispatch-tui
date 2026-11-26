@@ -52,6 +52,7 @@ async fn handle_update_task(
         );
     }
 
+    let actor = super::super::orchestration::change_actor(state, identity).await;
     let mut params = UpdateTaskParams::for_task(task_id);
 
     // `url`/`url_type` are the two `[manual]` fields of `UpdateTaskArgs`: they
@@ -128,7 +129,7 @@ async fn handle_update_task(
                 return service_err_to_response(id, e);
             }
         } else {
-            let result = match state.task_svc.update_task(params).await {
+            let result = match state.task_svc.update_task(params, &actor).await {
                 Ok(result) => result,
                 Err(e) => return service_err_to_response(id, e),
             };
@@ -139,7 +140,7 @@ async fn handle_update_task(
     }
     if let Some(write) = ready_write {
         let written =
-            super::super::orchestration::write_ready(state, task_id, write.as_ref()).await;
+            super::super::orchestration::write_ready(state, task_id, write.as_ref(), &actor).await;
         if let Err(e) = written {
             if fields.is_empty() {
                 return service_err_to_response(id, e);
@@ -418,7 +419,10 @@ async fn handle_mark_task_done(
                 .close_orchestrated_task(task_id, name, reason)
                 .await
         }
-        None => state.task_svc.close_task(task_id).await,
+        None => {
+            let actor = super::super::orchestration::change_actor(state, identity).await;
+            state.task_svc.close_task(task_id, &actor).await
+        }
     };
     state.notify_task_changed(task_id);
     if let Some(epic_id) = task.epic_id {
@@ -541,17 +545,19 @@ pub(crate) async fn handle_create_task(
         phoenix: parsed.phoenix,
         schedule: parsed.schedule.filter(|s| !s.is_empty()),
     };
+    let actor = super::super::orchestration::change_actor(state, identity).await;
     let created = if signal {
-        state.task_svc.create_task_signalled(params).await
+        state.task_svc.create_task_signalled(params, &actor).await
     } else {
-        state.task_svc.create_task(params).await
+        state.task_svc.create_task(params, &actor).await
     };
     let task_id = match created {
         Ok(task_id) => task_id,
         Err(e) => return service_err_to_response(id, e),
     };
     if let Some(marker) = &marker {
-        if let Err(e) = super::super::orchestration::write_ready(state, task_id, Some(marker)).await
+        if let Err(e) =
+            super::super::orchestration::write_ready(state, task_id, Some(marker), &actor).await
         {
             state.notify_task_changed(task_id);
             return tool_error(

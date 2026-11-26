@@ -104,6 +104,8 @@ pub(in crate::sync) fn subscription_queries(
         // Their memory (core.allium: OrchestratorLogEntry, EpicNote,
         // WaitingItem).
         "SELECT * FROM visible_orchestrator_log".to_string(),
+        // Who changed the tasks the caller holds (core.allium: TaskChange).
+        "SELECT * FROM visible_task_changes".to_string(),
         "SELECT * FROM visible_epic_notes".to_string(),
         "SELECT * FROM visible_waiting_items".to_string(),
         // Settings (`docs/specs/settings.allium`). The view serves the

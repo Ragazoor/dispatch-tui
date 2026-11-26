@@ -167,13 +167,13 @@ fn memory_caller_matches_the_real_reducers() {
 
         // -- task_create (in the epic, backlog) ----------------------------------
         let task_id_real = real
-            .create_task(own_task_in_epic(epic_id_real))
+            .create_task(own_task_in_epic(epic_id_real), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real.task(task_id_real).is_some());
         mem.align_next_task_id(task_id_real.0);
         let task_id_mem = mem
-            .create_task(own_task_in_epic(epic_id_mem))
+            .create_task(own_task_in_epic(epic_id_mem), "operator".to_string())
             .await
             .unwrap();
         compare_task(task_id_real.0);
@@ -204,13 +204,13 @@ fn memory_caller_matches_the_real_reducers() {
         compare_epic(epic_id_real);
 
         // -- set_task_epic: move the (backlog) task to the second epic --------------
-        real.set_task_epic(task_id_real, Some(EpicId(epic2_id_real)), String::new())
+        real.set_task_epic(task_id_real, Some(EpicId(epic2_id_real)), String::new(), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.epic_id == Some(EpicId(epic2_id_real))));
-        mem.set_task_epic(task_id_mem, Some(EpicId(epic2_id_mem)), String::new())
+        mem.set_task_epic(task_id_mem, Some(EpicId(epic2_id_mem)), String::new(), "operator".to_string())
             .await
             .unwrap();
         compare_task(task_id_real.0);
@@ -220,13 +220,13 @@ fn memory_caller_matches_the_real_reducers() {
 
         // Move it back, so the delete section below only has one epic's worth
         // of tasks to clean up.
-        real.set_task_epic(task_id_real, Some(EpicId(epic_id_real)), String::new())
+        real.set_task_epic(task_id_real, Some(EpicId(epic_id_real)), String::new(), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.epic_id == Some(EpicId(epic_id_real))));
-        mem.set_task_epic(task_id_mem, Some(EpicId(epic_id_mem)), String::new())
+        mem.set_task_epic(task_id_mem, Some(EpicId(epic_id_mem)), String::new(), "operator".to_string())
             .await
             .unwrap();
         compare_task(task_id_real.0);
@@ -533,13 +533,13 @@ fn memory_caller_matches_the_real_reducers() {
         // with no subscription; seeing one task clears that task only;
         // moving it out clears it too.
         let signalled_real = real
-            .create_task_signalled(own_task_in_epic(epic2_id_real))
+            .create_task_signalled(own_task_in_epic(epic2_id_real), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real.unseen_task_ids() == vec![signalled_real]);
         mem.align_next_task_id(signalled_real.0);
         let signalled_mem = mem
-            .create_task_signalled(own_task_in_epic(epic2_id_mem))
+            .create_task_signalled(own_task_in_epic(epic2_id_mem), "operator".to_string())
             .await
             .unwrap();
         assert_eq!(
@@ -549,13 +549,13 @@ fn memory_caller_matches_the_real_reducers() {
         );
 
         let sibling_real = real
-            .create_task_signalled(own_task_in_epic(epic2_id_real))
+            .create_task_signalled(own_task_in_epic(epic2_id_real), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real.unseen_task_ids().len() == 2);
         mem.align_next_task_id(sibling_real.0);
         let sibling_mem = mem
-            .create_task_signalled(own_task_in_epic(epic2_id_mem))
+            .create_task_signalled(own_task_in_epic(epic2_id_mem), "operator".to_string())
             .await
             .unwrap();
 
@@ -586,19 +586,19 @@ fn memory_caller_matches_the_real_reducers() {
         );
 
         let moved_real = real
-            .create_task_signalled(own_task_in_epic(epic2_id_real))
+            .create_task_signalled(own_task_in_epic(epic2_id_real), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real.unseen_task_ids() == vec![moved_real]);
         let moved_mem = mem
-            .create_task_signalled(own_task_in_epic(epic2_id_mem))
+            .create_task_signalled(own_task_in_epic(epic2_id_mem), "operator".to_string())
             .await
             .unwrap();
-        real.set_task_epic(moved_real, Some(EpicId(epic_id_real)), String::new())
+        real.set_task_epic(moved_real, Some(EpicId(epic_id_real)), String::new(), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real.unseen_task_ids().is_empty());
-        mem.set_task_epic(moved_mem, Some(EpicId(epic_id_mem)), String::new())
+        mem.set_task_epic(moved_mem, Some(EpicId(epic_id_mem)), String::new(), "operator".to_string())
             .await
             .unwrap();
         assert_eq!(
@@ -614,17 +614,17 @@ fn memory_caller_matches_the_real_reducers() {
             ..blank_task_patch()
         };
         let finished_real = real
-            .create_task_signalled(own_task_in_epic(epic2_id_real))
+            .create_task_signalled(own_task_in_epic(epic2_id_real), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real.unseen_task_ids() == vec![finished_real]);
         let finished_mem = mem
-            .create_task_signalled(own_task_in_epic(epic2_id_mem))
+            .create_task_signalled(own_task_in_epic(epic2_id_mem), "operator".to_string())
             .await
             .unwrap();
-        real.patch_task(finished_real, done_patch()).await.unwrap();
+        real.patch_task(finished_real, done_patch(), "operator".to_string()).await.unwrap();
         wait_for!(rows_real.unseen_task_ids().is_empty());
-        mem.patch_task(finished_mem, done_patch()).await.unwrap();
+        mem.patch_task(finished_mem, done_patch(), "operator".to_string()).await.unwrap();
         assert_eq!(
             rows_real.unseen_task_ids(),
             rows_mem.unseen_task_ids(),
@@ -636,8 +636,8 @@ fn memory_caller_matches_the_real_reducers() {
             (moved_real, moved_mem),
             (finished_real, finished_mem),
         ] {
-            real.patch_task(real_id, done_patch()).await.unwrap();
-            mem.patch_task(mem_id, done_patch()).await.unwrap();
+            real.patch_task(real_id, done_patch(), "operator".to_string()).await.unwrap();
+            mem.patch_task(mem_id, done_patch(), "operator".to_string()).await.unwrap();
             real.delete_task(real_id).await.unwrap().applied().unwrap();
             wait_for!(rows_real.task(real_id).is_none());
             mem.delete_task(mem_id).await.unwrap().applied().unwrap();
@@ -1102,14 +1102,14 @@ fn memory_caller_matches_the_real_reducers() {
             worktree: Some("/repo/.worktrees/scenario".into()),
             ..blank_task_patch()
         };
-        real.patch_task(task_id_real, run()).await.unwrap();
+        real.patch_task(task_id_real, run(), "operator".to_string()).await.unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.status == TaskStatus::Running));
-        mem.patch_task(task_id_mem, run()).await.unwrap();
+        mem.patch_task(task_id_mem, run(), "operator".to_string()).await.unwrap();
         compare_task(task_id_real.0);
-        let missing_real = real.patch_task(TaskId(999_999), run()).await.unwrap();
-        let missing_mem = mem.patch_task(TaskId(999_999), run()).await.unwrap();
+        let missing_real = real.patch_task(TaskId(999_999), run(), "operator".to_string()).await.unwrap();
+        let missing_mem = mem.patch_task(TaskId(999_999), run(), "operator".to_string()).await.unwrap();
         assert!(
             missing_real.won(),
             "patching a missing task is a no-op, not a refusal"
@@ -1309,13 +1309,13 @@ fn memory_caller_matches_the_real_reducers() {
                 (TaskId(999_999), SubStatus::Active),
             ]
         };
-        real.batch_patch_sub_status(updates(task_id_real))
+        real.batch_patch_sub_status(updates(task_id_real), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.sub_status == dispatch_tui::models::SubStatus::Stale));
-        mem.batch_patch_sub_status(updates(task_id_mem))
+        mem.batch_patch_sub_status(updates(task_id_mem), "operator".to_string())
             .await
             .unwrap();
         compare_task(task_id_real.0);
@@ -1424,22 +1424,22 @@ fn memory_caller_matches_the_real_reducers() {
             host: "host-unregistered".into(),
             ..own_task_in_epic(epic_id_real)
         };
-        let held_real = real.create_task(held()).await.unwrap();
+        let held_real = real.create_task(held(), "operator".to_string()).await.unwrap();
         wait_for!(rows_real.task(held_real).is_some());
         mem.align_next_task_id(held_real.0);
         let held_mem = mem
             .create_task(bindings::Task {
                 epic_id: epic_id_mem,
                 ..held()
-            })
+            }, "operator".to_string())
             .await
             .unwrap();
         // Running, so Stop's refusal is the host check and not the status.
-        real.patch_task(held_real, run()).await.unwrap().applied().unwrap();
+        real.patch_task(held_real, run(), "operator".to_string()).await.unwrap().applied().unwrap();
         wait_for!(rows_real
             .task(held_real)
             .is_some_and(|t| t.status == TaskStatus::Running));
-        mem.patch_task(held_mem, run()).await.unwrap().applied().unwrap();
+        mem.patch_task(held_mem, run(), "operator".to_string()).await.unwrap().applied().unwrap();
         compare_task(held_real.0);
         let later = ts("2026-01-01 02:00:00.000");
         for (caller, id) in [
@@ -1479,11 +1479,11 @@ fn memory_caller_matches_the_real_reducers() {
         }
         compare_task(held_real.0);
         // Out of the epic's way before the scenario deletes it.
-        real.patch_task(held_real, mark_done()).await.unwrap();
+        real.patch_task(held_real, mark_done(), "operator".to_string()).await.unwrap();
         wait_for!(rows_real
             .task(held_real)
             .is_some_and(|t| t.status == TaskStatus::Done));
-        mem.patch_task(held_mem, mark_done()).await.unwrap();
+        mem.patch_task(held_mem, mark_done(), "operator".to_string()).await.unwrap();
         real.delete_task(held_real).await.unwrap().applied().unwrap();
         wait_for!(rows_real.task(held_real).is_none());
         mem.delete_task(held_mem).await.unwrap().applied().unwrap();
@@ -1983,13 +1983,13 @@ fn memory_caller_matches_the_real_reducers() {
         .unwrap();
         let retire_task_real = rows_real.tasks_for_epic(EpicId(feed_epic_id_real))[0].id;
         let retire_task_mem = rows_mem.tasks_for_epic(EpicId(feed_epic_id_mem))[0].id;
-        real.patch_task(retire_task_real, mark_done())
+        real.patch_task(retire_task_real, mark_done(), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real
             .task(retire_task_real)
             .is_some_and(|t| t.status == TaskStatus::Done));
-        mem.patch_task(retire_task_mem, mark_done()).await.unwrap();
+        mem.patch_task(retire_task_mem, mark_done(), "operator".to_string()).await.unwrap();
         real.delete_task(retire_task_real).await.unwrap().applied().unwrap();
         wait_for!(rows_real.task(retire_task_real).is_none());
         mem.delete_task(retire_task_mem).await.unwrap().applied().unwrap();
@@ -2057,11 +2057,11 @@ fn memory_caller_matches_the_real_reducers() {
         // (spacetime/module/src/lib.rs::delete_task) — this scenario predates
         // that guard, so the task must be marked done first or the real side
         // refuses the delete while the (guard-unaware) mem side does not.
-        real.patch_task(task_id_real, mark_done()).await.unwrap();
+        real.patch_task(task_id_real, mark_done(), "operator".to_string()).await.unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.status == TaskStatus::Done));
-        mem.patch_task(task_id_mem, mark_done()).await.unwrap();
+        mem.patch_task(task_id_mem, mark_done(), "operator".to_string()).await.unwrap();
         compare_task(task_id_real.0);
         compare_epic(epic_id_real);
 

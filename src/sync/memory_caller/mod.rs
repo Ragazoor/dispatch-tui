@@ -54,6 +54,7 @@ use super::writes::{DrainReadBack, ReducerCaller, ReducerOutcome};
 mod agent_state;
 mod agents;
 mod bookmark;
+mod change_record;
 mod config;
 mod convert;
 mod dispatch_requests;
@@ -125,6 +126,7 @@ struct Tables {
     ready_marks: BTreeMap<i64, module::ReadyMark>,
     orchestrators: BTreeMap<i64, module::Orchestrator>,
     orchestrator_log: BTreeMap<i64, module::OrchestratorLogEntry>,
+    task_changes: BTreeMap<i64, module::TaskChange>,
     epic_notes: BTreeMap<i64, module::EpicNote>,
     waiting_items: BTreeMap<i64, module::WaitingItem>,
     user_profiles: BTreeMap<String, module::UserProfile>,
@@ -179,6 +181,7 @@ struct Tables {
     next_agent_id: i64,
     next_orchestrator_id: i64,
     next_log_entry_id: i64,
+    next_task_change_id: i64,
     next_epic_note_id: i64,
     next_waiting_item_id: i64,
 }
@@ -203,6 +206,7 @@ impl Tables {
             next_agent_id: 1,
             next_orchestrator_id: 1,
             next_log_entry_id: 1,
+            next_task_change_id: 1,
             next_epic_note_id: 1,
             next_waiting_item_id: 1,
             ..Self::default()
@@ -405,12 +409,12 @@ impl MemoryReducerCaller {
 
 #[async_trait]
 impl ReducerCaller for MemoryReducerCaller {
-    async fn create_task(&self, row: bindings::Task) -> Result<TaskId> {
-        self.apply_create_task(row)
+    async fn create_task(&self, row: bindings::Task, actor: String) -> Result<TaskId> {
+        self.apply_create_task(row, actor)
     }
 
-    async fn create_task_signalled(&self, row: bindings::Task) -> Result<TaskId> {
-        self.apply_create_task_signalled(row)
+    async fn create_task_signalled(&self, row: bindings::Task, actor: String) -> Result<TaskId> {
+        self.apply_create_task_signalled(row, actor)
     }
 
     async fn set_display_name(&self, name: String) -> Result<ReducerOutcome> {
@@ -461,8 +465,8 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_mark_task_ready(task, marked_by, agent_name)
     }
 
-    async fn clear_ready_mark(&self, task: TaskId) -> Result<ReducerOutcome> {
-        self.apply_clear_ready_mark(task)
+    async fn clear_ready_mark(&self, task: TaskId, actor: String) -> Result<ReducerOutcome> {
+        self.apply_clear_ready_mark(task, actor)
     }
 
     async fn ensure_orchestrator(&self, epic: EpicId, host: String) -> Result<ReducerOutcome> {
@@ -571,8 +575,13 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_restart_orchestrator(id, host)
     }
 
-    async fn patch_task(&self, id: TaskId, patch: bindings::TaskPatch) -> Result<ReducerOutcome> {
-        self.apply_patch_task(id, patch)
+    async fn patch_task(
+        &self,
+        id: TaskId,
+        patch: bindings::TaskPatch,
+        actor: String,
+    ) -> Result<ReducerOutcome> {
+        self.apply_patch_task(id, patch, actor)
     }
 
     async fn update_task(
@@ -584,6 +593,7 @@ impl ReducerCaller for MemoryReducerCaller {
         patch: bindings::TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
+        actor: String,
     ) -> Result<ReducerOutcome> {
         self.apply_update_task(
             id,
@@ -593,6 +603,7 @@ impl ReducerCaller for MemoryReducerCaller {
             patch,
             subscriber,
             bookmarked,
+            actor,
         )
     }
 
@@ -605,8 +616,9 @@ impl ReducerCaller for MemoryReducerCaller {
         id: TaskId,
         epic_id: Option<EpicId>,
         owner: String,
+        actor: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_set_task_epic(id, epic_id, owner)
+        self.apply_set_task_epic(id, epic_id, owner, actor)
     }
 
     async fn create_epic(&self, row: bindings::Epic) -> Result<EpicId> {
@@ -1021,8 +1033,9 @@ impl ReducerCaller for MemoryReducerCaller {
     async fn batch_patch_sub_status(
         &self,
         updates: Vec<(TaskId, SubStatus)>,
+        actor: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_batch_patch_sub_status(updates)
+        self.apply_batch_patch_sub_status(updates, actor)
     }
 
     async fn register_host(
@@ -1040,8 +1053,9 @@ impl ReducerCaller for MemoryReducerCaller {
         requester: String,
         origin: String,
         mode: String,
+        actor: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_request_dispatch(task, requester, origin, mode)
+        self.apply_request_dispatch(task, requester, origin, mode, actor)
     }
 
     async fn claim_dispatch_request(
@@ -1158,14 +1172,20 @@ impl ReducerCaller for MemoryReducerCaller {
         token: SessionRequestId,
         action: String,
         pr_url: String,
+        actor: String,
     ) -> Result<ReducerOutcome> {
         self.faulted("request_exit_session", || {
-            self.apply_request_exit_session(task, token, action, pr_url)
+            self.apply_request_exit_session(task, token, action, pr_url, actor)
         })
     }
 
-    async fn close_task(&self, task: TaskId, host: String) -> Result<ReducerOutcome> {
-        self.faulted("close_task", || self.apply_close_task(task, host))
+    async fn close_task(
+        &self,
+        task: TaskId,
+        host: String,
+        actor: String,
+    ) -> Result<ReducerOutcome> {
+        self.faulted("close_task", || self.apply_close_task(task, host, actor))
     }
 
     async fn orchestrator_close_task(

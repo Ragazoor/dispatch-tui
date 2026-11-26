@@ -17,10 +17,13 @@ async fn epic_pane_view_for(state: &Arc<McpState>, epic_id: EpicId) -> EpicPaneV
 async fn backlog_in(state: &Arc<McpState>, epic: EpicId) -> TaskId {
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            epic_id: Some(epic),
-            ..CreateTaskRequest::fixture("Backlog Task", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(epic),
+                ..CreateTaskRequest::fixture("Backlog Task", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap()
 }

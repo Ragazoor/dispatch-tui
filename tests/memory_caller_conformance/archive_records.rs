@@ -85,10 +85,20 @@ fn every_delete_path_archives_the_same_record_for_every_reader() {
                 owner: p.identity.clone(),
                 ..blank_task_in_epic(0)
             };
-            let id = p.real.create_task(row.clone()).await.unwrap();
+            let id = p
+                .real
+                .create_task(row.clone(), "operator".to_string())
+                .await
+                .unwrap();
             p.wait(|r| r.task(id).is_some()).await;
             p.mem.align_next_task_id(id.0);
-            assert_eq!(p.mem.create_task(row).await.unwrap(), id);
+            assert_eq!(
+                p.mem
+                    .create_task(row, "operator".to_string())
+                    .await
+                    .unwrap(),
+                id
+            );
             id
         };
 
@@ -99,7 +109,11 @@ fn every_delete_path_archives_the_same_record_for_every_reader() {
             ..blank_task_patch()
         };
         for id in [by_delete_task, by_batch, by_epic_delete, epic_less] {
-            both_apply!(p, |c| c.patch_task(id, done.clone()));
+            both_apply!(p, |c| c.patch_task(
+                id,
+                done.clone(),
+                "operator".to_string()
+            ));
         }
 
         both_apply!(p, |c| c.delete_task(by_delete_task));

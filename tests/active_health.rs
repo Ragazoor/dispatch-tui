@@ -29,7 +29,10 @@ async fn hook_event_flow_drives_sub_status_and_lifecycle() {
     .with_clock(Arc::new(clock.clone()));
 
     let id = svc
-        .create_task(CreateTaskParams::fixture("active health", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("active health", "/repo"),
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -38,9 +41,12 @@ async fn hook_event_flow_drives_sub_status_and_lifecycle() {
     // How the task reached Running is not what this test covers. The timestamp
     // fields are the current agent's (agents A4), so it has one.
     store.give_agent(id);
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let t = svc.get_task(id).await.unwrap();
     assert_eq!(t.status, TaskStatus::Running);

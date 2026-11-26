@@ -58,6 +58,7 @@ async fn additive_role_routed_sync_keeps_a_task_absent_from_the_emission() {
             .sub_status(crate::models::SubStatus::Active)
             .worktree(Some("/tmp/wt-pr-1"))
             .tmux_window(Some(&test_tmux_window("dispatch:7"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();

@@ -1,7 +1,7 @@
 use anyhow::Result;
 
 use crate::models::{
-    Agent, ArchivedTask, EpicId, FeedItem, NotificationWrite, StopOutcome, SubStatus,
+    Agent, ArchivedTask, ChangeActor, EpicId, FeedItem, NotificationWrite, StopOutcome, SubStatus,
     SubagentDrain, Task, TaskId, TaskStatus, UserPromptOutcome,
 };
 use crate::sync::{decode, encode, ReducerOutcome};
@@ -124,7 +124,7 @@ impl TaskCrud for Store {
         })
     }
 
-    async fn create_task(&self, req: CreateTaskRequest<'_>) -> Result<TaskId> {
+    async fn create_task(&self, req: CreateTaskRequest<'_>, actor: &ChangeActor) -> Result<TaskId> {
         // EVERY CREATE NEEDS A SETTLED IDENTITY NOW, not only an epic-less
         // one — `sync.allium: CreatesRequireASettledIdentity`. An epic-less
         // task still needs it for `owner` (`core.allium:
@@ -141,10 +141,14 @@ impl TaskCrud for Store {
             ""
         };
         let row = encode::create_task_row(&req, owner, &identity, &self.now());
-        self.caller.create_task(row).await
+        self.caller.create_task(row, actor.as_store()).await
     }
 
-    async fn create_task_signalled(&self, req: CreateTaskRequest<'_>) -> Result<TaskId> {
+    async fn create_task_signalled(
+        &self,
+        req: CreateTaskRequest<'_>,
+        actor: &ChangeActor,
+    ) -> Result<TaskId> {
         let identity = self
             .require_identity("there is no name to stamp on a new task; it was not created")
             .await?;
@@ -154,7 +158,9 @@ impl TaskCrud for Store {
             ""
         };
         let row = encode::create_task_row(&req, owner, &identity, &self.now());
-        self.caller.create_task_signalled(row).await
+        self.caller
+            .create_task_signalled(row, actor.as_store())
+            .await
     }
 
     /// tasks.allium: `DeleteTask`. A feed task's delete retires its
@@ -205,8 +211,11 @@ impl TaskCrud for Store {
             .applied()
     }
 
-    async fn clear_ready_mark(&self, id: TaskId) -> Result<()> {
-        self.caller.clear_ready_mark(id).await?.applied()
+    async fn clear_ready_mark(&self, id: TaskId, actor: &ChangeActor) -> Result<()> {
+        self.caller
+            .clear_ready_mark(id, actor.as_store())
+            .await?
+            .applied()
     }
 
     /// tasks.allium: `BatchDelete`'s atomic counterpart to `delete_task`/
@@ -222,7 +231,12 @@ impl TaskCrud for Store {
             .applied()
     }
 
-    async fn patch_task(&self, id: TaskId, patch: &TaskPatch<'_>) -> Result<()> {
+    async fn patch_task(
+        &self,
+        id: TaskId,
+        patch: &TaskPatch<'_>,
+        actor: &ChangeActor,
+    ) -> Result<()> {
         if !patch.has_changes() {
             return Ok(());
         }
@@ -234,7 +248,7 @@ impl TaskCrud for Store {
         // other rows is the store's — see
         // `sync.allium: StoreRejectsAnInvalidMutation`.
         self.caller
-            .patch_task(id, encode::task_patch(patch))
+            .patch_task(id, encode::task_patch(patch), actor.as_store())
             .await?
             .applied()
     }
@@ -245,6 +259,7 @@ impl TaskCrud for Store {
         epic: Option<Option<EpicId>>,
         patch: &TaskPatch<'_>,
         bookmarked: Option<bool>,
+        actor: &ChangeActor,
     ) -> Result<()> {
         // The person is needed only for a bookmark; one without an identity is
         // refused before the fields are sent, as `set_bookmark` refuses it.
@@ -273,6 +288,7 @@ impl TaskCrud for Store {
                 encode::task_patch(patch),
                 subscriber,
                 bookmarked,
+                actor.as_store(),
             )
             .await?
             .applied()
@@ -428,12 +444,16 @@ impl TaskCrud for Store {
         }
     }
 
-    async fn batch_patch_sub_status(&self, updates: &[(TaskId, SubStatus)]) -> Result<()> {
+    async fn batch_patch_sub_status(
+        &self,
+        updates: &[(TaskId, SubStatus)],
+        actor: &ChangeActor,
+    ) -> Result<()> {
         if updates.is_empty() {
             return Ok(());
         }
         self.caller
-            .batch_patch_sub_status(updates.to_vec())
+            .batch_patch_sub_status(updates.to_vec(), actor.as_store())
             .await?
             .applied()
     }

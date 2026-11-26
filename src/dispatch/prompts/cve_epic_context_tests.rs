@@ -4,12 +4,15 @@ use crate::store::{CreateTaskRequest, EpicCrud, EpicRead, Store, TaskCrud, TaskR
 
 async fn task_in_epic(db: &Store, epic_id: EpicId) -> crate::models::Task {
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            epic_id: Some(epic_id),
-            tag: Some(TaskTag::Fix),
-            ..CreateTaskRequest::fixture("[HIGH] repo: CVE-1", "/repo/test")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                epic_id: Some(epic_id),
+                tag: Some(TaskTag::Fix),
+                ..CreateTaskRequest::fixture("[HIGH] repo: CVE-1", "/repo/test")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.get_task(id).await.unwrap()

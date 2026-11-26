@@ -10,7 +10,10 @@ async fn running_task_with_window(
     let svc = task_svc(db);
     let mut params = make_task_params("/repo");
     params.epic_id = epic_id;
-    let id = svc.create_task(params).await.unwrap();
+    let id = svc
+        .create_task(params, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let window = crate::models::TmuxWindow::for_task(id);
     db.give_agent(id);
     svc.update_task(
@@ -18,6 +21,7 @@ async fn running_task_with_window(
             .status(TaskStatus::Running)
             .worktree(FieldUpdate::Set("/repo/.worktrees/wt".to_string()))
             .tmux_window(crate::service::TmuxWindowUpdate::Set(window.clone())),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();

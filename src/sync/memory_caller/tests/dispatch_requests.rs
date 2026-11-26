@@ -66,7 +66,13 @@ pub(super) async fn request(
     mode: &str,
 ) -> ReducerOutcome {
     caller
-        .request_dispatch(task, host.into(), origin.into(), mode.into())
+        .request_dispatch(
+            task,
+            host.into(),
+            origin.into(),
+            mode.into(),
+            "operator".to_string(),
+        )
         .await
         .unwrap()
 }
@@ -74,7 +80,10 @@ pub(super) async fn request(
 /// A backlog task, requested by [`HOST`] from the TUI with an explicit
 /// `dispatch` mode, and claimed by its host.
 async fn provisioning_request(caller: &MemoryReducerCaller) -> (TaskId, DispatchRequestId) {
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let id = request_id(request(caller, task, HOST, "user", "dispatch").await);
     assert!(caller
         .claim_dispatch_request(id, HOST.into())
@@ -92,7 +101,10 @@ async fn provisioning_request(caller: &MemoryReducerCaller) -> (TaskId, Dispatch
 #[tokio::test]
 async fn request_dispatch_claims_the_task_and_writes_a_requested_row() {
     let (caller, rows) = caller();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
 
     let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
 
@@ -129,14 +141,23 @@ async fn request_dispatch_claims_the_task_and_writes_a_requested_row() {
 async fn request_dispatch_derives_the_mode_only_when_none_is_named() {
     let (caller, rows) = caller();
     let research = caller
-        .create_task(bindings::Task {
-            tag: "research".into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                tag: "research".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
-    let plain = caller.create_task(blank_task()).await.unwrap();
-    let quick = caller.create_task(blank_task()).await.unwrap();
+    let plain = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
+    let quick = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
 
     let r = request_id(request(&caller, research, HOST, "mcp", "").await);
     let p = request_id(request(&caller, plain, HOST, "user", "").await);
@@ -169,7 +190,10 @@ async fn request_dispatch_refuses_and_writes_nothing() {
     let (caller, rows) = caller();
 
     // Not backlog: already claimed by an earlier request.
-    let claimed = caller.create_task(blank_task()).await.unwrap();
+    let claimed = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     request_id(request(&caller, claimed, HOST, "user", "dispatch").await);
     let before = rows.dispatch_requests().len();
     match request(&caller, claimed, HOST, "mcp", "").await {
@@ -184,11 +208,14 @@ async fn request_dispatch_refuses_and_writes_nothing() {
 
     // Owned elsewhere: backlog, but its worktree is on another machine.
     let foreign = caller
-        .create_task(bindings::Task {
-            worktree: "/elsewhere/.worktrees/9-x".into(),
-            host: OTHER_HOST.into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                worktree: "/elsewhere/.worktrees/9-x".into(),
+                host: OTHER_HOST.into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     assert!(
@@ -211,6 +238,7 @@ async fn request_dispatch_refuses_and_writes_nothing() {
                 status: Some("backlog".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -224,7 +252,10 @@ async fn request_dispatch_refuses_and_writes_nothing() {
 #[tokio::test]
 async fn request_dispatch_refuses_an_unknown_origin_or_mode() {
     let (caller, rows) = caller();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
 
     assert!(matches!(
         request(&caller, task, HOST, "cron", "").await,
@@ -248,7 +279,10 @@ async fn request_dispatch_refuses_an_unknown_origin_or_mode() {
 #[tokio::test]
 async fn claim_dispatch_request_is_the_hosts_and_happens_once() {
     let (caller, rows) = caller();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
 
     let foreign = caller
@@ -396,7 +430,10 @@ async fn a_dispatched_report_past_the_deadline_is_refused() {
 #[tokio::test]
 async fn a_new_epic_chain_request_is_refused() {
     let (caller, rows) = caller();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
 
     match request(&caller, task, HOST, "epic_chain", "").await {
         ReducerOutcome::Refused(why) => assert!(why.contains("epic_chain"), "{why}"),
@@ -410,7 +447,10 @@ async fn a_new_epic_chain_request_is_refused() {
 #[tokio::test]
 async fn reports_are_refused_from_another_host_or_off_a_requested_row() {
     let (caller, _rows) = caller();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
 
     let unclaimed = caller
@@ -476,6 +516,7 @@ async fn a_failure_does_not_release_a_task_that_moved_on() {
                 host: Some(HOST.into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -552,9 +593,15 @@ async fn the_backstop_leaves_a_finished_row_alone() {
 async fn fail_interrupted_fails_only_this_hosts_provisioning_rows() {
     let (caller, rows) = caller();
     let (interrupted_task, interrupted) = provisioning_request(&caller).await;
-    let waiting_task = caller.create_task(blank_task()).await.unwrap();
+    let waiting_task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let waiting = request_id(request(&caller, waiting_task, HOST, "user", "dispatch").await);
-    let other_task = caller.create_task(blank_task()).await.unwrap();
+    let other_task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let other = request_id(request(&caller, other_task, OTHER_HOST, "user", "dispatch").await);
     caller
         .claim_dispatch_request(other, OTHER_HOST.into())
@@ -596,7 +643,10 @@ async fn fail_interrupted_fails_only_this_hosts_provisioning_rows() {
 async fn deleting_a_task_removes_its_request_rows() {
     let (caller, rows) = caller();
     let (single, single_req) = provisioning_request(&caller).await;
-    let batched = caller.create_task(blank_task()).await.unwrap();
+    let batched = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let batched_req = request_id(request(&caller, batched, HOST, "user", "dispatch").await);
     // Only a done task may be deleted (`tasks.allium: DeleteTask`): both are
     // moved to done by hand while their requests are still open.
@@ -609,6 +659,7 @@ async fn deleting_a_task_removes_its_request_rows() {
                     sub_status: Some("none".into()),
                     ..blank_task_patch()
                 },
+                "operator".to_string(),
             )
             .await
             .unwrap()
@@ -641,7 +692,7 @@ async fn close_task_fails_an_open_dispatch_request() {
     let (task, id) = provisioning_request(&caller).await;
 
     caller
-        .close_task(task, HOST.into())
+        .close_task(task, HOST.into(), "operator".to_string())
         .await
         .unwrap()
         .applied()
@@ -660,16 +711,25 @@ async fn close_task_fails_an_open_dispatch_request() {
 #[tokio::test]
 async fn a_new_request_prunes_old_finished_dispatch_rows() {
     let (caller, rows, clock) = caller_with_clock();
-    let old_task = caller.create_task(blank_task()).await.unwrap();
+    let old_task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let old = request_id(request(&caller, old_task, HOST, "user", "dispatch").await);
     assert!(caller.expire_dispatch_request(old).won());
 
     clock.advance(chrono::Duration::days(15));
-    let recent_task = caller.create_task(blank_task()).await.unwrap();
+    let recent_task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let recent = request_id(request(&caller, recent_task, HOST, "user", "dispatch").await);
     assert!(caller.expire_dispatch_request(recent).won());
     clock.advance(chrono::Duration::days(1));
-    let next_task = caller.create_task(blank_task()).await.unwrap();
+    let next_task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let next = request_id(request(&caller, next_task, HOST, "user", "dispatch").await);
 
     assert!(rows.dispatch_request(old).is_none(), "15+ days old: pruned");
@@ -683,7 +743,10 @@ async fn a_new_request_prunes_old_finished_dispatch_rows() {
 async fn request_rows_are_pushed_into_shared_rows_for_the_board() {
     let (caller, rows) = caller();
     let mut changed = rows.changed();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     changed.borrow_and_update();
 
     request_id(request(&caller, task, HOST, "user", "research").await);
@@ -703,7 +766,10 @@ async fn request_rows_are_pushed_into_shared_rows_for_the_board() {
 #[tokio::test]
 async fn a_request_records_its_caller_as_requested_by() {
     let (caller, rows) = caller();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
 
     let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
 
@@ -718,7 +784,10 @@ async fn a_request_for_a_host_the_caller_does_not_own_is_refused() {
     let caller = caller
         .with_registered_host("their-host", "beef")
         .with_registered_host("fresh-host", "");
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
 
     for host in ["their-host", "fresh-host", "nowhere"] {
         match request(&caller, task, host, "user", "dispatch").await {
@@ -736,7 +805,10 @@ async fn a_request_for_a_host_the_caller_does_not_own_is_refused() {
 async fn claims_reports_and_the_sweep_are_refused_for_a_host_the_caller_does_not_own() {
     let (caller, rows) = caller();
     let (_task, provisioning) = provisioning_request(&caller).await;
-    let waiting_task = caller.create_task(blank_task()).await.unwrap();
+    let waiting_task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let waiting = request_id(request(&caller, waiting_task, HOST, "user", "dispatch").await);
     let caller = caller.with_registered_host(HOST, "beef");
 
@@ -792,10 +864,16 @@ fn to_status(status: &str) -> bindings::TaskPatch {
 #[tokio::test]
 async fn moving_back_to_backlog_fails_a_waiting_request() {
     let (caller, rows) = caller();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
 
-    caller.patch_task(task, to_status("backlog")).await.unwrap();
+    caller
+        .patch_task(task, to_status("backlog"), "operator".to_string())
+        .await
+        .unwrap();
 
     let row = rows.dispatch_request(id).unwrap();
     assert_eq!(row.state, DispatchRequestState::Failed);
@@ -815,7 +893,10 @@ async fn moving_back_to_backlog_refuses_the_provisioning_report() {
     let (caller, rows) = caller();
     let (task, id) = provisioning_request(&caller).await;
 
-    caller.patch_task(task, to_status("backlog")).await.unwrap();
+    caller
+        .patch_task(task, to_status("backlog"), "operator".to_string())
+        .await
+        .unwrap();
     assert_eq!(
         rows.dispatch_request(id).unwrap().state,
         DispatchRequestState::Provisioning
@@ -853,12 +934,18 @@ async fn moving_back_to_backlog_refuses_the_provisioning_report() {
 #[tokio::test]
 async fn moving_to_done_gives_up_the_launch() {
     let (caller, rows) = caller();
-    let waiting = caller.create_task(blank_task()).await.unwrap();
+    let waiting = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let waiting_id = request_id(request(&caller, waiting, HOST, "user", "dispatch").await);
     let (provisioning, id) = provisioning_request(&caller).await;
-    caller.patch_task(waiting, to_status("done")).await.unwrap();
     caller
-        .patch_task(provisioning, to_status("done"))
+        .patch_task(waiting, to_status("done"), "operator".to_string())
+        .await
+        .unwrap();
+    caller
+        .patch_task(provisioning, to_status("done"), "operator".to_string())
         .await
         .unwrap();
 

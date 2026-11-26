@@ -20,10 +20,13 @@ async fn task_identity_writes_trajectory_entry() {
     let (router, db, mut bg_done) = common::test_router_with_bg_done(data_dir.path()).await;
 
     let task_id: TaskId = db
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("trajectory-test-task", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("trajectory-test-task", "/r")
+            },
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -92,10 +95,13 @@ async fn task_identity_without_worktree_still_writes_trajectory() {
     let (router, db, mut bg_done) = common::test_router_with_bg_done(data_dir.path()).await;
 
     let task_id: TaskId = db
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("no-worktree-task", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("no-worktree-task", "/r")
+            },
+            &dispatch_tui::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

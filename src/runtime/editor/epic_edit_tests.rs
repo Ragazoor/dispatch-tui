@@ -429,10 +429,13 @@ fn shown_group(app: &App, epic: crate::models::EpicId) -> bool {
 
 async fn task_on(db: &Store, epic: crate::models::EpicId, repo: &str) {
     use crate::store::{CreateTaskRequest, TaskCrud};
-    db.create_task(CreateTaskRequest {
-        epic_id: Some(epic),
-        ..CreateTaskRequest::fixture("task", repo)
-    })
+    db.create_task(
+        CreateTaskRequest {
+            epic_id: Some(epic),
+            ..CreateTaskRequest::fixture("task", repo)
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap();
 }

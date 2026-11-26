@@ -280,11 +280,14 @@ mod prepare_inputs {
         let db = rt.db_write().clone();
         let epic = db.create_epic("Chained Epic", "desc", None).await.unwrap();
         let task_id = db
-            .create_task(CreateTaskRequest {
-                description: "desc",
-                epic_id: Some(epic.id),
-                ..CreateTaskRequest::fixture("title", "/repo/a")
-            })
+            .create_task(
+                CreateTaskRequest {
+                    description: "desc",
+                    epic_id: Some(epic.id),
+                    ..CreateTaskRequest::fixture("title", "/repo/a")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let task = db.get_task(task_id).await.unwrap();
@@ -330,7 +333,10 @@ mod review_command_input {
         let (rt, _app) = test_runtime().await;
         let db = rt.db_write().clone();
         let task_id = db
-            .create_task(CreateTaskRequest::fixture("title", "/repo/a"))
+            .create_task(
+                CreateTaskRequest::fixture("title", "/repo/a"),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let task = db.get_task(task_id).await.unwrap();
@@ -383,7 +389,10 @@ mod bot_logins_input {
         let (rt, _app) = test_runtime().await;
         let db = rt.db_write().clone();
         let task_id = db
-            .create_task(CreateTaskRequest::fixture("title", "/repo/a"))
+            .create_task(
+                CreateTaskRequest::fixture("title", "/repo/a"),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let mut task = db.get_task(task_id).await.unwrap();
@@ -608,12 +617,21 @@ mod off_board_dispatch {
         let slug = format!("{}-{}", task.id.0, models::slugify(&task.title));
         let (_repo, repo_path, _) = crate::dispatch::tests::make_test_repo_with_worktree(&slug);
         rt.db_write()
-            .patch_task(task.id, &store::TaskPatch::new().repo_path(&repo_path))
+            .patch_task(
+                task.id,
+                &store::TaskPatch::new().repo_path(&repo_path),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         assert!(matches!(
             rt.task_svc
-                .request_dispatch(task.id, models::DispatchOrigin::Mcp, None)
+                .request_dispatch(
+                    task.id,
+                    models::DispatchOrigin::Mcp,
+                    None,
+                    &crate::models::ChangeActor::Operator
+                )
                 .await
                 .unwrap(),
             RequestDispatchAnswer::Requested(_)

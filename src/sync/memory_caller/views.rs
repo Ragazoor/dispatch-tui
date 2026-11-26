@@ -84,6 +84,11 @@ impl StoreReads for Tables {
     fn ready_mark_of(&self, task_id: i64) -> Option<module::ReadyMark> {
         self.ready_marks.get(&task_id).cloned()
     }
+    fn changes_of_task(&self, task_id: i64) -> Vec<module::TaskChange> {
+        keep(self.task_changes.values().cloned(), |c| {
+            c.task_id == task_id
+        })
+    }
     fn orchestrator(&self, id: i64) -> Option<module::Orchestrator> {
         self.orchestrators.get(&id).cloned()
     }
@@ -236,6 +241,10 @@ impl MemoryReducerCaller {
             "visible_orchestrator_log" => ids(module::orchestrator_log_of_held(t, who)
                 .iter()
                 .map(|e| e.id)
+                .collect()),
+            "visible_task_changes" => ids(module::task_changes_of_held(t, who)
+                .iter()
+                .map(|c| c.id)
                 .collect()),
             "visible_epic_notes" => ids(module::epic_notes_of_held(t, who)
                 .iter()

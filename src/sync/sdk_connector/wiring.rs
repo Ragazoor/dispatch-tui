@@ -17,8 +17,8 @@ use crate::spacetime::bindings::{
     VisibleLearningRetrievalsTableAccess as _, VisibleLearningsTableAccess as _,
     VisibleOrchestratorLogTableAccess as _, VisibleOrchestratorsTableAccess as _,
     VisiblePollOwnersTableAccess as _, VisibleReadyMarksTableAccess as _,
-    VisibleSessionRequestsTableAccess as _, VisibleWaitingItemsTableAccess as _,
-    VisibleWorkPackageLinksTableAccess as _,
+    VisibleSessionRequestsTableAccess as _, VisibleTaskChangesTableAccess as _,
+    VisibleWaitingItemsTableAccess as _, VisibleWorkPackageLinksTableAccess as _,
 };
 use crate::sync::SharedRows;
 
@@ -300,6 +300,14 @@ fn shared_views(mode: Mode, rows: &Arc<SharedRows>, db: &bindings::RemoteTables)
         visible_orchestrator_log,
         upsert_orchestrator_log_entry,
         retire_orchestrator_log_entry
+    );
+    wire_view!(
+        mode,
+        rows,
+        db,
+        visible_task_changes,
+        upsert_task_change,
+        retire_task_change
     );
     wire_view!(
         mode,

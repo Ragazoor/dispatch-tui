@@ -62,10 +62,14 @@ impl TaskService {
         task_id: TaskId,
         origin: DispatchOrigin,
         mode: Option<DispatchMode>,
+        actor: &crate::models::ChangeActor,
     ) -> Result<RequestDispatchAnswer, ServiceError> {
         // The module rolls up the claimed task's epic chain in the same
         // transaction (`RequestDispatch`), so nothing is recalculated here.
-        Ok(self.db.request_dispatch(task_id, origin, mode).await?)
+        Ok(self
+            .db
+            .request_dispatch(task_id, origin, mode, actor)
+            .await?)
     }
 
     /// `orchestrators.allium: OrchestratorStartsATask`: [`Self::request_dispatch`]

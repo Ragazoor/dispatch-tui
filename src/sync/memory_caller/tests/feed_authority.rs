@@ -481,7 +481,12 @@ async fn a_task_move_or_detach_keeps_its_claim_and_bookmarks() {
     let everyone = vec!["bob".to_string(), "me".to_string()];
 
     caller
-        .set_task_epic(TaskId(10), Some(EpicId(2)), String::new())
+        .set_task_epic(
+            TaskId(10),
+            Some(EpicId(2)),
+            String::new(),
+            "operator".to_string(),
+        )
         .await
         .unwrap()
         .applied()
@@ -490,7 +495,7 @@ async fn a_task_move_or_detach_keeps_its_claim_and_bookmarks() {
     assert_eq!(bookmarked(&caller), everyone, "move");
 
     caller
-        .set_task_epic(TaskId(10), None, String::new())
+        .set_task_epic(TaskId(10), None, String::new(), "operator".to_string())
         .await
         .unwrap()
         .applied()

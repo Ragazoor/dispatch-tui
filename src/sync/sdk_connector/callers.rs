@@ -194,13 +194,13 @@ impl ReducerCaller for SdkReducerCaller {
     /// both are the caller's; returning either returns a task the caller just
     /// made. What it cannot do is return somebody else's row, because the
     /// creator and the creation instant are ours.
-    async fn create_task(&self, row: bindings::Task) -> anyhow::Result<TaskId> {
+    async fn create_task(&self, row: bindings::Task, actor: String) -> anyhow::Result<TaskId> {
         let wanted = row.clone();
         created_call!(
             self,
             "the new task",
             "task",
-            create_task_then(row),
+            create_task_then(row, actor),
             own_tasks,
             |t| matches_create(t, &wanted)
         )
@@ -209,13 +209,17 @@ impl ReducerCaller for SdkReducerCaller {
 
     /// [`Self::create_task`] through the signalling reducer, matched the same
     /// way.
-    async fn create_task_signalled(&self, row: bindings::Task) -> anyhow::Result<TaskId> {
+    async fn create_task_signalled(
+        &self,
+        row: bindings::Task,
+        actor: String,
+    ) -> anyhow::Result<TaskId> {
         let wanted = row.clone();
         created_call!(
             self,
             "the new task",
             "task",
-            create_task_signalled_then(row),
+            create_task_signalled_then(row, actor),
             own_tasks,
             |t| matches_create(t, &wanted)
         )
@@ -298,11 +302,15 @@ impl ReducerCaller for SdkReducerCaller {
         )
     }
 
-    async fn clear_ready_mark(&self, task: TaskId) -> anyhow::Result<ReducerOutcome> {
+    async fn clear_ready_mark(
+        &self,
+        task: TaskId,
+        actor: String,
+    ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "clearing the ready mark",
-            clear_ready_mark_then(task.0)
+            clear_ready_mark_then(task.0, actor)
         )
     }
 
@@ -546,8 +554,9 @@ impl ReducerCaller for SdkReducerCaller {
         &self,
         id: TaskId,
         patch: bindings::TaskPatch,
+        actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(self, "the task change", patch_task_then(id.0, patch))
+        answered_call!(self, "the task change", patch_task_then(id.0, patch, actor))
     }
 
     async fn update_task(
@@ -559,6 +568,7 @@ impl ReducerCaller for SdkReducerCaller {
         patch: bindings::TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
+        actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
@@ -570,7 +580,8 @@ impl ReducerCaller for SdkReducerCaller {
                 host,
                 patch,
                 subscriber,
-                bookmarked
+                bookmarked,
+                actor
             )
         )
     }
@@ -584,11 +595,12 @@ impl ReducerCaller for SdkReducerCaller {
         id: TaskId,
         epic_id: Option<EpicId>,
         owner: String,
+        actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the epic move",
-            set_task_epic_then(id.0, encode::epic_ref(epic_id), owner)
+            set_task_epic_then(id.0, encode::epic_ref(epic_id), owner, actor)
         )
     }
 
@@ -1378,11 +1390,12 @@ impl ReducerCaller for SdkReducerCaller {
     async fn batch_patch_sub_status(
         &self,
         updates: Vec<(TaskId, SubStatus)>,
+        actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the sub-status batch",
-            batch_patch_sub_status_then(encode::sub_status_updates(&updates))
+            batch_patch_sub_status_then(encode::sub_status_updates(&updates), actor)
         )
     }
 
@@ -1412,6 +1425,7 @@ impl ReducerCaller for SdkReducerCaller {
         requester: String,
         origin: String,
         mode: String,
+        actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let connection = self.connection()?;
         let host = requester.clone();
@@ -1421,6 +1435,7 @@ impl ReducerCaller for SdkReducerCaller {
                 requester,
                 origin,
                 mode,
+                actor,
                 move |ctx, result| {
                     fire(
                         tx,
@@ -1612,6 +1627,7 @@ impl ReducerCaller for SdkReducerCaller {
         token: SessionRequestId,
         action: String,
         pr_url: String,
+        actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let connection = self.connection()?;
         awaiting_answer("the exit-session request", move |tx| {
@@ -1620,6 +1636,7 @@ impl ReducerCaller for SdkReducerCaller {
                 token.0,
                 action,
                 pr_url,
+                actor,
                 move |ctx, result| {
                     fire(
                         tx,
@@ -1644,8 +1661,13 @@ impl ReducerCaller for SdkReducerCaller {
         .await
     }
 
-    async fn close_task(&self, task: TaskId, host: String) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(self, "the close", close_task_then(task.0, host))
+    async fn close_task(
+        &self,
+        task: TaskId,
+        host: String,
+        actor: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(self, "the close", close_task_then(task.0, host, actor))
     }
 
     async fn orchestrator_close_task(

@@ -611,9 +611,13 @@ async fn seed_flat_task(
     .await
     .unwrap();
     let task = db.list_tasks_for_epic(parent).await.remove(0);
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Running))
-        .await
-        .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     task
 }
 

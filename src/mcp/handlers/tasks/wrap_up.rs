@@ -247,7 +247,7 @@ async fn settled_request(state: &McpState, task_id: TaskId, token: SessionReques
 pub(crate) async fn handle_exit_session(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     let parsed = match parse_args::<ExitSessionArgs>(&id, args) {
@@ -279,7 +279,13 @@ pub(crate) async fn handle_exit_session(
 
     match state
         .task_svc
-        .request_exit_session(task_id, token, action.mode(), parsed.pr_url)
+        .request_exit_session(
+            task_id,
+            token,
+            action.mode(),
+            parsed.pr_url,
+            &super::super::orchestration::change_actor(state, identity).await,
+        )
         .await
     {
         // The module applied the close, consumed the token and wrote the

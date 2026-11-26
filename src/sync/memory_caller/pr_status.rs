@@ -49,7 +49,11 @@ impl MemoryReducerCaller {
                 next.phoenix = false;
             }
             let merged = next.status == "done";
-            self.write_task(&mut tables, next)?;
+            self.write_task(
+                &mut tables,
+                next,
+                &module::system_actor(module::SYSTEM_PR_POLLER),
+            )?;
             if merged {
                 // The merge took the window with it (agents.allium, A4).
                 module::update_current_agent(&mut self.agent_store(&mut tables), task.0, |agent| {
@@ -78,7 +82,11 @@ impl MemoryReducerCaller {
                 return Ok(());
             };
             if let Some(next) = module::apply_pr_unreadable(row, &self.now()) {
-                self.write_task(&mut tables, next)?;
+                self.write_task(
+                    &mut tables,
+                    next,
+                    &module::system_actor(module::SYSTEM_PR_POLLER),
+                )?;
             }
             Ok(())
         })())

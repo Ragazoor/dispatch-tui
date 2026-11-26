@@ -209,11 +209,21 @@ impl Pair<'_> {
             created_by: self.identity.clone(),
             ..blank_task_in_epic(epic)
         };
-        let id = self.real.create_task_signalled(row.clone()).await.unwrap();
+        let id = self
+            .real
+            .create_task_signalled(row.clone(), "operator".to_string())
+            .await
+            .unwrap();
         self.wait(|r| r.task(id).is_some() && r.unseen_task_ids().contains(&id))
             .await;
         self.mem.align_next_task_id(id.0);
-        assert_eq!(self.mem.create_task_signalled(row).await.unwrap(), id);
+        assert_eq!(
+            self.mem
+                .create_task_signalled(row, "operator".to_string())
+                .await
+                .unwrap(),
+            id
+        );
         assert!(self.rows_mem.unseen_task_ids().contains(&id));
         id
     }
@@ -253,10 +263,20 @@ pub(super) async fn make_task(p: &Pair<'_>, epic: i64) -> TaskId {
         created_by: p.identity.clone(),
         ..blank_task_in_epic(epic)
     };
-    let id = p.real.create_task(row.clone()).await.unwrap();
+    let id = p
+        .real
+        .create_task(row.clone(), "operator".to_string())
+        .await
+        .unwrap();
     p.wait(|r| r.task(id).is_some()).await;
     p.mem.align_next_task_id(id.0);
-    assert_eq!(p.mem.create_task(row).await.unwrap(), id);
+    assert_eq!(
+        p.mem
+            .create_task(row, "operator".to_string())
+            .await
+            .unwrap(),
+        id
+    );
     id
 }
 
@@ -279,8 +299,12 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                 let dest_epic = Some(EpicId(dest));
                 let (r, m) = match path {
                     MovePath::SetTaskEpic => (
-                        p.real.set_task_epic(task, dest_epic, String::new()).await,
-                        p.mem.set_task_epic(task, dest_epic, String::new()).await,
+                        p.real
+                            .set_task_epic(task, dest_epic, String::new(), "operator".to_string())
+                            .await,
+                        p.mem
+                            .set_task_epic(task, dest_epic, String::new(), "operator".to_string())
+                            .await,
                     ),
                     _ => (
                         p.real
@@ -292,6 +316,7 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                                 blank_task_patch(),
                                 String::new(),
                                 None,
+                                "operator".to_string(),
                             )
                             .await,
                         p.mem
@@ -303,6 +328,7 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                                 blank_task_patch(),
                                 String::new(),
                                 None,
+                                "operator".to_string(),
                             )
                             .await,
                     ),
@@ -315,7 +341,12 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
 
             let to_id = Some(EpicId(to));
             if matches!(path, MovePath::SetTaskEpic) {
-                both_apply!(p, |c| c.set_task_epic(task, to_id, String::new()));
+                both_apply!(p, |c| c.set_task_epic(
+                    task,
+                    to_id,
+                    String::new(),
+                    "operator".to_string()
+                ));
             } else {
                 both_apply!(p, |c| c.update_task(
                     task,
@@ -325,6 +356,7 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                     blank_task_patch(),
                     String::new(),
                     None,
+                    "operator".to_string(),
                 ));
             }
             p.assert_move_rules(&label, task, to).await;
@@ -338,7 +370,11 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                 ..blank_task_patch()
             };
             if matches!(path, MovePath::PatchTaskRepoReroute) {
-                both_apply!(p, |c| c.patch_task(task, patch.clone()));
+                both_apply!(p, |c| c.patch_task(
+                    task,
+                    patch.clone(),
+                    "operator".to_string()
+                ));
             } else {
                 both_apply!(p, |c| c.update_task(
                     task,
@@ -348,6 +384,7 @@ async fn run_path(p: &Pair<'_>, path: MovePath) {
                     patch.clone(),
                     String::new(),
                     None,
+                    "operator".to_string(),
                 ));
             }
             p.wait(|r| r.task(task).and_then(|t| t.epic_id) != Some(EpicId(sub)))

@@ -524,13 +524,16 @@ async fn create_task_both(
     rows_mem: &SharedRows,
     row: bindings::Task,
 ) -> TaskId {
-    let id = real.create_task(row.clone()).await.unwrap();
+    let id = real
+        .create_task(row.clone(), "operator".to_string())
+        .await
+        .unwrap();
     real_rows_reach(rows_real, "the created task", || {
         rows_real.task(id).is_some()
     })
     .await;
     mem.align_next_task_id(id.0);
-    mem.create_task(row).await.unwrap();
+    mem.create_task(row, "operator".to_string()).await.unwrap();
     assert!(rows_mem.task(id).is_some(), "the twin stores the task");
     id
 }

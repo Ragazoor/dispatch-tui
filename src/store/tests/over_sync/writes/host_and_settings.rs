@@ -178,7 +178,10 @@ async fn feed_upsert_with_no_settled_identity_still_applies_with_an_empty_create
 async fn an_empty_sub_status_batch_never_calls_the_writer() {
     let (writer, caller) = writer_with(RecordingCaller::returning(&[]));
 
-    writer.batch_patch_sub_status(&[]).await.unwrap();
+    writer
+        .batch_patch_sub_status(&[], &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     assert!(caller.sent().is_empty());
 }
@@ -188,10 +191,13 @@ async fn batch_patch_sub_status_sends_the_whole_batch_in_one_call() {
     let (writer, caller) = writer_with(RecordingCaller::returning(&[]));
 
     writer
-        .batch_patch_sub_status(&[
-            (TaskId(1), SubStatus::Active),
-            (TaskId(2), SubStatus::Stale),
-        ])
+        .batch_patch_sub_status(
+            &[
+                (TaskId(1), SubStatus::Active),
+                (TaskId(2), SubStatus::Stale),
+            ],
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -395,13 +401,23 @@ async fn every_store_mutation_reaches_the_transport() {
     let (db, caller) = writer_with(RecordingCaller::default());
     let now = at();
 
-    db.create_task(a_request()).await.unwrap();
-    db.patch_task(TaskId(1), &TaskPatch::new().title("t"))
+    db.create_task(a_request(), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    db.set_task_epic_id(TaskId(1), Some(EpicId(2)))
-        .await
-        .unwrap();
+    db.patch_task(
+        TaskId(1),
+        &TaskPatch::new().title("t"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.set_task_epic_id(
+        TaskId(1),
+        Some(EpicId(2)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.delete_task(TaskId(1)).await.unwrap();
     // The default caller reads no id back, which the store reports as an
     // error AFTER the call reached the transport — the only part asserted here.
@@ -410,6 +426,7 @@ async fn every_store_mutation_reaches_the_transport() {
         TaskId(1),
         crate::models::DispatchOrigin::User,
         None,
+        &crate::models::ChangeActor::Operator,
     )
     .await;
     {
@@ -439,9 +456,17 @@ async fn every_store_mutation_reaches_the_transport() {
             .await
             .unwrap();
         let _ = db
-            .request_exit_session(TaskId(1), request, WrapUpMode::Done, None)
+            .request_exit_session(
+                TaskId(1),
+                request,
+                WrapUpMode::Done,
+                None,
+                &crate::models::ChangeActor::Operator,
+            )
             .await;
-        db.close_task(TaskId(1)).await.unwrap();
+        db.close_task(TaskId(1), &crate::models::ChangeActor::Operator)
+            .await
+            .unwrap();
         db.fail_interrupted_session_requests().await.unwrap();
     }
 
@@ -505,9 +530,12 @@ async fn every_store_mutation_reaches_the_transport() {
         .await
         .unwrap();
 
-    db.batch_patch_sub_status(&[(TaskId(1), SubStatus::Active)])
-        .await
-        .unwrap();
+    db.batch_patch_sub_status(
+        &[(TaskId(1), SubStatus::Active)],
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     db.claim_poll_owner(crate::models::PollScopeId::Epic(EpicId(1)))
         .await

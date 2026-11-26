@@ -24,10 +24,13 @@ async fn wrap_up_rejects_backlog_task() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -48,11 +51,14 @@ async fn wrap_up_accepts_running_blocked_task() {
     let (state, db) = test_state_with_host(rebase_ok_runner(), None, None).await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("My Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("My Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -61,6 +67,7 @@ async fn wrap_up_accepts_running_blocked_task() {
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-my-task"))
             .sub_status(crate::models::SubStatus::NeedsInput),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -87,11 +94,14 @@ async fn wrap_up_accepts_running_active_task() {
     let (state, db) = test_state_with_host(rebase_ok_runner(), None, None).await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -99,6 +109,7 @@ async fn wrap_up_accepts_running_active_task() {
         &store::TaskPatch::new()
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-t")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -129,11 +140,14 @@ async fn wrap_up_rebase_response_demands_exit_session_imperatively() {
     let (state, db) = test_state_with_host(rebase_ok_runner(), None, None).await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -141,6 +155,7 @@ async fn wrap_up_rebase_response_demands_exit_session_imperatively() {
         &store::TaskPatch::new()
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-t")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -195,11 +210,14 @@ async fn wrap_up_task_no_worktree() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -220,11 +238,14 @@ async fn wrap_up_invalid_action() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
@@ -234,6 +255,7 @@ async fn wrap_up_invalid_action() {
             &store::TaskPatch::new()
                 .host(Some(crate::store::MEMORY_HOST_ID))
                 .worktree(Some("/repo/.worktrees/1-t")),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -255,11 +277,14 @@ async fn wrap_up_rebase_returns_started() {
     let (state, db) = test_state_with_host(rebase_ok_runner(), None, None).await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("My Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("My Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -267,6 +292,7 @@ async fn wrap_up_rebase_returns_started() {
         &store::TaskPatch::new()
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-my-task")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -342,11 +368,14 @@ async fn wrap_up_done_returns_exit_token() {
     let (state, db) = wrap_up_state_with_db().await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.give_agent(task_id);
@@ -356,6 +385,7 @@ async fn wrap_up_done_returns_exit_token() {
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-t"))
             .tmux_window(Some(&test_tmux_window("task-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -411,11 +441,14 @@ async fn wrap_up_pr_defers_review_and_url_to_exit_session() {
     let state = wrap_up_state_with_db().await.0;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("PR Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("PR Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
@@ -425,6 +458,7 @@ async fn wrap_up_pr_defers_review_and_url_to_exit_session() {
             &store::TaskPatch::new()
                 .host(Some(crate::store::MEMORY_HOST_ID))
                 .worktree(Some("/repo/.worktrees/1-pr-task")),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -472,11 +506,14 @@ async fn wrap_up_pr_response_contains_token_and_no_retro_instruction() {
     let state = wrap_up_state_with_db().await.0;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
@@ -486,6 +523,7 @@ async fn wrap_up_pr_response_contains_token_and_no_retro_instruction() {
             &store::TaskPatch::new()
                 .host(Some(crate::store::MEMORY_HOST_ID))
                 .worktree(Some("/repo/.worktrees/1-t")),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -611,11 +649,14 @@ async fn wrap_up_rebase_conflict_returns_error() {
     .await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("Conflict Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("Conflict Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -623,6 +664,7 @@ async fn wrap_up_rebase_conflict_returns_error() {
         &store::TaskPatch::new()
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-conflict-task")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -660,11 +702,14 @@ async fn wrap_up_rebase_dirty_primary_worktree_returns_error() {
     .await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("Dirty Primary Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("Dirty Primary Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -672,6 +717,7 @@ async fn wrap_up_rebase_dirty_primary_worktree_returns_error() {
         &store::TaskPatch::new()
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-dirty-primary-task")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -720,11 +766,14 @@ async fn wrap_up_rebase_not_on_main_returns_error() {
     .await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("Wrong Branch", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("Wrong Branch", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -732,6 +781,7 @@ async fn wrap_up_rebase_not_on_main_returns_error() {
         &store::TaskPatch::new()
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-wrong-branch")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -761,12 +811,19 @@ async fn update_task_status_recalculates_epic_status() {
     let epic = state.db_write().create_epic("E", "", None).await.unwrap();
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(task_id, Some(epic.id))
+        .set_task_epic_id(
+            task_id,
+            Some(epic.id),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

@@ -154,10 +154,13 @@ async fn upsert_feed_tasks_does_not_remove_manual_tasks() {
 
     // Manually created task linked to the epic (no external_id)
     let manual_task_id = db
-        .create_task(CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..CreateTaskRequest::fixture("Manual", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..CreateTaskRequest::fixture("Manual", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

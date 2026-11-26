@@ -428,6 +428,7 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
                         host: Some("host-b".into()),
                         ..blank_task_patch()
                     },
+                    "operator".to_string(),
                 )
                 .await
                 .unwrap()
@@ -445,6 +446,7 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
                         tmux_window: Some("task-9".into()),
                         ..blank_task_patch()
                     },
+                    "operator".to_string(),
                 )
                 .await
                 .unwrap()
@@ -774,12 +776,16 @@ fn ingest_keeps_a_worked_on_feed_task_like_the_real_module() {
             sub_status: Some("awaiting_review".into()),
             ..blank_task_patch()
         };
-        real.patch_task(id_of(&rows_real, "x-1"), review.clone())
-            .await
-            .unwrap()
-            .applied()
-            .unwrap();
-        mem.patch_task(id_of(&rows_mem, "x-1"), review)
+        real.patch_task(
+            id_of(&rows_real, "x-1"),
+            review.clone(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
+        mem.patch_task(id_of(&rows_mem, "x-1"), review, "operator".to_string())
             .await
             .unwrap()
             .applied()
@@ -803,16 +809,24 @@ fn ingest_keeps_a_worked_on_feed_task_like_the_real_module() {
             sub_status: Some("active".into()),
             ..blank_task_patch()
         };
-        real.patch_task(id_of(&rows_real, "x-1"), running.clone())
-            .await
-            .unwrap()
-            .applied()
-            .unwrap();
-        mem.patch_task(id_of(&rows_mem, "x-1"), running.clone())
-            .await
-            .unwrap()
-            .applied()
-            .unwrap();
+        real.patch_task(
+            id_of(&rows_real, "x-1"),
+            running.clone(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
+        mem.patch_task(
+            id_of(&rows_mem, "x-1"),
+            running.clone(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
         ingest(vec![]).await;
         let want = vec![("x-1".to_string(), "done".to_string())];
         assert_eq!(statuses(&rows_mem), want);
@@ -820,12 +834,16 @@ fn ingest_keeps_a_worked_on_feed_task_like_the_real_module() {
 
         // Resumed by hand while still absent: a later cycle leaves it running
         // instead of closing it under its agent again.
-        real.patch_task(id_of(&rows_real, "x-1"), running.clone())
-            .await
-            .unwrap()
-            .applied()
-            .unwrap();
-        mem.patch_task(id_of(&rows_mem, "x-1"), running)
+        real.patch_task(
+            id_of(&rows_real, "x-1"),
+            running.clone(),
+            "operator".to_string(),
+        )
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
+        mem.patch_task(id_of(&rows_mem, "x-1"), running, "operator".to_string())
             .await
             .unwrap()
             .applied()

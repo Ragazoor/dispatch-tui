@@ -98,10 +98,13 @@ async fn update_task_with_base_branch_updates_it() {
 
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -128,12 +131,18 @@ async fn update_task_with_base_branch_updates_it() {
 #[tokio::test]
 async fn list_tasks_session_identity_sees_all_tasks() {
     let (state, db) = test_state_with_db().await;
-    db.create_task(CreateTaskRequest::fixture("t1", "/r"))
-        .await
-        .unwrap();
-    db.create_task(CreateTaskRequest::fixture("t2", "/r"))
-        .await
-        .unwrap();
+    db.create_task(
+        CreateTaskRequest::fixture("t1", "/r"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.create_task(
+        CreateTaskRequest::fixture("t2", "/r"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let resp = call_as(
         &state,
@@ -153,12 +162,18 @@ async fn list_tasks_repo_paths_filter() {
 
     state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("Repo A task", "/repo/a"))
+        .create_task(
+            CreateTaskRequest::fixture("Repo A task", "/repo/a"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("Repo B task", "/repo/b"))
+        .create_task(
+            CreateTaskRequest::fixture("Repo B task", "/repo/b"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -188,7 +203,11 @@ async fn list_tasks_includes_pr_url_in_output() {
     );
     state
         .db_write()
-        .patch_task(task_id, &crate::store::TaskPatch::new().url(Some(&url)))
+        .patch_task(
+            task_id,
+            &crate::store::TaskPatch::new().url(Some(&url)),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -220,11 +239,14 @@ async fn list_tasks_includes_plan_goal_in_output() {
 
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            plan: Some(&plan_path_str),
-            ..CreateTaskRequest::fixture("Feature task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                plan: Some(&plan_path_str),
+                ..CreateTaskRequest::fixture("Feature task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -250,10 +272,13 @@ async fn list_tasks_falls_back_to_description_when_no_plan() {
 
     state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "A task without a plan file",
-            ..CreateTaskRequest::fixture("No Plan Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "A task without a plan file",
+                ..CreateTaskRequest::fixture("No Plan Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -302,11 +327,14 @@ async fn update_task_pr_finalisation_appends_reflection_nudge_by_default() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("PR finalise", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("PR finalise", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -341,11 +369,14 @@ async fn update_task_pr_finalisation_omits_nudge_when_disabled() {
         .unwrap();
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("PR finalise disabled", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("PR finalise disabled", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -378,11 +409,14 @@ async fn update_task_pr_set_without_status_does_not_nudge() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("PR set no status", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("PR set no status", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -413,11 +447,14 @@ async fn update_task_status_review_without_pr_url_change_does_not_nudge() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("Already in review", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("Already in review", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -449,11 +486,14 @@ async fn update_task_pr_url_already_set_does_not_nudge_again() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Review,
-            ..CreateTaskRequest::fixture("PR already set", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Review,
+                ..CreateTaskRequest::fixture("PR already set", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let url = crate::models::TaskUrl::new(
@@ -462,7 +502,11 @@ async fn update_task_pr_url_already_set_does_not_nudge_again() {
     );
     state
         .db_write()
-        .patch_task(task_id, &store::TaskPatch::new().url(Some(&url)))
+        .patch_task(
+            task_id,
+            &store::TaskPatch::new().url(Some(&url)),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -507,11 +551,14 @@ async fn caller_task_in_epic(
         .unwrap();
     let task = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            epic_id: Some(epic.id),
-            ..CreateTaskRequest::fixture("parent", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                epic_id: Some(epic.id),
+                ..CreateTaskRequest::fixture("parent", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     (epic.id, task)
@@ -718,10 +765,13 @@ async fn get_task_shows_wrap_up_mode_when_set() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            wrap_up_mode: Some(crate::models::WrapUpMode::Rebase),
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                wrap_up_mode: Some(crate::models::WrapUpMode::Rebase),
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

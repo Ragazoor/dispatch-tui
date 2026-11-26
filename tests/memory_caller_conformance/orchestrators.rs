@@ -158,9 +158,17 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
             created_by: identity.clone(),
             ..blank_task_in_epic(other.0)
         };
-        let task = real.create_task(task_row.clone()).await.unwrap();
+        let task = real
+            .create_task(task_row.clone(), "operator".to_string())
+            .await
+            .unwrap();
         mem.align_next_task_id(task.0);
-        assert_eq!(task, mem.create_task(task_row).await.unwrap());
+        assert_eq!(
+            task,
+            mem.create_task(task_row, "operator".to_string())
+                .await
+                .unwrap()
+        );
         wait_for!(rows_real.task(task).is_some());
 
         assert!(both!(mark_task_ready(task, "agent".to_string(), String::new())).is_some());
@@ -192,9 +200,9 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
         assert_eq!(mark_of(&rows_mem, task), marked, "the first marker stays");
         wait_for!(mark_of(&rows_real, task) == marked);
 
-        assert_eq!(both!(clear_ready_mark(task)), None);
+        assert_eq!(both!(clear_ready_mark(task, "operator".to_string())), None);
         assert_eq!(
-            both!(clear_ready_mark(task)),
+            both!(clear_ready_mark(task, "operator".to_string())),
             None,
             "clearing twice is no error"
         );
@@ -211,7 +219,10 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
             status: Some("review".into()),
             ..blank_task_patch()
         };
-        assert_eq!(both!(patch_task(task, to_review)), None);
+        assert_eq!(
+            both!(patch_task(task, to_review, "operator".to_string())),
+            None
+        );
         assert_eq!(mark_of(&rows_mem, task), None);
         wait_for!(mark_of(&rows_real, task).is_none());
         let refused = both!(mark_task_ready(task, "operator".to_string(), String::new()))
@@ -570,10 +581,22 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
         );
 
         // A burst stops at the limit, on both sides, in the same words.
-        let (r_ids, m_ids) =
-            both!(request_dispatch(first, host_a, mcp, derive)).expect("the first start");
-        let refused = both!(request_dispatch(second, host_a, mcp, derive))
-            .expect_err("the epic is at its limit");
+        let (r_ids, m_ids) = both!(request_dispatch(
+            first,
+            host_a,
+            mcp,
+            derive,
+            "operator".to_string()
+        ))
+        .expect("the first start");
+        let refused = both!(request_dispatch(
+            second,
+            host_a,
+            mcp,
+            derive,
+            "operator".to_string()
+        ))
+        .expect_err("the epic is at its limit");
         assert_eq!(
             refused,
             format!("epic {} already runs 1 of 1 tasks", epic.0)
@@ -581,7 +604,14 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
 
         // Another machine has its own slots; but the first claim on a task
         // wins, so host b cannot start the task host a holds.
-        assert!(both!(request_dispatch(first, host_b, mcp, derive)).is_err());
+        assert!(both!(request_dispatch(
+            first,
+            host_b,
+            mcp,
+            derive,
+            "operator".to_string()
+        ))
+        .is_err());
 
         // A failed request gives the slot back.
         let (r_req, m_req) = (DispatchRequestId(r_ids[0]), DispatchRequestId(m_ids[0]));
@@ -606,7 +636,14 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
         wait_for!(rows_real
             .dispatch_request(r_req)
             .is_some_and(|r| !r.is_open()));
-        both!(request_dispatch(second, host_a, mcp, derive)).expect("the slot is free again");
+        both!(request_dispatch(
+            second,
+            host_a,
+            mcp,
+            derive,
+            "operator".to_string()
+        ))
+        .expect("the slot is free again");
     });
 }
 
@@ -877,7 +914,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             }
             other => panic!("a close of a task with a PR must be refused: {other:?}"),
         }
-        both!(close_task(with_pr, host)).expect("the operator's close");
+        both!(close_task(with_pr, host, "operator".to_string())).expect("the operator's close");
         let scoped_out = String::from("the operator scoped it out");
         let r = real
             .orchestrator_close_task(third, host.clone(), o_real.name.clone(), scoped_out.clone())
@@ -958,7 +995,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             status: Some("review".into()),
             ..blank_task_patch()
         };
-        both!(patch_task(first, review_patch)).expect("first in review");
+        both!(patch_task(first, review_patch, "operator".to_string())).expect("first in review");
         let (about, tried, rec) = (
             "  may I drop the column?  ".to_string(),
             "read the migration".to_string(),
@@ -1191,7 +1228,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             status: Some("done".into()),
             ..blank_task_patch()
         };
-        both!(patch_task(second, done_patch)).expect("second done");
+        both!(patch_task(second, done_patch, "operator".to_string())).expect("second done");
 
         let expected = memory_of(&rows_mem, epic);
         assert_eq!(expected.0.len(), 14, "{:?}", expected.0);
@@ -1204,7 +1241,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         wait_for!(memory_of(&rows_real, epic) == memory_of(&rows_mem, epic));
 
         // The memory goes with the epic. Its tasks are finished first.
-        both!(patch_task(first, done_patch)).expect("first done");
+        both!(patch_task(first, done_patch, "operator".to_string())).expect("first done");
         both!(delete_task(first)).expect("delete first");
         both!(delete_task(second)).expect("delete second");
         both!(delete_epic(epic)).expect("delete epic");

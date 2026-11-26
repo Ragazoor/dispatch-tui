@@ -14,11 +14,14 @@ async fn seed_task_with_worktree(
     suffix: &str,
 ) -> crate::models::TaskId {
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture(&format!("Task {suffix}"), "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture(&format!("Task {suffix}"), "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -29,6 +32,7 @@ async fn seed_task_with_worktree(
                 "/repo/.worktrees/{}-task-{suffix}",
                 task_id.0
             ))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -275,6 +279,7 @@ async fn exit_session_full_flow_rebase() {
     db.patch_task(
         task_id,
         &store::TaskPatch::new().tmux_window(Some(&test_tmux_window("task-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -337,6 +342,7 @@ async fn wrap_up_second_call_overwrites_token() {
     db.patch_task(
         task_id,
         &store::TaskPatch::new().tmux_window(Some(&test_tmux_window("task-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -406,7 +412,11 @@ async fn exit_session_task_without_window_returns_error() {
     let token = seed_exit_token(&state, task_id, WrapUpAction::Done).await;
     state
         .db_write()
-        .patch_task(task_id, &crate::store::TaskPatch::new().tmux_window(None))
+        .patch_task(
+            task_id,
+            &crate::store::TaskPatch::new().tmux_window(None),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -464,11 +474,14 @@ async fn wrap_up_rebase_does_not_kill_window() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "description",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("Rebase Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "description",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("Rebase Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -479,7 +492,11 @@ async fn wrap_up_rebase_does_not_kill_window() {
         .worktree(Some("/repo/.worktrees/task-rebase"))
         .tmux_window(Some(&window));
     state.db_write().give_agent(task_id);
-    state.db_write().patch_task(task_id, &patch).await.unwrap();
+    state
+        .db_write()
+        .patch_task(task_id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     // wrap_up calls finish_task which runs git commands. With MockProcessRunner
     // the git operations will fail, but the key assertion holds for BOTH paths:
@@ -547,6 +564,7 @@ async fn exit_session_already_done_task_stays_done() {
         .patch_task(
             task_id,
             &crate::store::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -573,7 +591,11 @@ async fn exit_session_recalculates_epic_status() {
     let task_id = create_running_task_with_window(&state).await;
     state
         .db_write()
-        .set_task_epic_id(task_id, Some(epic.id))
+        .set_task_epic_id(
+            task_id,
+            Some(epic.id),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let epic_before = state.db.get_epic(epic.id).await.unwrap();
@@ -613,6 +635,7 @@ async fn exit_session_resets_sub_status_to_default_for_done() {
         .patch_task(
             task_id,
             &crate::store::TaskPatch::new().sub_status(SubStatus::Stale),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -691,14 +714,23 @@ async fn wrap_up_then_exit_session_end_to_end() {
 
     let epic = db.create_epic("E2E Epic", "", None).await.unwrap();
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("E2E Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("E2E Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(task_id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task_id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.give_agent(task_id);
     db.patch_task(
         task_id,
@@ -706,6 +738,7 @@ async fn wrap_up_then_exit_session_end_to_end() {
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/e2e"))
             .tmux_window(Some(&test_tmux_window("e2e-window"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -775,11 +808,14 @@ async fn wrap_up_done_defers_done_transition_to_exit_session() {
     let (state, db) = wrap_up_state_with_db().await;
 
     let task_id = db
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            wrap_up_mode: Some(crate::models::WrapUpMode::Done),
-            ..CreateTaskRequest::fixture("Done Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                wrap_up_mode: Some(crate::models::WrapUpMode::Done),
+                ..CreateTaskRequest::fixture("Done Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.give_agent(task_id);
@@ -789,6 +825,7 @@ async fn wrap_up_done_defers_done_transition_to_exit_session() {
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-done-task"))
             .tmux_window(Some(&test_tmux_window("task-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();

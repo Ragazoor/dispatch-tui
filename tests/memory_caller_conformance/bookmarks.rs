@@ -74,9 +74,15 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
             url_type: "pr".into(),
             ..blank_task_in_epic(0)
         };
-        let task = real.create_task(row.clone()).await.unwrap();
+        let task = real
+            .create_task(row.clone(), "operator".to_string())
+            .await
+            .unwrap();
         mem.align_next_task_id(task.0);
-        assert_eq!(task, mem.create_task(row).await.unwrap());
+        assert_eq!(
+            task,
+            mem.create_task(row, "operator".to_string()).await.unwrap()
+        );
         wait_for!(rows_real.task(task).is_some());
 
         // Both sides, one call, one outcome.
@@ -141,9 +147,15 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
                 title: "before".into(),
                 ..blank_task_in_epic(0)
             };
-            let id = real.create_task(row.clone()).await.unwrap();
+            let id = real
+                .create_task(row.clone(), "operator".to_string())
+                .await
+                .unwrap();
             mem.align_next_task_id(id.0);
-            assert_eq!(id, mem.create_task(row).await.unwrap());
+            assert_eq!(
+                id,
+                mem.create_task(row, "operator".to_string()).await.unwrap()
+            );
             wait_for!(rows_real.task(id).is_some());
             id
         };
@@ -176,6 +188,7 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
                     retitle("after"),
                     identity.clone(),
                     Some(true),
+                    "operator".to_string(),
                 )
                 .await
                 .unwrap()
@@ -205,6 +218,7 @@ fn memory_caller_keeps_bookmarks_like_the_real_module() {
                     },
                     identity.clone(),
                     Some(true),
+                    "operator".to_string(),
                 )
                 .await
                 .unwrap();

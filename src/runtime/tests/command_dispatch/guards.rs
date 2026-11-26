@@ -147,7 +147,11 @@ async fn a_guarded_epic_teardown_is_refused_when_a_subtree_task_is_not_done() {
     let epic = h.rt.db_write().create_epic("E", "", None).await.unwrap();
     let task = seed(&h.rt, "Live", models::TaskStatus::Running).await;
     h.rt.db_write()
-        .set_task_epic_id(task.id, Some(epic.id))
+        .set_task_epic_id(
+            task.id,
+            Some(epic.id),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

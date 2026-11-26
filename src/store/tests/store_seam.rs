@@ -40,10 +40,13 @@ async fn the_store_reaches_every_shared_table() {
 
     // tasks
     let task_id = shared
-        .create_task(CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..CreateTaskRequest::fixture("Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..CreateTaskRequest::fixture("Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert!(shared.get_task(task_id).await.is_some());

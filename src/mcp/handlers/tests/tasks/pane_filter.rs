@@ -34,7 +34,11 @@ async fn detached_in(
 ) -> TaskId {
     let id = create_running_task_with_window_in(state, repo, epic).await;
     let patch = crate::store::TaskPatch::new().tmux_window(None);
-    state.db_write().patch_task(id, &patch).await.unwrap();
+    state
+        .db_write()
+        .patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     id
 }
 

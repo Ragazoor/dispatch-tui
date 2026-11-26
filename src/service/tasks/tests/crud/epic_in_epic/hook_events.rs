@@ -6,13 +6,20 @@ use super::*;
 /// sub_status. Used by the hook-event tests to set up scenarios where a
 /// hook arrives at a Running task already in NeedsInput / Active.
 async fn create_running_task(svc: &TaskService, sub_status: SubStatus) -> TaskId {
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
     // The hook facts are the current agent's (agents A4).
     svc.db.give_agent(id);
     svc.update_task(
         UpdateTaskParams::for_task(id)
             .status(TaskStatus::Running)
             .sub_status(sub_status),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -25,8 +32,20 @@ async fn create_running_task(svc: &TaskService, sub_status: SubStatus) -> TaskId
 async fn record_peer_message_sent_stamps_sender_and_resolved_target() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let sender = svc.create_task(make_task_params("/repo")).await.unwrap();
-    let target = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let sender = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let target = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     svc.record_peer_message_sent(sender, &format!("task-{}", target.0))
         .await
@@ -52,11 +71,28 @@ async fn record_peer_message_sent_stamps_sender_and_resolved_target() {
 async fn record_peer_message_sent_resolves_an_agent_name_to_its_task() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let sender = svc.create_task(make_task_params("/repo")).await.unwrap();
-    let target = svc.create_task(make_task_params("/repo")).await.unwrap();
-    svc.request_dispatch(target, crate::models::DispatchOrigin::Mcp, None)
+    let sender = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
+    let target = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    svc.request_dispatch(
+        target,
+        crate::models::DispatchOrigin::Mcp,
+        None,
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let name = db.current_agent(target).await.unwrap().name;
 
     svc.record_peer_message_sent(sender, &format!("{name} [3fa9c1]"))
@@ -81,7 +117,13 @@ async fn record_peer_message_sent_resolves_an_agent_name_to_its_task() {
 async fn record_peer_message_sent_ignores_a_name_outside_dispatchs_own_naming_convention() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let sender = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let sender = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     // Not a "task-<id>" name at all — a message to some other local session
     // dispatch didn't launch. Must not error.
@@ -100,8 +142,20 @@ async fn record_peer_message_sent_ignores_a_name_outside_dispatchs_own_naming_co
 async fn record_peer_message_sent_strips_a_disambiguating_ref_suffix() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let sender = svc.create_task(make_task_params("/repo")).await.unwrap();
-    let target = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let sender = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let target = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     // SendMessage's `to` field can carry a disambiguating " [ref]" suffix
     // (per ListAgents' listing format) even though dispatch's task-<id>
@@ -118,7 +172,13 @@ async fn record_peer_message_sent_strips_a_disambiguating_ref_suffix() {
 async fn record_peer_message_sent_ignores_a_task_id_that_no_longer_exists() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let sender = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let sender = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     svc.record_peer_message_sent(sender, "task-999999")
         .await
@@ -150,6 +210,7 @@ async fn record_hook_event_pre_tool_use_stamps_and_clears_needs_input() {
     db.patch_task(
         id,
         &crate::store::TaskPatch::new().last_notification_at(Some(earlier)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -220,6 +281,7 @@ async fn record_hook_event_notification_resolve_kinds_clear_needs_input() {
         db.patch_task(
             id,
             &crate::store::TaskPatch::new().last_notification_at(Some(chrono::Utc::now())),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -338,6 +400,7 @@ async fn record_hook_event_suppressed_idle_prompt_does_not_clobber_needs_input()
     db.patch_task(
         id,
         &crate::store::TaskPatch::new().last_notification_at(Some(chrono::Utc::now())),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -389,6 +452,7 @@ async fn record_hook_event_notification_auth_success_does_not_clobber_needs_inpu
     db.patch_task(
         id,
         &crate::store::TaskPatch::new().last_notification_at(Some(stamped)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -417,6 +481,7 @@ async fn record_hook_event_stop_transitions_to_review_and_clears_stamps() {
         &crate::store::TaskPatch::new()
             .last_pre_tool_use_at(Some(now))
             .last_notification_at(Some(now)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -437,7 +502,10 @@ async fn record_hook_event_noop_for_non_running_task() {
     let db = test_db().await;
     let svc = task_svc(&db);
     let id = svc
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -498,7 +566,13 @@ async fn record_hook_event_user_prompt_submit_refreshes_running_task() {
 async fn record_hook_event_user_prompt_submit_noop_for_backlog_task() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     svc.record_hook_event(id, HookEventKind::UserPromptSubmit)
         .await
@@ -872,9 +946,12 @@ async fn update_task_moving_out_of_running_clears_stop_pending() {
 
     for target in [TaskStatus::Review, TaskStatus::Backlog] {
         let id = running_task_with_a_deferred_stop(&svc).await;
-        svc.update_task(UpdateTaskParams::for_task(id).status(target))
-            .await
-            .unwrap();
+        svc.update_task(
+            UpdateTaskParams::for_task(id).status(target),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
         let task = svc.get_task(id).await.unwrap();
         assert_eq!(task.status, target);
         assert!(
@@ -892,14 +969,20 @@ async fn update_task_staying_in_running_keeps_stop_pending() {
 
     // A redundant Running write, and a write that carries no status at all:
     // neither ends the turn the Stop was deferred under.
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert!(svc.get_task(id).await.unwrap().stop_pending);
 
-    svc.update_task(UpdateTaskParams::for_task(id).title("renamed".to_string()))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).title("renamed".to_string()),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert!(svc.get_task(id).await.unwrap().stop_pending);
 }
 
@@ -912,9 +995,12 @@ async fn update_task_to_done_clears_stop_pending() {
     // loop (that one covers Review/Backlog), and it is the transition the
     // finishing-status write path takes.
     let id = running_task_with_a_deferred_stop(&svc).await;
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert!(!svc.get_task(id).await.unwrap().stop_pending);
 }
 
@@ -924,7 +1010,9 @@ async fn close_task_clears_stop_pending() {
     let svc = task_svc(&db);
 
     let id = running_task_with_a_deferred_stop(&svc).await;
-    svc.close_task(id).await.unwrap();
+    svc.close_task(id, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     assert!(!svc.get_task(id).await.unwrap().stop_pending);
 }
 
@@ -940,9 +1028,12 @@ async fn moving_back_into_running_after_a_deferred_stop_does_not_re_flip() {
     let svc = task_svc(&db);
     let id = running_task_with_a_deferred_stop(&svc).await;
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Review))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     // The subagent finishes after the move. The drain path is skipped (status
     // is no longer Running), so nothing here clears the bit either.
@@ -956,9 +1047,12 @@ async fn moving_back_into_running_after_a_deferred_stop_does_not_re_flip() {
     .await
     .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     // A further drain must find nothing to apply: the bit was voided on the
     // way out of Running, so the new turn does not inherit the old Stop.
@@ -1103,6 +1197,7 @@ async fn generic_persist_does_not_clobber_the_subagent_count() {
         UpdateTaskParams::for_task(id)
             .status(snapshot.status)
             .sub_status(snapshot.sub_status),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -1127,9 +1222,13 @@ async fn subagent_start_never_drains_a_pending_stop() {
     // The stranded state directly, rather than reproducing the interleaving via
     // hook events — this test is about the subagent arm, not how it got there.
     db.give_agent(id);
-    db.patch_task(id, &crate::store::TaskPatch::new().stop_pending(true))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &crate::store::TaskPatch::new().stop_pending(true),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     svc.record_subagent_event(
         id,

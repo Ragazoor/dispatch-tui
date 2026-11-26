@@ -5,8 +5,14 @@ use super::*;
 #[tokio::test]
 async fn create_task_generates_sequential_ids_starting_at_one() {
     let (caller, rows) = caller();
-    let id1 = caller.create_task(blank_task()).await.unwrap();
-    let id2 = caller.create_task(blank_task()).await.unwrap();
+    let id1 = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
+    let id2 = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     assert_eq!(id1, TaskId(1));
     assert_eq!(id2, TaskId(2));
     assert_eq!(rows.tasks().len(), 2);
@@ -26,23 +32,32 @@ async fn create_task_refuses_a_host_that_belongs_to_another_person() {
         worktree: "/home/them/proj/.worktrees/1-live".into(),
         ..blank_task()
     };
-    assert!(caller.create_task(aimed("host-theirs")).await.is_err());
     assert!(caller
-        .create_task_signalled(aimed("host-theirs"))
+        .create_task(aimed("host-theirs"), "operator".to_string())
+        .await
+        .is_err());
+    assert!(caller
+        .create_task_signalled(aimed("host-theirs"), "operator".to_string())
         .await
         .is_err());
     assert!(rows.tasks().is_empty());
-    assert!(caller.create_task(aimed("host-mine")).await.is_ok());
+    assert!(caller
+        .create_task(aimed("host-mine"), "operator".to_string())
+        .await
+        .is_ok());
 }
 
 #[tokio::test]
 async fn create_task_pushes_the_row_into_shared_rows() {
     let (caller, rows) = caller();
     let id = caller
-        .create_task(bindings::Task {
-            title: "hello".into(),
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                title: "hello".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap();
     let task = rows.task(id).expect("task landed in SharedRows");
@@ -53,11 +68,14 @@ async fn create_task_pushes_the_row_into_shared_rows() {
 async fn create_task_refuses_an_epicless_task_with_no_owner() {
     let (caller, _rows) = caller();
     let result = caller
-        .create_task(bindings::Task {
-            owner: String::new(),
-            epic_id: 0,
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                owner: String::new(),
+                epic_id: 0,
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await;
     assert!(result.is_err(), "OwnerTracksUserBoardTask must refuse this");
 }
@@ -66,7 +84,7 @@ async fn create_task_refuses_an_epicless_task_with_no_owner() {
 async fn patch_task_on_a_missing_id_is_a_silent_no_op() {
     let (caller, _rows) = caller();
     let outcome = caller
-        .patch_task(TaskId(999), blank_task_patch())
+        .patch_task(TaskId(999), blank_task_patch(), "operator".to_string())
         .await
         .unwrap();
     assert!(matches!(outcome, ReducerOutcome::Applied(_)));
@@ -75,7 +93,10 @@ async fn patch_task_on_a_missing_id_is_a_silent_no_op() {
 #[tokio::test]
 async fn patch_task_stamps_completed_at_on_transition_into_done() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller
         .patch_task(
             id,
@@ -83,6 +104,7 @@ async fn patch_task_stamps_completed_at_on_transition_into_done() {
                 status: Some("done".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -94,7 +116,10 @@ async fn patch_task_stamps_completed_at_on_transition_into_done() {
 #[tokio::test]
 async fn patch_task_regressing_out_of_done_keeps_the_old_completed_at() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     caller
         .patch_task(
             id,
@@ -102,6 +127,7 @@ async fn patch_task_regressing_out_of_done_keeps_the_old_completed_at() {
                 status: Some("done".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -115,6 +141,7 @@ async fn patch_task_regressing_out_of_done_keeps_the_old_completed_at() {
                 status: Some("backlog".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -126,7 +153,10 @@ async fn patch_task_regressing_out_of_done_keeps_the_old_completed_at() {
 #[tokio::test]
 async fn delete_task_removes_it_from_shared_rows() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     // `delete_task` refuses anything but a `done` task (task #4971).
     caller
         .patch_task(
@@ -135,6 +165,7 @@ async fn delete_task_removes_it_from_shared_rows() {
                 status: Some("done".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -145,7 +176,10 @@ async fn delete_task_removes_it_from_shared_rows() {
 #[tokio::test]
 async fn delete_task_refuses_a_task_that_is_not_done() {
     let (caller, rows) = caller();
-    let id = caller.create_task(blank_task()).await.unwrap();
+    let id = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let outcome = caller.delete_task(id).await.unwrap();
     assert!(!outcome.won());
     assert!(rows.task(id).is_some());

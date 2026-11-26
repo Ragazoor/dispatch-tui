@@ -65,6 +65,7 @@ async fn route_routed_moves_task_preserving_state() {
             .sub_status(crate::models::SubStatus::Active)
             .worktree(Some("/tmp/wt-pr-1"))
             .tmux_window(Some(&test_tmux_window("dispatch:7"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -204,6 +205,7 @@ async fn moved_task_is_never_reported_as_removed() {
         &TaskPatch::new()
             .worktree(Some("/repo/a/.worktrees/7-pr-1"))
             .tmux_window(Some(&test_tmux_window("dispatch:pr-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -288,6 +290,7 @@ async fn absent_task_with_worktree_is_reported_as_removed() {
         &TaskPatch::new()
             .worktree(Some("/repo/a/.worktrees/7-pr-1"))
             .tmux_window(Some(&test_tmux_window("dispatch:pr-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -333,6 +336,7 @@ async fn flat_sync_reports_removed_task_with_worktree() {
         &TaskPatch::new()
             .worktree(Some("/repo/a/.worktrees/7-pr-1"))
             .tmux_window(Some(&test_tmux_window("dispatch:pr-1"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -402,6 +406,7 @@ async fn route_routed_rescues_flat_task_stranded_on_parent() {
             .sub_status(crate::models::SubStatus::Active)
             .worktree(Some("/tmp/wt-pr-1"))
             .tmux_window(Some(&test_tmux_window("dispatch:7"))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -923,9 +928,13 @@ async fn refresh_keeps_a_model_chosen_by_hand() {
         .unwrap();
     let my = role_sub_epic(&db, parent, FeedRole::MyReviews).await;
     let id = db.list_tasks_for_epic(my).await.remove(0).id;
-    db.patch_task(id, &TaskPatch::new().model(Some(TaskModel::Haiku)))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().model(Some(TaskModel::Haiku)),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     run_role_routed_feed_sync(&*db, parent, entries(&items, &[""], &["main"]))
         .await

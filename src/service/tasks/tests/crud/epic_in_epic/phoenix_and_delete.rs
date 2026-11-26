@@ -12,17 +12,20 @@ use super::*;
 async fn phoenix_task(db: &Arc<dyn store::TaskStore>, epic_id: Option<EpicId>) -> TaskId {
     let svc = task_svc(db);
     let id = svc
-        .create_task(CreateTaskParams {
-            description: "check every direct dependency".into(),
-            plan_path: Some("/repo/docs/plans/audit.md".to_string()),
-            epic_id,
-            tag: Some(TaskTag::Chore),
-            base_branch: Some("develop".to_string()),
-            wrap_up_mode: Some(crate::models::WrapUpMode::Done),
-            auto_run_plan: true,
-            phoenix: true,
-            ..CreateTaskParams::fixture("Weekly dep audit", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                description: "check every direct dependency".into(),
+                plan_path: Some("/repo/docs/plans/audit.md".to_string()),
+                epic_id,
+                tag: Some(TaskTag::Chore),
+                base_branch: Some("develop".to_string()),
+                wrap_up_mode: Some(crate::models::WrapUpMode::Done),
+                auto_run_plan: true,
+                phoenix: true,
+                ..CreateTaskParams::fixture("Weekly dep audit", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     id
@@ -47,9 +50,12 @@ async fn phoenix_task_entering_done_spawns_a_backlog_successor() {
     let svc = task_svc(&db);
     let id = phoenix_task(&db, None).await;
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let successor = successor_of(&db, id)
         .await
@@ -70,9 +76,12 @@ async fn a_successful_respawn_clears_the_predecessors_flag() {
     let svc = task_svc(&db);
     let id = phoenix_task(&db, None).await;
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let predecessor = svc.get_task(id).await.unwrap();
     assert_eq!(predecessor.status, TaskStatus::Done);
@@ -105,13 +114,17 @@ async fn the_successor_inherits_the_operators_settings_and_none_of_the_run() {
             .tmux_window(crate::service::TmuxWindowUpdate::Set(test_tmux_window(
                 "task-x",
             ))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let s = successor_of(&db, id).await.unwrap();
     assert_eq!(s.title, "Weekly dep audit", "title is carried verbatim");
@@ -145,13 +158,20 @@ async fn the_successor_inherits_labels() {
     let svc = task_svc(&db);
     let id = phoenix_task(&db, None).await;
     let labels = vec!["scala-common".to_string(), "security".to_string()];
-    db.patch_task(id, &store::TaskPatch::new().labels(&labels))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &store::TaskPatch::new().labels(&labels),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let s = successor_of(&db, id).await.unwrap();
     assert_eq!(s.labels, labels);
@@ -161,11 +181,20 @@ async fn the_successor_inherits_labels() {
 async fn an_ordinary_task_entering_done_spawns_nothing() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
-
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
+
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     assert!(successor_of(&db, id).await.is_none());
 }
@@ -179,9 +208,12 @@ async fn re_entering_done_does_not_spawn_a_second_successor() {
     let id = phoenix_task(&db, None).await;
 
     for status in [TaskStatus::Done, TaskStatus::Review, TaskStatus::Done] {
-        svc.update_task(UpdateTaskParams::for_task(id).status(status))
-            .await
-            .unwrap();
+        svc.update_task(
+            UpdateTaskParams::for_task(id).status(status),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
     }
 
     let backlog = svc
@@ -203,19 +235,31 @@ async fn rewriting_done_over_done_does_not_respawn() {
     let id = phoenix_task(&db, None).await;
     // Land in Done without the flag ever being set, so the respawn this test
     // rules out could only come from the no-op rewrite below.
-    svc.update_task(UpdateTaskParams::for_task(id).phoenix(false))
-        .await
-        .unwrap();
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
-    svc.update_task(UpdateTaskParams::for_task(id).phoenix(true))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).phoenix(false),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).phoenix(true),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     assert!(
         successor_of(&db, id).await.is_none(),
@@ -230,13 +274,20 @@ async fn a_feed_owned_task_does_not_respawn() {
     let db = test_db().await;
     let svc = task_svc(&db);
     let id = phoenix_task(&db, None).await;
-    db.patch_task(id, &store::TaskPatch::new().external_id(Some("pr-42")))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &store::TaskPatch::new().external_id(Some("pr-42")),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     assert!(successor_of(&db, id).await.is_none());
     assert!(
@@ -250,11 +301,16 @@ async fn close_task_respawns_a_phoenix_task() {
     let db = test_db().await;
     let svc = task_svc(&db);
     let id = phoenix_task(&db, None).await;
-    svc.update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Running))
+    svc.update_task(
+        UpdateTaskParams::for_task(id).status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+
+    svc.close_task(id, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-
-    svc.close_task(id).await.unwrap();
 
     let successor = successor_of(&db, id)
         .await
@@ -272,9 +328,13 @@ async fn a_skipped_respawn_does_not_contaminate_the_close_result() {
     let db = test_db().await;
     let svc = task_svc(&db);
     let id = phoenix_task(&db, None).await;
-    db.patch_task(id, &store::TaskPatch::new().external_id(Some("pr-42")))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &store::TaskPatch::new().external_id(Some("pr-42")),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.give_agent(id);
     svc.update_task(
         UpdateTaskParams::for_task(id)
@@ -282,11 +342,12 @@ async fn a_skipped_respawn_does_not_contaminate_the_close_result() {
             .tmux_window(crate::service::TmuxWindowUpdate::Set(test_tmux_window(
                 "task-x",
             ))),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
 
-    svc.close_task(id)
+    svc.close_task(id, &crate::models::ChangeActor::Operator)
         .await
         .expect("the close succeeded; the respawn is a follow-on, not part of it");
 
@@ -304,10 +365,20 @@ async fn a_skipped_respawn_does_not_contaminate_the_close_result() {
 async fn ensure_deletable_passes_a_done_task() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
-    db.patch_task(id, &store::TaskPatch::new().status(TaskStatus::Done))
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
+    db.patch_task(
+        id,
+        &store::TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     svc.ensure_deletable(id).await.unwrap();
 }
@@ -316,7 +387,13 @@ async fn ensure_deletable_passes_a_done_task() {
 async fn ensure_deletable_refuses_a_task_that_is_not_done_in_the_store() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     let err = svc.ensure_deletable(id).await.unwrap_err();
     assert!(matches!(err, ServiceError::Validation(_)), "got {err:?}");
@@ -338,15 +415,27 @@ async fn epic_ensure_deletable_refuses_when_any_subtree_task_is_not_done() {
         .create_epic(CreateEpicParams::fixture("E"))
         .await
         .unwrap();
-    let t = tasks.create_task(make_task_params("/repo")).await.unwrap();
-    db.set_task_epic_id(t, Some(epic.id)).await.unwrap();
+    let t = tasks
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    db.set_task_epic_id(t, Some(epic.id), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let err = epics.ensure_deletable(epic.id).await.unwrap_err();
     assert!(matches!(err, ServiceError::Validation(_)), "got {err:?}");
 
-    db.patch_task(t, &store::TaskPatch::new().status(TaskStatus::Done))
-        .await
-        .unwrap();
+    db.patch_task(
+        t,
+        &store::TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     epics.ensure_deletable(epic.id).await.unwrap();
 }
 
@@ -363,15 +452,29 @@ async fn epic_ensure_deletable_names_the_lowest_id_blocking_task_across_sub_epic
     let sub = epics.create_epic(mk(Some(root.id))).await.unwrap();
     // The lower id lives in the sub-epic, the higher one directly in the root.
     let deep = tasks
-        .create_task(CreateTaskParams::fixture("Deep blocker", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("Deep blocker", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(deep, Some(sub.id)).await.unwrap();
+    db.set_task_epic_id(deep, Some(sub.id), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let shallow = tasks
-        .create_task(CreateTaskParams::fixture("Shallow blocker", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("Shallow blocker", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(shallow, Some(root.id)).await.unwrap();
+    db.set_task_epic_id(
+        shallow,
+        Some(root.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let err = epics.ensure_deletable(root.id).await.unwrap_err();
 
@@ -398,17 +501,33 @@ async fn epic_ensure_deletable_names_a_readable_blocker_above_an_unreadable_one(
         .await
         .unwrap();
     let unreadable = tasks
-        .create_task(CreateTaskParams::fixture("Lower", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("Lower", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(unreadable, Some(epic.id))
-        .await
-        .unwrap();
+    db.set_task_epic_id(
+        unreadable,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let readable = tasks
-        .create_task(CreateTaskParams::fixture("Readable blocker", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("Readable blocker", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(readable, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        readable,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     concrete.plant_undecodable_task_in_epic(unreadable.0, epic.id.0);
 
     let err = epics.ensure_deletable(epic.id).await.unwrap_err();

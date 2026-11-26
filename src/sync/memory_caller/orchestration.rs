@@ -76,21 +76,40 @@ impl MemoryReducerCaller {
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
         if let Some(row) = row {
+            let actor = {
+                use module::StoreReads;
+                module::ready_mark_actor(
+                    &row.marked_by,
+                    &row.agent_name,
+                    tables.orchestrator_named(&row.agent_name).is_some(),
+                )
+            };
             let row = module::ReadyMark {
                 marked_at: self.now(),
                 ..row
             };
             self.write_ready_mark(&mut tables, row);
+            self.record_ready_change(&mut tables, task.0, true, &actor);
         }
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    pub(super) fn apply_clear_ready_mark(&self, task: TaskId) -> Result<ReducerOutcome> {
+    pub(super) fn apply_clear_ready_mark(
+        &self,
+        task: TaskId,
+        actor: String,
+    ) -> Result<ReducerOutcome> {
+        if let Err(why) = module::validate_actor(&actor) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
         let mut tables = self.lock();
         if let Err(why) = module::check_clear_ready_mark(&*tables, task.0) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        self.delete_ready_mark(&mut tables, task.0);
+        if tables.ready_marks.contains_key(&task.0) {
+            self.delete_ready_mark(&mut tables, task.0);
+            self.record_ready_change(&mut tables, task.0, false, &actor);
+        }
         Ok(ReducerOutcome::Applied(vec![]))
     }
 

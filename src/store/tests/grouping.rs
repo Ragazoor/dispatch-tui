@@ -12,10 +12,13 @@ async fn mk() -> Store {
 }
 
 async fn add_task(db: &Store, epic: EpicId, repo: &str) -> crate::models::TaskId {
-    db.create_task(crate::store::CreateTaskRequest {
-        epic_id: Some(epic),
-        ..crate::store::CreateTaskRequest::fixture("t", repo)
-    })
+    db.create_task(
+        crate::store::CreateTaskRequest {
+            epic_id: Some(epic),
+            ..crate::store::CreateTaskRequest::fixture("t", repo)
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap()
 }
@@ -88,9 +91,13 @@ async fn reroute_moves_task_to_correct_sub_epic_and_cleans_source() {
     db.regroup_epic(root.id).await.unwrap();
     // task now in "alpha" sub-epic; change its repo and reroute.
     // The store re-routes inside the patch that changes the repo.
-    db.patch_task(t, &TaskPatch::new().repo_path("/x/beta"))
-        .await
-        .unwrap();
+    db.patch_task(
+        t,
+        &TaskPatch::new().repo_path("/x/beta"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let subs = db.list_sub_epics(root.id).await;
     let titles: Vec<_> = subs.iter().map(|e| e.title.clone()).collect();
     assert!(titles.contains(&"beta".to_string()));
@@ -198,9 +205,13 @@ async fn rescope_learnings_when_repo_group_sub_epic_deleted_by_reroute() {
         .unwrap();
 
     // Reroute the only task to beta — this should clean up the alpha sub-epic.
-    db.patch_task(t, &TaskPatch::new().repo_path("/x/beta"))
-        .await
-        .unwrap();
+    db.patch_task(
+        t,
+        &TaskPatch::new().repo_path("/x/beta"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     // Alpha sub-epic must be gone.
     assert!(

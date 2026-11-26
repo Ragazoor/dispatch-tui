@@ -44,7 +44,10 @@ async fn update_task_toctou_last_write_wins() {
     let svc_b = task_svc(&db);
 
     let id = svc_a
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -54,6 +57,7 @@ async fn update_task_toctou_last_write_wins() {
             UpdateTaskParams::for_task(id)
                 .status(TaskStatus::Running)
                 .sub_status(SubStatus::Active),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -66,6 +70,7 @@ async fn update_task_toctou_last_write_wins() {
             UpdateTaskParams::for_task(id)
                 .status(TaskStatus::Review)
                 .sub_status(SubStatus::AwaitingReview),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -87,7 +92,10 @@ async fn update_task_sub_status_validated_against_persisted_status() {
     let svc_b = task_svc(&db);
 
     let id = svc_a
-        .create_task(CreateTaskParams::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -96,13 +104,17 @@ async fn update_task_sub_status_validated_against_persisted_status() {
             UpdateTaskParams::for_task(id)
                 .status(TaskStatus::Running)
                 .sub_status(SubStatus::Active),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
 
     // svc_b sees Running (sub_status Stale is valid for Running).
     svc_b
-        .update_task(UpdateTaskParams::for_task(id).sub_status(SubStatus::Stale))
+        .update_task(
+            UpdateTaskParams::for_task(id).sub_status(SubStatus::Stale),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -112,7 +124,10 @@ async fn update_task_sub_status_validated_against_persisted_status() {
 
     // Now svc_a moves status to Review without specifying sub_status.
     svc_a
-        .update_task(UpdateTaskParams::for_task(id).status(TaskStatus::Review))
+        .update_task(
+            UpdateTaskParams::for_task(id).status(TaskStatus::Review),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -121,7 +136,10 @@ async fn update_task_sub_status_validated_against_persisted_status() {
     // status (Review) and rejects the update — no panic, just a
     // Validation error.
     let err = svc_b
-        .update_task(UpdateTaskParams::for_task(id).sub_status(SubStatus::Active))
+        .update_task(
+            UpdateTaskParams::for_task(id).sub_status(SubStatus::Active),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap_err();
     assert!(matches!(err, ServiceError::Validation(_)), "got {err:?}");
@@ -141,15 +159,19 @@ async fn update_repo_path_reroutes_within_grouped_epic() {
         .await
         .unwrap();
     let task = svc
-        .create_task_returning(crate::service::CreateTaskParams {
-            epic_id: Some(root.id),
-            ..crate::service::CreateTaskParams::fixture("t", "/x/alpha")
-        })
+        .create_task_returning(
+            crate::service::CreateTaskParams {
+                epic_id: Some(root.id),
+                ..crate::service::CreateTaskParams::fixture("t", "/x/alpha")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     svc.update_task(
         crate::service::UpdateTaskParams::for_task(task.id).repo_path("/x/beta".into()),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -181,12 +203,21 @@ async fn move_task_to_grouped_epic_routes_into_sub_epic() {
 
     // Create a standalone task with a known repo path.
     let task_id = svc
-        .create_task(CreateTaskParams::fixture("T", "/x/dispatch"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/x/dispatch"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     // Move the task onto the grouped root.
-    svc.move_task_to_epic(task_id, Some(root.id)).await.unwrap();
+    svc.move_task_to_epic(
+        task_id,
+        Some(root.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     // The task must land in a sub-epic, not directly on the root.
     let task = svc.get_task(task_id).await.unwrap();
@@ -219,13 +250,20 @@ async fn move_task_to_non_grouped_epic_lands_directly() {
     let plain = db.create_epic("plain", "", None).await.unwrap();
 
     let task_id = svc
-        .create_task(CreateTaskParams::fixture("T", "/x/dispatch"))
+        .create_task(
+            CreateTaskParams::fixture("T", "/x/dispatch"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    svc.move_task_to_epic(task_id, Some(plain.id))
-        .await
-        .unwrap();
+    svc.move_task_to_epic(
+        task_id,
+        Some(plain.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let task = svc.get_task(task_id).await.unwrap();
     assert_eq!(
@@ -250,7 +288,13 @@ async fn create_task_without_base_branch_detects_the_repo_default() {
     ]));
     let svc = task_svc_with_runner(&db, runner);
 
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     assert_eq!(
         svc.get_task(id).await.unwrap().base_branch,
@@ -269,7 +313,10 @@ async fn create_task_with_an_explicit_base_branch_does_not_probe_the_repo() {
     let svc = task_svc_with_runner(&db, runner.clone());
 
     let id = svc
-        .create_task(make_task_params_on_branch("/repo", "develop"))
+        .create_task(
+            make_task_params_on_branch("/repo", "develop"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -294,7 +341,13 @@ async fn create_task_falls_back_to_main_when_the_repo_names_no_default() {
     ]));
     let svc = task_svc_with_runner(&db, runner);
 
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     assert_eq!(svc.get_task(id).await.unwrap().base_branch, "main");
 }
@@ -307,7 +360,10 @@ async fn create_task_with_no_repo_path_does_not_probe_and_defaults_to_main() {
     let runner = Arc::new(crate::process::MockProcessRunner::new(vec![]));
     let svc = task_svc_with_runner(&db, runner.clone());
 
-    let id = svc.create_task(make_task_params("")).await.unwrap();
+    let id = svc
+        .create_task(make_task_params(""), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     assert_eq!(svc.get_task(id).await.unwrap().base_branch, "main");
     assert!(

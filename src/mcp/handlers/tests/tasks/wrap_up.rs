@@ -49,11 +49,14 @@ fn rebase_ok_runner() -> Arc<dyn ProcessRunner> {
 
 async fn create_wrappable_task(db: &Arc<dyn store::TaskStore>) -> crate::models::TaskId {
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     db.patch_task(
@@ -61,6 +64,7 @@ async fn create_wrappable_task(db: &Arc<dyn store::TaskStore>) -> crate::models:
         &store::TaskPatch::new()
             .host(Some(crate::store::MEMORY_HOST_ID))
             .worktree(Some("/repo/.worktrees/1-t")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();

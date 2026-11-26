@@ -24,7 +24,15 @@ impl MemoryReducerCaller {
                 Ok(entry) => entry,
                 Err(why) => return Ok(ReducerOutcome::Refused(why)),
             };
-        let ids = match self.request_dispatch_locked(&mut tables, task.0, &requester, "mcp", "") {
+        let actor = module::orchestrator_actor(&name);
+        let ids = match self.request_dispatch_locked(
+            &mut tables,
+            task.0,
+            &requester,
+            "mcp",
+            "",
+            &actor,
+        ) {
             Ok(ids) => ids,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
@@ -57,7 +65,8 @@ impl MemoryReducerCaller {
         if let Err(why) = self.acting_for(&tables, &entry.host) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        let ids = match self.close_task_locked(&mut tables, task.0, &host) {
+        let actor = module::orchestrator_actor(&name);
+        let ids = match self.close_task_locked(&mut tables, task.0, &host, &actor) {
             Ok(ids) => ids,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };

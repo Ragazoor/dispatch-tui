@@ -59,7 +59,10 @@ impl Fx {
     async fn running_task(&self) -> TaskId {
         let svc = self.svc();
         let id = svc
-            .create_task(make_task_params_on_branch("/repo", "main"))
+            .create_task(
+                make_task_params_on_branch("/repo", "main"),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let request = match svc
@@ -67,6 +70,7 @@ impl Fx {
                 id,
                 crate::models::DispatchOrigin::User,
                 Some(crate::models::DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap()

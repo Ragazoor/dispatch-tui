@@ -68,10 +68,13 @@ async fn make_epic(svc: &EpicService, title: &str) -> crate::models::Epic {
 
 /// Helper: create a backlog task in the given (optional) epic.
 async fn make_task(svc: &TaskService, epic_id: Option<EpicId>) -> TaskId {
-    svc.create_task(CreateTaskParams {
-        epic_id,
-        ..CreateTaskParams::fixture("T", "/repo")
-    })
+    svc.create_task(
+        CreateTaskParams {
+            epic_id,
+            ..CreateTaskParams::fixture("T", "/repo")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap()
 }
@@ -88,14 +91,20 @@ async fn create_and_update_expand_tilde_against_the_service_home() {
         Some("/h".to_string()),
     );
     let id = svc
-        .create_task(make_task_params_on_branch("~/created", "main"))
+        .create_task(
+            make_task_params_on_branch("~/created", "main"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert_eq!(db.get_task(id).await.unwrap().repo_path, "/h/created");
 
-    svc.update_task(UpdateTaskParams::for_task(id).repo_path("~/updated".to_string()))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(id).repo_path("~/updated".to_string()),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     assert_eq!(db.get_task(id).await.unwrap().repo_path, "/h/updated");
 }
 

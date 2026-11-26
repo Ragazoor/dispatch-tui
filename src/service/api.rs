@@ -167,7 +167,8 @@ macro_rules! task_service_api {
 
             async fn update_task(
                 &self,
-                params: $crate::service::UpdateTaskParams
+                params: $crate::service::UpdateTaskParams,
+                actor: &$crate::models::ChangeActor
             ) -> Result<$crate::service::UpdateTaskResult, $crate::service::ServiceError>;
 
             /// Move a task to a different epic, or detach it (`new_epic = None`).
@@ -175,22 +176,26 @@ macro_rules! task_service_api {
             async fn move_task_to_epic(
                 &self,
                 task_id: $crate::models::TaskId,
-                new_epic: Option<$crate::models::EpicId>
+                new_epic: Option<$crate::models::EpicId>,
+                actor: &$crate::models::ChangeActor
             ) -> Result<(), $crate::service::ServiceError>;
 
             async fn create_task(
                 &self,
-                params: $crate::service::CreateTaskParams
+                params: $crate::service::CreateTaskParams,
+                actor: &$crate::models::ChangeActor
             ) -> Result<$crate::models::TaskId, $crate::service::ServiceError>;
 
             async fn create_task_signalled(
                 &self,
-                params: $crate::service::CreateTaskParams
+                params: $crate::service::CreateTaskParams,
+                actor: &$crate::models::ChangeActor
             ) -> Result<$crate::models::TaskId, $crate::service::ServiceError>;
 
             async fn create_task_returning(
                 &self,
-                params: $crate::service::CreateTaskParams
+                params: $crate::service::CreateTaskParams,
+                actor: &$crate::models::ChangeActor
             ) -> Result<$crate::models::Task, $crate::service::ServiceError>;
 
             /// The delete pre-check: the store's true row must be done. See
@@ -229,7 +234,8 @@ macro_rules! task_service_api {
             /// `tasks.allium: ClearReadyMark`.
             async fn clear_ready_mark(
                 &self,
-                task_id: $crate::models::TaskId
+                task_id: $crate::models::TaskId,
+                actor: &$crate::models::ChangeActor
             ) -> Result<(), $crate::service::ServiceError>;
 
             /// `tasks.allium: BatchDelete`'s atomic call — every task and epic
@@ -245,7 +251,8 @@ macro_rules! task_service_api {
             /// activity reclassification). Carries no epic-recalc obligation.
             async fn batch_patch_sub_status(
                 &self,
-                updates: &[($crate::models::TaskId, $crate::models::SubStatus)]
+                updates: &[($crate::models::TaskId, $crate::models::SubStatus)],
+                actor: &$crate::models::ChangeActor
             ) -> Result<(), $crate::service::ServiceError>;
 
             async fn get_task(
@@ -270,7 +277,8 @@ macro_rules! task_service_api {
             /// landed.
             async fn close_task(
                 &self,
-                task_id: $crate::models::TaskId
+                task_id: $crate::models::TaskId,
+                actor: &$crate::models::ChangeActor
             ) -> Result<(), $crate::service::ServiceError>;
 
             /// `orchestrators.allium: OrchestratorClosesATask`: the done path
@@ -371,7 +379,8 @@ macro_rules! task_service_api {
                 &self,
                 task_id: $crate::models::TaskId,
                 origin: $crate::models::DispatchOrigin,
-                mode: Option<$crate::models::DispatchMode>
+                mode: Option<$crate::models::DispatchMode>,
+                actor: &$crate::models::ChangeActor
             ) -> Result<$crate::store::RequestDispatchAnswer, $crate::service::ServiceError>;
 
             /// `orchestrators.allium: OrchestratorStartsATask`: a request for
@@ -420,7 +429,8 @@ macro_rules! task_service_api {
                 task_id: $crate::models::TaskId,
                 token: $crate::models::SessionRequestId,
                 action: $crate::models::WrapUpMode,
-                pr_url: Option<String>
+                pr_url: Option<String>,
+                actor: &$crate::models::ChangeActor
             ) -> Result<$crate::store::SessionRequestAnswer, $crate::service::ServiceError>;
 
             /// `HostClaimsSessionRequest` -> `WrapUpRebase` /
@@ -783,7 +793,10 @@ mod tests {
         ));
 
         let id = svc
-            .create_task(CreateTaskParams::fixture("delegated", "/repo".to_string()))
+            .create_task(
+                CreateTaskParams::fixture("delegated", "/repo".to_string()),
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
 

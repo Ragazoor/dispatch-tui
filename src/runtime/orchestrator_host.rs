@@ -1105,10 +1105,13 @@ mod tests {
             .await
             .unwrap();
         let task = db
-            .create_task(crate::models::CreateTaskRequest {
-                epic_id: Some(epic.id),
-                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-            })
+            .create_task(
+                crate::models::CreateTaskRequest {
+                    epic_id: Some(epic.id),
+                    ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let window = TmuxWindow::for_orchestrator(epic.id);
@@ -1180,6 +1183,7 @@ mod tests {
         db.patch_task(
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -1223,10 +1227,13 @@ mod tests {
             .await
             .unwrap();
         let task = db
-            .create_task(crate::models::CreateTaskRequest {
-                epic_id: Some(epic.id),
-                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-            })
+            .create_task(
+                crate::models::CreateTaskRequest {
+                    epic_id: Some(epic.id),
+                    ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let host_id = crate::store::HostStore::host_id(&*db).to_string();
@@ -1235,6 +1242,7 @@ mod tests {
         db.patch_task(
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -1353,10 +1361,13 @@ mod tests {
             .await
             .unwrap();
         let task = db
-            .create_task(crate::models::CreateTaskRequest {
-                epic_id: Some(epic.id),
-                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-            })
+            .create_task(
+                crate::models::CreateTaskRequest {
+                    epic_id: Some(epic.id),
+                    ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let window = TmuxWindow::for_orchestrator(epic.id);
@@ -1401,6 +1412,7 @@ mod tests {
         db.patch_task(
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -1442,10 +1454,13 @@ mod tests {
             .await
             .unwrap();
         let task = db
-            .create_task(crate::models::CreateTaskRequest {
-                epic_id: Some(epic.id),
-                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-            })
+            .create_task(
+                crate::models::CreateTaskRequest {
+                    epic_id: Some(epic.id),
+                    ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         let host_id = crate::store::HostStore::host_id(&*db).to_string();
@@ -1511,10 +1526,13 @@ mod tests {
         db.switch_orchestrator_on(epic.id, None, None)
             .await
             .unwrap();
-        db.create_task(crate::models::CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-        })
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
         let host_id = crate::store::HostStore::host_id(&*db).to_string();
@@ -1563,10 +1581,13 @@ mod tests {
         db.switch_orchestrator_on(epic.id, None, None)
             .await
             .unwrap();
-        db.create_task(crate::models::CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-        })
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
         let host_id = crate::store::HostStore::host_id(&*db).to_string();
@@ -1652,10 +1673,13 @@ mod tests {
         db.switch_orchestrator_on(epic.id, None, None)
             .await
             .unwrap();
-        db.create_task(crate::models::CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-        })
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
         let host_id = crate::store::HostStore::host_id(&*db).to_string();
@@ -1706,15 +1730,19 @@ mod tests {
             .await
             .unwrap();
         let task = db
-            .create_task(crate::models::CreateTaskRequest {
-                epic_id: Some(epic.id),
-                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-            })
+            .create_task(
+                crate::models::CreateTaskRequest {
+                    epic_id: Some(epic.id),
+                    ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         db.patch_task(
             task,
             &crate::models::TaskPatch::new().status(TaskStatus::Review),
+            &crate::models::ChangeActor::Operator,
         )
         .await
         .unwrap();
@@ -1771,10 +1799,13 @@ mod tests {
         db.switch_orchestrator_on(epic.id, None, None)
             .await
             .unwrap();
-        db.create_task(crate::models::CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-        })
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
         let host_id = crate::store::HostStore::host_id(&*db).to_string();
@@ -1872,10 +1903,13 @@ mod tests {
         db.switch_orchestrator_on(epic.id, None, None)
             .await
             .unwrap();
-        db.create_task(crate::models::CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-        })
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
         let host_id = crate::store::HostStore::host_id(&*db).to_string();
@@ -1932,10 +1966,13 @@ mod tests {
         db.switch_orchestrator_on(epic.id, None, None)
             .await
             .unwrap();
-        db.create_task(crate::models::CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-        })
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
         let runner = Arc::new(MockProcessRunner::new(vec![listing(""), listing("")]));

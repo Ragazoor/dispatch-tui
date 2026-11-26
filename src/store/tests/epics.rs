@@ -123,18 +123,29 @@ async fn task_epic_id_roundtrip() {
     let db = in_memory_db().await;
     let epic = db.create_epic("Epic", "desc", None).await.unwrap();
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    db.set_task_epic_id(task_id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task_id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(task_id).await.unwrap();
     assert_eq!(task.epic_id, Some(epic.id));
 
-    db.set_task_epic_id(task_id, None).await.unwrap();
+    db.set_task_epic_id(task_id, None, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     let task = db.get_task(task_id).await.unwrap();
     assert!(task.epic_id.is_none());
 }
@@ -144,21 +155,29 @@ async fn list_tasks_for_epic() {
     let db = in_memory_db().await;
     let epic = db.create_epic("Epic", "desc", None).await.unwrap();
     let id1 = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Sub A", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Sub A", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let _id2 = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Standalone", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Standalone", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    db.set_task_epic_id(id1, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(id1, Some(epic.id), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let subtasks = db.list_tasks_for_epic(epic.id).await;
     assert_eq!(subtasks.len(), 1);
@@ -202,10 +221,20 @@ async fn recalculate_epic_status_running_task_leaves_epic_in_backlog() {
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Running))
-        .await
-        .unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
@@ -222,10 +251,20 @@ async fn recalculate_epic_status_running_task_leaves_review_epic_unchanged() {
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Running))
-        .await
-        .unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Review); // manual placement preserved
@@ -242,7 +281,13 @@ async fn recalculate_epic_status_backlog_task_leaves_review_epic_unchanged() {
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Review); // manual placement preserved
@@ -256,18 +301,30 @@ async fn recalculate_epic_status_review_epic_stays_when_one_task_done_one_runnin
     let t1 = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(t1.id, Some(epic.id)).await.unwrap();
-    db.patch_task(t1.id, &TaskPatch::new().status(TaskStatus::Running))
+    db.set_task_epic_id(t1.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
+    db.patch_task(
+        t1.id,
+        &TaskPatch::new().status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let t2 = create_task_returning(&db, "T2", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(t2.id, Some(epic.id)).await.unwrap();
-    db.patch_task(t2.id, &TaskPatch::new().status(TaskStatus::Done))
+    db.set_task_epic_id(t2.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
+    db.patch_task(
+        t2.id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     db.patch_epic(epic.id, &EpicPatch::new().status(TaskStatus::Review))
         .await
@@ -289,14 +346,26 @@ async fn recalculate_epic_status_all_done() {
     let t2 = create_task_returning(&db, "T2", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(t1.id, Some(epic.id)).await.unwrap();
-    db.set_task_epic_id(t2.id, Some(epic.id)).await.unwrap();
-    db.patch_task(t1.id, &TaskPatch::new().status(TaskStatus::Done))
+    db.set_task_epic_id(t1.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    db.patch_task(t2.id, &TaskPatch::new().status(TaskStatus::Done))
+    db.set_task_epic_id(t2.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
+    db.patch_task(
+        t1.id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        t2.id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Done);
@@ -309,10 +378,16 @@ async fn recalculate_epic_status_all_done_stamps_completed_at() {
     let t1 = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(t1.id, Some(epic.id)).await.unwrap();
-    db.patch_task(t1.id, &TaskPatch::new().status(TaskStatus::Done))
+    db.set_task_epic_id(t1.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
+    db.patch_task(
+        t1.id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     // Truncated to the second: `completed_at` stores milliseconds, but the
     // bounds only need to bracket the write.
@@ -351,10 +426,20 @@ async fn recalculate_epic_status_done_regression_keeps_completed_at() {
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Running))
-        .await
-        .unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
@@ -374,7 +459,13 @@ async fn recalculate_epic_status_already_done_noop_leaves_completed_at_untouched
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Done)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let finished = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
     db.patch_epic(
         epic.id,
@@ -405,14 +496,26 @@ async fn recalculate_epic_status_mixed_review_done_leaves_epic_in_backlog() {
     let t2 = create_task_returning(&db, "T2", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(t1.id, Some(epic.id)).await.unwrap();
-    db.set_task_epic_id(t2.id, Some(epic.id)).await.unwrap();
-    db.patch_task(t1.id, &TaskPatch::new().status(TaskStatus::Review))
+    db.set_task_epic_id(t1.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    db.patch_task(t2.id, &TaskPatch::new().status(TaskStatus::Done))
+    db.set_task_epic_id(t2.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
+    db.patch_task(
+        t1.id,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        t2.id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog); // not all done → no auto-advance
@@ -432,18 +535,36 @@ async fn recalculate_epic_status_mixed_review_running_leaves_epic_in_backlog() {
     let t3 = create_task_returning(&db, "T3", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(t1.id, Some(epic.id)).await.unwrap();
-    db.set_task_epic_id(t2.id, Some(epic.id)).await.unwrap();
-    db.set_task_epic_id(t3.id, Some(epic.id)).await.unwrap();
-    db.patch_task(t1.id, &TaskPatch::new().status(TaskStatus::Review))
+    db.set_task_epic_id(t1.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    db.patch_task(t2.id, &TaskPatch::new().status(TaskStatus::Review))
+    db.set_task_epic_id(t2.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    db.patch_task(t3.id, &TaskPatch::new().status(TaskStatus::Running))
+    db.set_task_epic_id(t3.id, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
+    db.patch_task(
+        t1.id,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        t2.id,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        t3.id,
+        &TaskPatch::new().status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
@@ -458,16 +579,25 @@ async fn update_task_to_review_leaves_epic_in_backlog() {
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Running)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let svc = TaskService::new(
         db.clone(),
         crate::process::MockProcessRunner::unused(),
         Some("/nonexistent-test-home".to_string()),
     );
-    svc.update_task(UpdateTaskParams::for_task(task.id).status(TaskStatus::Review))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(task.id).status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
@@ -482,16 +612,25 @@ async fn update_task_to_running_leaves_epic_in_backlog() {
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let svc = TaskService::new(
         db.clone(),
         crate::process::MockProcessRunner::unused(),
         Some("/nonexistent-test-home".to_string()),
     );
-    svc.update_task(UpdateTaskParams::for_task(task.id).status(TaskStatus::Running))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(task.id).status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
@@ -510,8 +649,12 @@ async fn epic_stays_backlog_when_review_task_completes() {
     let t2 = create_task_returning(&db, "T2", "", "/repo", None, TaskStatus::Review)
         .await
         .unwrap();
-    db.set_task_epic_id(t1.id, Some(epic.id)).await.unwrap();
-    db.set_task_epic_id(t2.id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(t1.id, Some(epic.id), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
+    db.set_task_epic_id(t2.id, Some(epic.id), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
     assert_eq!(
         db.get_epic(epic.id).await.unwrap().status,
         TaskStatus::Backlog // running+review tasks → no auto-advance
@@ -522,9 +665,12 @@ async fn epic_stays_backlog_when_review_task_completes() {
         crate::process::MockProcessRunner::unused(),
         Some("/nonexistent-test-home".to_string()),
     );
-    svc.update_task(UpdateTaskParams::for_task(t2.id).status(TaskStatus::Done))
-        .await
-        .unwrap();
+    svc.update_task(
+        UpdateTaskParams::for_task(t2.id).status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog); // t1 still running → not all done
@@ -539,7 +685,13 @@ async fn update_task_with_substatus_keeps_task_running_and_epic_in_backlog() {
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Running)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let svc = TaskService::new(
         db.clone(),
@@ -550,6 +702,7 @@ async fn update_task_with_substatus_keeps_task_running_and_epic_in_backlog() {
         UpdateTaskParams::for_task(task.id)
             .status(TaskStatus::Running)
             .sub_status(SubStatus::NeedsInput),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -606,10 +759,20 @@ async fn recalculate_epic_status_done_regresses_to_backlog_when_running_task_add
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Backlog)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
-    db.patch_task(task.id, &TaskPatch::new().status(TaskStatus::Running))
-        .await
-        .unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Running),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let epic = db.get_epic(epic.id).await.unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
@@ -635,7 +798,13 @@ async fn recalculate_epic_status_all_done_stays_done_when_already_done() {
     let task = create_task_returning(&db, "T1", "", "/repo", None, TaskStatus::Done)
         .await
         .unwrap();
-    db.set_task_epic_id(task.id, Some(epic.id)).await.unwrap();
+    db.set_task_epic_id(
+        task.id,
+        Some(epic.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.patch_epic(epic.id, &EpicPatch::new().status(TaskStatus::Done))
         .await
         .unwrap();
@@ -700,20 +869,33 @@ async fn list_all_tasks_with_epic_id_returns_only_tasks_with_epic() {
     let epic2_id = db.create_epic("E2", "", None).await.unwrap().id;
 
     let t1 = db
-        .create_task(CreateTaskRequest::fixture("Task1", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("Task1", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let t2 = db
-        .create_task(CreateTaskRequest::fixture("Task2", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("Task2", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let _t3 = db
-        .create_task(CreateTaskRequest::fixture("Orphan", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("Orphan", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    db.set_task_epic_id(t1, Some(epic1_id)).await.unwrap();
-    db.set_task_epic_id(t2, Some(epic2_id)).await.unwrap();
+    db.set_task_epic_id(t1, Some(epic1_id), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
+    db.set_task_epic_id(t2, Some(epic2_id), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let tasks = db.list_all_tasks_with_epic_id().await;
     assert_eq!(tasks.len(), 2);
@@ -779,18 +961,28 @@ async fn recalculate_parent_status_from_sub_epic() {
 
     // Add a task to the sub-epic and move it to running
     let task_id = db
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.set_task_epic_id(task_id, Some(child.id)).await.unwrap();
+    db.set_task_epic_id(
+        task_id,
+        Some(child.id),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     db.patch_task(
         task_id,
         &TaskPatch::new()
             .status(TaskStatus::Running)
             .sub_status(crate::models::SubStatus::Active),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -871,9 +1063,13 @@ async fn root_feed_epic(db: &Store, title: &str) -> Epic {
 
 async fn mark_all_done(db: &Store, epic: EpicId) {
     for t in db.list_tasks_for_epic(epic).await {
-        db.patch_task(t.id, &TaskPatch::new().status(TaskStatus::Done))
-            .await
-            .unwrap();
+        db.patch_task(
+            t.id,
+            &TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
     }
 }
 

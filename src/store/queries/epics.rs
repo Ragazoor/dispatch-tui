@@ -142,10 +142,15 @@ impl super::super::EpicCrud for Store {
         self.caller.delete_epic(id).await?.applied()
     }
 
-    async fn set_task_epic_id(&self, task_id: TaskId, epic_id: Option<EpicId>) -> Result<()> {
+    async fn set_task_epic_id(
+        &self,
+        task_id: TaskId,
+        epic_id: Option<EpicId>,
+        actor: &crate::models::ChangeActor,
+    ) -> Result<()> {
         let owner = self.owner_for_epic_move(epic_id).await?;
         self.caller
-            .set_task_epic(task_id, epic_id, owner)
+            .set_task_epic(task_id, epic_id, owner, actor.as_store())
             .await?
             .applied()
     }

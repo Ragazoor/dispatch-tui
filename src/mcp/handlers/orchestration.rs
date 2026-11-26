@@ -4,7 +4,8 @@
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
 use crate::models::{
-    Epic, EpicId, EpicOrchestration, ReadyMark, ReadyMarker, StartRule, TaskId, TaskStatus,
+    ChangeActor, Epic, EpicId, EpicOrchestration, ReadyMark, ReadyMarker, StartRule, TaskId,
+    TaskStatus,
 };
 use crate::service::ServiceError;
 
@@ -77,11 +78,29 @@ pub(super) fn not_backlog_refusal() -> ServiceError {
     ServiceError::Validation("only a backlog task can be marked ready".into())
 }
 
+/// Who an MCP caller's task write names as its actor (`tasks.allium:
+/// ActorOfAClientWrite`): a task caller is its task's agent, by name.
+pub(crate) async fn change_actor(state: &McpState, identity: &CallerIdentity) -> ChangeActor {
+    match identity {
+        CallerIdentity::Session => ChangeActor::Session,
+        CallerIdentity::Orchestrator(name) => ChangeActor::Orchestrator(name.clone()),
+        CallerIdentity::Task(task) => {
+            let agents = state.db.list_agents().await;
+            ChangeActor::Agent(
+                crate::models::display_agent(agents.iter().filter(|a| a.task_id == *task))
+                    .map(|a| a.name.clone())
+                    .unwrap_or_default(),
+            )
+        }
+    }
+}
+
 /// Mark `task` ready as `marker`, or clear its mark when `marker` is `None`.
 pub(super) async fn write_ready(
     state: &McpState,
     task: TaskId,
     marker: Option<&(ReadyMarker, Option<String>)>,
+    actor: &ChangeActor,
 ) -> Result<(), ServiceError> {
     match marker {
         Some((by, name)) => {
@@ -90,7 +109,7 @@ pub(super) async fn write_ready(
                 .mark_task_ready(task, *by, name.as_deref())
                 .await
         }
-        None => state.task_svc.clear_ready_mark(task).await,
+        None => state.task_svc.clear_ready_mark(task, actor).await,
     }
 }
 

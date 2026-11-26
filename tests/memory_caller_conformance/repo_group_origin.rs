@@ -90,12 +90,20 @@ fn memory_caller_keeps_the_repo_group_origin_and_clears_marks_on_relink() {
             created_by: identity.clone(),
             ..blank_task_in_epic(root)
         };
-        let task = real.create_task(in_root("/x/alpha")).await.unwrap();
+        let task = real
+            .create_task(in_root("/x/alpha"), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.task(task).is_some());
         let sub = rows_real.task(task).unwrap().epic_id.unwrap().0;
         mem.align_next_task_id(task.0);
         mem.align_next_epic_id(sub);
-        assert_eq!(mem.create_task(in_root("/x/alpha")).await.unwrap(), task);
+        assert_eq!(
+            mem.create_task(in_root("/x/alpha"), "operator".to_string())
+                .await
+                .unwrap(),
+            task
+        );
         wait_for!(rows_real.epic(EpicId(sub)).is_some());
         same_epic(sub);
 
@@ -133,10 +141,18 @@ fn memory_caller_keeps_the_repo_group_origin_and_clears_marks_on_relink() {
             created_by: identity.clone(),
             ..blank_task_in_epic(sub)
         };
-        let s = real.create_task_signalled(signalled.clone()).await.unwrap();
+        let s = real
+            .create_task_signalled(signalled.clone(), "operator".to_string())
+            .await
+            .unwrap();
         wait_for!(rows_real.task(s).is_some() && !rows_real.unseen_task_ids().is_empty());
         mem.align_next_task_id(s.0);
-        assert_eq!(mem.create_task_signalled(signalled).await.unwrap(), s);
+        assert_eq!(
+            mem.create_task_signalled(signalled, "operator".to_string())
+                .await
+                .unwrap(),
+            s
+        );
         assert_eq!(rows_real.unseen_task_ids(), rows_mem.unseen_task_ids());
         real.flatten_epic(EpicId(root))
             .await

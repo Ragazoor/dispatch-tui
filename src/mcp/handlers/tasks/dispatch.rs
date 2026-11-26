@@ -63,7 +63,12 @@ pub(crate) async fn handle_dispatch_task(
         None => {
             state
                 .task_svc
-                .request_dispatch(task_id, DispatchOrigin::Mcp, None)
+                .request_dispatch(
+                    task_id,
+                    DispatchOrigin::Mcp,
+                    None,
+                    &super::super::orchestration::change_actor(state, identity).await,
+                )
                 .await
         }
     };

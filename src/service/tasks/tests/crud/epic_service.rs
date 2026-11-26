@@ -11,7 +11,10 @@ async fn move_task_to_epic_links_standalone_task() {
     let epic = make_epic(&epic_svc, "E").await;
     let id = make_task(&task_svc, None).await;
 
-    task_svc.move_task_to_epic(id, Some(epic.id)).await.unwrap();
+    task_svc
+        .move_task_to_epic(id, Some(epic.id), &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     assert_eq!(task_svc.get_task(id).await.unwrap().epic_id, Some(epic.id));
 }
@@ -30,7 +33,10 @@ async fn move_task_to_epic_detaches_and_recalculates_old_epic() {
     let backlog_task = make_task(&task_svc, Some(epic_a.id)).await;
 
     task_svc
-        .update_task(UpdateTaskParams::for_task(done_task).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(done_task).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -41,7 +47,7 @@ async fn move_task_to_epic_detaches_and_recalculates_old_epic() {
 
     // Detach the Backlog task → A's only active child is now Done → A is Done.
     task_svc
-        .move_task_to_epic(backlog_task, None)
+        .move_task_to_epic(backlog_task, None, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
 
@@ -66,7 +72,10 @@ async fn move_task_to_epic_between_epics_recalculates_new_epic() {
 
     let b_task = make_task(&task_svc, Some(epic_b.id)).await;
     task_svc
-        .update_task(UpdateTaskParams::for_task(b_task).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(b_task).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -77,7 +86,11 @@ async fn move_task_to_epic_between_epics_recalculates_new_epic() {
 
     let a_task = make_task(&task_svc, Some(epic_a.id)).await;
     task_svc
-        .move_task_to_epic(a_task, Some(epic_b.id))
+        .move_task_to_epic(
+            a_task,
+            Some(epic_b.id),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -99,7 +112,13 @@ async fn move_task_to_epic_unknown_epic_errors() {
 
     let id = make_task(&task_svc, None).await;
 
-    let result = task_svc.move_task_to_epic(id, Some(EpicId(9999))).await;
+    let result = task_svc
+        .move_task_to_epic(
+            id,
+            Some(EpicId(9999)),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await;
 
     assert!(
         matches!(result, Err(ServiceError::NotFound(_))),
@@ -114,7 +133,9 @@ async fn move_task_to_epic_unknown_task_errors() {
     let db = test_db().await;
     let task_svc = task_svc(&db);
 
-    let result = task_svc.move_task_to_epic(TaskId(9999), None).await;
+    let result = task_svc
+        .move_task_to_epic(TaskId(9999), None, &crate::models::ChangeActor::Operator)
+        .await;
 
     assert!(
         result.is_err(),
@@ -201,10 +222,13 @@ async fn list_epics_with_progress() {
         .unwrap();
 
     task_svc
-        .create_task(CreateTaskParams {
-            epic_id: Some(epic.id),
-            ..CreateTaskParams::fixture("Sub1", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                epic_id: Some(epic.id),
+                ..CreateTaskParams::fixture("Sub1", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -235,31 +259,43 @@ async fn list_epics_with_progress_multiple_epics() {
 
     // 2 tasks in E1
     let t1 = task_svc
-        .create_task(CreateTaskParams {
-            epic_id: Some(e1.id),
-            ..CreateTaskParams::fixture("T1", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                epic_id: Some(e1.id),
+                ..CreateTaskParams::fixture("T1", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     task_svc
-        .create_task(CreateTaskParams {
-            epic_id: Some(e1.id),
-            ..CreateTaskParams::fixture("T2", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                epic_id: Some(e1.id),
+                ..CreateTaskParams::fixture("T2", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     // 1 task in E2
     task_svc
-        .create_task(CreateTaskParams {
-            epic_id: Some(e2.id),
-            ..CreateTaskParams::fixture("T3", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                epic_id: Some(e2.id),
+                ..CreateTaskParams::fixture("T3", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     // Mark T1 as done
     task_svc
-        .update_task(UpdateTaskParams::for_task(t1).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(t1).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -288,15 +324,21 @@ async fn update_task_status_recalculates_epic() {
         .unwrap();
 
     let task_id = task_svc
-        .create_task(CreateTaskParams {
-            epic_id: Some(epic.id),
-            ..CreateTaskParams::fixture("Sub", "/repo")
-        })
+        .create_task(
+            CreateTaskParams {
+                epic_id: Some(epic.id),
+                ..CreateTaskParams::fixture("Sub", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
     task_svc
-        .update_task(UpdateTaskParams::for_task(task_id).status(TaskStatus::Done))
+        .update_task(
+            UpdateTaskParams::for_task(task_id).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

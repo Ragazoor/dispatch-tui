@@ -119,25 +119,31 @@ async fn get_epic_shows_subtask_summary() {
         .unwrap();
     let t1 = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Done,
-            ..CreateTaskRequest::fixture("Sub 1", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Done,
+                ..CreateTaskRequest::fixture("Sub 1", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let t2 = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("Sub 2", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("Sub 2", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(t1, Some(epic.id))
+        .set_task_epic_id(t1, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(t2, Some(epic.id))
+        .set_task_epic_id(t2, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
 
@@ -232,25 +238,31 @@ async fn list_epics_shows_subtask_counts() {
         .unwrap();
     let t1 = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Done,
-            ..CreateTaskRequest::fixture("Done", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Done,
+                ..CreateTaskRequest::fixture("Done", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let t2 = state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("Pending", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("Pending", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(t1, Some(epic.id))
+        .set_task_epic_id(t1, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
     state
         .db_write()
-        .set_task_epic_id(t2, Some(epic.id))
+        .set_task_epic_id(t2, Some(epic.id), &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
 
@@ -687,7 +699,10 @@ async fn create_epic_tool_schema_includes_parent_epic_id() {
 async fn create_task_in_repo(state: &Arc<McpState>, repo: &str) -> crate::models::TaskId {
     state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("Test task", repo))
+        .create_task(
+            CreateTaskRequest::fixture("Test task", repo),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap()
 }
@@ -805,10 +820,13 @@ async fn record_learning_derives_scope_ref_for_epic() {
     let epic = state.db_write().create_epic("E", "", None).await.unwrap();
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..CreateTaskRequest::fixture("T", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..CreateTaskRequest::fixture("T", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

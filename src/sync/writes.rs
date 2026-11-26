@@ -126,11 +126,13 @@ pub trait ReducerCaller: Send + Sync {
     /// so the id comes off the transaction the callback runs in — see
     /// [`super::SdkReducerCaller::create_task`] for how, and for what that
     /// costs.
-    async fn create_task(&self, row: bindings::Task) -> Result<TaskId>;
+    /// `actor` is who makes the change, in the store's spelling
+    /// (`tasks.allium: ActorOfAClientWrite`); every task write below takes one.
+    async fn create_task(&self, row: bindings::Task, actor: String) -> Result<TaskId>;
     /// [`Self::create_task`], and mark the task unseen for every known person
     /// in the same transaction
     /// (`mcp-task-tools.allium: SignalMarksTheTaskForEveryone`).
-    async fn create_task_signalled(&self, row: bindings::Task) -> Result<TaskId>;
+    async fn create_task_signalled(&self, row: bindings::Task, actor: String) -> Result<TaskId>;
     /// `people.allium: SetDisplayName`: set the CALLER's own display name.
     /// The store trims, bounds and refuses; the caller is whoever the
     /// connection is, so there is no identity argument to forge.
@@ -170,7 +172,7 @@ pub trait ReducerCaller: Send + Sync {
         agent_name: String,
     ) -> Result<ReducerOutcome>;
     /// `tasks.allium: ClearReadyMark`.
-    async fn clear_ready_mark(&self, task: TaskId) -> Result<ReducerOutcome>;
+    async fn clear_ready_mark(&self, task: TaskId, actor: String) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: BoardRunsItsOrchestrators`'s create, once per
     /// epic and host.
     async fn ensure_orchestrator(&self, epic: EpicId, host: String) -> Result<ReducerOutcome>;
@@ -266,7 +268,12 @@ pub trait ReducerCaller: Send + Sync {
     async fn orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OperatorRestartsADownOrchestrator`.
     async fn restart_orchestrator(&self, id: i64, host: String) -> Result<ReducerOutcome>;
-    async fn patch_task(&self, id: TaskId, patch: bindings::TaskPatch) -> Result<ReducerOutcome>;
+    async fn patch_task(
+        &self,
+        id: TaskId,
+        patch: bindings::TaskPatch,
+        actor: String,
+    ) -> Result<ReducerOutcome>;
     /// `tasks.allium: UpdateTaskIsOneTransaction`: the relink and the
     /// patch in one reducer call. `epic_id` is `None` to leave the epic alone.
     /// `host` is the caller's own host: a move into Done that leaves a pr-typed
@@ -283,6 +290,7 @@ pub trait ReducerCaller: Send + Sync {
         patch: bindings::TaskPatch,
         subscriber: String,
         bookmarked: Option<bool>,
+        actor: String,
     ) -> Result<ReducerOutcome>;
     async fn delete_task(&self, id: TaskId) -> Result<ReducerOutcome>;
     async fn set_task_epic(
@@ -290,6 +298,7 @@ pub trait ReducerCaller: Send + Sync {
         id: TaskId,
         epic_id: Option<EpicId>,
         owner: String,
+        actor: String,
     ) -> Result<ReducerOutcome>;
 
     /// Insert an epic and answer with the id the store generated.
@@ -627,6 +636,7 @@ pub trait ReducerCaller: Send + Sync {
     async fn batch_patch_sub_status(
         &self,
         updates: Vec<(TaskId, SubStatus)>,
+        actor: String,
     ) -> Result<ReducerOutcome>;
     // -- Host registry (Phase 6c) -----------------------------------------------
     //
@@ -657,6 +667,7 @@ pub trait ReducerCaller: Send + Sync {
         requester: String,
         origin: String,
         mode: String,
+        actor: String,
     ) -> Result<ReducerOutcome>;
     /// `HostClaimsDispatch`: requested -> provisioning, by the row's host only.
     async fn claim_dispatch_request(
@@ -755,12 +766,14 @@ pub trait ReducerCaller: Send + Sync {
         token: SessionRequestId,
         action: String,
         pr_url: String,
+        actor: String,
     ) -> Result<ReducerOutcome>;
     /// `RequestCloseTask` (`task_update`'s done path): fail the task's open
     /// session request, apply the Done close, respawn a phoenix task, roll the
     /// epic up and, when there is host work and `host` (the caller's own) is
     /// where it is, write a `close` row; all in one transaction. No token.
-    async fn close_task(&self, task: TaskId, host: String) -> Result<ReducerOutcome>;
+    async fn close_task(&self, task: TaskId, host: String, actor: String)
+        -> Result<ReducerOutcome>;
     /// `HostRestartFailsInterruptedSessionRequests`: fail `host`'s running rows.
     async fn fail_interrupted_session_requests(&self, host: String) -> Result<ReducerOutcome>;
 }

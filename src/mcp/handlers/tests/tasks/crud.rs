@@ -563,6 +563,7 @@ async fn update_task_done_rejection_does_not_block_leaving_done() {
                     .status(TaskStatus::Done)
                     .completed_at(Some(finished))
                     .sort_order(Some(7)),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap();
@@ -609,10 +610,13 @@ async fn get_task_found() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("My Task", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("My Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -874,10 +878,13 @@ async fn update_task_accepts_string_task_id() {
     let state = test_state().await;
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            description: "desc",
-            ..CreateTaskRequest::fixture("Test", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                ..CreateTaskRequest::fixture("Test", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

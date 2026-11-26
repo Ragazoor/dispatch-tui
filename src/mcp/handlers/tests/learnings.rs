@@ -7,7 +7,10 @@ use super::*;
 async fn create_task_in_repo(state: &Arc<McpState>, repo: &str) -> crate::models::TaskId {
     state
         .db_write()
-        .create_task(CreateTaskRequest::fixture("Test task", repo))
+        .create_task(
+            CreateTaskRequest::fixture("Test task", repo),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap()
 }
@@ -233,10 +236,13 @@ async fn record_learning_derives_scope_ref_for_epic() {
     let epic = state.db_write().create_epic("E", "", None).await.unwrap();
     let task_id = state
         .db_write()
-        .create_task(CreateTaskRequest {
-            epic_id: Some(epic.id),
-            ..CreateTaskRequest::fixture("T", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..CreateTaskRequest::fixture("T", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 

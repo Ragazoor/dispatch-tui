@@ -291,7 +291,11 @@ impl TuiRuntime {
         if let Some(at) = fields.completed_at {
             p = p.completed_at(Some(at));
         }
-        match self.task_svc.update_task(p).await {
+        match self
+            .task_svc
+            .update_task(p, &models::ChangeActor::Operator)
+            .await
+        {
             Ok(result) => {
                 app.dirty_since_refresh = true;
                 self.write_back_task_completed_at(
@@ -394,7 +398,10 @@ impl TuiRuntime {
         use crate::service::UpdateTaskParams;
         if let Err(e) = self
             .task_svc
-            .update_task(UpdateTaskParams::for_task(id).last_pre_tool_use_at(Some(at)))
+            .update_task(
+                UpdateTaskParams::for_task(id).last_pre_tool_use_at(Some(at)),
+                &models::ChangeActor::Operator,
+            )
             .await
         {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
@@ -412,7 +419,10 @@ impl TuiRuntime {
         use crate::service::UpdateTaskParams;
         if let Err(e) = self
             .task_svc
-            .update_task(UpdateTaskParams::for_task(id).sub_status(sub_status))
+            .update_task(
+                UpdateTaskParams::for_task(id).sub_status(sub_status),
+                &models::ChangeActor::System(models::SystemComponent::Health),
+            )
             .await
         {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
@@ -428,7 +438,12 @@ impl TuiRuntime {
         app: &mut App,
         updates: Vec<(models::TaskId, models::SubStatus)>,
     ) {
-        if let Err(e) = self.task_svc.batch_patch_sub_status(&updates).await {
+        let health = models::ChangeActor::System(models::SystemComponent::Health);
+        if let Err(e) = self
+            .task_svc
+            .batch_patch_sub_status(&updates, &health)
+            .await
+        {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("batch patching sub_status", e),
             )));
@@ -456,7 +471,11 @@ impl TuiRuntime {
         id: models::TaskId,
         new_epic: Option<models::EpicId>,
     ) -> Vec<Command> {
-        if let Err(e) = self.task_svc.move_task_to_epic(id, new_epic).await {
+        if let Err(e) = self
+            .task_svc
+            .move_task_to_epic(id, new_epic, &models::ChangeActor::Operator)
+            .await
+        {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("moving task to epic", e),
             )));
@@ -477,7 +496,11 @@ impl TuiRuntime {
     ) -> Vec<Command> {
         let mut refused = Vec::new();
         for id in ids {
-            if let Err(e) = self.task_svc.move_task_to_epic(id, new_epic).await {
+            if let Err(e) = self
+                .task_svc
+                .move_task_to_epic(id, new_epic, &models::ChangeActor::Operator)
+                .await
+            {
                 app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                     Self::db_error("moving task to epic", e),
                 )));
@@ -609,7 +632,12 @@ impl TuiRuntime {
                     continue;
                 }
                 match task_svc
-                    .request_dispatch(id, models::DispatchOrigin::Schedule, None)
+                    .request_dispatch(
+                        id,
+                        models::DispatchOrigin::Schedule,
+                        None,
+                        &models::ChangeActor::System(models::SystemComponent::Schedule),
+                    )
                     .await
                 {
                     Ok(crate::store::RequestDispatchAnswer::Requested(_)) => {
@@ -648,7 +676,11 @@ impl TuiRuntime {
         origin: models::DispatchOrigin,
         mode: Option<models::DispatchMode>,
     ) -> bool {
-        let reason = match self.task_svc.request_dispatch(id, origin, mode).await {
+        let reason = match self
+            .task_svc
+            .request_dispatch(id, origin, mode, &models::ChangeActor::Operator)
+            .await
+        {
             Ok(crate::store::RequestDispatchAnswer::Requested(_)) => return true,
             Ok(crate::store::RequestDispatchAnswer::Refused(why)) => {
                 format!("{} was not dispatched: {why}", self.task_label(id).await)
@@ -1128,6 +1160,7 @@ impl TuiRuntime {
                     .worktree(FieldUpdate::Clear)
                     .tmux_window(crate::service::TmuxWindowUpdate::Clear)
                     .host(FieldUpdate::Clear),
+                &models::ChangeActor::Operator,
             )
             .await
         {

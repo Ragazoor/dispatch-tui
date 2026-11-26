@@ -31,12 +31,15 @@ pub(super) async fn create_task_returning(
     status: TaskStatus,
 ) -> anyhow::Result<Task> {
     let id = db
-        .create_task(CreateTaskRequest {
-            description,
-            plan,
-            status,
-            ..CreateTaskRequest::fixture(title, repo_path)
-        })
+        .create_task(
+            CreateTaskRequest {
+                description,
+                plan,
+                status,
+                ..CreateTaskRequest::fixture(title, repo_path)
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await?;
     db.get_task(id)
         .await

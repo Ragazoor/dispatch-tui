@@ -116,9 +116,13 @@ async fn wrap_up_rebase_with_no_branch_is_refused_before_any_command_runs() {
         .await
         .unwrap();
     // A worktree path with no final component names no branch.
-    db.patch_task(task_id, &store::TaskPatch::new().worktree(Some("/")))
-        .await
-        .unwrap();
+    db.patch_task(
+        task_id,
+        &store::TaskPatch::new().worktree(Some("/")),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     let resp = wrap_up_call(&state, task_id, "rebase").await;
 

@@ -102,6 +102,7 @@ impl SessionRig {
                     .worktree(Some(WORKTREE))
                     .host(Some(crate::store::MEMORY_HOST_ID))
                     .tmux_window(Some(&test_tmux_window(&format!("task-{}", task.id.0)))),
+                &crate::models::ChangeActor::Operator,
             )
             .await
             .unwrap();
@@ -128,7 +129,13 @@ impl SessionRig {
         asked(
             self.rt
                 .task_svc
-                .request_exit_session(task, token, WrapUpMode::Done, None)
+                .request_exit_session(
+                    task,
+                    token,
+                    WrapUpMode::Done,
+                    None,
+                    &crate::models::ChangeActor::Operator,
+                )
                 .await
                 .unwrap(),
         )

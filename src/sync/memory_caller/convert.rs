@@ -294,6 +294,19 @@ mirror!(
 );
 
 mirror!(
+    module::TaskChange,
+    bindings::TaskChange {
+        id,
+        task_id,
+        at,
+        field,
+        from_value,
+        to_value,
+        actor
+    }
+);
+
+mirror!(
     module::ReadyMark,
     bindings::ReadyMark {
         task_id,
@@ -549,6 +562,7 @@ mirror!(
         deadline,
         requested_by,
         reused_worktree,
+        actor,
     }
 );
 

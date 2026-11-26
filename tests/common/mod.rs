@@ -110,9 +110,12 @@ pub async fn post_mcp(router: axum::Router, headers: &[(&str, &str)], body: Valu
 pub async fn seed_task(db: &Store, title: &str) -> dispatch_tui::models::TaskId {
     use dispatch_tui::store::{CreateTaskRequest, TaskCrud};
 
-    db.create_task(CreateTaskRequest::fixture(title, "/tmp/test-repo"))
-        .await
-        .unwrap()
+    db.create_task(
+        CreateTaskRequest::fixture(title, "/tmp/test-repo"),
+        &dispatch_tui::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap()
 }
 
 /// [`seed_task`], then moved to Running with the given sub-status — the state
@@ -132,6 +135,7 @@ pub async fn seed_running_task(
         &TaskPatch::new()
             .status(dispatch_tui::models::TaskStatus::Running)
             .sub_status(sub),
+        &dispatch_tui::models::ChangeActor::Operator,
     )
     .await
     .unwrap();

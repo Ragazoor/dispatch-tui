@@ -175,7 +175,7 @@ mod property_tests {
                     .create_task(CreateTaskRequest {
                         description: "baseline desc",
                         ..CreateTaskRequest::fixture("Baseline", "/baseline")
-                    })
+                    }, &crate::models::ChangeActor::Operator)
                     .await
                     .unwrap();
                 let baseline = db.get_task(id).await.unwrap();
@@ -204,7 +204,7 @@ mod property_tests {
                 if let Some(ref e)  = external_id { p = p.external_id(e.as_deref()); }
 
                 db.give_agent(id);
-                db.patch_task(id, &p).await.unwrap();
+                db.patch_task(id, &p, &crate::models::ChangeActor::Operator).await.unwrap();
                 let after = db.get_task(id).await.unwrap();
 
                 prop_assert_eq!(&after.title,       &title.unwrap_or(baseline.title));
@@ -235,13 +235,13 @@ mod property_tests {
                         description: "d",
                         sort_order: Some(42),
                         ..CreateTaskRequest::fixture("T", "/r")
-                    })
+                    }, &crate::models::ChangeActor::Operator)
                     .await
                     .unwrap();
                 let baseline = db.get_task(id).await.unwrap();
                 let mut p = TaskPatch::new();
                 if let Some(so) = sort_order { p = p.sort_order(so); }
-                db.patch_task(id, &p).await.unwrap();
+                db.patch_task(id, &p, &crate::models::ChangeActor::Operator).await.unwrap();
                 let after = db.get_task(id).await.unwrap();
                 prop_assert_eq!(after.sort_order, sort_order.unwrap_or(baseline.sort_order));
                 Ok::<(), proptest::test_runner::TestCaseError>(())
@@ -294,7 +294,10 @@ mod property_tests {
 async fn create_task_wrap_up_mode_defaults_to_none() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest::fixture("T", "/repo"))
+        .create_task(
+            CreateTaskRequest::fixture("T", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -305,10 +308,13 @@ async fn create_task_wrap_up_mode_defaults_to_none() {
 async fn create_task_with_wrap_up_mode_rebase() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            wrap_up_mode: Some(WrapUpMode::Rebase),
-            ..CreateTaskRequest::fixture("T", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                wrap_up_mode: Some(WrapUpMode::Rebase),
+                ..CreateTaskRequest::fixture("T", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -327,6 +333,7 @@ async fn patch_task_wrap_up_mode() {
     db.patch_task(
         task.id,
         &TaskPatch::new().wrap_up_mode(Some(WrapUpMode::Pr)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -334,9 +341,13 @@ async fn patch_task_wrap_up_mode() {
     assert_eq!(task.wrap_up_mode, Some(WrapUpMode::Pr));
 
     // Clear it
-    db.patch_task(task.id, &TaskPatch::new().wrap_up_mode(None))
-        .await
-        .unwrap();
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().wrap_up_mode(None),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(task.id).await.unwrap();
     assert_eq!(task.wrap_up_mode, None);
 }
@@ -345,15 +356,22 @@ async fn patch_task_wrap_up_mode() {
 async fn patch_auto_run_plan_true() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("T", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("T", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
-    db.patch_task(id, &TaskPatch::new().auto_run_plan(true))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().auto_run_plan(true),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
     let task = db.get_task(id).await.expect("task should exist");
     assert!(task.auto_run_plan);
 }
@@ -362,10 +380,13 @@ async fn patch_auto_run_plan_true() {
 async fn row_to_task_sub_status_none_string_maps_to_none_variant() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("t", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -376,10 +397,13 @@ async fn row_to_task_sub_status_none_string_maps_to_none_variant() {
 async fn row_to_task_base_branch_defaults_to_main() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            ..CreateTaskRequest::fixture("t", "/repo")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                ..CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -397,11 +421,14 @@ async fn row_to_task_base_branch_defaults_to_main() {
 async fn patch_task_all_fields_round_trip() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "orig desc",
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("original", "/orig")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "orig desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("original", "/orig")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -434,6 +461,7 @@ async fn patch_task_all_fields_round_trip() {
             .last_pre_tool_use_at(Some(ts_pre))
             .last_notification_at(Some(ts_notif))
             .wrap_up_mode(Some(WrapUpMode::Pr)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -486,11 +514,14 @@ async fn patch_task_all_fields_round_trip() {
 async fn create_task_persists_wrap_up_mode() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            description: "d",
-            wrap_up_mode: Some(WrapUpMode::Rebase),
-            ..CreateTaskRequest::fixture("T", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                description: "d",
+                wrap_up_mode: Some(WrapUpMode::Rebase),
+                ..CreateTaskRequest::fixture("T", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let task = db.get_task(id).await.unwrap();
@@ -501,10 +532,13 @@ async fn create_task_persists_wrap_up_mode() {
 async fn mark_pr_learnings_gate_shown_sets_once() {
     let db = in_memory_db().await;
     let id = db
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("t", "/tmp/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("t", "/tmp/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
@@ -538,12 +572,15 @@ async fn subtask(
     status: TaskStatus,
     sort_order: Option<i64>,
 ) -> TaskId {
-    db.create_task(CreateTaskRequest {
-        status,
-        epic_id: Some(epic_id),
-        sort_order,
-        ..CreateTaskRequest::fixture(title, "/tmp/r")
-    })
+    db.create_task(
+        CreateTaskRequest {
+            status,
+            epic_id: Some(epic_id),
+            sort_order,
+            ..CreateTaskRequest::fixture(title, "/tmp/r")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap()
 }
@@ -555,12 +592,15 @@ async fn phoenix_subtask(
     title: &str,
     sort_order: Option<i64>,
 ) -> TaskId {
-    db.create_task(CreateTaskRequest {
-        epic_id: Some(epic_id),
-        sort_order,
-        phoenix: true,
-        ..CreateTaskRequest::fixture(title, "/tmp/r")
-    })
+    db.create_task(
+        CreateTaskRequest {
+            epic_id: Some(epic_id),
+            sort_order,
+            phoenix: true,
+            ..CreateTaskRequest::fixture(title, "/tmp/r")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
     .await
     .unwrap()
 }
@@ -571,6 +611,7 @@ async fn request(db: &Store, id: TaskId) -> RequestDispatchAnswer {
         id,
         crate::models::DispatchOrigin::User,
         Some(crate::models::DispatchMode::Dispatch),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap()
@@ -688,6 +729,7 @@ async fn a_foreign_owned_task_is_refused() {
         &TaskPatch::new()
             .worktree(Some("/elsewhere/wt"))
             .host(Some("some-other-machine")),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -750,6 +792,7 @@ async fn a_failed_request_spares_a_provisioned_task() {
         &TaskPatch::new()
             .worktree(Some("/tmp/wt"))
             .host(Some(MEMORY_HOST_ID)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -766,9 +809,13 @@ async fn a_failed_request_spares_a_task_moved_out_of_running() {
     let db = in_memory_db().await;
     let (id, request_id) = provisioning_task(&db).await;
     // A human moved it on while provisioning was still in flight.
-    db.patch_task(id, &TaskPatch::new().status(TaskStatus::Review))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     db.report_dispatch_failed(request_id, "late").await.unwrap();
     assert_eq!(db.get_task(id).await.unwrap().status, TaskStatus::Review);
@@ -778,23 +825,32 @@ async fn a_failed_request_spares_a_task_moved_out_of_running() {
 async fn batch_patch_sub_status_updates_all_tasks() {
     let db = in_memory_db().await;
     let t1 = db
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("A", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("A", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
     let t2 = db
-        .create_task(CreateTaskRequest {
-            status: TaskStatus::Running,
-            ..CreateTaskRequest::fixture("B", "/r")
-        })
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("B", "/r")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
         .await
         .unwrap();
 
-    db.batch_patch_sub_status(&[(t1, SubStatus::Stale), (t2, SubStatus::NeedsInput)])
-        .await
-        .unwrap();
+    db.batch_patch_sub_status(
+        &[(t1, SubStatus::Stale), (t2, SubStatus::NeedsInput)],
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(db.get_task(t1).await.unwrap().sub_status, SubStatus::Stale);
     assert_eq!(
@@ -807,5 +863,7 @@ async fn batch_patch_sub_status_updates_all_tasks() {
 async fn batch_patch_sub_status_empty_is_no_op() {
     let db = in_memory_db().await;
     // Should not error on empty input.
-    db.batch_patch_sub_status(&[]).await.unwrap();
+    db.batch_patch_sub_status(&[], &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 }

@@ -121,7 +121,7 @@ impl MemoryReducerCaller {
             updated_at: self.now(),
             ..task
         };
-        self.write_task(tables, row)?;
+        self.write_task(tables, row, &module::system_actor(module::SYSTEM_ROUTING))?;
         self.clear_unseen_for_task(tables, id);
         Ok(())
     }

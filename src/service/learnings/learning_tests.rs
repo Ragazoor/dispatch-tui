@@ -23,9 +23,12 @@ async fn service_with_db() -> (LearningService, Arc<dyn TaskStore>) {
 }
 
 async fn seed_task(db: &Arc<dyn TaskStore>) -> TaskId {
-    db.create_task(CreateTaskRequest::fixture("test task", "/repo"))
-        .await
-        .unwrap()
+    db.create_task(
+        CreateTaskRequest::fixture("test task", "/repo"),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap()
 }
 
 async fn seed_approved_learning(svc: &LearningService) -> LearningId {

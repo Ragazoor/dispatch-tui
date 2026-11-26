@@ -61,6 +61,7 @@ impl MemoryReducerCaller {
         reason: &str,
     ) -> Result<(), String> {
         let origin = row.origin.clone();
+        let actor = module::request_actor(&row.actor);
         let failed = module::failed_request_row(row, reason, &self.now());
         let stamp = failed.finished_at.clone();
         let task_id = failed.task_id;
@@ -79,7 +80,7 @@ impl MemoryReducerCaller {
         if let Some(task) = tables.tasks.get(&task_id).cloned() {
             let epic_id = task.epic_id;
             if let Some(marked) = marked {
-                self.write_task(tables, marked)?;
+                self.write_task(tables, marked, &actor)?;
             }
             if left_no_worktree {
                 // agents.allium: EndAgentWhenLaunchFails.
@@ -195,8 +196,9 @@ impl MemoryReducerCaller {
         requester: String,
         origin: String,
         mode: String,
+        actor: String,
     ) -> Result<ReducerOutcome> {
-        outcome(self.request_dispatch_body(task.0, &requester, &origin, &mode))
+        outcome(self.request_dispatch_body(task.0, &requester, &origin, &mode, &actor))
     }
 
     fn request_dispatch_body(
@@ -205,9 +207,10 @@ impl MemoryReducerCaller {
         requester: &str,
         origin: &str,
         mode: &str,
+        actor: &str,
     ) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
-        self.request_dispatch_locked(&mut tables, task_id, requester, origin, mode)
+        self.request_dispatch_locked(&mut tables, task_id, requester, origin, mode, actor)
     }
 
     /// `request_dispatch_body` under a lock the caller already holds, so a
@@ -219,10 +222,12 @@ impl MemoryReducerCaller {
         requester: &str,
         origin: &str,
         mode: &str,
+        actor: &str,
     ) -> Result<Vec<i64>, String> {
         if requester.is_empty() {
             return Err("a dispatch request must name the requesting host".into());
         }
+        module::validate_actor(actor)?;
         self.acting_for(tables, requester)?;
         module::validate_dispatch_origin(origin)?;
         let Some(row) = tables.tasks.get(&task_id).cloned() else {
@@ -230,7 +235,7 @@ impl MemoryReducerCaller {
         };
         module::check_dispatch_request(&*tables, &row, requester, origin, &self.now())?;
         let mode = module::choose_dispatch_mode(&row, mode)?;
-        let id = self.create_dispatch_request_body(tables, row, requester, mode, origin)?;
+        let id = self.create_dispatch_request_body(tables, row, requester, mode, origin, actor)?;
         Ok(vec![id])
     }
 
@@ -244,13 +249,14 @@ impl MemoryReducerCaller {
         requester: &str,
         mode: &str,
         origin: &str,
+        actor: &str,
     ) -> Result<i64, String> {
         self.prune_terminal_requests(tables);
         let stamp = self.now();
         let task_id = task.id;
         let epic_id = task.epic_id;
         let claimed = module::apply_dispatch_claim(task, &stamp);
-        self.write_task(tables, claimed.clone())?;
+        self.write_task(tables, claimed.clone(), actor)?;
         // agents.allium: StartAgentOnFreshLaunch.
         module::start_agent_on_fresh_launch(
             &mut self.agent_store(tables),
@@ -264,6 +270,7 @@ impl MemoryReducerCaller {
             tables,
             module::DispatchRequest {
                 requested_by: self.sender.clone(),
+                actor: actor.to_string(),
                 ..module::new_dispatch_request(task_id, requester, mode, origin, &stamp)
             },
         ))
@@ -334,7 +341,12 @@ impl MemoryReducerCaller {
         let row =
             module::dispatched_request_row(row, worktree, tmux_window, reused_worktree, &stamp);
         let epic_id = task.epic_id;
-        self.write_task(&mut tables, module::apply_dispatched_to_task(task, &row))?;
+        let actor = module::request_actor(&row.actor);
+        self.write_task(
+            &mut tables,
+            module::apply_dispatched_to_task(task, &row),
+            &actor,
+        )?;
         // The window belongs to the agent the claim started (agents.allium, A4).
         module::update_current_agent(&mut self.agent_store(&mut tables), row.task_id, |agent| {
             module::Agent {

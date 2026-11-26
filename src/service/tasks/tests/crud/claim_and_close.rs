@@ -12,7 +12,9 @@ async fn close_task_done_moves_task_to_done_and_clears_the_window() {
     let svc = task_svc(&db);
     let (id, _window) = running_task_with_window(&db, None).await;
 
-    svc.close_task(id).await.unwrap();
+    svc.close_task(id, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let task = db.get_task(id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Done);
@@ -33,7 +35,10 @@ async fn close_task_done_moves_task_to_done_and_clears_the_window() {
 async fn close_task_missing_task_is_an_error() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    assert!(svc.close_task(TaskId(999_999)).await.is_err());
+    assert!(svc
+        .close_task(TaskId(999_999), &crate::models::ChangeActor::Operator)
+        .await
+        .is_err());
 }
 
 #[tokio::test]
@@ -47,7 +52,9 @@ async fn close_task_recalculates_the_parent_epic() {
         .unwrap();
     let (id, _) = running_task_with_window(&db, Some(epic.id)).await;
 
-    svc.close_task(id).await.unwrap();
+    svc.close_task(id, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
 
     let after = db.get_epic(epic.id).await.unwrap();
     assert_eq!(
@@ -73,11 +80,14 @@ async fn epic_with_backlog_subtasks(
     let mut ids = Vec::new();
     for i in 1..=count {
         let id = task_svc
-            .create_task(CreateTaskParams {
-                epic_id: Some(epic.id),
-                sort_order: Some(i),
-                ..CreateTaskParams::fixture(format!("Sub {i}"), "/repo".to_string())
-            })
+            .create_task(
+                CreateTaskParams {
+                    epic_id: Some(epic.id),
+                    sort_order: Some(i),
+                    ..CreateTaskParams::fixture(format!("Sub {i}"), "/repo".to_string())
+                },
+                &crate::models::ChangeActor::Operator,
+            )
             .await
             .unwrap();
         ids.push(id);
@@ -91,6 +101,7 @@ async fn closing_task_in(db: &Arc<dyn store::TaskStore>, epic_id: EpicId) -> Tas
     db.patch_task(
         closing,
         &crate::store::TaskPatch::new().host(Some(crate::store::MEMORY_HOST_ID)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -154,7 +165,8 @@ async fn a_close_with_the_store_down_fails_loudly() {
             closing,
             crate::models::SessionRequestId(1),
             crate::models::WrapUpMode::Done,
-            None
+            None,
+            &crate::models::ChangeActor::Operator
         )
         .await
         .is_err());
@@ -180,6 +192,7 @@ async fn request(svc: &TaskService, id: TaskId) -> crate::store::RequestDispatch
         id,
         crate::models::DispatchOrigin::User,
         Some(crate::models::DispatchMode::Dispatch),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap()
@@ -189,7 +202,13 @@ async fn request(svc: &TaskService, id: TaskId) -> crate::store::RequestDispatch
 async fn a_request_moves_the_task_running_without_provisioning() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     requested(request(&svc, id).await);
 
@@ -213,16 +232,26 @@ async fn a_request_moves_the_task_running_without_provisioning() {
 async fn a_request_clears_leftover_subagents_without_flipping() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     // Leftovers from a previous run of this same task.
     db.subagent_start(id, "stale", "old-session", chrono::Utc::now())
         .await
         .unwrap();
     db.give_agent(id);
-    db.patch_task(id, &crate::store::TaskPatch::new().stop_pending(true))
-        .await
-        .unwrap();
+    db.patch_task(
+        id,
+        &crate::store::TaskPatch::new().stop_pending(true),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
 
     requested(request(&svc, id).await);
 
@@ -240,11 +269,18 @@ async fn a_request_clears_leftover_subagents_without_flipping() {
 async fn a_refused_request_writes_nothing() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
     svc.update_task(
         UpdateTaskParams::for_task(id)
             .status(TaskStatus::Review)
             .sub_status(SubStatus::default_for(TaskStatus::Review)),
+        &crate::models::ChangeActor::Operator,
     )
     .await
     .unwrap();
@@ -280,7 +316,13 @@ async fn a_request_for_a_missing_task_is_refused() {
 async fn a_request_is_exclusive_under_concurrency() {
     let db = test_db().await;
     let svc = Arc::new(task_svc(&db));
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     let a = {
         let svc = svc.clone();
@@ -308,7 +350,13 @@ async fn a_request_is_exclusive_under_concurrency() {
 async fn a_failed_request_returns_the_task_to_backlog() {
     let db = test_db().await;
     let svc = task_svc(&db);
-    let id = svc.create_task(make_task_params("/repo")).await.unwrap();
+    let id = svc
+        .create_task(
+            make_task_params("/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
     let request_id = requested(request(&svc, id).await);
     assert!(db.claim_dispatch_request(request_id).await.unwrap());
 

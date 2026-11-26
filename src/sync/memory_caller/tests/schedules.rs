@@ -9,11 +9,14 @@ use crate::models::DispatchRequestId;
 
 async fn scheduled(caller: &MemoryReducerCaller, phoenix: bool) -> TaskId {
     caller
-        .create_task(bindings::Task {
-            schedule: "* * * * *".into(),
-            phoenix,
-            ..blank_task()
-        })
+        .create_task(
+            bindings::Task {
+                schedule: "* * * * *".into(),
+                phoenix,
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
         .await
         .unwrap()
 }
@@ -107,13 +110,20 @@ async fn a_failed_launch_of_another_origin_leaves_the_schedule_alone() {
 #[tokio::test]
 async fn a_schedule_set_while_leaving_running_for_backlog_is_armed() {
     let (caller, rows, _clock) = caller_with_clock();
-    let task = caller.create_task(blank_task()).await.unwrap();
+    let task = caller
+        .create_task(blank_task(), "operator".to_string())
+        .await
+        .unwrap();
     let to_running = bindings::TaskPatch {
         status: Some("running".into()),
         sub_status: Some("active".into()),
         ..blank_task_patch()
     };
-    assert!(caller.patch_task(task, to_running).await.unwrap().won());
+    assert!(caller
+        .patch_task(task, to_running, "operator".to_string())
+        .await
+        .unwrap()
+        .won());
     let outcome = caller
         .patch_task(
             task,
@@ -123,6 +133,7 @@ async fn a_schedule_set_while_leaving_running_for_backlog_is_armed() {
                 schedule: Some("* * * * *".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();
@@ -144,6 +155,7 @@ async fn a_hand_move_out_of_backlog_cancels_the_pending_run() {
                 sub_status: Some("awaiting_review".into()),
                 ..blank_task_patch()
             },
+            "operator".to_string(),
         )
         .await
         .unwrap();

@@ -128,7 +128,8 @@ impl MemoryReducerCaller {
         self.acting_for(&tables, host)?;
         if let Some(task) = tables.tasks.get(&row.task_id).cloned() {
             if let Some(cleared) = module::clear_conflict_on_claim(&row.kind, task, &stamp) {
-                self.write_task(&mut tables, cleared)?;
+                let actor = module::system_actor(module::SYSTEM_REACTOR);
+                self.write_task(&mut tables, cleared, &actor)?;
             }
         }
         self.write_session_request(&mut tables, module::claim_session_request_row(row, &stamp));
@@ -189,7 +190,8 @@ impl MemoryReducerCaller {
         if conflict {
             if let Some(task) = tables.tasks.get(&task_id).cloned() {
                 if let Some(conflicted) = module::apply_rebase_conflict(task, &self.now()) {
-                    self.write_task(&mut tables, conflicted)?;
+                    let actor = module::system_actor(module::SYSTEM_REACTOR);
+                    self.write_task(&mut tables, conflicted, &actor)?;
                 }
             }
         }
@@ -202,8 +204,9 @@ impl MemoryReducerCaller {
         token: SessionRequestId,
         action: String,
         pr_url: String,
+        actor: String,
     ) -> Result<ReducerOutcome> {
-        outcome(self.request_exit_session_body(task.0, token.0, &action, &pr_url))
+        outcome(self.request_exit_session_body(task.0, token.0, &action, &pr_url, &actor))
     }
 
     /// Mirrors the module's `request_exit_session`: the token check, the close
@@ -217,7 +220,9 @@ impl MemoryReducerCaller {
         token: i64,
         action: &str,
         pr_url: &str,
+        actor: &str,
     ) -> Result<Vec<i64>, String> {
+        module::validate_actor(actor)?;
         let mut tables = self.lock();
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} no longer exists"));
@@ -254,7 +259,7 @@ impl MemoryReducerCaller {
         {
             closed.phoenix = false;
         }
-        self.write_task(&mut tables, closed)?;
+        self.write_task(&mut tables, closed, actor)?;
         module::close_agent_session(&mut self.agent_store(&mut tables), task_id);
         self.recalculate_epic_chain(&mut tables, epic_id);
 
@@ -275,17 +280,22 @@ impl MemoryReducerCaller {
         Ok(vec![id])
     }
 
-    pub(super) fn apply_close_task(&self, task: TaskId, host: String) -> Result<ReducerOutcome> {
-        outcome(self.close_task_body(task.0, &host))
+    pub(super) fn apply_close_task(
+        &self,
+        task: TaskId,
+        host: String,
+        actor: String,
+    ) -> Result<ReducerOutcome> {
+        outcome(self.close_task_body(task.0, &host, &actor))
     }
 
     /// Mirrors the module's `close_task` (`RequestCloseTask`): fail the open
     /// session request, apply the Done close, respawn a phoenix task, roll the
     /// epic up and write the close row when there is host work and its host is
     /// the caller's own. One transaction, which the held lock stands for.
-    fn close_task_body(&self, task_id: i64, host: &str) -> Result<Vec<i64>, String> {
+    fn close_task_body(&self, task_id: i64, host: &str, actor: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
-        self.close_task_locked(&mut tables, task_id, host)
+        self.close_task_locked(&mut tables, task_id, host, actor)
     }
 
     /// `close_task_body` under a lock the caller already holds, so a reducer
@@ -295,7 +305,9 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         task_id: i64,
         host: &str,
+        actor: &str,
     ) -> Result<Vec<i64>, String> {
+        module::validate_actor(actor)?;
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} no longer exists"));
         };
@@ -310,7 +322,7 @@ impl MemoryReducerCaller {
         {
             closed.phoenix = false;
         }
-        self.write_task(tables, closed)?;
+        self.write_task(tables, closed, actor)?;
         self.fail_open_dispatch_requests_of(tables, task_id, module::DISPATCH_REASON_TASK_CLOSED);
         module::close_agent_session(&mut self.agent_store(tables), task_id);
         self.recalculate_epic_chain(tables, epic_id);
@@ -393,7 +405,8 @@ impl MemoryReducerCaller {
     ) -> bool {
         let epic_id = self.route_to_repo_group(tables, closed.epic_id, &closed.repo_path);
         let successor = module::phoenix_successor(closed, epic_id, stamp, &self.sender);
-        self.write_task(tables, successor).is_ok()
+        let actor = module::system_actor(module::SYSTEM_SCHEDULE);
+        self.write_task(tables, successor, &actor).is_ok()
     }
 
     pub(super) fn apply_fail_interrupted_session_requests(
