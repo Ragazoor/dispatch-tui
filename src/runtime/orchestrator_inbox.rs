@@ -111,23 +111,19 @@ fn newest_named(sessions: &Path, name: &str) -> Result<Registered> {
         if path.extension().is_none_or(|x| x != "json") {
             continue;
         }
-        let file = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |f| f.to_string_lossy().into_owned(),
-        );
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,
             // A session that ended while the registry was read.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => {
-                unreadable.push(format!("{file} ({e})"));
+                unreadable.push(format!("{} ({e})", path.display()));
                 continue;
             }
         };
         let registered = match serde_json::from_slice::<Registered>(&bytes) {
             Ok(registered) => registered,
             Err(e) => {
-                unreadable.push(format!("{file} ({e})"));
+                unreadable.push(format!("{} ({e})", path.display()));
                 continue;
             }
         };

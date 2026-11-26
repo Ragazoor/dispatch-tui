@@ -82,9 +82,7 @@ pub(crate) fn session_gone(
 ) -> bool {
     match alone_in_window(pane, runner) {
         Ok(alone) => {
-            if matches!(state.notice, Some(Notice::Session(_))) {
-                state.notice = None;
-            }
+            state.clear_session_notice();
             alone
         }
         Err(e) => {
@@ -123,7 +121,11 @@ fn run_loop<B: Backend>(
     let no_tree = build_tree(Path::new(""), &[]);
     let own_pane = crate::tmux::self_pane_id();
     let mut dirty = true;
-    let mut next_check = std::time::Instant::now();
+    let start = std::time::Instant::now();
+    let mut session_check = crate::agent_tree::pane::RefreshSchedule::new(
+        REFRESH_INTERVAL,
+        start.checked_sub(REFRESH_INTERVAL).unwrap_or(start),
+    );
     loop {
         dirty |= resumes.drain(state);
         let mut read_any = false;
@@ -133,8 +135,9 @@ fn run_loop<B: Backend>(
                 jump_to_agent(&window, state, runner);
             }
         }
-        if std::time::Instant::now() >= next_check {
-            next_check = std::time::Instant::now() + REFRESH_INTERVAL;
+        let now = std::time::Instant::now();
+        if session_check.due(now) {
+            session_check.mark(now);
             let before = state.notice.clone();
             if session_gone(state, own_pane.as_ref(), runner) {
                 return Ok(());

@@ -569,6 +569,8 @@ fn a_window_holding_only_marked_panes_holds_no_session() {
         b"board\t\nepic-7\tagent_tree\ntask-3\tagent_tree\ntask-3\t\nepic-8\tdiff\n",
     )]);
     let held = windows_holding_a_session(&mock).unwrap();
+    let mut held: Vec<String> = held.into_iter().collect();
+    held.sort();
     assert_eq!(held, vec!["board", "task-3"]);
     assert_eq!(
         mock.recorded_calls()[0].1,

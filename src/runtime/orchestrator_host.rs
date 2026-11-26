@@ -29,6 +29,35 @@ struct WakeState {
     summary_ask: Option<SummaryAsk>,
 }
 
+/// The errors the last tick told the board, and the ones this tick has.
+#[derive(Default)]
+struct ShownErrors {
+    last_tick: HashSet<String>,
+    this_tick: HashSet<String>,
+}
+
+impl ShownErrors {
+    fn rotate(&mut self) {
+        self.last_tick = std::mem::take(&mut self.this_tick);
+    }
+
+    /// Whether `text` is new since the last tick; it counts for this one.
+    fn first_time(&mut self, text: &str) -> bool {
+        self.this_tick.insert(text.to_string());
+        !self.last_tick.contains(text)
+    }
+}
+
+/// Run blocking work off the async runtime, a worker that died counting as
+/// its error.
+async fn run_blocking<T: Send + 'static>(
+    work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> anyhow::Result<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| anyhow::anyhow!("the worker died: {e}"))?
+}
+
 /// What one tick saw of an orchestrator's subtree, kept once its wake is sent.
 struct Seen {
     current: wake::Subtree,
@@ -157,8 +186,7 @@ pub(super) struct OrchestratorHost {
     /// listen.
     board: Option<tokio::sync::mpsc::UnboundedSender<crate::tui::Message>>,
     opener: OrchestratorOpener,
-    /// The errors the last tick told the board, and the ones this tick has.
-    errors: Arc<std::sync::Mutex<(HashSet<String>, HashSet<String>)>>,
+    errors: Arc<std::sync::Mutex<ShownErrors>>,
 }
 
 /// The board's handle on the runner: the orchestrator key asks for a
@@ -250,13 +278,12 @@ impl OrchestratorHost {
 
     /// An error on the board, unless the last tick already showed it.
     fn tell_error(&self, text: String) {
-        let shown = {
-            let mut errors = self.errors.lock().unwrap_or_else(|e| e.into_inner());
-            let shown = errors.0.contains(&text);
-            errors.1.insert(text.clone());
-            shown
-        };
-        if !shown {
+        let first = self
+            .errors
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .first_time(&text);
+        if first {
             self.tell_board(crate::tui::Message::System(
                 crate::tui::messages::SystemMessage::Error(text),
             ));
@@ -282,10 +309,10 @@ impl OrchestratorHost {
     /// One `BoardRunsItsOrchestrators` check.
     pub(super) async fn tick(&self) {
         self.opener.take_for_tick();
-        {
-            let mut errors = self.errors.lock().unwrap_or_else(|e| e.into_inner());
-            errors.0 = std::mem::take(&mut errors.1);
-        }
+        self.errors
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .rotate();
         let db = &self.database;
         let host = db.host_id().to_string();
         // observability.allium: AnUnreadableRowDrivesNoDestructiveAction.
@@ -332,15 +359,10 @@ impl OrchestratorHost {
         let epics = db.list_epics().await;
         let tasks = db.list_all_tasks_with_epic_id().await;
         let runner = self.runner.clone();
-        let listed = tokio::task::spawn_blocking(move || tmux::windows_holding_a_session(&*runner))
-            .await
-            .map_err(anyhow::Error::from)
-            .and_then(|r| r);
-        let windows = match listed {
-            Ok(names) => Some(names.into_iter().collect::<HashSet<_>>()),
+        let windows = match run_blocking(move || tmux::windows_holding_a_session(&*runner)).await {
+            Ok(names) => Some(names),
             Err(e) => {
-                tracing::error!("cannot list the tmux windows; every orchestrator window counts as present: {e:#}");
-                self.tell_error(format!(
+                self.failed(format!(
                     "Cannot list the tmux windows, so no orchestrator window counts as gone: {e:#}"
                 ));
                 None
@@ -593,11 +615,9 @@ impl OrchestratorHost {
                 if self.opener.started(o.epic_id) {
                     let runner = self.runner.clone();
                     let window = TmuxWindow::for_orchestrator(o.epic_id);
-                    let shown =
-                        tokio::task::spawn_blocking(move || tmux::select_window(&window, &*runner))
-                            .await;
-                    let shown = shown.map_err(anyhow::Error::from).and_then(|r| r);
-                    if let Err(e) = shown {
+                    if let Err(e) =
+                        run_blocking(move || tmux::select_window(&window, &*runner)).await
+                    {
                         self.failed(format!(
                             "Could not switch to orchestrator {}'s window: {e:#}",
                             o.name
@@ -666,9 +686,7 @@ impl OrchestratorHost {
     /// gone.
     async fn close_window(&self, window: TmuxWindow) -> anyhow::Result<()> {
         let runner = self.runner.clone();
-        tokio::task::spawn_blocking(move || crate::dispatch::end_orchestrator(&window, &*runner))
-            .await
-            .map_err(|e| anyhow::anyhow!("the close worker died: {e}"))?
+        run_blocking(move || crate::dispatch::end_orchestrator(&window, &*runner)).await
     }
 
     async fn start_session(
@@ -708,7 +726,7 @@ impl OrchestratorHost {
         let claude_json = self.claude_json.clone();
         let name = o.name.clone();
         let epic_id = o.epic_id;
-        let launched = tokio::task::spawn_blocking(move || {
+        let launched = run_blocking(move || {
             crate::dispatch::launch_orchestrator(
                 &crate::dispatch::OrchestratorLaunch {
                     name: &name,
@@ -723,14 +741,13 @@ impl OrchestratorHost {
             )
         })
         .await;
-        let failure = match launched {
-            Ok(Ok(())) => return,
-            Ok(Err(e)) => format!("{e:#}"),
-            Err(e) => e.to_string(),
-        };
-        self.start_failed(o, &failure);
+        let Err(e) = launched else { return };
+        self.start_failed(o, &format!("{e:#}"));
         if let Err(e) = db.end_orchestrator_session(o.id, host, true).await {
-            tracing::warn!(orchestrator = %o.name, "could not record the failed start: {e:#}");
+            self.failed(format!(
+                "Could not record that orchestrator {}'s start failed: {e:#}",
+                o.name
+            ));
         }
     }
 
@@ -741,8 +758,7 @@ impl OrchestratorHost {
 
     /// A start that did not happen, as an error on the board.
     fn start_failed(&self, o: &Orchestrator, why: &str) {
-        tracing::error!(orchestrator = %o.name, epic = o.epic_id.0, "the orchestrator's session did not start: {why}");
-        self.tell_error(format!(
+        self.failed(format!(
             "Orchestrator {} of epic {} did not start: {why}",
             o.name, o.epic_id.0
         ));

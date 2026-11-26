@@ -245,6 +245,13 @@ impl RenderState {
         }
     }
 
+    /// Clear a notice left by a failed session check, leaving the others.
+    pub(crate) fn clear_session_notice(&mut self) {
+        if matches!(self.notice, Some(Notice::Session(_))) {
+            self.notice = None;
+        }
+    }
+
     /// Clear a notice left by a failed git query, leaving a diff-open notice
     /// alone. Called after every SUCCESSFUL query: a working git retracts its
     /// own complaint, but must not swallow the answer to a keypress the user

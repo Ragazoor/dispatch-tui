@@ -442,16 +442,17 @@ pub fn list_all_window_names(runner: &dyn ProcessRunner) -> Result<Vec<String>> 
 /// [`PANE_ROLE_OPTION`] marker. A window whose every pane carries one holds
 /// only dispatch's side panes, which outlive the session they were split
 /// beside (`orchestrators.allium: BoardRunsItsOrchestrators`).
-pub fn windows_holding_a_session(runner: &dyn ProcessRunner) -> Result<Vec<String>> {
-    let format = format!("#{{window_name}}\t#{{{PANE_ROLE_OPTION}}}");
-    let mut held: Vec<String> = Vec::new();
-    for line in list_all(&["list-panes", "-a", "-F", &format], runner)? {
-        let (name, role) = line.split_once('\t').unwrap_or((line.as_str(), ""));
-        if role.trim().is_empty() && !held.iter().any(|h| h == name) {
-            held.push(name.to_string());
-        }
-    }
-    Ok(held)
+pub fn windows_holding_a_session(
+    runner: &dyn ProcessRunner,
+) -> Result<std::collections::HashSet<String>> {
+    let format = format!("#{{window_name}}\t{}", option_format(PANE_ROLE_OPTION));
+    Ok(list_all(&["list-panes", "-a", "-F", &format], runner)?
+        .into_iter()
+        .filter_map(|line| {
+            let (name, role) = line.split_once('\t').unwrap_or((&line, ""));
+            role.trim().is_empty().then(|| name.to_string())
+        })
+        .collect())
 }
 
 /// Kill the tmux window with the given name.

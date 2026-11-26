@@ -211,8 +211,7 @@ pub(crate) fn spawn_epic_pane(
     }
 }
 
-/// The split both side panes share: `dispatch <subcommand> <id>` on the left
-/// of the window, marked with the companion role.
+/// A task window's side pane: split, then marked with the companion role.
 fn spawn_companion_pane(
     tmux_window: &TmuxWindow,
     subcommand: &str,
