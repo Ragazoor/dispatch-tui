@@ -948,6 +948,7 @@ pub fn resume_agent_with_message(
         tmux::set_window_dispatch_dir(&tmux_window, worktree_path, runner)
             .context("failed to set tmux window dispatch dir")?;
         tmux::ensure_split_hook(runner).context("failed to ensure tmux split hook")?;
+        super::hide_agent_window(&tmux_window, runner);
 
         let claude = runner.agent_binaries().claude_quoted();
         // Below the live-window early return above, deliberately: these flags cost

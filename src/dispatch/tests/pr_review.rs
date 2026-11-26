@@ -40,6 +40,7 @@ fn dispatch_pr_review_task_bases_worktree_on_pr_head_branch() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option
         MockProcessRunner::ok(), // tmux set-hook
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
         MockProcessRunner::ok(), // tmux list-windows (rollback's window-kill check)
         MockProcessRunner::ok(), // git worktree remove --force (fresh-worktree rollback)
         MockProcessRunner::ok(), // git branch -D (fresh-worktree rollback)
@@ -81,6 +82,7 @@ fn dispatch_pr_review_task_never_measures_the_pr_head_branch() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option
         MockProcessRunner::ok(), // tmux set-hook
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
         MockProcessRunner::ok(), // tmux list-windows (rollback's window-kill check)
         MockProcessRunner::ok(), // git worktree remove --force (fresh-worktree rollback)
         MockProcessRunner::ok(), // git branch -D (fresh-worktree rollback)
@@ -271,6 +273,7 @@ fn provision_worktree_never_measures_a_pr_head_branch() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option
         MockProcessRunner::ok(), // tmux set-hook
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -310,6 +313,7 @@ fn provision_worktree_creates_new_when_dir_missing() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option @dispatch_dir
         MockProcessRunner::ok(), // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -350,6 +354,7 @@ fn provision_worktree_path_is_unique_per_task_id_even_for_identical_titles() {
             MockProcessRunner::ok(), // tmux new-window
             MockProcessRunner::ok(), // tmux set-option @dispatch_dir
             MockProcessRunner::ok(), // tmux set-hook (after-split-window)
+            MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
         ]);
         let mut task = make_task(&repo_path);
         task.id = TaskId(id);
@@ -380,6 +385,7 @@ fn provision_worktree_skips_git_when_dir_exists() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option @dispatch_dir
         MockProcessRunner::ok(), // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -408,6 +414,7 @@ fn provision_worktree_reports_reused_worktree_false_when_dir_missing() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option @dispatch_dir
         MockProcessRunner::ok(), // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -428,6 +435,7 @@ fn provision_worktree_reports_reused_worktree_true_when_dir_exists() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option @dispatch_dir
         MockProcessRunner::ok(), // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -503,6 +511,7 @@ fn provision_worktree_continues_when_the_prune_fails() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option @dispatch_dir
         MockProcessRunner::ok(), // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -675,6 +684,7 @@ fn provision_worktree_reuses_a_symlink_that_resolves_to_a_directory() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option @dispatch_dir
         MockProcessRunner::ok(), // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -778,6 +788,7 @@ fn provision_worktree_fetch_failure_falls_back_to_local_without_retry() {
         MockProcessRunner::ok(),                  // tmux new-window
         MockProcessRunner::ok(),                  // tmux set-option @dispatch_dir
         MockProcessRunner::ok(),                  // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(),                  // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -989,6 +1000,7 @@ fn provision_worktree_reuse_survives_an_unreachable_origin() {
         MockProcessRunner::ok(),                      // tmux new-window
         MockProcessRunner::ok(),                      // tmux set-option @dispatch_dir
         MockProcessRunner::ok(),                      // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(),                      // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -1042,6 +1054,7 @@ fn provision_worktree_reuse_does_not_retry_or_probe_an_unreachable_origin() {
         MockProcessRunner::ok(),                      // tmux new-window
         MockProcessRunner::ok(),                      // tmux set-option @dispatch_dir
         MockProcessRunner::ok(),                      // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(),                      // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -1087,6 +1100,7 @@ fn provision_worktree_reuse_of_a_pr_head_keeps_the_remote_start_point() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option @dispatch_dir
         MockProcessRunner::ok(), // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);
@@ -1290,6 +1304,7 @@ fn resume_agent_succeeds_even_if_companion_pane_split_fails() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option @dispatch_dir
         MockProcessRunner::ok(), // tmux set-hook (after-split-window)
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
         MockProcessRunner::ok(), // tmux send-keys -l
         MockProcessRunner::ok(), // tmux send-keys Enter
         MockProcessRunner::fail("no target pane"), // tmux split-window fails
@@ -1472,6 +1487,7 @@ fn dispatch_release_please_task_bases_worktree_on_pr_head_branch() {
         MockProcessRunner::ok(), // tmux new-window
         MockProcessRunner::ok(), // tmux set-option
         MockProcessRunner::ok(), // tmux set-hook
+        MockProcessRunner::ok(), // tmux set-option window-status-format (hide)
         MockProcessRunner::ok(), // tmux list-windows (rollback's window-kill check)
         MockProcessRunner::ok(), // git worktree remove --force (fresh-worktree rollback)
         MockProcessRunner::ok(), // git branch -D (fresh-worktree rollback)

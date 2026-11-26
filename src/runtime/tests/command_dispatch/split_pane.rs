@@ -79,6 +79,7 @@ async fn dispatch_split_exit_with_a_window_to_restore_breaks_the_pane_out() {
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // break-pane
         MockProcessRunner::ok(), // set-option -u: clear the home tag
+        MockProcessRunner::ok(), // set-option window-status-format (hide)
     ]))
     .await;
 

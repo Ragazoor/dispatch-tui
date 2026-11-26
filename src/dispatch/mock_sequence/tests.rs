@@ -525,8 +525,9 @@ fn index_of_reports_the_recorded_call_position() {
     assert_eq!(script.index_of(Step::ReusedBranchDrift), 2);
     assert_eq!(script.index_of(Step::NewWindowNameCheck), 3);
     assert_eq!(script.index_of(Step::NewWindow), 4);
-    assert_eq!(script.index_of(Step::SendKeysLiteral), 7);
-    assert_eq!(script.index_of(Step::CompanionSplit), 9);
+    assert_eq!(script.index_of(Step::HideFromStatusBar), 7);
+    assert_eq!(script.index_of(Step::SendKeysLiteral), 8);
+    assert_eq!(script.index_of(Step::CompanionSplit), 10);
 }
 
 /// The whole point of deriving indices: optional steps ahead of the one being
@@ -541,7 +542,7 @@ fn index_of_shifts_with_the_optional_leading_steps() {
     assert_eq!(script.index_of(Step::AheadBehind), 2);
     assert_eq!(script.index_of(Step::WorktreePrune), 3);
     assert_eq!(script.index_of(Step::WorktreeAdd), 4);
-    assert_eq!(script.index_of(Step::SendKeysLiteral), 9);
+    assert_eq!(script.index_of(Step::SendKeysLiteral), 10);
 }
 
 /// The retried-fetch case is exactly what a hand-written queue got wrong: the

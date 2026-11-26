@@ -94,6 +94,7 @@ pub fn launch_orchestrator(
     tmux::kill_window_if_present(launch.window, runner)?;
     tmux::new_window_running(launch.window, &dir, &argv, runner)
         .context("failed to open the orchestrator's window")?;
+    super::hide_agent_window(launch.window, runner);
     // `epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch`.
     super::agents::spawn_epic_pane(launch.window, launch.epic, Some(&dir), runner);
     tracing::info!(orchestrator = launch.name, window = %launch.window.as_str(), resume, "orchestrator started");

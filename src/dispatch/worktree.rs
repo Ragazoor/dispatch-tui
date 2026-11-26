@@ -899,6 +899,7 @@ pub(super) fn provision_worktree(
         );
         return Err(e);
     }
+    super::hide_agent_window(&tmux_window, runner);
 
     tracing::info!(
         task_id = task.id.0,

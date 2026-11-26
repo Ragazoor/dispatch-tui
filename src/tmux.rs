@@ -878,6 +878,12 @@ pub fn ensure_split_hook(runner: &dyn ProcessRunner) -> Result<()> {
     Ok(())
 }
 
+/// Take `window` off the status bar while it is not the current window
+/// (dispatch.allium: `AgentWindowsStayOffTheStatusBar`).
+pub fn hide_window_from_status_bar(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
+    set_window_option(window, "window-status-format", "", runner)
+}
+
 /// Read back a window's `@dispatch_dir` — the worktree path
 /// [`set_window_dispatch_dir`] stored on it. `None` when the option is unset,
 /// which is the normal answer for the board and the editor windows.

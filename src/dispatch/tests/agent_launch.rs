@@ -1545,6 +1545,22 @@ fn dispatch_agent_propagates_tmux_new_window_failure() {
     );
 }
 
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar — hiding is cosmetic.
+#[test]
+fn dispatch_agent_survives_a_failed_status_bar_hide() {
+    let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
+    let script = DispatchScript::dispatch();
+    let mut responses = script.responses();
+    responses[script.index_of(Step::HideFromStatusBar)] =
+        (None, MockProcessRunner::fail("invalid option"));
+    let mock = MockProcessRunner::new_with_delays(responses);
+    let task = make_task(&repo_path);
+
+    dispatch_agent(&task, "atlas", &mock, &mock, None).expect("the dispatch goes on");
+
+    script.assert_matches(&mock.recorded_calls());
+}
+
 #[test]
 fn dispatch_agent_propagates_send_keys_failure() {
     let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
@@ -2508,6 +2524,7 @@ fn provision_worktree_does_not_probe_a_start_point_the_fetch_already_proved() {
         MockProcessRunner::ok(),                    // tmux new-window
         MockProcessRunner::ok(),                    // tmux set-option @dispatch_dir
         MockProcessRunner::ok(),                    // tmux set-hook
+        MockProcessRunner::ok(),                    // tmux set-option window-status-format (hide)
     ]);
 
     let task = make_task(&repo_path);

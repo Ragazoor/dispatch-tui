@@ -499,6 +499,23 @@ fn dispatch_sets_dispatch_dir_on_the_agent_window() {
     );
 }
 
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar.
+#[test]
+fn dispatch_hides_the_agent_window_from_the_status_bar() {
+    let Some(fx) = setup_or_skip() else { return };
+
+    fx.dispatch(TASK_ID);
+
+    let window = fx.window(TASK_ID);
+    assert_eq!(fx.server.status_entry(window.as_str()), "");
+    assert_ne!(
+        fx.server.current_status_entry(window.as_str()),
+        "",
+        "the window the operator is on stays listed"
+    );
+    assert_ne!(fx.server.status_entry(BOARD_WINDOW), "");
+}
+
 #[test]
 fn dispatch_never_types_into_the_board_window() {
     let Some(fx) = setup_or_skip() else { return };
@@ -523,6 +540,17 @@ fn resume_creates_a_new_window_for_a_worktree_without_one() {
 
     assert_eq!(result.tmux_window, fx.window(TASK_ID));
     assert!(fx.server.has_window(fx.window(TASK_ID).as_str()));
+}
+
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar.
+#[test]
+fn resume_hides_the_new_window_from_the_status_bar() {
+    let Some(fx) = setup_or_skip() else { return };
+    let worktree = fx.add_worktree(TASK_ID);
+
+    fx.resume(TASK_ID, &worktree);
+
+    assert_eq!(fx.server.status_entry(fx.window(TASK_ID).as_str()), "");
 }
 
 /// The stale-field/live-window case this whole change fixes: the worktree's
@@ -1082,6 +1110,19 @@ fn exit_break_out_carries_the_worktree_dir_to_the_new_window() {
         "/work/tree",
         "the restored window must keep the split hook's precondition"
     );
+}
+
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar. break-pane makes a new
+/// window, which starts without the hiding option.
+#[test]
+fn exit_break_out_hides_the_new_window_from_the_status_bar() {
+    let Some(fx) = setup_or_skip() else { return };
+    let window = fx.bare_agent_window(TASK_ID);
+    let pinned = fx.pin(&window);
+
+    dispatch::restore_pinned_pane(&pinned, &window, None, &fx.server.runner()).expect("unpin");
+
+    assert_eq!(fx.server.status_entry(window.as_str()), "");
 }
 
 #[test]

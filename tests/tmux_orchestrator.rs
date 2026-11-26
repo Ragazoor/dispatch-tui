@@ -105,6 +105,17 @@ fn the_session_runs_in_its_own_window_and_directory_under_its_name() {
     );
 }
 
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar.
+#[test]
+fn the_session_window_is_hidden_from_the_status_bar() {
+    let Some(f) = setup_or_skip() else { return };
+
+    launch(&f);
+
+    assert_eq!(f.server.status_entry("epic-7"), "");
+    assert_ne!(f.server.status_entry("board"), "");
+}
+
 #[test]
 fn the_session_carries_its_own_caller_identity_and_hook_name() {
     let Some(f) = setup_or_skip() else { return };

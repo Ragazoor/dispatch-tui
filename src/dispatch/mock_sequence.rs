@@ -191,6 +191,9 @@ pub(crate) enum Step {
     SetDispatchDir,
     /// `tmux set-hook after-split-window`
     SetSplitHook,
+    /// `tmux set-option -w … window-status-format ""` — best-effort, so it
+    /// never ends a sequence (dispatch.allium: `AgentWindowsStayOffTheStatusBar`).
+    HideFromStatusBar,
     /// `tmux send-keys -l <the claude command>`
     SendKeysLiteral,
     /// `tmux send-keys … Enter`
@@ -271,6 +274,9 @@ impl Step {
                 program == "tmux" && command_is("set-option") && has(tmux::PANE_ROLE_OPTION)
             }
             Step::SetSplitHook => program == "tmux" && command_is("set-hook"),
+            Step::HideFromStatusBar => {
+                program == "tmux" && command_is("set-option") && has("window-status-format")
+            }
             // The two send-keys calls differ only by `-l`, which is exactly what
             // separates the payload from the Enter that submits it.
             Step::SendKeysLiteral => program == "tmux" && command_is("send-keys") && has("-l"),
@@ -1008,7 +1014,7 @@ impl DispatchScript {
     /// `provision_worktree` called directly: everything up to and including the
     /// split hook, with no prompt write and no agent launch.
     pub(crate) fn provision() -> Self {
-        Self::dispatch().stops_after(Step::SetSplitHook)
+        Self::dispatch().stops_after(Step::HideFromStatusBar)
     }
 
     /// The worktree directory does not exist yet, so `git worktree add` runs —
@@ -1276,6 +1282,7 @@ impl DispatchScript {
             Step::NewWindow,
             Step::SetDispatchDir,
             Step::SetSplitHook,
+            Step::HideFromStatusBar,
             Step::SendKeysLiteral,
             Step::SendKeysEnter,
             Step::CompanionSplit,
@@ -1496,7 +1503,10 @@ fn failure_stderr(step: Step) -> &'static str {
         // carries on to the add, so no scripted shape ever ENDS here. A test
         // that wants a failing prune queues one by hand, because `FailsAt`
         // also truncates the sequence — which would be the wrong shape.
-        Step::WorktreePrune | Step::ReusedBranchDrift | Step::ReusedBranchFastForward => {
+        Step::WorktreePrune
+        | Step::ReusedBranchDrift
+        | Step::ReusedBranchFastForward
+        | Step::HideFromStatusBar => {
             unreachable!("{step:?} is best-effort and never ends a sequence")
         }
         Step::NewWindowNameCheck | Step::NewWindow => NO_TMUX_SERVER,

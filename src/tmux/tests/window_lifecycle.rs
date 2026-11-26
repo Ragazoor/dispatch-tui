@@ -628,6 +628,27 @@ fn kill_window_fails_on_nonzero_exit() {
     assert!(err.to_string().contains("kill-window failed"), "got: {err}");
 }
 
+// --- hide_window_from_status_bar ---
+
+#[test]
+fn hide_window_from_status_bar_empties_only_the_window_status_format() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok()]).with_windows(&COLLIDING);
+    hide_window_from_status_bar(&test_tmux_window("task-4"), &mock).unwrap();
+    let calls = mock.recorded_calls();
+    assert_eq!(calls.len(), 1, "the current-window format is left alone");
+    assert_eq!(
+        calls[0].1,
+        vec![
+            "set-option",
+            "-w",
+            "-t",
+            mock.pane_id_of("task-4").as_str(),
+            "window-status-format",
+            ""
+        ]
+    );
+}
+
 // --- select_window ---
 
 #[test]

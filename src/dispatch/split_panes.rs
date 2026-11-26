@@ -201,6 +201,7 @@ pub fn restore_pinned_pane(
                 tracing::warn!(%window, error = %e, "failed to restore @dispatch_dir after break-out");
             }
         }
+        super::hide_agent_window(window, runner);
         return Ok(());
     };
     if awaits_pane(window, pane_id, runner) {

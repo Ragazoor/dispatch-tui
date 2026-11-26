@@ -468,3 +468,24 @@ fn duplicate_window_names_are_refused_rather_than_resolved_arbitrarily() {
         "neither duplicate should have been killed"
     );
 }
+
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar — the board hides, when it
+/// starts, the agent windows already open, and only those.
+#[test]
+fn hiding_open_agent_windows_leaves_every_other_window_listed() {
+    let Some(fx) = setup_or_skip(&[BOARD, "task-1", "epic-2", "dispatch-edit-3", "btop"]) else {
+        return;
+    };
+
+    dispatch_tui::dispatch::hide_open_agent_windows(&fx.runner());
+
+    assert_eq!(fx.server.status_entry("task-1"), "");
+    assert_eq!(fx.server.status_entry("epic-2"), "");
+    for listed in [BOARD, "dispatch-edit-3", "btop"] {
+        assert_ne!(
+            fx.server.status_entry(listed),
+            "",
+            "{listed} must stay listed"
+        );
+    }
+}

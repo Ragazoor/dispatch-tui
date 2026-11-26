@@ -1316,6 +1316,7 @@ async fn hydrate_app(
     if let Some(msg) = apply_tmux_focus_warning(runner) {
         app.update(msg);
     }
+    crate::dispatch::hide_open_agent_windows(runner);
     app
 }
 

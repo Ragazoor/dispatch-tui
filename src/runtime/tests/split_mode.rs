@@ -233,6 +233,7 @@ async fn exec_exit_split_mode_with_restore_breaks_pane() {
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // break_pane_to_window
         MockProcessRunner::ok(), // set-option -u: clear the home tag
+        MockProcessRunner::ok(), // set-option window-status-format (hide)
     ]));
     let rt = make_runtime(db.clone(), tx, mock.clone()).await;
 
@@ -667,6 +668,7 @@ mod split_mode_via_msg_tx {
             MockProcessRunner::ok(), // list-windows (duplicate-name check)
             MockProcessRunner::ok(), // break_pane_to_window
             MockProcessRunner::ok(), // set-option -u: clear the home tag
+            MockProcessRunner::ok(), // set-option window-status-format (hide)
         ]));
         let rt = make_runtime(db.clone(), tx, mock.clone()).await;
 
