@@ -1,0 +1,22 @@
+# Functions that may make a plain tmux window or pane kill: `path::fn  reason`
+# (see scripts/check-task-window-kills.sh and "Leftover window" in
+# docs/specs/split-pane.allium). A task window is killed through
+# dispatch::kill_task_window or kill_task_window_if_present, never here.
+#
+# The tmux verbs themselves.
+src/tmux.rs::kill_window  the verb, behind kill_task_window
+src/tmux.rs::kill_window_at  the verb against a resolved pane id
+src/tmux.rs::kill_window_if_present  the verb's if-present wrapper, for windows that are not task windows
+src/tmux.rs::kill_pane  the verb
+# The two helpers' home, and the panes and windows dispatch itself made.
+src/dispatch/split_panes.rs::kill_task_window  the helper: kills only once the window is known not to be a leftover
+src/dispatch/split_panes.rs::drain_pinned_from_window  kills only the companion panes dispatch marked
+src/dispatch/split_panes.rs::dispose_of_displaced_window  the swap's displaced window, which belonged to no task
+src/dispatch/agents.rs::discard_agent_tree_panes  the agent-tree and diff panes dispatch marked
+src/agent_tree/diff_pane.rs::reconcile_diff_pane  the diff pane dispatch opened
+src/runtime/split.rs::exec_exit_split_mode  the pinned pane of no task, with no window to return to
+# Windows that are not task windows.
+src/dispatch/orchestrator.rs::launch_orchestrator  an epic orchestrator's window; its side pane is dispatch's own
+src/dispatch/orchestrator.rs::end_orchestrator  an epic orchestrator's window; its side pane is dispatch's own
+src/runtime/editor.rs::drop  the editor window
+src/startup/retire.rs::retire_board_window_with  the board's own window, once its pinned agents are returned
