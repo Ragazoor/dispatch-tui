@@ -82,7 +82,6 @@ fn row_key(
 ) -> String {
     let key = first_key(table, KeyNamespace::TmuxGlobal, action);
     tmux_key_name(key).unwrap_or_else(|| {
-        tracing::warn!(action, key, "not a tmux key; binding the default {default}");
         problems.push(format!(
             "The tmux.global key \"{key}\" for {action} is not a tmux key; the default \"{default}\" is used instead."
         ));
@@ -156,37 +155,9 @@ pub fn bind_prefix_keys(
     (bound, errors)
 }
 
-/// How binding one row's key ended.
-enum Bind {
-    Asked,
-    FellBack,
-    Failed,
-}
-
-/// Bind `key` to `command`, or `default` when tmux refuses a `key` that is
-/// not the default.
-fn bind_or_default(key: &str, default: &str, command: &str, runner: &dyn ProcessRunner) -> Bind {
-    match tmux::bind_key(key, command, runner) {
-        Ok(()) => Bind::Asked,
-        Err(e) if key != default => {
-            tracing::warn!("tmux refused prefix key {key}: {e:#}; binding {default}");
-            match tmux::bind_key(default, command, runner) {
-                Ok(()) => Bind::FellBack,
-                Err(e) => {
-                    tracing::warn!("tmux refused the default prefix key {default}: {e:#}");
-                    Bind::Failed
-                }
-            }
-        }
-        Err(e) => {
-            tracing::warn!("could not bind prefix key {key}: {e:#}");
-            Bind::Failed
-        }
-    }
-}
-
-/// [`bind_or_default`] for `action`'s row: the key bound, if any, with an
-/// error pushed for anything but the asked key.
+/// Bind `key` to `command` for `action`'s row, or `default` when tmux
+/// refuses a `key` that is not the default. Returns the key bound, if any, and
+/// pushes an error for anything but the asked key.
 fn bind_row(
     action: &str,
     key: &str,
@@ -195,23 +166,25 @@ fn bind_row(
     runner: &dyn ProcessRunner,
     errors: &mut Vec<String>,
 ) -> Option<String> {
-    match bind_or_default(key, default, command, runner) {
-        Bind::Asked => Some(key.to_string()),
-        Bind::FellBack => {
+    let Err(refused) = tmux::bind_key(key, command, runner) else {
+        return Some(key.to_string());
+    };
+    if key == default {
+        errors.push(format!(
+            "tmux refused the prefix key \"{key}\" ({refused:#}); nothing is bound for {action}."
+        ));
+        return None;
+    }
+    match tmux::bind_key(default, command, runner) {
+        Ok(()) => {
             errors.push(format!(
-                "tmux refused the prefix key \"{key}\"; the default \"{default}\" is bound instead."
+                "tmux refused the prefix key \"{key}\" ({refused:#}); the default \"{default}\" is bound instead."
             ));
             Some(default.to_string())
         }
-        Bind::Failed if key == default => {
+        Err(e) => {
             errors.push(format!(
-                "tmux refused the prefix key \"{key}\"; nothing is bound for {action}."
-            ));
-            None
-        }
-        Bind::Failed => {
-            errors.push(format!(
-                "tmux refused the prefix key \"{key}\" and its default \"{default}\"; nothing is bound for {action}."
+                "tmux refused the prefix key \"{key}\" ({refused:#}) and its default \"{default}\" ({e:#}); nothing is bound for {action}."
             ));
             None
         }

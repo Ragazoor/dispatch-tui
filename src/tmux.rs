@@ -371,12 +371,17 @@ pub fn has_window_or_assume_present(window: &TmuxWindow, runner: &dyn ProcessRun
     has_window(window, runner).unwrap_or(true)
 }
 
+/// [`has_window`] for a caller about to destroy something: a failed check is
+/// an error naming the window, never a guess.
+pub fn window_is_there(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<bool> {
+    has_window(window, runner)
+        .with_context(|| format!("could not tell whether tmux window {window} is there"))
+}
+
 /// Kill `window` if a live check finds it present. A check that fails is an
 /// error: the caller cannot treat a window it cannot see as gone.
 pub fn kill_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
-    let present = has_window(window, runner)
-        .with_context(|| format!("could not tell whether tmux window {window} is there"))?;
-    if present {
+    if window_is_there(window, runner)? {
         kill_window(window, runner)
     } else {
         Ok(())

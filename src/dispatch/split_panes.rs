@@ -154,9 +154,7 @@ pub fn kill_task_window(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Resu
 /// there (worktree teardown, a half-resumed launch): an absent window is not an
 /// error. Same sparing of a leftover window.
 pub fn kill_task_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
-    let present = tmux::has_window(window, runner)
-        .with_context(|| format!("could not tell whether tmux window {window} is there"))?;
-    if present {
+    if tmux::window_is_there(window, runner)? {
         kill_task_window(window, runner)
     } else {
         Ok(())

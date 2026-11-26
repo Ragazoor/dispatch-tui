@@ -500,14 +500,15 @@ pub async fn run_tui(
     let mut terminal = enter_tui_terminal()?;
     let tmux_runner = runtime.runner.clone();
     let (prefix_keys, key_problems) = PrefixKeys::from_table(app.key_table());
-    let tmux_wiring = wire_tmux_for_tui(&server, port, data_dir, &prefix_keys, &*tmux_runner);
+    let mut tmux_wiring = wire_tmux_for_tui(&server, port, data_dir, &prefix_keys, &*tmux_runner);
     let _ = keys_bound.set(tmux_wiring.prefix_keys.clone());
     let setup_errors: Vec<String> = key_problems
         .into_iter()
-        .chain(tmux_wiring.setup_errors.iter().cloned())
+        .chain(std::mem::take(&mut tmux_wiring.setup_errors))
         .collect();
     if !setup_errors.is_empty() {
         let error = setup_errors.join(" ");
+        tracing::warn!("tmux setup: {error}");
         let _ = runtime
             .msg_tx
             .send(Message::System(crate::tui::messages::SystemMessage::Error(

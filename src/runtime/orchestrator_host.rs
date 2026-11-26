@@ -526,8 +526,8 @@ impl OrchestratorHost {
             }
             OrchestratorAction::End(o) => {
                 if let Some(window) = o.tmux_window.clone() {
-                    if !self.close_window(window).await {
-                        tracing::warn!(orchestrator = %o.name, "could not close the orchestrator's window");
+                    if let Err(e) = self.close_window(window).await {
+                        tracing::warn!(orchestrator = %o.name, "could not close the orchestrator's window: {e:#}");
                         return;
                     }
                 }
@@ -560,22 +560,25 @@ impl OrchestratorHost {
             }
             OrchestratorAction::CloseGone(window) => {
                 let name = window.as_str().to_string();
-                if self.close_window(window).await {
-                    tracing::info!(window = %name, "closed the window of an orchestrator that was switched off");
+                match self.close_window(window).await {
+                    Ok(()) => {
+                        tracing::info!(window = %name, "closed the window of an orchestrator that was switched off")
+                    }
+                    Err(e) => {
+                        tracing::warn!(window = %name, "could not close the window of an orchestrator that was switched off: {e:#}")
+                    }
                 }
             }
         }
     }
 
-    /// Close an orchestrator's window off the async runtime; `true` when it
-    /// is gone.
-    async fn close_window(&self, window: TmuxWindow) -> bool {
+    /// Close an orchestrator's window off the async runtime; `Ok` when it is
+    /// gone.
+    async fn close_window(&self, window: TmuxWindow) -> anyhow::Result<()> {
         let runner = self.runner.clone();
-        let closed = tokio::task::spawn_blocking(move || {
-            crate::dispatch::end_orchestrator(&window, &*runner)
-        })
-        .await;
-        matches!(closed, Ok(Ok(())))
+        tokio::task::spawn_blocking(move || crate::dispatch::end_orchestrator(&window, &*runner))
+            .await
+            .map_err(|e| anyhow::anyhow!("the close worker died: {e}"))?
     }
 
     async fn start_session(
