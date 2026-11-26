@@ -183,8 +183,8 @@ fn a_window_left_with_only_its_side_pane_holds_no_session() {
     let runner = f.server.runner();
 
     let held = dispatch_tui::tmux::windows_holding_a_session(&runner).unwrap();
-    assert!(held.contains(&"epic-7".to_string()), "{held:?}");
-    assert!(held.contains(&"board".to_string()), "{held:?}");
+    assert!(held.contains("epic-7"), "{held:?}");
+    assert!(held.contains("board"), "{held:?}");
 
     let session_pane = f
         .server
@@ -196,7 +196,7 @@ fn a_window_left_with_only_its_side_pane_holds_no_session() {
 
     assert!(f.server.has_window("epic-7"), "the side pane keeps it open");
     let held = dispatch_tui::tmux::windows_holding_a_session(&runner).unwrap();
-    assert!(!held.contains(&"epic-7".to_string()), "{held:?}");
+    assert!(!held.contains("epic-7"), "{held:?}");
 }
 
 #[test]
