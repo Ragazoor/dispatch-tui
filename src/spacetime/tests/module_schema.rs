@@ -132,6 +132,8 @@ fn parse_field(accessor: &str, line: &str) -> Column {
 /// on by itself (`spacetime-seed.allium`). `orchestrators` (`core.allium:
 /// Orchestrator`) goes with them, and so do `orchestrator_log`, `epic_notes`
 /// and `waiting_items` (`OrchestratorLogEntry`, `EpicNote`, `WaitingItem`).
+/// `task_changes` (`core.allium: TaskChange`) is not carried either: a
+/// restore records no change (`tasks.allium: TaskWriteRecordsItsChange`).
 ///
 /// `dispatch_requests`, `dispatch_request_timeouts`, `session_requests` and
 /// `session_request_timeouts` (`store-split.allium` W10) are excluded too: they
@@ -168,6 +170,7 @@ fn the_module_declares_every_shared_table_and_nothing_else() {
                     | "orchestrator_log"
                     | "epic_notes"
                     | "waiting_items"
+                    | "task_changes"
             )
         })
         .collect();

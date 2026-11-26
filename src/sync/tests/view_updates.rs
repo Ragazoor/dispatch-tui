@@ -184,6 +184,26 @@ pins_view_updates!(
 );
 
 pins_view_updates!(
+    a_task_change_update_pair_keeps_the_new_row,
+    upsert_task_change,
+    retire_task_change,
+    |tag: &str| bindings::TaskChange {
+        id: 6,
+        task_id: 7,
+        at: "2026-01-01 00:00:00.000".into(),
+        field: "status".into(),
+        from_value: "running".into(),
+        to_value: "backlog".into(),
+        actor: format!("agent:{tag}"),
+    },
+    |rows: &SharedRows| rows
+        .task_changes()
+        .into_iter()
+        .find(|c| c.id == 6)
+        .map(|c| c.actor.trim_start_matches("agent:").to_string())
+);
+
+pins_view_updates!(
     an_epic_note_update_pair_keeps_the_new_row,
     upsert_epic_note,
     retire_epic_note,
@@ -833,6 +853,7 @@ const DECODES_EVERY_COLUMN: &[(&str, &str)] = &[
     ("ready_mark", "stored raw: no decoder"),
     ("orchestrator", "stored raw: decoded on read"),
     ("orchestrator_log_entry", "stored raw: decoded on read"),
+    ("task_change", "stored raw: decoded on read"),
     ("epic_note", "stored raw: decoded on read"),
     ("waiting_item", "stored raw: decoded on read"),
     ("setting", "stored raw: no decoder"),

@@ -200,6 +200,9 @@ contract IdSequenceCounter {
 -- OrchestratorLogEntry, EpicNote, WaitingItem) are left out as well: they
 -- are the memory of a switch the restore does not carry, and losing them on
 -- a restore is accepted.
+-- `task_changes` (core.allium: TaskChange) is left out too: a restore
+-- records no change (tasks.allium: TaskWriteRecordsItsChange), and losing
+-- the history of who changed a task on a restore is accepted.
 --
 -- These are the only exceptions to "every table it holds" below; the
 -- module's views are not tables and hold nothing of their own.
