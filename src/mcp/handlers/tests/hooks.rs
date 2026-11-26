@@ -244,6 +244,12 @@ async fn orchestrated_state() -> (Arc<McpState>, crate::models::Orchestrator) {
 async fn an_orchestrators_stop_records_its_turn() {
     use crate::hooks::wire::{HookResponse, ObserveOutcome, OrchestratorEvent};
     let (state, row) = orchestrated_state().await;
+    let host = state.db.host_id().to_string();
+    state
+        .db
+        .start_orchestrator_session(row.id, &host, false)
+        .await
+        .unwrap();
 
     let request = HookRequest::ObserveOrchestrator(OrchestratorEvent::Stop {
         name: row.name.clone(),
@@ -253,6 +259,26 @@ async fn an_orchestrators_stop_records_its_turn() {
     assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
     let after = state.db.list_orchestrators().await.remove(0);
     assert!(after.last_turn_at.is_some());
+}
+
+/// OrchestratorHooks: a late Stop of a session whose row is down is refused
+/// and reported as a failed delivery.
+#[tokio::test]
+async fn a_stop_for_a_down_orchestrator_is_a_failed_delivery() {
+    use crate::hooks::wire::{HookResponse, ObserveOutcome, OrchestratorEvent};
+    let (state, row) = orchestrated_state().await;
+
+    let request = HookRequest::ObserveOrchestrator(OrchestratorEvent::Stop {
+        name: row.name.clone(),
+    });
+    let Json(answer) = handle_hook(State(state.clone()), Json(request)).await;
+
+    let HookResponse::Observed(ObserveOutcome::Failed { reason }) = answer else {
+        panic!("{answer:?}");
+    };
+    assert!(reason.contains("is not running"), "{reason}");
+    let after = state.db.list_orchestrators().await.remove(0);
+    assert!(after.last_turn_at.is_none());
 }
 
 /// DeliveredAsATaskHookIs: a name no orchestrator holds succeeds quietly.

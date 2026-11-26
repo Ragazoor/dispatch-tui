@@ -13,6 +13,7 @@ src/dispatch/split_panes.rs::kill_task_window  the helper: kills only once the w
 src/dispatch/split_panes.rs::drain_pinned_from_window  kills only the companion panes dispatch marked
 src/dispatch/split_panes.rs::dispose_of_displaced_window  the swap's displaced window, which belonged to no task
 src/dispatch/agents.rs::discard_agent_tree_panes  the agent-tree and diff panes dispatch marked
+src/dispatch/agents.rs::spawn_epic_pane  the epic pane it just split, when it cannot be marked
 src/agent_tree/diff_pane.rs::reconcile_diff_pane  the diff pane dispatch opened
 src/runtime/split.rs::exec_exit_split_mode  the pinned pane of no task, with no window to return to
 # Windows that are not task windows.
