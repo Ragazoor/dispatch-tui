@@ -364,29 +364,22 @@ pub fn has_window(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<boo
 /// mapped to "present" rather than "absent" — the caller of this helper uses
 /// the result to decide whether to treat a task's agent as crashed, and a
 /// false "absent" would trigger a spurious re-dispatch or crash notification
-/// from a hiccup that has nothing to do with the window's actual state. See
-/// `has_window`'s other callers (`kill_window_if_present`) for the opposite
-/// default, which applies where the gated action is itself destructive.
+/// from a hiccup that has nothing to do with the window's actual state. A
+/// destructive caller (`kill_window_if_present`) returns the query error
+/// instead of assuming either answer.
 pub fn has_window_or_assume_present(window: &TmuxWindow, runner: &dyn ProcessRunner) -> bool {
     has_window(window, runner).unwrap_or(true)
 }
 
-/// Kill `window` if a live check finds it present.
-///
-/// Unlike [`has_window_or_assume_present`], a query failure here is logged
-/// and treated as "nothing to kill" rather than propagated or assumed
-/// present — attempting a `kill-window` against a query we couldn't
-/// validate risks a hard failure that would abort the rest of the
-/// caller's cleanup (e.g. removing the git worktree). Skipping the kill is
-/// the safe choice when we can't tell whether the window still exists.
+/// Kill `window` if a live check finds it present. A check that fails is an
+/// error: the caller cannot treat a window it cannot see as gone.
 pub fn kill_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
-    match has_window(window, runner) {
-        Ok(true) => kill_window(window, runner),
-        Ok(false) => Ok(()),
-        Err(e) => {
-            tracing::warn!("could not check tmux window '{window}' before kill: {e}");
-            Ok(())
-        }
+    let present = has_window(window, runner)
+        .with_context(|| format!("could not tell whether tmux window {window} is there"))?;
+    if present {
+        kill_window(window, runner)
+    } else {
+        Ok(())
     }
 }
 

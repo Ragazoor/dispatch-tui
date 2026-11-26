@@ -122,8 +122,16 @@ fn return_pinned_agents(
                 }
             }
         } else {
-            crate::dispatch::restore_pinned_pane(&agent, &home.window, home.dir.as_deref(), runner)
-                .with_context(|| format!("could not return {agent} to {}", home.window))?;
+            let tag = crate::dispatch::restore_pinned_pane(
+                &agent,
+                &home.window,
+                home.dir.as_deref(),
+                runner,
+            )
+            .with_context(|| format!("could not return {agent} to {}", home.window))?;
+            if let crate::dispatch::HomeTag::Stale(e) = tag {
+                tracing::warn!("{e:#}");
+            }
         }
     }
     Ok(board_pane)

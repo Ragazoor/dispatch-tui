@@ -1212,8 +1212,13 @@ rule JumpBackToTuiWindow {
         -- Installed by src/runtime/mod.rs::setup_tmux_for_tui and removed by
         -- src/runtime/mod.rs::teardown_tmux_for_tui, both through
         -- src/runtime/prefix_keys.rs::bind_prefix_keys and
-        -- src/runtime/prefix_keys.rs::unbind_prefix_keys. Best-effort: a
-        -- failing tmux call does not prevent the TUI starting.
+        -- src/runtime/prefix_keys.rs::unbind_prefix_keys. A failing tmux
+        -- call does not prevent the TUI starting, but the board shows each
+        -- failure as it starts: a prefix key tmux would not bind
+        -- (keybindings.allium: TmuxPrefixKeys), and a rename of the board's
+        -- window to config.board_window_name that failed, since that name is
+        -- what the next launch retires the board by. Restoring the window's
+        -- name on quit has no board left to show a failure; it is logged.
         --
         -- Surfaced in the in-TUI help overlay ([?]) and in keybinding_search
         -- as a row of the tmux.global group, marked as handled by tmux,
@@ -1276,9 +1281,12 @@ rule PinTaskInSplitPane {
         -- (see agent-tree.allium's HideAgentTreePane), asked as one question — "which
         -- panes carry a role at all" — rather than one lookup per kind, so a
         -- future dispatch-created pane is drained without this path being
-        -- taught about it. Both the check and the kill are best-effort: a
-        -- failure is logged, never propagated, since these panes are
-        -- decorative. The tmux join itself knows nothing of companion panes;
+        -- taught about it. The kill is best-effort: a failure is logged,
+        -- never propagated, since these panes are decorative. The check is
+        -- not: a check that fails stops the pin, and a swap that would drain
+        -- the incoming window, before any pane moves, and the board shows
+        -- the error, because a pane it cannot classify may be a companion
+        -- left orphaned or a pane that is not dispatch's. The tmux join itself knows nothing of companion panes;
         -- that orchestration lives above it, alongside the equivalent resync
         -- in SwapSplitPane's guidance below. This is the join half of
         -- agent-tree.allium's ToggleVsSplitPaneInteraction.
@@ -1308,9 +1316,13 @@ rule PinTaskInSplitPane {
         -- window carrying the awaiting tag (any value) and clears the tag
         -- instead: the pane it waited for is being respawned, so nothing
         -- will rejoin, and a stale tag must not let some other pane in
-        -- later. The window stays, holding only the user's pane. A failed
-        -- tag lookup counts as "not awaiting" and the kill proceeds, as it
-        -- does for any window.
+        -- later. The window stays, holding only the user's pane. A tag
+        -- lookup that fails stops the kill with the lookup's error: the board
+        -- cannot tell this window from a leftover holding the user's shell,
+        -- so it kills nothing. An absent window is not a failed lookup: it
+        -- reads as already gone. The if-present kill fails the same way when
+        -- its presence check fails, and the worktree teardown behind it stops
+        -- with it rather than removing a worktree under a live window.
         --
         -- Every kill of a task's window follows this rule, not only the
         -- board's: the reactor's exit_session close, the wrap-up kill of a
@@ -1318,7 +1330,8 @@ rule PinTaskInSplitPane {
         -- src/dispatch/split_panes.rs::kill_task_window (or
         -- src/dispatch/split_panes.rs::kill_task_window_if_present), so none of
         -- them destroys the user's shell. scripts/check-task-window-kills.sh
-        -- fails on a plain tmux kill of a task window anywhere else.
+        -- fails on a plain tmux window or pane kill in any function that
+        -- scripts/task-window-kills.allow does not list.
         --
         -- == Home tag on the pinned pane ==
         -- The pinned pane itself is tagged with the window it was pinned from
@@ -1349,6 +1362,8 @@ rule PinTaskInSplitPane {
         -- carry the old home), and when the pane is restored to a window. A
         -- stale home would make a later retire try to break the shell out
         -- under a name a live window may hold, or relaunch a phantom window.
+        -- A clear that fails does not undo the respawn or the restore, which
+        -- are done, but it is an error the board shows, naming the pane.
 }
 
 rule SwapSplitPane {

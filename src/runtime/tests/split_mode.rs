@@ -148,19 +148,16 @@ async fn exec_enter_split_mode_with_task_kills_leftover_companion_panes_after_jo
     );
 }
 
+// split-pane.allium: "Companion-pane draining" — a check that cannot tell
+// which panes are dispatch's stops the pin before any pane moves.
 #[tokio::test]
-async fn exec_enter_split_mode_with_task_succeeds_even_if_companion_check_fails() {
-    // A failed companion-pane check must not block the join itself — it's a
-    // best-effort cleanup, not the primary action.
+async fn exec_enter_split_mode_with_task_fails_before_the_join_if_companion_check_fails() {
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mock = Arc::new(
         MockProcessRunner::new(vec![
             MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
             MockProcessRunner::fail("list-panes error"), // companion_pane_ids check
-            MockProcessRunner::ok(),                    // join_pane: join-pane
-            MockProcessRunner::ok(),                    // set-option -p: home window
-            MockProcessRunner::ok_with_stdout(b"board\n"), // leftover check: task-1 is gone
         ])
         .with_windows(&["task-1"]),
     );
@@ -169,23 +166,18 @@ async fn exec_enter_split_mode_with_task_succeeds_even_if_companion_check_fails(
     rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
         .await
         .unwrap();
-    let calls = mock.recorded_calls();
-    assert_eq!(
-        calls.len(),
-        5,
-        "no kill-pane attempted after a failed check, only the tag and the leftover check"
-    );
+    assert_eq!(mock.recorded_calls().len(), 2, "no pane moved");
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
         .await
         .unwrap()
         .unwrap();
-    assert!(
-        matches!(
-            &msg,
-            Message::Split(crate::tui::messages::SplitMessage::EntryOpened { .. })
-        ),
-        "Expected EntryOpened despite the failed companion check, got: {msg:?}"
-    );
+    let Message::Split(crate::tui::messages::SplitMessage::EnterFailed {
+        failure: crate::tui::messages::EnterFailure::Failed(error),
+    }) = &msg
+    else {
+        panic!("Expected EnterFailed, got: {msg:?}");
+    };
+    assert!(error.contains("list-panes error"), "{error}");
 }
 
 #[tokio::test]

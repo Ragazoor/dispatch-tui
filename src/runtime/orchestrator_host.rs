@@ -314,7 +314,6 @@ impl OrchestratorHost {
                     if !self.summary_lets_it_end(o, &epics, now).await {
                         continue;
                     }
-                    self.wake_states().remove(&o.epic_id);
                 }
                 OrchestratorAction::Ensure(_) | OrchestratorAction::CloseGone(_) => {}
             }
@@ -529,12 +528,16 @@ impl OrchestratorHost {
                 if let Some(window) = o.tmux_window.clone() {
                     if !self.close_window(window).await {
                         tracing::warn!(orchestrator = %o.name, "could not close the orchestrator's window");
+                        return;
                     }
                 }
                 if let Err(e) = db.end_orchestrator_session(o.id, host, false).await {
                     tracing::warn!(orchestrator = %o.name, "could not end the orchestrator's session: {e:#}");
                     return;
                 }
+                // Kept until now so a retried end does not ask for the
+                // summary again.
+                self.wake_states().remove(&o.epic_id);
                 let done = epics
                     .iter()
                     .any(|e| e.id == o.epic_id && e.status == TaskStatus::Done);
@@ -1072,6 +1075,88 @@ mod tests {
             .flattened_calls()
             .iter()
             .any(|c| c.contains("kill-window")));
+    }
+
+    /// orchestrators.allium: EndOrchestratorSession — a window check that
+    /// cannot tell whether the window is there leaves the session live, and
+    /// the next check ends it.
+    #[tokio::test]
+    async fn an_end_that_cannot_tell_whether_the_window_is_there_ends_nothing() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        let task = db
+            .create_task(crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            })
+            .await
+            .unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let shown = format!("{}\n", window.as_str());
+        let runner = Arc::new(
+            MockProcessRunner::new(vec![
+                // Tick 1: the row is created.
+                listing(""),
+                // Tick 2: the session starts.
+                listing(""),
+                listing(""),
+                listing(""),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok_with_stdout(b"%9\n"),
+                MockProcessRunner::ok(),
+                // Tick 3: the summary ask.
+                listing(&shown),
+                // Tick 4: the end's window check fails.
+                listing(&shown),
+                MockProcessRunner::fail("permission denied"),
+                // Tick 5: the end's window check answers, and the kill.
+                listing(&shown),
+                listing(&shown),
+                MockProcessRunner::ok(),
+            ])
+            .with_windows(&[window.as_str()]),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        );
+        host.tick().await;
+        host.tick().await;
+        let row = db.list_orchestrators().await.remove(0);
+        let _orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        db.patch_task(
+            task,
+            &crate::models::TaskPatch::new().status(TaskStatus::Done),
+        )
+        .await
+        .unwrap();
+        host.tick().await;
+        db.record_orchestrator_summary(&row.name, "delivered the step")
+            .await
+            .unwrap();
+
+        host.tick().await;
+        let row = db.list_orchestrators().await.remove(0);
+        assert!(row.is_live(), "the window may still run the session");
+        let killed = |runner: &MockProcessRunner| {
+            runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("kill-window"))
+        };
+        assert!(!killed(&runner));
+
+        host.tick().await;
+        let row = db.list_orchestrators().await.remove(0);
+        assert!(!row.is_live(), "{:?}", runner.flattened_calls());
+        assert!(killed(&runner));
     }
 
     /// agent-health.allium: WakeTheOrchestrator. A live window the board did

@@ -44,7 +44,7 @@ pub fn join_task_window_into_pane(
     //
     // Plural, and not "the window's inactive pane": with an editor pane open
     // that lookup was ambiguous and drained neither.
-    let companion_panes = companion_panes_or_none(window, runner);
+    let companion_panes = companion_panes(window, runner)?;
 
     let pane_id = tmux::join_pane(window, target_pane, runner)?;
     tag_pinned_pane(&pane_id, window, runner);
@@ -61,26 +61,28 @@ fn tag_pinned_pane(pane_id: &PaneId, window: &TmuxWindow, runner: &dyn ProcessRu
     }
 }
 
-/// Best-effort: the pane is home, so its home tag is spent.
-fn clear_home_tag(pane_id: &PaneId, runner: &dyn ProcessRunner) {
-    if let Err(e) = tmux::clear_pane_home(pane_id, runner) {
-        tracing::warn!(%pane_id, error = %e, "failed to clear the restored pane's home tag");
+/// Whether a pane that stopped being a pinned agent shed its home tag. The
+/// move or respawn is done either way; a stale tag is for the board to show.
+#[derive(Debug)]
+#[must_use]
+pub enum HomeTag {
+    Cleared,
+    Stale(anyhow::Error),
+}
+
+fn clear_home_tag(pane_id: &PaneId, runner: &dyn ProcessRunner) -> HomeTag {
+    match tmux::clear_pane_home(pane_id, runner) {
+        Ok(()) => HomeTag::Cleared,
+        Err(e) => {
+            HomeTag::Stale(e.context(format!("could not clear the home tag of pane {pane_id}")))
+        }
     }
 }
 
-/// The companion panes of `window`, or none when the check fails.
-///
-/// Best-effort: a failed check degrades to "no companions" rather than failing
-/// the pin or swap, which is the user's actual intent.
-fn companion_panes_or_none(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Vec<PaneId> {
-    companion_pane_ids(window, runner).unwrap_or_else(|e| {
-        tracing::warn!(
-            %window,
-            error = %e,
-            "failed to check for companion panes before moving the agent pane"
-        );
-        Vec::new()
-    })
+/// The companion panes of `window`, asked before the agent pane moves.
+fn companion_panes(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<Vec<PaneId>> {
+    companion_pane_ids(window, runner)
+        .with_context(|| format!("could not tell which panes of {window} are dispatch's"))
 }
 
 /// Tidy up `window` after `pinned_pane`, its agent, has moved into the split
@@ -129,36 +131,35 @@ fn drain_pinned_from_window(
     }
 }
 
-/// Whether the live `window` is the leftover awaiting `pane_id`. A failed
-/// lookup reads as "not awaiting", which makes the caller refuse and leaves the
-/// pane where it is.
-fn awaits_pane(window: &TmuxWindow, pane_id: &PaneId, runner: &dyn ProcessRunner) -> bool {
-    tmux::window_awaits_pane(window, pane_id, runner).unwrap_or(false)
+/// Whether the live `window` is the leftover awaiting `pane_id`.
+fn awaits_pane(window: &TmuxWindow, pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<bool> {
+    tmux::window_awaits_pane(window, pane_id, runner)
+        .with_context(|| format!("could not tell whether {window} awaits pane {pane_id}"))
 }
 
 /// Kill the task's `window`, unless a pane dispatch did not mark keeps it alive
 /// as the leftover a pin tagged (see [`tmux::AWAITS_PANE_OPTION`]). That window
 /// holds the user's own pane, so it is spared and its tag cleared: the pane it
-/// waited for is being respawned and will not rejoin. An absent window is not an
-/// error here. See "Leftover window" in docs/specs/split-pane.allium.
+/// waited for is being respawned and will not rejoin. A window that cannot be
+/// told apart from a leftover is not killed. See "Leftover window" in
+/// docs/specs/split-pane.allium.
 pub fn kill_task_window(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
-    if tmux::window_awaits_any_pane(window, runner).unwrap_or(false) {
+    if tmux::window_awaits_any_pane(window, runner)? {
         return tmux::clear_window_awaits_pane(window, runner);
     }
     tmux::kill_window(window, runner)
 }
 
 /// [`kill_task_window`] for callers that only want the window gone when it is
-/// there (worktree teardown, a half-resumed launch): an absent window, or a
-/// failed presence query, is not an error. Same sparing of a leftover window.
+/// there (worktree teardown, a half-resumed launch): an absent window is not an
+/// error. Same sparing of a leftover window.
 pub fn kill_task_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
-    match tmux::has_window(window, runner) {
-        Ok(true) => kill_task_window(window, runner),
-        Ok(false) => Ok(()),
-        Err(e) => {
-            tracing::warn!("could not check tmux window '{window}' before kill: {e}");
-            Ok(())
-        }
+    let present = tmux::has_window(window, runner)
+        .with_context(|| format!("could not tell whether tmux window {window} is there"))?;
+    if present {
+        kill_task_window(window, runner)
+    } else {
+        Ok(())
     }
 }
 
@@ -166,12 +167,9 @@ pub fn kill_task_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunn
 /// pane keeps its options across `respawn-pane -k`, and a stale
 /// [`tmux::HOME_WINDOW_OPTION`] would send a later retire after a window that is
 /// not its home. The tag is cleared only once the respawn lands.
-pub fn respawn_pinned_pane(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
+pub fn respawn_pinned_pane(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<HomeTag> {
     tmux::respawn_pane(pane_id, runner)?;
-    if let Err(e) = tmux::clear_pane_home(pane_id, runner) {
-        tracing::warn!(%pane_id, error = %e, "failed to clear the respawned pane's home tag");
-    }
-    Ok(())
+    Ok(clear_home_tag(pane_id, runner))
 }
 
 /// Return the pinned `pane_id` to a standalone window named `window`.
@@ -188,9 +186,9 @@ pub fn restore_pinned_pane(
     window: &TmuxWindow,
     worktree: Option<&str>,
     runner: &dyn ProcessRunner,
-) -> Result<()> {
+) -> Result<HomeTag> {
     let Err(refused) = tmux::break_pane_to_window(pane_id, window, runner) else {
-        clear_home_tag(pane_id, runner);
+        let tag = clear_home_tag(pane_id, runner);
         // break-pane -n makes a new window, and window options stay behind
         // with the old one, so the split hook's @dispatch_dir must be written
         // again (AgentWindowSplitStartsInTaskWorktree in
@@ -201,12 +199,11 @@ pub fn restore_pinned_pane(
                 tracing::warn!(%window, error = %e, "failed to restore @dispatch_dir after break-out");
             }
         }
-        return Ok(());
+        return Ok(tag);
     };
-    if awaits_pane(window, pane_id, runner) {
+    if awaits_pane(window, pane_id, runner)? {
         tmux::rejoin_pane(pane_id, window, runner).context("rejoin pane failed")?;
-        clear_home_tag(pane_id, runner);
-        Ok(())
+        Ok(clear_home_tag(pane_id, runner))
     } else {
         Err(refused)
     }
@@ -300,7 +297,7 @@ fn exchange_panes<'a>(
         Some((name, worktree)) => {
             let rejoin = (|| {
                 let taken = tmux::has_window(name, runner)?;
-                if taken && !awaits_pane(name, right_pane, runner) {
+                if taken && !awaits_pane(name, right_pane, runner)? {
                     return Err(tmux::duplicate_window_name_error(name));
                 }
                 Ok(taken)
@@ -309,7 +306,7 @@ fn exchange_panes<'a>(
             if rejoin {
                 Displaced::Rejoin {
                     home: name,
-                    companions: companion_panes_or_none(new_window, runner),
+                    companions: companion_panes(new_window, runner)?,
                 }
             } else {
                 Displaced::Rename { name, worktree }

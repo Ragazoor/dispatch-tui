@@ -112,18 +112,21 @@ impl TuiRuntime {
             // the error would vanish, leaving the user with a pinned agent's
             // pane still inside the board's window and no trace of why.
             if let Some(window_name) = restore_window {
-                if let Err(e) = dispatch::restore_pinned_pane(
+                match dispatch::restore_pinned_pane(
                     &pane_id,
                     &window_name,
                     restore_dir.as_deref(),
                     &*runner,
                 ) {
-                    let error = format!("Break pane failed: {e:#}");
-                    tracing::warn!(pane_id = %pane_id, window = %window_name, "{error}");
-                    let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
-                        error,
-                    )));
-                    return;
+                    Ok(tag) => report_stale_home_tag(tag, &tx),
+                    Err(e) => {
+                        let error = format!("Break pane failed: {e:#}");
+                        tracing::warn!(pane_id = %pane_id, window = %window_name, "{error}");
+                        let _ = tx.send(Message::System(
+                            crate::tui::messages::SystemMessage::Error(error),
+                        ));
+                        return;
+                    }
                 }
             } else if let Err(e) = tmux::kill_pane(&pane_id, &*runner) {
                 let error = format!("Kill pane failed: {e:#}");
@@ -196,14 +199,17 @@ impl TuiRuntime {
         let runner = self.runner.clone();
         let pane_id = pane_id.clone();
         tokio::task::spawn_blocking(move || {
-            if let Err(e) = dispatch::respawn_pinned_pane(&pane_id, &*runner) {
-                tracing::warn!("respawn-pane failed: {e:#}");
-                // Reset only when the pane is confirmed gone; any other
-                // failure leaves the split as it is.
-                if matches!(tmux::pane_exists(&pane_id, &*runner), Ok(false)) {
-                    let _ = tx.send(Message::Split(
-                        crate::tui::messages::SplitMessage::PaneClosed,
-                    ));
+            match dispatch::respawn_pinned_pane(&pane_id, &*runner) {
+                Ok(tag) => report_stale_home_tag(tag, &tx),
+                Err(e) => {
+                    tracing::warn!("respawn-pane failed: {e:#}");
+                    // Reset only when the pane is confirmed gone; any other
+                    // failure leaves the split as it is.
+                    if matches!(tmux::pane_exists(&pane_id, &*runner), Ok(false)) {
+                        let _ = tx.send(Message::Split(
+                            crate::tui::messages::SplitMessage::PaneClosed,
+                        ));
+                    }
                 }
             }
         })
@@ -284,6 +290,18 @@ fn enter_split_with_task_outcome(
         Err(e) => SplitMessage::EnterFailed {
             failure: EnterFailure::Failed(format!("Split with task failed: {e:#}")),
         },
+    }
+}
+
+/// Show a home tag the pane kept (split-pane.allium: "Home tag on the pinned
+/// pane"); the restore or respawn itself is done.
+fn report_stale_home_tag(tag: dispatch::HomeTag, tx: &tokio::sync::mpsc::UnboundedSender<Message>) {
+    if let dispatch::HomeTag::Stale(e) = tag {
+        let error = format!("{e:#}");
+        tracing::warn!("{error}");
+        let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
+            error,
+        )));
     }
 }
 

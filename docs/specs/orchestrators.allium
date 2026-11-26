@@ -603,7 +603,10 @@ rule EndOrchestratorSession {
         -- epic that is not done but has nothing open, such as a feed with
         -- nothing to handle. The board closes the window. A task that
         -- reopens or arrives makes the session wanted again on the next
-        -- check. On a finished epic the board asks the orchestrator for its
+        -- check. The board ends the session only once the window is closed
+        -- or gone: a close that fails, or a window check that cannot tell
+        -- whether the window is there, leaves the session live, and the next
+        -- check tries again. On a finished epic the board asks the orchestrator for its
         -- closing summary before it closes the window
         -- (OrchestratorAskedForItsSummary), and the orchestrator records it
         -- (OrchestratorRecordsItsSummary).

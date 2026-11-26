@@ -313,9 +313,11 @@ fn kill_window_if_present_skips_when_absent() {
 }
 
 #[test]
-fn kill_window_if_present_skips_and_succeeds_when_query_fails() {
-    let mock = MockProcessRunner::new(vec![Err(anyhow::anyhow!("tmux: command not found"))]);
-    kill_window_if_present(&test_tmux_window("task-42"), &mock).unwrap();
+fn kill_window_if_present_fails_when_the_presence_query_fails() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::fail("permission denied")]);
+    let err = kill_window_if_present(&test_tmux_window("task-42"), &mock)
+        .expect_err("a window it cannot see may still be there");
+    assert!(format!("{err:#}").contains("permission denied"), "{err:#}");
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 1, "kill-window should not be attempted");
 }
