@@ -399,6 +399,7 @@ pub(super) async fn build_epic_titles(state: &McpState) -> HashMap<EpicId, Strin
 /// The text `task_search` returns with `task_id` for `task`; `dispatch://task/self` serves the
 /// same rendering (`task_detail_text` in the spec).
 pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
+    let one_task = [task.id];
     let (
         epic_titles,
         verify_command,
@@ -409,6 +410,7 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
         covered_by,
         orchestrators,
         log,
+        changes,
     ) = tokio::join!(
         build_epic_titles(state),
         crate::dispatch::fetch_verify_command(&*state.db, &task.repo_path),
@@ -421,7 +423,8 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
         state.db.ready_mark(task.id),
         super::orchestration::covering(state, task.epic_id),
         state.db.list_orchestrators(),
-        state.db.orchestrator_log_of_task(task.id)
+        state.db.orchestrator_log_of_task(task.id),
+        state.db.task_changes_of(&one_task)
     );
     let covering_orchestrators: Vec<_> = covered_by
         .as_ref()
@@ -444,8 +447,9 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
         (Err(e), _) | (_, Err(e)) => format!("\nOrchestration: {e:#}"),
     };
     let orchestration_lines = format!(
-        "{orchestration}{}",
-        super::orchestrator_memory::task_log_lines(&log, task)
+        "{orchestration}{}{}",
+        super::orchestrator_memory::task_log_lines(&log, task),
+        super::orchestrator_memory::task_change_lines(&changes)
     );
     format_task_detail(
         task,

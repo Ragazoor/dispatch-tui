@@ -1173,7 +1173,11 @@ async fn the_log_reads_newest_first_by_page() {
         )
         .await,
     );
-    let lines: Vec<&str> = page.lines().collect();
+    let log_part = page
+        .split("\n\nBoard changes")
+        .next()
+        .expect("the log's own entries");
+    let lines: Vec<&str> = log_part.lines().collect();
     assert_eq!(lines.len(), 3, "{page}");
     assert!(
         lines[0].contains("a2 — r") && lines[1].contains("a1 — r"),
@@ -1193,6 +1197,56 @@ async fn the_log_reads_newest_first_by_page() {
         .await,
     );
     assert!(next.contains("a0 — r") && !next.contains("a1"), "{next}");
+}
+
+/// tasks.allium: TaskWriteRecordsItsChange, ActorOfAClientWrite;
+/// mcp-task-tools.allium: ReadOrchestratorLogViaMcp's "Board changes" and
+/// GetTaskViaMcp's `Changes`. A move an agent makes through MCP names the
+/// agent; the log's own entries stay the orchestrator's.
+#[tokio::test]
+async fn a_move_an_agent_makes_names_the_agent_in_the_log_and_the_task() {
+    let state = test_state().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let _name = orchestrator_of(&state, e).await;
+    let caller = task_in(&state, e, json!({})).await;
+    let task = task_in(&state, e, json!({ "title": "other" })).await;
+    let agent = agent_name(&state, caller).await;
+
+    ok_text(
+        &tool_as(
+            &state,
+            "task_update",
+            json!({ "task_ids": [task.0], "status": "review" }),
+            CallerIdentity::Task(caller),
+        )
+        .await,
+    );
+
+    let moved = format!("status backlog -> review (by {agent})");
+    let page = ok_text(&tool(&state, "orchestrator-log_search", json!({ "epic_id": e.0 })).await);
+    let (log_part, changes) = page
+        .split_once("\n\nBoard changes, newest first:")
+        .expect("a Board changes section");
+    assert!(!log_part.contains("->"), "{page}");
+    assert!(
+        changes.contains(&format!("task #{} {moved}", task.0)),
+        "{page}"
+    );
+    assert!(changes.contains("created (by a session)"), "{page}");
+
+    let one_task = ok_text(
+        &tool(
+            &state,
+            "orchestrator-log_search",
+            json!({ "epic_id": e.0, "task_id": caller.0 }),
+        )
+        .await,
+    );
+    assert!(!one_task.contains(&moved), "{one_task}");
+
+    let read = detail(&state, task).await;
+    assert!(read.contains("\nChanges:"), "{read}");
+    assert!(read.contains(&moved), "{read}");
 }
 
 /// orchestrators.allium: OrchestratorRecordsItsSummary, over MCP. Refused

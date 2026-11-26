@@ -499,12 +499,15 @@ impl OrchestratorHost {
                 .filter(|id| ready_ids.contains(id))
                 .collect();
             let log = db.orchestrator_log_of_epic(o.epic_id).await;
+            let task_ids: Vec<_> = mine.iter().map(|t| t.id).collect();
+            let changes = db.task_changes_of(&task_ids).await;
             let reads = wake::EpicReads {
                 tasks: mine,
                 ready,
                 items: items.iter().filter(|i| i.epic_id == o.epic_id).collect(),
                 log: &log,
                 requests: &requests,
+                changes: &changes,
             };
             let current = wake::subtree(host, &reads);
             let (events, woken) = {

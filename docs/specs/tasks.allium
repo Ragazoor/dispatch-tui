@@ -1821,7 +1821,9 @@ rule ActorOfAClientWrite {
         -- task caller is an agent named by its task's current agent; a task
         -- with no current agent is the agent kind with no name. An
         -- orchestrator caller is the orchestrator by its name. A plain
-        -- session is a session. The tick's sub-status reclassification is
+        -- session is a session, except on a ready mark: MarkTaskReady
+        -- records a plain session's mark as the operator's, and the change
+        -- names its marker. The tick's sub-status reclassification is
         -- system health. A scheduled start is system schedule. Feed ingest
         -- is system feed. A PR status report is system pr_poller.
 }

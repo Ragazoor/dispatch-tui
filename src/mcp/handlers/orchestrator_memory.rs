@@ -11,7 +11,8 @@ use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
 use crate::models::{
     item_line, log_line, newest_first, note_line, notes_in_order, open_items, orchestrator_state,
-    Epic, Orchestrator, OrchestratorLogEntry, Task, TaskId, ORCHESTRATOR_LOG_SHOWN as LOG_SHOWN,
+    Epic, Orchestrator, OrchestratorLogEntry, Task, TaskChange, TaskId,
+    ORCHESTRATOR_LOG_SHOWN as LOG_SHOWN,
 };
 
 use super::types::{
@@ -126,6 +127,27 @@ pub(crate) async fn epic_memory_lines(state: &McpState, epic: &Epic) -> String {
         if entries.len() > LOG_SHOWN {
             out.push_str(&more_line(LOG_SHOWN, entries.len(), epic.id, None));
         }
+    }
+    out
+}
+
+/// The newest `limit` of `changes`, newest first, one line each.
+fn newest_change_lines(changes: &[TaskChange], limit: usize) -> Vec<String> {
+    let mut newest: Vec<&TaskChange> = changes.iter().collect();
+    newest.sort_by_key(|c| std::cmp::Reverse((c.at, c.id)));
+    newest.iter().take(limit).map(|c| c.line()).collect()
+}
+
+/// `GetTaskViaMcp`'s `Changes` lines, with their leading newline, or
+/// nothing when the task has no recorded change.
+pub(crate) fn task_change_lines(changes: &[TaskChange]) -> String {
+    let lines = newest_change_lines(changes, LOG_SHOWN);
+    if lines.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\nChanges:");
+    for line in lines {
+        out.push_str(&format!("\n  {line}"));
     }
     out
 }
@@ -543,17 +565,14 @@ pub(super) async fn handle_log_search(
     let entries = newest_first(&log, |e| {
         task.is_none_or(|t| e.task_id == Some(t)) && a.before.is_none_or(|b| e.id < b)
     });
-    if entries.is_empty() {
-        return text(
-            id,
-            format!(
-                "No log entries for epic {} with these filters.",
-                a.epic_id.0
-            ),
-        );
-    }
     let limit = a.limit.map_or(LOG_PAGE, std::num::NonZeroUsize::get);
     let mut out: Vec<String> = entries.iter().take(limit).map(|e| log_line(e)).collect();
+    if entries.is_empty() {
+        out.push(format!(
+            "No log entries for epic {} with these filters.",
+            a.epic_id.0
+        ));
+    }
     if entries.len() > limit {
         let last = entries[limit - 1].id;
         out.push(format!(
@@ -561,7 +580,37 @@ pub(super) async fn handle_log_search(
             entries.len()
         ));
     }
+    if a.before.is_none() {
+        let changes = board_changes(state, a.epic_id, task).await;
+        let lines = newest_change_lines(&changes, limit);
+        if !lines.is_empty() {
+            out.push(String::new());
+            out.push("Board changes, newest first:".to_string());
+            out.extend(lines);
+        }
+    }
     text(id, out.join("\n"))
+}
+
+/// The recorded changes of `epic`'s subtree tasks, kept to `task` when
+/// given (`ReadOrchestratorLogViaMcp`'s "Board changes" section).
+async fn board_changes(
+    state: &McpState,
+    epic: crate::models::EpicId,
+    task: Option<TaskId>,
+) -> Vec<TaskChange> {
+    let (epics, tasks) = tokio::join!(
+        state.db.list_epics(),
+        state.db.list_all_tasks_with_epic_id()
+    );
+    let subtree = crate::models::epics::descendant_epic_ids(epic, &epics);
+    let ids: Vec<TaskId> = tasks
+        .iter()
+        .filter(|t| t.epic_id.is_some_and(|e| e == epic || subtree.contains(&e)))
+        .map(|t| t.id)
+        .filter(|id| task.is_none_or(|t| t == *id))
+        .collect();
+    state.db.task_changes_of(&ids).await
 }
 
 #[cfg(test)]

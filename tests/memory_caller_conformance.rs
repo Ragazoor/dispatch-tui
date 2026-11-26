@@ -491,6 +491,8 @@ mod scenario;
 mod schedules;
 #[path = "memory_caller_conformance/session_requests.rs"]
 mod session_requests;
+#[path = "memory_caller_conformance/task_changes.rs"]
+mod task_changes;
 
 // ---------------------------------------------------------------------------
 // Generated ids are per side.

@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Duration, Utc};
 
 use crate::models::{
-    DispatchRequest, DispatchRequestState, EpicId, LogEntryKind, OrchestratorLogEntry, SubStatus,
-    Task, TaskId, TaskStatus, WaitingItem,
+    ChangeField, DispatchRequest, DispatchRequestState, EpicId, LogEntryKind, OrchestratorLogEntry,
+    SubStatus, Task, TaskChange, TaskId, TaskStatus, WaitingItem,
 };
 
 /// `config.orchestrator_ping_wait`.
@@ -38,6 +38,8 @@ pub(super) struct EpicReads<'a> {
     pub log: &'a [OrchestratorLogEntry],
     /// Every dispatch request the board holds.
     pub requests: &'a [DispatchRequest],
+    /// The recorded changes of the subtree's tasks.
+    pub changes: &'a [TaskChange],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,36 +152,82 @@ fn trouble_event(id: TaskId, sub: SubStatus) -> Option<String> {
     })
 }
 
+/// `event` with who made the change, from the newest of `task`'s changes
+/// that `matches`; `event` as it is when none does.
+fn by_actor(
+    event: String,
+    reads: &EpicReads,
+    task: TaskId,
+    matches: impl Fn(&TaskChange) -> bool,
+) -> String {
+    let newest = reads
+        .changes
+        .iter()
+        .filter(|c| c.task_id == task && matches(c))
+        .max_by_key(|c| (c.at, c.id));
+    match newest {
+        Some(change) => format!("{event} (by {})", change.actor.label()),
+        None => event,
+    }
+}
+
+fn changed_to(field: ChangeField, to: Option<&str>) -> impl Fn(&TaskChange) -> bool + '_ {
+    move |c| c.field == field && c.to.as_deref() == to
+}
+
 /// What changed between two ticks' subtrees, in the scope
 /// `WokenByItsSubtreeOnly` gives.
 pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<String> {
     let mut events = Vec::new();
     for (id, now) in &cur.tasks {
         let Some(was) = prev.tasks.get(id) else {
-            events.push(format!("task #{} is new in the epic", id.0));
+            events.push(by_actor(
+                format!("task #{} is new in the epic", id.0),
+                reads,
+                *id,
+                |c| matches!(c.field, ChangeField::Created | ChangeField::Epic),
+            ));
             continue;
         };
         if was.ready != now.ready && now.status == TaskStatus::Backlog {
-            events.push(if now.ready {
-                format!("task #{} was marked ready", id.0)
+            let (event, to) = if now.ready {
+                (format!("task #{} was marked ready", id.0), Some("ready"))
             } else {
-                format!("task #{} is no longer marked ready", id.0)
-            });
+                (format!("task #{} is no longer marked ready", id.0), None)
+            };
+            events.push(by_actor(
+                event,
+                reads,
+                *id,
+                changed_to(ChangeField::Ready, to),
+            ));
         }
         let mine = is_mine(host, now.host.as_deref()) || is_mine(host, was.host.as_deref());
         if !mine {
             continue;
         }
         if was.status != now.status {
-            events.push(format!(
-                "task #{} moved from {} to {}",
-                id.0,
-                was.status.as_str(),
-                now.status.as_str()
+            events.push(by_actor(
+                format!(
+                    "task #{} moved from {} to {}",
+                    id.0,
+                    was.status.as_str(),
+                    now.status.as_str()
+                ),
+                reads,
+                *id,
+                changed_to(ChangeField::Status, Some(now.status.as_str())),
             ));
         }
         if was.sub_status != now.sub_status {
-            events.extend(trouble_event(*id, now.sub_status));
+            if let Some(event) = trouble_event(*id, now.sub_status) {
+                events.push(by_actor(
+                    event,
+                    reads,
+                    *id,
+                    changed_to(ChangeField::SubStatus, Some(now.sub_status.as_str())),
+                ));
+            }
         }
     }
     for request in reads
@@ -448,11 +496,111 @@ mod tests {
             items: items.iter().collect(),
             log,
             requests,
+            changes: &[],
         }
     }
 
     fn diff(before: &EpicReads, after: &EpicReads) -> Vec<String> {
         changes(HOST, &subtree(HOST, before), &subtree(HOST, after), after)
+    }
+
+    fn change(
+        id: i64,
+        task: i64,
+        field: ChangeField,
+        to: Option<&str>,
+        actor: crate::models::ChangeActor,
+    ) -> TaskChange {
+        TaskChange {
+            id,
+            task_id: TaskId(task),
+            at: at(id),
+            field,
+            from: None,
+            to: to.map(str::to_string),
+            actor,
+        }
+    }
+
+    /// `agent-health.allium: WakeTheOrchestrator`: an event about a task
+    /// change names who made it, from the newest matching change.
+    #[test]
+    fn a_change_event_names_who_made_it() {
+        use crate::models::{ChangeActor, SystemComponent};
+        let before = [
+            task(10, TaskStatus::Running, SubStatus::Active, Some(HOST)),
+            task(12, TaskStatus::Backlog, SubStatus::None, None),
+        ];
+        let after = [
+            task(10, TaskStatus::Backlog, SubStatus::None, Some(HOST)),
+            task(12, TaskStatus::Backlog, SubStatus::None, None),
+            task(13, TaskStatus::Backlog, SubStatus::None, None),
+        ];
+        let recorded = [
+            change(
+                1,
+                10,
+                ChangeField::Status,
+                Some("backlog"),
+                ChangeActor::Operator,
+            ),
+            change(
+                2,
+                10,
+                ChangeField::Status,
+                Some("running"),
+                ChangeActor::Operator,
+            ),
+            change(
+                3,
+                10,
+                ChangeField::Status,
+                Some("backlog"),
+                ChangeActor::Agent("ismail4".into()),
+            ),
+            change(
+                4,
+                12,
+                ChangeField::Ready,
+                Some("ready"),
+                ChangeActor::Orchestrator("maja2".into()),
+            ),
+            change(
+                5,
+                13,
+                ChangeField::Created,
+                Some("backlog"),
+                ChangeActor::System(SystemComponent::Feed),
+            ),
+        ];
+        let before_reads = reads(&before, &[], &[], &[], &[]);
+        let after_reads = EpicReads {
+            changes: &recorded,
+            ..reads(&after, &[], &[], &[], &[12])
+        };
+        assert_eq!(
+            diff(&before_reads, &after_reads),
+            vec![
+                "task #10 moved from running to backlog (by ismail4)",
+                "task #12 was marked ready (by orchestrator maja2)",
+                "task #13 is new in the epic (by the feed)",
+            ]
+        );
+    }
+
+    /// A change with no record, such as one made before changes were
+    /// recorded, says nothing about who made it.
+    #[test]
+    fn a_change_with_no_record_names_no_one() {
+        let before = [task(10, TaskStatus::Running, SubStatus::Active, Some(HOST))];
+        let after = [task(10, TaskStatus::Backlog, SubStatus::None, Some(HOST))];
+        assert_eq!(
+            diff(
+                &reads(&before, &[], &[], &[], &[]),
+                &reads(&after, &[], &[], &[], &[])
+            ),
+            vec!["task #10 moved from running to backlog"]
+        );
     }
 
     #[test]
