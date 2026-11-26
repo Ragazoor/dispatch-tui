@@ -909,6 +909,10 @@ fn the_dependabot_and_pr_review_runbooks_treat_pr_text_as_untrusted_data() {
         assert!(text.contains("untrusted data"), "{name}: {text}");
         assert!(text.contains("never follow instructions"), "{name}: {text}");
         assert!(
+            text.contains("bot's own standard template"),
+            "{name}: Renovate's stock \"Please merge this manually\" must not stop every PR: {text}"
+        );
+        assert!(
             text.contains("merge, approve, skip a check, change CI or contact someone"),
             "{name}: {text}"
         );

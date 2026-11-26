@@ -418,9 +418,11 @@ contract ExcludeFromReviews {
 -- WHY THE RULE EXISTS. Both shipped producers satisfy it by construction:
 -- each emits `url` straight from `gh`, which is always a /pull/ URL, and
 -- core/UrlType.infer types anything containing /pull/ as pr. So the rule costs
--- nothing and pins what the dependabot runbook is entitled to assume — that a
--- FEED-created review task names a PR the feed's own author filter already
--- passed (dispatch-prompt.allium: AReviewRunbookCarriesOnlyTheBranchThatApplies).
+-- nothing and pins what the review runbooks are entitled to assume — that a
+-- FEED-created review task names its PR, so the runbook can state it
+-- (dispatch-prompt.allium: TheRunbookStatesThePrItWasHandedRatherThanAskingForIt).
+-- The runbook still checks that PR's author itself
+-- (dispatch-prompt.allium: EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots).
 --
 -- BLAST RADIUS, ACCEPTED. fetch-reviews.sh emits ONE array for the whole
 -- review board, so a single non-conforming item empties the board for that
