@@ -1794,7 +1794,8 @@ rule LeavingBacklogDropsTheReadyMark {
 -- create raises created, a status, sub-status or epic change raises that
 -- field, MarkTaskReady and ClearReadyMark raise ready when they change the
 -- mark. A write that repeats the stored value raises nothing. A restore
--- (spacetime-seed.allium) raises nothing. LeavingBacklogDropsTheReadyMark
+-- (spacetime-seed.allium) raises nothing, and nor does the one-off
+-- sub-status reset of SubStatusAutoreset: neither is a task event. LeavingBacklogDropsTheReadyMark
 -- raises nothing: the status change that caused it is the record.
 rule TaskWriteRecordsItsChange {
     when: TaskWritten(task, field, from, to, actor)
@@ -1818,8 +1819,9 @@ rule ActorOfAClientWrite {
     @guidance
         -- A key press or a form at the board: the operator. An MCP call: the
         -- caller identity (mcp-task-tools.allium: CallerIdentity) decides. A
-        -- task caller is an agent named by its task's current agent; a task
-        -- with no current agent is the agent kind with no name. An
+        -- task caller is an agent named by its task's display agent
+        -- (core.allium: display_name), so an ended agent's session is still
+        -- named; a task with no agent at all is the agent kind with no name. An
         -- orchestrator caller is the orchestrator by its name. A plain
         -- session is a session, except on a ready mark: MarkTaskReady
         -- records a plain session's mark as the operator's, and the change

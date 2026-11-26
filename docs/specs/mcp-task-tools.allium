@@ -1673,9 +1673,11 @@ rule ReadOrchestratorLogViaMcp {
         -- OnlyTheOrchestratorWritesItsLog). On the first page (no before),
         -- after the entries, a "Board changes" section lists the newest
         -- core/TaskChange rows of the epic's subtree tasks, newest first, at
-        -- most limit, kept to task_id when given: time, task, field, from,
-        -- to, and who made it as the wake line names actors (agent-health.allium:
-        -- WakeTheOrchestrator). The section is left out when it has no rows.
+        -- most limit, kept to task_id when given: time, task, what changed,
+        -- and who made it as the wake line names actors (agent-health.allium:
+        -- WakeTheOrchestrator). What changed reads "created", "marked ready",
+        -- "ready mark cleared", or "<field> <from> -> <to>" for a status,
+        -- sub-status or epic. The section is left out when it has no rows.
 }
 
 rule ResumeTaskViaMcp {

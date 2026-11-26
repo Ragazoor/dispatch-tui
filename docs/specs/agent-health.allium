@@ -1506,10 +1506,11 @@ rule WakeTheOrchestrator {
         -- whose to is the value the tick saw for the others. A change with no
         -- such record, such as a mark dropped by leaving backlog, names no
         -- one. The operator reads "the
-        -- operator", a session "a session", an agent its name, an
-        -- orchestrator "orchestrator <name>", a system actor "the <component>"
-        -- (feed, PR poller, health check, hooks, repo routing, schedule,
-        -- reactor). With no matching change, such as a change made before
+        -- operator", a session "a session", an agent its name ("an agent"
+        -- when it has none), an orchestrator "orchestrator <name>", and a
+        -- system actor by its component: "the feed", "the PR poller", "the
+        -- health check", "the hooks", "repo routing", "the schedule", "the
+        -- reactor". With no matching change, such as a change made before
         -- changes were recorded, the event says nothing about its actor.
         --
         -- The comparison lives in the board's memory. Events while no board
