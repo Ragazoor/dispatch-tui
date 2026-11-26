@@ -1413,6 +1413,7 @@ fn no_mode_prompt_carries_a_knowledge_block() {
             epic_ctx: None,
             agent_name: "atlas".into(),
             review_command: String::new(),
+            bot_logins: crate::dispatch::BotLogins::default(),
         };
         run_agent_for_mode(&task, mode, &mock, &mock, inputs).unwrap();
         let prompt = read_prompt(&worktree_dir);

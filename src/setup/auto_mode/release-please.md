@@ -1,1 +1,1 @@
-The policy: the author is a release bot (such as the kognic-github-app release maintainer), the agent did not author it, the release is not a major version bump, its changelog has no breaking-change entry, and every check passed.
+The policy: the PR author's login is one of the bot logins the task prompt names as this host's release bots, compared ignoring letter case; the agent did not author it; the release is not a major version bump; its changelog has no breaking-change entry; and every check passed.

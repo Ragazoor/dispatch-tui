@@ -9,6 +9,7 @@ use crate::process::{ProcessRunner, SUBPROCESS_TIMEOUT};
 use crate::tmux;
 
 use super::allium_specs::repo_has_allium_specs;
+use super::bot_logins::BotLogins;
 use super::prompts::{
     build_prompt, build_quick_dispatch_prompt, build_research_prompt, compose_prompt_head,
     effective_review_command, select_preamble, task_spawn_flags, EpicContext, PromptContext,
@@ -658,11 +659,13 @@ pub fn dispatch_agent(
         teardown,
         epic,
         DEFAULT_REVIEW_COMMAND,
+        &BotLogins::NONE,
     )
 }
 
 /// [`dispatch_agent`] with the host's configured review command, which a
-/// `pr_review` task's prompt runs (`RenderPrReviewRunbook`).
+/// `pr_review` task's prompt runs (`RenderPrReviewRunbook`), and its bots.conf
+/// lists, which the merge runbooks name.
 pub fn dispatch_agent_with_review_command(
     task: &Task,
     agent_name: &str,
@@ -670,6 +673,7 @@ pub fn dispatch_agent_with_review_command(
     teardown: &dyn ProcessRunner,
     epic: Option<&EpicContext>,
     review_command: &str,
+    bot_logins: &BotLogins,
 ) -> Result<DispatchResult> {
     dispatch_with_prompt(
         task,
@@ -688,11 +692,7 @@ pub fn dispatch_agent_with_review_command(
                     .as_ref()
                     .filter(|u| u.is_pr())
                     .map(|u| u.url.as_str()),
-                // Only a feed sets external_id, so this is provenance, not a
-                // proxy for it. The dependabot runbook tells the agent the PR
-                // author was already filtered, which is only true of a task a
-                // feed created.
-                from_feed: task.external_id.is_some(),
+                bot_logins,
                 fix_pr_linked: task.labels.iter().any(|l| l == "fix-pr"),
                 review_command,
             };
@@ -781,6 +781,7 @@ pub fn run_agent_for_mode(
         epic_ctx,
         agent_name,
         review_command,
+        bot_logins,
     } = inputs;
     match mode {
         crate::models::DispatchMode::Dispatch => dispatch_agent_with_review_command(
@@ -790,6 +791,7 @@ pub fn run_agent_for_mode(
             teardown,
             epic_ctx.as_ref(),
             &review_command,
+            &bot_logins,
         ),
         crate::models::DispatchMode::Research => {
             research_agent(task, &agent_name, runner, teardown, epic_ctx.as_ref())
@@ -816,6 +818,9 @@ pub struct DispatchInputs {
     /// This host's review command, resolved at dispatch time
     /// (`effective_review_command`); only a `pr_review` prompt renders it.
     pub review_command: String,
+    /// This host's bots.conf lists, read for the three merge runbook tags
+    /// only; empty for every other task.
+    pub bot_logins: BotLogins,
 }
 
 /// Run the dispatch prologue for `task`, reading its epic context from the DB.
@@ -830,6 +835,7 @@ pub struct DispatchInputs {
 pub async fn prepare_inputs(
     db: &dyn crate::store::TaskReadStore,
     task: &Task,
+    bots_conf: Option<&std::path::Path>,
 ) -> Result<DispatchInputs> {
     let agent_name = current_agent_name(db, task.id).await?;
     let epic_ctx = EpicContext::from_db(task, db).await;
@@ -841,10 +847,19 @@ pub async fn prepare_inputs(
             .ok()
             .flatten(),
     );
+    let bot_logins = match (task.tag.filter(|t| t.is_review()), bots_conf) {
+        (None, _) => BotLogins::default(),
+        (Some(_), Some(path)) => BotLogins::read(path)?,
+        (Some(tag), None) => anyhow::bail!(
+            "a {tag:?} task names the bots it may merge for from bots.conf, and this \
+             service was built without its location"
+        ),
+    };
     Ok(DispatchInputs {
         epic_ctx,
         agent_name,
         review_command,
+        bot_logins,
     })
 }
 

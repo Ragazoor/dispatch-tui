@@ -306,6 +306,33 @@ fn a_review_tag_file_allows_only_its_merge_rule_and_the_relay_rule() {
     }
 }
 
+/// The classifier sees the task prompt, so both rules hold the author to the
+/// bot logins it names (dispatch.allium:
+/// `TheTagFileAllowsApprovingAndMergingItsOwnBotPr`), not to a bot's kind.
+#[test]
+fn both_rules_hold_the_author_to_the_bots_the_prompt_names() {
+    for tag in REVIEW_TAGS {
+        let v = content(Some(tag));
+        for rule in [&v["autoMode"]["allow"][1], &v["autoMode"]["allow"][2]] {
+            let rule = rule.as_str().unwrap();
+            assert!(
+                rule.contains("one of the bot logins the task prompt names"),
+                "{tag:?}: {rule}"
+            );
+            assert!(!rule.contains("Renovate or Dependabot"), "{tag:?}: {rule}");
+            assert!(
+                !rule.contains("such as the kognic-github-app"),
+                "{tag:?}: {rule}"
+            );
+        }
+        let merge = v["autoMode"]["allow"][1].as_str().unwrap();
+        assert!(
+            merge.contains("says no bot is configured"),
+            "{tag:?}: an empty list never allows the merge: {merge}"
+        );
+    }
+}
+
 #[test]
 fn each_review_tag_has_its_own_merge_rule() {
     let rules: Vec<String> = REVIEW_TAGS

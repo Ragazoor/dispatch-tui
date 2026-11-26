@@ -1,7 +1,16 @@
+use super::bot_logins::BotLogins;
 use super::prompts::{
     build_prompt, build_quick_dispatch_prompt, build_research_prompt, EpicContext, PromptContext,
 };
 use crate::models::{EpicId, TaskId, TaskTag};
+
+/// A configured bots.conf, so the merge runbooks name real lists.
+fn configured_bots() -> BotLogins {
+    BotLogins::parse(
+        "BOT_AUTHORS=(\"app/kognic-renovate\")\nRELEASE_BOT_AUTHORS=(\"app/kognic-gha-release-bot\")\n",
+    )
+    .unwrap()
+}
 
 fn fixture_epic() -> EpicContext {
     EpicContext {
@@ -70,7 +79,6 @@ fn cve_prompt(fix_pr_linked: bool) -> String {
     };
     let ctx = PromptContext {
         tag: Some(TaskTag::Fix),
-        from_feed: true,
         fix_pr_linked,
         ..PromptContext::default()
     };
@@ -104,15 +112,13 @@ fn snapshot_dispatch_prompt_cve_fix_pr() {
 
 #[test]
 fn snapshot_dispatch_prompt_dependabot() {
-    // With a pr_url AND from_feed, which is the production shape: only a feed
-    // creates a dependabot task, and it sets `url` at insert time for every one
-    // (AReviewTaggedFeedItemNamesItsPr in docs/specs/feeds.allium requires it).
-    // So this snapshot carries the author bullet; the hand-created variant that
-    // does not is asserted in prompts.rs's own tests rather than snapshotted.
+    // With a pr_url, the production shape: a feed sets `url` at insert time
+    // (AReviewTaggedFeedItemNamesItsPr in docs/specs/feeds.allium).
+    let bots = configured_bots();
     let ctx = PromptContext {
         tag: Some(TaskTag::Dependabot),
         pr_url: Some("https://github.com/example/repo/pull/42"),
-        from_feed: true,
+        bot_logins: &bots,
         ..PromptContext::default()
     };
     let prompt = build_prompt(
@@ -180,8 +186,10 @@ fn snapshot_research_prompt() {
 
 #[test]
 fn snapshot_dispatch_prompt_pr_review() {
+    let bots = configured_bots();
     let ctx = PromptContext {
         tag: Some(TaskTag::PrReview),
+        bot_logins: &bots,
         ..PromptContext::default()
     };
     let prompt = build_prompt(
@@ -200,10 +208,11 @@ fn snapshot_dispatch_prompt_release_please() {
     // The production shape: only fetch-reviews.sh creates a release-please
     // task, and it sets a pr url on every one (AReviewTaggedFeedItemNamesItsPr).
     // See RenderReleasePrRunbook in docs/specs/dispatch-prompt.allium.
+    let bots = configured_bots();
     let ctx = PromptContext {
         tag: Some(TaskTag::ReleasePlease),
         pr_url: Some("https://github.com/example/repo/pull/77"),
-        from_feed: true,
+        bot_logins: &bots,
         ..PromptContext::default()
     };
     let prompt = build_prompt(

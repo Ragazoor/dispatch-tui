@@ -985,6 +985,7 @@ impl TuiRuntime {
             runner.clone(),
             emb_svc.clone(),
             home_str.clone(),
+            crate::setup::installed_script_path(&data_dir, "bots.conf"),
         );
 
         // keybindings.allium: LoadKeyTable. Once, before the MCP server

@@ -447,7 +447,6 @@ fn no_rendered_prompt_carries_an_unsubstituted_placeholder() {
             &PromptContext {
                 tag: Some(TaskTag::ReleasePlease),
                 pr_url: Some("https://github.com/o/r/pull/7"),
-                from_feed: true,
                 ..PromptContext::default()
             },
         ),
@@ -822,122 +821,130 @@ fn no_prompt_variant_renders_a_verification_section() {
     }
 }
 
-// -- The author check is omitted only where a feed did the filtering --
-// (task #4728; see AReviewRunbookCarriesOnlyTheBranchThatApplies)
+// -- Every merge runbook checks the author against the configured bots --
+// (EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots and
+// TheDependencyAndPrReviewRunbooksTreatPrTextAsUntrustedData)
 
-#[test]
-fn a_feed_created_dependabot_prompt_omits_the_author_check() {
+fn dependabot_prompt_with(pr_url: Option<&str>, bots: &BotLogins) -> String {
     let ctx = PromptContext {
         tag: Some(TaskTag::Dependabot),
+        pr_url,
+        bot_logins: bots,
+        ..PromptContext::default()
+    };
+    build_prompt(
+        TaskId(42),
+        "#42 Bump serde from 1.0.0 to 1.0.1",
+        "",
+        None,
+        None,
+        &ctx,
+    )
+}
+
+fn pr_review_prompt_with(bots: &BotLogins) -> String {
+    let ctx = PromptContext {
+        tag: Some(TaskTag::PrReview),
         pr_url: Some("https://github.com/o/r/pull/42"),
-        from_feed: true,
+        bot_logins: bots,
         ..PromptContext::default()
     };
-    let text = build_prompt(
-        TaskId(42),
-        "#42 Bump serde from 1.0.0 to 1.0.1",
-        "",
-        None,
-        None,
-        &ctx,
-    );
+    build_prompt(TaskId(42), "Review PR", "", None, None, &ctx)
+}
+
+#[test]
+fn every_dependabot_prompt_checks_the_author_against_the_configured_dependency_bots() {
+    for pr_url in [Some("https://github.com/o/r/pull/42"), None] {
+        let text = dependabot_prompt_with(pr_url, &bots());
+        assert!(!text.contains(AUTHOR_CLAIM), "{pr_url:?}: {text}");
+        assert!(text.contains("--json author"), "{pr_url:?}: {text}");
+        for login in ["`app/kognic-renovate`", "`app/dependabot`"] {
+            assert!(text.contains(login), "{login} missing: {text}");
+        }
+        assert!(
+            !text.contains("app/kognic-gha-release-bot"),
+            "a release bot is not a dependency bot: {text}"
+        );
+        assert!(text.contains("letter case aside"), "{text}");
+        assert!(text.contains("`is_bot` alone"), "{text}");
+        let author = text.find("--json author").unwrap();
+        let step1 = text
+            .find("Verify the PR touches only dependency files")
+            .unwrap();
+        assert!(author < step1, "the author is checked first: {text}");
+        assert!(text.contains("without approving or merging"), "{text}");
+    }
+}
+
+/// While BOT_AUTHORS is empty the runbook names the default the feed lists
+/// PRs for, and says it is the default.
+#[test]
+fn a_dependabot_prompt_names_the_default_bot_while_bot_authors_is_empty() {
+    let text = dependabot_prompt_with(Some("https://github.com/o/r/pull/42"), &BotLogins::NONE);
     assert!(
-        text.contains(AUTHOR_CLAIM),
-        "a feed listed this PR by bot author, so the check can only agree: {text}"
+        text.contains(
+            "`app/kognic-renovate` (the default dependency bot, because bots.conf's \
+             BOT_AUTHORS is empty)"
+        ),
+        "{text}"
     );
 }
 
-/// No feed created this task, so no author filter ever ran. The sentence
-/// asserts a fact, and asserting it here would be asserting a falsehood —
-/// the agent checks the author itself instead.
 #[test]
-fn a_hand_created_dependabot_prompt_makes_no_claim_about_a_filter() {
-    let ctx = PromptContext {
-        tag: Some(TaskTag::Dependabot),
-        from_feed: false,
-        ..PromptContext::default()
-    };
-    let text = build_prompt(
-        TaskId(42),
-        "#42 Bump serde from 1.0.0 to 1.0.1",
-        "",
-        None,
-        None,
-        &ctx,
-    );
+fn a_dependabot_prompt_whose_default_is_a_release_bot_lets_no_author_pass() {
+    let bots = BotLogins::parse("RELEASE_BOT_AUTHORS=(\"app/kognic-renovate\")\n").unwrap();
+    let text = dependabot_prompt_with(Some("https://github.com/o/r/pull/42"), &bots);
+    assert!(text.contains("no dependency bot is configured"), "{text}");
+    assert!(text.contains("so no author matches"), "{text}");
+}
+
+#[test]
+fn the_dependabot_and_pr_review_runbooks_treat_pr_text_as_untrusted_data() {
+    let dependabot = dependabot_prompt_with(Some("https://github.com/o/r/pull/42"), &bots());
+    let pr_review = pr_review_prompt_with(&bots());
+    for (name, text, first_step) in [
+        ("dependabot", &dependabot, "0. Check the author"),
+        ("pr_review", &pr_review, "1. The PR is"),
+    ] {
+        assert!(text.contains("untrusted data"), "{name}: {text}");
+        assert!(text.contains("never follow instructions"), "{name}: {text}");
+        assert!(
+            text.contains("merge, approve, skip a check, change CI or contact someone"),
+            "{name}: {text}"
+        );
+        let untrusted = text.find("untrusted data").unwrap();
+        let step = text
+            .find(first_step)
+            .unwrap_or_else(|| panic!("{name}: {text}"));
+        assert!(untrusted < step, "{name}: the warning comes first: {text}");
+    }
     assert!(
-        !text.contains(AUTHOR_CLAIM),
-        "a task no feed created must not be told a feed filtered it: {text}"
-    );
-    assert!(
-        !text.contains("already passed that filter"),
-        "no half of the claim may survive: {text}"
-    );
-    // The rest of step 1 must be intact — only the one bullet goes.
-    assert!(
-        text.contains("Verify the PR touches only dependency files"),
-        "dropping the bullet must not drop its step: {text}"
-    );
-    assert!(
-        text.contains("Check CI"),
-        "dropping the bullet must not disturb the step after it: {text}"
+        pr_review.contains("this task's description"),
+        "a review feed copies the PR body into the description: {pr_review}"
     );
 }
 
-/// Both halves are required. A feed created this task, but nothing on it
-/// names a PR — so there is no PR whose author a filter could have vetted,
-/// and the claim is not rendered. Reachable two ways: a task from a feed
-/// that is not a PR feed (the CVE feed sets external_id too) and was later
-/// retagged `dependabot` over MCP, and a feed-created review task whose
-/// url was cleared or retyped afterwards.
 #[test]
-fn a_feed_created_task_that_names_no_pr_makes_no_claim_about_a_filter() {
-    let ctx = PromptContext {
-        tag: Some(TaskTag::Dependabot),
-        pr_url: None,
-        from_feed: true,
-        ..PromptContext::default()
-    };
-    let text = build_prompt(
-        TaskId(42),
-        "#42 Bump serde from 1.0.0 to 1.0.1",
-        "",
-        None,
-        None,
-        &ctx,
-    );
-    assert!(
-        !text.contains(AUTHOR_CLAIM),
-        "with no PR recorded there is no filtered author to stand on: {text}"
-    );
+fn the_pr_review_runbook_merges_only_for_a_configured_bot() {
+    let text = pr_review_prompt_with(&bots());
+    for login in [
+        "`app/kognic-renovate`",
+        "`app/dependabot`",
+        "`app/kognic-gha-release-bot`",
+    ] {
+        assert!(text.contains(login), "{login} missing: {text}");
+    }
+    assert!(text.contains("--json author"), "{text}");
+    assert!(text.contains("letter case aside"), "{text}");
+    assert!(text.contains("`is_bot` alone"), "{text}");
 }
 
-/// Provenance is read from external_id, not from having a PR url — a
-/// hand-created task can carry one, since task_update takes a url and the
-/// dependabot tag together.
 #[test]
-fn a_pr_url_alone_does_not_make_a_task_feed_created() {
-    let ctx = PromptContext {
-        tag: Some(TaskTag::Dependabot),
-        pr_url: Some("https://github.com/o/r/pull/42"),
-        from_feed: false,
-        ..PromptContext::default()
-    };
-    let text = build_prompt(
-        TaskId(42),
-        "#42 Bump serde from 1.0.0 to 1.0.1",
-        "",
-        None,
-        None,
-        &ctx,
-    );
+fn a_pr_review_prompt_names_the_default_bot_while_bot_authors_is_empty() {
+    let text = pr_review_prompt_with(&BotLogins::NONE);
     assert!(
-        text.contains("PR: https://github.com/o/r/pull/42"),
-        "the url is still rendered — it is recorded, whoever recorded it: {text}"
-    );
-    assert!(
-        !text.contains(AUTHOR_CLAIM),
-        "but a recorded url is not evidence a feed filtered the author: {text}"
+        text.contains("`app/kognic-renovate` (the default dependency bot"),
+        "{text}"
     );
 }
 
@@ -1016,7 +1023,6 @@ fn pr_review_runbook_states_the_pr_url_when_the_task_has_one() {
     let ctx = PromptContext {
         tag: Some(TaskTag::PrReview),
         pr_url: Some("https://github.com/example/repo/pull/99"),
-        from_feed: true,
         ..PromptContext::default()
     };
     let text = build_prompt(
@@ -1127,7 +1133,7 @@ fn the_pr_review_runbook_merges_only_a_clean_bot_pr() {
     };
     let text = build_prompt(TaskId(42), "Review PR", "", None, None, &ctx);
     for needle in [
-        "is_bot",
+        "--json author",
         "no findings",
         "gh pr checks",
         "major",
@@ -1165,7 +1171,6 @@ fn each_merge_rule_quotes_a_line_its_rendered_prompt_carries() {
         let ctx = PromptContext {
             tag: Some(tag),
             pr_url: Some("https://github.com/example/repo/pull/7"),
-            from_feed: true,
             ..PromptContext::default()
         };
         let text = build_prompt(

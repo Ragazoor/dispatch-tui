@@ -69,6 +69,7 @@ fn in_agent_scope(command: String, runner: &dyn ProcessRunner) -> String {
 
 mod agents;
 mod allium_specs;
+mod bot_logins;
 mod build_jobs;
 mod build_output;
 mod bump;
@@ -93,6 +94,7 @@ pub use agents::{
     resume_agent_with_message, resync_agent_tree_pane, run_agent_for_mode, toggle_agent_tree_pane,
     DispatchInputs, REVIEW_COMMAND_KEY,
 };
+pub use bot_logins::BotLogins;
 pub(crate) use build_jobs::cargo_config_sets_jobs;
 pub use build_output::{clear_build_output, BuildOutputCleared, CACHEDIR_TAG_SIGNATURE};
 pub use finish::{finish_task, finish_task_with_abort_runner, FinishContext, FinishError};

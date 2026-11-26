@@ -13,9 +13,7 @@ fn shipped_fetch_dependabot_script_emits_dependabot_tag() {
     );
 }
 
-/// The script filters by bot author — that is what makes the runbook's
-/// "do not re-check the PR author" instruction true — but it must not name
-/// the bot itself. A bot login is deployment-specific, and a template
+/// The script filters by bot author, but it must not name the bot itself. A bot login is deployment-specific, and a template
 /// hardcoding one org's Renovate app silently drops that deployment's
 /// Dependabot PRs. It reads bots.conf's BOT_AUTHORS, the same list
 /// fetch-reviews.sh's bot-author pass reads.

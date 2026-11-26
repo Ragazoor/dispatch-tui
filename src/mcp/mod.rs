@@ -162,6 +162,7 @@ impl McpState {
             deps.runner.clone(),
             deps.embedding_service.clone(),
             deps.home.to_str().map(str::to_owned),
+            crate::setup::installed_script_path(&deps.data_dir, "bots.conf"),
         );
         Self::with_services(deps, services, notify_tx)
     }
@@ -371,6 +372,7 @@ mod services_tests {
             runner.clone(),
             embedding_service.clone(),
             Some("/nonexistent-test-home".to_string()),
+            std::path::PathBuf::from("/nonexistent-test-home/bots.conf"),
         );
 
         let state = McpState::with_services(

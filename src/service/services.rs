@@ -31,9 +31,10 @@ impl Services {
         runner: Arc<dyn ProcessRunner>,
         embedding_service: Arc<EmbeddingService>,
         home: Option<String>,
+        bots_conf: std::path::PathBuf,
     ) -> Self {
         Self {
-            tasks: Arc::new(TaskService::new(db.clone(), runner, home)),
+            tasks: Arc::new(TaskService::new(db.clone(), runner, home).with_bots_conf(bots_conf)),
             epics: Arc::new(EpicService::new(db.clone())),
             work_packages: Arc::new(WorkPackageService::new(db.clone())),
             people: Arc::new(PeopleService::new(db.clone())),

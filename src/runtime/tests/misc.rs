@@ -302,7 +302,9 @@ mod prepare_inputs {
         .unwrap();
 
         let agent_name = give_current_agent(&rt, task.id).await;
-        let inputs = crate::dispatch::prepare_inputs(&*db, &task).await.unwrap();
+        let inputs = crate::dispatch::prepare_inputs(&*db, &task, None)
+            .await
+            .unwrap();
         assert_eq!(inputs.agent_name, agent_name);
 
         let epic_ctx = inputs.epic_ctx.expect("epic context read from the DB");
@@ -336,7 +338,7 @@ mod review_command_input {
         if let Some(v) = saved {
             db.set_setting_string("review_command", v).await.unwrap();
         }
-        crate::dispatch::prepare_inputs(&*db, &task)
+        crate::dispatch::prepare_inputs(&*db, &task, None)
             .await
             .unwrap()
             .review_command
@@ -364,6 +366,81 @@ mod review_command_input {
             prologue_review_command(Some("")).await,
             "/dispatch:preference-review"
         );
+    }
+}
+
+/// `AnUnreadableBotsConfRefusesTheLaunch`: the prologue reads bots.conf for
+/// the three merge runbook tags only, and refuses a launch it cannot read.
+mod bot_logins_input {
+    use super::*;
+    use crate::dispatch::BotLogins;
+    use crate::models::TaskTag;
+
+    async fn prologue(
+        tag: Option<TaskTag>,
+        bots_conf: Option<&std::path::Path>,
+    ) -> anyhow::Result<crate::dispatch::DispatchInputs> {
+        let (rt, _app) = test_runtime().await;
+        let db = rt.db_write().clone();
+        let task_id = db
+            .create_task(CreateTaskRequest::fixture("title", "/repo/a"))
+            .await
+            .unwrap();
+        let mut task = db.get_task(task_id).await.unwrap();
+        give_current_agent(&rt, task.id).await;
+        task.tag = tag;
+        crate::dispatch::prepare_inputs(&*db, &task, bots_conf).await
+    }
+
+    #[tokio::test]
+    async fn a_merge_runbook_reads_the_configured_lists() {
+        let dir = tempfile::tempdir().unwrap();
+        let conf = dir.path().join("bots.conf");
+        let text = "BOT_AUTHORS=(\"app/dependabot\")\n";
+        std::fs::write(&conf, text).unwrap();
+        for tag in [
+            TaskTag::Dependabot,
+            TaskTag::ReleasePlease,
+            TaskTag::PrReview,
+        ] {
+            let inputs = prologue(Some(tag), Some(&conf)).await.unwrap();
+            assert_eq!(
+                inputs.bot_logins,
+                BotLogins::parse(text).unwrap(),
+                "{tag:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_malformed_bots_conf_refuses_a_merge_runbook_naming_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let conf = dir.path().join("bots.conf");
+        std::fs::write(&conf, "BOT_AUTHORS=(\"dependabot[bot]\")\n").unwrap();
+        let err = prologue(Some(TaskTag::Dependabot), Some(&conf))
+            .await
+            .err()
+            .expect("refused");
+        let err = format!("{err:#}");
+        assert!(err.contains(&conf.display().to_string()), "{err}");
+        assert!(err.contains("dependabot[bot]"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn a_service_without_a_bots_conf_location_refuses_a_merge_runbook() {
+        assert!(prologue(Some(TaskTag::ReleasePlease), None).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn other_tasks_never_read_bots_conf() {
+        let dir = tempfile::tempdir().unwrap();
+        let conf = dir.path().join("bots.conf");
+        std::fs::write(&conf, "not bash at all\n").unwrap();
+        for tag in [None, Some(TaskTag::Bug)] {
+            let inputs = prologue(tag, Some(&conf)).await.unwrap();
+            assert_eq!(inputs.bot_logins, BotLogins::default());
+        }
+        prologue(None, None).await.unwrap();
     }
 }
 

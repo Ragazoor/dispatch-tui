@@ -137,10 +137,11 @@ impl TaskService {
 
         // The prologue reads the store, so it happens before the task is
         // handed to the blocking pool.
-        let inputs = match dispatch::prepare_inputs(&*self.db, &task).await {
-            Ok(inputs) => inputs,
-            Err(e) => return self.report_failure(&request, &format!("{e:#}")).await,
-        };
+        let inputs =
+            match dispatch::prepare_inputs(&*self.db, &task, self.bots_conf.as_deref()).await {
+                Ok(inputs) => inputs,
+                Err(e) => return self.report_failure(&request, &format!("{e:#}")).await,
+            };
         let runner = DeadlineRunner::new(
             Arc::clone(&self.runner),
             Arc::clone(&self.clock),

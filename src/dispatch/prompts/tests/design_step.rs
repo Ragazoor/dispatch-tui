@@ -902,7 +902,6 @@ fn every_prompt_kind_names_tasks_by_their_agent_name() {
     let tagged = |tag| PromptContext {
         tag: Some(tag),
         pr_url: Some("https://github.com/o/r/pull/1"),
-        from_feed: true,
         ..PromptContext::default()
     };
     let cve = |fix_pr_linked| PromptContext {

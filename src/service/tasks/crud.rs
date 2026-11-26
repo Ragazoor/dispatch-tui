@@ -85,6 +85,10 @@ pub struct TaskService {
     pub(super) runner: Arc<dyn crate::process::ProcessRunner>,
     /// The operator's home directory, which `~` in a repo path expands against.
     pub(super) home: Option<String>,
+    /// This host's `<data_dir>/scripts/bots.conf`, which the dispatch prologue
+    /// reads for a merge runbook. `None` on a service that never dispatches:
+    /// a merge runbook launched through it is refused.
+    pub(super) bots_conf: Option<std::path::PathBuf>,
     /// Handles for in-flight `ClosePrOnDone` closes (`spawn_close_attached_pr`),
     /// so a test can wait for a fire-and-forget close to actually finish —
     /// deterministically, rather than sleeping — before asserting on
@@ -113,6 +117,7 @@ impl TaskService {
             clock: Arc::new(crate::clock::SystemClock),
             runner,
             home,
+            bots_conf: None,
             #[cfg(test)]
             background_pr_closes: std::sync::Mutex::new(Vec::new()),
         }
@@ -141,6 +146,12 @@ impl TaskService {
     /// costs determinism, never a real side effect.
     pub fn with_clock(mut self, clock: Arc<dyn crate::clock::Clock>) -> Self {
         self.clock = clock;
+        self
+    }
+
+    /// Names the bots.conf a dispatch from this service reads.
+    pub fn with_bots_conf(mut self, path: std::path::PathBuf) -> Self {
+        self.bots_conf = Some(path);
         self
     }
 

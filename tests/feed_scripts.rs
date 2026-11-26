@@ -37,44 +37,18 @@ fn feed_script_code(rel: &str) -> String {
         .join("\n")
 }
 
-/// The Dependabot review prompt and the feed that creates its tasks must not
-/// both check the PR author. `fetch-dependabot.sh` lists PRs with
-/// `--author "$author"` over `bots.conf`'s `BOT_AUTHORS`, so a dependabot task
-/// exists only for a PR that already passed that filter — an agent re-deriving
-/// it spends a `gh` call on a check that can only ever agree.
-///
-/// Pinned from both sides: if the feed ever drops its author filter, this fails
-/// and the prompt's "do not re-check" instruction stops being true. Pinned on
-/// the LOOP rather than a login, because which bots a deployment runs is
-/// configuration — the instruction is true for any non-empty author filter.
+/// The Dependabot review prompt checks the author itself on every run, against
+/// the bots.conf logins dispatch renders into it, whatever the feed filtered
+/// (EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots in
+/// docs/specs/dispatch-prompt.allium).
 #[test]
-fn dependabot_prompt_does_not_re_check_the_author_the_feed_already_filtered() {
-    let feed = repo_file("scripts/fetch-dependabot.sh");
-    assert!(
-        feed.contains("--author \"$author\""),
-        "the feed must filter by bot author for the prompt's skipped check to be safe"
-    );
-
+fn dependabot_prompt_checks_the_author_against_the_rendered_bots() {
     let prompt = repo_file("src/dispatch/prompts/dependabot.md");
+    assert!(prompt.contains("--json author"), "{prompt}");
+    assert!(prompt.contains("{{BOTS}}"), "{prompt}");
     assert!(
-        !prompt.contains("commits[].authors[].login"),
-        "the prompt must not re-derive the author the feed already filtered on"
-    );
-
-    // The bullet lives in its own fragment because it is rendered only for a
-    // feed-created task — a task no feed made was never filtered, so telling it
-    // otherwise would be stating a falsehood. See
-    // AReviewRunbookCarriesOnlyTheBranchThatApplies in docs/specs/dispatch-prompt.allium.
-    assert!(
-        prompt.contains("{{AUTHOR}}"),
-        "dependabot.md must leave a slot for the author bullet rather than stating it \
-         unconditionally"
-    );
-    let author = repo_file("src/dispatch/prompts/dependabot/author.md");
-    assert!(
-        author.contains("Do not re-check the PR author"),
-        "the fragment must say why the author check is absent, or the next author will \
-         re-add it"
+        !prompt.contains("{{AUTHOR}}"),
+        "no slot may skip the author check: {prompt}"
     );
 }
 

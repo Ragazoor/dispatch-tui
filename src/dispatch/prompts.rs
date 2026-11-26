@@ -7,6 +7,7 @@ use crate::claude_paths::{
     claude_dir_name, plugin_dir_rel, review_settings_name, statusline_settings_name,
 };
 
+use super::bot_logins::{BotList, BotLogins};
 use super::bump::{self, BumpKind};
 use super::worktree::StartPoint;
 
@@ -733,11 +734,13 @@ pub(super) fn build_prompt(
     let is_cve = is_cve_task(ctx.tag, epic);
     let addendum = match (ctx.tag, plan) {
         (Some(TaskTag::Dependabot), _) => {
-            dependabot_review_addendum(task_id, title, description, ctx.pr_url, ctx.from_feed)
+            dependabot_review_addendum(task_id, title, description, ctx.pr_url, ctx.bot_logins)
         }
-        (Some(TaskTag::PrReview), _) => pr_review_addendum(ctx.review_command, ctx.pr_url),
+        (Some(TaskTag::PrReview), _) => {
+            pr_review_addendum(ctx.review_command, ctx.pr_url, ctx.bot_logins)
+        }
         (Some(TaskTag::ReleasePlease), _) => {
-            release_please_addendum(task_id, ctx.pr_url, ctx.from_feed)
+            release_please_addendum(task_id, ctx.pr_url, ctx.bot_logins)
         }
         // A CVE task names no design step: the runbook takes the addendum the
         // design step would have had, and only that one. `is_cve` is read from
@@ -872,17 +875,23 @@ fn merge_terminal(gated: bool) -> String {
 /// One command: the diff-size branch that used to pick between two was a proxy
 /// for an effort level the command takes itself. Nothing here forbids
 /// `/wrap-up` — `session_wrap-up` refuses a review-tagged task (`Task::wrap_up_block`).
-fn pr_review_addendum(review_command: &str, pr_url: Option<&str>) -> String {
+fn pr_review_addendum(review_command: &str, pr_url: Option<&str>, bots: &BotLogins) -> String {
     // A feed review task's description is the PR body, so the PR is stated
     // from its pr-typed url when it has one (APrReviewRunbookStatesThePrItWasHanded).
     let find_pr = match pr_url {
         Some(url) => format!("The PR is {url}."),
         None => "Find the PR number or URL in the task description.".to_string(),
     };
+    let mut bots_named = rendered_dependency_bots(bots);
+    bots_named.extend(rendered_release_bots(bots));
     include_str!("prompts/pr-review.md")
         .trim_end_matches('\n')
         .replace("{find_pr}", &find_pr)
         .replace("{review_command}", review_command)
+        .replace(
+            "{bots}",
+            &bot_list(bots_named, "no bot is configured in bots.conf"),
+        )
         .replace("{relayed_answer}", RELAYED_ANSWER.trim_end())
 }
 
@@ -974,7 +983,7 @@ fn dependabot_review_addendum(
     title: &str,
     description: &str,
     pr_url: Option<&str>,
-    from_feed: bool,
+    bots: &BotLogins,
 ) -> String {
     let bump = bump::classify(title, description);
     let (decision, merge) = dependabot_decision(bump.kind);
@@ -985,55 +994,20 @@ fn dependabot_review_addendum(
         "" => String::new(),
         body => format!("{body}\n\n"),
     };
-    const AUTHOR: &str = include_str!("prompts/dependabot/author.md");
     let task_id_str = task_id.0.to_string();
-    // One match decides both, because the author bullet is only ever true of a
-    // PR this task actually names. Rendering it from the same arm makes that
-    // structural: the `not recorded` arm cannot produce the bullet, so nothing
-    // has to assert that the two agree.
-    //
-    // The bullet states a fact about how this PR reached the board, so both
-    // halves must hold — a feed created the task (only a feed sets
-    // external_id) AND the task names a PR whose author that feed could have
-    // filtered. The CVE feed sets external_id too and its task can be retagged
-    // `dependabot` over MCP, so provenance alone is not enough.
-    //
-    // What goes when it goes is a PROHIBITION, and nothing replaces it:
-    // dropping it leaves the agent free to check the author, which is what it
-    // should do when nothing vouched for it.
-    let (pr, author) = match pr_url {
-        Some(url) => (
-            format!(
-                "PR: {url}\n   Pass this URL to every `gh` command below — it identifies the \
-repo too, so none of them need `--repo`."
-            ),
-            // The fragment carries its own leading newline via this join, so
-            // omitting it leaves no blank bullet behind.
-            if from_feed {
-                format!("\n{}", AUTHOR.trim_end())
-            } else {
-                String::new()
-            },
-        ),
-        // No url means the feed never recorded one, so the agent does have to
-        // find the PR itself. That is the only case the extract-it-yourself
-        // instruction survives for — and with no PR named, there is no
-        // filtered author to stand on either.
-        None => (
-            format!(
-                "PR: not recorded on this task. Find its URL in the task description, then call \
-task_update(task_ids=[{task_id_str}], url=<URL>, url_type=\"pr\") before going on."
-            ),
-            String::new(),
-        ),
-    };
+    let pr = review_pr_line(&task_id_str, pr_url);
+    let bots_named = bot_list(
+        rendered_dependency_bots(bots),
+        "no dependency bot is configured (bots.conf's BOT_AUTHORS is empty and its \
+         RELEASE_BOT_AUTHORS names the default dependency bot)",
+    );
     render_template(
         include_str!("prompts/dependabot.md"),
         &[
             ("TASK_ID", &task_id_str),
             ("BUMP", &bump.prompt_line()),
             ("PR", &pr),
-            ("AUTHOR", &author),
+            ("BOTS", &bots_named),
             ("DECISION", decision.trim_end()),
             ("MERGE", &merge),
             ("RELAYED_ANSWER", RELAYED_ANSWER.trim_end()),
@@ -1044,47 +1018,62 @@ task_update(task_ids=[{task_id_str}], url=<URL>, url_type=\"pr\") before going o
 /// Release-PR runbook, from `prompts/release-please.md`. The PR is stated from
 /// the task's pr-typed url when it has one; otherwise the agent finds it.
 /// See `RenderReleasePrRunbook` in `docs/specs/dispatch-prompt.allium`.
-fn release_please_addendum(task_id: TaskId, pr_url: Option<&str>, from_feed: bool) -> String {
-    const AUTHOR: &str = include_str!("prompts/release-please/author.md");
-    const AUTHOR_CHECK: &str = include_str!("prompts/release-please/author-check.md");
+fn release_please_addendum(task_id: TaskId, pr_url: Option<&str>, bots: &BotLogins) -> String {
     let task_id_str = task_id.0.to_string();
-    // The runbook approves and merges, so a PR nothing vouched for must have
-    // its author checked. The "do not re-check" bullet is true only when a feed
-    // listed PRs by release-bot author AND the task names such a PR; either
-    // alone is not enough (`task_update` takes a url and the tag together, and
-    // other feeds set external_id too). Otherwise it is omitted and the author
-    // check step takes its place. Same gate as `dependabot_review_addendum`.
-    let (pr, author, author_check) = match pr_url {
-        Some(url) => {
-            let pr = format!(
-                "PR: {url}\n   Pass this URL to every `gh` command below — it identifies the \
-repo too, so none of them need `--repo`."
-            );
-            if from_feed {
-                (pr, format!("\n{}", AUTHOR.trim_end()), String::new())
-            } else {
-                (pr, String::new(), format!("{}\n", AUTHOR_CHECK.trim_end()))
-            }
-        }
-        None => (
-            format!(
-                "PR: not recorded on this task. Find its URL in the task description, then call \
-task_update(task_ids=[{task_id_str}], url=<URL>, url_type=\"pr\") before going on."
-            ),
-            String::new(),
-            format!("{}\n", AUTHOR_CHECK.trim_end()),
-        ),
-    };
+    let pr = review_pr_line(&task_id_str, pr_url);
+    let bots_named = bot_list(
+        rendered_release_bots(bots),
+        "no release bot is configured (bots.conf's RELEASE_BOT_AUTHORS is empty)",
+    );
     render_template(
         include_str!("prompts/release-please.md"),
         &[
             ("TASK_ID", &task_id_str),
             ("PR", &pr),
-            ("AUTHOR", &author),
-            ("AUTHOR_CHECK", &author_check),
+            ("BOTS", &bots_named),
             ("RELAYED_ANSWER", RELAYED_ANSWER.trim_end()),
         ],
     )
+}
+
+/// The `PR:` line of the dependency and release runbooks.
+fn review_pr_line(task_id_str: &str, pr_url: Option<&str>) -> String {
+    match pr_url {
+        Some(url) => format!(
+            "PR: {url}\n   Pass this URL to every `gh` command below — it identifies the \
+repo too, so none of them need `--repo`."
+        ),
+        None => format!(
+            "PR: not recorded on this task. Find its URL in the task description, then call \
+task_update(task_ids=[{task_id_str}], url=<URL>, url_type=\"pr\") before going on."
+        ),
+    }
+}
+
+/// The dependency runbook's bots as the prompt names them.
+fn rendered_dependency_bots(bots: &BotLogins) -> Vec<String> {
+    match bots.dependency_bots() {
+        BotList::Default(login) => vec![format!(
+            "`{login}` (the default dependency bot, because bots.conf's BOT_AUTHORS is empty)"
+        )],
+        BotList::Configured(logins) => logins.iter().map(|l| format!("`{l}`")).collect(),
+    }
+}
+
+fn rendered_release_bots(bots: &BotLogins) -> Vec<String> {
+    bots.release_bots()
+        .iter()
+        .map(|l| format!("`{l}`"))
+        .collect()
+}
+
+/// The list an author check compares with, or why no author can match.
+fn bot_list(named: Vec<String>, none: &str) -> String {
+    if named.is_empty() {
+        format!("none — {none}, so no author matches")
+    } else {
+        named.join(", ")
+    }
 }
 
 pub(super) fn build_quick_dispatch_prompt(
@@ -1172,22 +1161,18 @@ pub struct PromptContext<'a> {
     pub has_allium_specs: bool,
     /// The task's PR URL, when it has one of `url_type = pr`.
     ///
-    /// Read only by the dependabot runbook, which threads a PR through five
+    /// Read by the three review runbooks, which thread the PR through their
     /// `gh` calls. The feed sets `url` at insert time, so the number and the
     /// owner/repo the runbook used to ask the agent to extract from the
     /// description were already on the task — and the description it was told
     /// to extract them from is the 500-character truncation.
     pub pr_url: Option<&'a str>,
-    /// Did a feed create this task? Read from `Task.external_id` being set,
-    /// which only a feed does.
-    ///
-    /// Read only by the dependabot runbook, to decide whether to tell the
-    /// agent the PR author was already filtered. Deliberately NOT derived from
-    /// `pr_url`: `task_update` takes a url and the dependabot tag together, so
-    /// a hand-created task can carry a PR without any feed having filtered
-    /// anything. See `AReviewRunbookCarriesOnlyTheBranchThatApplies` in
-    /// `docs/specs/dispatch-prompt.allium`.
-    pub from_feed: bool,
+    /// This host's bots.conf lists, which the dependency, release and PR
+    /// review runbooks compare the PR author's login with
+    /// (`EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots` in
+    /// `docs/specs/dispatch-prompt.allium`). Read by the dispatch prologue for
+    /// those three tags only.
+    pub bot_logins: &'a BotLogins,
     /// Does the task carry the `fix-pr` label, which the CVE feed sets when an
     /// open PR already fixes the alert? Read only by [`cve_runbook`] to choose
     /// the merge steps over the hand-written-fix steps. The label, not the
@@ -1205,6 +1190,8 @@ pub struct PromptContext<'a> {
 /// `true`, not `bool::default()`. A context assembled without the filesystem
 /// check must not silently downgrade a spec-keeping repo to the spec-less step —
 /// the detection helper is the only thing entitled to answer `false`.
+static NO_BOTS: BotLogins = BotLogins::NONE;
+
 impl Default for PromptContext<'_> {
     fn default() -> Self {
         Self {
@@ -1213,7 +1200,7 @@ impl Default for PromptContext<'_> {
             auto_run_plan: false,
             has_allium_specs: true,
             pr_url: None,
-            from_feed: false,
+            bot_logins: &NO_BOTS,
             fix_pr_linked: false,
             review_command: DEFAULT_REVIEW_COMMAND,
         }
