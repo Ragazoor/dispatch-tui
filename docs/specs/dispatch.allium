@@ -1515,6 +1515,41 @@ rule RetryFresh {
 -- meaning the current window, so that target passes through unresolved by
 -- design.
 
+-- AgentWindowsStayOffTheStatusBar: an agent's tmux window is not listed in
+-- the operator's tmux status bar, except while it is the window the operator
+-- is on. Agent windows are the task windows ("task-" + task.id) and the
+-- orchestrator windows (orchestrators.allium: StartOrchestratorSession). The
+-- board's own window, editor windows and windows the operator opened stay
+-- listed.
+--
+-- Why: with an entry per running agent, the status bar list crowds out the
+-- operator's own windows. The board is how the operator finds an agent
+-- (Space, split mode), so the entry carries nothing the board does not
+-- already show.
+--
+-- The agent keeps running in its window; only the entry is hidden. While the
+-- operator is on the window (after Space took them there) the entry shows,
+-- so they can see where they are, and it hides again when they leave.
+--
+-- It binds every path that opens an agent window, because tmux keeps the
+-- setting on the window and a new window starts without it:
+--   - ProvisionDispatch and ResumeTask (the task window)
+--   - orchestrators.allium: StartOrchestratorSession
+--   - split-pane.allium: ExitSplitMode, when the pinned pane is broken out
+--     into a new window rather than rejoining the one it came from
+-- And the board hides, when it starts, the agent windows that are already
+-- open, so windows opened by an earlier board or an earlier version follow it
+-- too.
+--
+-- Hiding is cosmetic. A failure to hide is logged and never fails the
+-- dispatch, resume, orchestrator start or split-mode exit around it.
+--
+-- Mechanism (implementation note, not the obligation): the per-window option
+-- window-status-format is set to the empty string, and tmux draws nothing for
+-- a window whose entry expands to nothing. window-status-current-format is
+-- left alone, which is what keeps the current window listed. Windows that are
+-- hidden are still reached by tmux's own next/previous-window keys.
+
 -- DefaultBaseBranchIsDetectedNotAssumed: wherever a base branch is needed and
 -- nobody has named one, it is resolved from the repository it applies to --
 -- detect_default_branch(repo_path), which reads
