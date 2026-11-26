@@ -316,7 +316,7 @@ fn build_prompt_contains_task_info() {
 
 /// Every implementation prompt states test-first, but not in the same words:
 /// the spec-first path states it as steps 3-4 ("confirm they fail before you
-/// write any code"), and the with-plan and brainstorm paths state it as the
+/// write any code"), and the with-plan and design-with-user paths state it as the
 /// `tdd_instruction` line. Asserting the acronym would only pin the second.
 #[test]
 fn every_implementation_prompt_states_test_first() {

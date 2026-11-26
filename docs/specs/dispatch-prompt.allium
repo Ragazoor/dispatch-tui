@@ -98,7 +98,7 @@ contract PromptComposer {
     -- it. Total and order-INDEPENDENT: each reachable input combination has a
     -- Preceding literal of its own, so no question shadows another. A task with
     -- a plan attached in a repo that keeps no specs resolves to
-    -- plan_without_specs — not to brainstorm, which is the no-plan spec-less
+    -- plan_without_specs — not to design_with_user, which is the no-plan spec-less
     -- state, and not to plan_with_specs. An order-sensitive form of this
     -- function, answering holds_specs first, would drop
     -- {plan_not_a_stopping_point_instruction} from the plan path in every
@@ -173,8 +173,10 @@ enum Preceding {
                         -- allium:propagate, implementation and allium:weed in
                         -- that order, which states TDD and the Allium cycle
                         -- itself
-    brainstorm          -- no plan, and the repo keeps no specs: the design step
-                        -- is `superpowers:brainstorming`, named and no more
+    design_with_user    -- no plan, and the repo keeps no specs: the design step
+                        -- is one plain sentence telling the agent to agree the
+                        -- design with the user before writing code. It names
+                        -- no skill
     plan_with_specs     -- a plan is attached, in a repo that keeps specs. The
                         -- prompt names no design step, so every conditional
                         -- trailing line carries
@@ -330,7 +332,7 @@ rule NameTheDesignStep {
     -- The same resolver every other reader of the branch calls, so this rule
     -- cannot disagree with the trailing block about which branch was taken.
     -- has_plan is false here by precondition, so only two of its four answers
-    -- are reachable from this rule: spec_first and brainstorm.
+    -- are reachable from this rule: spec_first and design_with_user.
     --
     -- observable output; no rule listens.
     ensures: DesignStepNamed(
@@ -844,7 +846,7 @@ surface AgentPrompt {
         -- an agent receives never depends on which way a read failed.
         --
         -- Where the check cannot be attempted at all the answer is spec-first,
-        -- not brainstorming: a prompt assembled without the filesystem read is
+        -- not design_with_user: a prompt assembled without the filesystem read is
         -- built for a repo assumed to keep specs, because the cost of naming a
         -- spec-first step in a repo that has none (an agent that asks where
         -- docs/specs is) is smaller than the cost of the reverse (an agent that
@@ -862,12 +864,12 @@ surface AgentPrompt {
         -- specs is a necessary condition for the line, not a sufficient one:
         -- plan_with_specs is the only state that carries it.
         --
-        -- When the repo has NO specs: the no-plan addendum instead names
-        -- the `superpowers:brainstorming` skill as the design step, and
-        -- states the reason — this repo has no Allium specs — so the agent
+        -- When the repo has NO specs: the no-plan addendum instead tells the
+        -- agent to agree the design with the user before it writes any code,
+        -- and states the reason — this repo has no Allium specs — so the agent
         -- does not read the missing spec-first sequence as an oversight.
         -- {allium_instruction} is omitted from the trailing block in BOTH
-        -- spec-less states — brainstorm and plan_without_specs, so whether a
+        -- spec-less states — design_with_user and plan_without_specs, so whether a
         -- plan is attached makes no difference — for the same reason: telling
         -- an agent that `docs/specs/` is the source of truth for domain logic
         -- is false in a repo with no such directory, and it would send the
@@ -881,12 +883,13 @@ surface AgentPrompt {
         -- one. plan_without_specs is therefore plan_with_specs minus exactly
         -- one line. A spec-less repo keeps the stopping-point line.
         --
-        -- The fallback names the skill and stops. It does not restate
-        -- brainstorming's own process, and it does not restate TDD —
-        -- brainstorming names no design sequence of its own, so
-        -- {tdd_instruction} stays in its trailing block. The
-        -- behaviour belongs to the skill the agent loads; a prompt that
-        -- paraphrases it can only drift from it.
+        -- The fallback names no skill. A skill the agent's harness does not
+        -- have is worse than none: an agent told to load
+        -- `superpowers:brainstorming`, which is not installed everywhere,
+        -- got "Unknown skill" and made up a design step of its own. The
+        -- sentence says only what to settle and with whom — the design, with
+        -- the user — and leaves how to the agent. It does not restate TDD
+        -- either, so {tdd_instruction} stays in its trailing block.
         --
         -- What the two branches say identically: writing a docs/plans/ doc
         -- and attaching it via task_update is the agent's judgement call,
@@ -928,8 +931,9 @@ surface AgentPrompt {
         --
         -- The omission is conditional on spec-first actually being present.
         -- No other non-CVE state carries the rules elsewhere — a task WITH a
-        -- plan attached never reaches the sentence, and brainstorm_instruction
-        -- names a skill without naming TDD or Allium — so all three keep
+        -- plan attached never reaches the sentence, and
+        -- design_with_user_instruction names neither TDD nor Allium — so all
+        -- three keep
         -- {tdd_instruction}. Only plan_with_specs also keeps
         -- {allium_instruction}: the two spec-less states drop it for a reason
         -- of their own, which is that there is no docs/specs/ to point at (see
@@ -981,10 +985,13 @@ surface AgentPrompt {
         -- research-shaped chore, a docs edit — skips the design step rather
         -- than tending a spec with no subject. Tags cannot make this call: a
         -- chore tag covers both a refactor and "read this article and report".
-        -- The brainstorm step (DesignStepMatchesTheReposSpecs)
+        -- The design_with_user step (DesignStepMatchesTheReposSpecs)
         -- carries the same condition, so the two design steps stay alike.
         --
-        -- It does not tell the agent to interview the user. Who is there to
+        -- The spec-first sentence does not tell the agent to interview the
+        -- user; elicit decides that. The design_with_user step does name the
+        -- user, because there is no skill to carry that judgement and no spec
+        -- to record the design in. Who is there to
         -- ask differs by launch — a quick dispatch is already a conversation,
         -- an unattended dispatch may have nobody watching — and a mandate to
         -- interview contradicts the second. Whether elicit asks anyone, and

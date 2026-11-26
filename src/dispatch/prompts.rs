@@ -358,13 +358,13 @@ work before wrapping up."
 /// `docs/plans/` doc is named as the agent's judgement call rather than a
 /// requirement — the spec, not a plan, is what this step is expected to produce.
 ///
-/// It names each skill and stops, the same rule [`brainstorm_instruction`]
-/// follows: the skills carry their own process (who to interview, how to
-/// converge), and a restatement here can only drift from them.
+/// It names each skill and stops: the skills carry their own process (who to
+/// interview, how to converge), and a restatement here can only drift from
+/// them.
 ///
 /// It opens with "If the task changes what the system does": the agent judges
 /// whether the step applies, since a tag cannot tell a refactor from a
-/// research-shaped chore. [`brainstorm_instruction`] opens the same way.
+/// research-shaped chore. [`design_with_user_instruction`] opens the same way.
 ///
 /// Framed as an intermediate step, not a stopping point;
 /// `Research` and the review tags (`Dependabot`, `PrReview`, `ReleasePlease`) never reach this addendum (see
@@ -388,26 +388,24 @@ The spec is not the end of the task — ", design_step_tail!())
 /// The design instruction for a no-plan task in a repo that keeps **no** Allium
 /// specs (no `*.allium` file under `docs/`). Sending such an agent to
 /// `allium:elicit` would ask it to tend a garden that does not exist, so the
-/// design step is `superpowers:brainstorming` instead — see
+/// design step is to agree the design with the user — see
 /// `DesignStepMatchesTheReposSpecs` in `docs/specs/dispatch-prompt.allium`.
-///
-/// It names the skill and stops. Brainstorming's own process is deliberately
-/// not paraphrased here: the agent loads the skill, and a prompt-side
-/// restatement can only drift from it. TDD is not restated either — it is in
-/// the trailing block either way.
 ///
 /// The optional-plan and not-a-stopping-point clauses are the same commitments
 /// `spec_first_instruction` makes, including the epic-decomposition carve-out,
 /// so the two branches differ only in the design artefact.
-pub(super) fn brainstorm_instruction() -> &'static str {
-    concat!("If the task changes what the system does, design it with the \
-`superpowers:brainstorming` skill before you write any code. This repo has no Allium specs, so brainstorming is the design step.\n\
+pub(super) fn design_with_user_instruction() -> &'static str {
+    concat!(
+        "If the task changes what the system does, agree the design with the user before you \
+write any code. This repo has no Allium specs, so this is the design step.\n\
 \n\
 Writing a plan to docs/plans/ and attaching it with task_update is your judgement call, \
 not a requirement — do it only if the implementation is big enough that its steps are \
 worth recording.\n\
 \n\
-The design is not the end of the task — ", design_step_tail!())
+The design is not the end of the task — ",
+        design_step_tail!()
+    )
 }
 
 /// The design step for a no-plan task, chosen by what the repo actually holds.
@@ -419,7 +417,7 @@ pub(super) fn design_instruction(has_allium_specs: bool) -> &'static str {
     if has_allium_specs {
         spec_first_instruction()
     } else {
-        brainstorm_instruction()
+        design_with_user_instruction()
     }
 }
 
@@ -507,8 +505,8 @@ pub(super) enum Preceding {
     /// and 5.
     SpecFirst,
     /// No plan, and the repo keeps no specs, so the design step is
-    /// `brainstorm_instruction`, which names a skill and nothing else.
-    Brainstorm,
+    /// `design_with_user_instruction`, which names no skill.
+    DesignWithUser,
     /// A plan was attached, in a repo that keeps specs. The prompt names no
     /// design sequence, so every conditional trailing line carries.
     PlanWithSpecs,
@@ -551,7 +549,7 @@ impl Preceding {
             (true, false, _) => Preceding::CveRunbook,
             (true, true, _) => Preceding::CveWithPlan,
             (false, false, true) => Preceding::SpecFirst,
-            (false, false, false) => Preceding::Brainstorm,
+            (false, false, false) => Preceding::DesignWithUser,
             (false, true, true) => Preceding::PlanWithSpecs,
             (false, true, false) => Preceding::PlanWithoutSpecs,
         }
@@ -565,7 +563,7 @@ impl Preceding {
     #[cfg(test)]
     pub(super) const ALL: [Preceding; 6] = [
         Preceding::SpecFirst,
-        Preceding::Brainstorm,
+        Preceding::DesignWithUser,
         Preceding::PlanWithSpecs,
         Preceding::PlanWithoutSpecs,
         Preceding::CveRunbook,
@@ -582,7 +580,7 @@ impl Preceding {
     pub(super) fn has_plan(self) -> bool {
         match self {
             Preceding::PlanWithSpecs | Preceding::PlanWithoutSpecs | Preceding::CveWithPlan => true,
-            Preceding::SpecFirst | Preceding::Brainstorm | Preceding::CveRunbook => false,
+            Preceding::SpecFirst | Preceding::DesignWithUser | Preceding::CveRunbook => false,
         }
     }
 
@@ -595,7 +593,7 @@ impl Preceding {
             // `resolve` never reads the specs question for them, so there is no
             // honest answer to give, and the one line this predicate gates is
             // dropped on both of them anyway.
-            Preceding::Brainstorm
+            Preceding::DesignWithUser
             | Preceding::PlanWithoutSpecs
             | Preceding::CveRunbook
             | Preceding::CveWithPlan => false,
@@ -612,12 +610,14 @@ impl Preceding {
     /// see `CveRemediationSkipsTheDesignStep`; `CveWithPlan` answers true too,
     /// because a plan does not put a version bump back in scope for TDD.
     ///
-    /// `brainstorm_instruction` names a skill and stops, and the two ordinary
+    /// `design_with_user_instruction` names neither, and the two ordinary
     /// plan states name no design step at all, so all three keep the lines.
     pub(super) fn addendum_settles_tdd_and_allium(self) -> bool {
         match self {
             Preceding::SpecFirst | Preceding::CveRunbook | Preceding::CveWithPlan => true,
-            Preceding::Brainstorm | Preceding::PlanWithSpecs | Preceding::PlanWithoutSpecs => false,
+            Preceding::DesignWithUser | Preceding::PlanWithSpecs | Preceding::PlanWithoutSpecs => {
+                false
+            }
         }
     }
 }
@@ -1192,7 +1192,7 @@ pub struct PromptContext<'a> {
 
 /// `Default` is hand-written for one field: `has_allium_specs` defaults to
 /// `true`, not `bool::default()`. A context assembled without the filesystem
-/// check must not silently downgrade a spec-keeping repo to brainstorming —
+/// check must not silently downgrade a spec-keeping repo to the spec-less step —
 /// the detection helper is the only thing entitled to answer `false`.
 impl Default for PromptContext<'_> {
     fn default() -> Self {

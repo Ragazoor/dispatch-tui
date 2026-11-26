@@ -276,7 +276,10 @@ names every skill, got: {sentence:?} in {text}"
 fn design_steps_apply_only_when_the_task_changes_behaviour() {
     for (name, text) in [
         ("spec_first_instruction", spec_first_instruction()),
-        ("brainstorm_instruction", brainstorm_instruction()),
+        (
+            "design_with_user_instruction",
+            design_with_user_instruction(),
+        ),
     ] {
         assert!(
             text.starts_with("If the task changes what the system does, "),
@@ -351,19 +354,18 @@ and how to attach it, got: {text}"
 // DesignStepMatchesTheReposSpecs (task #4409)
 //
 // A repo with no `docs/specs/*.allium` cannot be sent through an
-// Allium-first design step, so its prompts name
-// `superpowers:brainstorming` instead and drop `allium_instruction`.
+// Allium-first design step, so its prompts tell the agent to agree the
+// design with the user instead, and drop `allium_instruction`.
 // -----------------------------------------------------------------------
 
-/// The fallback names the skill and states why it was chosen. It must not
-/// paraphrase brainstorming's own process — the behaviour belongs to the
-/// skill the agent loads, and a paraphrase can only drift from it.
+/// The fallback says to agree the design with the user and states why it is
+/// not the spec-first sequence.
 #[test]
-fn brainstorm_instruction_names_the_skill_and_says_why() {
-    let text = brainstorm_instruction();
+fn design_with_user_instruction_says_to_agree_the_design_and_why() {
+    let text = design_with_user_instruction();
     assert!(
-        text.contains("superpowers:brainstorming"),
-        "the fallback should name the brainstorming skill, got: {text}"
+        text.contains("agree the design with the user before you write any code"),
+        "the fallback should say to agree the design with the user first, got: {text}"
     );
     assert!(
         text.contains("no Allium specs"),
@@ -372,9 +374,11 @@ fn brainstorm_instruction_names_the_skill_and_says_why() {
 }
 
 #[test]
-fn brainstorm_instruction_does_not_restate_the_skill_or_tdd() {
-    let text = brainstorm_instruction();
+fn design_with_user_instruction_names_no_skill_and_does_not_restate_tdd() {
+    let text = design_with_user_instruction();
     for token in [
+        "superpowers:",
+        "brainstorm",
         "allium:elicit",
         "allium:tend",
         "allium:propagate",
@@ -398,8 +402,8 @@ restate it, got: {text}"
 /// The two design steps differ only in the design artefact. Everything
 /// about what is optional and what is not is identical.
 #[test]
-fn brainstorm_instruction_shares_the_optional_plan_and_no_stopping_point_clauses() {
-    let text = brainstorm_instruction();
+fn design_with_user_instruction_shares_the_optional_plan_and_no_stopping_point_clauses() {
+    let text = design_with_user_instruction();
     assert!(
         text.contains("judgement call") && text.contains("docs/plans/"),
         "the plan doc should still be offered as the agent's call, got: {text}"
@@ -433,7 +437,7 @@ fn description_is_dated_instruction_says_what_to_check_and_when_to_ask() {
 /// follow-up tasks in a new sub-epic, not in the task's own epic.
 #[test]
 fn design_steps_put_decomposed_work_in_a_new_sub_epic() {
-    for text in [spec_first_instruction(), brainstorm_instruction()] {
+    for text in [spec_first_instruction(), design_with_user_instruction()] {
         assert!(
             text.contains("in a new epic of their own"),
             "the carve-out must name a new epic, got: {text}"
@@ -449,7 +453,7 @@ fn design_steps_put_decomposed_work_in_a_new_sub_epic() {
 fn prompt_context_defaults_to_the_spec_first_branch() {
     assert!(
         PromptContext::default().has_allium_specs,
-        "an unknown repo must not be silently downgraded to brainstorming"
+        "an unknown repo must not be silently downgraded to the spec-less design step"
     );
 }
 
@@ -458,7 +462,8 @@ fn prompt_context_defaults_to_the_spec_first_branch() {
 fn no_plan_addendum_follows_the_repos_specs() {
     let with_specs = build_prompt(TaskId(1), "t", "d", None, None, &PromptContext::default());
     assert!(
-        with_specs.contains("allium:elicit") && !with_specs.contains("brainstorming"),
+        with_specs.contains("allium:elicit")
+            && !with_specs.contains("agree the design with the user"),
         "a spec-keeping repo gets the spec-first sequence, got: {with_specs}"
     );
 
@@ -468,8 +473,8 @@ fn no_plan_addendum_follows_the_repos_specs() {
     };
     let text = build_prompt(TaskId(1), "t", "d", None, None, &no_specs);
     assert!(
-        text.contains("superpowers:brainstorming"),
-        "a repo with no specs gets the brainstorming design step, got: {text}"
+        text.contains("agree the design with the user"),
+        "a repo with no specs gets the design-with-user step, got: {text}"
     );
     assert!(
         !text.contains("allium:elicit"),
@@ -485,7 +490,7 @@ fn quick_dispatch_design_step_follows_the_repos_specs() {
     };
     let text = build_quick_dispatch_prompt(TaskId(1), "t", "d", None, &no_specs);
     assert!(
-        text.contains("superpowers:brainstorming") && !text.contains("allium:elicit"),
+        text.contains("agree the design with the user") && !text.contains("allium:elicit"),
         "quick dispatch should share the no-spec design step, got: {text}"
     );
     // The rename step is unchanged — only the design step swaps.
@@ -516,7 +521,7 @@ fn quick_dispatch_design_step_follows_the_repos_specs() {
 #[test]
 fn trailing_block_carries_each_line_exactly_where_it_is_not_a_restatement() {
     let rows = [
-        (Preceding::Brainstorm, true, false, false),
+        (Preceding::DesignWithUser, true, false, false),
         (Preceding::PlanWithSpecs, true, true, true),
         (Preceding::PlanWithoutSpecs, true, false, true),
         (Preceding::SpecFirst, false, false, false),
@@ -599,7 +604,7 @@ fn preceding_resolves_the_design_branch_from_plan_and_specs() {
     );
     assert_eq!(
         Preceding::resolve(false, false, false),
-        Preceding::Brainstorm
+        Preceding::DesignWithUser
     );
     // A plan in a spec-less repo is its own state, not the no-plan one.
     assert_eq!(
@@ -609,23 +614,23 @@ fn preceding_resolves_the_design_branch_from_plan_and_specs() {
 }
 
 /// The de-duplication is conditional on spec-first actually being present.
-/// A repo with no specs gets `brainstorm_instruction`, which names neither
+/// A repo with no specs gets `design_with_user_instruction`, which names neither
 /// TDD nor Allium, so dropping the trailing lines there would leave the
 /// prompt with no statement of either.
 #[test]
-fn brainstorm_path_keeps_the_tdd_line_spec_first_would_have_replaced() {
+fn design_with_user_path_keeps_the_tdd_line_spec_first_would_have_replaced() {
     let no_specs = PromptContext {
         has_allium_specs: false,
         ..PromptContext::default()
     };
     let text = build_prompt(TaskId(1), "t", "d", None, None, &no_specs);
     assert!(
-        text.contains("superpowers:brainstorming"),
-        "sanity: this is the brainstorm path, got: {text}"
+        text.contains("agree the design with the user"),
+        "sanity: this is the design-with-user path, got: {text}"
     );
     assert!(
         text.contains(tdd_instruction()),
-        "the brainstorm path has no other statement of TDD, got: {text}"
+        "the design-with-user path has no other statement of TDD, got: {text}"
     );
 }
 
@@ -678,7 +683,7 @@ fn with_plan_prompt_omits_the_allium_instruction_when_the_repo_has_no_specs() {
         "the plan addendum is unchanged, got: {text}"
     );
     assert!(
-        !text.contains("superpowers:brainstorming"),
+        !text.contains("agree the design with the user"),
         "a task with a plan needs no design step, got: {text}"
     );
     assert!(
@@ -704,72 +709,74 @@ fn review_addenda_are_unaffected_by_the_repos_specs() {
         };
         let text = build_prompt(TaskId(1), "t", "d", None, None, &ctx);
         assert!(
-            !text.contains("brainstorming"),
+            !text.contains("agree the design with the user"),
             "{tag:?}: a review agent gets no design step, got: {text}"
         );
     }
 }
 
-/// Brainstorming must not surface in *any* prompt for a repo that keeps
-/// Allium specs — there it is the retired design step (task #4366), and the
-/// spec-first sequence is the only one named. The no-spec branch that *does*
-/// name it (task #4409) is covered by
-/// `no_plan_addendum_follows_the_repos_specs`. A single named test cannot be
+/// Brainstorming must not surface in *any* prompt, whether the repo keeps
+/// Allium specs or not: `superpowers:brainstorming` is not installed in
+/// every agent's harness (task #99525). A single named test cannot be
 /// blanket-accepted the way an `INSTA_UPDATE=always` snapshot can.
 #[test]
-fn no_prompt_variant_for_a_spec_keeping_repo_names_brainstorming() {
-    let plain = PromptContext::default();
-    assert!(
-        plain.has_allium_specs,
-        "this test only speaks for the spec-keeping branch"
-    );
-    let dependabot = PromptContext {
-        tag: Some(TaskTag::Dependabot),
-        ..PromptContext::default()
-    };
-    let pr_review = PromptContext {
-        tag: Some(TaskTag::PrReview),
-        ..PromptContext::default()
-    };
-    let release_please = PromptContext {
-        tag: Some(TaskTag::ReleasePlease),
-        ..PromptContext::default()
-    };
-    let variants = [
-        (
-            "dispatch no-plan",
-            build_prompt(TaskId(1), "t", "d", None, None, &plain),
-        ),
-        (
-            "dispatch with-plan",
-            build_prompt(TaskId(1), "t", "d", Some("/p.md"), None, &plain),
-        ),
-        (
-            "quick dispatch",
-            build_quick_dispatch_prompt(TaskId(1), "t", "d", None, &plain),
-        ),
-        (
-            "research",
-            build_research_prompt(TaskId(1), "t", "d", None, &plain),
-        ),
-        (
-            "dependabot",
-            build_prompt(TaskId(1), "t", "d", None, None, &dependabot),
-        ),
-        (
-            "pr review",
-            build_prompt(TaskId(1), "t", "d", None, None, &pr_review),
-        ),
-        (
-            "release please",
-            build_prompt(TaskId(1), "t", "d", None, None, &release_please),
-        ),
-    ];
-    for (variant, text) in variants {
-        assert!(
+fn no_prompt_variant_names_brainstorming() {
+    for has_allium_specs in [true, false] {
+        let plain = PromptContext {
+            has_allium_specs,
+            ..PromptContext::default()
+        };
+        let dependabot = PromptContext {
+            tag: Some(TaskTag::Dependabot),
+            has_allium_specs,
+            ..PromptContext::default()
+        };
+        let pr_review = PromptContext {
+            tag: Some(TaskTag::PrReview),
+            has_allium_specs,
+            ..PromptContext::default()
+        };
+        let release_please = PromptContext {
+            tag: Some(TaskTag::ReleasePlease),
+            has_allium_specs,
+            ..PromptContext::default()
+        };
+        let variants = [
+            (
+                "dispatch no-plan",
+                build_prompt(TaskId(1), "t", "d", None, None, &plain),
+            ),
+            (
+                "dispatch with-plan",
+                build_prompt(TaskId(1), "t", "d", Some("/p.md"), None, &plain),
+            ),
+            (
+                "quick dispatch",
+                build_quick_dispatch_prompt(TaskId(1), "t", "d", None, &plain),
+            ),
+            (
+                "research",
+                build_research_prompt(TaskId(1), "t", "d", None, &plain),
+            ),
+            (
+                "dependabot",
+                build_prompt(TaskId(1), "t", "d", None, None, &dependabot),
+            ),
+            (
+                "pr review",
+                build_prompt(TaskId(1), "t", "d", None, None, &pr_review),
+            ),
+            (
+                "release please",
+                build_prompt(TaskId(1), "t", "d", None, None, &release_please),
+            ),
+        ];
+        for (variant, text) in variants {
+            assert!(
             !text.contains("brainstorm"),
-            "{variant} prompt must not mention brainstorming, got: {text}"
+            "{variant} prompt (specs: {has_allium_specs}) must not mention brainstorming, got: {text}"
         );
+        }
     }
 }
 

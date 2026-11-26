@@ -4,7 +4,7 @@
 //! the prompt names — see `DesignStepMatchesTheReposSpecs` in
 //! `docs/specs/dispatch-prompt.allium`. A repo that keeps specs gets the spec-first
 //! sequence (`allium:elicit` → `allium:tend` → `allium:propagate` → implement →
-//! `allium:weed`); a repo that keeps none gets `superpowers:brainstorming`
+//! `allium:weed`); a repo that keeps none is told to agree the design with the user
 //! instead, and no `allium_instruction` in its trailing block.
 
 use std::path::Path;

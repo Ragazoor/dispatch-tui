@@ -373,7 +373,7 @@ fn resolve_maps_the_cve_states_independently_of_the_repos_specs() {
     assert_eq!(Preceding::resolve(false, true, false), Preceding::SpecFirst);
     assert_eq!(
         Preceding::resolve(false, false, false),
-        Preceding::Brainstorm
+        Preceding::DesignWithUser
     );
     assert_eq!(
         Preceding::resolve(true, true, false),

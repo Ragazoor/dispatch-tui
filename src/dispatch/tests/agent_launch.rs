@@ -1351,14 +1351,14 @@ fn dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
     let (_dir, repo_path, worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
     let task = make_task(&repo_path);
 
-    // A bare repo with no docs/specs: brainstorming, and no allium line.
+    // A bare repo with no docs/specs: agree the design with the user, and no allium line.
     let script = DispatchScript::dispatch();
     let mock = script.runner();
     dispatch_agent(&task, "atlas", &mock, &mock, None).unwrap();
     let prompt = read_prompt(&worktree_dir);
     assert!(
-        prompt.contains("superpowers:brainstorming"),
-        "a repo with no specs should get the brainstorming design step, got: {prompt}"
+        prompt.contains("agree the design with the user"),
+        "a repo with no specs should get the design-with-user step, got: {prompt}"
     );
     assert!(
         !prompt.contains("allium:elicit"),
@@ -1369,7 +1369,7 @@ fn dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
         "a repo with no specs must not be pointed at docs/specs/, got: {prompt}"
     );
 
-    // Same repo, now keeping a spec: the spec-first sequence, no brainstorming.
+    // Same repo, now keeping a spec: the spec-first sequence, no design-with-user step.
     let spec_dir = std::path::Path::new(&repo_path).join("docs/specs");
     std::fs::create_dir_all(&spec_dir).unwrap();
     std::fs::write(spec_dir.join("domain.allium"), "-- allium: 3\n").unwrap();
@@ -1383,8 +1383,8 @@ fn dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
         "a spec-keeping repo should get the spec-first sequence, got: {prompt}"
     );
     assert!(
-        !prompt.contains("brainstorming"),
-        "a spec-keeping repo must not name brainstorming, got: {prompt}"
+        !prompt.contains("agree the design with the user"),
+        "a spec-keeping repo must not get the design-with-user step, got: {prompt}"
     );
 }
 
@@ -1401,8 +1401,8 @@ fn quick_dispatch_agent_prompt_design_step_follows_the_repos_allium_specs() {
 
     let prompt = read_prompt(&worktree_dir);
     assert!(
-        prompt.contains("superpowers:brainstorming"),
-        "quick dispatch into a spec-less repo should brainstorm, got: {prompt}"
+        prompt.contains("agree the design with the user"),
+        "quick dispatch into a spec-less repo should agree the design with the user, got: {prompt}"
     );
 }
 
