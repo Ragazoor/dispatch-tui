@@ -1135,10 +1135,28 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
                 other_real.restart_orchestrator(id, a.clone()).await,
                 other_mem.restart_orchestrator(id, a.clone()).await,
             ),
+            (
+                "ensure",
+                other_real.ensure_orchestrator(epic, a.clone()).await,
+                other_mem.ensure_orchestrator(epic, a.clone()).await,
+            ),
+            (
+                "turn completed",
+                other_real
+                    .orchestrator_turn_completed(o_real.name.clone())
+                    .await,
+                other_mem
+                    .orchestrator_turn_completed(o_mem.name.clone())
+                    .await,
+            ),
         ] {
             match (r.unwrap(), m.unwrap()) {
                 (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
-                    assert_eq!(r, m, "{what}: both sides must refuse in the same words")
+                    assert_eq!(r, m, "{what}: both sides must refuse in the same words");
+                    assert!(
+                        r.contains("may not act for it"),
+                        "{what}: refused by the host check, not an earlier rule: {r}"
+                    );
                 }
                 other => panic!("{what}: a stranger must be refused on both sides: {other:?}"),
             }

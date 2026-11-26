@@ -971,6 +971,49 @@ async fn an_orchestrators_close_is_logged_with_its_reason() {
     }
 }
 
+/// orchestrators.allium: OrchestratorClosesATask, D6. The store's refusal of
+/// a close that would close a PR reaches the orchestrator in the store's
+/// words, which point it at a waiting item.
+#[tokio::test]
+async fn an_orchestrators_close_of_a_task_with_a_pr_is_refused() {
+    let state = test_state().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+    let task = task_in(&state, e, json!({})).await;
+    ok_text(
+        &tool(
+            &state,
+            "task_update",
+            json!({
+                "task_ids": [task.0],
+                "url": "https://github.com/a/b/pull/1",
+                "url_type": "pr"
+            }),
+        )
+        .await,
+    );
+
+    let refused = tool_as(
+        &state,
+        "task_update",
+        json!({ "task_ids": [task.0], "status": "done", "reason": "obsolete" }),
+        as_orchestrator(&name),
+    )
+    .await;
+
+    let message = error_message(&refused);
+    assert!(
+        message.contains(&format!("task {} has a PR", task.0)),
+        "{message}"
+    );
+    assert!(message.contains("raise a waiting item"), "{message}");
+    assert_eq!(
+        state.db.get_task(task).await.unwrap().status,
+        TaskStatus::Backlog
+    );
+    assert!(state.db.orchestrator_log_of_epic(e).await.is_empty());
+}
+
 /// orchestrators.allium: OnlyTheOrchestratorWritesItsLog. A plain session
 /// cannot write an orchestrator's memory.
 #[tokio::test]

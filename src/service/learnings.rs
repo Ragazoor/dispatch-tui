@@ -476,10 +476,15 @@ impl LearningService {
             .into_iter()
             .map(|o| o.epic_id)
             .collect();
+        let now = chrono::Utc::now();
         let mut summaries: HashMap<EpicId, chrono::DateTime<chrono::Utc>> = HashMap::new();
         for e in epics
             .iter()
             .filter(|e| e.status == crate::models::TaskStatus::Done && orchestrated.contains(&e.id))
+            .filter(|e| {
+                e.completed_at
+                    .is_some_and(|done| now < done + crate::models::orchestrator_summary_wait())
+            })
         {
             let newest = self
                 .db
@@ -493,7 +498,6 @@ impl LearningService {
                 summaries.insert(e.id, at);
             }
         }
-        let now = chrono::Utc::now();
         let tasks_by_id: HashMap<TaskId, &crate::models::Task> =
             tasks.iter().map(|t| (t.id, t)).collect();
         let subtree = match epic {
