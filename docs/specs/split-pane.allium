@@ -1363,7 +1363,9 @@ rule PinTaskInSplitPane {
         -- stale home would make a later retire try to break the shell out
         -- under a name a live window may hold, or relaunch a phantom window.
         -- A clear that fails does not undo the respawn or the restore, which
-        -- are done, but it is an error the board shows, naming the pane.
+        -- are done, but it is an error the board shows, naming the pane. A
+        -- launch's retire (startup.allium: RetireTheBoardWindow) runs with no
+        -- board to show it, so it logs the failure.
 }
 
 rule SwapSplitPane {

@@ -535,8 +535,6 @@ impl OrchestratorHost {
                     tracing::warn!(orchestrator = %o.name, "could not end the orchestrator's session: {e:#}");
                     return;
                 }
-                // Kept until now so a retried end does not ask for the
-                // summary again.
                 self.wake_states().remove(&o.epic_id);
                 let done = epics
                     .iter()

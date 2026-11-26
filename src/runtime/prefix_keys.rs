@@ -84,7 +84,7 @@ fn row_key(
     tmux_key_name(key).unwrap_or_else(|| {
         tracing::warn!(action, key, "not a tmux key; binding the default {default}");
         problems.push(format!(
-            "The tmux.global key \"{key}\" for {action} is not a tmux key; the default \"{default}\" is bound instead."
+            "The tmux.global key \"{key}\" for {action} is not a tmux key; the default \"{default}\" is used instead."
         ));
         default.to_string()
     })

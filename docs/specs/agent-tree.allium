@@ -904,8 +904,9 @@ rule BindAgentTreeToggle {
         -- Registered as a prefixed tmux binding alongside the existing
         -- prefix+space jump-back binding (see split-pane.allium:
         -- JumpBackToTuiWindow), through the same helper (src/tmux.rs::bind_key)
-        -- and the same board-startup path. Best-effort: a failing tmux call
-        -- must not prevent the board TUI from starting.
+        -- and the same board-startup path. A failing tmux call must not
+        -- prevent the board TUI from starting; the board shows it
+        -- (keybindings.allium: TmuxPrefixKeys).
         --
         -- The bound command is a format-string-parameterized run-shell, not
         -- a static tmux command like prefix+space's

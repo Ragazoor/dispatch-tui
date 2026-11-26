@@ -683,6 +683,38 @@ mod split_mode_via_msg_tx {
         );
     }
 
+    // split-pane.allium: "Home tag on the pinned pane" — a tag that will not
+    // clear is shown, and the pane, which is home, still closes the split.
+    #[tokio::test]
+    async fn exec_exit_split_mode_shows_a_stale_home_tag_and_still_closes() {
+        let db = test_db().await;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mock = Arc::new(MockProcessRunner::new(vec![
+            MockProcessRunner::ok(), // list-windows (duplicate-name check)
+            MockProcessRunner::ok(), // break_pane_to_window
+            MockProcessRunner::fail("set-option refused"), // clear the home tag
+        ]));
+        let rt = make_runtime(db.clone(), tx, mock.clone()).await;
+
+        rt.exec_exit_split_mode(&test_pane_id("%2"), Some(&test_tmux_window("work")), None)
+            .await
+            .unwrap();
+
+        let first = rx.recv().await.unwrap();
+        let Message::System(crate::tui::messages::SystemMessage::Error(error)) = &first else {
+            panic!("Expected the stale tag's error, got: {first:?}");
+        };
+        assert!(error.contains("set-option refused"), "{error}");
+        let second = rx.recv().await.unwrap();
+        assert!(
+            matches!(
+                second,
+                Message::Split(crate::tui::messages::SplitMessage::PaneClosed)
+            ),
+            "Expected PaneClosed, got: {second:?}"
+        );
+    }
+
     #[tokio::test]
     async fn exec_exit_split_mode_without_restore_sends_pane_closed_via_msg_tx() {
         let db = test_db().await;
