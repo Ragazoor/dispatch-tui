@@ -365,6 +365,16 @@ pub fn session_window<S: AgentStore + ?Sized>(store: &S, task_id: i64) -> String
         .unwrap_or_default()
 }
 
+/// `session_window` over [`StoreReads`], for a check that reads before it
+/// writes.
+pub fn current_window(r: &impl StoreReads, task_id: i64) -> String {
+    r.agents_of(task_id)
+        .into_iter()
+        .find(|a| a.state == AGENT_CURRENT)
+        .map(|a| a.tmux_window)
+        .unwrap_or_default()
+}
+
 /// What a close writes to the task's current agent: the window cleared, and a
 /// deferred Stop with it (both leave running).
 pub fn close_agent_session<S: AgentStore + ?Sized>(store: &mut S, task_id: i64) {

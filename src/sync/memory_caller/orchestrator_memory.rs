@@ -30,15 +30,12 @@ impl MemoryReducerCaller {
         };
         // The module writes both rows in one transaction, so the entry
         // carries the request's own stamp (`started_by_orchestrator`).
-        let requested_at = tables
-            .dispatch_requests
-            .values()
-            .filter(|r| r.task_id == task.0)
-            .max_by_key(|r| r.id)
-            .map(|r| r.requested_at.clone());
-        match requested_at {
-            Some(at) => self.insert_log_entry_at(&mut tables, entry, at),
-            None => self.insert_log_entry(&mut tables, entry),
+        match ids.first().and_then(|id| tables.dispatch_requests.get(id)) {
+            Some(request) => {
+                let at = request.requested_at.clone();
+                self.insert_log_entry_at(&mut tables, entry, at);
+            }
+            None => anyhow::bail!("the dispatch request just written is missing"),
         }
         Ok(ReducerOutcome::Applied(ids))
     }

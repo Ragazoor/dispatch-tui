@@ -581,8 +581,13 @@ pub fn apply_done_close(task: Task, now: &str) -> Task {
 /// one to close (`pr-workflow.allium: ClosePrOnDone`): its PR is upstream
 /// state the feed mirrors, such as a colleague's PR on a review card.
 pub fn close_has_host_work(task: &Task, window: &str) -> bool {
-    !window.is_empty()
-        || (!task.url.is_empty() && task.url_type == "pr" && task.external_id.is_empty())
+    !window.is_empty() || has_pr_to_close(task)
+}
+
+/// A pr-typed url a close would close: a feed task's PR never is
+/// (`pr-workflow.allium: ClosePrOnDone`).
+pub fn has_pr_to_close(task: &Task) -> bool {
+    !task.url.is_empty() && task.url_type == "pr" && task.external_id.is_empty()
 }
 
 /// `RequestCloseTask`'s close row. `task` is the task as it was BEFORE the

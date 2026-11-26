@@ -213,39 +213,6 @@ fn a_close_is_made_only_by_a_caller_acting_for_its_orchestrators_host() {
     assert!(log(&store, epic).is_empty());
 }
 
-/// Dispatch `task_id` from HOST through the public reducers, leaving it
-/// running there with the window `task-<id>`.
-fn dispatch_to_running(store: &Store, task_id: i64) {
-    store
-        .call("alice", |ctx| {
-            request_dispatch(ctx, task_id, HOST.into(), "user".into(), String::new())
-        })
-        .expect("request_dispatch");
-    let request = store
-        .db()
-        .dispatch_requests()
-        .iter()
-        .filter(|r| r.task_id == task_id)
-        .map(|r| r.id)
-        .max()
-        .expect("the request");
-    store
-        .call("alice", |ctx| claim_dispatch_request(ctx, request, HOST.into()))
-        .expect("claim");
-    store
-        .call("alice", |ctx| {
-            report_dispatch_provisioned(
-                ctx,
-                request,
-                HOST.into(),
-                format!("/wt/{task_id}-t"),
-                format!("task-{task_id}"),
-                false,
-            )
-        })
-        .expect("report provisioned");
-}
-
 fn patch(store: &Store, task: i64, patch: TaskPatch) {
     store
         .call("alice", |ctx| patch_task(ctx, task, patch))
@@ -258,7 +225,7 @@ fn patch(store: &Store, task: i64, patch: TaskPatch) {
 fn an_orchestrator_cannot_close_a_task_with_a_live_agent() {
     let store = Store::new();
     let (epic, task, o) = setup(&store);
-    dispatch_to_running(&store, task);
+    dispatch_to_running(&store, task, HOST);
 
     let why = close(&store, task, &o.name, "obsolete").unwrap_err();
 
@@ -280,7 +247,7 @@ fn an_orchestrator_cannot_close_a_task_with_a_live_agent() {
 fn an_orchestrator_closes_a_running_task_with_no_window() {
     let store = Store::new();
     let (_, task, o) = setup(&store);
-    dispatch_to_running(&store, task);
+    dispatch_to_running(&store, task, HOST);
     patch(
         &store,
         task,

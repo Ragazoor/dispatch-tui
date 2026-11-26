@@ -105,7 +105,7 @@ fn check_orchestrator_task_act(
     reason: &str,
     verb: &str,
     kind: &str,
-) -> Result<OrchestratorLogEntry, String> {
+) -> Result<(OrchestratorLogEntry, Task), String> {
     let o = orchestrator_writing(r, name)?;
     if o.host != host {
         return Err(format!(
@@ -113,9 +113,9 @@ fn check_orchestrator_task_act(
             o.host
         ));
     }
-    covered_task(r, &o, task_id)?;
+    let task = covered_task(r, &o, task_id)?;
     let reason = required("the reason", reason)?;
-    Ok(log_entry(&o, kind, task_id, &reason))
+    Ok((log_entry(&o, kind, task_id, &reason), task))
 }
 
 /// `OrchestratorStartsATask`'s entry: a start of `task_id` asked for by
@@ -128,6 +128,7 @@ pub fn check_orchestrator_start(
     reason: &str,
 ) -> Result<OrchestratorLogEntry, String> {
     check_orchestrator_task_act(r, name, requester, task_id, reason, "start", LOG_STARTED_TASK)
+        .map(|(entry, _)| entry)
 }
 
 /// `OrchestratorClosesATask`'s entry: a close of `task_id` asked for by
@@ -139,24 +140,16 @@ pub fn check_orchestrator_close(
     task_id: i64,
     reason: &str,
 ) -> Result<OrchestratorLogEntry, String> {
-    let entry =
+    let (entry, task) =
         check_orchestrator_task_act(r, name, host, task_id, reason, "close", LOG_CLOSED_TASK)?;
-    let task = r
-        .task(task_id)
-        .ok_or_else(|| format!("task {task_id} not found"))?;
-    let window = r
-        .agents_of(task_id)
-        .into_iter()
-        .find(|a| a.state == AGENT_CURRENT)
-        .map(|a| a.tmux_window)
-        .unwrap_or_default();
+    let window = current_window(r, task_id);
     let instead = "raise a waiting item for the operator instead of closing it";
     if !window.is_empty() {
         return Err(format!(
             "task {task_id} has a live agent in window {window}: {instead}"
         ));
     }
-    if close_has_host_work(&task, &window) {
+    if has_pr_to_close(&task) {
         return Err(format!("task {task_id} has a PR ({}): {instead}", task.url));
     }
     if !task.host.is_empty() && task.host != entry.host {

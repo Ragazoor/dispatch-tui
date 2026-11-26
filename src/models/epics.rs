@@ -370,7 +370,9 @@ pub fn epic_held(
     })
 }
 
-fn open_or_curating(epic: &Epic, summary: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+/// Whether `epic` is open, or done and still curating: no `summary` entry
+/// since its completed_at, inside the summary wait.
+pub fn open_or_curating(epic: &Epic, summary: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
     if epic.status != TaskStatus::Done {
         return true;
     }

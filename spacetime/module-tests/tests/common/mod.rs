@@ -212,3 +212,36 @@ pub fn epic_status_patch(status: &str) -> EpicPatch {
         ..EpicPatch::default()
     }
 }
+
+/// Dispatch `task_id` from `host` through the public reducers, leaving it
+/// running there with the window `task-<id>`.
+pub fn dispatch_to_running(store: &Store, task_id: i64, host: &str) {
+    store
+        .call("alice", |ctx| {
+            request_dispatch(ctx, task_id, host.into(), "user".into(), String::new())
+        })
+        .expect("request_dispatch");
+    let request = store
+        .db()
+        .dispatch_requests()
+        .iter()
+        .filter(|r| r.task_id == task_id)
+        .map(|r| r.id)
+        .max()
+        .expect("the request");
+    store
+        .call("alice", |ctx| claim_dispatch_request(ctx, request, host.into()))
+        .expect("claim");
+    store
+        .call("alice", |ctx| {
+            report_dispatch_provisioned(
+                ctx,
+                request,
+                host.into(),
+                format!("/wt/{task_id}-t"),
+                format!("task-{task_id}"),
+                false,
+            )
+        })
+        .expect("report provisioned");
+}

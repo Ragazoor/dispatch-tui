@@ -8,7 +8,9 @@ use crate::embeddings::{
 };
 use std::collections::HashMap;
 
-use crate::models::epics::{descendant_epic_ids, epic_held, epic_id_lookup, subtree_tasks};
+use crate::models::epics::{
+    descendant_epic_ids, epic_held, epic_id_lookup, open_or_curating, subtree_tasks,
+};
 use crate::models::{
     EpicId, Learning, LearningId, LearningKind, LearningScope, LearningStatus, LearningVerdict,
     RetrievalSource, TaskId,
@@ -478,14 +480,11 @@ impl LearningService {
             .collect();
         let now = chrono::Utc::now();
         let mut summaries: HashMap<EpicId, chrono::DateTime<chrono::Utc>> = HashMap::new();
-        for e in epics
-            .iter()
-            .filter(|e| e.status == crate::models::TaskStatus::Done && orchestrated.contains(&e.id))
-            .filter(|e| {
-                e.completed_at
-                    .is_some_and(|done| now < done + crate::models::orchestrator_summary_wait())
-            })
-        {
+        for e in epics.iter().filter(|e| {
+            e.status == crate::models::TaskStatus::Done
+                && orchestrated.contains(&e.id)
+                && open_or_curating(e, None, now)
+        }) {
             let newest = self
                 .db
                 .orchestrator_log_of_epic(e.id)
