@@ -484,7 +484,7 @@ fn hiding_open_agent_windows_leaves_every_other_window_listed() {
         return;
     };
 
-    dispatch_tui::dispatch::hide_open_agent_windows(&fx.runner());
+    tmux::hide_open_agent_windows(&fx.runner());
 
     assert_eq!(fx.server.status_entry("task-1"), "");
     assert_eq!(fx.server.status_entry("epic-2"), "");

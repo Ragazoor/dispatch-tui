@@ -287,6 +287,7 @@ pub fn new_window(
         args.push(pair);
     }
     run_checked_timeout(runner, &args, "new-window")?;
+    hide_if_agent_window(name, runner);
     Ok(())
 }
 
@@ -318,6 +319,7 @@ pub fn new_window_running(
     ];
     args.extend(command.iter().copied());
     run_checked(runner, &args, "new-window")?;
+    hide_if_agent_window(name, runner);
     Ok(())
 }
 
@@ -882,6 +884,31 @@ pub fn ensure_split_hook(runner: &dyn ProcessRunner) -> Result<()> {
 /// (dispatch.allium: `AgentWindowsStayOffTheStatusBar`).
 pub fn hide_window_from_status_bar(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
     set_window_option(window, "window-status-format", "", runner)
+}
+
+/// Every window dispatch opens goes through here, so an agent window cannot
+/// be opened listed. Hiding is cosmetic: a failure is logged, never returned.
+fn hide_if_agent_window(window: &TmuxWindow, runner: &dyn ProcessRunner) {
+    if !window.is_agent_window() {
+        return;
+    }
+    if let Err(e) = hide_window_from_status_bar(window, runner) {
+        tracing::warn!(%window, error = %e, "could not hide the agent window from the status bar");
+    }
+}
+
+/// Hide the agent windows already open, such as those an earlier board opened.
+pub fn hide_open_agent_windows(runner: &dyn ProcessRunner) {
+    let names = match list_all_window_names(runner) {
+        Ok(names) => names,
+        Err(e) => {
+            tracing::warn!(error = %e, "could not list tmux windows to hide agent windows");
+            return;
+        }
+    };
+    for window in names.iter().filter_map(|name| TmuxWindow::parse(name)) {
+        hide_if_agent_window(&window, runner);
+    }
 }
 
 /// Read back a window's `@dispatch_dir` — the worktree path
@@ -1577,6 +1604,7 @@ pub fn break_pane_to_window(
         ],
         "break-pane",
     )?;
+    hide_if_agent_window(window_name, runner);
     Ok(())
 }
 

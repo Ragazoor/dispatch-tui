@@ -1532,13 +1532,10 @@ rule RetryFresh {
 -- operator is on the window (after Space took them there) the entry shows,
 -- so they can see where they are, and it hides again when they leave.
 --
--- It binds every path that opens an agent window, because tmux keeps the
--- setting on the window and a new window starts without it:
---   - ProvisionDispatch and ResumeTask (the task window)
---   - orchestrators.allium: StartOrchestratorSession
---   - split-pane.allium: ExitSplitMode, when the pinned pane is broken out
---     into a new window rather than rejoining the one it came from
--- And the board hides, when it starts, the agent windows that are already
+-- It binds every agent window, whoever opens it: tmux keeps the setting on
+-- the window, and a new window starts without it. That includes the window
+-- split-pane.allium's ExitSplitMode makes when it breaks the pinned pane out
+-- rather than rejoining the one it came from. And the board hides, when it starts, the agent windows that are already
 -- open, so windows opened by an earlier board or an earlier version follow it
 -- too.
 --

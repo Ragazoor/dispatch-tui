@@ -271,17 +271,6 @@ impl TmuxServer {
         ])
     }
 
-    /// What the status bar draws for `window` while it is the current window.
-    pub fn current_status_entry(&self, window: &str) -> String {
-        self.tmux_stdout(&[
-            "display-message",
-            "-p",
-            "-t",
-            window,
-            "#{E:window-status-current-format}",
-        ])
-    }
-
     /// A pane-scoped user option (e.g. `@dispatch_editor_pane`). Empty when
     /// unset. The oracle for a pane dispatch marked as one it created.
     pub fn pane_option(&self, pane_id: &str, option: &str) -> String {

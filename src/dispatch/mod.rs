@@ -67,33 +67,6 @@ fn in_agent_scope(command: String, runner: &dyn ProcessRunner) -> String {
     }
 }
 
-/// Take every open agent window off the status bar: the task and orchestrator
-/// windows (dispatch.allium: `AgentWindowsStayOffTheStatusBar`).
-pub fn hide_open_agent_windows(runner: &dyn ProcessRunner) {
-    let names = match crate::tmux::list_all_window_names(runner) {
-        Ok(names) => names,
-        Err(e) => {
-            tracing::warn!(error = %e, "could not list tmux windows to hide agent windows");
-            return;
-        }
-    };
-    for name in names {
-        let Some(window) = crate::models::TmuxWindow::parse(&name) else {
-            continue;
-        };
-        if window.is_agent_window() {
-            hide_agent_window(&window, runner);
-        }
-    }
-}
-
-/// Hiding is cosmetic, so a failure is logged and never fails the caller.
-fn hide_agent_window(window: &crate::models::TmuxWindow, runner: &dyn ProcessRunner) {
-    if let Err(e) = crate::tmux::hide_window_from_status_bar(window, runner) {
-        tracing::warn!(%window, error = %e, "could not hide the agent window from the status bar");
-    }
-}
-
 mod agents;
 mod allium_specs;
 mod build_jobs;

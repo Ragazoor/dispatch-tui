@@ -1014,7 +1014,7 @@ impl DispatchScript {
     /// `provision_worktree` called directly: everything up to and including the
     /// split hook, with no prompt write and no agent launch.
     pub(crate) fn provision() -> Self {
-        Self::dispatch().stops_after(Step::HideFromStatusBar)
+        Self::dispatch().stops_after(Step::SetSplitHook)
     }
 
     /// The worktree directory does not exist yet, so `git worktree add` runs —
@@ -1280,9 +1280,9 @@ impl DispatchScript {
         steps.extend([
             Step::NewWindowNameCheck,
             Step::NewWindow,
+            Step::HideFromStatusBar,
             Step::SetDispatchDir,
             Step::SetSplitHook,
-            Step::HideFromStatusBar,
             Step::SendKeysLiteral,
             Step::SendKeysEnter,
             Step::CompanionSplit,

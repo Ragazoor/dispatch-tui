@@ -32,13 +32,13 @@ fn new_window_issues_correct_tmux_args() {
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // new-window
     ]);
-    new_window(&test_tmux_window("task-42"), "/some/path", &[], &mock).unwrap();
+    new_window(&test_tmux_window("work-42"), "/some/path", &[], &mock).unwrap();
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[1].0, "tmux");
     assert_eq!(
         calls[1].1,
-        vec!["new-window", "-d", "-n", "task-42", "-c", "/some/path"]
+        vec!["new-window", "-d", "-n", "work-42", "-c", "/some/path"]
     );
 }
 
@@ -49,7 +49,7 @@ fn new_window_passes_env_vars_as_dash_e_flags() {
         MockProcessRunner::ok(), // new-window
     ]);
     new_window(
-        &test_tmux_window("task-42"),
+        &test_tmux_window("work-42"),
         "/some/path",
         &[("RUSTC_WRAPPER", "sccache")],
         &mock,
@@ -62,7 +62,7 @@ fn new_window_passes_env_vars_as_dash_e_flags() {
             "new-window",
             "-d",
             "-n",
-            "task-42",
+            "work-42",
             "-c",
             "/some/path",
             "-e",
@@ -79,7 +79,7 @@ fn new_window_is_bounded_by_subprocess_timeout() {
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // new-window
     ]);
-    new_window(&test_tmux_window("task-42"), "/some/path", &[], &mock).unwrap();
+    new_window(&test_tmux_window("work-42"), "/some/path", &[], &mock).unwrap();
     assert_eq!(
         *mock.recorded_timeouts().last().unwrap(),
         Some(crate::process::SUBPROCESS_TIMEOUT)
@@ -629,6 +629,26 @@ fn kill_window_fails_on_nonzero_exit() {
 }
 
 // --- hide_window_from_status_bar ---
+
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar — hidden whoever opens it.
+#[test]
+fn new_window_hides_an_agent_window_only() {
+    let hidden = |name: &str| {
+        let mock = MockProcessRunner::new(vec![
+            MockProcessRunner::ok(), // list-windows (duplicate-name check)
+            MockProcessRunner::ok(), // new-window
+            MockProcessRunner::ok(), // set-option
+        ])
+        .with_windows(&[name]);
+        new_window(&test_tmux_window(name), "/w", &[], &mock).unwrap();
+        mock.recorded_calls()
+            .iter()
+            .any(|(_, args)| args.iter().any(|a| a == "window-status-format"))
+    };
+    assert!(hidden("task-42"));
+    assert!(hidden("epic-7"));
+    assert!(!hidden("dispatch-edit-1"));
+}
 
 #[test]
 fn hide_window_from_status_bar_empties_only_the_window_status_format() {

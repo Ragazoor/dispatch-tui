@@ -225,11 +225,16 @@ impl TmuxWindow {
     /// Whether an agent runs in this window: a task's or an orchestrator's.
     pub fn is_agent_window(&self) -> bool {
         self.task_id().is_some()
-            || self.orchestrated_epic().is_some()
-            || self
-                .0
-                .strip_prefix(LEGACY_ORCHESTRATOR_WINDOW_PREFIX)
-                .is_some_and(|epic| epic.parse::<i64>().is_ok())
+            || [
+                ORCHESTRATOR_WINDOW_PREFIX,
+                LEGACY_ORCHESTRATOR_WINDOW_PREFIX,
+            ]
+            .iter()
+            .any(|prefix| {
+                self.0
+                    .strip_prefix(prefix)
+                    .is_some_and(|epic| epic.parse::<super::EpicId>().is_ok())
+            })
     }
 
     /// The epic whose orchestrator this window belongs to, or `None` for any

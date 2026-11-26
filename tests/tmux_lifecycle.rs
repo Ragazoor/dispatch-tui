@@ -509,7 +509,13 @@ fn dispatch_hides_the_agent_window_from_the_status_bar() {
     let window = fx.window(TASK_ID);
     assert_eq!(fx.server.status_entry(window.as_str()), "");
     assert_ne!(
-        fx.server.current_status_entry(window.as_str()),
+        fx.server.tmux_stdout(&[
+            "display-message",
+            "-p",
+            "-t",
+            window.as_str(),
+            "#{E:window-status-current-format}",
+        ]),
         "",
         "the window the operator is on stays listed"
     );

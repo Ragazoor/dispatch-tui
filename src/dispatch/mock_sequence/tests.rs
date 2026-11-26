@@ -525,7 +525,7 @@ fn index_of_reports_the_recorded_call_position() {
     assert_eq!(script.index_of(Step::ReusedBranchDrift), 2);
     assert_eq!(script.index_of(Step::NewWindowNameCheck), 3);
     assert_eq!(script.index_of(Step::NewWindow), 4);
-    assert_eq!(script.index_of(Step::HideFromStatusBar), 7);
+    assert_eq!(script.index_of(Step::HideFromStatusBar), 5);
     assert_eq!(script.index_of(Step::SendKeysLiteral), 8);
     assert_eq!(script.index_of(Step::CompanionSplit), 10);
 }
