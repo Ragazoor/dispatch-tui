@@ -29,6 +29,12 @@ struct WakeState {
     summary_ask: Option<SummaryAsk>,
 }
 
+/// What one tick saw of an orchestrator's subtree, kept once its wake is sent.
+struct Seen {
+    current: wake::Subtree,
+    woken: wake::Woken,
+}
+
 /// What one tick does for this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum OrchestratorAction {
@@ -304,11 +310,22 @@ impl OrchestratorHost {
         let epics = db.list_epics().await;
         let tasks = db.list_all_tasks_with_epic_id().await;
         let runner = self.runner.clone();
-        let windows = tokio::task::spawn_blocking(move || tmux::list_all_window_names(&*runner))
+        let listed = tokio::task::spawn_blocking(move || tmux::list_all_window_names(&*runner))
             .await
-            .ok()
-            .and_then(Result::ok)
-            .map(|names| names.into_iter().collect::<HashSet<_>>());
+            .map_err(anyhow::Error::from)
+            .and_then(|r| r);
+        let windows = match listed {
+            Ok(names) => Some(names.into_iter().collect::<HashSet<_>>()),
+            Err(e) => {
+                tracing::error!("cannot list the tmux windows; every orchestrator window counts as present: {e:#}");
+                self.tell_board(crate::tui::Message::System(
+                    crate::tui::messages::SystemMessage::Error(format!(
+                        "Cannot list the tmux windows, so no orchestrator window counts as gone: {e:#}"
+                    )),
+                ));
+                None
+            }
+        };
         let actions = plan_orchestrators(
             &host,
             &epics,
@@ -448,7 +465,7 @@ impl OrchestratorHost {
                 requests: &requests,
             };
             let current = wake::subtree(host, &reads);
-            let events = {
+            let (events, woken) = {
                 let mut states = self.wake_states();
                 let state = states.entry(o.epic_id).or_default();
                 let mut events = match &state.seen {
@@ -456,18 +473,36 @@ impl OrchestratorHost {
                     None if state.started_here => Vec::new(),
                     None => vec![wake::restart_event()],
                 };
-                events.extend(wake::due(host, &reads, now, &mut state.woken));
-                state.seen = Some(current);
-                events
+                let mut woken = state.woken.clone();
+                events.extend(wake::due(host, &reads, now, &mut woken));
+                (events, woken)
             };
+            let seen = Seen { current, woken };
             if events.is_empty() {
+                self.commit_seen(o.epic_id, seen);
                 continue;
             }
-            sends.push((o, self.start_send(o, wake::wake_line(o.epic_id, &events))));
+            sends.push((
+                o,
+                seen,
+                self.start_send(o, wake::wake_line(o.epic_id, &events)),
+            ));
         }
-        for (o, sent) in sends {
-            self.report_send(o, sent.await);
+        for (o, seen, sent) in sends {
+            if self.report_send(o, sent.await) {
+                self.commit_seen(o.epic_id, seen);
+            }
         }
+    }
+
+    /// Remember what a tick saw and woke for, once its wake went out: a send
+    /// that failed leaves both as they were, so the next tick sends the same
+    /// events again.
+    fn commit_seen(&self, epic: EpicId, seen: Seen) {
+        let mut states = self.wake_states();
+        let state = states.entry(epic).or_default();
+        state.seen = Some(seen.current);
+        state.woken = seen.woken;
     }
 
     /// Send one line to an orchestrator's inbox (`WakeGoesToTheInbox`); a
@@ -1462,6 +1497,104 @@ mod tests {
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains(&row.name), "{errors:?}");
         assert_nothing_typed(&runner);
+    }
+
+    /// agent-health.allium: WakeTheOrchestrator — a failed send keeps its
+    /// events, and the next tick sends them.
+    #[tokio::test]
+    async fn a_wake_that_failed_is_sent_at_the_next_tick() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(crate::models::CreateTaskRequest {
+            epic_id: Some(epic.id),
+            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+        })
+        .await
+        .unwrap();
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        let row = db.list_orchestrators().await.remove(0);
+        db.start_orchestrator_session(row.id, &host_id, false)
+            .await
+            .unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let shown = format!("{}\n", window.as_str());
+        let runner = Arc::new(
+            MockProcessRunner::new(vec![listing(&shown), listing(&shown)])
+                .with_windows(&[window.as_str()]),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+
+        host.tick().await;
+        assert_eq!(errors(&mut heard).len(), 1);
+
+        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        host.tick().await;
+
+        let woken = received(&orchestrator_inbox);
+        assert!(
+            woken.iter().any(|w| w.contains("the board restarted")),
+            "{woken:?}"
+        );
+        assert!(errors(&mut heard).is_empty());
+    }
+
+    /// orchestrators.allium: BoardRunsItsOrchestrators — a window listing
+    /// that fails loses no window, and is an error on the board.
+    #[tokio::test]
+    async fn a_failed_window_listing_is_an_error_on_the_board() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(crate::models::CreateTaskRequest {
+            epic_id: Some(epic.id),
+            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+        })
+        .await
+        .unwrap();
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        let row = db.list_orchestrators().await.remove(0);
+        db.start_orchestrator_session(row.id, &host_id, false)
+            .await
+            .unwrap();
+        let runner = Arc::new(MockProcessRunner::new(vec![MockProcessRunner::fail(
+            "server exited unexpectedly",
+        )]));
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner,
+            tmp.path().join("data"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+
+        host.tick().await;
+
+        assert!(db.list_orchestrators().await[0].is_live());
+        let said = errors(&mut heard);
+        assert!(
+            said.iter()
+                .any(|e| e.contains("server exited unexpectedly")),
+            "{said:?}"
+        );
     }
 
     /// orchestrators.allium: OrchestratorKey — the board asks for the session

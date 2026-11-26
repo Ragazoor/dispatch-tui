@@ -98,20 +98,59 @@ fn not_delivered(line: &str) -> Option<String> {
 fn newest_named(sessions: &Path, name: &str) -> Result<Registered> {
     let entries = std::fs::read_dir(sessions)
         .with_context(|| format!("cannot read the session registry {}", sessions.display()))?;
-    entries
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .filter_map(|p| std::fs::read(p).ok())
-        .filter_map(|bytes| serde_json::from_slice::<Registered>(&bytes).ok())
-        .filter(|r| r.name.as_deref() == Some(name))
-        .max_by_key(|r| r.started_at)
-        .with_context(|| {
-            format!(
-                "no Claude Code session named {name} in {}",
-                sessions.display()
-            )
-        })
+    let mut unreadable = Vec::new();
+    let mut newest: Option<Registered> = None;
+    for entry in entries {
+        let path = match entry {
+            Ok(entry) => entry.path(),
+            Err(e) => {
+                unreadable.push(format!("an entry ({e})"));
+                continue;
+            }
+        };
+        if path.extension().is_none_or(|x| x != "json") {
+            continue;
+        }
+        let file = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |f| f.to_string_lossy().into_owned(),
+        );
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            // A session that ended while the registry was read.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                unreadable.push(format!("{file} ({e})"));
+                continue;
+            }
+        };
+        let registered = match serde_json::from_slice::<Registered>(&bytes) {
+            Ok(registered) => registered,
+            Err(e) => {
+                unreadable.push(format!("{file} ({e})"));
+                continue;
+            }
+        };
+        if registered.name.as_deref() == Some(name)
+            && newest
+                .as_ref()
+                .is_none_or(|n| registered.started_at > n.started_at)
+        {
+            newest = Some(registered);
+        }
+    }
+    match newest {
+        Some(session) => Ok(session),
+        None if unreadable.is_empty() => bail!(
+            "no Claude Code session named {name} in {}",
+            sessions.display()
+        ),
+        None => bail!(
+            "no Claude Code session named {name} in {}; could not read {}",
+            sessions.display(),
+            unreadable.join(", ")
+        ),
+    }
 }
 
 /// A Claude Code session as its registry entry and inbox show it, for the
@@ -360,5 +399,17 @@ mod tests {
         send(&sessions, "orch-ada", "hello").unwrap();
 
         assert!(heard.join().unwrap().contains("hello"));
+    }
+
+    #[test]
+    fn no_session_of_that_name_names_the_registry_entries_it_could_not_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sessions = tmp.path().join("sessions");
+        register(&sessions, 30, "someone-else", &tmp.path().join("x.sock"), 1);
+        std::fs::write(sessions.join("71.json"), "not json").unwrap();
+
+        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+
+        assert!(format!("{err:#}").contains("71.json"), "{err:#}");
     }
 }

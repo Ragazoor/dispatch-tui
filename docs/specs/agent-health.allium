@@ -1501,8 +1501,10 @@ rule WakeTheOrchestrator {
         -- prompt's first-turn check (orchestrators.allium:
         -- FirstTurnChecksTheBoard) cover the gap. A session this board just
         -- started gets no wake for what its prompt already shows. A failed
-        -- send is an error (WakeGoesToTheInbox) and is not retried: the
-        -- next event wakes it again.
+        -- send is an error (WakeGoesToTheInbox), and the board keeps what it
+        -- saw and the timers it woke for as they were before that tick, so
+        -- the next tick sends the same events again and a one-shot timer is
+        -- not lost.
 }
 
 -- How a wake message reaches the session: through Claude Code's own

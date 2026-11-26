@@ -440,7 +440,8 @@ rule BoardRunsItsOrchestrators {
         -- (core/OrchestratorNamesAreUnique). The row stays while its switch
         -- is on: a session that ends for lack of work keeps its name for the
         -- next one. window_exists reads this machine's tmux; a failed read
-        -- counts as present, as for a task agent's window.
+        -- counts as present, as for a task agent's window, and is an error on
+        -- the board.
         --
         -- A board closes the window of a row it saw on its own machine and
         -- then sees go (SwitchOrchestratorOff), and no other: a window it
