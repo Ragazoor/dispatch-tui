@@ -173,6 +173,32 @@ fn the_window_opens_with_the_epic_pane_beside_the_session() {
         .contains("DISPATCH_ORCHESTRATOR"));
 }
 
+/// orchestrators.allium: BoardRunsItsOrchestrators. A window whose session
+/// pane went, leaving only its side pane, holds no session.
+#[test]
+fn a_window_left_with_only_its_side_pane_holds_no_session() {
+    let Some(f) = setup_or_skip() else { return };
+    launch(&f);
+    assert!(await_stub_line(&f.server, |l| l.name == "dispatch").is_some());
+    let runner = f.server.runner();
+
+    let held = dispatch_tui::tmux::windows_holding_a_session(&runner).unwrap();
+    assert!(held.contains(&"epic-7".to_string()), "{held:?}");
+    assert!(held.contains(&"board".to_string()), "{held:?}");
+
+    let session_pane = f
+        .server
+        .pane_ids("epic-7")
+        .into_iter()
+        .find(|p| f.server.pane_option(p, "@dispatch_pane_role").is_empty())
+        .expect("the session's pane");
+    f.server.tmux_ok(&["kill-pane", "-t", &session_pane]);
+
+    assert!(f.server.has_window("epic-7"), "the side pane keeps it open");
+    let held = dispatch_tui::tmux::windows_holding_a_session(&runner).unwrap();
+    assert!(!held.contains(&"epic-7".to_string()), "{held:?}");
+}
+
 #[test]
 fn the_board_trusts_the_directory_it_made() {
     let Some(f) = setup_or_skip() else { return };

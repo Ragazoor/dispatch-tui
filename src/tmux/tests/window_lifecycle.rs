@@ -564,6 +564,30 @@ fn has_window_errors_when_the_listing_fails_for_another_reason() {
 }
 
 #[test]
+fn a_window_holding_only_marked_panes_holds_no_session() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
+        b"board\t\nepic-7\tagent_tree\ntask-3\tagent_tree\ntask-3\t\nepic-8\tdiff\n",
+    )]);
+    let held = windows_holding_a_session(&mock).unwrap();
+    assert_eq!(held, vec!["board", "task-3"]);
+    assert_eq!(
+        mock.recorded_calls()[0].1,
+        vec![
+            "list-panes",
+            "-a",
+            "-F",
+            "#{window_name}\t#{@dispatch_pane_role}"
+        ]
+    );
+}
+
+#[test]
+fn windows_holding_a_session_fail_when_tmux_cannot_tell() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::fail("server exited unexpectedly")]);
+    assert!(windows_holding_a_session(&mock).is_err());
+}
+
+#[test]
 fn list_all_window_names_issues_correct_args() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"dispatch\n")]);
     let _ = list_all_window_names(&mock).unwrap();

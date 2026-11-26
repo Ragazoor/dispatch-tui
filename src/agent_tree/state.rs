@@ -42,6 +42,10 @@ pub enum Notice {
     /// commits timer's own writer: the next working read clears it
     /// (`RefreshAgentTreeCommitList`, `AgentTreeCommitListFailureKeepsLastList`).
     CommitList(String),
+    /// An epic pane could not ask tmux whether its orchestrator's session is
+    /// still in the window. The session check's own writer: its next answer
+    /// clears it (`epic-pane.allium: EpicPaneLeavesWithItsSession`).
+    Session(String),
 }
 
 impl Notice {
@@ -73,6 +77,7 @@ impl Notice {
             | Self::Diff(text)
             | Self::AgentList(text)
             | Self::AgentJump(text)
+            | Self::Session(text)
             | Self::CommitList(text) => text,
         }
     }

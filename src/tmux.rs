@@ -438,6 +438,22 @@ pub fn list_all_window_names(runner: &dyn ProcessRunner) -> Result<Vec<String>> 
     list_all(&["list-windows", "-a", "-F", "#{window_name}"], runner)
 }
 
+/// The names of the windows that still hold a pane without a
+/// [`PANE_ROLE_OPTION`] marker. A window whose every pane carries one holds
+/// only dispatch's side panes, which outlive the session they were split
+/// beside (`orchestrators.allium: BoardRunsItsOrchestrators`).
+pub fn windows_holding_a_session(runner: &dyn ProcessRunner) -> Result<Vec<String>> {
+    let format = format!("#{{window_name}}\t#{{{PANE_ROLE_OPTION}}}");
+    let mut held: Vec<String> = Vec::new();
+    for line in list_all(&["list-panes", "-a", "-F", &format], runner)? {
+        let (name, role) = line.split_once('\t').unwrap_or((line.as_str(), ""));
+        if role.trim().is_empty() && !held.iter().any(|h| h == name) {
+            held.push(name.to_string());
+        }
+    }
+    Ok(held)
+}
+
 /// Kill the tmux window with the given name.
 ///
 /// The name is resolved by [`window_target`] first, so an absent window fails

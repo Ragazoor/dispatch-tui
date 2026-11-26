@@ -17,7 +17,7 @@ use crate::agent_tree::keys::{handle_key, KeyAction};
 use crate::agent_tree::model::build_tree;
 use crate::agent_tree::render::epic::EpicSection;
 use crate::agent_tree::run::{agent_list_from, jump_to_agent, spawn_resume_worker, ResumeRequests};
-use crate::agent_tree::state::{Focus, RenderState};
+use crate::agent_tree::state::{Focus, Notice, RenderState};
 use crate::hooks::wire::EpicPaneView;
 use crate::models::{EpicId, PaneId, TmuxWindow};
 use crate::process::{ProcessRunner, RealProcessRunner};
@@ -65,15 +65,35 @@ pub(crate) fn adopt_epic_read(
 /// gone from the window `pane` is in, leaving this pane alone there. The
 /// board reads a session as ended when its window closes, and tmux closes a
 /// window only with its last pane, so this pane must not be that last pane.
-/// A pane outside tmux, or a tmux that cannot answer, is not alone.
-pub(crate) fn alone_in_window(pane: Option<&PaneId>, runner: &dyn ProcessRunner) -> bool {
+/// A pane outside tmux is not alone; a tmux that cannot answer is an error.
+pub(crate) fn alone_in_window(pane: Option<&PaneId>, runner: &dyn ProcessRunner) -> Result<bool> {
     let Some(pane) = pane else {
-        return false;
+        return Ok(false);
     };
-    matches!(
-        crate::tmux::current_window_context(Some(pane), runner),
-        Ok(context) if context.window_panes <= 1
-    )
+    Ok(crate::tmux::current_window_context(Some(pane), runner)?.window_panes <= 1)
+}
+
+/// One session check of the pane's loop: whether the pane should leave. A
+/// tmux that cannot answer keeps the pane and says so in its notice.
+pub(crate) fn session_gone(
+    state: &mut RenderState,
+    pane: Option<&PaneId>,
+    runner: &dyn ProcessRunner,
+) -> bool {
+    match alone_in_window(pane, runner) {
+        Ok(alone) => {
+            if matches!(state.notice, Some(Notice::Session(_))) {
+                state.notice = None;
+            }
+            alone
+        }
+        Err(e) => {
+            state.notice = Some(Notice::Session(format!(
+                "cannot tell whether the orchestrator's session is still here: {e:#}"
+            )));
+            false
+        }
+    }
 }
 
 /// Read the board on a timer beside the render loop and send each read to it.
@@ -103,6 +123,7 @@ fn run_loop<B: Backend>(
     let no_tree = build_tree(Path::new(""), &[]);
     let own_pane = crate::tmux::self_pane_id();
     let mut dirty = true;
+    let mut next_check = std::time::Instant::now();
     loop {
         dirty |= resumes.drain(state);
         let mut read_any = false;
@@ -112,9 +133,14 @@ fn run_loop<B: Backend>(
                 jump_to_agent(&window, state, runner);
             }
         }
-        // Checked on the read timer, once a second.
-        if read_any && alone_in_window(own_pane.as_ref(), runner) {
-            return Ok(());
+        // On its own clock, so an unreachable board does not stop it.
+        if std::time::Instant::now() >= next_check {
+            next_check = std::time::Instant::now() + REFRESH_INTERVAL;
+            let before = state.notice.clone();
+            if session_gone(state, own_pane.as_ref(), runner) {
+                return Ok(());
+            }
+            dirty |= state.notice != before;
         }
         // Drawn only when something changed: a read, a key, a resume answer
         // or a resize.
@@ -262,20 +288,55 @@ mod tests {
         let alone = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
             b"1 dispatch epic-7\n",
         )]);
-        assert!(alone_in_window(Some(&pane), &alone));
+        assert!(alone_in_window(Some(&pane), &alone).unwrap());
         assert!(alone.recorded_calls()[0].1.contains(&"%4".to_string()));
 
         let beside = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
             b"2 dispatch epic-7\n",
         )]);
-        assert!(!alone_in_window(Some(&pane), &beside));
+        assert!(!alone_in_window(Some(&pane), &beside).unwrap());
 
         let failing = MockProcessRunner::new(vec![MockProcessRunner::fail("no server")]);
-        assert!(!alone_in_window(Some(&pane), &failing));
+        assert!(alone_in_window(Some(&pane), &failing).is_err());
 
         let outside = MockProcessRunner::new(vec![]);
-        assert!(!alone_in_window(None, &outside));
+        assert!(!alone_in_window(None, &outside).unwrap());
         assert!(outside.recorded_calls().is_empty());
+    }
+
+    /// EpicPaneLeavesWithItsSession: a tmux that cannot tell keeps the pane
+    /// and says so, and the next answer takes the notice back.
+    #[test]
+    fn a_tmux_that_cannot_tell_keeps_the_pane_and_says_so() {
+        use crate::agent_tree::state::Notice;
+        use crate::models::test_pane_id;
+        use crate::process::MockProcessRunner;
+        let pane = test_pane_id("%4");
+        let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
+
+        let failing = MockProcessRunner::new(vec![MockProcessRunner::fail("no server")]);
+        assert!(!session_gone(&mut state, Some(&pane), &failing));
+        let Some(Notice::Session(text)) = &state.notice else {
+            panic!("{:?}", state.notice);
+        };
+        assert!(text.contains("no server"), "{text}");
+
+        adopt_epic_read(&mut state, Ok(view()));
+        assert!(
+            matches!(state.notice, Some(Notice::Session(_))),
+            "a board read does not take it back"
+        );
+
+        let beside = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
+            b"2 dispatch epic-7\n",
+        )]);
+        assert!(!session_gone(&mut state, Some(&pane), &beside));
+        assert!(state.notice.is_none());
+
+        let alone = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
+            b"1 dispatch epic-7\n",
+        )]);
+        assert!(session_gone(&mut state, Some(&pane), &alone));
     }
 
     #[test]

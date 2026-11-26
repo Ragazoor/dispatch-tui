@@ -310,7 +310,7 @@ impl OrchestratorHost {
         let epics = db.list_epics().await;
         let tasks = db.list_all_tasks_with_epic_id().await;
         let runner = self.runner.clone();
-        let listed = tokio::task::spawn_blocking(move || tmux::list_all_window_names(&*runner))
+        let listed = tokio::task::spawn_blocking(move || tmux::windows_holding_a_session(&*runner))
             .await
             .map_err(anyhow::Error::from)
             .and_then(|r| r);
@@ -1549,6 +1549,42 @@ mod tests {
             "{woken:?}"
         );
         assert!(errors(&mut heard).is_empty());
+    }
+
+    /// orchestrators.allium: BoardRunsItsOrchestrators — a window left with
+    /// only its side pane counts as gone, so the session is recorded dead.
+    #[tokio::test]
+    async fn a_window_left_with_only_its_side_pane_is_lost() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        let row = db.list_orchestrators().await.remove(0);
+        db.start_orchestrator_session(row.id, &host_id, false)
+            .await
+            .unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let runner = Arc::new(MockProcessRunner::new(vec![listing(&format!(
+            "board\t\n{}\tagent_tree\n",
+            window.as_str()
+        ))]));
+        let tmp = tempfile::tempdir().unwrap();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner,
+            tmp.path().join("data"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+            tmp.path().join("sessions"),
+        );
+
+        host.tick().await;
+
+        let row = db.list_orchestrators().await.remove(0);
+        assert!(!row.is_live());
+        assert!(row.session_died);
     }
 
     /// orchestrators.allium: BoardRunsItsOrchestrators — a window listing

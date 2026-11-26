@@ -206,7 +206,10 @@ rule SplitEpicPaneOnOrchestratorLaunch {
         -- config.agent_tree_pane_percent, focus kept on the orchestrator's
         -- own pane, carrying the agent-tree role marker, started in the
         -- orchestrator's directory. It runs `dispatch epic-pane <epic id>`.
-        -- A split that fails is logged and the session still starts.
+        -- A split that fails is logged and the session still starts. A pane
+        -- that cannot carry its role marker is closed again, and the session
+        -- runs without it: the board tells a window whose session went by
+        -- that marker (orchestrators.allium: BoardRunsItsOrchestrators).
 }
 
 rule HideEpicPane {
@@ -288,8 +291,38 @@ rule EpicPaneLeavesWithItsSession {
         -- tmux closes a window only with its last pane, so without this a
         -- dead session's window would stay open behind its side pane and the
         -- board would never restart it. The pane asks tmux how many panes its
-        -- own window holds, by its own pane id ($TMUX_PANE), on its read
-        -- timer. A tmux that cannot answer is not taken as "alone".
+        -- own window holds, by its own pane id ($TMUX_PANE), once a second on
+        -- a clock of its own, not the board read's, so an unreachable board
+        -- does not stop the check. A tmux that cannot answer is not taken as
+        -- "alone" (EpicPaneCannotTellItsSession). The board does not rely on
+        -- this pane alone: it reads a window that holds only side panes as
+        -- one whose session went (orchestrators.allium:
+        -- BoardRunsItsOrchestrators).
+}
+
+rule EpicPaneCannotTellItsSession {
+    -- The pane's question to tmux about its own window failed.
+    when: EpicPaneSessionUnknown(pane)
+
+    requires: pane.status = shown
+
+    ensures: pane.error_notice = session_unknown_reason()
+
+    @guidance
+        -- The pane stays, and its notice says it cannot tell whether the
+        -- orchestrator's session is still in the window, with tmux's error.
+        -- A board read does not clear it (RefreshEpicPaneRows clears only
+        -- its own); the next answer from tmux does (EpicPaneSeesItsSession).
+}
+
+rule EpicPaneSeesItsSession {
+    -- tmux answered, and the orchestrator's pane is still in the window.
+    when: EpicPaneSessionHere(pane)
+
+    requires: pane.status = shown
+
+    ensures:
+        if pane.error_notice = session_unknown_reason(): pane.error_notice = null
 }
 
 rule DiscardEpicPaneOnWindowCleared {

@@ -187,14 +187,31 @@ fn spawn_agent_tree_pane(
 /// Split the side pane into an epic orchestrator's window: `dispatch
 /// epic-pane <epic_id>`, marked with the same role as a task's tree pane, so
 /// the toggle finds and hides it the same way (`epic-pane.allium:
-/// SplitEpicPaneOnOrchestratorLaunch`). Best-effort like the task's.
+/// SplitEpicPaneOnOrchestratorLaunch`). A failed split is logged and the
+/// session runs without it. A pane that cannot be marked is closed: the board
+/// reads a window holding only marked panes as one whose session went, so an
+/// unmarked side pane would keep a dead session's window looking alive.
 pub(crate) fn spawn_epic_pane(
     tmux_window: &TmuxWindow,
     epic: crate::models::EpicId,
     dir: Option<&str>,
     runner: &dyn ProcessRunner,
 ) {
-    spawn_companion_pane(tmux_window, EPIC_PANE_SUBCOMMAND, epic.0, dir, runner);
+    let Some(pane) = split_companion_pane(tmux_window, EPIC_PANE_SUBCOMMAND, epic.0, dir, runner)
+    else {
+        return;
+    };
+    if let Err(e) = mark_companion_pane(&pane, runner) {
+        tracing::error!(
+            epic = epic.0,
+            %pane,
+            error = %e,
+            "could not mark the epic pane with its role; closing it"
+        );
+        if let Err(e) = tmux::kill_pane(&pane, runner) {
+            tracing::error!(%pane, error = %e, "could not close the unmarked epic pane");
+        }
+    }
 }
 
 /// The split both side panes share: `dispatch <subcommand> <id>` on the left
@@ -206,6 +223,46 @@ fn spawn_companion_pane(
     start_dir: Option<&str>,
     runner: &dyn ProcessRunner,
 ) {
+    let Some(pane) = split_companion_pane(tmux_window, subcommand, id, start_dir, runner) else {
+        return;
+    };
+    // Mark it for the lookups that come later ([`agent_tree_pane_id`],
+    // [`companion_pane_ids`]). Best-effort like the split itself: the pane is open
+    // and rendering either way, and only the *next* toggle suffers — it would read
+    // the window as having no companion and split a second one. Same accepted gap
+    // as the diff pane's own marker (docs/specs/agent-tree.allium:
+    // `OneDiffPanePerAgentWindow`).
+    if let Err(e) = mark_companion_pane(&pane, runner) {
+        tracing::warn!(
+            id,
+            %pane,
+            error = %e,
+            "failed to mark the companion pane with its role"
+        );
+    }
+}
+
+fn mark_companion_pane(
+    pane: &crate::models::PaneId,
+    runner: &dyn ProcessRunner,
+) -> anyhow::Result<()> {
+    tmux::set_pane_option(
+        pane,
+        tmux::PANE_ROLE_OPTION,
+        tmux::PANE_ROLE_AGENT_TREE,
+        runner,
+    )
+}
+
+/// Split `dispatch <subcommand> <id>` into the window's left side; `None`
+/// (logged) when the split failed.
+fn split_companion_pane(
+    tmux_window: &TmuxWindow,
+    subcommand: &str,
+    id: i64,
+    start_dir: Option<&str>,
+    runner: &dyn ProcessRunner,
+) -> Option<crate::models::PaneId> {
     let id_arg = id.to_string();
     // Passed as argv (`split-window --`), so the binary needs no shell quoting.
     let dispatch_bin = runner.agent_binaries().dispatch;
@@ -225,28 +282,10 @@ fn spawn_companion_pane(
                 error = %e,
                 "failed to open the companion pane"
             );
-            return;
+            return None;
         }
     };
-    // Mark it for the lookups that come later ([`agent_tree_pane_id`],
-    // [`companion_pane_ids`]). Best-effort like the split itself: the pane is open
-    // and rendering either way, and only the *next* toggle suffers — it would read
-    // the window as having no companion and split a second one. Same accepted gap
-    // as the diff pane's own marker (docs/specs/agent-tree.allium:
-    // `OneDiffPanePerAgentWindow`).
-    if let Err(e) = tmux::set_pane_option(
-        &pane,
-        tmux::PANE_ROLE_OPTION,
-        tmux::PANE_ROLE_AGENT_TREE,
-        runner,
-    ) {
-        tracing::warn!(
-            id,
-            %pane,
-            error = %e,
-            "failed to mark the companion pane with its role"
-        );
-    }
+    Some(pane)
 }
 
 /// The worktree a tmux window belongs to, read back from the `@dispatch_dir`
@@ -1005,6 +1044,29 @@ mod tests {
     use super::*;
     use crate::models::test_tmux_window;
     use crate::process::{AgentBinaries, MockProcessRunner};
+
+    /// epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch — an epic pane
+    /// that cannot carry its role marker is closed again, since the board
+    /// tells a window that lost its session by that marker.
+    #[test]
+    fn an_epic_pane_that_cannot_be_marked_is_closed() {
+        let mock = MockProcessRunner::new(vec![
+            MockProcessRunner::ok_with_stdout(b"%20\n"), // split-window
+            MockProcessRunner::fail("set-option failed"), // the role marker
+            MockProcessRunner::ok(),                     // kill-pane
+        ]);
+
+        spawn_epic_pane(
+            &test_tmux_window("epic-7"),
+            crate::models::EpicId(7),
+            None,
+            &mock,
+        );
+
+        let calls = mock.recorded_calls();
+        assert_eq!(calls.len(), 3, "{calls:?}");
+        assert_eq!(calls[2].1, vec!["kill-pane", "-t", "%20"]);
+    }
 
     #[test]
     fn resync_agent_tree_pane_noop_for_non_task_window() {
