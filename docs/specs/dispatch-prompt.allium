@@ -687,7 +687,11 @@ surface AgentPrompt {
         -- the agent list or a message to it comes back undelivered, ask the
         -- operator as without one. It names no MCP tool. Without a covering
         -- orchestrator row on this machine the part is absent and nothing
-        -- else in the prompt mentions an orchestrator.
+        -- else in the prompt mentions an orchestrator. A switch or epic on the
+        -- covering path that this board cannot decode counts as no covering
+        -- orchestrator, with a warning: the agent asks the operator, the
+        -- safe direction, and the board shows the unreadable row
+        -- (observability.allium: UnreadableRowsIndicator).
 
     @guarantee TasksAreNamedByTheirAgentName
         -- Every task-agent prompt, in every mode and on every review runbook,

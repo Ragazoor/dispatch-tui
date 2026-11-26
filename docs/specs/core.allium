@@ -1627,35 +1627,24 @@ config {
 -- (an unrecognised enum value, a malformed timestamp or JSON column, a url
 -- whose type does not fit it) is dropped from the board with a warning,
 -- never defaulted to a fallback variant (src/sync/decode_support.rs::drop_undecodable). The
--- drop is counted as well as logged, so a board quietly dropping rows shows
--- in one number. An undecodable task is still remembered by id and epic, so
--- the epic delete guard can count it (epics.allium: DeleteEpic, decodable).
+-- drop is counted as well as logged, and the board lists the dropped row
+-- (observability.allium: BulkReadSkipsUndecodableRow), so the operator sees
+-- a count on the board and an MCP read names it. An undecodable task is
+-- still remembered by id and epic, so the epic delete guard can count it
+-- (epics.allium: DeleteEpic, decodable).
 --
 -- Rationale: a row a newer binary wrote is better missing from the board
 -- than sitting on it with a plausible wrong status, which is hard to trace
 -- back to its cause.
 --
 -- This applies to every enum column, for example TaskStatus, SubStatus,
--- TaskTag, WrapUpMode, TaskModel, LearningKind, LearningScope,
--- LearningStatus and AgentState, on tasks, epics, learnings,
--- agents, work packages and the request rows alike.
+-- TaskTag, WrapUpMode, TaskModel, FeedRole, EpicOrigin, LearningKind,
+-- LearningScope, LearningStatus and AgentState, on tasks, epics, learnings,
+-- agents, work packages and the request rows alike. An epic whose feed role
+-- or origin this binary does not know is left out, not read as an ordinary
+-- epic: a feed epic read as a plain one would take its routing away.
 -- It also applies to JSON-encoded columns (e.g. labels, tags): malformed
 -- JSON drops the row rather than reading as an empty list.
---
--- Exception: FeedRole and EpicOrigin soft-fail instead. An unrecognised
--- value in either column logs a warning and defaults to FeedRole.none /
--- EpicOrigin.manual rather than dropping the row.
---
--- Rationale: these two are additive, system-assigned routing/provenance
--- tags. New roles/origins are appended over time, and a newer binary may
--- write a value an older binary has never heard of. Dropping the row
--- would make an older binary hide rows it could otherwise display perfectly
--- well, so it degrades gracefully to the default tag instead. The default
--- is the safe, neutral choice in both cases: `none` (ordinary epic, no feed
--- routing) and `manual` (no special provenance). Because the value is
--- system-assigned and never user-supplied, an unknown value signals a
--- forward-compatibility gap, not the wrong-status risk the drop rule
--- guards against.
 --
 -- Exception: tmux_window (on agent and request rows) soft-fails too, for a
 -- different reason — corruption tolerance, not forward compatibility. A

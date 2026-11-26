@@ -391,6 +391,13 @@ rule BoardRunsItsOrchestrators {
 
     let host = core/local_host()
 
+    -- observability.allium: AnUnreadableRowDrivesNoDestructiveAction. A tick
+    -- reads tasks, epics, switches, orchestrators and the ready marks its
+    -- prompts show; while the board holds an unreadable row of any of them,
+    -- the tick plans nothing.
+    requires: not exists row in board_unreadable_rows()
+        where row.entity_kind in {"task", "epic", "epic orchestration", "orchestrator", "ready mark"}
+
     -- Each running board, on its tick, for every orchestrated epic.
     ensures:
         for orchestration in core/EpicOrchestrations:
@@ -439,6 +446,15 @@ rule BoardRunsItsOrchestrators {
         -- then sees go (SwitchOrchestratorOff), and no other: a window it
         -- never saw a row for may be another board's on the same tmux
         -- server, or one whose row has not arrived yet.
+        --
+        -- A row this board cannot decode has not gone. Left out of a read, an
+        -- orchestrator row would look gone and its live window would be
+        -- closed; a task left out would make its epic look done and end the
+        -- session. So a tick that meets an unreadable row of a kind it reads
+        -- plans nothing, and still remembers the rows it saw on its machine
+        -- at its last full tick, so a later real switch-off still closes the
+        -- window. An open the operator asked for in that tick is answered on
+        -- the status bar with the row that held it.
 }
 
 rule OrchestratorWindowGone {

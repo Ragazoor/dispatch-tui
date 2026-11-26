@@ -113,14 +113,25 @@ impl EpicContext {
         }
     }
 
-    /// This machine's orchestrator of the epic that covers `epic`. A read
-    /// failure answers `None`: the agent then asks the operator, as it would
-    /// without an orchestrator.
+    /// This machine's orchestrator of the epic that covers `epic`. A switch
+    /// this board cannot decode answers `None` with a warning: the agent then
+    /// asks the operator, as it would without an orchestrator, and the board
+    /// shows the unreadable row.
     async fn covering_orchestrator(
         epic: &crate::models::Epic,
         db: &dyn store::TaskReadStore,
     ) -> Option<String> {
-        let (covering, _) = store::covering(db, Some(epic.id)).await?;
+        let covering = match store::covering(db, Some(epic.id)).await {
+            Ok(found) => found,
+            Err(e) => {
+                tracing::warn!(
+                    epic = epic.id.0,
+                    "no orchestrator named in the prompt: {e:#}"
+                );
+                None
+            }
+        };
+        let (covering, _) = covering?;
         let host = db.host_id();
         db.list_orchestrators()
             .await

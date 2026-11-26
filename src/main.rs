@@ -548,18 +548,16 @@ async fn cmd_agent_diff(
 ///
 /// Every other feed path logs to `app.log` via `init_app_log_subscriber`;
 /// `verify-feed` is a bare CLI command with no data dir in play, so without this
-/// its `tracing::warn!` calls go to the global no-op dispatcher and vanish. The
-/// only warning that currently reaches it is the dropped-signal warning from
-/// `FeedItem`'s lenient `signals` decode — and that is precisely the kind of
-/// evidence `verify-feed` exists to print (`feeds.allium`: `VerifyFeed`).
+/// the `tracing::warn!` calls of the shared feed code go to the global no-op
+/// dispatcher and vanish, and a warning is the kind of evidence `verify-feed`
+/// exists to print (`feeds.allium`: `VerifyFeed`).
 ///
 /// Writes to stderr, not stdout: stdout carries the parsed-item table, which a
 /// user may pipe.
 ///
 /// The filter is a fixed `warn`, deliberately NOT `EnvFilter::from_default_env()`
-/// like `init_app_log_subscriber`: `feeds.allium`'s `VerifyFeed` rule states
-/// flatly that a dropped signal IS reported, and honouring `RUST_LOG` would make
-/// that guarantee env-conditional. A target-scoped value such as
+/// like `init_app_log_subscriber`: honouring `RUST_LOG` would make the report
+/// env-conditional. A target-scoped value such as
 /// `RUST_LOG=dispatch_tui=error` overrides an added global directive and silently
 /// suppresses the report — and `RUST_LOG=dispatch_tui=debug` is the form CLAUDE.md
 /// teaches for debugging, so it is realistically exported in this repo's shells.
@@ -576,9 +574,6 @@ fn init_stderr_warn_subscriber() {
 }
 
 fn cmd_verify_feed(command: String) -> Result<()> {
-    // Must precede the parse below: the dropped-signal warning is emitted from
-    // inside FeedItem's Deserialize impl, so a subscriber installed afterwards
-    // would miss it.
     init_stderr_warn_subscriber();
     // The runtime's own bounds: timeout, process-group kill, stdout cap.
     let output = tokio::runtime::Builder::new_current_thread()

@@ -24,6 +24,18 @@ impl super::super::TaskRead for Store {
         self.rows.undecodable_task_reason(id)
     }
 
+    async fn unreadable_rows(&self) -> Vec<crate::models::UnreadableRow> {
+        self.rows.unreadable_rows()
+    }
+
+    async fn unreadable_count(&self) -> usize {
+        self.rows.unreadable_count()
+    }
+
+    async fn unreadable_reason(&self, kind: &str, key: &str) -> Option<String> {
+        self.rows.unreadable_reason(kind, key)
+    }
+
     async fn list_agent_tasks(&self) -> (Vec<Task>, Vec<Task>) {
         self.rows.agent_tasks()
     }
@@ -65,11 +77,13 @@ impl super::super::TaskRead for Store {
         self.rows.ready_task_ids()
     }
 
-    async fn ready_mark(&self, id: TaskId) -> Option<crate::models::ReadyMark> {
-        let row = self.rows.ready_mark(id)?;
+    async fn ready_mark(&self, id: TaskId) -> Result<Option<crate::models::ReadyMark>> {
+        let Some(row) = self.rows.ready_mark(id) else {
+            return Ok(None);
+        };
         decode::ready_mark(&row)
-            .map_err(|e| tracing::warn!("{e}"))
-            .ok()
+            .map(Some)
+            .map_err(|e| super::unreadable("the ready mark of task", id.0, &e))
     }
 }
 

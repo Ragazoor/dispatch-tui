@@ -11,9 +11,9 @@ use crate::models::FeedItem;
 /// `reviews_parent` parent-flat bug in the sync layer. See `feeds.allium`'s
 /// `FeedItemParse` block.
 ///
-/// Per-FIELD rules are not here: strict `tag`/`url_type` rejection and lenient
-/// `signals` dropping are properties of [`FeedItem`]'s `Deserialize` impl, so
-/// they apply to every caller identically and cannot diverge per path.
+/// Per-FIELD rules are not here: strict `tag`, `url_type` and `signals`
+/// rejection are properties of [`FeedItem`]'s `Deserialize` impl, so they
+/// apply to every caller identically and cannot diverge per path.
 ///
 /// The one CROSS-FIELD rule is, because serde's field attributes cannot see a
 /// sibling field and a shadow struct would duplicate every field. It runs via

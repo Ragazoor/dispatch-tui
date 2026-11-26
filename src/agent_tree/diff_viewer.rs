@@ -642,7 +642,13 @@ fn refresh(
     lines: &mut Vec<DiffLine>,
     state: &mut DiffState,
 ) {
-    let open = crate::agent_tree::open_set::read_open_set(&root.to_string_lossy());
+    let open = match crate::agent_tree::open_set::read_open_set(&root.to_string_lossy()) {
+        Ok(open) => open,
+        Err(e) => {
+            state.notice = Some(format!("{e:#}"));
+            return;
+        }
+    };
 
     if open.is_empty() {
         state.notice = None;
@@ -697,7 +703,7 @@ fn rebuild(
     // The source is the tree's selection, read from where the open set is
     // (AgentTreeSourceIsOneSelection). Whether it moved since the last pass is
     // part of the short-circuit below.
-    let source = crate::agent_tree::open_set::read_selected_source(&root.to_string_lossy());
+    let source = crate::agent_tree::open_set::read_selected_source(&root.to_string_lossy())?;
     let fingerprint = open_files_fingerprint(root, source.as_deref(), open, runner)?;
     if open == last.open && source == last.source && fingerprint == last.fingerprint {
         return Ok(None);

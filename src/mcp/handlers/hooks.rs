@@ -99,9 +99,16 @@ pub async fn handle_hook(
 /// switch went off) succeeds quietly, as a missing task does.
 async fn observe_orchestrator(state: &McpState, event: OrchestratorEvent) -> ObserveOutcome {
     let OrchestratorEvent::Stop { name } = event;
-    if state.db.orchestrator_named(&name).await.is_none() {
-        tracing::debug!(orchestrator = %name, "turn of an orchestrator this board does not hold");
-        return ObserveOutcome::Applied;
+    match state.db.orchestrator_named(&name).await {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            tracing::debug!(orchestrator = %name, "turn of an orchestrator this board does not hold");
+            return ObserveOutcome::Applied;
+        }
+        // The store holds the row, so the turn is still recorded; the hook
+        // stays quiet (observability.allium:
+        // ReadByKeyReportsAnUnreadableOrchestrationRow).
+        Err(e) => tracing::warn!(orchestrator = %name, "{e:#}"),
     }
     match state.db.orchestrator_turn_completed(&name).await {
         Ok(()) => ObserveOutcome::Applied,
@@ -344,7 +351,7 @@ async fn observe(state: &McpState, event: ObservedEvent) -> ObserveOutcome {
         // tool use for something it cannot act on. Warned here once per event
         // instead (observability.allium: `ReadByIdReportsAnUndecodableTask`),
         // once per task id: an agent fires a hook on every tool call.
-        Err(ServiceError::UndecodableTask(reason)) => {
+        Err(ServiceError::Undecodable(reason)) => {
             if first_undecodable_warning(task_id) {
                 tracing::warn!(task_id = task_id.0, "hook event skipped: {reason}");
             }

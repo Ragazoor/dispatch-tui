@@ -528,21 +528,11 @@ async fn verify_feed_valid_items_succeeds() {
 }
 
 #[tokio::test]
-async fn verify_feed_reports_dropped_unrecognised_signal() {
-    // feeds.allium (FeedItem.signals): an unrecognised signal is DROPPED, not
-    // fatal — so the item still counts as valid and the exit status stays 0.
-    // But the drop must be REPORTED. verify-feed is the only feed entry point
-    // with no app.log sink, so without a stderr tracing subscriber the
-    // deserialize_lenient_signals warning goes to a no-op dispatcher and a user
-    // debugging a typo'd signal sees "✓ 1 valid item" with no hint anything was
-    // discarded — the tool whose whole job is printing evidence losing the
-    // evidence.
+async fn verify_feed_rejects_an_unrecognised_signal() {
+    // feeds.allium (FeedItem.signals): an unrecognised signal rejects the
+    // emission, as an unknown tag does, and the error names it.
     let db = NamedTempFile::new().unwrap();
     let out = binary()
-        // Hermetic: the report must not depend on the developer's shell. Before
-        // the filter was pinned to a fixed `warn`, RUST_LOG=dispatch_tui=error
-        // suppressed the warning and this test failed.
-        .env_remove("RUST_LOG")
         .args([
             "--data-dir",
             db.path().to_str().unwrap(),
@@ -552,50 +542,13 @@ async fn verify_feed_reports_dropped_unrecognised_signal() {
         .output()
         .unwrap();
     assert!(
-        out.status.success(),
-        "A dropped signal is non-fatal per feeds.allium; stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        stdout.contains("x1") && stdout.contains("1 valid item"),
-        "Expected the item to still count as valid, got stdout: {stdout}"
+        !out.status.success(),
+        "an unknown signal must fail the feed"
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("dropping unrecognised feed signal"),
-        "Expected the dropped-signal warning on stderr, got: {stderr}"
-    );
-    assert!(
-        stderr.contains("bogus"),
-        "Expected the offending signal value on stderr, got: {stderr}"
-    );
-}
-
-#[tokio::test]
-async fn verify_feed_recognised_signals_produce_no_warning() {
-    // Guards against a subscriber configured so noisily that a clean feed nags
-    // on every run — the warning must fire for a dropped signal only.
-    let db = NamedTempFile::new().unwrap();
-    let out = binary()
-        .env_remove("RUST_LOG")
-        .args([
-            "--data-dir",
-            db.path().to_str().unwrap(),
-            "verify-feed",
-            r#"echo '[{"external_id":"x1","title":"T","description":"","url":"https://github.com/o/r/pull/1","status":"backlog","tag":"pr-review","signals":["reviewed"]}]'"#,
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        !stderr.contains("dropping unrecognised"),
-        "A fully-recognised signal list must not warn, got stderr: {stderr}"
+        stderr.contains("failed to parse") && stderr.contains("bogus"),
+        "Expected a parse error naming the signal, got stderr: {stderr}"
     );
 }
 

@@ -329,7 +329,11 @@ async fn the_edit_form_switches_an_orchestrator_on_with_its_settings() {
     )
     .await;
 
-    let on = db.epic_orchestration(epic.id).await.expect("switched on");
+    let on = db
+        .epic_orchestration(epic.id)
+        .await
+        .unwrap()
+        .expect("switched on");
     assert_eq!(on.start_rule, crate::models::StartRule::Everything);
     assert_eq!(on.max_parallel, Some(2));
 }
@@ -342,7 +346,7 @@ async fn the_edit_form_resets_the_limit_and_switches_off() {
     db.switch_orchestrator_on(epic.id, None, Some(2))
         .await
         .unwrap();
-    let opened = db.epic_orchestration(epic.id).await;
+    let opened = db.epic_orchestration(epic.id).await.unwrap();
 
     rt.finalize_epic_edit(
         &mut app,
@@ -352,11 +356,15 @@ async fn the_edit_form_resets_the_limit_and_switches_off() {
     )
     .await;
     assert_eq!(
-        db.epic_orchestration(epic.id).await.unwrap().max_parallel,
+        db.epic_orchestration(epic.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .max_parallel,
         None
     );
 
-    let opened = db.epic_orchestration(epic.id).await;
+    let opened = db.epic_orchestration(epic.id).await.unwrap();
     rt.finalize_epic_edit(
         &mut app,
         epic.clone(),
@@ -364,7 +372,7 @@ async fn the_edit_form_resets_the_limit_and_switches_off() {
         saved_with_switch("E", "off", "marked_only", ""),
     )
     .await;
-    assert!(db.epic_orchestration(epic.id).await.is_none());
+    assert!(db.epic_orchestration(epic.id).await.unwrap().is_none());
 }
 
 /// A refused switch is reported and leaves the other fields saved.
@@ -386,7 +394,7 @@ async fn a_refused_switch_keeps_the_rest_of_the_edit() {
     .await;
 
     assert_eq!(db.get_epic(epic.id).await.unwrap().title, "Renamed");
-    assert!(db.epic_orchestration(epic.id).await.is_none());
+    assert!(db.epic_orchestration(epic.id).await.unwrap().is_none());
     assert!(
         app.error_popup()
             .is_some_and(|m| m.contains("The orchestrator was not changed")),

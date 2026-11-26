@@ -332,7 +332,7 @@ fn selecting_a_source_empties_the_tree_at_once_and_publishes_the_selection() {
 
     assert_eq!(tree, build_tree(&root, &[]));
     assert_eq!(
-        crate::agent_tree::open_set::read_selected_source(&worktree),
+        crate::agent_tree::open_set::read_selected_source(&worktree).unwrap(),
         Some(commit_id(1))
     );
 }

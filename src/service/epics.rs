@@ -177,10 +177,12 @@ impl EpicService {
 
         if let Some(parent_id) = params.parent_epic_id {
             if self.db.get_epic(parent_id).await.is_none() {
-                return Err(ServiceError::NotFound(format!(
-                    "Parent epic {} not found",
-                    parent_id.0
-                )));
+                return Err(match super::epic_missing(&*self.db, parent_id).await {
+                    ServiceError::NotFound(_) => {
+                        ServiceError::NotFound(format!("Parent epic {} not found", parent_id.0))
+                    }
+                    unreadable => unreadable,
+                });
             }
         }
 
@@ -208,10 +210,10 @@ impl EpicService {
     }
 
     pub async fn get_epic(&self, epic_id: EpicId) -> Result<Epic, ServiceError> {
-        self.db
-            .get_epic(epic_id)
-            .await
-            .ok_or_else(|| ServiceError::NotFound(format!("Epic {} not found", epic_id.0)))
+        match self.db.get_epic(epic_id).await {
+            Some(epic) => Ok(epic),
+            None => Err(super::epic_missing(&*self.db, epic_id).await),
+        }
     }
 
     /// Progress for a single epic, rolled up the same way as
@@ -302,7 +304,7 @@ impl EpicService {
         let keep: Option<std::collections::HashSet<EpicId>> = match parent {
             None => None,
             Some(p) if !epics.iter().any(|e| e.id == p) => {
-                return Err(ServiceError::NotFound(format!("Epic {p} not found")));
+                return Err(super::epic_missing(&*self.db, p).await);
             }
             Some(p) if recursive => {
                 let mut subtree = crate::models::descendant_epic_ids_with_map(p, &children);

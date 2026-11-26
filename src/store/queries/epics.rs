@@ -32,22 +32,23 @@ impl super::super::EpicRead for Store {
         self.rows.tasks_with_epic()
     }
 
-    async fn epic_orchestration(&self, id: EpicId) -> Option<crate::models::EpicOrchestration> {
-        let row = self.rows.epic_orchestration(id)?;
+    async fn epic_orchestration(
+        &self,
+        id: EpicId,
+    ) -> Result<Option<crate::models::EpicOrchestration>> {
+        let Some(row) = self.rows.epic_orchestration(id) else {
+            return Ok(None);
+        };
         crate::sync::decode::epic_orchestration(&row)
-            .map_err(|e| tracing::warn!("{e}"))
-            .ok()
+            .map(Some)
+            .map_err(|e| super::unreadable("the orchestrator switch of epic", id.0, &e))
     }
 
     async fn list_epic_orchestrations(&self) -> Vec<crate::models::EpicOrchestration> {
         self.rows
             .epic_orchestrations()
             .iter()
-            .filter_map(|row| {
-                crate::sync::decode::epic_orchestration(row)
-                    .map_err(|e| tracing::warn!("{e}"))
-                    .ok()
-            })
+            .filter_map(|row| crate::sync::decode::epic_orchestration(row).ok())
             .collect()
     }
 }

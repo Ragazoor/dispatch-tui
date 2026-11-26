@@ -213,8 +213,8 @@ pub fn git_changes(
         ),
     };
 
-    let mut changes = parse_name_status(&diff);
-    attach_line_counts(&mut changes, &parse_numstat(&numstat));
+    let mut changes = parse_name_status(&diff)?;
+    attach_line_counts(&mut changes, &parse_numstat(&numstat)?);
     if commit.is_none() {
         // Appended after the counts are attached, and deliberately: an
         // untracked path is not in the index, so the numstat query never saw

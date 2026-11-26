@@ -19,19 +19,17 @@ fn signal_deserializes_kebab_case() {
 }
 
 #[test]
-fn feed_item_signals_default_empty_and_unknown_skipped() {
+fn feed_item_signals_default_empty_and_unknown_refused() {
     // missing field -> empty
     let item: FeedItem = serde_json::from_str(
         r#"{"external_id":"x","title":"t","description":"","status":"backlog","tag":"pr-review"}"#,
     )
     .unwrap();
     assert!(item.signals.is_empty());
-    // unknown signal value is dropped, not fatal
-    let item2: FeedItem = serde_json::from_str(
-            r#"{"external_id":"x","title":"t","description":"","status":"backlog","tag":"pr-review","signals":["reviewed","bogus"]}"#,
-        )
-        .unwrap();
-    assert_eq!(item2.signals, vec![Signal::Reviewed]);
+    let refused = serde_json::from_str::<FeedItem>(
+        r#"{"external_id":"x","title":"t","description":"","status":"backlog","tag":"pr-review","signals":["reviewed","bogus"]}"#,
+    );
+    assert!(refused.is_err());
 }
 
 // --- TaskStatus ---

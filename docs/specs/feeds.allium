@@ -135,28 +135,23 @@ value FeedItem {
                               -- empty set when the script omits the field, so a
                               -- script that does not emit it stays valid.
                               --
-                              -- UNRECOGNISED signal values are DROPPED with a
-                              -- warning rather than failing the whole item. This
-                              -- is a deliberate, scoped exception to the
-                              -- otherwise strict feed-JSON parse-failure rule
-                              -- (and to the Storage Boundary Validation rule in
-                              -- core.allium): a newer feed script's signal value
-                              -- must not break ingest on an older dispatch
-                              -- binary. This contrasts with `tag`, where an
-                              -- unknown value DOES cause parse failure, because
-                              -- tag drives dispatch routing and a silent drop
-                              -- there would mis-route the task.
+                              -- An UNRECOGNISED signal value REJECTS THE WHOLE
+                              -- EMISSION, as an unknown `tag` does. Signals
+                              -- drive routing and exclusion (RouteSignals,
+                              -- ExcludeFromReviews): a dropped author_me shows the
+                              -- operator their own PR, a dropped request signal
+                              -- files it under the wrong role. The cost is that
+                              -- a script emitting a signal this binary does not
+                              -- know fails every cycle until the binary is
+                              -- updated, with the parse error shown as for any
+                              -- rejected emission; nothing is ingested from it
+                              -- meanwhile, so nothing is wrongly removed either.
                               --
-                              -- BOTH halves of that contrast -- lenient signals
-                              -- and strict tag -- are properties of the FeedItem
-                              -- decode itself, not of any one caller, so they
-                              -- apply UNIFORMLY to all three feed entry points
+                              -- This strictness is a property of the FeedItem
+                              -- decode itself, not of any one caller, so it
+                              -- applies UNIFORMLY to all three feed entry points
                               -- (auto-poll, manual "r", verify-feed). No caller
-                              -- can opt out of either, and none can drift from
-                              -- the others on this. Where the drop WARNING lands
-                              -- does differ by entry point: the two runtime paths
-                              -- log it to app.log, while verify-feed surfaces it
-                              -- on stderr (VerifyFeed).
+                              -- can opt out, and none can drift from the others.
 }
 
 -- One line's worth of what applying the feed_scripts artefact did to one
@@ -451,7 +446,7 @@ contract FeedItemParse {
         -- through parse_feed_items. None has a decode of its own.
 
     @invariant DecodeRulesBelongToTheItem
-        -- Strict `tag` and `url_type` rejection and lenient `signals` dropping
+        -- Strict `tag`, `url_type` and `signals` rejection
         -- are properties of FeedItem's decode, not of any caller, so every
         -- caller gets them identically and none can opt out.
 
@@ -471,8 +466,7 @@ contract FeedItemParse {
 
     @guidance
         -- Implementation: src/feed/parse.rs::parse_feed_items, re-exported
-        -- from src/feed/mod.rs. The lenient half of the item decode is
-        -- src/models/tasks.rs::deserialize_lenient_signals.
+        -- from src/feed/mod.rs.
 }
 
 -- The host's process runner for a feed command: the operating system runs
@@ -710,7 +704,7 @@ rule VerifyFeed {
     -- stdout, and validates that it parses as Vec<FeedItem>. On success
     -- it prints a table of (external_id, title, tag, status) and exits 0.
     -- On failure (non-zero exit, parse failure including missing or
-    -- unknown tag, running past feed_command_timeout, or writing more than
+    -- unknown tag or an unknown signal, running past feed_command_timeout, or writing more than
     -- config.feed_output_cap_bytes, after either of which the whole process
     -- group is killed) it prints the error to stderr and exits 1.
     --
@@ -719,16 +713,6 @@ rule VerifyFeed {
     -- the validator must accept what the runtime accepts. It prints a
     -- warning to stderr that an empty feed may mean a misconfigured command
     -- (e.g. fetch-cve.sh with no repos configured) and exits 0.
-    --
-    -- An item carrying an UNRECOGNISED `signals` value is NOT a failure:
-    -- the signal is dropped per the FeedItem.signals contract, the item
-    -- still counts toward the valid-item total, and the exit status stays
-    -- 0. The drop IS reported, on stderr. verify-feed is the one feed
-    -- entry point with no app.log sink, so without this the lenient-decode
-    -- warning would be written to a no-op tracing dispatcher and lost --
-    -- a user debugging a typo'd signal would see only "N valid items" and
-    -- no indication anything was discarded. Reporting it on stderr rather
-    -- than stdout keeps the parsed-item table pipeable.
     --
     -- This is the supported way to debug a feed script before wiring it
     -- onto an epic's feed_command. It performs no DB writes.
@@ -747,10 +731,9 @@ rule VerifyFeed {
         -- a parse error also prints the first
         -- config.verify_feed_preview_chars characters of the stdout.
         -- cmd_verify_feed installs a stderr tracing subscriber before
-        -- parsing (it is the only feed path that does not call
-        -- init_app_log_subscriber), so lenient-decode warnings such as the
-        -- dropped-signal warning surface on the terminal instead of being
-        -- swallowed.
+        -- running the command (it is the only feed path that does not call
+        -- init_app_log_subscriber), so a warning the shared feed code logs
+        -- reaches the terminal instead of being swallowed.
 }
 
 -- == Installing the shipped feed scripts ==

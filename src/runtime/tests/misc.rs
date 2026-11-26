@@ -1469,7 +1469,7 @@ mod reparent_switches {
             )),
             "{said}"
         );
-        assert!(db.epic_orchestration(moved.id).await.is_none());
+        assert!(db.epic_orchestration(moved.id).await.unwrap().is_none());
     }
 
     #[tokio::test]
@@ -1489,6 +1489,6 @@ mod reparent_switches {
             .status_message()
             .unwrap_or_default()
             .contains("Switched off"));
-        assert!(db.epic_orchestration(moved.id).await.is_some());
+        assert!(db.epic_orchestration(moved.id).await.unwrap().is_some());
     }
 }

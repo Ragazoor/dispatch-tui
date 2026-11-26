@@ -40,7 +40,7 @@ pub use work_packages::{
 // Service error
 // ---------------------------------------------------------------------------
 
-/// Read task `id`, or say why it cannot be read: `UndecodableTask` when the
+/// Read task `id`, or say why it cannot be read: `Undecodable` when the
 /// shared store holds it but this board cannot decode it, `NotFound`
 /// otherwise (observability.allium: `ReadByIdReportsAnUndecodableTask`).
 pub async fn read_task<D: crate::store::TaskRead + ?Sized>(
@@ -57,7 +57,7 @@ pub async fn read_task<D: crate::store::TaskRead + ?Sized>(
 /// "task deleted", or why an undecodable task cannot be read.
 pub fn unreadable_task_reason(err: ServiceError) -> String {
     match err {
-        ServiceError::UndecodableTask(msg) => msg,
+        ServiceError::Undecodable(msg) => msg,
         _ => "task deleted".to_string(),
     }
 }
@@ -70,13 +70,29 @@ pub async fn task_missing<D: crate::store::TaskRead + ?Sized>(
     id: crate::models::TaskId,
 ) -> ServiceError {
     match db.get_undecodable_task_reason(id).await {
-        Some(reason) => ServiceError::UndecodableTask(format!(
-            "task {} is in the shared store but this board cannot decode it: {reason}. \
-             A newer dispatch probably wrote it; update this board, and do not recreate \
-             the task.",
-            id.0
+        Some(reason) => ServiceError::Undecodable(crate::models::cannot_decode(
+            format!("task {}", id.0),
+            reason,
         )),
         None => ServiceError::NotFound(format!("Task {} not found", id.0)),
+    }
+}
+
+/// The answer for an epic id the board does not hold: as [`task_missing`],
+/// an epic the store holds but this board cannot decode is not a missing one.
+pub async fn epic_missing<D: crate::store::TaskRead + ?Sized>(
+    db: &D,
+    id: crate::models::EpicId,
+) -> ServiceError {
+    let key = id.0.to_string();
+    match db
+        .unreadable_reason(crate::models::row_kind::EPIC, &key)
+        .await
+    {
+        Some(reason) => {
+            ServiceError::Undecodable(crate::models::cannot_decode(format!("epic {key}"), reason))
+        }
+        None => ServiceError::NotFound(format!("Epic {} not found", id.0)),
     }
 }
 
@@ -88,10 +104,10 @@ pub enum ServiceError {
     NotFound(String),
     /// Database or internal error; preserves the underlying anyhow source chain.
     Internal(anyhow::Error),
-    /// The shared store holds the task but this board cannot decode it
+    /// The shared store holds the row but this board cannot decode it
     /// (observability.allium: `ReadByIdReportsAnUndecodableTask`). Not a
     /// missing task, and nothing the caller can fix.
-    UndecodableTask(String),
+    Undecodable(String),
 }
 
 impl std::fmt::Display for ServiceError {
@@ -100,7 +116,7 @@ impl std::fmt::Display for ServiceError {
             ServiceError::Validation(msg) => write!(f, "{msg}"),
             ServiceError::NotFound(msg) => write!(f, "{msg}"),
             ServiceError::Internal(e) => write!(f, "{e}"),
-            ServiceError::UndecodableTask(msg) => write!(f, "{msg}"),
+            ServiceError::Undecodable(msg) => write!(f, "{msg}"),
         }
     }
 }

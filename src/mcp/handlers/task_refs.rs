@@ -105,9 +105,11 @@ fn resolve_one(
     }
 }
 
-/// Every orchestrator the board holds, with its epic's title.
+/// Every orchestrator the board holds, with its epic's title. Read from the
+/// names, so an orchestrator whose row cannot be decoded still resolves, and
+/// the tool it called then says why it cannot read it.
 pub(super) async fn orchestrator_refs(state: &crate::mcp::McpState) -> Vec<OrchestratorRef> {
-    let orchestrators = state.db.list_orchestrators().await;
+    let orchestrators = state.db.orchestrator_names().await;
     if orchestrators.is_empty() {
         return Vec::new();
     }
@@ -120,10 +122,10 @@ pub(super) async fn orchestrator_refs(state: &crate::mcp::McpState) -> Vec<Orche
         .collect();
     orchestrators
         .into_iter()
-        .map(|o| OrchestratorRef {
-            epic_title: titles.get(&o.epic_id).cloned().unwrap_or_default(),
-            name: o.name,
-            epic: o.epic_id,
+        .map(|(name, epic)| OrchestratorRef {
+            epic_title: titles.get(&epic).cloned().unwrap_or_default(),
+            name,
+            epic,
         })
         .collect()
 }

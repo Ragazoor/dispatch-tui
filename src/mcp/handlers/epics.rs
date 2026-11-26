@@ -168,7 +168,8 @@ async fn get_epic(state: &McpState, id: Option<Value>, epic_id: EpicId) -> JsonR
     ));
     text.push_str(&format!("\nSubtasks: {done_count}/{total} done"));
     text.push_str(&super::orchestration::epic_line(state, &epic).await);
-    if state.db.epic_orchestration(epic.id).await.is_some() {
+    // An unreadable switch is reported by `epic_line` above.
+    if matches!(state.db.epic_orchestration(epic.id).await, Ok(Some(_))) {
         text.push_str(&super::orchestrator_memory::epic_memory_lines(state, &epic).await);
     }
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
@@ -380,7 +381,18 @@ pub(super) async fn handle_epic_update(
     }
     let moved = match parsed.parent_epic_id {
         Some(new_parent) => {
-            crate::store::switches_a_move_turns_off(&*state.db, parsed.epic_id, new_parent).await
+            match crate::store::switches_a_move_turns_off(&*state.db, parsed.epic_id, new_parent)
+                .await
+            {
+                Ok(moved) => moved,
+                Err(e) => {
+                    return JsonRpcResponse::err(
+                        id,
+                        crate::mcp::handlers::types::INTERNAL_ERROR,
+                        format!("{e:#}"),
+                    )
+                }
+            }
         }
         None => None,
     };

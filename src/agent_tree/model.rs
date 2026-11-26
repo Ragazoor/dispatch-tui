@@ -132,8 +132,7 @@ impl TreeNode {
 /// concerned, `U` (unmerged, while the agent is mid-merge) is a modification
 /// the user needs to see, and `R`/`C` never arrive because rename detection is off.
 ///
-/// An unrecognised letter yields `None` and the line is skipped — this repo's
-/// soft-fail-decoding convention. One unparseable line must not blank the tree.
+/// An unrecognised letter yields `None`; [`parse_name_status`] fails on it.
 fn change_from_status(status: &str) -> Option<FileChange> {
     match status.chars().next()? {
         'A' => Some(FileChange::Added),
@@ -156,10 +155,10 @@ fn change_from_status(status: &str) -> Option<FileChange> {
 /// ambiguity. Nothing here trims, for the same reason: a leading or trailing
 /// space is part of the filename.
 ///
-/// A trailing status with no path, and any status letter this build does not
-/// recognise, are skipped rather than erroring — this repo's
-/// soft-fail-decoding convention. One unreadable record must not blank the tree.
-pub fn parse_name_status(output: &str) -> Vec<GitFileChange> {
+/// A trailing status with no path, or a status letter this build does not
+/// recognise, fails the parse naming the record: the tree keeps its last good
+/// answer under the failure notice rather than drop a changed file.
+pub fn parse_name_status(output: &str) -> anyhow::Result<Vec<GitFileChange>> {
     let mut changes = Vec::new();
     // The stream ends with a NUL, so the final split segment is empty; taking
     // status and path strictly in pairs ignores it without a special case.
@@ -169,12 +168,12 @@ pub fn parse_name_status(output: &str) -> Vec<GitFileChange> {
             continue;
         }
         let Some(path) = fields.next().filter(|p| !p.is_empty()) else {
-            tracing::warn!(status, "skipping trailing git diff status with no path");
-            break;
+            anyhow::bail!("git reported status {status:?} with no path");
         };
         let Some(change) = change_from_status(status) else {
-            tracing::warn!(status, path, "skipping git diff record with unknown status");
-            continue;
+            anyhow::bail!(
+                "git reported status {status:?} for {path:?}, which this build does not know"
+            );
         };
         changes.push(GitFileChange {
             path: PathBuf::from(path),
@@ -184,7 +183,7 @@ pub fn parse_name_status(output: &str) -> Vec<GitFileChange> {
             counts: None,
         });
     }
-    changes
+    Ok(changes)
 }
 
 /// Parse the output of `git ls-files --others --exclude-standard -z`: a
@@ -222,10 +221,9 @@ pub fn parse_untracked(output: &str) -> Vec<GitFileChange> {
 /// rather than as a third whitespace-delimited field — a filename may contain a
 /// tab, and splitting on every tab would truncate it.
 ///
-/// An unreadable record is skipped, not guessed at, in line with this repo's
-/// soft-fail-decoding convention. One bad record must not cost the caller the
-/// counts of every other path.
-pub fn parse_numstat(output: &str) -> BTreeMap<PathBuf, LineCounts> {
+/// A record this build cannot read fails the parse naming it, as in
+/// [`parse_name_status`].
+pub fn parse_numstat(output: &str) -> anyhow::Result<BTreeMap<PathBuf, LineCounts>> {
     let mut counts = BTreeMap::new();
 
     for record in output.split('\0').filter(|r| !r.is_empty()) {
@@ -233,36 +231,29 @@ pub fn parse_numstat(output: &str) -> BTreeMap<PathBuf, LineCounts> {
         let (Some(added), Some(removed), Some(path)) =
             (fields.next(), fields.next(), fields.next())
         else {
-            tracing::warn!(record, "skipping malformed git numstat record");
-            continue;
+            anyhow::bail!("git numstat record {record:?} is not <added>\t<removed>\t<path>");
         };
         if path.is_empty() {
-            tracing::warn!(record, "skipping git numstat record with no path");
-            continue;
+            anyhow::bail!("git numstat record {record:?} has no path");
         }
         // A binary diff. Not an error and not a zero — see the doc comment.
         if added == "-" || removed == "-" {
             continue;
         }
         let (Ok(added), Ok(removed)) = (added.parse::<u32>(), removed.parse::<u32>()) else {
-            tracing::warn!(
-                record,
-                "skipping git numstat record with unparseable counts"
-            );
-            continue;
+            anyhow::bail!("git numstat record {record:?} has counts that are not numbers");
         };
         counts.insert(PathBuf::from(path), LineCounts { added, removed });
     }
 
-    counts
+    Ok(counts)
 }
 
 /// Fold a numstat map into the change set, matching on path.
 ///
-/// A change with no entry in the map keeps `None`. That covers both the
-/// untracked paths — which the numstat query cannot see at all — and any
-/// tracked path whose record was skipped, and the two are deliberately not
-/// distinguished: the row shows no counts either way.
+/// A change with no entry in the map keeps `None`: an untracked path, which
+/// the numstat query cannot see at all, or a binary file, for which git gives
+/// no counts.
 pub fn attach_line_counts(changes: &mut [GitFileChange], counts: &BTreeMap<PathBuf, LineCounts>) {
     for change in changes {
         if let Some(found) = counts.get(&change.path) {

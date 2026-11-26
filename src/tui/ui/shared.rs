@@ -240,6 +240,9 @@ pub(in crate::tui::ui) fn render_top_indicators(frame: &mut Frame, app: &App, ar
     {
         parts.push(span);
     }
+    if let Some(span) = unreadable_rows_span(app.unreadable_rows) {
+        parts.push(span);
+    }
     // Epic indicators — only in epic view
     if let ViewMode::Epic { epic_id, .. } = app.view_mode() {
         if let Some(epic) = app.epics().iter().find(|e| e.id == *epic_id) {
@@ -608,6 +611,17 @@ pub(in crate::tui::ui) fn connection_status_span(
         ConnectionStatus::Failed => (format!("failed: {}  ", reason()), RED),
     };
     Some(Span::styled(label, Style::default().fg(colour)))
+}
+
+/// The rows the board left out (observability.allium:
+/// UnreadableRowsIndicator): nothing at zero, else the count as an alarm.
+fn unreadable_rows_span(count: usize) -> Option<Span<'static>> {
+    let label = match count {
+        0 => return None,
+        1 => "1 unreadable row  ".to_string(),
+        n => format!("{n} unreadable rows  "),
+    };
+    Some(Span::styled(label, Style::default().fg(RED)))
 }
 
 /// The store address as the top row shows it: the scheme and a trailing slash

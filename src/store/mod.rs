@@ -112,6 +112,14 @@ pub trait TaskRead: Send + Sync {
     /// store holds that task but [`get_task`](Self::get_task) answers `None`
     /// for it (observability.allium: `ReadByIdReportsAnUndecodableTask`).
     async fn get_undecodable_task_reason(&self, id: TaskId) -> Option<String>;
+    /// Every row the store delivered that this board cannot decode
+    /// (observability.allium: `BulkReadSkipsUndecodableRow`).
+    async fn unreadable_rows(&self) -> Vec<crate::models::UnreadableRow>;
+    /// How many rows [`Self::unreadable_rows`] lists.
+    async fn unreadable_count(&self) -> usize;
+    /// Why the `kind` row `key` did not decode, when the board holds one that
+    /// did not.
+    async fn unreadable_reason(&self, kind: &str, key: &str) -> Option<String>;
     async fn list_all(&self) -> Vec<Task>;
     /// The tasks [`Task::is_live_agent`] accepts and the tasks
     /// [`Task::is_detached`] accepts, each ordered by id — the agent-tree
@@ -124,8 +132,9 @@ pub trait TaskRead: Send + Sync {
     /// `bookmarked` line and filter.
     async fn bookmarked_task_ids(&self) -> Vec<TaskId>;
     /// `core.allium: ReadyMark`: the ready mark on `id`, if it has one. A
-    /// row that does not decode reads as none.
-    async fn ready_mark(&self, id: TaskId) -> Option<crate::models::ReadyMark>;
+    /// row that does not decode is an error (observability.allium:
+    /// `ReadByKeyReportsAnUnreadableOrchestrationRow`).
+    async fn ready_mark(&self, id: TaskId) -> Result<Option<crate::models::ReadyMark>>;
     /// The tasks with a ready mark, ascending: the list form's " ready".
     async fn ready_task_ids(&self) -> Vec<TaskId>;
     /// One archived task (`core.allium: ArchivedTask`), asked of the STORE:
@@ -648,16 +657,28 @@ const MAX_CHAIN: usize = 64;
 pub async fn covering(
     db: &dyn TaskReadStore,
     epic: Option<EpicId>,
-) -> Option<(crate::models::Epic, crate::models::EpicOrchestration)> {
+) -> Result<Option<(crate::models::Epic, crate::models::EpicOrchestration)>> {
     let mut next = epic;
     for _ in 0..MAX_CHAIN {
-        let found = db.get_epic(next?).await?;
-        if let Some(on) = db.epic_orchestration(found.id).await {
-            return Some((found, on));
+        let Some(id) = next else {
+            return Ok(None);
+        };
+        let Some(found) = db.get_epic(id).await else {
+            let key = id.0.to_string();
+            if let Some(reason) = db
+                .unreadable_reason(crate::models::row_kind::EPIC, &key)
+                .await
+            {
+                anyhow::bail!(crate::models::cannot_decode(format!("epic {key}"), reason));
+            }
+            return Ok(None);
+        };
+        if let Some(on) = db.epic_orchestration(found.id).await? {
+            return Ok(Some((found, on)));
         }
         next = found.parent_epic_id;
     }
-    None
+    Ok(None)
 }
 
 /// `epics.allium: ReparentingKeepsOneOrchestratorOnAPath`, read before the
@@ -668,18 +689,20 @@ pub async fn switches_a_move_turns_off(
     db: &dyn TaskReadStore,
     epic: EpicId,
     new_parent: Option<EpicId>,
-) -> Option<(EpicId, Vec<(EpicId, String)>)> {
-    let (above, _) = covering(db, new_parent).await?;
+) -> Result<Option<(EpicId, Vec<(EpicId, String)>)>> {
+    let Some((above, _)) = covering(db, new_parent).await? else {
+        return Ok(None);
+    };
     let epics = db.list_epics().await;
     let subtree = crate::models::descendant_epic_ids(epic, &epics);
     let mut off = Vec::new();
     for e in epics.iter().filter(|e| subtree.contains(&e.id)) {
-        if db.epic_orchestration(e.id).await.is_some() {
+        if db.epic_orchestration(e.id).await?.is_some() {
             off.push((e.id, e.title.clone()));
         }
     }
     off.sort_unstable_by_key(|(id, _)| *id);
-    Some((above.id, off))
+    Ok(Some((above.id, off)))
 }
 
 /// What a move says about the switches it turned off, one line each, in the
@@ -704,10 +727,15 @@ pub fn switched_off_lines(above: EpicId, off: &[(EpicId, String)]) -> Vec<String
 #[async_trait::async_trait]
 pub trait OrchestratorStore: Send + Sync {
     /// Every orchestrator this board's subscription holds, every machine's.
-    /// A row that does not decode is left out.
+    /// A row that does not decode is left out, and listed by
+    /// [`TaskRead::unreadable_rows`].
     async fn list_orchestrators(&self) -> Vec<crate::models::Orchestrator>;
-    /// The orchestrator that holds `name`, if this board holds it.
-    async fn orchestrator_named(&self, name: &str) -> Option<crate::models::Orchestrator>;
+    /// Every orchestrator row's name and epic, read raw, so a name resolves
+    /// to its orchestrator even when the rest of its row cannot be decoded.
+    async fn orchestrator_names(&self) -> Vec<(String, EpicId)>;
+    /// The orchestrator that holds `name`, if this board holds it; an error
+    /// when it holds that row but cannot decode it.
+    async fn orchestrator_named(&self, name: &str) -> Result<Option<crate::models::Orchestrator>>;
     /// `BoardRunsItsOrchestrators`'s create, once per epic and host.
     async fn ensure_orchestrator(&self, epic: EpicId, host: &str) -> Result<()>;
     /// `StartOrchestratorSession`. `resumed`: the board continues the
@@ -810,8 +838,11 @@ pub trait EpicRead: Send + Sync {
     /// Use instead of looping over epics and calling list_tasks_for_epic() per epic.
     async fn list_all_tasks_with_epic_id(&self) -> Vec<Task>;
     /// `core.allium: EpicOrchestration`: the orchestrator switch on `id`
-    /// itself, if it is on. A row that does not decode reads as none.
-    async fn epic_orchestration(&self, id: EpicId) -> Option<crate::models::EpicOrchestration>;
+    /// itself, if it is on. A row that does not decode is an error.
+    async fn epic_orchestration(
+        &self,
+        id: EpicId,
+    ) -> Result<Option<crate::models::EpicOrchestration>>;
     /// Every orchestrator switch this board holds. A row that does not
     /// decode is left out.
     async fn list_epic_orchestrations(&self) -> Vec<crate::models::EpicOrchestration>;
@@ -1515,6 +1546,33 @@ impl Store {
     #[cfg(test)]
     pub(crate) fn plant_undecodable_task(&self, id: i64) {
         self.plant_undecodable_task_in_epic(id, 0);
+    }
+
+    /// Plant epic `id` as a row this board cannot decode (a status a newer
+    /// binary wrote), as the subscription would deliver it.
+    #[cfg(test)]
+    pub(crate) fn plant_undecodable_epic(&self, id: i64) {
+        let mut row = crate::sync::encode::create_epic_row(
+            "From the future",
+            "",
+            None,
+            MEMORY_USER_ID,
+            "2026-10-11 12:00:00.000",
+        );
+        row.id = id;
+        row.status = "teleported".into();
+        self.rows.upsert_epic(&row);
+    }
+
+    /// Make every orchestrator row one this board cannot decode (a
+    /// `started_at` that is not a timestamp), as the subscription would
+    /// deliver a row a newer binary wrote.
+    #[cfg(test)]
+    pub(crate) fn corrupt_orchestrator_rows(&self) {
+        for mut row in self.rows.orchestrators() {
+            row.started_at = "yesterday".into();
+            self.rows.upsert_orchestrator(&row);
+        }
     }
 
     /// Plant epic `id` under `parent`, an epic the board does not hold, as

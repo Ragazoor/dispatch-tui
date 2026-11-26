@@ -982,6 +982,7 @@ impl TuiRuntime {
         // DispatchingFeedback follows the row (dispatch.allium).
         let requests = db.dispatch_requests().await;
         let orchestration = db.orchestration_board().await;
+        let unreadable = db.unreadable_count().await;
         let messages = vec![
             Message::Task(TaskMessage::Refresh(tasks)),
             Message::Task(TaskMessage::UnseenRefreshed(unseen)),
@@ -992,6 +993,9 @@ impl TuiRuntime {
             Message::BaseBranchesUpdated(super::group_base_branches_by_repo(pairs)),
             Message::Task(TaskMessage::DispatchRequestsRefreshed(requests.clone())),
             Message::Epic(EpicMessage::OrchestrationRefreshed(Box::new(orchestration))),
+            Message::System(
+                crate::tui::messages::SystemMessage::UnreadableRowsRefreshed(unreadable),
+            ),
         ];
         (messages, requests)
     }

@@ -15,17 +15,15 @@
 //!   `models` constructors, and timestamps through
 //!   [`super::parse_datetime`]. What is written here is the field
 //!   mapping and the sentinel undo — nothing that parses.
-//! - **The soft-fail policy is applied field by field.** A malformed
-//!   `tmux_window` is dropped with a warning and an unknown status is refused,
-//!   because a row that renders one way from one read and another way from
-//!   the next is worse than either.
+//! - **Unknown values are refused.** Every enum column refuses a value this
+//!   build does not know; the one exception, a malformed `tmux_window`, is
+//!   dropped with a warning (`core.allium`, "Storage Boundary Validation").
 //!
 //! # Why absence is refused rather than defaulted
 //!
-//! An unknown enum fails the row. The caller drops it, so a task written by a
-//! newer binary is missing from the board rather than sitting on it with a
-//! plausible wrong status — the same bargain `drop_undecodable` makes for
-//! every bulk read.
+//! An unknown enum fails the row. The caller leaves it out and lists it, so a
+//! task written by a newer binary is missing from the board, and counted on
+//! it, rather than sitting on it with a plausible wrong status.
 
 use chrono::{DateTime, Utc};
 
@@ -283,6 +281,11 @@ pub fn epic(row: &bindings::Epic) -> Decoded<Epic> {
 
     let status = TaskStatus::parse(&row.status)
         .ok_or_else(|| DecodeError::new(T, row.id, format!("unknown status {:?}", row.status)))?;
+    let feed_role = FeedRole::parse(&row.feed_role).ok_or_else(|| {
+        DecodeError::new(T, row.id, format!("unknown feed_role {:?}", row.feed_role))
+    })?;
+    let origin = EpicOrigin::parse(&row.origin)
+        .ok_or_else(|| DecodeError::new(T, row.id, format!("unknown origin {:?}", row.origin)))?;
 
     Ok(Epic {
         id: EpicId(row.id),
@@ -296,19 +299,8 @@ pub fn epic(row: &bindings::Epic) -> Decoded<Epic> {
         feed_interval_secs: id(row.feed_interval_secs),
         group_by_repo: row.group_by_repo,
         feed_append_only: row.feed_append_only,
-        // Soft-failed to a default rather than refused: a role written by a
-        // newer binary must not take the epic and every task under it off the
-        // board.
-        feed_role: FeedRole::parse(&row.feed_role).unwrap_or_else(|| {
-            let count = super::bump_decode_fallback();
-            tracing::warn!(count, value = %row.feed_role, "unknown feed_role from the shared store; defaulting to none");
-            FeedRole::None
-        }),
-        origin: EpicOrigin::parse(&row.origin).unwrap_or_else(|| {
-            let count = super::bump_decode_fallback();
-            tracing::warn!(count, value = %row.origin, "unknown epic origin from the shared store; defaulting to manual");
-            EpicOrigin::Manual
-        }),
+        feed_role,
+        origin,
         feed_setter: text(&row.feed_command_set_by)
             .or_else(|| text(&row.created_by))
             .map(str::to_owned),

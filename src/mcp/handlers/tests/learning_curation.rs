@@ -709,7 +709,7 @@ async fn the_list_form_with_an_unknown_epic_answers_not_found() {
     .await;
 
     assert!(is_error(&resp));
-    assert_eq!(error_message(&resp), "epic 9999 not found");
+    assert_eq!(error_message(&resp), "Epic 9999 not found");
 }
 
 #[tokio::test]

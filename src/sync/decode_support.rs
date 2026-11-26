@@ -3,13 +3,14 @@
 
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 
-/// Process-wide count of decode soft-fails: defaulted enum values plus rows
-/// dropped by a bulk read. See [`decode_fallback_count`].
+/// Process-wide count of decode failures: rows left out because they did not
+/// decode, plus malformed `tmux_window` values read as none. See
+/// [`decode_fallback_count`].
 static DECODE_FALLBACKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Bump the decode-fallback counter and return the new total, so callers can
-/// include `count=N` in their `tracing::warn!`. Call this from every soft-fail
-/// branch — see the soft-fail-decoding section of `docs/conventions.md`.
+/// include `count=N` in their `tracing::warn!`. See "Unreadable values are
+/// shown, never defaulted" in `docs/conventions.md`.
 ///
 /// Call it on its own line, **not** inline as a `tracing::warn!` field value:
 /// the macro skips evaluating its field expressions when no subscriber has the
@@ -20,11 +21,9 @@ pub(super) fn bump_decode_fallback() -> u64 {
     DECODE_FALLBACKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
 }
 
-/// Number of decode soft-fails since process start: unknown enum values that
-/// were defaulted, plus rows skipped by a bulk read because they could not be
-/// decoded. Monotonic and never reset — compare deltas, not absolutes (the
-/// test suite shares one process). See the decode-failure-policy section of
-/// `docs/conventions.md`.
+/// Number of decode failures since process start (see [`bump_decode_fallback`]).
+/// Monotonic and never reset — compare deltas, not absolutes (the test suite
+/// shares one process).
 pub fn decode_fallback_count() -> u64 {
     DECODE_FALLBACKS.load(std::sync::atomic::Ordering::Relaxed)
 }

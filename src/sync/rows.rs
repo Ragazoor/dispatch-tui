@@ -45,6 +45,7 @@ use crate::models::{
 use crate::spacetime::bindings;
 
 use super::decode;
+use crate::models::row_kind;
 
 /// One `repo_paths` row: the shared list of repositories the board offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +92,31 @@ pub struct PollOwnerRow {
     pub host: String,
 }
 
+/// A row listed in `Rows::unreadable`: why it did not decode, and a
+/// fingerprint of the row, so a view's retire can tell whether the listing is
+/// its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Unreadable {
+    reason: String,
+    raw: u64,
+}
+
+/// A hash of `row`'s `Debug` form, taken without building the string. The
+/// binding types derive `Debug` and `PartialEq` but not `Hash`.
+fn fingerprint(row: &dyn std::fmt::Debug) -> u64 {
+    use std::hash::Hasher;
+    struct Hashing(std::collections::hash_map::DefaultHasher);
+    impl std::fmt::Write for Hashing {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.write(s.as_bytes());
+            Ok(())
+        }
+    }
+    let mut hashing = Hashing(std::collections::hash_map::DefaultHasher::new());
+    let _ = std::fmt::write(&mut hashing, format_args!("{row:?}"));
+    hashing.0.finish()
+}
+
 #[derive(Default)]
 struct Rows {
     tasks: BTreeMap<i64, Task>,
@@ -110,6 +136,11 @@ struct Rows {
     /// row is the one the mark belongs to (an undecodable-to-undecodable
     /// update is insert(new) then delete(old)).
     undecodable_tasks: BTreeMap<i64, bindings::Task>,
+    /// Every other row decoded on arrival that did not decode, by kind and
+    /// key, with why and the raw row it was (observability.allium:
+    /// `BulkReadSkipsUndecodableRow`). Tasks keep theirs in
+    /// `undecodable_tasks`.
+    unreadable: BTreeMap<(&'static str, String), Unreadable>,
     epics: BTreeMap<i64, Epic>,
     repo_paths: BTreeMap<i64, RepoPathRow>,
     repo_base_branches: BTreeMap<i64, RepoBaseBranchRow>,
@@ -214,6 +245,51 @@ struct Rows {
 }
 
 impl Rows {
+    /// Warn of and list a row of `kind` that did not decode. `true` when
+    /// that changed the list.
+    fn mark_unreadable(
+        &mut self,
+        kind: &'static str,
+        key: impl ToString,
+        reason: &dyn std::fmt::Display,
+        raw: &dyn std::fmt::Debug,
+    ) -> bool {
+        super::drop_undecodable(kind, reason);
+        let entry = Unreadable {
+            reason: reason.to_string(),
+            raw: fingerprint(raw),
+        };
+        let key = (kind, key.to_string());
+        if self.unreadable.get(&key) == Some(&entry) {
+            return false;
+        }
+        self.unreadable.insert(key, entry);
+        true
+    }
+
+    fn unmark_unreadable(&mut self, kind: &'static str, key: impl ToString) -> bool {
+        self.unreadable.remove(&(kind, key.to_string())).is_some()
+    }
+
+    /// Forget the listing of `kind` `key` only while it is `old`'s, as
+    /// [`remove_if_held`] does for a decoded row.
+    fn retire_unreadable(
+        &mut self,
+        kind: &'static str,
+        key: impl ToString,
+        old: &dyn std::fmt::Debug,
+    ) -> bool {
+        let key = (kind, key.to_string());
+        let held = self
+            .unreadable
+            .get(&key)
+            .is_some_and(|u| u.raw == fingerprint(old));
+        if held {
+            self.unreadable.remove(&key);
+        }
+        held
+    }
+
     /// Drop `agent` from the current-agent index, if it is what it holds.
     fn index_agent_out(&mut self, agent: i64) {
         if let Some(old) = self.agents.get(&agent) {
@@ -269,6 +345,8 @@ impl Rows {
 
     fn is_empty(&self) -> bool {
         self.tasks.is_empty()
+            && self.undecodable_tasks.is_empty()
+            && self.unreadable.is_empty()
             && self.epics.is_empty()
             && self.repo_paths.is_empty()
             && self.repo_base_branches.is_empty()
@@ -363,6 +441,26 @@ impl SharedRows {
         }
     }
 
+    /// Take a row kept raw and decoded on read, listing it while it does not
+    /// decode (observability.allium: `BulkReadSkipsUndecodableRow`).
+    fn upsert_raw<R: Clone + std::fmt::Debug, D>(
+        &self,
+        kind: &'static str,
+        key: i64,
+        row: &R,
+        decoded: Result<D, decode::DecodeError>,
+        table: fn(&mut Rows) -> &mut BTreeMap<i64, R>,
+    ) {
+        self.write(|rows| {
+            match &decoded {
+                Ok(_) => rows.unmark_unreadable(kind, key),
+                Err(e) => rows.mark_unreadable(kind, key, e, row),
+            };
+            table(rows).insert(key, row.clone());
+            true
+        });
+    }
+
     fn read<T>(&self, f: impl FnOnce(&Rows) -> T) -> T {
         let rows = self.rows.read().unwrap_or_else(|e| e.into_inner());
         f(&rows)
@@ -387,20 +485,20 @@ impl SharedRows {
         }
         match decode::task(row) {
             Ok(task) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::TASK, task.id.0);
                 rows.undecodable_tasks.remove(&task.id.0);
                 rows.raw_tasks.insert(task.id.0, row.clone());
                 rows.tasks.insert(task.id.0, task);
                 true
             }),
             Err(e) => {
-                super::drop_undecodable("task", &e);
                 // Dropped from the board, but remembered by id and epic so a
                 // delete pre-check can still count it.
                 self.write(|rows| {
                     rows.tasks.remove(&row.id);
                     rows.raw_tasks.remove(&row.id);
                     rows.undecodable_tasks.insert(row.id, row.clone());
-                    false
+                    rows.mark_unreadable(row_kind::TASK, row.id, &e, row)
                 });
             }
         }
@@ -408,7 +506,8 @@ impl SharedRows {
 
     pub fn remove_task(&self, id: TaskId) {
         self.write(|rows| {
-            let undecodable = rows.undecodable_tasks.remove(&id.0).is_some();
+            rows.undecodable_tasks.remove(&id.0);
+            let undecodable = rows.unmark_unreadable(row_kind::TASK, id.0);
             rows.raw_tasks.remove(&id.0);
             rows.tasks.remove(&id.0).is_some() || undecodable
         });
@@ -429,7 +528,10 @@ impl SharedRows {
         if decode::task(old).is_err() {
             // Never stored decoded; only its undecodable mark can remain.
             let id = old.id;
-            self.write(|rows| remove_if_held(&mut rows.undecodable_tasks, &id, old));
+            self.write(|rows| {
+                remove_if_held(&mut rows.undecodable_tasks, &id, old);
+                rows.retire_unreadable(row_kind::TASK, id, old)
+            });
             return;
         }
         self.write(|rows| retire_raw(&mut rows.raw_tasks, &mut rows.tasks, &old.id, old));
@@ -438,6 +540,7 @@ impl SharedRows {
     /// An epic row left a per-caller view. As [`Self::retire_task`].
     pub fn retire_epic(&self, old: &bindings::Epic) {
         if decode::epic(old).is_err() {
+            self.write(|rows| rows.retire_unreadable(row_kind::EPIC, old.id, old));
             return;
         }
         self.write(|rows| retire_raw(&mut rows.raw_epics, &mut rows.epics, &old.id, old));
@@ -451,17 +554,18 @@ impl SharedRows {
         }
         match decode::epic(row) {
             Ok(epic) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::EPIC, epic.id.0);
                 rows.raw_epics.insert(epic.id.0, row.clone());
                 rows.epics.insert(epic.id.0, epic);
                 true
             }),
             Err(e) => {
-                super::drop_undecodable("epic", &e);
                 // As `upsert_task`: a row that stops decoding leaves the
                 // board rather than lingering in its old form.
                 self.write(|rows| {
                     rows.raw_epics.remove(&row.id);
-                    rows.epics.remove(&row.id).is_some()
+                    let removed = rows.epics.remove(&row.id).is_some();
+                    rows.mark_unreadable(row_kind::EPIC, row.id, &e, row) || removed
                 });
             }
         }
@@ -469,8 +573,9 @@ impl SharedRows {
 
     pub fn remove_epic(&self, id: EpicId) {
         self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::EPIC, id.0);
             rows.raw_epics.remove(&id.0);
-            rows.epics.remove(&id.0).is_some()
+            rows.epics.remove(&id.0).is_some() || unmarked
         });
     }
 
@@ -537,35 +642,42 @@ impl SharedRows {
             Ok(learning) => {
                 let embedding = row.embedding.clone();
                 self.write(|rows| {
+                    rows.unmark_unreadable(row_kind::LEARNING, learning.id.0);
                     rows.learnings.insert(learning.id.0, (learning, embedding));
                     true
                 })
             }
             Err(e) => {
-                super::drop_undecodable("learning", &e);
                 // As `upsert_task`: a row that stops decoding leaves the
                 // board rather than lingering in its old form.
-                self.write(|rows| rows.learnings.remove(&row.id).is_some());
+                self.write(|rows| {
+                    let removed = rows.learnings.remove(&row.id).is_some();
+                    rows.mark_unreadable(row_kind::LEARNING, row.id, &e, row) || removed
+                });
             }
         }
     }
 
     pub fn remove_learning(&self, id: LearningId) {
-        self.write(|rows| rows.learnings.remove(&id.0).is_some());
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::LEARNING, id.0);
+            rows.learnings.remove(&id.0).is_some() || unmarked
+        });
     }
 
     pub fn upsert_learning_retrieval(&self, row: &bindings::LearningRetrieval) {
         match decode::learning_retrieval(row) {
             Ok(retrieval) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::LEARNING_RETRIEVAL, row.id);
                 rows.raw_learning_retrievals.insert(row.id, row.clone());
                 rows.learning_retrievals.insert(retrieval.id, retrieval);
                 true
             }),
             Err(e) => {
-                super::drop_undecodable("learning retrieval", &e);
                 self.write(|rows| {
                     rows.raw_learning_retrievals.remove(&row.id);
-                    rows.learning_retrievals.remove(&row.id).is_some()
+                    let removed = rows.learning_retrievals.remove(&row.id).is_some();
+                    rows.mark_unreadable(row_kind::LEARNING_RETRIEVAL, row.id, &e, row) || removed
                 });
             }
         }
@@ -573,8 +685,9 @@ impl SharedRows {
 
     pub fn remove_learning_retrieval(&self, id: i64) {
         self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::LEARNING_RETRIEVAL, id);
             rows.raw_learning_retrievals.remove(&id);
-            rows.learning_retrievals.remove(&id).is_some()
+            rows.learning_retrievals.remove(&id).is_some() || unmarked
         });
     }
 
@@ -616,14 +729,20 @@ impl SharedRows {
     }
 
     pub fn upsert_epic_orchestration(&self, row: &bindings::EpicOrchestration) {
-        self.write(|rows| {
-            rows.epic_orchestrations.insert(row.epic_id, row.clone());
-            true
-        });
+        self.upsert_raw(
+            row_kind::EPIC_ORCHESTRATION,
+            row.epic_id,
+            row,
+            decode::epic_orchestration(row),
+            |rows| &mut rows.epic_orchestrations,
+        );
     }
 
     pub fn remove_epic_orchestration(&self, epic: EpicId) {
-        self.write(|rows| rows.epic_orchestrations.remove(&epic.0).is_some());
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::EPIC_ORCHESTRATION, epic.0);
+            rows.epic_orchestrations.remove(&epic.0).is_some() || unmarked
+        });
     }
 
     /// Every orchestrator switch this subscription holds.
@@ -637,14 +756,20 @@ impl SharedRows {
     }
 
     pub fn upsert_ready_mark(&self, row: &bindings::ReadyMark) {
-        self.write(|rows| {
-            rows.ready_marks.insert(row.task_id, row.clone());
-            true
-        });
+        self.upsert_raw(
+            row_kind::READY_MARK,
+            row.task_id,
+            row,
+            decode::ready_mark(row),
+            |rows| &mut rows.ready_marks,
+        );
     }
 
     pub fn remove_ready_mark(&self, task: TaskId) {
-        self.write(|rows| rows.ready_marks.remove(&task.0).is_some());
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::READY_MARK, task.0);
+            rows.ready_marks.remove(&task.0).is_some() || unmarked
+        });
     }
 
     /// Every ready mark this subscription holds, by task.
@@ -658,14 +783,20 @@ impl SharedRows {
     }
 
     pub fn upsert_orchestrator(&self, row: &bindings::Orchestrator) {
-        self.write(|rows| {
-            rows.orchestrators.insert(row.id, row.clone());
-            true
-        });
+        self.upsert_raw(
+            row_kind::ORCHESTRATOR,
+            row.id,
+            row,
+            decode::orchestrator(row),
+            |rows| &mut rows.orchestrators,
+        );
     }
 
     pub fn remove_orchestrator(&self, id: i64) {
-        self.write(|rows| rows.orchestrators.remove(&id).is_some());
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::ORCHESTRATOR, id);
+            rows.orchestrators.remove(&id).is_some() || unmarked
+        });
     }
 
     /// Every orchestrator this subscription holds (`core.allium:
@@ -675,14 +806,20 @@ impl SharedRows {
     }
 
     pub fn upsert_orchestrator_log_entry(&self, row: &bindings::OrchestratorLogEntry) {
-        self.write(|rows| {
-            rows.orchestrator_log.insert(row.id, row.clone());
-            true
-        });
+        self.upsert_raw(
+            row_kind::ORCHESTRATOR_LOG_ENTRY,
+            row.id,
+            row,
+            decode::orchestrator_log_entry(row),
+            |rows| &mut rows.orchestrator_log,
+        );
     }
 
     pub fn remove_orchestrator_log_entry(&self, id: i64) {
-        self.write(|rows| rows.orchestrator_log.remove(&id).is_some());
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::ORCHESTRATOR_LOG_ENTRY, id);
+            rows.orchestrator_log.remove(&id).is_some() || unmarked
+        });
     }
 
     /// Every log entry this subscription holds, oldest first.
@@ -691,14 +828,20 @@ impl SharedRows {
     }
 
     pub fn upsert_epic_note(&self, row: &bindings::EpicNote) {
-        self.write(|rows| {
-            rows.epic_notes.insert(row.id, row.clone());
-            true
-        });
+        self.upsert_raw(
+            row_kind::EPIC_NOTE,
+            row.id,
+            row,
+            decode::epic_note(row),
+            |rows| &mut rows.epic_notes,
+        );
     }
 
     pub fn remove_epic_note(&self, id: i64) {
-        self.write(|rows| rows.epic_notes.remove(&id).is_some());
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::EPIC_NOTE, id);
+            rows.epic_notes.remove(&id).is_some() || unmarked
+        });
     }
 
     /// Every epic note this subscription holds, by id.
@@ -707,14 +850,20 @@ impl SharedRows {
     }
 
     pub fn upsert_waiting_item(&self, row: &bindings::WaitingItem) {
-        self.write(|rows| {
-            rows.waiting_items.insert(row.id, row.clone());
-            true
-        });
+        self.upsert_raw(
+            row_kind::WAITING_ITEM,
+            row.id,
+            row,
+            decode::waiting_item(row),
+            |rows| &mut rows.waiting_items,
+        );
     }
 
     pub fn remove_waiting_item(&self, id: i64) {
-        self.write(|rows| rows.waiting_items.remove(&id).is_some());
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::WAITING_ITEM, id);
+            rows.waiting_items.remove(&id).is_some() || unmarked
+        });
     }
 
     /// Every waiting item this subscription holds, by id.
@@ -835,15 +984,16 @@ impl SharedRows {
     pub fn upsert_work_package(&self, row: &bindings::WorkPackage) {
         match decode::work_package(row) {
             Ok(package) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::WORK_PACKAGE, row.id);
                 rows.raw_work_packages.insert(row.id, row.clone());
                 rows.work_packages.insert(package.id.0, package);
                 true
             }),
             Err(e) => {
-                super::drop_undecodable("work package", &e);
                 self.write(|rows| {
                     rows.raw_work_packages.remove(&row.id);
-                    rows.work_packages.remove(&row.id).is_some()
+                    let removed = rows.work_packages.remove(&row.id).is_some();
+                    rows.mark_unreadable(row_kind::WORK_PACKAGE, row.id, &e, row) || removed
                 });
             }
         }
@@ -851,24 +1001,26 @@ impl SharedRows {
 
     pub fn remove_work_package(&self, id: WorkPackageId) {
         self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::WORK_PACKAGE, id.0);
             rows.raw_work_packages.remove(&id.0);
-            rows.work_packages.remove(&id.0).is_some()
+            rows.work_packages.remove(&id.0).is_some() || unmarked
         });
     }
 
     pub fn upsert_work_package_link(&self, row: &bindings::WorkPackageLink) {
         match decode::work_package_link(row) {
             Ok(link) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::WORK_PACKAGE_LINK, &row.id);
                 rows.work_package_links.insert(row.id.clone(), link);
                 rows.raw_work_package_links
                     .insert(row.id.clone(), row.clone());
                 true
             }),
             Err(e) => {
-                super::drop_undecodable("work package link", &e);
                 self.write(|rows| {
                     rows.raw_work_package_links.remove(&row.id);
-                    rows.work_package_links.remove(&row.id).is_some()
+                    let removed = rows.work_package_links.remove(&row.id).is_some();
+                    rows.mark_unreadable(row_kind::WORK_PACKAGE_LINK, &row.id, &e, row) || removed
                 });
             }
         }
@@ -876,8 +1028,9 @@ impl SharedRows {
 
     pub fn remove_work_package_link(&self, id: String) {
         self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::WORK_PACKAGE_LINK, &id);
             rows.raw_work_package_links.remove(&id);
-            rows.work_package_links.remove(&id).is_some()
+            rows.work_package_links.remove(&id).is_some() || unmarked
         });
     }
 
@@ -887,15 +1040,16 @@ impl SharedRows {
     pub fn upsert_dispatch_request(&self, row: &bindings::DispatchRequest) {
         match decode::dispatch_request(row) {
             Ok(request) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::DISPATCH_REQUEST, row.id);
                 rows.raw_dispatch_requests.insert(row.id, row.clone());
                 rows.dispatch_requests.insert(request.id.0, request);
                 true
             }),
             Err(e) => {
-                super::drop_undecodable("dispatch request", &e);
                 self.write(|rows| {
                     rows.raw_dispatch_requests.remove(&row.id);
-                    rows.dispatch_requests.remove(&row.id).is_some()
+                    let removed = rows.dispatch_requests.remove(&row.id).is_some();
+                    rows.mark_unreadable(row_kind::DISPATCH_REQUEST, row.id, &e, row) || removed
                 });
             }
         }
@@ -903,8 +1057,9 @@ impl SharedRows {
 
     pub fn remove_dispatch_request(&self, id: i64) {
         self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::DISPATCH_REQUEST, id);
             rows.raw_dispatch_requests.remove(&id);
-            rows.dispatch_requests.remove(&id).is_some()
+            rows.dispatch_requests.remove(&id).is_some() || unmarked
         });
     }
 
@@ -912,6 +1067,7 @@ impl SharedRows {
     pub fn upsert_agent(&self, row: &bindings::Agent) {
         match decode::agent(row) {
             Ok(agent) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::AGENT, row.id);
                 rows.index_agent_out(agent.id.0);
                 rows.index_agent_in(&agent);
                 rows.raw_agents.insert(agent.id.0, row.clone());
@@ -919,11 +1075,11 @@ impl SharedRows {
                 true
             }),
             Err(e) => {
-                super::drop_undecodable("agent", &e);
                 self.write(|rows| {
                     rows.index_agent_out(row.id);
                     rows.raw_agents.remove(&row.id);
-                    rows.agents.remove(&row.id).is_some()
+                    let removed = rows.agents.remove(&row.id).is_some();
+                    rows.mark_unreadable(row_kind::AGENT, row.id, &e, row) || removed
                 });
             }
         }
@@ -932,8 +1088,9 @@ impl SharedRows {
     pub fn remove_agent(&self, id: AgentId) {
         self.write(|rows| {
             rows.index_agent_out(id.0);
+            let unmarked = rows.unmark_unreadable(row_kind::AGENT, id.0);
             rows.raw_agents.remove(&id.0);
-            rows.agents.remove(&id.0).is_some()
+            rows.agents.remove(&id.0).is_some() || unmarked
         });
     }
 
@@ -943,15 +1100,16 @@ impl SharedRows {
     pub fn upsert_session_request(&self, row: &bindings::SessionRequest) {
         match decode::session_request(row) {
             Ok(request) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::SESSION_REQUEST, row.id);
                 rows.raw_session_requests.insert(row.id, row.clone());
                 rows.session_requests.insert(request.id.0, request);
                 true
             }),
             Err(e) => {
-                super::drop_undecodable("session request", &e);
                 self.write(|rows| {
                     rows.raw_session_requests.remove(&row.id);
-                    rows.session_requests.remove(&row.id).is_some()
+                    let removed = rows.session_requests.remove(&row.id).is_some();
+                    rows.mark_unreadable(row_kind::SESSION_REQUEST, row.id, &e, row) || removed
                 });
             }
         }
@@ -962,15 +1120,16 @@ impl SharedRows {
     pub fn upsert_feed_request(&self, row: &bindings::FeedRequest) {
         match decode::feed_request(row) {
             Ok(request) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::FEED_REQUEST, row.id);
                 rows.raw_feed_requests.insert(row.id, row.clone());
                 rows.feed_requests.insert(request.id.0, request);
                 true
             }),
             Err(e) => {
-                super::drop_undecodable("feed request", &e);
                 self.write(|rows| {
                     rows.raw_feed_requests.remove(&row.id);
-                    rows.feed_requests.remove(&row.id).is_some()
+                    let removed = rows.feed_requests.remove(&row.id).is_some();
+                    rows.mark_unreadable(row_kind::FEED_REQUEST, row.id, &e, row) || removed
                 });
             }
         }
@@ -978,13 +1137,15 @@ impl SharedRows {
 
     pub fn remove_feed_request(&self, id: i64) {
         self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::FEED_REQUEST, id);
             rows.raw_feed_requests.remove(&id);
-            rows.feed_requests.remove(&id).is_some()
+            rows.feed_requests.remove(&id).is_some() || unmarked
         });
     }
 
     pub fn retire_feed_request(&self, old: &bindings::FeedRequest) {
         if decode::feed_request(old).is_err() {
+            self.write(|rows| rows.retire_unreadable(row_kind::FEED_REQUEST, old.id, old));
             return;
         }
         self.write(|rows| {
@@ -1010,8 +1171,9 @@ impl SharedRows {
 
     pub fn remove_session_request(&self, id: i64) {
         self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::SESSION_REQUEST, id);
             rows.raw_session_requests.remove(&id);
-            rows.session_requests.remove(&id).is_some()
+            rows.session_requests.remove(&id).is_some() || unmarked
         });
     }
 
@@ -1025,6 +1187,7 @@ impl SharedRows {
 
     pub fn retire_work_package(&self, old: &bindings::WorkPackage) {
         if decode::work_package(old).is_err() {
+            self.write(|rows| rows.retire_unreadable(row_kind::WORK_PACKAGE, old.id, old));
             return;
         }
         self.write(|rows| {
@@ -1041,6 +1204,7 @@ impl SharedRows {
     /// only there decode equal and a decoded compare erased the update.
     pub fn retire_work_package_link(&self, old: &bindings::WorkPackageLink) {
         if decode::work_package_link(old).is_err() {
+            self.write(|rows| rows.retire_unreadable(row_kind::WORK_PACKAGE_LINK, &old.id, old));
             return;
         }
         self.write(|rows| {
@@ -1068,6 +1232,7 @@ impl SharedRows {
 
     pub fn retire_learning(&self, old: &bindings::Learning) {
         let Ok(decoded) = decode::learning(old) else {
+            self.write(|rows| rows.retire_unreadable(row_kind::LEARNING, old.id, old));
             return;
         };
         self.write(|rows| {
@@ -1084,6 +1249,7 @@ impl SharedRows {
 
     pub fn retire_learning_retrieval(&self, old: &bindings::LearningRetrieval) {
         if decode::learning_retrieval(old).is_err() {
+            self.write(|rows| rows.retire_unreadable(row_kind::LEARNING_RETRIEVAL, old.id, old));
             return;
         }
         self.write(|rows| {
@@ -1105,27 +1271,45 @@ impl SharedRows {
     }
 
     pub fn retire_epic_orchestration(&self, old: &bindings::EpicOrchestration) {
-        self.write(|rows| remove_if_held(&mut rows.epic_orchestrations, &old.epic_id, old));
+        self.write(|rows| {
+            let unmarked = rows.retire_unreadable(row_kind::EPIC_ORCHESTRATION, old.epic_id, old);
+            remove_if_held(&mut rows.epic_orchestrations, &old.epic_id, old) || unmarked
+        });
     }
 
     pub fn retire_orchestrator(&self, old: &bindings::Orchestrator) {
-        self.write(|rows| remove_if_held(&mut rows.orchestrators, &old.id, old));
+        self.write(|rows| {
+            let unmarked = rows.retire_unreadable(row_kind::ORCHESTRATOR, old.id, old);
+            remove_if_held(&mut rows.orchestrators, &old.id, old) || unmarked
+        });
     }
 
     pub fn retire_orchestrator_log_entry(&self, old: &bindings::OrchestratorLogEntry) {
-        self.write(|rows| remove_if_held(&mut rows.orchestrator_log, &old.id, old));
+        self.write(|rows| {
+            let unmarked = rows.retire_unreadable(row_kind::ORCHESTRATOR_LOG_ENTRY, old.id, old);
+            remove_if_held(&mut rows.orchestrator_log, &old.id, old) || unmarked
+        });
     }
 
     pub fn retire_epic_note(&self, old: &bindings::EpicNote) {
-        self.write(|rows| remove_if_held(&mut rows.epic_notes, &old.id, old));
+        self.write(|rows| {
+            let unmarked = rows.retire_unreadable(row_kind::EPIC_NOTE, old.id, old);
+            remove_if_held(&mut rows.epic_notes, &old.id, old) || unmarked
+        });
     }
 
     pub fn retire_waiting_item(&self, old: &bindings::WaitingItem) {
-        self.write(|rows| remove_if_held(&mut rows.waiting_items, &old.id, old));
+        self.write(|rows| {
+            let unmarked = rows.retire_unreadable(row_kind::WAITING_ITEM, old.id, old);
+            remove_if_held(&mut rows.waiting_items, &old.id, old) || unmarked
+        });
     }
 
     pub fn retire_ready_mark(&self, old: &bindings::ReadyMark) {
-        self.write(|rows| remove_if_held(&mut rows.ready_marks, &old.task_id, old));
+        self.write(|rows| {
+            let unmarked = rows.retire_unreadable(row_kind::READY_MARK, old.task_id, old);
+            remove_if_held(&mut rows.ready_marks, &old.task_id, old) || unmarked
+        });
     }
 
     pub fn retire_setting(&self, old: &bindings::Setting) {
@@ -1134,6 +1318,7 @@ impl SharedRows {
 
     pub fn retire_dispatch_request(&self, old: &bindings::DispatchRequest) {
         if decode::dispatch_request(old).is_err() {
+            self.write(|rows| rows.retire_unreadable(row_kind::DISPATCH_REQUEST, old.id, old));
             return;
         }
         self.write(|rows| {
@@ -1148,6 +1333,7 @@ impl SharedRows {
 
     pub fn retire_session_request(&self, old: &bindings::SessionRequest) {
         if decode::session_request(old).is_err() {
+            self.write(|rows| rows.retire_unreadable(row_kind::SESSION_REQUEST, old.id, old));
             return;
         }
         self.write(|rows| {
@@ -1162,6 +1348,7 @@ impl SharedRows {
 
     pub fn retire_agent(&self, old: &bindings::Agent) {
         if decode::agent(old).is_err() {
+            self.write(|rows| rows.retire_unreadable(row_kind::AGENT, old.id, old));
             return;
         }
         self.write(|rows| {
@@ -1233,14 +1420,42 @@ impl SharedRows {
         })
     }
 
+    /// Every row the store delivered that this board cannot decode, by kind
+    /// and key (observability.allium: `BulkReadSkipsUndecodableRow`).
+    pub fn unreadable_rows(&self) -> Vec<crate::models::UnreadableRow> {
+        self.read(|rows| {
+            rows.unreadable
+                .iter()
+                .map(|((kind, key), u)| crate::models::UnreadableRow {
+                    kind,
+                    key: key.clone(),
+                    reason: u.reason.clone(),
+                })
+                .collect()
+        })
+    }
+
+    /// How many rows [`Self::unreadable_rows`] lists.
+    pub fn unreadable_count(&self) -> usize {
+        self.read(|rows| rows.unreadable.len())
+    }
+
+    /// Why the `kind` row `key` did not decode, when the board holds one that
+    /// did not.
+    pub fn unreadable_reason(&self, kind: &str, key: &str) -> Option<String> {
+        self.read(|rows| {
+            rows.unreadable
+                .iter()
+                .find(|((k, held), _)| *k == kind && held == key)
+                .map(|(_, u)| u.reason.clone())
+        })
+    }
+
     /// Why the task row the store delivered for `id` did not decode, when it
     /// did not. The kept raw row is decoded again to name the reason
     /// (observability.allium: `ReadByIdReportsAnUndecodableTask`).
     pub fn undecodable_task_reason(&self, id: TaskId) -> Option<String> {
-        self.read(|rows| {
-            let row = rows.undecodable_tasks.get(&id.0)?;
-            decode::task(row).err().map(|e| e.to_string())
-        })
+        self.unreadable_reason(row_kind::TASK, &id.0.to_string())
     }
 
     /// Whether `id` is held, without cloning it.

@@ -9,6 +9,7 @@ mod orchestration;
 mod readme;
 mod review_command;
 mod tasks;
+mod unreadable;
 mod usage;
 mod work_packages;
 

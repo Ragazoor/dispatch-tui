@@ -1528,11 +1528,13 @@ rule RefreshAgentTree {
         -- reports no counts for a binary file, and that is the same fact
         -- reaching the user by the same route.
         --
-        -- A path present in step 1 but missing from step 2, or carrying a
-        -- count that will not parse, is rendered with no counts rather than
-        -- with a guess — the soft-fail-decoding convention again, and the same
-        -- reasoning as CollapsedGitStatusLetters: one unreadable field must
-        -- not cost the user the row.
+        -- A path present in step 1 but missing from step 2 is rendered with
+        -- no counts rather than with a guess: git reports none for a binary
+        -- file. A step-2 record that will not parse (a count that is not a
+        -- number, a record with no path) is not guessed at either: the query
+        -- fails, naming the record, and the pane keeps its last good tree
+        -- under the failure notice (AgentTreeGitFailureKeepsLastGoodTree), as for any
+        -- failed git query.
         --
         -- Every step of both forms asks git for NUL-delimited output. Git's
         -- default is to C-quote any path containing a non-ASCII byte, so a file
@@ -1565,10 +1567,11 @@ rule RefreshAgentTree {
         --   D                                                   -> deleted
         --   M, T (type change), U (unmerged: the agent is mid-merge
         --   or mid-rebase with the path in conflict)            -> modified
-        -- A letter this mapping does not recognise is skipped rather than
-        -- guessed at, in line with this repo's soft-fail-decoding convention,
-        -- and so is a malformed output line. One unparseable line must not
-        -- blank the tree.
+        -- A letter this mapping does not recognise is not guessed at and not
+        -- skipped, and neither is a malformed output line: the query fails,
+        -- naming the record, and the pane keeps its last good tree under the
+        -- failure notice (AgentTreeGitFailureKeepsLastGoodTree). A skipped record would
+        -- be a changed file missing from the tree with nothing to say so.
         --
         -- Rename detection is OFF deliberately. With it on, a rename is one
         -- entry naming two paths, which the three-value FileChange vocabulary
@@ -2185,6 +2188,15 @@ rule RefreshAgentTreeDiff {
         -- refused as binary, a huge new file as too_large. A refusal is a fact
         -- about that one file and must not cost the user the other diffs in the
         -- pane, which is why it is not routed through error_notice.
+        --
+        -- == An unreadable open set or selection is an error ==
+        -- A missing open set or selection file is the empty set and unstaged
+        -- work, as before the tree first writes them. A file that is there but
+        -- does not parse, a path in it that escapes the worktree or appears
+        -- twice, or a selection that is not a commit id is an error: the pane keeps its
+        -- last document and shows the error as its notice, the same way a
+        -- failed git query does. Read as empty or as unstaged work, it would
+        -- show the user a document they did not open.
         --
         -- == A path with nothing to show is not an error ==
         -- The open set holds paths, and a path can stop being reported by git

@@ -160,7 +160,16 @@ impl TuiRuntime {
         id: models::EpicId,
         new_parent: Option<models::EpicId>,
     ) {
-        let moved = crate::store::switches_a_move_turns_off(&*self.database, id, new_parent).await;
+        let moved =
+            match crate::store::switches_a_move_turns_off(&*self.database, id, new_parent).await {
+                Ok(moved) => moved,
+                Err(e) => {
+                    app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                        format!("Epic not moved: {e:#}"),
+                    )));
+                    return;
+                }
+            };
         let before = self
             .board_reads
             .get_epic(id)

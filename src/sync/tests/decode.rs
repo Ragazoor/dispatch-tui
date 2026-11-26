@@ -1,6 +1,7 @@
 //! The decoder's refusals and soft-fails: a row that arrives from the shared
 //! store either decodes to the domain value it stands for or is dropped under
-//! the decode-failure policy (`docs/conventions.md`, "Soft-fail decoding").
+//! the decode-failure policy (`docs/conventions.md`, "Unreadable values are
+//! shown, never defaulted").
 //!
 //! Every board view is a function of `Vec<Task>` and `Vec<Epic>`, so these pin
 //! the edges of that function. The happy path is exercised by every test that
@@ -144,17 +145,20 @@ fn a_malformed_tmux_window_is_dropped_not_refused() {
     assert_eq!(decoded.title, "Blank");
 }
 
-/// An unknown feed role or origin defaults rather than refusing — the epic and
-/// every task under it would otherwise vanish from the board.
+/// An unknown feed role or origin fails the epic, as any unknown enum does
+/// (core.allium: "Storage Boundary Validation"): read as an ordinary epic, a
+/// feed epic would lose its routing with nothing to say so.
 #[test]
-fn an_unknown_feed_role_defaults_rather_than_failing() {
+fn an_unknown_feed_role_or_origin_fails_the_epic() {
     let mut row = blank_epic();
     row.feed_role = "teleported".into();
-    row.origin = "teleported".into();
+    let error = decode::epic(&row).unwrap_err().to_string();
+    assert!(error.contains("feed_role"), "{error}");
 
-    let decoded = decode::epic(&row).expect("the epic must still decode");
-    assert_eq!(decoded.feed_role, crate::models::FeedRole::None);
-    assert_eq!(decoded.origin, crate::models::EpicOrigin::Manual);
+    let mut row = blank_epic();
+    row.origin = "teleported".into();
+    let error = decode::epic(&row).unwrap_err().to_string();
+    assert!(error.contains("origin"), "{error}");
 }
 
 /// An unparseable required timestamp fails the row. There is no sensible

@@ -607,10 +607,9 @@ use "./work-packages.allium" as wp
 -- The exception is by exact text match on those three strings and is
 -- deliberately NOT a general prefix rule ("colour anything starting `ci:`").
 -- Any other label, including an unrecognised `ci:` value from a newer feed
--- script, renders as an ordinary muted badge. This mirrors the lenient decode
--- feeds.allium applies to unknown signals: a vocabulary the renderer does not
--- know degrades to the plain presentation rather than to a wrong colour or a
--- panic.
+-- script, renders as an ordinary muted badge. A label is free text, not a
+-- value this build must understand, so a label it has no colour for is shown
+-- as it is rather than in a wrong colour.
 --
 -- Badge colour is text colour only. A badge does not get a fill, a border or
 -- a bold weight — the card surface stays uniform ("Column ground and card

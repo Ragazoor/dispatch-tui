@@ -1238,10 +1238,11 @@ async fn handle_tools_call(
     let start_utc = Utc::now();
     // A name that resolves to nothing is a tool failure like any other: it is
     // recorded below and answered as an `isError` result, not a protocol error.
-    let resp = match resolution {
+    let mut resp = match resolution {
         Ok(()) => dispatch_tool(state, id, identity, tool_name, args.clone()).await,
         Err(bad) => tool_error(id, bad.message()),
     };
+    name_unreadable_rows(state, tool_name, &mut resp).await;
 
     if let CallerIdentity::Task(task_id) = identity {
         let duration_ms = start.elapsed().as_millis() as u64;
@@ -1308,6 +1309,64 @@ async fn handle_tools_call(
     match resp.error {
         Some(err) => tool_error(resp.id, err.message),
         None => resp,
+    }
+}
+
+/// The kinds of row each list read reads, so the ones it names when the board
+/// left any out (observability.allium: UnreadableRowsAreNamed).
+fn list_read_kinds(tool_name: &str) -> &'static [&'static str] {
+    use crate::models::row_kind;
+    match tool_name {
+        "task_search" => &[
+            row_kind::TASK,
+            row_kind::EPIC,
+            row_kind::READY_MARK,
+            row_kind::AGENT,
+        ],
+        "epic_search" => &[
+            row_kind::EPIC,
+            row_kind::TASK,
+            row_kind::EPIC_ORCHESTRATION,
+            row_kind::ORCHESTRATOR,
+            row_kind::WAITING_ITEM,
+            row_kind::EPIC_NOTE,
+            row_kind::ORCHESTRATOR_LOG_ENTRY,
+        ],
+        "work-package_search" => &[
+            row_kind::WORK_PACKAGE,
+            row_kind::WORK_PACKAGE_LINK,
+            row_kind::TASK,
+            row_kind::EPIC,
+        ],
+        "orchestrator-log_search" => &[row_kind::ORCHESTRATOR_LOG_ENTRY],
+        "learning_search" => &[
+            row_kind::LEARNING,
+            row_kind::LEARNING_RETRIEVAL,
+            row_kind::EPIC_ORCHESTRATION,
+        ],
+        _ => &[],
+    }
+}
+
+/// Add a content block naming the unreadable rows of the kinds `tool_name`
+/// reads to a successful answer.
+async fn name_unreadable_rows(state: &McpState, tool_name: &str, resp: &mut JsonRpcResponse) {
+    let kinds = list_read_kinds(tool_name);
+    if kinds.is_empty() {
+        return;
+    }
+    let Some(content) = resp
+        .result
+        .as_mut()
+        .filter(|r| r["isError"] != Value::Bool(true))
+        .and_then(|r| r.get_mut("content"))
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    let note = crate::models::unreadable_rows_note(&state.db.unreadable_rows().await, kinds);
+    if !note.is_empty() {
+        content.push(json!({"type": "text", "text": note.trim_start()}));
     }
 }
 

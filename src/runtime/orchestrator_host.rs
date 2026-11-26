@@ -260,6 +260,33 @@ impl OrchestratorHost {
         self.opener.take_for_tick();
         let db = &self.database;
         let host = db.host_id().to_string();
+        // observability.allium: AnUnreadableRowDrivesNoDestructiveAction.
+        // Checked before `seen_here` is replaced, so the rows seen at the last
+        // full tick are still the ones a later real removal is judged against.
+        let held: Vec<_> = db
+            .unreadable_rows()
+            .await
+            .into_iter()
+            .filter(|r| crate::models::ORCHESTRATOR_TICK_KINDS.contains(&r.kind))
+            .collect();
+        if let Some(first) = held.first() {
+            tracing::warn!(
+                count = held.len(),
+                "holding the orchestrator tick: this board cannot decode {} {} ({})",
+                first.kind,
+                first.key,
+                first.reason
+            );
+            for epic in self.opener.unopened() {
+                self.tell_board(crate::tui::Message::System(
+                    crate::tui::messages::SystemMessage::StatusInfo(format!(
+                        "The orchestrator of epic {} did not start: this board cannot decode {} {}",
+                        epic.0, first.kind, first.key
+                    )),
+                ));
+            }
+            return;
+        }
         let orchestrations = db.list_epic_orchestrations().await;
         let orchestrators = db.list_orchestrators().await;
         let seen_here = std::mem::replace(
@@ -653,7 +680,13 @@ impl OrchestratorHost {
         mine.sort_by_key(|t| (t.sort_order.unwrap_or(i64::MAX), t.id.0));
         let mut listed = Vec::with_capacity(mine.len());
         for t in mine {
-            let ready = self.database.ready_mark(t.id).await.map(|m| m.marked_by);
+            let ready = match self.database.ready_mark(t.id).await {
+                Ok(mark) => mark.map(|m| m.marked_by),
+                Err(e) => {
+                    tracing::warn!(task = t.id.0, "{e:#}");
+                    None
+                }
+            };
             listed.push(crate::dispatch::OrchestratorPromptTask {
                 id: t.id,
                 title: t.title.clone(),
@@ -1076,6 +1109,137 @@ mod tests {
             .flattened_calls()
             .iter()
             .any(|c| c.contains("kill-window")));
+    }
+
+    /// observability.allium: AnUnreadableRowDrivesNoDestructiveAction. A row
+    /// seen on this machine that stops decoding has not gone: the tick plans
+    /// nothing, and still remembers the row, so its real removal later closes
+    /// the window.
+    #[tokio::test]
+    async fn an_orchestrator_row_that_stops_decoding_does_not_close_its_window() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        let task = db
+            .create_task(crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            })
+            .await
+            .unwrap();
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        // No open work and no session: a tick has nothing to start or end.
+        db.patch_task(
+            task,
+            &crate::models::TaskPatch::new().status(TaskStatus::Done),
+        )
+        .await
+        .unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let runner = Arc::new(
+            MockProcessRunner::new(vec![
+                // Tick 1: the plan's listing.
+                listing(""),
+                // Tick 3: the plan's listing, the close's window check, the
+                // kill.
+                listing(""),
+                listing(&format!("{}\n", window.as_str())),
+                MockProcessRunner::ok(),
+            ])
+            .with_windows(&[window.as_str()]),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        );
+
+        host.tick().await;
+        let before = runner.flattened_calls().len();
+        db.corrupt_orchestrator_rows();
+        host.tick().await;
+        assert_eq!(
+            runner.flattened_calls().len(),
+            before,
+            "a held tick asks tmux nothing and closes nothing: {:?}",
+            runner.flattened_calls()
+        );
+
+        db.switch_orchestrator_off(epic.id).await.unwrap();
+        host.tick().await;
+        assert!(
+            runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("kill-window")),
+            "{:?}",
+            runner.flattened_calls()
+        );
+    }
+
+    /// The same hold for a task the board cannot decode: its epic would
+    /// otherwise read as done and the session be ended.
+    #[tokio::test]
+    async fn an_undecodable_task_holds_the_tick() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.plant_undecodable_task_in_epic(99, epic.id.0);
+        let runner = Arc::new(MockProcessRunner::new(vec![]));
+        let tmp = tempfile::tempdir().unwrap();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        );
+        host.tick().await;
+        assert!(runner.flattened_calls().is_empty());
+        assert!(db.list_orchestrators().await.is_empty(), "no row created");
+    }
+
+    /// An open the operator asks for during a held tick is answered, not lost.
+    #[tokio::test]
+    async fn an_open_asked_during_a_held_tick_is_answered() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.plant_undecodable_task_in_epic(99, epic.id.0);
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            Arc::new(MockProcessRunner::new(vec![])),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+        host.opener().open_after_start(epic.id);
+        host.tick().await;
+        let said: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok())
+            .filter_map(|m| match m {
+                crate::tui::Message::System(crate::tui::messages::SystemMessage::StatusInfo(
+                    text,
+                )) => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            said.iter().any(|t| t.contains("cannot decode task 99")),
+            "{said:?}"
+        );
     }
 
     /// orchestrators.allium: EndOrchestratorSession — a window check that

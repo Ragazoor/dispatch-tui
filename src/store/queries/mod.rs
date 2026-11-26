@@ -28,14 +28,21 @@ use crate::sync::writes::DrainReadBack;
 
 use super::Store;
 
-/// Every row that decodes; a row that does not is logged and left out.
-fn decoded<R, T, E: std::fmt::Display>(
-    rows: Vec<R>,
-    decode: impl Fn(&R) -> std::result::Result<T, E>,
-) -> Vec<T> {
-    rows.iter()
-        .filter_map(|row| decode(row).map_err(|e| tracing::warn!("{e}")).ok())
-        .collect()
+/// Every row that decodes. A row that does not is left out here and listed
+/// by `SharedRows::unreadable_rows` (observability.allium:
+/// `BulkReadSkipsUndecodableRow`).
+fn decoded<R, T, E>(rows: Vec<R>, decode: impl Fn(&R) -> std::result::Result<T, E>) -> Vec<T> {
+    rows.iter().filter_map(|row| decode(row).ok()).collect()
+}
+
+/// A read by key of a row the board holds but cannot decode
+/// (observability.allium: `ReadByKeyReportsAnUnreadableOrchestrationRow`).
+fn unreadable(
+    what: &str,
+    key: impl std::fmt::Display,
+    error: &crate::sync::decode::DecodeError,
+) -> anyhow::Error {
+    anyhow::anyhow!(crate::models::cannot_decode(format!("{what} {key}"), error))
 }
 
 impl Store {

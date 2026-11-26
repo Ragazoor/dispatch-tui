@@ -13,10 +13,11 @@
 --           keypress is recorded (every keypress that takes effect, once),
 --           when it is not (a keypress that changes nothing), and how the
 --           event log stays bounded (oldest-first eviction at a row cap);
---           DecodeFallbackWarning value type and the two rules deciding what
---           an undecodable row costs: every read leaves it out and it is
---           warned once, and a read of an undecodable task by its id says the
---           task exists but cannot be decoded;
+--           DecodeFallbackWarning value type and the rules deciding what
+--           an undecodable row costs: every read leaves it out, warns it once
+--           and lists it among the board's unreadable rows, a read that names
+--           one such row says it exists but cannot be decoded, and a row left
+--           out never drives a kill or a delete;
 --           the ObservedFailures surface through which the producers of
 --           these failures report them;
 --           StatusLineDecorator, the `dispatch statusline` process wired as
@@ -75,8 +76,7 @@ value TrajectoryEntry {
 }
 
 -- A single warn-level log record emitted when a row the shared store delivers
--- cannot be decoded into its domain type, or when an unknown enum value is
--- defaulted rather than failing the row. This is a tracing event, not
+-- cannot be decoded into its domain type. This is a tracing event, not
 -- a persisted entity: no identity, no lifecycle. Its durable capture depends
 -- on the running process having a subscriber configured (only the TUI writes
 -- <data_dir>/app.log).
@@ -155,8 +155,8 @@ config {
 
 -- TrajectoryWriteWarning, TeardownSkipNoted, TeardownWarning,
 -- UsageWriteWarning, OldestFeatureUsageEventsEvicted, DecodeFallbackLogged,
--- RowOmittedFromBulkResult and ReadFailed are observable output; no rule
--- listens.
+-- RowOmittedFromBulkResult, UnreadableRowListed and ReadFailed are
+-- observable output; no rule listens.
 
 -- == Append on MCP tool call ==
 
@@ -436,10 +436,11 @@ rule BulkReadSkipsUndecodableRow {
     -- the result, every other row is returned, and the omission is warned.
     -- Blanking the whole board because one row is corrupt is not an acceptable
     -- failure mode: the corrupt row is one card, the board is the product.
-    when: BulkRowDecodeFailed(entity_kind, reason, fallback_total)
+    when: BulkRowDecodeFailed(entity_kind, row_id, reason, fallback_total)
 
     ensures:
         RowOmittedFromBulkResult(entity_kind: entity_kind)
+        UnreadableRowListed(entity_kind: entity_kind, row_id: row_id, reason: reason)
         DecodeFallbackLogged(
             warning: DecodeFallbackWarning {
                 entity_kind: entity_kind,
@@ -459,14 +460,72 @@ rule BulkReadSkipsUndecodableRow {
         -- way. A later copy of the row that decodes replaces it.
         -- Refusing beats guessing: a row a newer binary wrote is missing from
         -- the board rather than sitting on it under a plausible wrong status.
+        -- An unknown enum value is such a failure for every column: no column
+        -- defaults an unknown value to a fallback variant.
+        --
+        -- LEFT OUT, NEVER HIDDEN. The board keeps a list of the rows it left
+        -- out, each with its kind, its id and the reason, until a copy that
+        -- decodes or a removal replaces it. The list is what the board's
+        -- UnreadableRowsIndicator counts and what an MCP list read names
+        -- (UnreadableRowsAreNamed), so an operator or an agent sees that rows
+        -- are missing and which. Rows decoded on arrival (tasks, epics,
+        -- learnings, work packages, agents, the request rows) are listed on
+        -- arrival; the orchestration rows (switches, orchestrators, epic
+        -- notes, waiting items, ready marks, log entries) are decoded on read
+        -- and listed the same way.
+        --
         -- fallback_total is the value of the process-wide counter *after* this
         -- fallback, exposed for tests and ad-hoc debugging so a slow bleed of
         -- skipped rows is detectable without chasing log lines. It is bumped
         -- before the warning is built: a counter bumped as a log field value
         -- would stop counting in a process with no tracing subscriber.
-        -- The same counter covers field-level fallbacks (an unknown feed_role
-        -- or epic origin defaulting rather than failing its row), so the total
-        -- reads as "decode surprises seen", not "rows dropped".
+}
+
+rule AnUnreadableRowDrivesNoDestructiveAction {
+    -- A read that leaves a row out must not let its caller take the absence
+    -- as "the row is gone". A host loop that kills a window, ends a session
+    -- or deletes something because a row is missing first asks whether the
+    -- board holds an unreadable row of a kind that decision reads, and does
+    -- nothing destructive in a pass where it does.
+    when: DestructiveDecisionDue(reads_kinds)
+
+    requires: exists row in board_unreadable_rows() where row.entity_kind in reads_kinds
+
+    ensures: DestructiveDecisionHeld(reads_kinds: reads_kinds)
+
+    @guidance
+        -- The one such loop today is the orchestrator tick
+        -- (orchestrators.allium: BoardRunsItsOrchestrators), which reads
+        -- tasks, epics, switches, orchestrators and ready marks. The pass waits and the
+        -- next one decides again; the operator sees the unreadable rows on
+        -- the board in the meantime. Every other window kill or delete is
+        -- driven by a row that is there (a session request, a feed item the
+        -- store says it removed) or by the operator's own key, and an epic
+        -- delete is checked again by the store against its true rows
+        -- (epics.allium: DeleteEpic).
+}
+
+rule ReadByKeyReportsAnUnreadableOrchestrationRow {
+    -- A read that names one orchestration row by its key — an orchestrator by
+    -- its name, the switch of an epic, the ready mark of a task — when the
+    -- board holds that row but cannot decode it, fails naming the row and the
+    -- reason. It never answers "there is none": "no orchestrator named X"
+    -- would refuse every write of a live orchestrator, and "no switch" would
+    -- read an orchestrated epic as switched off.
+    when: OrchestrationRowDecodeFailed(entity_kind, key, reason)
+
+    -- row_name(entity_kind, key): the row in plain words, e.g. "orchestrator
+    -- kwame" or "the ready mark of task 12".
+    ensures: ReadFailed(
+        reason: row_name(entity_kind, key)
+                + " is in the shared store but this board cannot decode it: "
+                + reason
+    )
+
+    @guidance
+        -- As ReadByIdReportsAnUndecodableTask, a Claude Code hook keeps its
+        -- quiet outcome: an orchestrator hook whose row cannot be read is
+        -- skipped and warned, not failed in the agent's terminal.
 }
 
 rule ReadByIdReportsAnUndecodableTask {
@@ -500,8 +559,10 @@ rule ReadByIdReportsAnUndecodableTask {
         -- failing hook would put an error in the agent's terminal on every
         -- tool use for something it cannot act on. Hook events that write
         -- straight to the store still apply, since the store holds the row.
-        -- Tasks only: the board keeps no record of an undecodable epic, so a
-        -- read of one by its id answers "not found".
+        -- An epic read by its id answers the same way, naming the epic, and so
+        -- does the search for a switch along an epic's ancestors: an epic on
+        -- that path that the board cannot decode is an error, not the end of
+        -- the path.
 }
 
 ------------------------------------------------------------
@@ -540,14 +601,55 @@ surface ObservedFailures {
         TeardownTargetAlreadyGone(target)
         TeardownAttemptFailed(target, error)
         FeatureUsageWriteFailed(event, error)
-        BulkRowDecodeFailed(entity_kind, reason, fallback_total)
+        BulkRowDecodeFailed(entity_kind, row_id, reason, fallback_total)
         SingleRowDecodeFailed(task_id, reason)
+        OrchestrationRowDecodeFailed(entity_kind, key, reason)
+        DestructiveDecisionDue(reads_kinds)
 
     @guarantee FailuresNeverReachTheCaller
-        -- None of these failures changes the answer the operator or an MCP
-        -- client gets for the action that met it, except ReadFailed for a
-        -- read by id of an undecodable task (ReadByIdReportsAnUndecodableTask).
-        -- Each is reported to the log at the level its rule names.
+        -- None of the write and teardown failures changes the answer the
+        -- operator or an MCP client gets for the action that met it. Each is
+        -- reported to the log at the level its rule names. A decode failure
+        -- does reach the caller: as ReadFailed for a read by key
+        -- (ReadByIdReportsAnUndecodableTask,
+        -- ReadByKeyReportsAnUnreadableOrchestrationRow), and as the board's
+        -- unreadable rows for a list read (UnreadableRowsIndicator,
+        -- UnreadableRowsAreNamed).
+}
+
+-- The rows the board left out, as the operator sees them.
+surface UnreadableRowsIndicator {
+    facing operator: core/Operator
+
+    exposes:
+        board_unreadable_rows().count
+
+    @guarantee UnreadableRowsAreAlwaysVisible
+        -- While the board holds any unreadable row, its top row says how
+        -- many, in the alarm colour, for as long as that is true. Nothing
+        -- while it holds none.
+
+    @guidance
+        -- The count, not the list: the list is long and changes; the log and
+        -- an MCP read name each row.
+}
+
+-- The rows the board left out, as an agent sees them.
+surface UnreadableRowsAreNamed {
+    facing _: core/McpClient
+
+    exposes:
+        for row in board_unreadable_rows() where row.entity_kind in read_kinds:
+            row.entity_kind
+            row.row_id
+            row.reason
+
+    @guarantee AListReadNamesWhatItLeftOut
+        -- An MCP list read (task_search, epic_search, work-package_search,
+        -- orchestrator-log_search, learning_search) answers the rows it could
+        -- decode and then names every unreadable row of the kinds it reads,
+        -- the linked tasks and epics of a work package included: kind, id and
+        -- reason. It does not fail the whole read over one row.
 }
 
 surface StatusLineDecorator {

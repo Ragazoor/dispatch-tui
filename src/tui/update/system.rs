@@ -16,6 +16,18 @@ impl App {
         vec![]
     }
 
+    /// `observability.allium: UnreadableRowsIndicator`.
+    pub(in crate::tui) fn handle_unreadable_rows_refreshed(
+        &mut self,
+        count: usize,
+    ) -> Vec<Command> {
+        if self.unreadable_rows != count {
+            self.unreadable_rows = count;
+            self.dirty = true;
+        }
+        vec![]
+    }
+
     /// `sync.allium: StopOnAUserIdentityConflict` after the board has drawn:
     /// the board does not go on running as somebody else. It leaves the way a
     /// confirmed quit does, and the reason is printed once the terminal is

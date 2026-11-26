@@ -307,6 +307,9 @@ pub struct App {
     /// The connection's state, as the sync loop last reported it
     /// (sync.allium: ConnectionIndicator). `None` until the first report.
     pub(in crate::tui) store_connection: Option<StoreConnectionState>,
+    /// How many rows the board holds but cannot decode, drawn on the top row
+    /// while non-zero (observability.allium: UnreadableRowsIndicator).
+    pub(in crate::tui) unreadable_rows: usize,
     /// Why the board is leaving on its own: the store identified this install
     /// as somebody else (sync.allium: StopOnAUserIdentityConflict). Printed
     /// once the terminal is handed back.
@@ -433,6 +436,7 @@ impl App {
             budget: None,
             store_server: None,
             store_connection: None,
+            unreadable_rows: 0,
             fatal_exit: None,
             ticks_since_budget_poll: 0,
             layout: LayoutCache::default(),

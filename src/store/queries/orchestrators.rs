@@ -23,23 +23,30 @@ impl super::super::OrchestratorStore for Store {
         self.rows
             .orchestrators()
             .iter()
-            .filter_map(|row| {
-                crate::sync::decode::orchestrator(row)
-                    .map_err(|e| tracing::warn!("{e}"))
-                    .ok()
-            })
+            .filter_map(|row| crate::sync::decode::orchestrator(row).ok())
             .collect()
     }
 
-    async fn orchestrator_named(&self, name: &str) -> Option<Orchestrator> {
-        let row = self
+    async fn orchestrator_names(&self) -> Vec<(String, EpicId)> {
+        self.rows
+            .orchestrators()
+            .into_iter()
+            .map(|row| (row.name, EpicId(row.epic_id)))
+            .collect()
+    }
+
+    async fn orchestrator_named(&self, name: &str) -> Result<Option<Orchestrator>> {
+        let Some(row) = self
             .rows
             .orchestrators()
             .into_iter()
-            .find(|row| row.name == name)?;
+            .find(|row| row.name == name)
+        else {
+            return Ok(None);
+        };
         crate::sync::decode::orchestrator(&row)
-            .map_err(|e| tracing::warn!("{e}"))
-            .ok()
+            .map(Some)
+            .map_err(|e| super::unreadable("orchestrator", name, &e))
     }
 
     async fn ensure_orchestrator(&self, epic: EpicId, host: &str) -> Result<()> {

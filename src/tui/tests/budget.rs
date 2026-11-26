@@ -479,3 +479,34 @@ mod identity_conflict_exit {
         assert!(app.status.error_popup.is_none(), "not a dismissible popup");
     }
 }
+
+/// observability.allium: UnreadableRowsIndicator — nothing while the board
+/// holds no unreadable row; the count, in red, while it does.
+mod unreadable_rows_indicator {
+    use crate::palette::RED;
+    use crate::tui::messages::SystemMessage;
+    use crate::tui::tests::helpers::{buffer_line, make_app, render_to_buffer};
+    use crate::tui::types::Message;
+
+    #[test]
+    fn none_adds_nothing() {
+        let mut app = make_app();
+        app.update(Message::System(SystemMessage::UnreadableRowsRefreshed(0)));
+        let row = buffer_line(&render_to_buffer(&mut app, 160, 40), 0);
+        assert!(!row.contains("unreadable"), "got {row:?}");
+    }
+
+    #[test]
+    fn the_count_is_shown_in_red() {
+        let mut app = make_app();
+        app.update(Message::System(SystemMessage::UnreadableRowsRefreshed(3)));
+        let buf = render_to_buffer(&mut app, 160, 40);
+        let row = buffer_line(&buf, 0);
+        let col = row.find("3 unreadable rows").expect("on the top row");
+        assert_eq!(buf[(col as u16, 0)].fg, RED, "an alarm, not a badge");
+
+        app.update(Message::System(SystemMessage::UnreadableRowsRefreshed(1)));
+        let row = buffer_line(&render_to_buffer(&mut app, 160, 40), 0);
+        assert!(row.contains("1 unreadable row "), "got {row:?}");
+    }
+}

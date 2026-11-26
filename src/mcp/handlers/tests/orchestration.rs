@@ -116,7 +116,7 @@ async fn a_new_task_is_not_ready_unless_asked() {
     let e = epic(&state, "E", None).await;
     let task = task_in(&state, e, json!({})).await;
 
-    assert!(state.db.ready_mark(task).await.is_none());
+    assert!(state.db.ready_mark(task).await.unwrap().is_none());
     assert!(detail(&state, task).await.contains("\nReady: no"));
 }
 
@@ -126,7 +126,7 @@ async fn a_session_marks_a_new_task_ready_as_the_operator() {
     let e = epic(&state, "E", None).await;
     let task = task_in(&state, e, json!({ "ready": true })).await;
 
-    let mark = state.db.ready_mark(task).await.expect("marked");
+    let mark = state.db.ready_mark(task).await.unwrap().expect("marked");
     assert_eq!(mark.marked_by, ReadyMarker::Operator);
     assert_eq!(mark.agent_name, None);
     assert!(detail(&state, task)
@@ -152,7 +152,7 @@ async fn an_agent_marks_a_task_ready_under_its_own_name_and_clears_it() {
     )
     .await;
     assert!(ok_text(&set).contains("ready"), "{}", ok_text(&set));
-    let mark = state.db.ready_mark(task).await.expect("marked");
+    let mark = state.db.ready_mark(task).await.unwrap().expect("marked");
     assert_eq!(mark.marked_by, ReadyMarker::Agent);
     assert_eq!(mark.agent_name.as_deref(), Some(name.as_str()));
     assert!(detail(&state, task)
@@ -167,7 +167,7 @@ async fn an_agent_marks_a_task_ready_under_its_own_name_and_clears_it() {
         )
         .await,
     );
-    assert!(state.db.ready_mark(task).await.is_none());
+    assert!(state.db.ready_mark(task).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -211,7 +211,7 @@ async fn ready_on_a_task_leaving_backlog_is_refused_before_any_write() {
         state.db.get_task(task).await.unwrap().status,
         crate::models::TaskStatus::Backlog
     );
-    assert!(state.db.ready_mark(task).await.is_none());
+    assert!(state.db.ready_mark(task).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -235,7 +235,7 @@ async fn ready_on_a_task_outside_backlog_is_refused() {
     )
     .await;
     assert!(is_error(&resp));
-    assert!(state.db.ready_mark(task).await.is_none());
+    assert!(state.db.ready_mark(task).await.unwrap().is_none());
     assert!(!detail(&state, task).await.contains("Ready:"));
 }
 
@@ -261,7 +261,7 @@ async fn moving_back_to_backlog_and_marking_ready_is_one_call() {
         )
         .await,
     );
-    assert!(state.db.ready_mark(task).await.is_some());
+    assert!(state.db.ready_mark(task).await.unwrap().is_some());
 }
 
 #[tokio::test]
@@ -312,7 +312,7 @@ async fn switching_on_takes_the_defaults_and_the_read_shows_them() {
     );
     assert!(reply.contains("orchestrator"), "{reply}");
 
-    let on = state.db.epic_orchestration(e).await.expect("on");
+    let on = state.db.epic_orchestration(e).await.unwrap().expect("on");
     assert_eq!(on.start_rule, StartRule::MarkedOnly);
     assert_eq!(on.max_parallel, None);
     assert!(epic_detail(&state, e)
@@ -344,7 +344,7 @@ async fn switching_on_with_settings_and_changing_them() {
         )
         .await,
     );
-    let on = state.db.epic_orchestration(e).await.unwrap();
+    let on = state.db.epic_orchestration(e).await.unwrap().unwrap();
     assert_eq!(
         (on.start_rule, on.max_parallel),
         (StartRule::Everything, Some(5))
@@ -405,7 +405,7 @@ async fn a_limit_below_one_is_refused() {
     )
     .await;
     assert!(is_error(&resp));
-    assert!(state.db.epic_orchestration(e).await.is_none());
+    assert!(state.db.epic_orchestration(e).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -428,7 +428,7 @@ async fn switching_off_removes_the_switch_and_takes_no_settings() {
     )
     .await;
     assert!(is_error(&mixed));
-    assert!(state.db.epic_orchestration(e).await.is_some());
+    assert!(state.db.epic_orchestration(e).await.unwrap().is_some());
 
     ok_text(
         &tool(
@@ -438,7 +438,7 @@ async fn switching_off_removes_the_switch_and_takes_no_settings() {
         )
         .await,
     );
-    assert!(state.db.epic_orchestration(e).await.is_none());
+    assert!(state.db.epic_orchestration(e).await.unwrap().is_none());
     assert!(!epic_detail(&state, e).await.contains("Orchestrator:"));
 }
 
@@ -458,7 +458,7 @@ async fn the_orchestrator_arguments_go_in_a_call_of_their_own() {
         "{}",
         error_message(&resp)
     );
-    assert!(state.db.epic_orchestration(e).await.is_none());
+    assert!(state.db.epic_orchestration(e).await.unwrap().is_none());
     assert_eq!(state.db.get_epic(e).await.unwrap().title, "E");
 }
 
@@ -526,7 +526,7 @@ async fn a_move_under_an_orchestrated_epic_names_the_switch_it_turned_off() {
         )),
         "{reply}"
     );
-    assert!(state.db.epic_orchestration(moved).await.is_none());
+    assert!(state.db.epic_orchestration(moved).await.unwrap().is_none());
 }
 
 // -- refusals the handler owns -------------------------------------------------
@@ -550,7 +550,7 @@ async fn an_agent_with_no_name_cannot_mark_and_nothing_is_written() {
         "{}",
         error_message(&resp)
     );
-    assert!(state.db.ready_mark(task).await.is_none());
+    assert!(state.db.ready_mark(task).await.unwrap().is_none());
     assert_eq!(state.db.get_task(task).await.unwrap().title, "T");
 }
 
@@ -1349,7 +1349,13 @@ async fn a_limit_of_zero_sets_it_back_to_the_default() {
     );
 
     assert_eq!(
-        state.db.epic_orchestration(e).await.unwrap().max_parallel,
+        state
+            .db
+            .epic_orchestration(e)
+            .await
+            .unwrap()
+            .unwrap()
+            .max_parallel,
         None
     );
 }

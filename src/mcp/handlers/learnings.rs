@@ -72,6 +72,7 @@ async fn resolve_caller(
             .db
             .orchestrator_named(&name)
             .await
+            .map_err(|e| crate::service::ServiceError::Undecodable(format!("{e:#}")))?
             .map(|o| LearningCaller::Orchestrator(o.epic_id))
             .ok_or_else(|| {
                 crate::service::ServiceError::NotFound(

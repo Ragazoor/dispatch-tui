@@ -575,6 +575,54 @@ async fn tick_malformed_json_no_panic() {
     assert!(tasks.is_empty());
 }
 
+/// feeds.allium: FeedItem.signals. An emission rejected for an unknown
+/// signal syncs nothing, so the cards an earlier run made stay.
+#[tokio::test]
+async fn an_emission_with_an_unknown_signal_removes_no_card() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let epic = db.create_epic("Signals", "", None).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let emission = dir.path().join("emission.json");
+    db.patch_epic(
+        epic.id,
+        &EpicPatch::new().feed_command(Some(&format!("cat {}", emission.display()))),
+    )
+    .await
+    .unwrap();
+    let cycle = || crate::feed::FeedCycle {
+        db: db.clone(),
+        board_reads: db.clone(),
+        runner: Arc::new(crate::process::RealProcessRunner::default()),
+        guard: Arc::new(crate::feed::guard::FeedSyncGuard::default()),
+        epic_id: epic.id,
+        epic_title: "Signals".into(),
+        known_paths: None,
+        command_timeout: crate::feed::FEED_COMMAND_TIMEOUT,
+    };
+
+    std::fs::write(
+        &emission,
+        r#"[{"external_id":"1","title":"T","description":"","status":"backlog","tag":"bug"}]"#,
+    )
+    .unwrap();
+    cycle().run().await;
+    assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
+
+    std::fs::write(
+        &emission,
+        r#"[{"external_id":"2","title":"U","description":"","url":"https://github.com/o/r/pull/2","status":"backlog","tag":"pr-review","signals":["bogus"]}]"#,
+    )
+    .unwrap();
+    cycle().run().await;
+    let titles: Vec<String> = db
+        .list_tasks_for_epic(epic.id)
+        .await
+        .into_iter()
+        .map(|t| t.title)
+        .collect();
+    assert_eq!(titles, vec!["T".to_string()]);
+}
+
 #[tokio::test]
 async fn tick_interval_not_elapsed_skips_command() {
     let db = Arc::new(Store::open_in_memory().unwrap());

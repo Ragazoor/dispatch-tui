@@ -686,7 +686,7 @@ impl TaskService {
                 // every board.
                 let (last_notification_at, live_work) = match self.get_task(id).await {
                     Ok(task) => (task.last_notification_at, task.live_work()),
-                    Err(ServiceError::UndecodableTask(_)) => (None, 0),
+                    Err(ServiceError::Undecodable(_)) => (None, 0),
                     Err(e) => return Err(e),
                 };
                 let activity =

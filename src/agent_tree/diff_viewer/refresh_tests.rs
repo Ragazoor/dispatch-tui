@@ -227,7 +227,7 @@ fn a_path_committed_since_it_was_opened_shows_nothing_and_stays_open() {
 
     assert!(pane.lines.is_empty(), "{}", pane.text());
     assert_eq!(
-        read_open_set(&pane.repo.root_str()),
+        read_open_set(&pane.repo.root_str()).unwrap(),
         vec![PathBuf::from("seed.txt")]
     );
 }
@@ -278,6 +278,45 @@ fn a_failed_git_query_keeps_the_last_document_and_sets_a_notice() {
     assert_eq!(lines, kept);
     let notice = state.notice.expect("a notice");
     assert!(notice.contains("index.lock"), "{notice}");
+}
+
+/// agent-tree.allium: RefreshAgentTreeDiff, "An unreadable open set or
+/// selection is an error". The pane keeps its document and names the file.
+#[test]
+fn an_unreadable_open_set_or_selection_keeps_the_last_document_and_sets_a_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (root, admin) = make_linked_worktree(dir.path(), "task");
+    let kept = vec![DiffLine {
+        kind: DiffLineKind::Context,
+        text: "the last good document".into(),
+    }];
+    let runner = MockProcessRunner::new(vec![]);
+
+    std::fs::write(admin.join("dispatch-agent-tree.json"), b"{ not json").unwrap();
+    let mut lines = kept.clone();
+    let mut state = DiffState::new(crate::keybindings::KEY_BINDINGS);
+    refresh(
+        Path::new(&root),
+        &runner,
+        &mut LastSeen::default(),
+        &mut lines,
+        &mut state,
+    );
+    assert_eq!(lines, kept);
+    assert!(state.notice.expect("a notice").contains("open set"));
+
+    write_open_set(&root, &[PathBuf::from("a.rs")]).unwrap();
+    write_selected_source(&root, Some("--output=/tmp/x")).unwrap();
+    let mut state = DiffState::new(crate::keybindings::KEY_BINDINGS);
+    refresh(
+        Path::new(&root),
+        &runner,
+        &mut LastSeen::default(),
+        &mut lines,
+        &mut state,
+    );
+    assert_eq!(lines, kept);
+    assert!(state.notice.expect("a notice").contains("selected source"));
 }
 
 #[test]

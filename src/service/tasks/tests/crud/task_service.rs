@@ -371,7 +371,7 @@ fn store_with_undecodable_task() -> Arc<dyn store::TaskStore> {
 
 fn assert_reports_undecodable(err: ServiceError) {
     assert!(
-        matches!(err, ServiceError::UndecodableTask(_)),
+        matches!(err, ServiceError::Undecodable(_)),
         "an undecodable task is not a missing one: {err}"
     );
     let msg = err.to_string();

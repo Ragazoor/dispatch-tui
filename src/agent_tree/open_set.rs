@@ -13,9 +13,9 @@
 //! unable to disagree with the pane below them (`NodeDiffOpenMatchesOpenSet`).
 //!
 //! Nothing here is durable state. The tree empties the set when it exits, so a
-//! file left behind by a killed renderer describes nothing, and every read
-//! soft-fails to "nothing is open" rather than erroring — a view of a git
-//! query must not fail to draw because a scratch file was unreadable.
+//! file left behind by a killed renderer describes nothing. A missing file is
+//! "nothing open"; a file that does not parse is an error the diff pane shows
+//! (`RefreshAgentTreeDiff`), never read as something the user did not open.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -78,40 +78,44 @@ fn write_atomic(path: &Path, body: &[u8]) -> Result<()> {
     )
 }
 
-/// Read the recorded open set, or an empty one.
-///
-/// Every failure reads as empty and none of them is an error: the file has not
-/// been written yet, the worktree is not linked, the file is half-written or
-/// holds something this does not understand. The diff pane's answer to all of
-/// those is the same — show nothing — and making it an error would let a
-/// scratch file take down a view whose real source of truth is git.
-pub fn read_open_set(worktree_path: &str) -> Vec<PathBuf> {
-    let Some(path) = open_set_path(worktree_path) else {
-        return Vec::new();
+/// The recorded file's bytes, or `None` when there is none to read: the
+/// worktree is not linked, or the tree has not written it yet.
+fn read_recorded(path: Option<PathBuf>) -> Result<Option<(PathBuf, Vec<u8>)>> {
+    let Some(path) = path else {
+        return Ok(None);
     };
-    let Ok(body) = std::fs::read(&path) else {
-        return Vec::new();
+    match std::fs::read(&path) {
+        Ok(body) => Ok(Some((path, body))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("could not read {}", path.display())),
+    }
+}
+
+/// Read the recorded open set, in the order written; empty when nothing is
+/// recorded. A file that does not parse, or names a path outside the worktree
+/// or twice, is an error.
+pub fn read_open_set(worktree_path: &str) -> Result<Vec<PathBuf>> {
+    let Some((path, body)) = read_recorded(open_set_path(worktree_path))? else {
+        return Ok(Vec::new());
     };
-    let Ok(paths) = serde_json::from_slice::<Vec<String>>(&body) else {
-        tracing::warn!(
-            path = %path.display(),
-            "agent-tree open set is unreadable; treating it as empty"
-        );
-        return Vec::new();
-    };
-    // A `Vec`, in the order written; the tree writes at most one path.
-    //
-    // A path that escapes the worktree cannot name a file the tree ever showed,
-    // so it is dropped rather than trusted — the same fail-closed rule
-    // `agent_tree::relative_components` applies to git's own output. A repeat
-    // goes with it: the tree never writes one, and rendering a file's diff
-    // twice would be the reader's problem to notice.
+    let paths = serde_json::from_slice::<Vec<String>>(&body)
+        .with_context(|| format!("the agent tree's open set {} is unreadable", path.display()))?;
     let mut seen = BTreeSet::new();
     paths
         .into_iter()
-        .map(PathBuf::from)
-        .filter(|p| crate::agent_tree::model::relative_components(p).is_some())
-        .filter(|p| seen.insert(p.clone()))
+        .map(|p| {
+            let p = PathBuf::from(p);
+            if crate::agent_tree::model::relative_components(&p).is_none() {
+                anyhow::bail!(
+                    "the agent tree's open set names {}, outside the worktree",
+                    p.display()
+                );
+            }
+            if !seen.insert(p.clone()) {
+                anyhow::bail!("the agent tree's open set names {} twice", p.display());
+            }
+            Ok(p)
+        })
         .collect()
 }
 
@@ -142,24 +146,25 @@ pub fn write_selected_source(worktree_path: &str, commit: Option<&str>) -> Resul
     write_atomic(&path, &body)
 }
 
-/// Read the selected source, or `None` (unstaged work) when nothing readable
-/// is recorded. Soft-fails like [`read_open_set`].
-pub fn read_selected_source(worktree_path: &str) -> Option<String> {
-    let path = selected_source_path(worktree_path)?;
-    let body = std::fs::read(&path).ok()?;
-    match serde_json::from_slice::<Option<String>>(&body) {
-        // The id reaches git's argument list, so anything that is not a
-        // hex object id (a leading `-` most of all) reads as unstaged work.
-        Ok(commit) => {
-            commit.filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit()))
+/// Read the selected source: `None` (unstaged work) when nothing is recorded.
+/// A file that does not parse, or a commit that is not a hex object id, is an
+/// error: the id reaches git's argument list, so a leading `-` most of all is
+/// never handed on.
+pub fn read_selected_source(worktree_path: &str) -> Result<Option<String>> {
+    let Some((path, body)) = read_recorded(selected_source_path(worktree_path))? else {
+        return Ok(None);
+    };
+    let commit = serde_json::from_slice::<Option<String>>(&body).with_context(|| {
+        format!(
+            "the agent tree's selected source {} is unreadable",
+            path.display()
+        )
+    })?;
+    match commit {
+        Some(id) if id.is_empty() || !id.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            anyhow::bail!("the agent tree's selected source {id:?} is not a commit id")
         }
-        Err(_) => {
-            tracing::warn!(
-                path = %path.display(),
-                "agent-tree selected source is unreadable; treating it as unstaged work"
-            );
-            None
-        }
+        commit => Ok(commit),
     }
 }
 

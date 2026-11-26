@@ -37,6 +37,9 @@ pub enum SystemMessage {
     /// The store identified this install as somebody else after the board
     /// drew: the board leaves (sync.allium: StopOnAUserIdentityConflict).
     StoreIdentityConflict(String),
+    /// How many rows the board holds but cannot decode
+    /// (observability.allium: UnreadableRowsIndicator).
+    UnreadableRowsRefreshed(usize),
 }
 
 impl SystemMessage {
@@ -56,6 +59,9 @@ impl SystemMessage {
             SystemMessage::BrokenRepoPathsFound(paths) => app.handle_broken_repo_paths_found(paths),
             SystemMessage::StoreConnectionChanged(state) => {
                 app.handle_store_connection_changed(state)
+            }
+            SystemMessage::UnreadableRowsRefreshed(count) => {
+                app.handle_unreadable_rows_refreshed(count)
             }
             SystemMessage::StoreIdentityConflict(reason) => {
                 app.handle_store_identity_conflict(reason)

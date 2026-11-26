@@ -68,11 +68,10 @@ fn unknown_url_type_fails() {
     );
 }
 
+/// feeds.allium: FeedItem.signals — an unknown signal rejects the emission,
+/// as an unknown tag does, and the error names it.
 #[test]
-fn unrecognised_signal_dropped_not_fatal() {
-    // The single-item invariant lives with the type, in
-    // src/models/tasks.rs::feed_item_signals_default_empty_and_unknown_skipped;
-    // this asserts it survives the array path every feed caller uses.
+fn unrecognised_signal_fails_the_emission() {
     let json = br#"[{
         "external_id": "1",
         "title": "T",
@@ -82,13 +81,8 @@ fn unrecognised_signal_dropped_not_fatal() {
         "tag": "pr-review",
         "signals": ["reviewed", "bogus"]
     }]"#;
-    let items = parse_feed_items(json).unwrap();
-    assert_eq!(items.len(), 1, "an unknown signal must not fail the item");
-    assert_eq!(
-        items[0].signals,
-        vec![crate::models::Signal::Reviewed],
-        "the unrecognised signal is dropped, the recognised one kept"
-    );
+    let err = format!("{:#}", parse_feed_items(json).unwrap_err());
+    assert!(err.contains("bogus"), "{err}");
 }
 
 #[test]

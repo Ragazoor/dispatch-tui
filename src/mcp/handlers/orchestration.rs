@@ -31,7 +31,7 @@ pub(super) fn orchestrator_reason(
 pub(super) async fn covering(
     state: &McpState,
     epic: Option<EpicId>,
-) -> Option<(Epic, EpicOrchestration)> {
+) -> anyhow::Result<Option<(Epic, EpicOrchestration)>> {
     crate::store::covering(&*state.db, epic).await
 }
 
@@ -45,7 +45,12 @@ pub(super) async fn ready_marker(
     match identity {
         CallerIdentity::Session => Ok((ReadyMarker::Operator, None)),
         CallerIdentity::Orchestrator(name) => {
-            if state.db.orchestrator_named(name).await.is_some() {
+            let named = state
+                .db
+                .orchestrator_named(name)
+                .await
+                .map_err(|e| ServiceError::Undecodable(format!("{e:#}")))?;
+            if named.is_some() {
                 Ok((ReadyMarker::Agent, Some(name.clone())))
             } else {
                 Err(ServiceError::Validation(format!(
@@ -128,7 +133,11 @@ pub(super) fn task_lines(
 /// `GetEpicViaMcp`'s Orchestrator line, with its leading newline, or nothing
 /// when no orchestrator covers `epic`.
 pub(super) async fn epic_line(state: &McpState, epic: &Epic) -> String {
-    if let Some(on) = state.db.epic_orchestration(epic.id).await {
+    let on = match state.db.epic_orchestration(epic.id).await {
+        Ok(on) => on,
+        Err(e) => return format!("\nOrchestrator: {e:#}"),
+    };
+    if let Some(on) = on {
         let default = if on.max_parallel.is_none() {
             " (default)"
         } else {
@@ -141,10 +150,11 @@ pub(super) async fn epic_line(state: &McpState, epic: &Epic) -> String {
         );
     }
     match covering(state, epic.parent_epic_id).await {
-        Some((above, _)) => format!(
+        Ok(Some((above, _))) => format!(
             "\nOrchestrator: covered by epic {} ({})",
             above.id.0, above.title
         ),
-        None => String::new(),
+        Ok(None) => String::new(),
+        Err(e) => format!("\nOrchestrator: {e:#}"),
     }
 }

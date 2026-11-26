@@ -155,7 +155,11 @@ fn opening_the_editor_empties_the_open_set_without_touching_tmux() {
 
     assert!(state.open_diffs().is_empty());
     assert!(state.notice.is_none(), "got {:?}", state.notice);
-    assert!(crate::agent_tree::open_set::read_open_set(&worktree.to_string_lossy()).is_empty());
+    assert!(
+        crate::agent_tree::open_set::read_open_set(&worktree.to_string_lossy())
+            .unwrap()
+            .is_empty()
+    );
 }
 
 /// `EditorPaneOutlivesItsTree`: once the editor took the pane over, leaving

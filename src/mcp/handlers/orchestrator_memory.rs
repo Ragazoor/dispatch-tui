@@ -46,6 +46,7 @@ async fn calling_orchestrator(
         .db
         .orchestrator_named(name)
         .await
+        .map_err(|e| format!("{e:#}"))?
         .ok_or_else(|| format!("no orchestrator is named {name}"))
 }
 
@@ -360,7 +361,17 @@ pub(super) async fn handle_orchestrator_restart(
         Err(resp) => return resp,
     };
     let epic = crate::models::EpicId(a.epic_id);
-    let Some((covering, _)) = crate::store::covering(&*state.db, Some(epic)).await else {
+    let covering = match crate::store::covering(&*state.db, Some(epic)).await {
+        Ok(found) => found,
+        Err(e) => {
+            return JsonRpcResponse::err(
+                id,
+                crate::mcp::handlers::types::INTERNAL_ERROR,
+                format!("{e:#}"),
+            )
+        }
+    };
+    let Some((covering, _)) = covering else {
         return JsonRpcResponse::err(
             id,
             INVALID_PARAMS,

@@ -688,13 +688,9 @@ pub struct FeedItem {
     pub sort_order: Option<i64>,
     /// Routing signals attached by the feed script (e.g. `direct-request`,
     /// `author-bot`). Used by later WPs to route PR items into the right
-    /// feed bucket. Unrecognised values are dropped with a warning rather
-    /// than failing the whole item: signals are additive routing metadata,
-    /// so a value introduced by a newer feed script must not break ingest
-    /// on an older binary. This is a deliberate, scoped exception to the
-    /// "parse failures must surface" boundary rule in docs/conventions.md —
-    /// a single unknown signal should not poison an otherwise-valid item.
-    #[serde(default, deserialize_with = "deserialize_lenient_signals")]
+    /// feed bucket. An unrecognised value fails the item, as an unknown `tag`
+    /// does (`feeds.allium`: `FeedItem.signals`).
+    #[serde(default)]
     pub signals: Vec<Signal>,
     /// Optional wrap-up mode copied to `Task.wrap_up_mode` on insert only.
     /// On conflict (a re-poll of the same `external_id`) the existing task's
@@ -777,25 +773,6 @@ pub enum Signal {
     /// `excluded_from_reviews` (which pairs it with the request signals), not
     /// by `route`.
     Approved,
-}
-
-/// Deserialize `FeedItem.signals`, dropping any entry that is not a recognised
-/// `Signal` (logging each at `warn`). See the field doc for why this is lenient
-/// rather than surfacing the error like the rest of the feed-JSON boundary.
-fn deserialize_lenient_signals<'de, D>(deserializer: D) -> Result<Vec<Signal>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let raw = Vec::<serde_json::Value>::deserialize(deserializer)?;
-    let mut signals = Vec::with_capacity(raw.len());
-    for value in raw {
-        // Deserialize from a borrow so `value` stays available for the warn.
-        match Signal::deserialize(&value) {
-            Ok(sig) => signals.push(sig),
-            Err(_) => tracing::warn!(value = %value, "dropping unrecognised feed signal"),
-        }
-    }
-    Ok(signals)
 }
 
 /// A placeholder Task for building fixtures with struct-update syntax

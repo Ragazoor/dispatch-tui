@@ -17,7 +17,10 @@ fn a_write_uses_no_fixed_temporary_name_and_leaves_none_behind() {
 
     write_open_set(&worktree, &[PathBuf::from("a.rs")]).unwrap();
 
-    assert_eq!(read_open_set(&worktree), vec![PathBuf::from("a.rs")]);
+    assert_eq!(
+        read_open_set(&worktree).unwrap(),
+        vec![PathBuf::from("a.rs")]
+    );
     assert_eq!(
         std::fs::read(&fixed).unwrap(),
         b"another writer's half file"
@@ -40,19 +43,24 @@ fn a_selected_commit_reads_back_unchanged() {
 
     write_selected_source(&worktree, Some(id)).unwrap();
 
-    assert_eq!(read_selected_source(&worktree).as_deref(), Some(id));
+    assert_eq!(
+        read_selected_source(&worktree).unwrap().as_deref(),
+        Some(id)
+    );
 }
 
 /// The id is handed to git as an argument, so a recorded value that is not
-/// a hex object id (an option such as `--output=x`) is not trusted.
+/// a hex object id (an option such as `--output=x`) is not trusted, and not
+/// read as unstaged work either: it is an error the pane shows.
 #[test]
-fn a_selected_source_that_is_not_a_hex_id_reads_as_unstaged_work() {
+fn a_selected_source_that_is_not_a_hex_id_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
 
     write_selected_source(&worktree, Some("--output=/tmp/x")).unwrap();
 
-    assert_eq!(read_selected_source(&worktree), None);
+    let err = read_selected_source(&worktree).unwrap_err().to_string();
+    assert!(err.contains("--output=/tmp/x"), "{err}");
 }
 
 /// Selecting "unstaged work" again replaces the commit rather than
@@ -65,7 +73,7 @@ fn selecting_unstaged_work_reads_back_as_no_commit() {
 
     write_selected_source(&worktree, None).unwrap();
 
-    assert_eq!(read_selected_source(&worktree), None);
+    assert_eq!(read_selected_source(&worktree).unwrap(), None);
 }
 
 /// Unstaged work is the default source: nothing recorded reads as it.
@@ -73,7 +81,7 @@ fn selecting_unstaged_work_reads_back_as_no_commit() {
 fn an_unwritten_selection_reads_as_unstaged_work() {
     let dir = tempfile::tempdir().unwrap();
     let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
-    assert_eq!(read_selected_source(&worktree), None);
+    assert_eq!(read_selected_source(&worktree).unwrap(), None);
 }
 
 /// The selection and the open set are two things the tree publishes;
@@ -85,10 +93,13 @@ fn the_selection_and_the_open_set_are_independent() {
 
     write_open_set(&worktree, &paths_of(&["a.rs"])).unwrap();
     write_selected_source(&worktree, Some("abc")).unwrap();
-    assert_eq!(read_open_set(&worktree), paths_of(&["a.rs"]));
+    assert_eq!(read_open_set(&worktree).unwrap(), paths_of(&["a.rs"]));
 
     write_open_set(&worktree, &paths_of(&["b.rs"])).unwrap();
-    assert_eq!(read_selected_source(&worktree).as_deref(), Some("abc"));
+    assert_eq!(
+        read_selected_source(&worktree).unwrap().as_deref(),
+        Some("abc")
+    );
 }
 
 /// OpenSetIsNotWorktreeState covers the selection too: nothing the pane
@@ -117,7 +128,7 @@ fn a_path_that_is_not_a_linked_worktree_reads_unstaged_work() {
     std::fs::create_dir_all(plain.join(".git")).unwrap();
     let plain = plain.to_string_lossy().into_owned();
 
-    assert_eq!(read_selected_source(&plain), None);
+    assert_eq!(read_selected_source(&plain).unwrap(), None);
     assert!(write_selected_source(&plain, Some("abc")).is_err());
 }
 
@@ -164,39 +175,40 @@ fn a_written_set_reads_back_unchanged() {
 
     write_open_set(&worktree, &paths).unwrap();
 
-    assert_eq!(read_open_set(&worktree), paths);
+    assert_eq!(read_open_set(&worktree).unwrap(), paths);
 }
 
 #[test]
 fn an_unwritten_set_reads_as_empty() {
     let dir = tempfile::tempdir().unwrap();
     let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
-    assert!(read_open_set(&worktree).is_empty());
+    assert!(read_open_set(&worktree).unwrap().is_empty());
 }
 
-/// The diff pane reads on its own timer while the tree writes on keypresses.
-/// A half-written or hand-mangled file must cost one blank pane, not a
-/// crash — soft-fail decoding, as everywhere else in this subsystem.
+/// A hand-mangled file is an error the diff pane shows, not an empty set
+/// (agent-tree.allium: RefreshAgentTreeDiff, "An unreadable open set or
+/// selection is an error").
 #[test]
-fn an_unreadable_set_reads_as_empty() {
+fn an_unreadable_set_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
     let path = open_set_path(&worktree).unwrap();
     std::fs::write(&path, b"{ not json at all").unwrap();
 
-    assert!(read_open_set(&worktree).is_empty());
+    assert!(read_open_set(&worktree).is_err());
 }
 
-/// A path that escapes the worktree names nothing the tree ever rendered,
-/// so it is dropped rather than handed to a git command.
+/// A path that escapes the worktree names nothing the tree ever rendered:
+/// it is an error, never handed to a git command.
 #[test]
-fn a_path_escaping_the_worktree_is_dropped_on_read() {
+fn a_path_escaping_the_worktree_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
     let path = open_set_path(&worktree).unwrap();
-    std::fs::write(&path, br#"["../outside.rs","/etc/passwd","ok.rs"]"#).unwrap();
-
-    assert_eq!(read_open_set(&worktree), paths_of(&["ok.rs"]));
+    for body in [&br#"["../outside.rs","ok.rs"]"#[..], br#"["/etc/passwd"]"#] {
+        std::fs::write(&path, body).unwrap();
+        assert!(read_open_set(&worktree).is_err(), "{body:?}");
+    }
 }
 
 #[test]
@@ -207,7 +219,7 @@ fn writing_replaces_rather_than_merges() {
     write_open_set(&worktree, &paths_of(&["a.rs", "b.rs"])).unwrap();
     write_open_set(&worktree, &paths_of(&["c.rs"])).unwrap();
 
-    assert_eq!(read_open_set(&worktree), paths_of(&["c.rs"]));
+    assert_eq!(read_open_set(&worktree).unwrap(), paths_of(&["c.rs"]));
 }
 
 #[test]
@@ -218,7 +230,7 @@ fn clearing_leaves_an_empty_set_behind() {
 
     clear_open_set(&worktree).unwrap();
 
-    assert!(read_open_set(&worktree).is_empty());
+    assert!(read_open_set(&worktree).unwrap().is_empty());
 }
 
 /// A main checkout's `.git` is a directory, not a pointer file, so there is
@@ -233,7 +245,7 @@ fn a_path_that_is_not_a_linked_worktree_has_nowhere_to_record() {
     let plain = plain.to_string_lossy().into_owned();
 
     assert_eq!(open_set_path(&plain), None);
-    assert!(read_open_set(&plain).is_empty());
+    assert!(read_open_set(&plain).unwrap().is_empty());
     assert!(write_open_set(&plain, &paths_of(&["a.rs"])).is_err());
     assert!(clear_open_set(&plain).is_ok());
 }

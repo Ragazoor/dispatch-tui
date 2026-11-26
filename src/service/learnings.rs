@@ -405,11 +405,9 @@ impl LearningService {
         tag_filter: Vec<String>,
         limit: usize,
     ) -> Result<Vec<Learning>, ServiceError> {
-        let epic = self
-            .db
-            .get_epic(epic_id)
-            .await
-            .ok_or_else(|| ServiceError::NotFound(format!("epic {} not found", epic_id.0)))?;
+        let Some(epic) = self.db.get_epic(epic_id).await else {
+            return Err(super::epic_missing(&*self.db, epic_id).await);
+        };
         let query_text =
             query.unwrap_or_else(|| embed_text_for_query(&epic.title, &epic.description));
         let epic_ids = self.db.list_epic_scope_refs(Some(epic_id)).await;
@@ -501,7 +499,7 @@ impl LearningService {
             tasks.iter().map(|t| (t.id, t)).collect();
         let subtree = match epic {
             Some(root) if !by_id.contains_key(&root) => {
-                return Err(ServiceError::NotFound(format!("epic {} not found", root.0)));
+                return Err(super::epic_missing(&*self.db, root).await);
             }
             Some(root) => Some(descendant_epic_ids(root, &epics)),
             None => None,

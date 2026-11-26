@@ -44,7 +44,7 @@ fn counts_of(node: &TreeNode, path: &[&str]) -> Option<LineCounts> {
 #[test]
 fn numstat_reads_added_and_removed_for_each_path() {
     let out = numstat_stream(&["12\t3\tsrc/foo.rs", "0\t7\tsrc/bar.rs"]);
-    let parsed = parse_numstat(&out);
+    let parsed = parse_numstat(&out).unwrap();
 
     assert_eq!(
         parsed.get(Path::new("src/foo.rs")),
@@ -67,25 +67,26 @@ fn numstat_reads_added_and_removed_for_each_path() {
 #[test]
 fn numstat_reports_no_counts_for_a_binary_file() {
     let out = numstat_stream(&["-\t-\tassets/logo.png"]);
-    assert_eq!(parse_numstat(&out).get(Path::new("assets/logo.png")), None);
+    assert_eq!(
+        parse_numstat(&out)
+            .unwrap()
+            .get(Path::new("assets/logo.png")),
+        None
+    );
 }
 
-/// One unreadable record must not cost the caller the rest of the answer —
-/// the same soft-fail-decoding rule `parse_name_status` follows.
+/// A record this build cannot read is an error naming it, not a row with no
+/// counts (agent-tree.allium: the tree's query, step 2).
 #[test]
-fn numstat_skips_a_malformed_record_and_keeps_the_others() {
-    let out = numstat_stream(&["not a record", "4\t1\tsrc/ok.rs", "x\ty\tsrc/bad.rs"]);
-    let parsed = parse_numstat(&out);
-
-    assert_eq!(
-        parsed.get(Path::new("src/ok.rs")),
-        Some(&LineCounts {
-            added: 4,
-            removed: 1
-        })
-    );
-    assert_eq!(parsed.get(Path::new("src/bad.rs")), None);
-    assert_eq!(parsed.len(), 1);
+fn numstat_fails_on_a_malformed_record_naming_it() {
+    for bad in ["not a record", "x\ty\tsrc/bad.rs", "1\t2\t"] {
+        let out = numstat_stream(&["4\t1\tsrc/ok.rs", bad]);
+        let err = parse_numstat(&out).unwrap_err().to_string();
+        assert!(
+            err.contains(bad.split('\t').next().unwrap()),
+            "{bad:?}: {err}"
+        );
+    }
 }
 
 /// A path is every byte after the second tab, so a filename containing a
@@ -94,7 +95,9 @@ fn numstat_skips_a_malformed_record_and_keeps_the_others() {
 fn numstat_keeps_a_path_containing_whitespace_intact() {
     let out = numstat_stream(&["1\t0\tdocs/my notes.md"]);
     assert_eq!(
-        parse_numstat(&out).get(Path::new("docs/my notes.md")),
+        parse_numstat(&out)
+            .unwrap()
+            .get(Path::new("docs/my notes.md")),
         Some(&LineCounts {
             added: 1,
             removed: 0
@@ -107,7 +110,7 @@ fn numstat_keeps_a_path_containing_whitespace_intact() {
 #[test]
 fn attaching_counts_matches_on_path() {
     let mut changes = vec![modified("src/foo.rs"), modified("src/bar.rs")];
-    let counts = parse_numstat(&numstat_stream(&["12\t3\tsrc/foo.rs"]));
+    let counts = parse_numstat(&numstat_stream(&["12\t3\tsrc/foo.rs"])).unwrap();
 
     attach_line_counts(&mut changes, &counts);
 
@@ -126,7 +129,7 @@ fn attaching_counts_matches_on_path() {
 #[test]
 fn attaching_counts_leaves_an_untracked_path_alone() {
     let mut changes = vec![added("new.rs")];
-    attach_line_counts(&mut changes, &parse_numstat(""));
+    attach_line_counts(&mut changes, &parse_numstat("").unwrap());
     assert_eq!(changes[0].counts, None);
 }
 
@@ -261,7 +264,7 @@ fn name_status_maps_the_three_letters_to_the_three_changes() {
     let out = nul_stream(&["A", "src/new.rs", "M", "src/foo.rs", "D", "src/old.rs"]);
     let out = out.as_str();
     assert_eq!(
-        parse_name_status(out),
+        parse_name_status(out).unwrap(),
         vec![
             changed("src/new.rs", FileChange::Added),
             changed("src/foo.rs", FileChange::Modified),
@@ -276,24 +279,19 @@ fn name_status_maps_the_three_letters_to_the_three_changes() {
 #[test]
 fn type_change_is_reported_as_modified() {
     assert_eq!(
-        parse_name_status(&nul_stream(&["T", "src/link.rs"])),
+        parse_name_status(&nul_stream(&["T", "src/link.rs"])).unwrap(),
         vec![changed("src/link.rs", FileChange::Modified)]
     );
 }
 
-/// Soft-fail decoding: one line this build cannot read must not cost the
-/// lines around it.
+/// A letter this build does not recognise is an error naming the record,
+/// neither guessed at nor skipped (agent-tree.allium:
+/// CollapsedGitStatusLetters).
 #[test]
-fn unrecognised_status_letter_is_skipped_not_guessed() {
+fn unrecognised_status_letter_is_an_error_naming_it() {
     let out = nul_stream(&["M", "keep.rs", "?", "odd.rs", "A", "also-keep.rs"]);
-    let out = out.as_str();
-    assert_eq!(
-        parse_name_status(out),
-        vec![
-            changed("keep.rs", FileChange::Modified),
-            changed("also-keep.rs", FileChange::Added),
-        ]
-    );
+    let err = parse_name_status(&out).unwrap_err().to_string();
+    assert!(err.contains("odd.rs") && err.contains('?'), "{err}");
 }
 
 /// `U` is what git reports for a path in conflict while the agent is
@@ -302,25 +300,22 @@ fn unrecognised_status_letter_is_skipped_not_guessed() {
 #[test]
 fn unmerged_status_is_reported_as_modified() {
     assert_eq!(
-        parse_name_status(&nul_stream(&["U", "src/conflict.rs"])),
+        parse_name_status(&nul_stream(&["U", "src/conflict.rs"])).unwrap(),
         vec![changed("src/conflict.rs", FileChange::Modified)]
     );
 }
 
-/// A truncated stream — a status with no path after it — ends the parse
-/// rather than pairing the status with whatever follows.
+/// A truncated stream — a status with no path after it — is an error, not
+/// a record paired with whatever follows.
 #[test]
-fn trailing_status_without_a_path_is_skipped() {
-    assert_eq!(
-        parse_name_status(&nul_stream(&["M", "keep.rs", "D"])),
-        vec![changed("keep.rs", FileChange::Modified)]
-    );
+fn trailing_status_without_a_path_is_an_error() {
+    assert!(parse_name_status(&nul_stream(&["M", "keep.rs", "D"])).is_err());
 }
 
 #[test]
 fn empty_output_parses_to_nothing() {
-    assert!(parse_name_status("").is_empty());
-    assert!(parse_name_status("\0").is_empty());
+    assert!(parse_name_status("").unwrap().is_empty());
+    assert!(parse_name_status("\0").unwrap().is_empty());
 }
 
 /// `-z` means whitespace in a filename is just bytes: no quoting to undo,
@@ -329,11 +324,11 @@ fn empty_output_parses_to_nothing() {
 #[test]
 fn whitespace_in_a_path_survives_parsing_verbatim() {
     assert_eq!(
-        parse_name_status(&nul_stream(&["M", "docs/my notes.md"])),
+        parse_name_status(&nul_stream(&["M", "docs/my notes.md"])).unwrap(),
         vec![changed("docs/my notes.md", FileChange::Modified)]
     );
     assert_eq!(
-        parse_name_status(&nul_stream(&["M", " leading.rs"])),
+        parse_name_status(&nul_stream(&["M", " leading.rs"])).unwrap(),
         vec![changed(" leading.rs", FileChange::Modified)]
     );
     assert_eq!(
@@ -341,7 +336,7 @@ fn whitespace_in_a_path_survives_parsing_verbatim() {
         vec![changed("trailing.rs ", FileChange::Added)]
     );
     assert_eq!(
-        parse_name_status(&nul_stream(&["A", "weird\nname.rs"])),
+        parse_name_status(&nul_stream(&["A", "weird\nname.rs"])).unwrap(),
         vec![changed("weird\nname.rs", FileChange::Added)]
     );
 }
@@ -351,7 +346,7 @@ fn whitespace_in_a_path_survives_parsing_verbatim() {
 #[test]
 fn non_ascii_paths_arrive_unquoted() {
     assert_eq!(
-        parse_name_status(&nul_stream(&["M", "src/é.rs"])),
+        parse_name_status(&nul_stream(&["M", "src/é.rs"])).unwrap(),
         vec![changed("src/é.rs", FileChange::Modified)]
     );
     assert_eq!(

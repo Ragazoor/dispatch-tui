@@ -425,6 +425,8 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
     );
     let covering_orchestrators: Vec<_> = covered_by
         .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
         .map(|(epic, _)| {
             orchestrators
                 .into_iter()
@@ -432,14 +434,17 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
                 .collect()
         })
         .unwrap_or_default();
-    let orchestration_lines = format!(
-        "{}{}",
-        super::orchestration::task_lines(
+    let orchestration = match (&mark, &covered_by) {
+        (Ok(mark), Ok(covered_by)) => super::orchestration::task_lines(
             task.status,
             mark.as_ref(),
             covered_by.as_ref(),
-            &covering_orchestrators
+            &covering_orchestrators,
         ),
+        (Err(e), _) | (_, Err(e)) => format!("\nOrchestration: {e:#}"),
+    };
+    let orchestration_lines = format!(
+        "{orchestration}{}",
         super::orchestrator_memory::task_log_lines(&log, task)
     );
     format_task_detail(
