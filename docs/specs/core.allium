@@ -615,6 +615,56 @@ entity ReadyMark {
     }
 }
 
+-- Who made a task change (tasks.allium: TaskWriteRecordsItsChange).
+enum ChangeActorKind {
+    operator      -- the operator at the board: a key press or a form
+    session       -- a Claude Code session that is no task's agent and no
+                  -- orchestrator, calling the MCP tools
+    agent         -- a task's agent, through the MCP tools or its own hooks
+    orchestrator  -- an epic's orchestrator, through the MCP tools
+    system        -- a part of dispatch acting on its own
+}
+
+-- The parts of dispatch that change a task on their own, by the name a
+-- ChangeActor of kind system carries.
+enum SystemComponent {
+    feed          -- feed ingest (feeds.allium)
+    pr_poller     -- a PR status report (pr-workflow.allium)
+    health        -- the tick's sub-status reclassification (agent-health.allium)
+    hooks         -- a hook of a task with no agent left to name
+    routing       -- repo-group routing moving a task to its group
+    schedule      -- a scheduled start or a phoenix respawn (schedules.allium)
+    reactor       -- the reactor serving a request no actor is stored on
+}
+
+value ChangeActor {
+    kind: ChangeActorKind
+    name: String?                   -- the agent's or the orchestrator's name
+    component: SystemComponent?     -- set exactly for kind system
+}
+
+-- What a TaskChange records.
+enum ChangeField {
+    created     -- the task was created
+    status
+    sub_status
+    epic        -- the task moved between epics or out of one
+    ready       -- its ReadyMark was set or cleared
+}
+
+-- TaskChange: one change to a task, and who made it (tasks.allium:
+-- TaskWriteRecordsItsChange). Append-only. Kept as long as the task row
+-- (TaskChangesGoWithTheTask). A snapshot does not carry it
+-- (spacetime-seed.allium).
+entity TaskChange {
+    task: Task
+    at: Timestamp
+    field: ChangeField
+    from: String?       -- the value before; null for created and a new mark
+    to: String?         -- the value after; null for a cleared mark
+    actor: ChangeActor
+}
+
 -- Orchestrator: an orchestrated epic's orchestrator on one machine
 -- (orchestrators.allium, O11). A row of its own, not a task's agent: it has
 -- no task and no worktree. The row keeps the name and what the board needs to

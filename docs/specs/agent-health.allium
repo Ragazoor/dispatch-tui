@@ -1497,6 +1497,18 @@ rule WakeTheOrchestrator {
         -- record means raising a waiting item (orchestrators.allium:
         -- already_retried, which the store checks).
         --
+        -- An event about a task change names who made it, as
+        -- "(by <actor>)" after the event: a new task, a status move, a
+        -- ready mark set or cleared, and a trouble sub-status. The actor is
+        -- the one the newest matching core/TaskChange of the task names:
+        -- created or epic for a new task, the field's change whose to is the
+        -- value the tick saw for the others. The operator reads "the
+        -- operator", a session "a session", an agent its name, an
+        -- orchestrator "orchestrator <name>", a system actor "the <component>"
+        -- (feed, PR poller, health check, hooks, repo routing, schedule,
+        -- reactor). With no matching change, such as a change made before
+        -- changes were recorded, the event says nothing about its actor.
+        --
         -- The comparison lives in the board's memory. Events while no board
         -- runs are not replayed. The first tick that finds a live window it
         -- did not start (a board restart adopting it) sends one wake that

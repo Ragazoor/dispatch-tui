@@ -1056,7 +1056,7 @@ rule GetTaskViaMcp {
         --   [Wrap-up mode], Model, [Wrap-up: refused — <reason>], [Phoenix],
         --   [Schedule], [Schedule error],
         --   [Bookmarked], [Ready], [Orchestrated by], [Orchestrator log],
-        --   Created, Updated.
+        --   [Changes], Created, Updated.
         -- [Bookmarked] renders "Bookmarked: yes" only when the board's person
         -- (see UpdateTaskViaMcp's `bookmarked`) has a core/Bookmark on the
         -- task. It is that one person's bookmark, never anyone else's.
@@ -1073,6 +1073,11 @@ rule GetTaskViaMcp {
         -- newest config.orchestrator_log_shown of them, newest first, one
         -- line each as orchestrator-log_search renders it, and a last line
         -- naming that tool when there are more.
+        -- [Changes] renders when core/TaskChange rows name the task: the
+        -- newest config.orchestrator_log_shown of them, newest first, one line
+        -- each as orchestrator-log_search's "Board changes" section renders
+        -- it, so each names who made the change (tasks.allium:
+        -- TaskWriteRecordsItsChange).
         -- Model always renders, as the alias the agent launches on: task.model,
         -- or "opus (default)" when it is null. A missing line would read as
         -- "no model applies", and a null model is a concrete one
@@ -1663,6 +1668,14 @@ rule ReadOrchestratorLogViaMcp {
         -- time, host, kind, the task when it names one, the question when it
         -- has one, the trouble when it has one, and the text. A last line
         -- gives the before value of the next page when rows were cut.
+        --
+        -- The log stays the orchestrator's own (orchestrators.allium:
+        -- OnlyTheOrchestratorWritesItsLog). On the first page (no before),
+        -- after the entries, a "Board changes" section lists the newest
+        -- core/TaskChange rows of the epic's subtree tasks, newest first, at
+        -- most limit, kept to task_id when given: time, task, field, from,
+        -- to, and who made it as the wake line names actors (agent-health.allium:
+        -- WakeTheOrchestrator). The section is left out when it has no rows.
 }
 
 rule ResumeTaskViaMcp {

@@ -1786,6 +1786,66 @@ rule LeavingBacklogDropsTheReadyMark {
         -- ReadyMark cannot outlive the task it names.
 }
 
+-- == Change Record ==
+
+-- TaskWritten(task, field, from, to, actor): one write changed one recorded
+-- field of a task. Raised by the store inside the write, once per field whose
+-- stored value differs from the written one, whichever reducer wrote it: a
+-- create raises created, a status, sub-status or epic change raises that
+-- field, MarkTaskReady and ClearReadyMark raise ready when they change the
+-- mark. A write that repeats the stored value raises nothing. A restore
+-- (spacetime-seed.allium) raises nothing. LeavingBacklogDropsTheReadyMark
+-- raises nothing: the status change that caused it is the record.
+rule TaskWriteRecordsItsChange {
+    when: TaskWritten(task, field, from, to, actor)
+
+    ensures: core/TaskChange.created(
+        task: task, at: now, field: field, from: from, to: to, actor: actor
+    )
+
+    @guidance
+        -- The store cannot tell the board's keys from the MCP tools: both
+        -- write through the one connection of the board. So every reducer a
+        -- client calls to write a task carries the actor as an argument, and
+        -- the client says who it acts for (ActorOfAClientWrite). A write the
+        -- store makes on its own names its own actor (ActorOfAStoreWrite).
+}
+
+-- Who a client write names as its actor.
+rule ActorOfAClientWrite {
+    when: TaskWritten(task, field, from, to, actor)
+
+    @guidance
+        -- A key press or a form at the board: the operator. An MCP call: the
+        -- caller identity (mcp-task-tools.allium: CallerIdentity) decides. A
+        -- task caller is an agent named by its task's current agent; a task
+        -- with no current agent is the agent kind with no name. An
+        -- orchestrator caller is the orchestrator by its name. A plain
+        -- session is a session. The tick's sub-status reclassification is
+        -- system health. A scheduled start is system schedule. Feed ingest
+        -- is system feed. A PR status report is system pr_poller.
+}
+
+-- Who a write the store makes on its own names as its actor.
+rule ActorOfAStoreWrite {
+    when: TaskWritten(task, field, from, to, actor)
+
+    @guidance
+        -- A hook reducer names the task's current agent, or system hooks
+        -- when it has none. Repo-group routing names system routing. A phoenix
+        -- respawn names system schedule. A request's serve (the dispatch
+        -- claim, a provision, a failed dispatch, a wrap-up, an exit, a close)
+        -- names the actor its request was written with
+        -- (store-split.allium: DispatchRequest.actor, SessionRequest.actor),
+        -- so a move the reactor makes is credited to whoever asked for it.
+}
+
+rule TaskChangesGoWithTheTask {
+    when: TaskRowDeleted(task)
+
+    ensures: not exists core/TaskChange{task: task}
+}
+
 -- == Delete ==
 
 -- TaskRowDeleted(task): the task row is gone, whichever route removed it.
