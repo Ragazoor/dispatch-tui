@@ -39,11 +39,12 @@ pub struct MergeResult {
 /// two would answer the same request, and a request carrying both identity
 /// headers is rejected outright (`CallerIdentity::from_headers` → `Conflict`).
 ///
-/// `None` when there is no config to read, or no `dispatch` entry in it.
+/// `Ok(None)` when there is no config to read, or no `dispatch` entry in
+/// it; an error when the config is there and cannot be read.
 pub(crate) fn dispatch_entry_identifying(
     claude_json: &std::path::Path,
     task_id: TaskId,
-) -> Option<Value> {
+) -> Result<Option<Value>> {
     dispatch_entry_with_header(
         claude_json,
         crate::mcp::identity::HEADER_TASK_ID,
@@ -56,7 +57,7 @@ pub(crate) fn dispatch_entry_identifying(
 pub(crate) fn dispatch_entry_identifying_orchestrator(
     claude_json: &std::path::Path,
     name: &str,
-) -> Option<Value> {
+) -> Result<Option<Value>> {
     dispatch_entry_with_header(claude_json, crate::mcp::identity::HEADER_ORCHESTRATOR, name)
 }
 
@@ -64,14 +65,20 @@ fn dispatch_entry_with_header(
     claude_json: &std::path::Path,
     header: &str,
     value: &str,
-) -> Option<Value> {
-    let json = read_json_file(claude_json).ok().flatten()?;
-    let mut entry = dispatch_entry(&json)?.as_object().cloned()?;
+) -> Result<Option<Value>> {
+    let Some(json) = read_json_file(claude_json)? else {
+        return Ok(None);
+    };
+    let Some(mut entry) = dispatch_entry(&json).and_then(Value::as_object).cloned() else {
+        return Ok(None);
+    };
     entry.remove("headersHelper");
     let mut headers = Map::new();
     headers.insert(header.to_string(), Value::from(value));
     entry.insert("headers".to_string(), Value::Object(headers));
-    Some(json!({ "mcpServers": { SERVER_NAME: Value::Object(entry) } }))
+    Ok(Some(
+        json!({ "mcpServers": { SERVER_NAME: Value::Object(entry) } }),
+    ))
 }
 
 use crate::process::dispatch_program;

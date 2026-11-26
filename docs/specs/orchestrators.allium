@@ -523,6 +523,18 @@ rule StartOrchestratorSession {
         -- with DISPATCH_ORCHESTRATOR=<name> in its environment, which its
         -- hooks read (agent-health.allium: OrchestratorHooks).
         --
+        -- A launch that cannot give the session its caller identity fails
+        -- before it opens a window: no Claude Code configuration, one that
+        -- cannot be read, no dispatch entry in it, or an identity file that
+        -- cannot be written. Without it the session would reach the tools as
+        -- a plain session, past every rule this spec puts on an
+        -- orchestrator's writes. A task agent's launch has a best-effort arm
+        -- for this (dispatch.allium: AgentCarriesItsOwnCallerIdentity); an
+        -- orchestrator's has none. A failed launch ends as
+        -- OrchestratorWindowGone says. Its reason is an error on the board,
+        -- as is a start the store refuses and a start that finds no epic or
+        -- no switch row to start from.
+        --
         -- It resumes the conversation this machine last held for the epic
         -- when Claude Code keeps one for that directory, and starts fresh
         -- otherwise, and always after a session that died: the death may

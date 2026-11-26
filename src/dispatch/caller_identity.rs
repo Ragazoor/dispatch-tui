@@ -67,36 +67,51 @@ pub(super) fn write_agent_mcp_config(
     // an agent worktree" rather than "this should have worked".
     let admin_dir = worktree_admin_dir(worktree_path)?;
     let claude_json = runner.claude_json_path()?;
-    let Some(config) = crate::setup::dispatch_entry_identifying(&claude_json, task_id) else {
-        tracing::warn!(
-            claude_json = %claude_json.display(),
-            "no dispatch MCP entry to derive a caller-identity config from; \
-             the agent's MCP calls will carry no caller identity"
-        );
-        return None;
-    };
-    write_mcp_config_at(&admin_dir, &config)
-}
-
-/// Write a session's caller-identity MCP config into `dir`, returning its
-/// path, or `None` (logged) when the write failed and the session must
-/// launch without one.
-pub(super) fn write_mcp_config_at(
-    dir: &std::path::Path,
-    config: &serde_json::Value,
-) -> Option<PathBuf> {
-    let path = dir.join(CONFIG_FILE);
-    match crate::setup::write_json_file(&path, config) {
-        Ok(()) => Some(path),
+    let config = match crate::setup::dispatch_entry_identifying(&claude_json, task_id) {
+        Ok(Some(config)) => config,
+        Ok(None) => {
+            tracing::warn!(
+                claude_json = %claude_json.display(),
+                "no dispatch MCP entry to derive a caller-identity config from; \
+                 the agent's MCP calls will carry no caller identity"
+            );
+            return None;
+        }
         Err(error) => {
             tracing::warn!(
                 error = %format!("{error:#}"),
-                path = %path.display(),
-                "failed to write a caller-identity MCP config; launching without it"
+                "cannot read the dispatch MCP entry to derive a caller-identity config from; \
+                 the agent's MCP calls will carry no caller identity"
+            );
+            return None;
+        }
+    };
+    match write_mcp_config_at(&admin_dir, &config) {
+        Ok(path) => Some(path),
+        Err(error) => {
+            tracing::warn!(
+                error = %format!("{error:#}"),
+                "launching the agent without its caller-identity MCP config"
             );
             None
         }
     }
+}
+
+/// Write a session's caller-identity MCP config into `dir`, returning its
+/// path.
+pub(super) fn write_mcp_config_at(
+    dir: &std::path::Path,
+    config: &serde_json::Value,
+) -> anyhow::Result<PathBuf> {
+    let path = dir.join(CONFIG_FILE);
+    crate::setup::write_json_file(&path, config).map_err(|error| {
+        anyhow::anyhow!(
+            "failed to write the caller-identity MCP config {}: {error:#}",
+            path.display()
+        )
+    })?;
+    Ok(path)
 }
 
 #[cfg(test)]

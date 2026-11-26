@@ -68,14 +68,14 @@ pub fn launch_orchestrator(
     if !super::is_trusted_at(launch.claude_json, &dir).unwrap_or(false) {
         super::trust_at(launch.claude_json, &dir)?;
     }
-    let config = write_mcp_config(launch);
+    let config = write_mcp_config(launch)?;
     let resume = launch.resume;
     std::fs::write(launch.dir.join(PROMPT_FILE), launch.prompt)
         .with_context(|| format!("failed to write the prompt in {dir}"))?;
 
     let flags = LaunchFlags {
         base: format!("{DISPATCH_PLUGIN_DIR} --name {}", launch.name),
-        mcp_config: config.map(|p| p.to_string_lossy().into_owned()),
+        mcp_config: Some(config.to_string_lossy().into_owned()),
     };
     let extra = if resume { " --continue" } else { "" };
     let command =
@@ -105,19 +105,17 @@ pub fn end_orchestrator(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Resu
     tmux::kill_window_if_present(window, runner)
 }
 
-/// The session's own MCP configuration, identifying it by name. `None` when
-/// it could not be written, and the session then launches without one: it
-/// reaches the tools as a plain session.
-fn write_mcp_config(launch: &OrchestratorLaunch<'_>) -> Option<PathBuf> {
-    let Some(config) =
+/// The session's own MCP configuration, identifying it by name.
+fn write_mcp_config(launch: &OrchestratorLaunch<'_>) -> Result<PathBuf> {
+    let config =
         crate::setup::dispatch_entry_identifying_orchestrator(launch.claude_json, launch.name)
-    else {
-        tracing::warn!(
-            claude_json = %launch.claude_json.display(),
-            "no dispatch MCP entry to derive the orchestrator's caller identity from"
-        );
-        return None;
-    };
+            .context("cannot read the orchestrator's caller identity")?
+            .with_context(|| {
+                format!(
+                    "no dispatch MCP entry in {} to give the orchestrator its caller identity",
+                    launch.claude_json.display()
+                )
+            })?;
     super::caller_identity::write_mcp_config_at(launch.dir, &config)
 }
 
@@ -730,5 +728,67 @@ mod tests {
         );
         assert!(p.contains("- none"), "{p}");
         assert!(!p.contains("Its plan"), "{p}");
+    }
+
+    /// `StartOrchestratorSession`: a launch that cannot give the session its
+    /// caller identity fails before it opens a window.
+    #[test]
+    fn a_launch_without_its_caller_identity_opens_no_window() {
+        use crate::process::MockProcessRunner;
+
+        enum Config {
+            Missing,
+            Invalid,
+            NoDispatchEntry,
+            Unwritable,
+        }
+        for case in [
+            Config::Missing,
+            Config::Invalid,
+            Config::NoDispatchEntry,
+            Config::Unwritable,
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let claude_json = tmp.path().join(".claude.json");
+            let dir = tmp.path().join("orchestrators").join("epic-1");
+            match case {
+                Config::Missing => {}
+                Config::Invalid => std::fs::write(&claude_json, "not json").unwrap(),
+                Config::NoDispatchEntry => {
+                    std::fs::write(&claude_json, r#"{"mcpServers":{"other":{}}}"#).unwrap()
+                }
+                Config::Unwritable => {
+                    let written =
+                        crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
+                    std::fs::rename(written, &claude_json).unwrap();
+                    std::fs::create_dir_all(dir.join("dispatch-mcp.json")).unwrap();
+                }
+            }
+            let window = TmuxWindow::for_orchestrator(crate::models::EpicId(1));
+            let runner = MockProcessRunner::new(vec![]);
+
+            let launched = launch_orchestrator(
+                &OrchestratorLaunch {
+                    name: "zlata",
+                    epic: crate::models::EpicId(1),
+                    window: &window,
+                    dir: &dir,
+                    prompt: "go",
+                    claude_json: &claude_json,
+                    resume: false,
+                },
+                &runner,
+            );
+
+            assert!(launched.is_err());
+            assert!(
+                !runner
+                    .flattened_calls()
+                    .iter()
+                    .any(|c| c.contains("new-window") || c.contains("kill-window")),
+                "{:?}",
+                runner.flattened_calls()
+            );
+        }
     }
 }

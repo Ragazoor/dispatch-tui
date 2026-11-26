@@ -621,6 +621,13 @@ impl OrchestratorHost {
             epics.iter().find(|e| e.id == o.epic_id),
             orchestrations.iter().find(|on| on.epic_id == o.epic_id),
         ) else {
+            self.start_failed(
+                o,
+                &format!(
+                    "epic {} or its orchestrator switch is not on the board",
+                    o.epic_id.0
+                ),
+            );
             return;
         };
         let dir = crate::dispatch::orchestrator_dir(&self.data_dir, o.epic_id);
@@ -629,7 +636,7 @@ impl OrchestratorHost {
         let resume =
             !o.session_died && crate::dispatch::holds_a_conversation(&self.claude_json, &dir);
         if let Err(e) = db.start_orchestrator_session(o.id, host, resume).await {
-            tracing::warn!(orchestrator = %o.name, "the store refused the orchestrator's start: {e:#}");
+            self.start_failed(o, &format!("the store refused the start: {e:#}"));
             return;
         }
         let prompt = self.prompt(o, epic, on, epics, tasks).await;
@@ -658,10 +665,21 @@ impl OrchestratorHost {
             Ok(Err(e)) => format!("{e:#}"),
             Err(e) => e.to_string(),
         };
-        tracing::warn!(orchestrator = %o.name, "the orchestrator's session did not start: {failure}");
+        self.start_failed(o, &failure);
         if let Err(e) = db.end_orchestrator_session(o.id, host, true).await {
             tracing::warn!(orchestrator = %o.name, "could not record the failed start: {e:#}");
         }
+    }
+
+    /// A start that did not happen, as an error on the board.
+    fn start_failed(&self, o: &Orchestrator, why: &str) {
+        tracing::error!(orchestrator = %o.name, epic = o.epic_id.0, "the orchestrator's session did not start: {why}");
+        self.tell_board(crate::tui::Message::System(
+            crate::tui::messages::SystemMessage::Error(format!(
+                "Orchestrator {} of epic {} did not start: {why}",
+                o.name, o.epic_id.0
+            )),
+        ));
     }
 
     async fn prompt(
@@ -1036,7 +1054,7 @@ mod tests {
             .with_windows(&[window.as_str()]),
         );
         let tmp = tempfile::tempdir().unwrap();
-        let claude_json = tmp.path().join(".claude.json");
+        let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
         let host = OrchestratorHost::new(
             db.clone(),
@@ -1289,7 +1307,7 @@ mod tests {
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
-            tmp.path().join(".claude.json"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
         );
         host.tick().await;
@@ -1363,7 +1381,7 @@ mod tests {
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
-            tmp.path().join(".claude.json"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
         );
         let name = db.list_orchestrators().await[0].name.clone();
@@ -1426,7 +1444,7 @@ mod tests {
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
-            tmp.path().join(".claude.json"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
         )
         .reporting_to(board);
@@ -1477,7 +1495,7 @@ mod tests {
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
-            tmp.path().join(".claude.json"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
         );
 
@@ -1524,7 +1542,7 @@ mod tests {
             db.clone(),
             runner,
             tmp.path().join("data"),
-            tmp.path().join(".claude.json"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
         )
         .reporting_to(board);
@@ -1579,7 +1597,7 @@ mod tests {
             db.clone(),
             runner,
             tmp.path().join("data"),
-            tmp.path().join(".claude.json"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
         );
 
@@ -1590,5 +1608,89 @@ mod tests {
         assert_eq!(items.len(), 1, "{items:?}");
         assert!(items[0].is_open() && items[0].task_id.is_none());
         assert_eq!(items[0].about, dispatch_spacetime_module::DOWN_ABOUT);
+    }
+
+    /// The errors a tick told the board.
+    fn errors(
+        heard: &mut tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>,
+    ) -> Vec<String> {
+        std::iter::from_fn(|| heard.try_recv().ok())
+            .filter_map(|m| match m {
+                crate::tui::Message::System(crate::tui::messages::SystemMessage::Error(e)) => {
+                    Some(e)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// orchestrators.allium: StartOrchestratorSession — a launch that cannot
+    /// give the session its caller identity fails, records a death, and says
+    /// why on the board.
+    #[tokio::test]
+    async fn a_launch_without_its_caller_identity_is_an_error_on_the_board() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(crate::models::CreateTaskRequest {
+            epic_id: Some(epic.id),
+            ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+        })
+        .await
+        .unwrap();
+        let runner = Arc::new(MockProcessRunner::new(vec![listing(""), listing("")]));
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+
+        host.tick().await;
+        host.tick().await;
+
+        let row = db.list_orchestrators().await.remove(0);
+        assert!(!row.is_live());
+        assert!(row.session_died, "a failed launch ends as a death");
+        assert!(!runner
+            .flattened_calls()
+            .iter()
+            .any(|c| c.contains("new-window")));
+        let said = errors(&mut heard);
+        assert!(
+            said.iter()
+                .any(|e| e.contains(&row.name) && e.contains("no dispatch MCP entry")),
+            "{said:?}"
+        );
+    }
+
+    /// orchestrators.allium: StartOrchestratorSession — a start with no epic
+    /// or no switch row to start from is an error on the board.
+    #[tokio::test]
+    async fn a_start_with_no_epic_row_is_an_error_on_the_board() {
+        let db = crate::runtime::tests::test_db().await;
+        let runner = Arc::new(MockProcessRunner::new(vec![]));
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner,
+            tmp.path().join("data"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+
+        host.apply(HOST, Start(row(1, 7, HOST)), &[], &[], &[])
+            .await;
+
+        let said = errors(&mut heard);
+        assert!(said.iter().any(|e| e.contains("epic 7")), "{said:?}");
     }
 }
