@@ -16,3 +16,4 @@ src/service/tasks/crud.rs::record_peer_message_sent  2  the sender's stamp, then
 src/service/tasks/dispatch.rs::serve_dispatch_request  9  the claim, then exactly one terminal report on exclusive early-return branches; report_provisioned retries once, idempotently
 src/service/tasks/session.rs::serve_rebase  8  exclusive terminal branches: one failure report, or one done report (itself listed above)
 src/service/tasks/session.rs::serve_teardown  4  a done report or a failure report on exclusive branches; the early-return failure paths are exclusive too
+src/service/learnings.rs::list_for_curation  2  no write at all: orchestrator_log_of_epic, a read whose name lacks a read prefix, called in a loop
