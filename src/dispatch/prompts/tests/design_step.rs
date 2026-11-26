@@ -378,7 +378,6 @@ fn design_with_user_instruction_names_no_skill_and_does_not_restate_tdd() {
     let text = design_with_user_instruction();
     for token in [
         "superpowers:",
-        "brainstorm",
         "allium:elicit",
         "allium:tend",
         "allium:propagate",
@@ -716,65 +715,50 @@ fn review_addenda_are_unaffected_by_the_repos_specs() {
 
 /// Brainstorming must not surface in *any* prompt, whether the repo keeps
 /// Allium specs or not: `superpowers:brainstorming` is not installed in
-/// every agent's harness (task #99525). A single named test cannot be
-/// blanket-accepted the way an `INSTA_UPDATE=always` snapshot can.
+/// every agent's harness. A single named test cannot be blanket-accepted the
+/// way an `INSTA_UPDATE=always` snapshot can.
 #[test]
 fn no_prompt_variant_names_brainstorming() {
     for has_allium_specs in [true, false] {
-        let plain = PromptContext {
+        let ctx = |tag| PromptContext {
+            tag,
             has_allium_specs,
             ..PromptContext::default()
         };
-        let dependabot = PromptContext {
-            tag: Some(TaskTag::Dependabot),
-            has_allium_specs,
-            ..PromptContext::default()
-        };
-        let pr_review = PromptContext {
-            tag: Some(TaskTag::PrReview),
-            has_allium_specs,
-            ..PromptContext::default()
-        };
-        let release_please = PromptContext {
-            tag: Some(TaskTag::ReleasePlease),
-            has_allium_specs,
-            ..PromptContext::default()
-        };
-        let variants = [
+        let plain = ctx(None);
+        let mut variants = vec![
             (
-                "dispatch no-plan",
+                "dispatch no-plan".to_string(),
                 build_prompt(TaskId(1), "t", "d", None, None, &plain),
             ),
             (
-                "dispatch with-plan",
+                "dispatch with-plan".to_string(),
                 build_prompt(TaskId(1), "t", "d", Some("/p.md"), None, &plain),
             ),
             (
-                "quick dispatch",
+                "quick dispatch".to_string(),
                 build_quick_dispatch_prompt(TaskId(1), "t", "d", None, &plain),
             ),
             (
-                "research",
+                "research".to_string(),
                 build_research_prompt(TaskId(1), "t", "d", None, &plain),
             ),
-            (
-                "dependabot",
-                build_prompt(TaskId(1), "t", "d", None, None, &dependabot),
-            ),
-            (
-                "pr review",
-                build_prompt(TaskId(1), "t", "d", None, None, &pr_review),
-            ),
-            (
-                "release please",
-                build_prompt(TaskId(1), "t", "d", None, None, &release_please),
-            ),
         ];
+        for tag in [
+            TaskTag::Dependabot,
+            TaskTag::PrReview,
+            TaskTag::ReleasePlease,
+        ] {
+            variants.push((
+                format!("{tag:?}"),
+                build_prompt(TaskId(1), "t", "d", None, None, &ctx(Some(tag))),
+            ));
+        }
         for (variant, text) in variants {
             assert!(
-            !text.contains("brainstorm"),
-            "{variant} prompt (specs: {has_allium_specs}) must not mention brainstorming, got: {text}"
-        );
+                !text.contains("brainstorm"),
+                "{variant} prompt (specs: {has_allium_specs}) must not mention brainstorming, got: {text}"
+            );
         }
     }
 }
