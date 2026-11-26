@@ -645,8 +645,11 @@ rule EndOrchestratorSession {
         -- reopens or arrives makes the session wanted again on the next
         -- check. The board ends the session only once the window is closed
         -- or gone: a close that fails, or a window check that cannot tell
-        -- whether the window is there, leaves the session live, and the next
-        -- check tries again. On a finished epic the board asks the orchestrator for its
+        -- whether the window is there, leaves the session live, is an error
+        -- on the board, and the next check tries again. So is every other
+        -- write of a tick that fails: a row it cannot create, a lost window
+        -- or an end it cannot record, an item it cannot raise, and the
+        -- window of a switched-off orchestrator it cannot close. On a finished epic the board asks the orchestrator for its
         -- closing summary before it closes the window
         -- (OrchestratorAskedForItsSummary), and the orchestrator records it
         -- (OrchestratorRecordsItsSummary).

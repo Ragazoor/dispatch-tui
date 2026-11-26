@@ -572,16 +572,19 @@ impl OrchestratorHost {
         match action {
             OrchestratorAction::Ensure(epic) => {
                 if let Err(e) = db.ensure_orchestrator(epic, host).await {
-                    tracing::warn!(
-                        epic = epic.0,
-                        "could not create the orchestrator row: {e:#}"
-                    );
+                    self.failed(format!(
+                        "Could not create the orchestrator of epic {}: {e:#}",
+                        epic.0
+                    ));
                 }
             }
             OrchestratorAction::WindowLost(o) => {
                 tracing::info!(orchestrator = %o.name, epic = o.epic_id.0, "orchestrator window gone");
                 if let Err(e) = db.end_orchestrator_session(o.id, host, true).await {
-                    tracing::warn!(orchestrator = %o.name, "could not record the lost window: {e:#}");
+                    self.failed(format!(
+                        "Could not record that orchestrator {}'s window went: {e:#}",
+                        o.name
+                    ));
                 }
             }
             OrchestratorAction::Start(o) => {
@@ -593,20 +596,30 @@ impl OrchestratorHost {
                     let shown =
                         tokio::task::spawn_blocking(move || tmux::select_window(&window, &*runner))
                             .await;
-                    if !matches!(shown, Ok(Ok(()))) {
-                        tracing::warn!(orchestrator = %o.name, "could not switch to the orchestrator's window");
+                    let shown = shown.map_err(anyhow::Error::from).and_then(|r| r);
+                    if let Err(e) = shown {
+                        self.failed(format!(
+                            "Could not switch to orchestrator {}'s window: {e:#}",
+                            o.name
+                        ));
                     }
                 }
             }
             OrchestratorAction::End(o) => {
                 if let Some(window) = o.tmux_window.clone() {
                     if let Err(e) = self.close_window(window).await {
-                        tracing::warn!(orchestrator = %o.name, "could not close the orchestrator's window: {e:#}");
+                        self.failed(format!(
+                            "Could not close orchestrator {}'s window: {e:#}",
+                            o.name
+                        ));
                         return;
                     }
                 }
                 if let Err(e) = db.end_orchestrator_session(o.id, host, false).await {
-                    tracing::warn!(orchestrator = %o.name, "could not end the orchestrator's session: {e:#}");
+                    self.failed(format!(
+                        "Could not end orchestrator {}'s session: {e:#}",
+                        o.name
+                    ));
                     return;
                 }
                 self.wake_states().remove(&o.epic_id);
@@ -629,7 +642,10 @@ impl OrchestratorHost {
                     return;
                 }
                 if let Err(e) = db.raise_orchestrator_down_item(o.id, host).await {
-                    tracing::warn!(orchestrator = %o.name, "could not raise the down orchestrator's item: {e:#}");
+                    self.failed(format!(
+                        "Could not raise the item for orchestrator {}, which is down: {e:#}",
+                        o.name
+                    ));
                 }
             }
             OrchestratorAction::CloseGone(window) => {
@@ -638,9 +654,9 @@ impl OrchestratorHost {
                     Ok(()) => {
                         tracing::info!(window = %name, "closed the window of an orchestrator that was switched off")
                     }
-                    Err(e) => {
-                        tracing::warn!(window = %name, "could not close the window of an orchestrator that was switched off: {e:#}")
-                    }
+                    Err(e) => self.failed(format!(
+                        "Could not close {name}, the window of an orchestrator that was switched off: {e:#}"
+                    )),
                 }
             }
         }
@@ -716,6 +732,11 @@ impl OrchestratorHost {
         if let Err(e) = db.end_orchestrator_session(o.id, host, true).await {
             tracing::warn!(orchestrator = %o.name, "could not record the failed start: {e:#}");
         }
+    }
+
+    fn failed(&self, text: String) {
+        tracing::error!("{text}");
+        self.tell_error(text);
     }
 
     /// A start that did not happen, as an error on the board.
@@ -1348,13 +1369,15 @@ mod tests {
             .with_windows(&[window.as_str()]),
         );
         let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
         let host = OrchestratorHost::new(
             db.clone(),
             runner.clone(),
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
-        );
+        )
+        .reporting_to(board);
         host.tick().await;
         host.tick().await;
         let row = db.list_orchestrators().await.remove(0);
@@ -1373,6 +1396,12 @@ mod tests {
         host.tick().await;
         let row = db.list_orchestrators().await.remove(0);
         assert!(row.is_live(), "the window may still run the session");
+        let said = errors(&mut heard);
+        assert!(
+            said.iter()
+                .any(|e| e.contains(&row.name) && e.contains("permission denied")),
+            "{said:?}"
+        );
         let killed = |runner: &MockProcessRunner| {
             runner
                 .flattened_calls()
