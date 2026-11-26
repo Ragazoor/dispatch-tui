@@ -64,8 +64,8 @@ impl BotLogins {
             let mut entries = Vec::new();
             let mut rest = rest;
             loop {
-                let (closed, tokens) = array_tokens(rest)
-                    .with_context(|| format!("line {start}: the {name} list"))?;
+                let (closed, tokens) =
+                    array_tokens(rest).with_context(|| format!("line {start}: the {name} list"))?;
                 entries.extend(tokens);
                 if closed {
                     break;
