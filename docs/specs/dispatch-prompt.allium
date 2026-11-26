@@ -883,10 +883,9 @@ surface AgentPrompt {
         -- one. plan_without_specs is therefore plan_with_specs minus exactly
         -- one line. A spec-less repo keeps the stopping-point line.
         --
-        -- The fallback names no skill. A skill the agent's harness does not
-        -- have is worse than none: an agent told to load
-        -- `superpowers:brainstorming`, which is not installed everywhere,
-        -- got "Unknown skill" and made up a design step of its own. The
+        -- The fallback names no skill. A skill the agent's harness may not
+        -- have is worse than none: the agent gets "Unknown skill" and makes
+        -- up a design step of its own. The
         -- sentence says only what to settle and with whom — the design, with
         -- the user — and leaves how to the agent. It does not restate TDD
         -- either, so {tdd_instruction} stays in its trailing block.
@@ -997,8 +996,8 @@ surface AgentPrompt {
         --
         -- The design_with_user step is the exception: it does tell the agent
         -- to agree the design with the user, unattended dispatches included.
-        -- That is the operator's decision (task #99525), taken when the
-        -- skill it replaced turned out not to be installed everywhere.
+        -- With no spec to record the design in and no skill every harness
+        -- has, the user's agreement is the design step.
         --
         -- Around that sentence the addendum keeps the two clauses both design
         -- steps share (DesignStepMatchesTheReposSpecs): the design step is not
