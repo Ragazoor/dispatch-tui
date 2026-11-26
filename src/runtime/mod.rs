@@ -34,7 +34,9 @@ const QUIT_RESTORE_TIMEOUT: Duration = Duration::from_secs(2);
 const TUI_WINDOW_NAME: TmuxWindow = crate::startup::BOARD_WINDOW_NAME;
 
 mod prefix_keys;
-pub use prefix_keys::{bind_prefix_keys, jump_back_command, unbind_prefix_keys, PrefixKeys};
+pub use prefix_keys::{
+    bind_prefix_keys, jump_back_command, unbind_prefix_keys, BoundPrefixKeys, PrefixKeys,
+};
 #[cfg(test)]
 pub(crate) use prefix_keys::{AGENT_TREE_TOGGLE_COMMAND, AGENT_TREE_TOGGLE_KEY, JUMP_BACK_KEY};
 
@@ -126,7 +128,8 @@ fn setup_tmux_for_tui(
     self_pane: Option<&PaneId>,
     keys: &PrefixKeys,
     runner: &dyn ProcessRunner,
-) -> (PrefixKeys, Option<String>) {
+) -> (BoundPrefixKeys, Vec<String>) {
+    let mut errors = Vec::new();
     // The rename must target this process's own pane, and only that. Every
     // fallback resolves to the session's *active* pane instead — `-t ""` and
     // `current_pane_id` alike (`tmux::self_pane_id`) — so without `$TMUX_PANE`
@@ -144,11 +147,20 @@ fn setup_tmux_for_tui(
         // this board adopting the name — a board that never adopts it is one
         // the next launch in this session retires nothing of, starting a rival
         // beside it. The helper leaves a name the window already carries alone.
-        let _ = tmux::rename_window_in_session(session, target.as_str(), &TUI_WINDOW_NAME, runner);
+        if let Err(e) =
+            tmux::rename_window_in_session(session, target.as_str(), &TUI_WINDOW_NAME, runner)
+        {
+            errors.push(format!(
+                "Could not rename this window to \"{}\", the name the next launch finds this board by: {e:#}.",
+                TUI_WINDOW_NAME.as_str()
+            ));
+        }
     } else {
         tracing::warn!("no $TMUX_PANE: leaving this window's name alone");
     }
-    bind_prefix_keys(keys, runner)
+    let (bound, bind_errors) = bind_prefix_keys(keys, runner);
+    errors.extend(bind_errors);
+    (bound, errors)
 }
 
 /// The signalled exit's share of the tmux teardown (`startup.allium`:
@@ -156,7 +168,7 @@ fn setup_tmux_for_tui(
 /// has bound them, so a board signalled while starting leaves another
 /// board's bindings alone.
 pub(super) fn unbind_keys_on_termination(
-    keys_bound: &OnceLock<PrefixKeys>,
+    keys_bound: &OnceLock<BoundPrefixKeys>,
     runner: &dyn ProcessRunner,
 ) {
     if let Some(keys) = keys_bound.get() {
@@ -169,7 +181,7 @@ fn teardown_tmux_for_tui(
     session: &str,
     self_pane: Option<&PaneId>,
     original_name: Option<&TmuxWindow>,
-    keys: &PrefixKeys,
+    keys: &BoundPrefixKeys,
     runner: &dyn ProcessRunner,
 ) {
     unbind_prefix_keys(keys, runner);
@@ -182,7 +194,9 @@ fn teardown_tmux_for_tui(
             tracing::warn!("no $TMUX_PANE: not restoring this window's name");
             return;
         };
-        let _ = tmux::rename_window_in_session(session, pane.as_str(), name, runner);
+        if let Err(e) = tmux::rename_window_in_session(session, pane.as_str(), name, runner) {
+            tracing::warn!("could not restore this window's name {name}: {e:#}");
+        }
     }
 }
 
@@ -485,15 +499,15 @@ pub async fn run_tui(
 
     let mut terminal = enter_tui_terminal()?;
     let tmux_runner = runtime.runner.clone();
-    let tmux_wiring = wire_tmux_for_tui(
-        &server,
-        port,
-        data_dir,
-        &PrefixKeys::from_table(app.key_table()),
-        &*tmux_runner,
-    );
+    let (prefix_keys, key_problems) = PrefixKeys::from_table(app.key_table());
+    let tmux_wiring = wire_tmux_for_tui(&server, port, data_dir, &prefix_keys, &*tmux_runner);
     let _ = keys_bound.set(tmux_wiring.prefix_keys.clone());
-    if let Some(error) = tmux_wiring.prefix_key_error.clone() {
+    let setup_errors: Vec<String> = key_problems
+        .into_iter()
+        .chain(tmux_wiring.setup_errors.iter().cloned())
+        .collect();
+    if !setup_errors.is_empty() {
+        let error = setup_errors.join(" ");
         let _ = runtime
             .msg_tx
             .send(Message::System(crate::tui::messages::SystemMessage::Error(
@@ -589,8 +603,9 @@ struct TmuxWiring {
     self_pane: Option<PaneId>,
     original_window_name: Option<TmuxWindow>,
     /// The keys bound, to unbind on exit.
-    prefix_keys: PrefixKeys,
-    prefix_key_error: Option<String>,
+    prefix_keys: BoundPrefixKeys,
+    /// What tmux refused while the board set it up, for the board to show.
+    setup_errors: Vec<String>,
 }
 
 /// Set up the tmux keybinding (Prefix+Space → jump back to this window) and
@@ -615,7 +630,7 @@ fn wire_tmux_for_tui(
     let session = here
         .as_ref()
         .map_or(String::new(), |c| c.session_name.clone());
-    let (prefix_keys, prefix_key_error) =
+    let (prefix_keys, setup_errors) =
         setup_tmux_for_tui(&session, self_pane.as_ref(), keys, tmux_runner);
     publish_store_server(&session, server, tmux_runner);
     publish_board_port(&session, port, tmux_runner);
@@ -625,7 +640,7 @@ fn wire_tmux_for_tui(
         self_pane,
         original_window_name,
         prefix_keys,
-        prefix_key_error,
+        setup_errors,
     }
 }
 

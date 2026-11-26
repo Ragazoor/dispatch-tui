@@ -57,21 +57,45 @@ impl Default for PrefixKeys {
 
 impl PrefixKeys {
     /// The keys of `table`'s jump_to_dispatch and toggle_agent_tree rows. A
-    /// row whose key is not a tmux key keeps its default.
-    pub fn from_table(table: &'static [KeyBinding]) -> Self {
-        Self {
-            jump_back: row_key(table, "jump_to_dispatch", JUMP_BACK_KEY),
-            agent_tree_toggle: row_key(table, "toggle_agent_tree", AGENT_TREE_TOGGLE_KEY),
-        }
+    /// row whose key is not a tmux key keeps its default, and the second half
+    /// names it for the board to show.
+    pub fn from_table(table: &'static [KeyBinding]) -> (Self, Vec<String>) {
+        let mut problems = Vec::new();
+        let keys = Self {
+            jump_back: row_key(table, "jump_to_dispatch", JUMP_BACK_KEY, &mut problems),
+            agent_tree_toggle: row_key(
+                table,
+                "toggle_agent_tree",
+                AGENT_TREE_TOGGLE_KEY,
+                &mut problems,
+            ),
+        };
+        (keys, problems)
     }
 }
 
-fn row_key(table: &'static [KeyBinding], action: &str, default: &str) -> String {
+fn row_key(
+    table: &'static [KeyBinding],
+    action: &str,
+    default: &str,
+    problems: &mut Vec<String>,
+) -> String {
     let key = first_key(table, KeyNamespace::TmuxGlobal, action);
     tmux_key_name(key).unwrap_or_else(|| {
         tracing::warn!(action, key, "not a tmux key; binding the default {default}");
+        problems.push(format!(
+            "The tmux.global key \"{key}\" for {action} is not a tmux key; the default \"{default}\" is bound instead."
+        ));
         default.to_string()
     })
+}
+
+/// The keys tmux accepted, per row: `None` where nothing is bound. Only these
+/// are unbound on exit (`TheBoardUnbindsWhatItBound`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BoundPrefixKeys {
+    pub jump_back: Option<String>,
+    pub agent_tree_toggle: Option<String>,
 }
 
 /// Whether `command`, as `list-keys` prints it, is one the board binds.
@@ -82,13 +106,14 @@ fn is_board_command(command: &str, jump_back: &str) -> bool {
 /// Bind `keys`, first removing every prefix binding that runs one of the
 /// board's commands under another key, which a killed board left behind
 /// (`NoStalePrefixKeySurvivesAStart`). A key tmux refuses falls back to its
-/// default. Returns the keys bound, which are the ones to unbind, and an
-/// error for the board to show when a key fell back. Best-effort: the board
-/// starts whatever tmux answers.
+/// default. Returns the keys bound, which are the ones to unbind, and an error
+/// for the board to show for each step tmux refused. The board starts whatever
+/// tmux answers.
 pub fn bind_prefix_keys(
     keys: &PrefixKeys,
     runner: &dyn ProcessRunner,
-) -> (PrefixKeys, Option<String>) {
+) -> (BoundPrefixKeys, Vec<String>) {
+    let mut errors = Vec::new();
     let jump_command = jump_back_command();
     match tmux::prefix_bindings(runner) {
         Ok(bindings) => {
@@ -98,57 +123,110 @@ pub fn bind_prefix_keys(
                     && b.key != keys.agent_tree_toggle
             });
             for binding in stale {
-                let _ = tmux::unbind_key(&binding.key, runner);
+                if let Err(e) = tmux::unbind_key(&binding.key, runner) {
+                    errors.push(format!(
+                        "Could not remove the stale prefix key \"{}\": {e:#}.",
+                        binding.key
+                    ));
+                }
             }
         }
-        Err(e) => tracing::warn!("could not list tmux prefix bindings: {e:#}"),
+        Err(e) => errors.push(format!(
+            "Could not list the tmux prefix keys to remove stale ones: {e:#}."
+        )),
     }
-    let bound = PrefixKeys {
-        jump_back: bind_or_default(&keys.jump_back, JUMP_BACK_KEY, &jump_command, runner),
-        agent_tree_toggle: bind_or_default(
+    let bound = BoundPrefixKeys {
+        jump_back: bind_row(
+            "jump_to_dispatch",
+            &keys.jump_back,
+            JUMP_BACK_KEY,
+            &jump_command,
+            runner,
+            &mut errors,
+        ),
+        agent_tree_toggle: bind_row(
+            "toggle_agent_tree",
             &keys.agent_tree_toggle,
             AGENT_TREE_TOGGLE_KEY,
             AGENT_TREE_TOGGLE_COMMAND,
             runner,
+            &mut errors,
         ),
     };
-    let refused: Vec<String> = [
-        (&keys.jump_back, &bound.jump_back),
-        (&keys.agent_tree_toggle, &bound.agent_tree_toggle),
-    ]
-    .into_iter()
-    .filter(|(asked, got)| asked != got)
-    .map(|(asked, _)| format!("\"{asked}\""))
-    .collect();
-    let error = (!refused.is_empty()).then(|| {
-        format!(
-            "tmux refused the prefix key{} {}; the default is bound instead.",
-            if refused.len() > 1 { "s" } else { "" },
-            refused.join(", ")
-        )
-    });
-    (bound, error)
+    (bound, errors)
+}
+
+/// How binding one row's key ended.
+enum Bind {
+    Asked,
+    FellBack,
+    Failed,
 }
 
 /// Bind `key` to `command`, or `default` when tmux refuses a `key` that is
-/// not the default. Returns the key it bound.
-fn bind_or_default(key: &str, default: &str, command: &str, runner: &dyn ProcessRunner) -> String {
+/// not the default.
+fn bind_or_default(key: &str, default: &str, command: &str, runner: &dyn ProcessRunner) -> Bind {
     match tmux::bind_key(key, command, runner) {
-        Ok(()) => key.to_string(),
+        Ok(()) => Bind::Asked,
         Err(e) if key != default => {
             tracing::warn!("tmux refused prefix key {key}: {e:#}; binding {default}");
-            let _ = tmux::bind_key(default, command, runner);
-            default.to_string()
+            match tmux::bind_key(default, command, runner) {
+                Ok(()) => Bind::FellBack,
+                Err(e) => {
+                    tracing::warn!("tmux refused the default prefix key {default}: {e:#}");
+                    Bind::Failed
+                }
+            }
         }
         Err(e) => {
             tracing::warn!("could not bind prefix key {key}: {e:#}");
-            key.to_string()
+            Bind::Failed
+        }
+    }
+}
+
+/// [`bind_or_default`] for `action`'s row: the key bound, if any, with an
+/// error pushed for anything but the asked key.
+fn bind_row(
+    action: &str,
+    key: &str,
+    default: &str,
+    command: &str,
+    runner: &dyn ProcessRunner,
+    errors: &mut Vec<String>,
+) -> Option<String> {
+    match bind_or_default(key, default, command, runner) {
+        Bind::Asked => Some(key.to_string()),
+        Bind::FellBack => {
+            errors.push(format!(
+                "tmux refused the prefix key \"{key}\"; the default \"{default}\" is bound instead."
+            ));
+            Some(default.to_string())
+        }
+        Bind::Failed if key == default => {
+            errors.push(format!(
+                "tmux refused the prefix key \"{key}\"; nothing is bound for {action}."
+            ));
+            None
+        }
+        Bind::Failed => {
+            errors.push(format!(
+                "tmux refused the prefix key \"{key}\" and its default \"{default}\"; nothing is bound for {action}."
+            ));
+            None
         }
     }
 }
 
 /// Unbind the keys [`bind_prefix_keys`] bound (`TheBoardUnbindsWhatItBound`).
-pub fn unbind_prefix_keys(keys: &PrefixKeys, runner: &dyn ProcessRunner) {
-    let _ = tmux::unbind_key(&keys.jump_back, runner);
-    let _ = tmux::unbind_key(&keys.agent_tree_toggle, runner);
+/// The board is gone or going, so a failure is logged.
+pub fn unbind_prefix_keys(keys: &BoundPrefixKeys, runner: &dyn ProcessRunner) {
+    for key in [&keys.jump_back, &keys.agent_tree_toggle]
+        .into_iter()
+        .flatten()
+    {
+        if let Err(e) = tmux::unbind_key(key, runner) {
+            tracing::warn!("could not unbind prefix key {key}: {e:#}");
+        }
+    }
 }

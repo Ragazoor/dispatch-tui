@@ -1947,18 +1947,24 @@ surface TmuxPrefixKeys {
         -- itself, a named key by tmux's name for it, "Ctrl+X" as "C-x" and
         -- "Alt+X" as "M-x". A key the loader accepts but tmux refuses to
         -- bind is replaced by the row's default key, which the board binds
-        -- instead, and the board shows an error naming the refused key.
+        -- instead, and the board shows an error naming the refused key. A
+        -- row key with no tmux spelling counts as refused. When tmux refuses
+        -- the default too, or the refused key is the default, the row has no
+        -- key bound and the error says so.
 
     @guarantee TheBoardUnbindsWhatItBound
         -- On quit, and when signalled, the board unbinds the keys it bound
-        -- when it started, not the keys the file names by then.
+        -- when it started, not the keys the file names by then. Only keys
+        -- tmux accepted count as bound: a key it refused may hold the
+        -- user's own binding, which the board leaves alone.
 
     @guarantee NoStalePrefixKeySurvivesAStart
         -- A board that was killed leaves its keys bound. Before it binds,
         -- a starting board removes every prefix binding whose command is one
         -- of its own two commands, whatever key holds it, so a key the user
         -- has since moved away from does not go on jumping to the board or
-        -- toggling the pane.
+        -- toggling the pane. A listing or removal that fails is part of the
+        -- error the board shows as it starts.
 }
 
 surface KeybindingTestSuite {

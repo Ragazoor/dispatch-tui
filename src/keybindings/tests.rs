@@ -777,17 +777,21 @@ fn the_tmux_rows_name_the_keys_the_runtime_binds_by_default() {
         let tmux_keys: Vec<_> = row.keys.iter().map(|k| tmux_key_name(k)).collect();
         assert_eq!(tmux_keys, [Some(bound.to_string())], "{action}");
     }
-    assert_eq!(PrefixKeys::from_table(KEY_BINDINGS), PrefixKeys::default());
+    assert_eq!(
+        PrefixKeys::from_table(KEY_BINDINGS),
+        (PrefixKeys::default(), Vec::new())
+    );
 }
 
-/// A tmux.global row whose key is not a tmux key binds the default.
+/// A tmux.global row whose key is not a tmux key binds the default, and the
+/// board is told (`TmuxKeysComeFromTheTable`).
 #[test]
 fn a_tmux_row_without_a_tmux_key_binds_its_default() {
     let table = table_with_keys(KeyNamespace::TmuxGlobal, "toggle_agent_tree", &["Ctrl+T"]);
-    assert_eq!(
-        crate::runtime::PrefixKeys::from_table(table),
-        crate::runtime::PrefixKeys::default()
-    );
+    let (keys, problems) = crate::runtime::PrefixKeys::from_table(table);
+    assert_eq!(keys, crate::runtime::PrefixKeys::default());
+    let problem = problems.join(" ");
+    assert!(problem.contains("\"Ctrl+T\""), "{problem}");
 }
 
 /// `contexts_overlap` must report pairs that can really hold together, or the

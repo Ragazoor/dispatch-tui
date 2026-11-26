@@ -142,7 +142,7 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
         "work",
         Some(&own),
         Some(&test_tmux_window("my-shell")),
-        &PrefixKeys::default(),
+        &all_bound(&PrefixKeys::default()),
         &mock,
     );
     let calls = mock.recorded_calls();
@@ -160,7 +160,7 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
 async fn a_signalled_board_unbinds_the_keys_it_bound() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
     let bound = OnceLock::new();
-    bound.set(moved_keys()).unwrap();
+    bound.set(all_bound(&moved_keys())).unwrap();
     unbind_keys_on_termination(&bound, &mock);
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 2);
@@ -186,7 +186,7 @@ async fn teardown_tmux_for_tui_skips_rename_when_no_original_name() {
         "work",
         Some(&test_pane_id("%7")),
         None,
-        &moved_keys(),
+        &all_bound(&moved_keys()),
         &mock,
     );
     let calls = mock.recorded_calls();
@@ -205,10 +205,18 @@ async fn teardown_tmux_for_tui_without_own_pane_leaves_the_name_alone() {
         "work",
         None,
         Some(&test_tmux_window("my-shell")),
-        &PrefixKeys::default(),
+        &all_bound(&PrefixKeys::default()),
         &mock,
     );
     assert_eq!(mock.recorded_calls().len(), 2, "no pane, no rename");
+}
+
+/// Both of `keys`, as tmux accepted them.
+fn all_bound(keys: &PrefixKeys) -> BoundPrefixKeys {
+    BoundPrefixKeys {
+        jump_back: Some(keys.jump_back.clone()),
+        agent_tree_toggle: Some(keys.agent_tree_toggle.clone()),
+    }
 }
 
 /// Prefix keys an override file moved off both defaults.
@@ -259,16 +267,17 @@ async fn a_key_tmux_refuses_falls_back_to_its_default() {
         MockProcessRunner::ok(),                   // bind C-t
     ])
     .with_queued_window_lookup();
-    let (bound, error) = setup_tmux_for_tui("work", None, &moved_keys(), &mock);
+    let (bound, errors) = setup_tmux_for_tui("work", None, &moved_keys(), &mock);
     assert_eq!(
         bound,
-        PrefixKeys {
-            jump_back: JUMP_BACK_KEY.to_string(),
-            agent_tree_toggle: "C-t".to_string(),
+        BoundPrefixKeys {
+            jump_back: Some(JUMP_BACK_KEY.to_string()),
+            agent_tree_toggle: Some("C-t".to_string()),
         }
     );
-    let error = error.expect("the board is told");
+    let error = errors.join(" ");
     assert!(error.contains("\"j\""), "{error}");
+    assert!(error.contains("bound instead"), "{error}");
     let calls = mock.recorded_calls();
     assert_eq!(calls[2].1, vec!["bind-key", "Space", &jump_back_command()]);
 }
@@ -284,9 +293,10 @@ async fn the_keys_an_override_file_names_are_bound_and_then_unbound() {
     );
     let start = MockProcessRunner::new((0..3).map(|_| MockProcessRunner::ok()).collect())
         .with_queued_window_lookup();
-    let (bound, error) =
-        setup_tmux_for_tui("work", None, &PrefixKeys::from_table(load.table), &start);
-    assert_eq!(error, None);
+    let (keys, problems) = PrefixKeys::from_table(load.table);
+    assert_eq!(problems, Vec::<String>::new());
+    let (bound, errors) = setup_tmux_for_tui("work", None, &keys, &start);
+    assert_eq!(errors, Vec::<String>::new());
     let binds: Vec<Vec<String>> = start
         .recorded_calls()
         .into_iter()
@@ -317,10 +327,97 @@ async fn a_failed_listing_still_binds_the_keys() {
         MockProcessRunner::ok(),              // bind C-t
     ])
     .with_queued_window_lookup();
-    setup_tmux_for_tui("work", None, &moved_keys(), &mock);
+    let (_, errors) = setup_tmux_for_tui("work", None, &moved_keys(), &mock);
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 3);
     assert_eq!(calls[1].1, vec!["bind-key", "j", &jump_back_command()]);
+    let error = errors.join(" ");
+    assert!(error.contains("no server"), "the board is told: {error}");
+}
+
+// keybindings.allium: TmuxKeysComeFromTheTable, TheBoardUnbindsWhatItBound —
+// a row whose key and default tmux both refuse has nothing bound, and quitting
+// unbinds nothing for it.
+#[tokio::test]
+async fn a_refused_default_binds_nothing_and_the_quit_leaves_it_alone() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                   // list-keys
+        MockProcessRunner::fail("unknown key: j"), // bind j
+        MockProcessRunner::fail("server exited"),  // bind Space
+        MockProcessRunner::ok(),                   // bind C-t
+    ])
+    .with_queued_window_lookup();
+    let (bound, errors) = setup_tmux_for_tui("work", None, &moved_keys(), &mock);
+    assert_eq!(
+        bound,
+        BoundPrefixKeys {
+            jump_back: None,
+            agent_tree_toggle: Some("C-t".to_string()),
+        }
+    );
+    let error = errors.join(" ");
+    assert!(error.contains("\"j\""), "{error}");
+    assert!(error.contains("nothing is bound"), "{error}");
+    assert!(!error.contains("bound instead"), "{error}");
+
+    let quit = MockProcessRunner::new(vec![MockProcessRunner::ok()]);
+    teardown_tmux_for_tui("work", None, None, &bound, &quit);
+    let unbinds: Vec<Vec<String>> = quit.recorded_calls().into_iter().map(|c| c.1).collect();
+    assert_eq!(unbinds, vec![vec!["unbind-key", "C-t"]]);
+}
+
+#[tokio::test]
+async fn a_refused_default_key_is_reported() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                  // list-keys
+        MockProcessRunner::fail("server exited"), // bind Space
+        MockProcessRunner::ok(),                  // bind e
+    ])
+    .with_queued_window_lookup();
+    let (bound, errors) = setup_tmux_for_tui("work", None, &PrefixKeys::default(), &mock);
+    assert_eq!(bound.jump_back, None);
+    let error = errors.join(" ");
+    assert!(error.contains("\"Space\""), "{error}");
+    assert!(error.contains("nothing is bound"), "{error}");
+}
+
+// keybindings.allium: NoStalePrefixKeySurvivesAStart.
+#[tokio::test]
+async fn a_stale_key_that_will_not_unbind_is_reported() {
+    let listing = format!("bind-key    -T prefix x       {}\n", jump_back_command());
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(listing.as_bytes()), // list-keys
+        MockProcessRunner::fail("server exited"),              // unbind x
+        MockProcessRunner::ok(),                               // bind j
+        MockProcessRunner::ok(),                               // bind C-t
+    ])
+    .with_queued_window_lookup();
+    let (_, errors) = setup_tmux_for_tui("work", None, &moved_keys(), &mock);
+    let error = errors.join(" ");
+    assert!(error.contains("\"x\""), "{error}");
+}
+
+// split-pane.allium: JumpBackToTuiWindow — the name the next launch retires
+// the board by.
+#[tokio::test]
+async fn a_failed_rename_of_the_board_window_is_reported() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b""), // rename: list-panes -s
+        MockProcessRunner::fail("server exited"), // rename-window
+        MockProcessRunner::ok(),                // list-keys
+        MockProcessRunner::ok(),                // bind Space
+        MockProcessRunner::ok(),                // bind e
+    ])
+    .with_queued_window_lookup();
+    let (_, errors) = setup_tmux_for_tui(
+        "work",
+        Some(&test_pane_id("%3")),
+        &PrefixKeys::default(),
+        &mock,
+    );
+    let error = errors.join(" ");
+    assert!(error.contains(TUI_WINDOW_NAME.as_str()), "{error}");
+    assert!(error.contains("server exited"), "{error}");
 }
 
 /// One in-memory store, shared by every service the fixture builds.

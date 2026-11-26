@@ -13,7 +13,7 @@
 mod tmux_harness;
 
 use dispatch_tui::keybindings::{tmux_key_name, NAMED_KEYS};
-use dispatch_tui::runtime::{bind_prefix_keys, unbind_prefix_keys, PrefixKeys};
+use dispatch_tui::runtime::{bind_prefix_keys, unbind_prefix_keys, BoundPrefixKeys, PrefixKeys};
 use dispatch_tui::tmux::{prefix_bindings, PrefixBinding};
 
 use tmux_harness::{tmux_available_or_skip, TmuxServer};
@@ -90,6 +90,14 @@ fn every_tmux_key_the_table_can_name_is_one_tmux_binds_and_unbinds() {
     assert!(refused.is_empty(), "{refused:#?}");
 }
 
+/// Both of `keys`, as tmux accepted them.
+fn bound_as_asked(keys: &PrefixKeys) -> BoundPrefixKeys {
+    BoundPrefixKeys {
+        jump_back: Some(keys.jump_back.clone()),
+        agent_tree_toggle: Some(keys.agent_tree_toggle.clone()),
+    }
+}
+
 // `NoStalePrefixKeySurvivesAStart`, `TheBoardUnbindsWhatItBound`: a board
 // killed on the default keys, then a board started after the file moved both.
 #[test]
@@ -102,7 +110,7 @@ fn a_start_moves_the_bindings_a_killed_board_left_and_the_exit_removes_them() {
     server.tmux_ok(&["bind-key", "z", "select-window -t =other"]);
     assert_eq!(
         bind_prefix_keys(&PrefixKeys::default(), &runner),
-        (PrefixKeys::default(), None)
+        (bound_as_asked(&PrefixKeys::default()), Vec::new())
     );
     let jump = command_of(&server, "Space").expect("Space bound");
     let toggle = command_of(&server, "e").expect("e bound");
@@ -111,7 +119,11 @@ fn a_start_moves_the_bindings_a_killed_board_left_and_the_exit_removes_them() {
         jump_back: tmux_key_name("Prefix+;").unwrap(),
         agent_tree_toggle: tmux_key_name("Prefix+Ctrl+T").unwrap(),
     };
-    assert_eq!(bind_prefix_keys(&moved, &runner), (moved.clone(), None));
+    let bound = bound_as_asked(&moved);
+    assert_eq!(
+        bind_prefix_keys(&moved, &runner),
+        (bound.clone(), Vec::new())
+    );
     assert_eq!(command_of(&server, "Space"), None, "the old jump key");
     assert_eq!(command_of(&server, "e"), None, "the old toggle key");
     assert_eq!(command_of(&server, &moved.jump_back), Some(jump.clone()));
@@ -122,7 +134,7 @@ fn a_start_moves_the_bindings_a_killed_board_left_and_the_exit_removes_them() {
         "a binding that is not the board's stays"
     );
 
-    unbind_prefix_keys(&moved, &runner);
+    unbind_prefix_keys(&bound, &runner);
     let left = bindings(&server);
     assert!(
         !left
