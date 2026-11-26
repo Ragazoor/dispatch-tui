@@ -742,11 +742,14 @@ mod tests {
             NoDispatchEntry,
             Unwritable,
         }
-        for case in [
-            Config::Missing,
-            Config::Invalid,
-            Config::NoDispatchEntry,
-            Config::Unwritable,
+        for (case, says) in [
+            (Config::Missing, "no dispatch MCP entry"),
+            (Config::Invalid, "failed to parse"),
+            (Config::NoDispatchEntry, "no dispatch MCP entry"),
+            (
+                Config::Unwritable,
+                "failed to write the caller-identity MCP config",
+            ),
         ] {
             let tmp = tempfile::tempdir().unwrap();
             let claude_json = tmp.path().join(".claude.json");
@@ -780,14 +783,12 @@ mod tests {
                 &runner,
             );
 
-            assert!(launched.is_err());
+            let err = format!("{:#}", launched.unwrap_err());
+            assert!(err.contains(says), "{err}");
             assert!(
-                !runner
-                    .flattened_calls()
-                    .iter()
-                    .any(|c| c.contains("new-window") || c.contains("kill-window")),
+                runner.recorded_calls().is_empty(),
                 "{:?}",
-                runner.flattened_calls()
+                runner.recorded_calls()
             );
         }
     }

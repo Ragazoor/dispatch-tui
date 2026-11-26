@@ -1507,7 +1507,8 @@ rule WakeTheOrchestrator {
         -- send is an error (WakeGoesToTheInbox), and the board keeps what it
         -- saw and the timers it woke for as they were before that tick, so
         -- the next tick sends the same events again and a one-shot timer is
-        -- not lost.
+        -- not lost. The summary ask is the exception (orchestrators.allium:
+        -- BoardWaitsForTheSummary).
 }
 
 -- How a wake message reaches the session: through Claude Code's own

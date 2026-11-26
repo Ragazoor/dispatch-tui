@@ -157,6 +157,8 @@ pub(super) struct OrchestratorHost {
     /// listen.
     board: Option<tokio::sync::mpsc::UnboundedSender<crate::tui::Message>>,
     opener: OrchestratorOpener,
+    /// The errors the last tick told the board, and the ones this tick has.
+    errors: Arc<std::sync::Mutex<(HashSet<String>, HashSet<String>)>>,
 }
 
 /// The board's handle on the runner: the orchestrator key asks for a
@@ -223,6 +225,7 @@ impl OrchestratorHost {
             wakes: Arc::default(),
             board: None,
             opener: OrchestratorOpener::default(),
+            errors: Arc::default(),
         }
     }
 
@@ -245,6 +248,21 @@ impl OrchestratorHost {
         }
     }
 
+    /// An error on the board, unless the last tick already showed it.
+    fn tell_error(&self, text: String) {
+        let shown = {
+            let mut errors = self.errors.lock().unwrap_or_else(|e| e.into_inner());
+            let shown = errors.0.contains(&text);
+            errors.1.insert(text.clone());
+            shown
+        };
+        if !shown {
+            self.tell_board(crate::tui::Message::System(
+                crate::tui::messages::SystemMessage::Error(text),
+            ));
+        }
+    }
+
     /// Run [`Self::tick`] every `every`, one tick at a time, for as long as
     /// the board runs.
     pub(super) fn start(self, every: Duration) -> tokio::task::JoinHandle<()> {
@@ -264,6 +282,10 @@ impl OrchestratorHost {
     /// One `BoardRunsItsOrchestrators` check.
     pub(super) async fn tick(&self) {
         self.opener.take_for_tick();
+        {
+            let mut errors = self.errors.lock().unwrap_or_else(|e| e.into_inner());
+            errors.0 = std::mem::take(&mut errors.1);
+        }
         let db = &self.database;
         let host = db.host_id().to_string();
         // observability.allium: AnUnreadableRowDrivesNoDestructiveAction.
@@ -318,10 +340,8 @@ impl OrchestratorHost {
             Ok(names) => Some(names.into_iter().collect::<HashSet<_>>()),
             Err(e) => {
                 tracing::error!("cannot list the tmux windows; every orchestrator window counts as present: {e:#}");
-                self.tell_board(crate::tui::Message::System(
-                    crate::tui::messages::SystemMessage::Error(format!(
-                        "Cannot list the tmux windows, so no orchestrator window counts as gone: {e:#}"
-                    )),
+                self.tell_error(format!(
+                    "Cannot list the tmux windows, so no orchestrator window counts as gone: {e:#}"
                 ));
                 None
             }
@@ -495,9 +515,6 @@ impl OrchestratorHost {
         }
     }
 
-    /// Remember what a tick saw and woke for, once its wake went out: a send
-    /// that failed leaves both as they were, so the next tick sends the same
-    /// events again.
     fn commit_seen(&self, epic: EpicId, seen: Seen) {
         let mut states = self.wake_states();
         let state = states.entry(epic).or_default();
@@ -537,12 +554,7 @@ impl OrchestratorHost {
             Ok(()) => true,
             Err(e) => {
                 tracing::error!(orchestrator = %o.name, "could not wake the orchestrator: {e:#}");
-                self.tell_board(crate::tui::Message::System(
-                    crate::tui::messages::SystemMessage::Error(format!(
-                        "Could not wake orchestrator {}: {e:#}",
-                        o.name
-                    )),
-                ));
+                self.tell_error(format!("Could not wake orchestrator {}: {e:#}", o.name));
                 false
             }
         }
@@ -709,11 +721,9 @@ impl OrchestratorHost {
     /// A start that did not happen, as an error on the board.
     fn start_failed(&self, o: &Orchestrator, why: &str) {
         tracing::error!(orchestrator = %o.name, epic = o.epic_id.0, "the orchestrator's session did not start: {why}");
-        self.tell_board(crate::tui::Message::System(
-            crate::tui::messages::SystemMessage::Error(format!(
-                "Orchestrator {} of epic {} did not start: {why}",
-                o.name, o.epic_id.0
-            )),
+        self.tell_error(format!(
+            "Orchestrator {} of epic {} did not start: {why}",
+            o.name, o.epic_id.0
         ));
     }
 
@@ -1574,7 +1584,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let host = OrchestratorHost::new(
             db.clone(),
-            runner,
+            runner.clone(),
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
@@ -1582,6 +1592,7 @@ mod tests {
 
         host.tick().await;
 
+        assert_eq!(runner.recorded_calls()[0].1[0], "list-panes");
         let row = db.list_orchestrators().await.remove(0);
         assert!(!row.is_live());
         assert!(row.session_died);
@@ -1608,9 +1619,10 @@ mod tests {
         db.start_orchestrator_session(row.id, &host_id, false)
             .await
             .unwrap();
-        let runner = Arc::new(MockProcessRunner::new(vec![MockProcessRunner::fail(
-            "server exited unexpectedly",
-        )]));
+        let runner = Arc::new(MockProcessRunner::new(vec![
+            MockProcessRunner::fail("server exited unexpectedly"),
+            MockProcessRunner::fail("server exited unexpectedly"),
+        ]));
         let tmp = tempfile::tempdir().unwrap();
         let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
         let host = OrchestratorHost::new(
@@ -1630,6 +1642,78 @@ mod tests {
             said.iter()
                 .any(|e| e.contains("server exited unexpectedly")),
             "{said:?}"
+        );
+
+        host.tick().await;
+        assert!(
+            errors(&mut heard).is_empty(),
+            "an error the last tick showed is not shown again"
+        );
+    }
+
+    /// agent-health.allium: WakeTheOrchestrator — a one-shot timer whose wake
+    /// could not be sent wakes again at the next tick.
+    #[tokio::test]
+    async fn a_review_reminder_that_could_not_be_sent_is_sent_later() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        let task = db
+            .create_task(crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            })
+            .await
+            .unwrap();
+        db.patch_task(
+            task,
+            &crate::models::TaskPatch::new().status(TaskStatus::Review),
+        )
+        .await
+        .unwrap();
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        let row = db.list_orchestrators().await.remove(0);
+        db.start_orchestrator_session(row.id, &host_id, false)
+            .await
+            .unwrap();
+        let row = db.list_orchestrators().await.remove(0);
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            Arc::new(MockProcessRunner::new(vec![])),
+            tmp.path().join("data"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+        host.wake_states().insert(
+            epic.id,
+            WakeState {
+                started_here: true,
+                ..WakeState::default()
+            },
+        );
+        let reads: Arc<dyn store::TaskReadStore> = db.clone();
+        let epics = reads.list_epics().await;
+        let tasks = reads.list_all_tasks_with_epic_id().await;
+        let later = chrono::Utc::now() + chrono::Duration::hours(25);
+
+        host.wake_live(&host_id, &[&row], &epics, &tasks, later)
+            .await;
+        assert_eq!(errors(&mut heard).len(), 1);
+
+        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        host.wake_live(&host_id, &[&row], &epics, &tasks, later)
+            .await;
+
+        let woken = received(&orchestrator_inbox);
+        assert!(
+            woken.iter().any(|w| w.contains("has waited in review")),
+            "{woken:?}"
         );
     }
 

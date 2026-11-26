@@ -441,7 +441,9 @@ rule BoardRunsItsOrchestrators {
         -- is on: a session that ends for lack of work keeps its name for the
         -- next one. window_exists reads this machine's tmux; a failed read
         -- counts as present, as for a task agent's window, and is an error on
-        -- the board. A window whose every pane carries dispatch's side-pane
+        -- the board. An error a tick shows on the board is not shown again
+        -- while the ticks after it repeat it; it shows again once a tick
+        -- passes without it. A window whose every pane carries dispatch's side-pane
         -- role marker counts as gone: the session's own pane went, and the
         -- side pane kept the window open (epic-pane.allium:
         -- EpicPaneLeavesWithItsSession).
@@ -669,7 +671,8 @@ rule BoardWaitsForTheSummary {
         -- session as EndOrchestratorSession says. The ask is the board's own
         -- memory: a board that restarts while it waits asks again. When no
         -- session is live as the epic finishes there is no ask and no
-        -- summary.
+        -- summary. An ask that cannot be sent is an error on the board, and
+        -- the session ends without a summary: the board cannot reach it.
 }
 
 rule OrchestratorRecordsItsSummary {

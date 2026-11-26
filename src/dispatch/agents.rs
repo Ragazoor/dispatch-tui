@@ -187,10 +187,7 @@ fn spawn_agent_tree_pane(
 /// Split the side pane into an epic orchestrator's window: `dispatch
 /// epic-pane <epic_id>`, marked with the same role as a task's tree pane, so
 /// the toggle finds and hides it the same way (`epic-pane.allium:
-/// SplitEpicPaneOnOrchestratorLaunch`). A failed split is logged and the
-/// session runs without it. A pane that cannot be marked is closed: the board
-/// reads a window holding only marked panes as one whose session went, so an
-/// unmarked side pane would keep a dead session's window looking alive.
+/// SplitEpicPaneOnOrchestratorLaunch`).
 pub(crate) fn spawn_epic_pane(
     tmux_window: &TmuxWindow,
     epic: crate::models::EpicId,

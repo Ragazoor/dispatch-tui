@@ -133,7 +133,6 @@ fn run_loop<B: Backend>(
                 jump_to_agent(&window, state, runner);
             }
         }
-        // On its own clock, so an unreachable board does not stop it.
         if std::time::Instant::now() >= next_check {
             next_check = std::time::Instant::now() + REFRESH_INTERVAL;
             let before = state.notice.clone();
