@@ -1056,15 +1056,16 @@ fn rendered_dependency_bots(bots: &BotLogins) -> Vec<String> {
         BotList::Default(login) => vec![format!(
             "`{login}` (the default dependency bot, because bots.conf's BOT_AUTHORS is empty)"
         )],
-        BotList::Configured(logins) => logins.iter().map(|l| format!("`{l}`")).collect(),
+        BotList::Configured(logins) => backticked(logins),
     }
 }
 
 fn rendered_release_bots(bots: &BotLogins) -> Vec<String> {
-    bots.release_bots()
-        .iter()
-        .map(|l| format!("`{l}`"))
-        .collect()
+    backticked(bots.release_bots())
+}
+
+fn backticked(logins: &[String]) -> Vec<String> {
+    logins.iter().map(|l| format!("`{l}`")).collect()
 }
 
 /// The list an author check compares with, or why no author can match.
@@ -1186,12 +1187,12 @@ pub struct PromptContext<'a> {
     pub review_command: &'a str,
 }
 
+static NO_BOTS: BotLogins = BotLogins::NONE;
+
 /// `Default` is hand-written for one field: `has_allium_specs` defaults to
 /// `true`, not `bool::default()`. A context assembled without the filesystem
 /// check must not silently downgrade a spec-keeping repo to the spec-less step —
 /// the detection helper is the only thing entitled to answer `false`.
-static NO_BOTS: BotLogins = BotLogins::NONE;
-
 impl Default for PromptContext<'_> {
     fn default() -> Self {
         Self {

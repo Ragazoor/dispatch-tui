@@ -659,7 +659,7 @@ pub fn dispatch_agent(
         teardown,
         epic,
         DEFAULT_REVIEW_COMMAND,
-        &BotLogins::NONE,
+        &BotLogins::default(),
     )
 }
 

@@ -24,11 +24,14 @@ fn reads_one_line_and_multi_line_lists_with_quotes_and_comments() {
     .unwrap();
     assert_eq!(
         logins.dependency_bots(),
-        BotList::Configured(vec!["app/kognic-renovate", "app/dependabot"])
+        BotList::Configured(&[
+            "app/kognic-renovate".to_string(),
+            "app/dependabot".to_string()
+        ])
     );
     assert_eq!(
         logins.release_bots(),
-        vec!["app/kognic-gha-release-bot", "app/release-please_2.x"]
+        ["app/kognic-gha-release-bot", "app/release-please_2.x"]
     );
 }
 
@@ -99,5 +102,5 @@ fn an_empty_dependency_list_names_the_default_bot() {
 #[test]
 fn the_default_never_names_a_release_bot() {
     let logins = parse("RELEASE_BOT_AUTHORS=(\"app/Kognic-Renovate\")\n").unwrap();
-    assert_eq!(logins.dependency_bots(), BotList::Configured(Vec::new()));
+    assert_eq!(logins.dependency_bots(), BotList::Configured(&[]));
 }

@@ -23,7 +23,7 @@ pub struct BotLogins {
 /// The logins one runbook compares the author with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BotList<'a> {
-    Configured(Vec<&'a str>),
+    Configured(&'a [String]),
     /// `BOT_AUTHORS` is empty, so the dependency runbook names the default.
     Default(&'static str),
 }
@@ -47,7 +47,6 @@ impl BotLogins {
 
     pub(crate) fn parse(text: &str) -> Result<Self> {
         let mut logins = Self::default();
-        let mut offenders = Vec::new();
         let mut lines = text.lines().enumerate();
         while let Some((index, line)) = lines.next() {
             let line = line.trim();
@@ -63,16 +62,16 @@ impl BotLogins {
             };
             let start = index + 1;
             let mut entries = Vec::new();
-            let mut rest = rest.to_string();
+            let mut rest = rest;
             loop {
-                let (closed, tokens) = array_tokens(&rest)
+                let (closed, tokens) = array_tokens(rest)
                     .with_context(|| format!("line {start}: the {name} list"))?;
                 entries.extend(tokens);
                 if closed {
                     break;
                 }
                 match lines.next() {
-                    Some((_, next)) => rest = next.to_string(),
+                    Some((_, next)) => rest = next,
                     None => bail!("line {start}: the {name} list is never closed with \")\""),
                 }
             }
@@ -85,6 +84,7 @@ impl BotLogins {
                 ),
             }
         }
+        let mut offenders = Vec::new();
         for (list, entries) in [
             (BOT_AUTHORS, &logins.dependency),
             (RELEASE_BOT_AUTHORS, &logins.release),
@@ -118,21 +118,21 @@ impl BotLogins {
     /// default, unless `RELEASE_BOT_AUTHORS` names the default.
     pub fn dependency_bots(&self) -> BotList<'_> {
         if !self.dependency.is_empty() {
-            return BotList::Configured(self.dependency.iter().map(String::as_str).collect());
+            return BotList::Configured(&self.dependency);
         }
         if self
             .release
             .iter()
             .any(|r| r.eq_ignore_ascii_case(FALLBACK_DEPENDENCY_BOT))
         {
-            BotList::Configured(Vec::new())
+            BotList::Configured(&[])
         } else {
             BotList::Default(FALLBACK_DEPENDENCY_BOT)
         }
     }
 
-    pub fn release_bots(&self) -> Vec<&str> {
-        self.release.iter().map(String::as_str).collect()
+    pub fn release_bots(&self) -> &[String] {
+        &self.release
     }
 }
 
