@@ -219,6 +219,31 @@ mod load_init_helpers {
         assert!(app.hidden_packages().is_empty());
     }
 
+    /// dispatch.allium: AgentWindowsStayOffTheStatusBar — the board hides the
+    /// agent windows already open when it starts.
+    #[tokio::test]
+    async fn hydrate_app_hides_the_agent_windows_already_open() {
+        let db = Store::open_in_memory().unwrap();
+        let mock = MockProcessRunner::new(vec![
+            MockProcessRunner::ok_with_stdout(b"on\n"), // focus-events
+            MockProcessRunner::ok_with_stdout(b"TUI\ntask-4\n"), // list-windows -a
+            MockProcessRunner::ok(),                    // set-option
+        ])
+        .with_windows(&["TUI", "task-4"]);
+
+        hydrate_app(vec![], "host", &db, &mock).await;
+
+        let hidden = mock.pane_id_of("task-4");
+        assert!(
+            mock.recorded_calls().iter().any(|(_, args)| {
+                args.iter().any(|a| a == "window-status-format")
+                    && args.iter().any(|a| a == hidden.as_str())
+            }),
+            "{:?}",
+            mock.recorded_calls()
+        );
+    }
+
     #[tokio::test]
     async fn apply_tmux_focus_warning_returns_none_when_enabled() {
         let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"on\n")]);

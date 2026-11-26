@@ -22,6 +22,9 @@ const TASK_WINDOW_PREFIX: &str = "task-";
 
 /// The prefix an epic orchestrator's window name carries.
 const ORCHESTRATOR_WINDOW_PREFIX: &str = "epic-";
+/// The name orchestrator windows were opened under before they were named
+/// after their epic. A row that recorded one keeps it.
+const LEGACY_ORCHESTRATOR_WINDOW_PREFIX: &str = "orch-";
 
 /// The prefix the board's own popped-out editor windows carry.
 const EDITOR_WINDOW_PREFIX: &str = "dispatch-edit-";
@@ -219,6 +222,16 @@ impl TmuxWindow {
         self.0.strip_prefix(TASK_WINDOW_PREFIX)?.parse().ok()
     }
 
+    /// Whether an agent runs in this window: a task's or an orchestrator's.
+    pub fn is_agent_window(&self) -> bool {
+        self.task_id().is_some()
+            || self.orchestrated_epic().is_some()
+            || self
+                .0
+                .strip_prefix(LEGACY_ORCHESTRATOR_WINDOW_PREFIX)
+                .is_some_and(|epic| epic.parse::<i64>().is_ok())
+    }
+
     /// The epic whose orchestrator this window belongs to, or `None` for any
     /// other window.
     pub fn orchestrated_epic(&self) -> Option<super::EpicId> {
@@ -288,6 +301,25 @@ mod tests {
         for name in ["TUI", "task-7", "orch-7", "epic-", "epic-abc"] {
             let window = TmuxWindow::parse(name).expect("valid window name");
             assert_eq!(window.orchestrated_epic(), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn agent_windows_are_task_and_orchestrator_windows() {
+        for name in ["task-7", "epic-7", "orch-7"] {
+            let window = TmuxWindow::parse(name).expect("valid window name");
+            assert!(window.is_agent_window(), "{name}");
+        }
+        for name in [
+            "TUI",
+            "btop",
+            "dispatch-edit-7",
+            "orch-",
+            "orch-abc",
+            "epic-abc",
+        ] {
+            let window = TmuxWindow::parse(name).expect("valid window name");
+            assert!(!window.is_agent_window(), "{name}");
         }
     }
 

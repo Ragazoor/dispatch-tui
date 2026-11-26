@@ -81,7 +81,7 @@ pub fn hide_open_agent_windows(runner: &dyn ProcessRunner) {
         let Some(window) = crate::models::TmuxWindow::parse(&name) else {
             continue;
         };
-        if window.task_id().is_some() || window.orchestrated_epic().is_some() {
+        if window.is_agent_window() {
             hide_agent_window(&window, runner);
         }
     }

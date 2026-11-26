@@ -1518,8 +1518,9 @@ rule RetryFresh {
 -- AgentWindowsStayOffTheStatusBar: an agent's tmux window is not listed in
 -- the operator's tmux status bar, except while it is the window the operator
 -- is on. Agent windows are the task windows ("task-" + task.id) and the
--- orchestrator windows (orchestrators.allium: StartOrchestratorSession). The
--- board's own window, editor windows and windows the operator opened stay
+-- orchestrator windows (orchestrators.allium: StartOrchestratorSession),
+-- including one under the older "orch-" + epic.id name that its row keeps.
+-- The board's own window, editor windows and windows the operator opened stay
 -- listed.
 --
 -- Why: with an entry per running agent, the status bar list crowds out the
@@ -1545,8 +1546,10 @@ rule RetryFresh {
 -- dispatch, resume, orchestrator start or split-mode exit around it.
 --
 -- Mechanism (implementation note, not the obligation): the per-window option
--- window-status-format is set to the empty string, and tmux draws nothing for
--- a window whose entry expands to nothing. window-status-current-format is
+-- window-status-format is set to the empty string, and tmux draws no entry for
+-- a window whose entry expands to nothing. A non-empty window-status-separator
+-- is still drawn for it, so tmux's default single-space separator leaves one
+-- extra space per hidden window. window-status-current-format is
 -- left alone, which is what keeps the current window listed. Windows that are
 -- hidden are still reached by tmux's own next/previous-window keys.
 

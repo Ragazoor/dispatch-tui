@@ -473,7 +473,14 @@ fn duplicate_window_names_are_refused_rather_than_resolved_arbitrarily() {
 /// starts, the agent windows already open, and only those.
 #[test]
 fn hiding_open_agent_windows_leaves_every_other_window_listed() {
-    let Some(fx) = setup_or_skip(&[BOARD, "task-1", "epic-2", "dispatch-edit-3", "btop"]) else {
+    let Some(fx) = setup_or_skip(&[
+        BOARD,
+        "task-1",
+        "epic-2",
+        "orch-5",
+        "dispatch-edit-3",
+        "btop",
+    ]) else {
         return;
     };
 
@@ -481,6 +488,7 @@ fn hiding_open_agent_windows_leaves_every_other_window_listed() {
 
     assert_eq!(fx.server.status_entry("task-1"), "");
     assert_eq!(fx.server.status_entry("epic-2"), "");
+    assert_eq!(fx.server.status_entry("orch-5"), "");
     for listed in [BOARD, "dispatch-edit-3", "btop"] {
         assert_ne!(
             fx.server.status_entry(listed),
