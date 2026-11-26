@@ -388,8 +388,7 @@ fn design_with_user_instruction_names_no_skill_and_does_not_restate_tdd() {
     ] {
         assert!(
             !text.contains(token),
-            "the fallback must not name {token} — there is no spec to work \
-from, got: {text}"
+            "the fallback must not name {token}, got: {text}"
         );
     }
     assert!(

@@ -989,14 +989,16 @@ surface AgentPrompt {
         -- carries the same condition, so the two design steps stay alike.
         --
         -- The spec-first sentence does not tell the agent to interview the
-        -- user; elicit decides that. The design_with_user step does name the
-        -- user, because there is no skill to carry that judgement and no spec
-        -- to record the design in. Who is there to
-        -- ask differs by launch — a quick dispatch is already a conversation,
-        -- an unattended dispatch may have nobody watching — and a mandate to
-        -- interview contradicts the second. Whether elicit asks anyone, and
-        -- what, is the skill's judgement on what the description already
-        -- settles.
+        -- user. Who is there to ask differs by launch — a quick dispatch is
+        -- already a conversation, an unattended dispatch may have nobody
+        -- watching — and a mandate to interview contradicts the second.
+        -- Whether elicit asks anyone, and what, is the skill's judgement on
+        -- what the description already settles.
+        --
+        -- The design_with_user step is the exception: it does tell the agent
+        -- to agree the design with the user, unattended dispatches included.
+        -- That is the operator's decision (task #99525), taken when the
+        -- skill it replaced turned out not to be installed everywhere.
         --
         -- Around that sentence the addendum keeps the two clauses both design
         -- steps share (DesignStepMatchesTheReposSpecs): the design step is not
