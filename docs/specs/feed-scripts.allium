@@ -48,7 +48,9 @@ use "./feeds.allium" as feeds
 -- == bots.conf ==
 --
 -- Three scripts read bots.conf: fetch-reviews.sh, fetch-dependabot.sh and
--- fetch-cve.sh. A bot's login is deployment-specific (a self-hosted Renovate
+-- fetch-cve.sh. Dispatch itself reads it too, to name the bots a merge
+-- runbook may merge for, and holds it to the same form and overlap checks
+-- (dispatch-prompt.allium: AnUnreadableBotsConfRefusesTheLaunch). A bot's login is deployment-specific (a self-hosted Renovate
 -- app is named after its installing org, e.g. `app/kognic-renovate`, not
 -- `app/renovate`), so no script names one bot itself.
 --

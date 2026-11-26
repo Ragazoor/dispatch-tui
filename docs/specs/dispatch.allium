@@ -2604,18 +2604,23 @@ surface ReviewTaskAutoModeRules {
         -- reading and that an unconfirmable policy is no reason to block,
         -- because the classifier never sees command output; a transcript
         -- that visibly contradicts the policy, or a relayed operator answer
-        -- refusing or deferring the merge, still blocks it. No other merge
+        -- refusing or deferring the merge, still blocks it. The author is
+        -- the one part of the policy the classifier can hold to a list it
+        -- sees: the PR author's login must be one of the bot logins the task
+        -- prompt names (dispatch-prompt.allium:
+        -- EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots), and a
+        -- prompt that says no bot is configured never allows the merge. No other merge
         -- method and no `--delete-branch` is covered. The policy:
-        --   dependabot:     a dependency bot (Renovate or Dependabot)
-        --                   authored it; the diff changes only dependency
+        --   dependabot:     a dependency bot the prompt names authored it;
+        --                   the diff changes only dependency
         --                   manifests, lockfiles, pinned GitHub Action
         --                   versions and version pins in build files
         --                   (dispatch-prompt.allium:
         --                   TheRunbookStatesThePolicyNotItsMechanics).
-        --   release_please: a release bot authored it; the changelog has no
-        --                   breaking-change entry.
-        --   pr_review:      a dependency bot or a release bot authored it,
-        --                   never a person; the agent posted no
+        --   release_please: a release bot the prompt names authored it; the
+        --                   changelog has no breaking-change entry.
+        --   pr_review:      a dependency or release bot the prompt names
+        --                   authored it, never a person; the agent posted no
         --                   request-changes review.
         --   all three:      the agent did not author it, it is not a major
         --                   version bump or major release, and every check
@@ -2659,8 +2664,9 @@ surface ReviewTaskAutoModeRules {
         -- answer to approve covers the approval; an answer to merge covers
         -- the approval and the squash merge. That includes a major bump or
         -- release, which the merge rule leaves to the operator. The PR's
-        -- author is a bot and the agent did not author it; a person's PR is
-        -- never covered. The same PR and repository limits as the merge
+        -- author is one of the bots the task prompt names, as in the merge
+        -- rule, and the agent did not author it; a person's PR is never
+        -- covered. The same PR and repository limits as the merge
         -- rule apply. The agent quotes the answer verbatim in its approval
         -- body, so the PR records which decision it acted on; the rule says
         -- that quote is expected and not a bypass signal. Nothing else is
