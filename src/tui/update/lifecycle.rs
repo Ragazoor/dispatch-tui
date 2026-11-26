@@ -51,7 +51,10 @@ impl App {
                     at
                 });
 
-            let mut fields = crate::tui::commands::PersistFields::from_task(task);
+            let mut fields = crate::tui::commands::PersistFields::from_task(
+                task,
+                crate::models::ChangeActor::Operator,
+            );
             if detach.is_some() {
                 fields = fields.releasing_tmux_window();
             }
@@ -123,7 +126,10 @@ impl App {
                 }
                 let detach = Self::take_detach(task);
                 Self::set_local_status(task, TaskStatus::Done);
-                let mut fields = crate::tui::commands::PersistFields::from_task(task);
+                let mut fields = crate::tui::commands::PersistFields::from_task(
+                    task,
+                    crate::models::ChangeActor::Operator,
+                );
                 if detach.is_some() {
                     fields = fields.releasing_tmux_window();
                 }

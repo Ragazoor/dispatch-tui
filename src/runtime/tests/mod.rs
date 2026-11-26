@@ -703,7 +703,7 @@ async fn exec_persist_task_saves_status_to_db() {
     task.worktree = Some("/repo/.worktrees/1-test".into());
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&task),
+        crate::tui::commands::PersistFields::from_task(&task, crate::models::ChangeActor::Operator),
     )
     .await;
     let db_task = rt.database.get_task(app.tasks()[0].id).await.unwrap();
@@ -746,7 +746,7 @@ async fn exec_persist_task_preserves_sub_status() {
     let task = app.tasks()[0].clone();
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&task),
+        crate::tui::commands::PersistFields::from_task(&task, crate::models::ChangeActor::Operator),
     )
     .await;
 
@@ -804,7 +804,10 @@ async fn exec_persist_task_from_a_stale_copy_leaves_the_pointers_alone() {
     assert!(stale.worktree.is_none() && stale.tmux_window.is_none());
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&stale),
+        crate::tui::commands::PersistFields::from_task(
+            &stale,
+            crate::models::ChangeActor::Operator,
+        ),
     )
     .await;
 
@@ -823,7 +826,11 @@ async fn exec_persist_task_releasing_clears_worktree_host_and_window() {
     let stale = app.tasks()[0].clone();
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&stale).releasing_worktree(),
+        crate::tui::commands::PersistFields::from_task(
+            &stale,
+            crate::models::ChangeActor::Operator,
+        )
+        .releasing_worktree(),
     )
     .await;
 
@@ -842,7 +849,11 @@ async fn exec_persist_task_releasing_the_window_keeps_the_worktree() {
     let stale = app.tasks()[0].clone();
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&stale).releasing_tmux_window(),
+        crate::tui::commands::PersistFields::from_task(
+            &stale,
+            crate::models::ChangeActor::Operator,
+        )
+        .releasing_tmux_window(),
     )
     .await;
 
@@ -893,7 +904,10 @@ async fn exec_persist_task_does_not_overwrite_last_pre_tool_use_at() {
     stale.last_pre_tool_use_at = None;
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&stale),
+        crate::tui::commands::PersistFields::from_task(
+            &stale,
+            crate::models::ChangeActor::Operator,
+        ),
     )
     .await;
 
@@ -957,7 +971,7 @@ async fn exec_persist_task_writes_back_done_transition_completed_at_immediately(
 
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&task),
+        crate::tui::commands::PersistFields::from_task(&task, crate::models::ChangeActor::Operator),
     )
     .await;
 
@@ -1035,7 +1049,7 @@ async fn exec_persist_task_leaving_done_keeps_completed_at_and_sort_order() {
 
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&task),
+        crate::tui::commands::PersistFields::from_task(&task, crate::models::ChangeActor::Operator),
     )
     .await;
 
@@ -1114,7 +1128,10 @@ async fn exec_persist_task_write_back_does_not_clobber_fresher_board_fields() {
 
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&stale),
+        crate::tui::commands::PersistFields::from_task(
+            &stale,
+            crate::models::ChangeActor::Operator,
+        ),
     )
     .await;
 
@@ -1160,7 +1177,7 @@ async fn exec_persist_task_write_back_does_not_resurrect_task_absent_from_board(
     done.sub_status = models::SubStatus::default_for(models::TaskStatus::Done);
     rt.exec_persist_task(
         &mut app,
-        crate::tui::commands::PersistFields::from_task(&done),
+        crate::tui::commands::PersistFields::from_task(&done, crate::models::ChangeActor::Operator),
     )
     .await;
 

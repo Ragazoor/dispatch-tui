@@ -169,6 +169,7 @@ async fn apply_loop_event_resume_task_issues_the_resume_command() {
         LoopEvent::Mcp(crate::board_event::BoardEvent::ResumeTask {
             id,
             message: Some("hi".to_string()),
+            actor: crate::models::ChangeActor::Operator,
         }),
         &rt,
     );

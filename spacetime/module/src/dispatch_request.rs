@@ -72,12 +72,6 @@ pub struct DispatchRequest {
     /// default, so the table migrates in place.
     #[default(false)]
     pub reused_worktree: bool,
-    /// Who asked for the start (`store-split.allium: DispatchRequest.actor`);
-    /// every task change its serve makes names it. `""` on a row written
-    /// before the column existed. Appended last, with a default, so the table
-    /// migrates in place.
-    #[default("")]
-    pub actor: String,
 }
 
 /// The backstop timer: one scheduled row per open request
@@ -602,7 +596,6 @@ pub(crate) fn fail_dispatch_request(
     reason: &str,
 ) -> Result<(), String> {
     let origin = row.origin.clone();
-    let actor = request_actor(&row.actor);
     let failed = failed_request_row(row, reason, &now(ctx));
     let stamp = failed.finished_at.clone();
     let task_id = failed.task_id;
@@ -615,7 +608,7 @@ pub(crate) fn fail_dispatch_request(
         // write, so the task is back in backlog already disarmed or re-armed.
         let (row, left_no_worktree) = task_after_failed_request(task, &origin, reason, &stamp);
         if let Some(row) = row {
-            write_task(ctx, row, &actor)?;
+            write_task(ctx, row, &system_actor(SYSTEM_REACTOR))?;
         }
         if left_no_worktree {
             // agents.allium: EndAgentWhenLaunchFails, with the release.
@@ -730,7 +723,6 @@ fn create_dispatch_request(
 
     let row = ctx.db.dispatch_requests().insert(DispatchRequest {
         requested_by: caller_identity(ctx),
-        actor: actor.to_string(),
         ..new_dispatch_request(task_id, requester, mode, origin, &stamp)
     });
     let due = dispatch_request_backstop_due_micros(ctx.timestamp.to_micros_since_unix_epoch());
@@ -799,7 +791,7 @@ pub fn report_dispatch_provisioned(
     write_task(
         ctx,
         apply_dispatched_to_task(task, &row),
-        &request_actor(&row.actor),
+        &system_actor(SYSTEM_REACTOR),
     )?;
     // The window belongs to the agent the claim started (`agents.allium`, A4).
     update_current_agent(&mut AgentTables(ctx), row.task_id, |agent| Agent {

@@ -66,6 +66,7 @@ pub enum TaskMessage {
     ResumeRequested {
         id: TaskId,
         message: Option<String>,
+        actor: crate::models::ChangeActor,
     },
     Resumed {
         id: TaskId,
@@ -212,9 +213,11 @@ impl TaskMessage {
             TaskMessage::WindowGone(id) => app.handle_window_gone(id),
             TaskMessage::Refresh(tasks) => app.handle_refresh_tasks(tasks),
             TaskMessage::Updated(task) => app.handle_task_updated(*task),
-            TaskMessage::Resume(id) => app.handle_resume_task(id, None, true),
-            TaskMessage::ResumeRequested { id, message } => {
-                app.handle_resume_requested(id, message)
+            TaskMessage::Resume(id) => {
+                app.handle_resume_task(id, None, true, crate::models::ChangeActor::Operator)
+            }
+            TaskMessage::ResumeRequested { id, message, actor } => {
+                app.handle_resume_requested(id, message, actor)
             }
             TaskMessage::Resumed { id, tmux_window } => app.handle_resumed(id, tmux_window),
             TaskMessage::ResumeMessageDropped(id) => {

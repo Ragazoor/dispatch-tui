@@ -291,11 +291,7 @@ impl TuiRuntime {
         if let Some(at) = fields.completed_at {
             p = p.completed_at(Some(at));
         }
-        match self
-            .task_svc
-            .update_task(p, &models::ChangeActor::Operator)
-            .await
-        {
+        match self.task_svc.update_task(p, &fields.actor).await {
             Ok(result) => {
                 app.dirty_since_refresh = true;
                 self.write_back_task_completed_at(

@@ -72,7 +72,10 @@ async fn dispatch_task_persist_writes_status_to_db() {
     dispatch_one(
         &rt,
         &mut app,
-        Command::Task(TaskCommand::Persist(PersistFields::from_task(&task))),
+        Command::Task(TaskCommand::Persist(PersistFields::from_task(
+            &task,
+            crate::models::ChangeActor::Operator,
+        ))),
     )
     .await;
 
@@ -98,7 +101,10 @@ async fn dispatch_task_persist_surfaces_service_rejection_and_writes_nothing() {
     dispatch_one(
         &rt,
         &mut app,
-        Command::Task(TaskCommand::Persist(PersistFields::from_task(&task))),
+        Command::Task(TaskCommand::Persist(PersistFields::from_task(
+            &task,
+            crate::models::ChangeActor::Operator,
+        ))),
     )
     .await;
 

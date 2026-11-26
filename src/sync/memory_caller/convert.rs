@@ -562,7 +562,6 @@ mirror!(
         deadline,
         requested_by,
         reused_worktree,
-        actor,
     }
 );
 

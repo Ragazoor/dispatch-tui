@@ -155,6 +155,75 @@ fn memory_caller_records_task_changes_like_the_real_module() {
         assert_eq!(expected.first().map(|c| c.3.as_str()), Some("agent:ismail4"));
         wait_for!(changes_of(&rows_real, task) == expected);
 
+        // A failed start: the claim names its caller, the reactor's release
+        // names the reactor. A close names its caller.
+        let second = bindings::Task {
+            created_by: identity.clone(),
+            owner: identity.clone(),
+            ..blank_task_in_epic(0)
+        };
+        let started = real
+            .create_task(second.clone(), "operator".to_string())
+            .await
+            .unwrap();
+        mem.align_next_task_id(started.0);
+        assert_eq!(
+            started,
+            mem.create_task(second, "operator".to_string())
+                .await
+                .unwrap()
+        );
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            let ids = match caller
+                .request_dispatch(
+                    started,
+                    "host-a".into(),
+                    "mcp".into(),
+                    String::new(),
+                    "agent:ismail4".to_string(),
+                )
+                .await
+                .unwrap()
+            {
+                ReducerOutcome::Applied(ids) => ids,
+                refused => panic!("the start was refused: {refused:?}"),
+            };
+            let request = dispatch_tui::models::DispatchRequestId(ids[0]);
+            caller
+                .claim_dispatch_request(request, "host-a".into())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+            caller
+                .report_dispatch_failed(request, "host-a".into(), "no worktree".into())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+            caller
+                .close_task(started, "host-a".into(), "orchestrator:maja2".to_string())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        let expected = changes_of(&rows_mem, started);
+        for change in [
+            ("status", "backlog", "running", "agent:ismail4"),
+            ("status", "running", "backlog", "system:reactor"),
+            ("status", "backlog", "done", "orchestrator:maja2"),
+        ] {
+            let change = (
+                change.0.to_string(),
+                change.1.to_string(),
+                change.2.to_string(),
+                change.3.to_string(),
+            );
+            assert!(expected.contains(&change), "{change:?} in {expected:?}");
+        }
+        wait_for!(changes_of(&rows_real, started) == expected);
+
         let done = bindings::TaskPatch {
             status: Some("done".into()),
             ..blank_task_patch()

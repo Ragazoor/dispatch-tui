@@ -534,6 +534,10 @@ impl module::IngestStore for TablesIngest<'_> {
             self.caller.clear_unseen_for_task(self.tables, row.id);
         }
         self.tables.tasks.insert(row.id, row.clone());
+        // Mirrors the module's ingest `update_task`: TaskWriteRecordsItsChange.
+        let actor = module::system_actor(module::SYSTEM_FEED);
+        self.caller
+            .record_task_changes(self.tables, Some(&prior), &row, &actor);
         self.caller.rows.upsert_task(&row.into());
     }
 

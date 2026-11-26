@@ -25,5 +25,7 @@ pub enum BoardEvent {
         id: TaskId,
         /// Delivered as the resumed session's first input.
         message: Option<String>,
+        /// Who asked for the resume (`tasks.allium: ActorOfAClientWrite`).
+        actor: crate::models::ChangeActor,
     },
 }

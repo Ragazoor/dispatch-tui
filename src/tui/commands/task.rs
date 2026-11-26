@@ -45,6 +45,8 @@ pub struct PersistFields {
     /// Clear `tmux_window` in the store: a detach, a window that went away,
     /// or a crash.
     pub release_tmux_window: bool,
+    /// Who makes the write (`tasks.allium: ActorOfAClientWrite`).
+    pub actor: crate::models::ChangeActor,
 }
 
 /// Which of the board copy's `status` and `sub_status` a [`PersistFields`]
@@ -65,8 +67,9 @@ pub enum StatusWrite {
 }
 
 impl PersistFields {
-    pub fn from_task(task: &Task) -> Self {
+    pub fn from_task(task: &Task, actor: crate::models::ChangeActor) -> Self {
         Self {
+            actor,
             status_write: StatusWrite::Both,
             id: task.id,
             status: task.status,

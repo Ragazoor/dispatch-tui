@@ -1322,6 +1322,7 @@ fn list_read_kinds(tool_name: &str) -> &'static [&'static str] {
             row_kind::EPIC,
             row_kind::READY_MARK,
             row_kind::AGENT,
+            row_kind::TASK_CHANGE,
         ],
         "epic_search" => &[
             row_kind::EPIC,
@@ -1338,7 +1339,7 @@ fn list_read_kinds(tool_name: &str) -> &'static [&'static str] {
             row_kind::TASK,
             row_kind::EPIC,
         ],
-        "orchestrator-log_search" => &[row_kind::ORCHESTRATOR_LOG_ENTRY],
+        "orchestrator-log_search" => &[row_kind::ORCHESTRATOR_LOG_ENTRY, row_kind::TASK_CHANGE],
         "learning_search" => &[
             row_kind::LEARNING,
             row_kind::LEARNING_RETRIEVAL,

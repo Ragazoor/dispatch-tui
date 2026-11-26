@@ -74,7 +74,7 @@ impl App {
             // One resume per task at a time, here too: a double press must not
             // start a second `claude --continue`.
             if let std::collections::hash_map::Entry::Vacant(entry) = self.resuming.entry(id) {
-                entry.insert(false);
+                entry.insert((false, crate::models::ChangeActor::Operator));
                 cmds.push(Command::Task(crate::tui::commands::TaskCommand::Resume {
                     id,
                     worktree,
@@ -126,7 +126,11 @@ impl App {
             // a deferred Stop: a crashed task is still Running.
             Self::set_local_status(task, TaskStatus::Backlog);
             // The one board write that releases the worktree.
-            let fields = crate::tui::commands::PersistFields::from_task(task).releasing_worktree();
+            let fields = crate::tui::commands::PersistFields::from_task(
+                task,
+                crate::models::ChangeActor::Operator,
+            )
+            .releasing_worktree();
             self.sync_board_selection();
 
             let mut cmds = Vec::new();

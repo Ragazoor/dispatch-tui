@@ -55,6 +55,47 @@ fn window_gone_on_running_task_marks_crashed() {
     ));
 }
 
+/// `tasks.allium: ActorOfAClientWrite`: a crash the board detects is the
+/// health check's write, not the operator's.
+#[test]
+fn a_detected_crash_names_the_health_check() {
+    use crate::models::{ChangeActor, SystemComponent};
+    let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
+
+    let cmds = app.update(Message::Task(TaskMessage::WindowGone(TaskId(4))));
+    assert!(cmds.iter().any(|c| matches!(
+        c,
+        Command::Task(TaskCommand::Persist(t))
+            if t.id == TaskId(4) && t.actor == ChangeActor::System(SystemComponent::Health)
+    )));
+}
+
+/// A resume names who asked for it: `task_resume` hands the caller on, and
+/// the resumed task's write names it.
+#[test]
+fn a_resume_names_who_asked_for_it() {
+    use crate::models::ChangeActor;
+    let mut task = make_task(4, TaskStatus::Review);
+    task.worktree = Some("/repo/.worktrees/4-task-4".to_string());
+    task.tmux_window = None;
+    let mut app = App::new(vec![task]);
+
+    app.update(Message::Task(TaskMessage::ResumeRequested {
+        id: TaskId(4),
+        message: None,
+        actor: ChangeActor::Agent("ismail4".into()),
+    }));
+    let cmds = app.update(Message::Task(TaskMessage::Resumed {
+        id: TaskId(4),
+        tmux_window: test_tmux_window("task-4"),
+    }));
+    assert!(cmds.iter().any(|c| matches!(
+        c,
+        Command::Task(TaskCommand::Persist(t))
+            if t.id == TaskId(4) && t.actor == ChangeActor::Agent("ismail4".into())
+    )));
+}
+
 #[test]
 fn window_gone_on_review_task_clears_window() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Review)]);

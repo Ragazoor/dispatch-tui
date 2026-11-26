@@ -342,6 +342,7 @@ fn mcp_resume(app: &mut App) {
     app.update(Message::Task(TaskMessage::ResumeRequested {
         id: TaskId(4),
         message: None,
+        actor: crate::models::ChangeActor::Operator,
     }));
 }
 

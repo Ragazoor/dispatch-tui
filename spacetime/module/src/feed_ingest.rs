@@ -111,12 +111,16 @@ impl IngestStore for ReducerStore<'_> {
         self.0.db.epics().insert(row).id
     }
     fn update_task(&mut self, row: Task) {
-        if let Some(prior) = self.0.db.tasks().id().find(row.id) {
+        let prior = self.0.db.tasks().id().find(row.id);
+        if let Some(prior) = prior.as_ref() {
             if prior.epic_id != row.epic_id {
                 clear_unseen_for_task(self.0, row.id);
             }
         }
-        self.0.db.tasks().id().update(row);
+        let row = self.0.db.tasks().id().update(row);
+        if let Some(prior) = prior.as_ref() {
+            record_task_changes(self.0, Some(prior), &row, &system_actor(SYSTEM_FEED));
+        }
     }
     fn find_or_create_repo_group(&mut self, root: i64, title: &str, created_by: String) -> i64 {
         find_or_create_repo_group(self.0, root, title, created_by)

@@ -283,8 +283,9 @@ pub struct App {
     /// second `claude --continue` in the same worktree
     /// (`dispatch.allium: ResumeTaskOncePerTask`). The value is true for a
     /// resume Space started: `Resumed` then goes to the task, as a second
-    /// Space would (`split-pane.allium: GoToTaskSpaceResumed`).
-    pub(in crate::tui) resuming: HashMap<TaskId, bool>,
+    /// Space would (`split-pane.allium: GoToTaskSpaceResumed`). The actor is
+    /// who asked, which the resumed task's write names.
+    pub(in crate::tui) resuming: HashMap<TaskId, (bool, crate::models::ChangeActor)>,
     /// DispatchingFeedback's OPEN part: this host's dispatch request rows as
     /// the last board reload delivered them. See [`DispatchRequestView`].
     pub(in crate::tui) dispatch_requests: DispatchRequestView,
@@ -1019,8 +1020,11 @@ impl App {
                 // Only the window release and that reset are written: the
                 // board's copy can be older than the store's.
                 if released_window || reset {
-                    let fields =
-                        crate::tui::commands::PersistFields::from_task(task).detaching(reset);
+                    let fields = crate::tui::commands::PersistFields::from_task(
+                        task,
+                        crate::models::ChangeActor::Operator,
+                    )
+                    .detaching(reset);
                     cmds.push(Command::Task(crate::tui::commands::TaskCommand::Persist(
                         fields,
                     )));

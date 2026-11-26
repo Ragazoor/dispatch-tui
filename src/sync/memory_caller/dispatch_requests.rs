@@ -61,7 +61,7 @@ impl MemoryReducerCaller {
         reason: &str,
     ) -> Result<(), String> {
         let origin = row.origin.clone();
-        let actor = module::request_actor(&row.actor);
+        let actor = module::system_actor(module::SYSTEM_REACTOR);
         let failed = module::failed_request_row(row, reason, &self.now());
         let stamp = failed.finished_at.clone();
         let task_id = failed.task_id;
@@ -270,7 +270,6 @@ impl MemoryReducerCaller {
             tables,
             module::DispatchRequest {
                 requested_by: self.sender.clone(),
-                actor: actor.to_string(),
                 ..module::new_dispatch_request(task_id, requester, mode, origin, &stamp)
             },
         ))
@@ -341,7 +340,7 @@ impl MemoryReducerCaller {
         let row =
             module::dispatched_request_row(row, worktree, tmux_window, reused_worktree, &stamp);
         let epic_id = task.epic_id;
-        let actor = module::request_actor(&row.actor);
+        let actor = module::system_actor(module::SYSTEM_REACTOR);
         self.write_task(
             &mut tables,
             module::apply_dispatched_to_task(task, &row),

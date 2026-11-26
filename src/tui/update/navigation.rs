@@ -188,7 +188,10 @@ impl App {
                     if let Some(t) = self.find_task_mut(tid) {
                         key.apply_to_task(t);
                         cmds.push(Command::Task(crate::tui::commands::TaskCommand::Persist(
-                            crate::tui::commands::PersistFields::from_task(t),
+                            crate::tui::commands::PersistFields::from_task(
+                                t,
+                                crate::models::ChangeActor::Operator,
+                            ),
                         )));
                     }
                 }

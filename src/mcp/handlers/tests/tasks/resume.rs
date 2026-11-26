@@ -55,7 +55,9 @@ async fn resume_task_hands_a_detached_task_to_the_board() {
     assert!(text.contains(&task_ref_of(&state, id).await), "got: {text}");
     assert!(text.contains("resum"), "got: {text}");
     match rx.try_recv().expect("expected a board event") {
-        BoardEvent::ResumeTask { id: got, message } => {
+        BoardEvent::ResumeTask {
+            id: got, message, ..
+        } => {
             assert_eq!(got, id);
             assert_eq!(message, None);
         }
@@ -257,7 +259,9 @@ async fn a_pane_resume_of_a_detached_task_hands_it_to_the_board() {
 
     assert_eq!(answer, crate::hooks::wire::PaneResumeAnswer::Accepted);
     match rx.try_recv().expect("expected a board event") {
-        BoardEvent::ResumeTask { id: got, message } => {
+        BoardEvent::ResumeTask {
+            id: got, message, ..
+        } => {
             assert_eq!(got, id);
             assert_eq!(message, None);
         }

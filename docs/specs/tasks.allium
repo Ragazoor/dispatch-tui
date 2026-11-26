@@ -1835,13 +1835,14 @@ rule ActorOfAStoreWrite {
     @guidance
         -- A hook reducer names the task's current agent, or system hooks
         -- when it has none. Repo-group routing names system routing. A phoenix
-        -- respawn names system schedule. A dispatch request's serve (the
-        -- claim, a provision, a failed start) names the actor the request
-        -- was written with (store-split.allium: DispatchRequest.actor), so a
-        -- start the reactor gives up is credited to whoever asked for it.
-        -- An exit and a close change the task in the call itself and name
-        -- its caller. A wrap-up's serve (its claim clearing a conflict, a
-        -- rebase conflict) names system reactor.
+        -- respawn names system schedule. A start's claim changes the task in
+        -- the request call itself and names its caller; the reactor's serve
+        -- of the request (a provision, a failed start, a timeout, a host
+        -- restart) names system reactor, so a start that falls back to
+        -- backlog never reads as a deliberate move. An exit and a close
+        -- change the task in the call itself and name its caller. A
+        -- wrap-up's serve (its claim clearing a conflict, a rebase conflict)
+        -- names system reactor.
 }
 
 rule TaskChangesGoWithTheTask {

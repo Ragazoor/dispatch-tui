@@ -65,16 +65,6 @@ pub fn validate_actor(actor: &str) -> Result<(), String> {
     }
 }
 
-/// The actor a request's serve names: the one it was written with, or the
-/// reactor for a row written before requests carried one.
-pub fn request_actor(stored: &str) -> String {
-    if stored.is_empty() {
-        system_actor(SYSTEM_REACTOR)
-    } else {
-        stored.to_string()
-    }
-}
-
 /// The actor a hook reducer names: the task's current agent, else the hooks.
 pub fn hook_actor(agent: Option<&Agent>) -> String {
     match agent {

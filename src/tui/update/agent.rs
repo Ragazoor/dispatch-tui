@@ -50,8 +50,11 @@ impl App {
         // Non-running task: existing behavior
         if let Some(task) = self.find_task_mut(id) {
             task.tmux_window = None;
-            let fields =
-                crate::tui::commands::PersistFields::from_task(task).releasing_tmux_window();
+            let fields = crate::tui::commands::PersistFields::from_task(
+                task,
+                crate::models::ChangeActor::System(crate::models::SystemComponent::Health),
+            )
+            .releasing_tmux_window();
             vec![Command::Task(crate::tui::commands::TaskCommand::Persist(
                 fields,
             ))]
@@ -620,7 +623,11 @@ impl App {
         }
         if let Some(task) = self.board.find_task(id) {
             cmds.push(Command::Task(crate::tui::commands::TaskCommand::Persist(
-                crate::tui::commands::PersistFields::from_task(task).releasing_tmux_window(),
+                crate::tui::commands::PersistFields::from_task(
+                    task,
+                    crate::models::ChangeActor::System(crate::models::SystemComponent::Health),
+                )
+                .releasing_tmux_window(),
             )));
         }
         // No-drain: the task is already going to `Crashed`, and draining here
@@ -656,6 +663,7 @@ impl App {
         &mut self,
         id: TaskId,
         message: Option<String>,
+        actor: crate::models::ChangeActor,
     ) -> Vec<Command> {
         let local_host_id = self.local_host_id().map(str::to_string);
         if let Some(task) = self.board.find_task(id) {
@@ -667,7 +675,7 @@ impl App {
                 return vec![];
             }
         }
-        self.handle_resume_task(id, message, false)
+        self.handle_resume_task(id, message, false, actor)
     }
 
     /// `ResumeTask` (`dispatch.allium`). `go_to` is set by Space only: once
@@ -680,6 +688,7 @@ impl App {
         id: TaskId,
         message: Option<String>,
         go_to: bool,
+        actor: crate::models::ChangeActor,
     ) -> Vec<Command> {
         let local_host_id = self.local_host_id().map(str::to_string);
         let Some(task) = self.board.find_task(id) else {
@@ -725,7 +734,7 @@ impl App {
             self.status.set(format!("{label} is already being resumed"));
             return vec![];
         }
-        self.resuming.insert(id, go_to);
+        self.resuming.insert(id, (go_to, actor));
         let worktree = self.board.find_task(id).and_then(|t| t.worktree.clone());
         vec![Command::Task(crate::tui::commands::TaskCommand::Resume {
             id,
@@ -767,7 +776,10 @@ impl App {
         id: TaskId,
         tmux_window: TmuxWindow,
     ) -> Vec<Command> {
-        let go_to = self.resuming.remove(&id) == Some(true);
+        let (go_to, actor) = self
+            .resuming
+            .remove(&id)
+            .unwrap_or((false, crate::models::ChangeActor::Operator));
         if let Some(task) = self.find_task_mut(id) {
             task.tmux_window = Some(tmux_window);
             task.status = TaskStatus::Running;
@@ -779,7 +791,7 @@ impl App {
             // cannot clobber a hook-written stamp.
             let seed_at = chrono::Utc::now();
             task.last_pre_tool_use_at = Some(seed_at);
-            let fields = crate::tui::commands::PersistFields::from_task(task);
+            let fields = crate::tui::commands::PersistFields::from_task(task, actor);
             self.sync_board_selection();
             self.status
                 .set(format!("{} resumed", self.board.task_label(id)));

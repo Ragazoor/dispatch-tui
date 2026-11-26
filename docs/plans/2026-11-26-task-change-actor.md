@@ -38,8 +38,10 @@ or the reactor drive name their own actor:
 | PR status reports | system:pr-poller |
 | feed ingest | system:feed |
 | repo-group routing relink | system:routing |
-| dispatch provision / failure | the request's actor (stored on the request) |
-| wrap-up / exit / close serve | the request's actor (stored on the request) |
+| dispatch claim | the caller of request_dispatch |
+| dispatch provision / failure / timeout | system:reactor |
+| exit / close | the caller of the reducer |
+| wrap-up serve (claim clears conflict, rebase conflict) | system:reactor |
 | schedule firing | system:schedule |
 | phoenix respawn | system:schedule |
 
@@ -49,7 +51,7 @@ or the reactor drive name their own actor:
    removal), agent-health.allium (wake text), mcp-task-tools.allium
    (log_search section, task_search changes, actor from identity).
 2. Module: table, view `visible_task_changes`, `store_task` actor arg,
-   reducer args, request columns; module-tests. Mirror in memory_caller,
+   reducer args; module-tests. Mirror in memory_caller,
    conformance test. Bump RULES_VERSION / BOARD_RULES_VERSION. Rebuild wasm,
    regenerate bindings.
 3. Host: `ChangeActor` model, subscription + rows + decode, store query,

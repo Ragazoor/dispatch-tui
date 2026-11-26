@@ -195,7 +195,7 @@ fn a_hook_names_the_tasks_own_agent() {
 }
 
 #[test]
-fn a_failed_start_names_whoever_asked_for_it() {
+fn a_start_names_who_asked_and_its_failure_names_the_reactor() {
     let store = Store::new();
     store.register_host_for(HOST_A, "alice");
     let task = store.create("alice", user_task("t", "alice"));
@@ -217,7 +217,6 @@ fn a_failed_start_names_whoever_asked_for_it() {
         .iter()
         .find(|r| r.task_id == task)
         .expect("the request");
-    assert_eq!(request.actor, "agent:ismail4");
     store
         .call("alice", |ctx| {
             claim_dispatch_request(ctx, request.id, HOST_A.into())
@@ -230,7 +229,7 @@ fn a_failed_start_names_whoever_asked_for_it() {
         .expect("fail");
     let recorded = changes(&store, task);
     assert!(recorded.contains(&change("status", "backlog", "running", "agent:ismail4")));
-    assert!(recorded.contains(&change("status", "running", "backlog", "agent:ismail4")));
+    assert!(recorded.contains(&change("status", "running", "backlog", "system:reactor")));
 }
 
 #[test]

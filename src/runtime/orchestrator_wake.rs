@@ -56,6 +56,9 @@ pub(super) struct Subtree {
     tasks: BTreeMap<TaskId, SeenTask>,
     resolved_items: BTreeSet<i64>,
     failed_starts: BTreeSet<i64>,
+    /// The newest change id of the subtree's tasks, `0` for none: an event
+    /// names only an actor recorded after the tick before it.
+    newest_change: i64,
 }
 
 /// The timers already woken for, so each wakes once per entry.
@@ -114,6 +117,7 @@ pub(super) fn subtree(host: &str, reads: &EpicReads) -> Subtree {
         tasks,
         resolved_items,
         failed_starts,
+        newest_change: reads.changes.iter().map(|c| c.id).max().unwrap_or(0),
     }
 }
 
@@ -156,6 +160,7 @@ fn trouble_event(id: TaskId, sub: SubStatus) -> Option<String> {
 /// that `matches`; `event` as it is when none does.
 fn by_actor(
     event: String,
+    since: i64,
     reads: &EpicReads,
     task: TaskId,
     matches: impl Fn(&TaskChange) -> bool,
@@ -163,11 +168,15 @@ fn by_actor(
     let newest = reads
         .changes
         .iter()
-        .filter(|c| c.task_id == task && matches(c))
-        .max_by_key(|c| (c.at, c.id));
-    match newest {
-        Some(change) => format!("{event} (by {})", change.actor.label()),
-        None => event,
+        .filter(|c| c.id > since && c.task_id == task && matches(c))
+        .max_by_key(|c| c.id);
+    let Some(change) = newest else {
+        return event;
+    };
+    let by = format!(" (by {})", change.actor.label());
+    match event.split_once(':') {
+        Some((what, rest)) => format!("{what}{by}:{rest}"),
+        None => format!("{event}{by}"),
     }
 }
 
@@ -183,6 +192,7 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
         let Some(was) = prev.tasks.get(id) else {
             events.push(by_actor(
                 format!("task #{} is new in the epic", id.0),
+                prev.newest_change,
                 reads,
                 *id,
                 |c| matches!(c.field, ChangeField::Created | ChangeField::Epic),
@@ -197,6 +207,7 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
             };
             events.push(by_actor(
                 event,
+                prev.newest_change,
                 reads,
                 *id,
                 changed_to(ChangeField::Ready, to),
@@ -214,6 +225,7 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
                     was.status.as_str(),
                     now.status.as_str()
                 ),
+                prev.newest_change,
                 reads,
                 *id,
                 changed_to(ChangeField::Status, Some(now.status.as_str())),
@@ -223,6 +235,7 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
             if let Some(event) = trouble_event(*id, now.sub_status) {
                 events.push(by_actor(
                     event,
+                    prev.newest_change,
                     reads,
                     *id,
                     changed_to(ChangeField::SubStatus, Some(now.sub_status.as_str())),
@@ -585,6 +598,63 @@ mod tests {
                 "task #12 was marked ready (by orchestrator maja2)",
                 "task #13 is new in the epic (by the feed)",
             ]
+        );
+    }
+
+    /// An event names only a change recorded since the tick before it: an
+    /// older matching record does not stand in for one that was not made.
+    #[test]
+    fn a_change_recorded_before_the_last_tick_names_no_one() {
+        use crate::models::ChangeActor;
+        let tasks = [task(12, TaskStatus::Backlog, SubStatus::None, None)];
+        let old = [change(
+            1,
+            12,
+            ChangeField::Ready,
+            None,
+            ChangeActor::Operator,
+        )];
+        let before_reads = EpicReads {
+            changes: &old,
+            ..reads(&tasks, &[], &[], &[], &[12])
+        };
+        let after_reads = EpicReads {
+            changes: &old,
+            ..reads(&tasks, &[], &[], &[], &[])
+        };
+        assert_eq!(
+            diff(&before_reads, &after_reads),
+            vec!["task #12 is no longer marked ready"]
+        );
+    }
+
+    /// A trouble event names its actor after what happened, before what to
+    /// do about it.
+    #[test]
+    fn a_trouble_event_names_its_actor_before_the_advice() {
+        use crate::models::{ChangeActor, SystemComponent};
+        let before = [task(10, TaskStatus::Running, SubStatus::Active, Some(HOST))];
+        let after = [task(
+            10,
+            TaskStatus::Running,
+            SubStatus::Crashed,
+            Some(HOST),
+        )];
+        let recorded = [change(
+            1,
+            10,
+            ChangeField::SubStatus,
+            Some("crashed"),
+            ChangeActor::System(SystemComponent::Health),
+        )];
+        let after_reads = EpicReads {
+            changes: &recorded,
+            ..reads(&after, &[], &[], &[], &[])
+        };
+        let events = diff(&reads(&before, &[], &[], &[], &[]), &after_reads);
+        assert!(
+            events[0].starts_with("task #10's agent crashed (by the health check): "),
+            "{events:?}"
         );
     }
 

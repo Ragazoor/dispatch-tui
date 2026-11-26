@@ -89,10 +89,10 @@ pub(super) fn apply_loop_event(app: &mut App, event: LoopEvent, rt: &TuiRuntime)
             // Spawn DB work so this never blocks key-event processing. Results
             // arrive back via msg_rx and are applied on the next iteration.
             app.dirty = true;
-            if let crate::board_event::BoardEvent::ResumeTask { id, message } = event {
+            if let crate::board_event::BoardEvent::ResumeTask { id, message, actor } = event {
                 // Not a reload: the board's own handler decides and launches.
                 return app.update(Message::Task(
-                    crate::tui::messages::TaskMessage::ResumeRequested { id, message },
+                    crate::tui::messages::TaskMessage::ResumeRequested { id, message, actor },
                 ));
             }
             apply_board_event(event, rt)

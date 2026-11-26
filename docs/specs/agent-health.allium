@@ -1498,11 +1498,14 @@ rule WakeTheOrchestrator {
         -- already_retried, which the store checks).
         --
         -- An event about a task change names who made it, as
-        -- "(by <actor>)" after the event: a new task, a status move, a
-        -- ready mark set or cleared, and a trouble sub-status. The actor is
-        -- the one the newest matching core/TaskChange of the task names:
-        -- created or epic for a new task, the field's change whose to is the
-        -- value the tick saw for the others. The operator reads "the
+        -- "(by <actor>)" after what happened and before any advice: a new
+        -- task, a status move, a ready mark set or cleared, and a trouble
+        -- sub-status. The actor is the one the newest matching
+        -- core/TaskChange of the task names, among those recorded since the
+        -- tick before: created or epic for a new task, the field's change
+        -- whose to is the value the tick saw for the others. A change with no
+        -- such record, such as a mark dropped by leaving backlog, names no
+        -- one. The operator reads "the
         -- operator", a session "a session", an agent its name, an
         -- orchestrator "orchestrator <name>", a system actor "the <component>"
         -- (feed, PR poller, health check, hooks, repo routing, schedule,

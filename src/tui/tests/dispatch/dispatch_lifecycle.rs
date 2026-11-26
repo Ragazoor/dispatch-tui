@@ -328,6 +328,7 @@ fn resume_requested_launches_the_resume_with_the_message() {
     let cmds = app.update(Message::Task(TaskMessage::ResumeRequested {
         id: TaskId(4),
         message: Some("rebase on main".to_string()),
+        actor: crate::models::ChangeActor::Operator,
     }));
 
     match cmds.as_slice() {
@@ -350,6 +351,7 @@ fn resume_requested_for_a_foreign_task_says_so_instead_of_staying_silent() {
     let cmds = app.update(Message::Task(TaskMessage::ResumeRequested {
         id: TaskId(4),
         message: None,
+        actor: crate::models::ChangeActor::Operator,
     }));
 
     assert!(cmds.is_empty());
@@ -543,6 +545,7 @@ fn resume_requested(app: &mut App, id: i64) -> Vec<Command> {
     app.update(Message::Task(TaskMessage::ResumeRequested {
         id: TaskId(id),
         message: None,
+        actor: crate::models::ChangeActor::Operator,
     }))
 }
 
@@ -622,6 +625,7 @@ fn a_second_resume_while_one_is_in_flight_is_refused() {
     let via_mcp = app.update(Message::Task(TaskMessage::ResumeRequested {
         id: TaskId(4),
         message: Some("hi".to_string()),
+        actor: crate::models::ChangeActor::Operator,
     }));
 
     assert!(first.iter().any(is_resume));

@@ -235,7 +235,6 @@ pub fn blank_dispatch_request() -> DispatchRequest {
         deadline: String::new(),
         requested_by: String::new(),
         reused_worktree: false,
-        actor: String::new(),
     }
 }
 

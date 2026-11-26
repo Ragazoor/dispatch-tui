@@ -301,7 +301,12 @@ pub async fn handle_pane_resume(
     if let Some(why) = super::tasks::unresumable(&task, &state.host_id).await {
         return refused(super::tasks::pane_refusal_text(&task.label(), &why));
     }
-    match super::tasks::hand_resume_to_board(&state, request.task_id, None) {
+    match super::tasks::hand_resume_to_board(
+        &state,
+        request.task_id,
+        None,
+        crate::models::ChangeActor::Operator,
+    ) {
         Ok(()) => Json(PaneResumeAnswer::Accepted),
         Err(why) => refused(why.to_string()),
     }

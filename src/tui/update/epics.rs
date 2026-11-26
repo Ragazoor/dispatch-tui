@@ -396,7 +396,11 @@ impl App {
                 crate::tui::commands::TaskCommand::KillTmuxWindow { window },
             ));
             cmds.push(Command::Task(crate::tui::commands::TaskCommand::Persist(
-                crate::tui::commands::PersistFields::from_task(task).releasing_tmux_window(),
+                crate::tui::commands::PersistFields::from_task(
+                    task,
+                    crate::models::ChangeActor::Operator,
+                )
+                .releasing_tmux_window(),
             )));
         }
         cmds

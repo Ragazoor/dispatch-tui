@@ -20,7 +20,7 @@ use super::{
 pub(crate) async fn handle_resume_task(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     let parsed = match parse_args::<ResumeTaskArgs>(&id, args) {
@@ -39,7 +39,8 @@ pub(crate) async fn handle_resume_task(
         return JsonRpcResponse::err(id, INVALID_PARAMS, refusal_text(&task.reference(), &why));
     }
     let has_message = parsed.message.is_some();
-    if let Err(why) = hand_resume_to_board(state, task_id, parsed.message) {
+    let actor = super::super::orchestration::change_actor(state, identity).await;
+    if let Err(why) = hand_resume_to_board(state, task_id, parsed.message, actor) {
         return JsonRpcResponse::err(id, INTERNAL_ERROR, why.to_string());
     }
     let drop_note = if has_message {
@@ -69,6 +70,7 @@ pub(crate) fn hand_resume_to_board(
     state: &McpState,
     task_id: crate::models::TaskId,
     message: Option<String>,
+    actor: crate::models::ChangeActor,
 ) -> Result<(), &'static str> {
     let Some(tx) = &state.notify_tx else {
         return Err("no board is attached to this server, so nothing can resume the agent");
@@ -76,6 +78,7 @@ pub(crate) fn hand_resume_to_board(
     tx.send(BoardEvent::ResumeTask {
         id: task_id,
         message,
+        actor,
     })
     .map_err(|_| "the board is shutting down; the agent was not resumed")
 }
