@@ -853,6 +853,20 @@ impl SharedRows {
         self.read(|rows| rows.task_changes.values().cloned().collect())
     }
 
+    /// The changes of `tasks` this subscription holds, oldest first.
+    pub fn task_changes_of(
+        &self,
+        tasks: &std::collections::HashSet<i64>,
+    ) -> Vec<bindings::TaskChange> {
+        self.read(|rows| {
+            rows.task_changes
+                .values()
+                .filter(|c| tasks.contains(&c.task_id))
+                .cloned()
+                .collect()
+        })
+    }
+
     pub fn upsert_epic_note(&self, row: &bindings::EpicNote) {
         self.upsert_raw(
             row_kind::EPIC_NOTE,

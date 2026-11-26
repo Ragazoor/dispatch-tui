@@ -135,22 +135,28 @@ fn quoted(s: &str) -> String {
 
 const RECORD: &str = "record your one retry with orchestrator-trouble_record";
 
-fn trouble_event(id: TaskId, sub: SubStatus) -> Option<String> {
+/// A trouble event as what happened and what to do about it.
+fn trouble_event(id: TaskId, sub: SubStatus) -> Option<(String, String)> {
     let id = id.0;
     Some(match sub {
-        SubStatus::NeedsInput => format!(
-            "task #{id}'s agent needs input: read what it asks, then answer it or pass it on"
+        SubStatus::NeedsInput => (
+            format!("task #{id}'s agent needs input"),
+            "read what it asks, then answer it or pass it on".to_string(),
         ),
-        SubStatus::Stale => format!(
-            "task #{id}'s agent is stale: if it waits for your answer or for an open item, \
-             answer it or leave it; otherwise {RECORD} and ask it for status"
+        SubStatus::Stale => (
+            format!("task #{id}'s agent is stale"),
+            format!(
+                "if it waits for your answer or for an open item, answer it or leave it; \
+                 otherwise {RECORD} and ask it for status"
+            ),
         ),
-        SubStatus::Crashed => {
-            format!("task #{id}'s agent crashed: {RECORD} and resume it with task_resume")
-        }
-        SubStatus::Conflict => format!(
-            "task #{id}'s wrap-up hit a conflict: {RECORD} and tell its agent to resolve it and \
-             wrap up again"
+        SubStatus::Crashed => (
+            format!("task #{id}'s agent crashed"),
+            format!("{RECORD} and resume it with task_resume"),
+        ),
+        SubStatus::Conflict => (
+            format!("task #{id}'s wrap-up hit a conflict"),
+            format!("{RECORD} and tell its agent to resolve it and wrap up again"),
         ),
         _ => return None,
     })
@@ -163,20 +169,16 @@ fn by_actor(
     since: i64,
     reads: &EpicReads,
     task: TaskId,
-    matches: impl Fn(&TaskChange) -> bool,
+    matches: &dyn Fn(&TaskChange) -> bool,
 ) -> String {
     let newest = reads
         .changes
         .iter()
         .filter(|c| c.id > since && c.task_id == task && matches(c))
         .max_by_key(|c| c.id);
-    let Some(change) = newest else {
-        return event;
-    };
-    let by = format!(" (by {})", change.actor.label());
-    match event.split_once(':') {
-        Some((what, rest)) => format!("{what}{by}:{rest}"),
-        None => format!("{event}{by}"),
+    match newest {
+        Some(change) => format!("{event} (by {})", change.actor.label()),
+        None => event,
     }
 }
 
@@ -189,14 +191,13 @@ fn changed_to(field: ChangeField, to: Option<&str>) -> impl Fn(&TaskChange) -> b
 pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<String> {
     let mut events = Vec::new();
     for (id, now) in &cur.tasks {
+        let by = |event: String, matches: &dyn Fn(&TaskChange) -> bool| {
+            by_actor(event, prev.newest_change, reads, *id, matches)
+        };
         let Some(was) = prev.tasks.get(id) else {
-            events.push(by_actor(
-                format!("task #{} is new in the epic", id.0),
-                prev.newest_change,
-                reads,
-                *id,
-                |c| matches!(c.field, ChangeField::Created | ChangeField::Epic),
-            ));
+            events.push(by(format!("task #{} is new in the epic", id.0), &|c| {
+                matches!(c.field, ChangeField::Created | ChangeField::Epic)
+            }));
             continue;
         };
         if was.ready != now.ready && now.status == TaskStatus::Backlog {
@@ -205,41 +206,30 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
             } else {
                 (format!("task #{} is no longer marked ready", id.0), None)
             };
-            events.push(by_actor(
-                event,
-                prev.newest_change,
-                reads,
-                *id,
-                changed_to(ChangeField::Ready, to),
-            ));
+            events.push(by(event, &changed_to(ChangeField::Ready, to)));
         }
         let mine = is_mine(host, now.host.as_deref()) || is_mine(host, was.host.as_deref());
         if !mine {
             continue;
         }
         if was.status != now.status {
-            events.push(by_actor(
+            events.push(by(
                 format!(
                     "task #{} moved from {} to {}",
                     id.0,
                     was.status.as_str(),
                     now.status.as_str()
                 ),
-                prev.newest_change,
-                reads,
-                *id,
-                changed_to(ChangeField::Status, Some(now.status.as_str())),
+                &changed_to(ChangeField::Status, Some(now.status.as_str())),
             ));
         }
         if was.sub_status != now.sub_status {
-            if let Some(event) = trouble_event(*id, now.sub_status) {
-                events.push(by_actor(
-                    event,
-                    prev.newest_change,
-                    reads,
-                    *id,
-                    changed_to(ChangeField::SubStatus, Some(now.sub_status.as_str())),
-                ));
+            if let Some((what, advice)) = trouble_event(*id, now.sub_status) {
+                let what = by(
+                    what,
+                    &changed_to(ChangeField::SubStatus, Some(now.sub_status.as_str())),
+                );
+                events.push(format!("{what}: {advice}"));
             }
         }
     }
@@ -870,7 +860,10 @@ mod tests {
     fn the_wake_line_is_one_line_and_says_what_a_refused_record_means() {
         let line = wake_line(
             EpicId(4),
-            &[trouble_event(TaskId(9), SubStatus::Crashed).unwrap()],
+            &[{
+                let (what, advice) = trouble_event(TaskId(9), SubStatus::Crashed).unwrap();
+                format!("{what}: {advice}")
+            }],
         );
         assert!(
             line.starts_with("[dispatch] Epic #4: task #9's agent crashed"),

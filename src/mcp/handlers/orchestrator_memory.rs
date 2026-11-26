@@ -134,7 +134,7 @@ pub(crate) async fn epic_memory_lines(state: &McpState, epic: &Epic) -> String {
 /// The newest `limit` of `changes`, newest first, one line each.
 fn newest_change_lines(changes: &[TaskChange], limit: usize) -> Vec<String> {
     let mut newest: Vec<&TaskChange> = changes.iter().collect();
-    newest.sort_by_key(|c| std::cmp::Reverse((c.at, c.id)));
+    newest.sort_by_key(|c| std::cmp::Reverse(c.id));
     newest.iter().take(limit).map(|c| c.line()).collect()
 }
 
@@ -145,11 +145,7 @@ pub(crate) fn task_change_lines(changes: &[TaskChange]) -> String {
     if lines.is_empty() {
         return String::new();
     }
-    let mut out = String::from("\nChanges:");
-    for line in lines {
-        out.push_str(&format!("\n  {line}"));
-    }
-    out
+    format!("\nChanges:\n  {}", lines.join("\n  "))
 }
 
 /// `GetTaskViaMcp`'s `Orchestrator log` lines, with their leading newline,
@@ -603,10 +599,8 @@ async fn board_changes(
         state.db.list_epics(),
         state.db.list_all_tasks_with_epic_id()
     );
-    let subtree = crate::models::epics::descendant_epic_ids(epic, &epics);
-    let ids: Vec<TaskId> = tasks
-        .iter()
-        .filter(|t| t.epic_id.is_some_and(|e| e == epic || subtree.contains(&e)))
+    let ids: Vec<TaskId> = crate::models::epics::subtree_tasks(epic, &epics, &tasks)
+        .into_iter()
         .map(|t| t.id)
         .filter(|id| task.is_none_or(|t| t == *id))
         .collect();

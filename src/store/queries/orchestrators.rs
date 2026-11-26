@@ -76,12 +76,11 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn task_changes_of(&self, tasks: &[TaskId]) -> Vec<crate::models::TaskChange> {
-        let rows = self.rows.task_changes();
-        let mine = rows
-            .into_iter()
-            .filter(|c| tasks.contains(&TaskId(c.task_id)))
-            .collect();
-        decoded(mine, crate::sync::decode::task_change)
+        let ids = tasks.iter().map(|t| t.0).collect();
+        decoded(
+            self.rows.task_changes_of(&ids),
+            crate::sync::decode::task_change,
+        )
     }
 
     async fn list_epic_notes(&self) -> Vec<EpicNote> {

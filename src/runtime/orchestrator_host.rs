@@ -480,10 +480,12 @@ impl OrchestratorHost {
         now: chrono::DateTime<chrono::Utc>,
     ) {
         let db = &self.database;
-        let (items, requests, ready_ids) = tokio::join!(
+        let task_ids: Vec<_> = tasks.iter().map(|t| t.id).collect();
+        let (items, requests, ready_ids, all_changes) = tokio::join!(
             db.list_waiting_items(),
             db.dispatch_requests(),
-            db.ready_task_ids()
+            db.ready_task_ids(),
+            db.task_changes_of(&task_ids)
         );
         let ready_ids: HashSet<_> = ready_ids.into_iter().collect();
         let mut sends = Vec::new();
@@ -499,8 +501,11 @@ impl OrchestratorHost {
                 .filter(|id| ready_ids.contains(id))
                 .collect();
             let log = db.orchestrator_log_of_epic(o.epic_id).await;
-            let task_ids: Vec<_> = mine.iter().map(|t| t.id).collect();
-            let changes = db.task_changes_of(&task_ids).await;
+            let changes: Vec<_> = all_changes
+                .iter()
+                .filter(|c| mine.iter().any(|t| t.id == c.task_id))
+                .cloned()
+                .collect();
             let reads = wake::EpicReads {
                 tasks: mine,
                 ready,
