@@ -231,6 +231,26 @@ fn the_operators_restart_gives_a_down_orchestrator_a_fresh_restart() {
 }
 
 #[test]
+fn a_late_turn_of_a_session_that_died_is_refused_and_gives_no_restart() {
+    let store = Store::new();
+    let epic = orchestrated(&store);
+    ensure(&store, epic, HOST).unwrap();
+    let row = row_on(&store, epic, HOST);
+    start(&store, row.id).unwrap();
+    end(&store, row.id, true).unwrap();
+    start(&store, row.id).unwrap();
+    end(&store, row.id, true).unwrap();
+
+    let why = turn(&store, &row.name).unwrap_err();
+    assert!(why.contains("is not running"), "{why}");
+    let after = row_on(&store, epic, HOST);
+    assert!(after.restarted_once);
+    assert!(after.last_turn_at.is_empty());
+    let why = start(&store, row.id).unwrap_err();
+    assert!(why.contains("died twice in a row"), "{why}");
+}
+
+#[test]
 fn a_turn_for_an_unknown_name_is_refused() {
     let store = Store::new();
     orchestrated(&store);

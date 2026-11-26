@@ -84,13 +84,17 @@ impl MemoryReducerCaller {
 
     pub(super) fn apply_orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        let row = match module::check_orchestrator_turn(&*tables, &name) {
+        let row = match module::orchestrator_of_turn(&*tables, &name) {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
         if let Err(why) = self.acting_for(&tables, &row.host) {
             return Ok(ReducerOutcome::Refused(why));
         }
+        let row = match module::check_orchestrator_turn(row) {
+            Ok(row) => row,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
+        };
         let row = module::Orchestrator {
             last_turn_at: self.now(),
             ..row

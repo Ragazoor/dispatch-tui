@@ -126,12 +126,18 @@ pub fn check_end_orchestrator_session(
     })
 }
 
+/// The orchestrator a turn is reported for, before the caller's host check.
+pub fn orchestrator_of_turn(r: &impl StoreReads, name: &str) -> Result<Orchestrator, String> {
+    r.orchestrator_named(name)
+        .ok_or_else(|| format!("no orchestrator is named {name}"))
+}
+
 /// `OrchestratorTurnClearsTheRestartFlag`: the row once its session has
 /// completed a turn, its `last_turn_at` left for the caller.
-pub fn check_orchestrator_turn(r: &impl StoreReads, name: &str) -> Result<Orchestrator, String> {
-    let row = r
-        .orchestrator_named(name)
-        .ok_or_else(|| format!("no orchestrator is named {name}"))?;
+pub fn check_orchestrator_turn(row: Orchestrator) -> Result<Orchestrator, String> {
+    if row.tmux_window.is_empty() {
+        return Err(format!("the orchestrator of epic {} is not running", row.epic_id));
+    }
     Ok(Orchestrator {
         restarted_once: false,
         ..row
@@ -209,8 +215,9 @@ pub fn end_orchestrator_session(
 
 #[spacetimedb::reducer]
 pub fn orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> Result<(), String> {
-    let row = check_orchestrator_turn(ctx, &name)?;
+    let row = orchestrator_of_turn(ctx, &name)?;
     require_acting_for(ctx, &row.host)?;
+    let row = check_orchestrator_turn(row)?;
     ctx.db.orchestrators().id().update(Orchestrator {
         last_turn_at: now(ctx),
         ..row

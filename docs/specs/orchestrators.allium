@@ -600,13 +600,19 @@ rule NotifyEpicFinished {
 rule OrchestratorTurnClearsTheRestartFlag {
     when: OrchestratorCompletedATurn(orchestrator)
 
+    requires: orchestrator.is_live
+
     ensures: orchestrator.last_turn_at = now
     ensures: orchestrator.restarted_once = false
 
     @guidance
         -- Its Stop hook (agent-health.allium: OrchestratorHooks). A session
         -- that completed a turn has worked, so its next death is a fresh
-        -- bout and gets its one restart again.
+        -- bout and gets its one restart again. A turn reported for a row
+        -- that is down is refused: it is a late Stop of a session that
+        -- already died, and clearing the flag then would give a session
+        -- that died twice a restart OrchestratorThatKeepsDyingWaitsForTheOperator
+        -- withholds.
 }
 
 rule EndOrchestratorSession {

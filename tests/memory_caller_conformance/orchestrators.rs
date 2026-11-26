@@ -408,26 +408,45 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         assert_eq!(both!(start_orchestrator_session(id, host, false)), None);
         let refused = both!(restart_orchestrator(id, host)).expect("live");
         assert!(refused.contains("already running"), "{refused}");
-        assert_eq!(both!(end_orchestrator_session(id, host, true)), None);
 
-        // A turn gives the restart back.
+        // A turn of the live session gives the restart back.
         let name_real = rows_real.orchestrators()[0].name.clone();
         let name_mem = rows_mem.orchestrators()[0].name.clone();
         assert!(real
-            .orchestrator_turn_completed(name_real)
+            .orchestrator_turn_completed(name_real.clone())
             .await
             .unwrap()
             .applied()
             .is_ok());
         assert!(mem
-            .orchestrator_turn_completed(name_mem)
+            .orchestrator_turn_completed(name_mem.clone())
             .await
             .unwrap()
             .applied()
             .is_ok());
-        let after_turn = Some((host.clone(), String::new(), false, true, true));
+        let after_turn = Some((host.clone(), window.clone(), false, false, true));
         assert_eq!(orchestrator_of(&rows_mem, epic), after_turn);
         wait_for!(orchestrator_of(&rows_real, epic) == after_turn);
+        assert_eq!(both!(end_orchestrator_session(id, host, true)), None);
+
+        // A late turn of the session that died is refused.
+        let refused_real = real
+            .orchestrator_turn_completed(name_real)
+            .await
+            .unwrap()
+            .applied()
+            .expect_err("down");
+        let refused_mem = mem
+            .orchestrator_turn_completed(name_mem)
+            .await
+            .unwrap()
+            .applied()
+            .expect_err("down");
+        assert_eq!(format!("{refused_real}"), format!("{refused_mem}"));
+        assert!(
+            format!("{refused_mem}").contains("is not running"),
+            "{refused_mem}"
+        );
         assert_eq!(both!(start_orchestrator_session(id, host, false)), None);
         assert_eq!(both!(end_orchestrator_session(id, host, false)), None);
         let refused = both!(end_orchestrator_session(id, host, false)).expect("not running");

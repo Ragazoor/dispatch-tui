@@ -409,8 +409,13 @@ use super::*;
 /// orchestrator the store holds (`tasks.allium: MarkTaskReady`). A board on
 /// an older build mirrors closes, resolves and marks the store refuses.
 ///
+/// Bumped: `orchestrator_turn_completed` refuses a row that is down
+/// (`orchestrators.allium: OrchestratorTurnClearsTheRestartFlag`), so a late
+/// Stop of a dead session no longer gives back the restart. A board on an
+/// older build mirrors a turn the store refuses.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 76;
+pub const RULES_VERSION: i64 = 77;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

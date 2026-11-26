@@ -1426,7 +1426,10 @@ surface OrchestratorHooks {
         -- The delivery is HookDelivery's: through the running board, never
         -- the store, bounded, and dropped when no board answers. A name that
         -- is no orchestrator's any more (its switch went off) succeeds
-        -- quietly, as MissingTaskSucceeds does for a task.
+        -- quietly, as MissingTaskSucceeds does for a task. A Stop for an
+        -- orchestrator whose row is down is refused by the store
+        -- (orchestrators.allium: OrchestratorTurnClearsTheRestartFlag) and
+        -- reported as a failed delivery.
 }
 
 -- What wakes a live orchestrator (orchestrators.allium, O12). Each event
