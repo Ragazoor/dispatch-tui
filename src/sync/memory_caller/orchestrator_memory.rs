@@ -18,30 +18,29 @@ impl MemoryReducerCaller {
         name: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
-        let entry = {
-            let tables = self.lock();
+        let mut tables = self.lock();
+        let entry =
             match module::check_orchestrator_start(&*tables, &name, &requester, task.0, &reason) {
                 Ok(entry) => entry,
                 Err(why) => return Ok(ReducerOutcome::Refused(why)),
-            }
+            };
+        let ids = match self.request_dispatch_locked(&mut tables, task.0, &requester, "mcp", "") {
+            Ok(ids) => ids,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        let outcome = self.apply_request_dispatch(task, requester, "mcp".into(), String::new())?;
-        if let ReducerOutcome::Applied(_) = &outcome {
-            let mut tables = self.lock();
-            // The module writes both rows in one transaction, so the entry
-            // carries the request's own stamp (`started_by_orchestrator`).
-            let requested_at = tables
-                .dispatch_requests
-                .values()
-                .filter(|r| r.task_id == task.0)
-                .max_by_key(|r| r.id)
-                .map(|r| r.requested_at.clone());
-            match requested_at {
-                Some(at) => self.insert_log_entry_at(&mut tables, entry, at),
-                None => self.insert_log_entry(&mut tables, entry),
-            }
+        // The module writes both rows in one transaction, so the entry
+        // carries the request's own stamp (`started_by_orchestrator`).
+        let requested_at = tables
+            .dispatch_requests
+            .values()
+            .filter(|r| r.task_id == task.0)
+            .max_by_key(|r| r.id)
+            .map(|r| r.requested_at.clone());
+        match requested_at {
+            Some(at) => self.insert_log_entry_at(&mut tables, entry, at),
+            None => self.insert_log_entry(&mut tables, entry),
         }
-        Ok(outcome)
+        Ok(ReducerOutcome::Applied(ids))
     }
 
     /// Mirrors the module's `orchestrator_close_task`.
@@ -52,24 +51,21 @@ impl MemoryReducerCaller {
         name: String,
         reason: String,
     ) -> Result<ReducerOutcome> {
-        let entry = {
-            let tables = self.lock();
-            let entry =
-                match module::check_orchestrator_close(&*tables, &name, &host, task.0, &reason) {
-                    Ok(entry) => entry,
-                    Err(why) => return Ok(ReducerOutcome::Refused(why)),
-                };
-            if let Err(why) = self.acting_for(&tables, &entry.host) {
-                return Ok(ReducerOutcome::Refused(why));
-            }
-            entry
+        let mut tables = self.lock();
+        let entry = match module::check_orchestrator_close(&*tables, &name, &host, task.0, &reason)
+        {
+            Ok(entry) => entry,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        let outcome = self.apply_close_task(task, host)?;
-        if let ReducerOutcome::Applied(_) = &outcome {
-            let mut tables = self.lock();
-            self.insert_log_entry(&mut tables, entry);
+        if let Err(why) = self.acting_for(&tables, &entry.host) {
+            return Ok(ReducerOutcome::Refused(why));
         }
-        Ok(outcome)
+        let ids = match self.close_task_locked(&mut tables, task.0, &host) {
+            Ok(ids) => ids,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
+        };
+        self.insert_log_entry(&mut tables, entry);
+        Ok(ReducerOutcome::Applied(ids))
     }
 
     pub(super) fn apply_record_orchestrator_answer(
@@ -180,11 +176,10 @@ impl MemoryReducerCaller {
     pub(super) fn apply_resolve_waiting_item(&self, id: i64) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         match module::check_resolve_waiting_item(&*tables, id) {
-            Ok(Some(item)) => {
+            Ok(item) => {
                 self.resolve_all(&mut tables, vec![item]);
                 Ok(ReducerOutcome::Applied(vec![]))
             }
-            Ok(None) => Ok(ReducerOutcome::Applied(vec![])),
             Err(why) => Ok(ReducerOutcome::Refused(why)),
         }
     }

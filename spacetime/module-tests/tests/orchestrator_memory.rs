@@ -213,6 +213,134 @@ fn a_close_is_made_only_by_a_caller_acting_for_its_orchestrators_host() {
     assert!(log(&store, epic).is_empty());
 }
 
+/// Dispatch `task_id` from HOST through the public reducers, leaving it
+/// running there with the window `task-<id>`.
+fn dispatch_to_running(store: &Store, task_id: i64) {
+    store
+        .call("alice", |ctx| {
+            request_dispatch(ctx, task_id, HOST.into(), "user".into(), String::new())
+        })
+        .expect("request_dispatch");
+    let request = store
+        .db()
+        .dispatch_requests()
+        .iter()
+        .filter(|r| r.task_id == task_id)
+        .map(|r| r.id)
+        .max()
+        .expect("the request");
+    store
+        .call("alice", |ctx| claim_dispatch_request(ctx, request, HOST.into()))
+        .expect("claim");
+    store
+        .call("alice", |ctx| {
+            report_dispatch_provisioned(
+                ctx,
+                request,
+                HOST.into(),
+                format!("/wt/{task_id}-t"),
+                format!("task-{task_id}"),
+                false,
+            )
+        })
+        .expect("report provisioned");
+}
+
+fn patch(store: &Store, task: i64, patch: TaskPatch) {
+    store
+        .call("alice", |ctx| patch_task(ctx, task, patch))
+        .expect("patch");
+}
+
+/// D6: a close would kill a live agent, so the store refuses it and points
+/// the orchestrator at a waiting item.
+#[test]
+fn an_orchestrator_cannot_close_a_task_with_a_live_agent() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    dispatch_to_running(&store, task);
+
+    let why = close(&store, task, &o.name, "obsolete").unwrap_err();
+
+    assert!(why.contains(&format!("task {task} has a live agent")), "{why}");
+    assert!(why.contains("raise a waiting item"), "{why}");
+    assert_eq!(store.task(task).status, "running");
+    assert!(log(&store, epic)
+        .iter()
+        .all(|e| e.kind != LOG_CLOSED_TASK));
+    assert!(store
+        .db()
+        .session_requests()
+        .iter()
+        .all(|r| r.task_id != task));
+}
+
+/// A task whose agent has gone (no window) is closed: nothing is torn down.
+#[test]
+fn an_orchestrator_closes_a_running_task_with_no_window() {
+    let store = Store::new();
+    let (_, task, o) = setup(&store);
+    dispatch_to_running(&store, task);
+    patch(
+        &store,
+        task,
+        TaskPatch {
+            tmux_window: Some(String::new()),
+            ..TaskPatch::default()
+        },
+    );
+
+    close(&store, task, &o.name, "obsolete").expect("close");
+
+    assert_eq!(store.task(task).status, "done");
+}
+
+/// D6: a close would close the task's PR, so the store refuses it.
+#[test]
+fn an_orchestrator_cannot_close_a_task_with_a_pr() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    patch(
+        &store,
+        task,
+        TaskPatch {
+            url: Some("https://github.com/a/b/pull/1".into()),
+            url_type: Some("pr".into()),
+            ..TaskPatch::default()
+        },
+    );
+
+    let why = close(&store, task, &o.name, "obsolete").unwrap_err();
+
+    assert!(why.contains(&format!("task {task} has a PR")), "{why}");
+    assert!(why.contains("raise a waiting item"), "{why}");
+    assert_eq!(store.task(task).status, "backlog");
+    assert!(log(&store, epic).is_empty());
+}
+
+/// D6: a task on another machine is not this orchestrator's to close; its
+/// board would never tear the agent down.
+#[test]
+fn an_orchestrator_cannot_close_a_task_on_another_host() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    let row = store.task(task);
+    store.db().tasks().id().update(Task {
+        host: "host-b".into(),
+        ..row
+    });
+
+    let why = close(&store, task, &o.name, "obsolete").unwrap_err();
+
+    assert!(
+        why.contains(&format!("task {task} runs on host-b, not on {HOST}")),
+        "{why}"
+    );
+    assert!(why.contains("raise a waiting item"), "{why}");
+    assert_eq!(store.task(task).status, "backlog");
+    assert!(log(&store, epic).is_empty());
+}
+
 #[test]
 fn a_close_needs_a_reason_and_a_known_orchestrator() {
     let store = Store::new();
@@ -350,8 +478,10 @@ fn a_raised_item_writes_its_passed_on_entry() {
     assert_eq!(entry.text, "keep it one more release");
 }
 
+/// `WaitingItemResolved` requires an open item: a second resolve is refused
+/// and keeps the first stamp.
 #[test]
-fn resolving_an_item_is_idempotent() {
+fn resolving_a_resolved_item_is_refused() {
     let store = Store::new();
     let (epic, task, o) = setup(&store);
     raise(&store, &o.name, task).expect("raise");
@@ -363,10 +493,11 @@ fn resolving_an_item_is_idempotent() {
     let first = items(&store, epic)[0].resolved_at.clone();
     assert!(!first.is_empty());
     store.advance_secs(5);
-    store
+    let why = store
         .call("alice", |ctx| resolve_waiting_item(ctx, id))
-        .expect("resolve again");
+        .unwrap_err();
 
+    assert_eq!(why, format!("waiting item {id} is already resolved"));
     assert_eq!(items(&store, epic)[0].resolved_at, first);
 }
 

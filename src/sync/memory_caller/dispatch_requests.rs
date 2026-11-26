@@ -206,18 +206,31 @@ impl MemoryReducerCaller {
         origin: &str,
         mode: &str,
     ) -> Result<Vec<i64>, String> {
+        let mut tables = self.lock();
+        self.request_dispatch_locked(&mut tables, task_id, requester, origin, mode)
+    }
+
+    /// `request_dispatch_body` under a lock the caller already holds, so a
+    /// reducer that requests as one of its writes stays one transaction.
+    pub(super) fn request_dispatch_locked(
+        &self,
+        tables: &mut Tables,
+        task_id: i64,
+        requester: &str,
+        origin: &str,
+        mode: &str,
+    ) -> Result<Vec<i64>, String> {
         if requester.is_empty() {
             return Err("a dispatch request must name the requesting host".into());
         }
-        let mut tables = self.lock();
-        self.acting_for(&tables, requester)?;
+        self.acting_for(tables, requester)?;
         module::validate_dispatch_origin(origin)?;
         let Some(row) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} no longer exists"));
         };
         module::check_dispatch_request(&*tables, &row, requester, origin, &self.now())?;
         let mode = module::choose_dispatch_mode(&row, mode)?;
-        let id = self.create_dispatch_request_body(&mut tables, row, requester, mode, origin)?;
+        let id = self.create_dispatch_request_body(tables, row, requester, mode, origin)?;
         Ok(vec![id])
     }
 

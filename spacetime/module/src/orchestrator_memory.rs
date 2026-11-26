@@ -139,7 +139,33 @@ pub fn check_orchestrator_close(
     task_id: i64,
     reason: &str,
 ) -> Result<OrchestratorLogEntry, String> {
-    check_orchestrator_task_act(r, name, host, task_id, reason, "close", LOG_CLOSED_TASK)
+    let entry =
+        check_orchestrator_task_act(r, name, host, task_id, reason, "close", LOG_CLOSED_TASK)?;
+    let task = r
+        .task(task_id)
+        .ok_or_else(|| format!("task {task_id} not found"))?;
+    let window = r
+        .agents_of(task_id)
+        .into_iter()
+        .find(|a| a.state == AGENT_CURRENT)
+        .map(|a| a.tmux_window)
+        .unwrap_or_default();
+    let instead = "raise a waiting item for the operator instead of closing it";
+    if !window.is_empty() {
+        return Err(format!(
+            "task {task_id} has a live agent in window {window}: {instead}"
+        ));
+    }
+    if close_has_host_work(&task, &window) {
+        return Err(format!("task {task_id} has a PR ({}): {instead}", task.url));
+    }
+    if !task.host.is_empty() && task.host != entry.host {
+        return Err(format!(
+            "task {task_id} runs on {}, not on {}: {instead}",
+            task.host, entry.host
+        ));
+    }
+    Ok(entry)
 }
 
 /// `OrchestratorAnswersAnAgent`'s entry.
@@ -325,13 +351,16 @@ pub fn check_orchestrator_down_item(
     Ok(Some(raised(&o, 0, DOWN_ABOUT, DOWN_TRIED, DOWN_RECOMMENDATION)))
 }
 
-/// `WaitingItemResolved`: the item to store, or `None` when it is already
-/// resolved. `resolved_at` is left for the caller.
-pub fn check_resolve_waiting_item(r: &impl StoreReads, id: i64) -> Result<Option<WaitingItem>, String> {
+/// `WaitingItemResolved`: the open item to resolve. `resolved_at` is left
+/// for the caller.
+pub fn check_resolve_waiting_item(r: &impl StoreReads, id: i64) -> Result<WaitingItem, String> {
     let item = r
         .waiting_item(id)
         .ok_or_else(|| format!("waiting item {id} does not exist"))?;
-    Ok(item.resolved_at.is_empty().then_some(item))
+    if !item.resolved_at.is_empty() {
+        return Err(format!("waiting item {id} is already resolved"));
+    }
+    Ok(item)
 }
 
 /// `WriteEpicNote`: the note to insert, `written_at` left for the caller.
@@ -565,9 +594,8 @@ pub fn raise_orchestrator_down_item(ctx: &ReducerContext, id: i64, host: String)
 
 #[spacetimedb::reducer]
 pub fn resolve_waiting_item(ctx: &ReducerContext, id: i64) -> Result<(), String> {
-    if let Some(item) = check_resolve_waiting_item(ctx, id)? {
-        resolve_all(ctx, vec![item]);
-    }
+    let item = check_resolve_waiting_item(ctx, id)?;
+    resolve_all(ctx, vec![item]);
     Ok(())
 }
 

@@ -326,12 +326,6 @@ pub(super) async fn handle_item_resolve(
     match state.db.resolve_waiting_item(a.waiting_item_id).await {
         Ok(()) => {
             let reply = match before {
-                Some(item) if !item.is_open() => {
-                    format!(
-                        "Waiting item #{} was already resolved; nothing changed.",
-                        a.waiting_item_id
-                    )
-                }
                 Some(item) => {
                     state.notify_epic_changed(item.epic_id);
                     format!(

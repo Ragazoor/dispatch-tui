@@ -182,13 +182,13 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
                 "agent".to_string(),
                 "folke3".to_string()
             )),
-            None
+            Some("no agent is named folke3; an agent's ready mark names the agent".to_string())
         );
         assert_eq!(
             both!(mark_task_ready(task, "operator".to_string(), String::new())),
             None
         );
-        let marked = Some(("agent".to_string(), "folke3".to_string()));
+        let marked = Some(("operator".to_string(), String::new()));
         assert_eq!(mark_of(&rows_mem, task), marked, "the first marker stays");
         wait_for!(mark_of(&rows_real, task) == marked);
 
@@ -826,6 +826,39 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
                 ReducerOutcome::Refused("the reason must not be empty".into())
             );
         }
+        // D6: a task with a PR is not the orchestrator's to close.
+        let with_pr = create_task_both(
+            &real,
+            &mem,
+            &rows_real,
+            &rows_mem,
+            bindings::Task {
+                created_by: identity.clone(),
+                url: "https://github.com/a/b/pull/1".into(),
+                url_type: "pr".into(),
+                ..blank_task_in_epic(epic.0)
+            },
+        )
+        .await;
+        let r = real
+            .orchestrator_close_task(with_pr, host.clone(), o_real.name.clone(), "r".into())
+            .await
+            .unwrap();
+        let m = mem
+            .orchestrator_close_task(with_pr, host.clone(), o_mem.name.clone(), "r".into())
+            .await
+            .unwrap();
+        assert_eq!(r, m);
+        match r {
+            ReducerOutcome::Refused(why) => {
+                assert!(
+                    why.contains(&format!("task {} has a PR", with_pr.0)),
+                    "{why}"
+                )
+            }
+            other => panic!("a close of a task with a PR must be refused: {other:?}"),
+        }
+        both!(close_task(with_pr, host)).expect("the operator's close");
         let scoped_out = String::from("the operator scoped it out");
         let r = real
             .orchestrator_close_task(third, host.clone(), o_real.name.clone(), scoped_out.clone())
@@ -933,7 +966,188 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         assert!(refused.contains("is not done"), "{refused}");
 
         both!(resolve_waiting_item(r_item[0])).expect("resolve");
-        both!(resolve_waiting_item(r_item[0])).expect("resolve again changes nothing");
+        let again = both!(resolve_waiting_item(r_item[0])).expect_err("resolve again");
+        assert_eq!(
+            again,
+            format!("waiting item {} is already resolved", r_item[0])
+        );
+
+        // Z7: a caller that does not act for the orchestrator's host is
+        // refused by every host-scoped reducer, alike on both sides, and
+        // writes nothing.
+        let rows_other = Arc::new(SharedRows::new());
+        let connector2 = Arc::new(SpacetimeSdkConnector::new(
+            instance.database(),
+            rows_other.clone(),
+        ));
+        let accepted2 = connector2
+            .connect(&instance.host(), None)
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        let other_real = SdkReducerCaller::new(connector2, Arc::new(SettledIdentity::default()));
+        let other_mem = mem.as_user(accepted2.identity.clone());
+        other_mem.register_user_profile();
+        let before = memory_of(&rows_mem, epic);
+        let note_id = r_note[0];
+        let a = String::from("host-a");
+        for (what, r, m) in [
+            (
+                "start",
+                other_real
+                    .orchestrator_request_dispatch(
+                        second,
+                        a.clone(),
+                        o_real.name.clone(),
+                        "r".into(),
+                    )
+                    .await,
+                other_mem
+                    .orchestrator_request_dispatch(
+                        second,
+                        a.clone(),
+                        o_mem.name.clone(),
+                        "r".into(),
+                    )
+                    .await,
+            ),
+            (
+                "close",
+                other_real
+                    .orchestrator_close_task(second, a.clone(), o_real.name.clone(), "r".into())
+                    .await,
+                other_mem
+                    .orchestrator_close_task(second, a.clone(), o_mem.name.clone(), "r".into())
+                    .await,
+            ),
+            (
+                "answer",
+                other_real
+                    .record_orchestrator_answer(
+                        o_real.name.clone(),
+                        first,
+                        "q".into(),
+                        "a".into(),
+                        "r".into(),
+                    )
+                    .await,
+                other_mem
+                    .record_orchestrator_answer(
+                        o_mem.name.clone(),
+                        first,
+                        "q".into(),
+                        "a".into(),
+                        "r".into(),
+                    )
+                    .await,
+            ),
+            (
+                "trouble",
+                other_real
+                    .record_orchestrator_trouble(
+                        o_real.name.clone(),
+                        second,
+                        "stale".into(),
+                        "pinged".into(),
+                    )
+                    .await,
+                other_mem
+                    .record_orchestrator_trouble(
+                        o_mem.name.clone(),
+                        second,
+                        "stale".into(),
+                        "pinged".into(),
+                    )
+                    .await,
+            ),
+            (
+                "raise",
+                other_real
+                    .raise_waiting_item(
+                        o_real.name.clone(),
+                        second.0,
+                        "x".into(),
+                        "y".into(),
+                        "z".into(),
+                    )
+                    .await,
+                other_mem
+                    .raise_waiting_item(
+                        o_mem.name.clone(),
+                        second.0,
+                        "x".into(),
+                        "y".into(),
+                        "z".into(),
+                    )
+                    .await,
+            ),
+            (
+                "down item",
+                other_real.raise_orchestrator_down_item(id, a.clone()).await,
+                other_mem.raise_orchestrator_down_item(id, a.clone()).await,
+            ),
+            (
+                "write note",
+                other_real
+                    .write_epic_note(o_real.name.clone(), "x".into())
+                    .await,
+                other_mem
+                    .write_epic_note(o_mem.name.clone(), "x".into())
+                    .await,
+            ),
+            (
+                "change note",
+                other_real
+                    .change_epic_note(o_real.name.clone(), note_id, Some("y".into()), None)
+                    .await,
+                other_mem
+                    .change_epic_note(o_mem.name.clone(), note_id, Some("y".into()), None)
+                    .await,
+            ),
+            (
+                "remove note",
+                other_real
+                    .remove_epic_note(o_real.name.clone(), note_id)
+                    .await,
+                other_mem
+                    .remove_epic_note(o_mem.name.clone(), note_id)
+                    .await,
+            ),
+            (
+                "session start",
+                other_real
+                    .start_orchestrator_session(id, a.clone(), false)
+                    .await,
+                other_mem
+                    .start_orchestrator_session(id, a.clone(), false)
+                    .await,
+            ),
+            (
+                "session end",
+                other_real
+                    .end_orchestrator_session(id, a.clone(), false)
+                    .await,
+                other_mem
+                    .end_orchestrator_session(id, a.clone(), false)
+                    .await,
+            ),
+            (
+                "restart",
+                other_real.restart_orchestrator(id, a.clone()).await,
+                other_mem.restart_orchestrator(id, a.clone()).await,
+            ),
+        ] {
+            match (r.unwrap(), m.unwrap()) {
+                (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
+                    assert_eq!(r, m, "{what}: both sides must refuse in the same words")
+                }
+                other => panic!("{what}: a stranger must be refused on both sides: {other:?}"),
+            }
+        }
+        assert_eq!(
+            memory_of(&rows_mem, epic),
+            before,
+            "a stranger writes nothing"
+        );
 
         // A finished task resolves its items; switch-off resolves the rest.
         let done_patch = bindings::TaskPatch {

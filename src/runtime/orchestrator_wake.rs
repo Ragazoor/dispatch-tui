@@ -21,11 +21,6 @@ pub(super) fn ping_wait() -> Duration {
     Duration::minutes(10)
 }
 
-/// `config.orchestrator_summary_wait`.
-pub(super) fn summary_wait() -> Duration {
-    Duration::minutes(30)
-}
-
 /// `config.orchestrator_review_reminder_after`.
 pub(super) fn review_reminder_after() -> Duration {
     Duration::hours(24)
@@ -352,7 +347,7 @@ pub(super) fn summary_step(
     let recorded = log
         .iter()
         .any(|e| e.kind == LogEntryKind::Summary && e.id > ask.log_then);
-    if recorded || now >= ask.at + summary_wait() {
+    if recorded || now >= ask.at + crate::models::orchestrator_summary_wait() {
         SummaryStep::End
     } else {
         SummaryStep::Wait

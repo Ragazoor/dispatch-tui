@@ -182,7 +182,9 @@ pub fn build_orchestrator_prompt(
          delete a task or an epic, or close an epic. Each task's own agent finishes its task. \
          You may move a task of this epic to done when there is a clear reason: the operator \
          scoped it out, its work landed elsewhere, or it is obsolete. A task whose agent still \
-         works on it is a question for the operator, not a close. Close it with task_update with \
+         works on it is a question for the operator, not a close: the store refuses to close a task \
+         with a live agent or a PR, or one on another machine, so raise a waiting item for it \
+         instead. Close a task with task_update with \
          status done and a reason, one line on why; the epic's log keeps it. Name each task you \
          close, with its agent name, and that reason in your reply. You talk to agents and use \
          the dispatch tools.\n",
@@ -448,6 +450,7 @@ mod tests {
             "the operator scoped it out, its work landed elsewhere, or it is obsolete",
             "task_update with status done and a reason",
             "Name each task you close, with its agent name",
+            "the store refuses to close a task with a live agent or a PR, or one on another machine",
         ] {
             assert!(p.contains(part), "{part:?} missing in:\n{p}");
         }

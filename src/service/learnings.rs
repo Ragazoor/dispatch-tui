@@ -476,6 +476,24 @@ impl LearningService {
             .into_iter()
             .map(|o| o.epic_id)
             .collect();
+        let mut summaries: HashMap<EpicId, chrono::DateTime<chrono::Utc>> = HashMap::new();
+        for e in epics
+            .iter()
+            .filter(|e| e.status == crate::models::TaskStatus::Done && orchestrated.contains(&e.id))
+        {
+            let newest = self
+                .db
+                .orchestrator_log_of_epic(e.id)
+                .await
+                .into_iter()
+                .filter(|entry| entry.kind == crate::models::LogEntryKind::Summary)
+                .map(|entry| entry.at)
+                .max();
+            if let Some(at) = newest {
+                summaries.insert(e.id, at);
+            }
+        }
+        let now = chrono::Utc::now();
         let tasks_by_id: HashMap<TaskId, &crate::models::Task> =
             tasks.iter().map(|t| (t.id, t)).collect();
         let subtree = match epic {
@@ -495,7 +513,10 @@ impl LearningService {
             let batch = match &subtree {
                 Some(subtree) if own.iter().any(|e| subtree.contains(e)) => Batch::NoEpic,
                 Some(_) => continue,
-                None if own.iter().any(|&e| epic_held(e, &by_id, &orchestrated)) => {
+                None if own
+                    .iter()
+                    .any(|&e| epic_held(e, &by_id, &orchestrated, &summaries, now)) =>
+                {
                     unsorted_held += usize::from(l.sorted_at.is_none());
                     continue;
                 }

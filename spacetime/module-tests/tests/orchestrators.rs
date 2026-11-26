@@ -267,6 +267,10 @@ fn marking_ready_records_the_first_marker() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
+    store.db().agents().insert(Agent {
+        name: "folke3".into(),
+        ..blank_agent()
+    });
 
     mark(&store, task, "agent", "folke3").expect("mark");
     mark(&store, task, "operator", "").expect("mark again is no error");
@@ -275,6 +279,38 @@ fn marking_ready_records_the_first_marker() {
     assert_eq!(row.marked_by, "agent");
     assert_eq!(row.agent_name, "folke3");
     assert!(!row.marked_at.is_empty());
+}
+
+/// An agent's mark names an agent the store holds, or an orchestrator.
+#[test]
+fn an_agents_mark_names_a_known_agent() {
+    let store = Store::new();
+    store.register_host_for("host-a", "alice");
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+
+    assert_eq!(
+        mark(&store, task, "agent", "nobody9").unwrap_err(),
+        "no agent is named nobody9; an agent's ready mark names the agent"
+    );
+    assert!(ready(&store, task).is_none());
+
+    store
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
+        .expect("switch on");
+    store
+        .call("alice", |ctx| ensure_orchestrator(ctx, epic, "host-a".into()))
+        .expect("ensure");
+    let name = store
+        .db()
+        .orchestrators()
+        .epic_id()
+        .filter(epic)
+        .next()
+        .expect("the orchestrator")
+        .name;
+    mark(&store, task, "agent", &name).expect("an orchestrator's name marks");
+    assert_eq!(ready(&store, task).expect("ready").agent_name, name);
 }
 
 #[test]

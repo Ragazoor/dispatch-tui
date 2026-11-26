@@ -285,30 +285,37 @@ impl MemoryReducerCaller {
     /// the caller's own. One transaction, which the held lock stands for.
     fn close_task_body(&self, task_id: i64, host: &str) -> Result<Vec<i64>, String> {
         let mut tables = self.lock();
+        self.close_task_locked(&mut tables, task_id, host)
+    }
+
+    /// `close_task_body` under a lock the caller already holds, so a reducer
+    /// that closes as one of its writes stays one transaction.
+    pub(super) fn close_task_locked(
+        &self,
+        tables: &mut Tables,
+        task_id: i64,
+        host: &str,
+    ) -> Result<Vec<i64>, String> {
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} no longer exists"));
         };
         let stamp = self.now();
-        let window = module::session_window(&self.agent_store(&mut tables), task_id);
-        self.fail_open_session_requests_for_close(&mut tables, task_id);
+        let window = module::session_window(&self.agent_store(tables), task_id);
+        self.fail_open_session_requests_for_close(tables, task_id);
 
         let epic_id = task.epic_id;
         let mut closed = module::apply_done_close(task.clone(), &stamp);
         if module::should_respawn_phoenix(&task.status, &closed)
-            && self.respawn_phoenix_successor_of(&mut tables, &closed, &stamp)
+            && self.respawn_phoenix_successor_of(tables, &closed, &stamp)
         {
             closed.phoenix = false;
         }
-        self.write_task(&mut tables, closed)?;
-        self.fail_open_dispatch_requests_of(
-            &mut tables,
-            task_id,
-            module::DISPATCH_REASON_TASK_CLOSED,
-        );
-        module::close_agent_session(&mut self.agent_store(&mut tables), task_id);
-        self.recalculate_epic_chain(&mut tables, epic_id);
+        self.write_task(tables, closed)?;
+        self.fail_open_dispatch_requests_of(tables, task_id, module::DISPATCH_REASON_TASK_CLOSED);
+        module::close_agent_session(&mut self.agent_store(tables), task_id);
+        self.recalculate_epic_chain(tables, epic_id);
 
-        self.request_close_teardown(&mut tables, &task, &window, host, &stamp);
+        self.request_close_teardown(tables, &task, &window, host, &stamp);
         Ok(vec![])
     }
 

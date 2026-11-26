@@ -710,8 +710,7 @@ impl AgentStore for AgentTables<'_> {
         self.0.db.agents().task_id().filter(&task_id).collect()
     }
     fn name_held(&self, name: &str) -> bool {
-        self.0.db.agents().name().find(&name.to_string()).is_some()
-            || self.0.db.orchestrators().name().find(&name.to_string()).is_some()
+        name_taken(self.0, name)
     }
     fn insert_agent(&mut self, row: Agent) {
         self.0.db.agents().insert(Agent { id: 0, ..row });

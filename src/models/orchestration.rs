@@ -7,6 +7,11 @@ use crate::define_str_enum;
 
 use super::{EpicId, TaskId};
 
+/// `orchestrators.allium: config.orchestrator_summary_wait`.
+pub fn orchestrator_summary_wait() -> chrono::Duration {
+    chrono::Duration::minutes(30)
+}
+
 /// `core.allium: LogEntryKind`: what an orchestrator's log entry records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogEntryKind {

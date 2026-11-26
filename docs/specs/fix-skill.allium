@@ -287,7 +287,6 @@ rule DispatchFixTask {
 
     ensures:
         if dispatched.failed:
-            FixMarkedReady(task: request.task_id)
             DispatchFailureReported(task_id: request.task_id, error: dispatched.error)
             request.stage = stopped
         else:
@@ -295,9 +294,9 @@ rule DispatchFixTask {
 
     @guidance
         -- task_dispatch is called with the returned id, after task_create
-        -- (DispatchFollowsCreate). If it errors, the skill marks the task
-        -- ready with task_update (ready: true), then reports the task id and the error and
-        -- leaves the task in backlog (AFixLeftInBacklogIsReady).
+        -- (DispatchFollowsCreate). If it errors, the skill reports the task
+        -- id and the error and leaves the task in backlog, unmarked
+        -- (AFailedFixIsNotMarkedReady).
 }
 
 -- == Step 6: report ==
@@ -407,14 +406,14 @@ surface FixSession {
         -- stops; a dispatch error is reported with the task id and the task
         -- stays in backlog (CreateFixTask, DispatchFixTask).
 
-    @guarantee AFixLeftInBacklogIsReady
-        -- The user asked for the fix when they confirmed it, so a fix task
-        -- left in backlog by a failed dispatch is marked ready, and an
-        -- orchestrator of its epic may start it. The task is created without
-        -- the mark: a mark wakes the orchestrator, which could start the task
-        -- before the skill's own task_dispatch, and that dispatch would then
-        -- be refused (DispatchFixTask; orchestrators.allium:
-        -- MarksReadyOnlyWhatIsWanted).
+    @guarantee AFailedFixIsNotMarkedReady
+        -- A fix task is never marked ready by the skill. It is created
+        -- without the mark: a mark wakes the orchestrator, which could start
+        -- the task before the skill's own task_dispatch, and that dispatch
+        -- would then be refused. A task left in backlog by a failed dispatch
+        -- stays unmarked too: an orchestrator would retry the same start and
+        -- meet the same error, so the error goes to the user instead
+        -- (DispatchFixTask; orchestrators.allium: MarksReadyOnlyWhatIsWanted).
 
     @guarantee NeverEditsTheOwningRepo
         -- The skill edits no code in any repo and does not switch the branch

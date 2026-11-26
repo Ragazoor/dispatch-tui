@@ -70,7 +70,7 @@
 -- MarksReadyOnlyWhatIsWanted is the ready argument's description
 -- (mcp-task-tools.allium: CreateTaskViaMcp) and the task-creating skills'
 -- text (decompose-review-skill.allium: SubtasksAreMarkedReady;
--- fix-skill.allium: AFixLeftInBacklogIsReady; retro-skill.allium:
+-- fix-skill.allium: AFailedFixIsNotMarkedReady; retro-skill.allium:
 -- FiledTasksAreNotMarkedReady). OrchestratorAnswerLine is a part of the
 -- orchestrator's prompt (dispatch-prompt.allium: OrchestratorSessionPrompt),
 -- AsksOpenItemsWithAQuestionDialog included.
@@ -778,6 +778,12 @@ rule OrchestratorClosesATask {
     -- O19. Only a task of its own epic, and only with a reason.
     requires: covering(task) = orchestrator.orchestration
     requires: reason != ""
+    -- D6. Nothing the close would tear down: no live agent window and no PR
+    -- the close would close (store-split.allium: RequestCloseTask's
+    -- needs_teardown), and no task on another machine.
+    requires: core/current_agent(task).tmux_window = null
+    requires: not (task.url != null and task.url.url_type = pr and task.external_id = null)
+    requires: task.host = null or task.host = orchestrator.host
 
     ensures: split/CloseTaskRequested(task: task, host: orchestrator.host)
     ensures: core/OrchestratorLogEntry.created(
@@ -796,11 +802,20 @@ rule OrchestratorClosesATask {
         -- a start's: "task <id> is not in epic <id>, which <name>
         -- orchestrates".
         --
+        -- The D6 checks are the store's too, so no orchestrator close kills
+        -- an agent, closes a PR or leaves an agent running on another
+        -- machine. A task with a live window or an open PR is refused with
+        -- "task <id> has a live agent" / "task <id> has a PR"; a task on
+        -- another machine with "task <id> runs on <host>, not on <host>".
+        -- Each refusal tells the orchestrator to raise a waiting item for
+        -- the operator instead (WaitingItemRaised). Decided with the operator
+        -- on 2026-11-26 (D6).
+        --
         -- When to close is the orchestrator's judgement, from its prompt:
         -- only for a clear reason (the operator scoped the task out, its work
         -- landed elsewhere, or it is obsolete). A task whose agent is still
-        -- working on it is a question for the operator, not a close: closing
-        -- it tears its window down. Finishing a task's work stays its own
+        -- working on it is a question for the operator, not a close, and the
+        -- store refuses it. Finishing a task's work stays its own
         -- agent's, by wrap-up (O2).
         --
         -- The reason is one line on why the task is no longer wanted. The
@@ -880,6 +895,11 @@ rule WaitingItemResolved {
     ensures: item.resolved_at = now
 
     @guidance
+        -- An item already resolved is refused with "waiting item <id> is
+        -- already resolved", and keeps its first stamp: a second resolve,
+        -- such as the board's resolve key racing the store's own, says so
+        -- rather than passing silently.
+        --
         -- Three ways in. The operator resolves it on the board or by telling
         -- the orchestrator. The orchestrator resolves it when the operator
         -- has answered. And the store resolves it when its task is done or

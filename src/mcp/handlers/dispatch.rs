@@ -699,7 +699,8 @@ the operator can decide from the item alone, without reading the agents' message
     async idempotent "waiting-item_resolve" => orchestrator_memory::handle_item_resolve,
         "Resolve an item that waits for the operator, once the operator has answered it or it no \
 longer applies. Any caller may resolve one: the operator's own session, or the orchestrator \
-when the operator has answered. Resolving an item that is already resolved changes nothing. The \
+when the operator has answered. Resolving an item that is already resolved is refused and changes \
+nothing. The \
 open items are on the epic's read.",
         {
             "type": "object",

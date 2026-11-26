@@ -33,10 +33,37 @@ enum LearningCaller {
     Orchestrator(crate::models::EpicId),
 }
 
+/// `LearningCaller`'s identity check: a task's agent names its own task and
+/// an orchestrator its own name; a session, with no identity of its own, may
+/// name any.
+fn check_caller_is_identity(
+    identity: &CallerIdentity,
+    arg: &CallerArg,
+) -> Result<(), crate::service::ServiceError> {
+    match (identity, arg) {
+        (CallerIdentity::Session, _) => Ok(()),
+        (CallerIdentity::Task(own), CallerArg::Task(named)) if own == named => Ok(()),
+        (CallerIdentity::Orchestrator(own), CallerArg::Orchestrator(named)) if own == named => {
+            Ok(())
+        }
+        (CallerIdentity::Task(own), _) => Err(crate::service::ServiceError::Validation(format!(
+            "task_id must be your own task {}: an agent uses the knowledge base as its own task",
+            own.0
+        ))),
+        (CallerIdentity::Orchestrator(own), _) => {
+            Err(crate::service::ServiceError::Validation(format!(
+                "task_id must be your own name {own}: an orchestrator uses the knowledge base as itself"
+            )))
+        }
+    }
+}
+
 async fn resolve_caller(
     state: &McpState,
+    identity: &CallerIdentity,
     arg: CallerArg,
 ) -> Result<LearningCaller, crate::service::ServiceError> {
+    check_caller_is_identity(identity, &arg)?;
     match arg {
         CallerArg::Task(id) => Ok(LearningCaller::Task(Box::new(
             state.task_svc.get_task(id).await?,
@@ -214,7 +241,7 @@ async fn similar_learnings(
 pub(super) async fn handle_record_learning(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     // The task scope is gone (learnings.allium: Scope Model). Say so, and say
@@ -234,7 +261,7 @@ pub(super) async fn handle_record_learning(
 
     // The target task, not the caller: a typo'd id gets the standard not-found
     // answer rather than "Unknown caller task".
-    let caller = match resolve_caller(state, parsed.task_id).await {
+    let caller = match resolve_caller(state, identity, parsed.task_id).await {
         Ok(c) => c,
         Err(e) => return service_err_to_response(id, e),
     };
@@ -311,7 +338,7 @@ const DEFAULT_SEARCH_LIMIT: i64 = 10;
 pub(super) async fn handle_query_learnings(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     let parsed = match parse_args::<QueryLearningsArgs>(&id, args) {
@@ -320,7 +347,7 @@ pub(super) async fn handle_query_learnings(
     };
 
     if parsed.list {
-        return list_learnings(state, id, parsed).await;
+        return list_learnings(state, id, identity, parsed).await;
     }
     if parsed.epic_id.is_some() || parsed.include_sorted {
         return JsonRpcResponse::err(
@@ -329,7 +356,7 @@ pub(super) async fn handle_query_learnings(
             "epic_id and include_sorted belong to the list form: pass list=true".to_string(),
         );
     }
-    let caller = match resolve_caller(state, parsed.task_id).await {
+    let caller = match resolve_caller(state, identity, parsed.task_id).await {
         Ok(c) => c,
         Err(e) => return service_err_to_response(id, e),
     };
@@ -419,6 +446,7 @@ const DEFAULT_LIST_LIMIT: i64 = 20;
 async fn list_learnings(
     state: &McpState,
     id: Option<Value>,
+    identity: &CallerIdentity,
     parsed: QueryLearningsArgs,
 ) -> JsonRpcResponse {
     if parsed.query.is_some() || parsed.tag_filter.is_some() {
@@ -428,7 +456,7 @@ async fn list_learnings(
             "list=true reads every entry: pass no query or tag_filter with it".to_string(),
         );
     }
-    if let Err(e) = resolve_caller(state, parsed.task_id).await {
+    if let Err(e) = resolve_caller(state, identity, parsed.task_id).await {
         return service_err_to_response(id, e);
     }
     let limit = parsed.limit.unwrap_or(DEFAULT_LIST_LIMIT).clamp(1, 50) as usize;
@@ -465,7 +493,7 @@ async fn list_learnings(
     let n = listing.unsorted_held;
     if n > 0 {
         text.push_str(&format!(
-            "\n\n{n} unsorted {} {} for an orchestrated open epic; its orchestrator sorts {} when the epic is done.",
+            "\n\n{n} unsorted {} {} for an orchestrated epic; its orchestrator sorts {} when the epic is done.",
             plural(n, "entry", "entries"),
             plural(n, "waits", "wait"),
             plural(n, "it", "them"),
@@ -547,7 +575,7 @@ pub(super) async fn handle_sort_learnings(
 pub(super) async fn handle_rate_learning(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     let parsed = match parse_args::<RateLearningArgs>(&id, args) {
@@ -576,6 +604,9 @@ pub(super) async fn handle_rate_learning(
         }
     }
 
+    if let Err(e) = check_caller_is_identity(identity, &CallerArg::Task(parsed.task_id)) {
+        return service_err_to_response(id, e);
+    }
     tracing::info!(
         task_id = parsed.task_id.0,
         count = parsed.ratings.len(),

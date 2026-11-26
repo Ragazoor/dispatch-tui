@@ -40,7 +40,12 @@ use "./store-split.allium" as split
 -- orchestrator. Exactly one of the two is set. The tools' task argument
 -- takes a task id, an agent name or an orchestrator's name; an
 -- orchestrator's name stands for its epic (agents.allium:
--- OrchestratorNameIsNotATask names the exception). Trigger parameters
+-- OrchestratorNameIsNotATask names the exception). The caller is the
+-- client's own identity (mcp-task-tools.allium: caller_identity): a task's
+-- agent names its own task and an orchestrator its own name, else the call
+-- is refused with "task_id must be your own task <id>" or "task_id must be
+-- your own name <name>". A session, with no identity of its own, may name
+-- any. learning_rate's task is checked the same way. Trigger parameters
 -- carry no type, so the checker counts no use (definition.unused is
 -- expected).
 value LearningCaller {
@@ -361,7 +366,9 @@ rule ListLearningsViaMcp {
         -- starts where the last one stopped. When rows were cut, the last
         -- line says how many unsorted entries remain. Without epic, a
         -- further line says how many unsorted entries wait for an
-        -- orchestrated open epic: they are left out, not ranked last, so a run never stalls
+        -- orchestrated epic ("<n> unsorted entries wait for an orchestrated
+        -- epic; its orchestrator sorts them when the epic is done."): they
+        -- are left out, not ranked last, so a run never stalls
         -- on entries it must not sort while they fill the limit.
         -- Each row carries the id, kind, scope, scope_ref, the summary, the
         -- created_at time, upvote_count, sorted_at, and the source task's id, repo and
@@ -540,10 +547,18 @@ rule ArchiveStaleLearning {
 -- reads it (ListLearningsViaMcp).
 --
 -- An entry's epics are the epic its scope_ref names, when it is epic-scoped,
--- and its source task's epic. An epic holds an entry while it is open, its
--- orchestrator switch is on (core.allium: EpicOrchestration), and it is one
--- of those epics or an ancestor of one: that epic's curation set will
--- include the entry, so its orchestrator sorts it when the epic is done. An
+-- and its source task's epic. An epic holds an entry while its orchestrator
+-- switch is on (core.allium: EpicOrchestration), it is one of those epics
+-- or an ancestor of one, and it is open or still curating: that epic's
+-- curation set will include the entry, so its orchestrator sorts it when
+-- the epic is done. A done epic is still curating until its log has a
+-- summary entry, from any machine, at or after its completed_at
+-- (orchestrators.allium: OrchestratorRecordsItsSummary), or until
+-- config.orchestrator_summary_wait has passed since completed_at, whichever
+-- is first; a done epic with no completed_at is not curating. So the
+-- gardener never lists an entry the orchestrator is sorting, and an
+-- orchestrator that never records its summary strands nothing. Decided
+-- with the epic's orchestrator on 2026-11-26 (review finding O8). An
 -- open epic with no switch holds nothing, since nothing curates it when it
 -- is done; a long-lived area epic that never finishes would otherwise keep
 -- its entries from every curator. Switching an orchestrator off releases
@@ -726,14 +741,15 @@ rule GardenerRun {
         -- batch size of its own (up to the list's cap of 50) and its own
         -- fold-in epic and ready mark (FileFoldInTasks), such as a one-time
         -- drain of the store. It reaches every entry no epic holds; the
-        -- ones an orchestrated open epic holds it leaves to that epic's
+        -- ones an orchestrated epic holds it leaves to that epic's
         -- orchestrator.
         --
         -- An entry of an open epic with no orchestrator switch, such as a
         -- long-lived area epic, reaches the gardener at once. An epic that
         -- finished with no live orchestrator session gets no curation of its
         -- own (orchestrators.allium: BoardWaitsForTheSummary), so its
-        -- entries reach the gardener too once it is done.
+        -- entries reach the gardener too once it is done and the summary
+        -- wait has passed (Curation).
 }
 
 ------------------------------------------------------------

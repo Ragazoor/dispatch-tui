@@ -424,7 +424,7 @@ async fn the_list_form_without_an_epic_is_the_gardeners_batch() {
     }
     assert!(
         text.ends_with(
-            "2 unsorted entries wait for an orchestrated open epic; its orchestrator sorts them when the epic is done."
+            "2 unsorted entries wait for an orchestrated epic; its orchestrator sorts them when the epic is done."
         ),
         "{text}"
     );
@@ -515,7 +515,7 @@ async fn only_an_orchestrated_open_epic_holds_entries() {
     assert!(!text.contains(&format!("[{}]", sub_source.0)), "{text}");
     assert!(
         text.ends_with(
-            "1 unsorted entry waits for an orchestrated open epic; its orchestrator sorts it when the epic is done."
+            "1 unsorted entry waits for an orchestrated epic; its orchestrator sorts it when the epic is done."
         ),
         "{text}"
     );
@@ -528,9 +528,79 @@ async fn only_an_orchestrated_open_epic_holds_entries() {
     let released = list().await;
     position(&released, sub_source);
     assert!(
-        !released.contains("waits for an orchestrated open epic"),
+        !released.contains("waits for an orchestrated epic"),
         "{released}"
     );
+}
+
+/// A done orchestrated epic keeps holding its entries while its orchestrator
+/// curates: until a summary entry at or after the epic's completed_at, or
+/// until config.orchestrator_summary_wait has passed since it.
+#[tokio::test]
+async fn a_done_epic_holds_its_entries_until_its_summary() {
+    let state = test_state().await;
+    let project = epic(&state, "Project", None).await;
+    let late = epic(&state, "Late", None).await;
+    let in_project = task_in(&state, Some(project), "/repo/a").await;
+    let in_late = task_in(&state, Some(late), "/repo/a").await;
+    let gardener = task_in(&state, None, "/repo/a").await;
+    let name = orchestrator_of(&state, project).await;
+    orchestrator_of(&state, late).await;
+    finish(&state, project).await;
+    finish(&state, late).await;
+    let long_ago = chrono::Utc::now() - chrono::Duration::minutes(31);
+    state
+        .db_write()
+        .update_epic(
+            late,
+            &crate::models::EpicPatch::new().completed_at(Some(long_ago)),
+        )
+        .await
+        .unwrap();
+    let curating = learning(
+        &state,
+        "curating",
+        LearningScope::User,
+        None,
+        Some(in_project),
+    )
+    .await;
+    let waited_out = learning(
+        &state,
+        "waited out",
+        LearningScope::User,
+        None,
+        Some(in_late),
+    )
+    .await;
+
+    let list = || async {
+        ok_text(
+            &tool(
+                &state,
+                "learning_search",
+                json!({ "task_id": gardener.0, "list": true }),
+            )
+            .await,
+        )
+    };
+    let text = list().await;
+    assert!(!text.contains(&format!("[{}]", curating.0)), "{text}");
+    position(&text, waited_out);
+    assert!(
+        text.ends_with(
+            "1 unsorted entry waits for an orchestrated epic; its orchestrator sorts it when the epic is done."
+        ),
+        "{text}"
+    );
+
+    state
+        .db
+        .record_orchestrator_summary(&name, "all sorted")
+        .await
+        .unwrap();
+    let released = list().await;
+    position(&released, curating);
 }
 
 /// curation_set(epic): the entries scoped to an epic of its subtree and the

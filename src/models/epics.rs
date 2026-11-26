@@ -352,15 +352,31 @@ pub fn epic_path_with(
     chain
 }
 
-/// Whether an open epic with its orchestrator switch on is `id` or above it
-/// (`learnings.allium`: Curation, "holds").
+/// Whether an epic with its orchestrator switch on, open or still curating,
+/// is `id` or above it (`learnings.allium`: Curation, "holds").
+/// `summaries` holds each epic's newest summary entry.
 pub fn epic_held(
     id: EpicId,
     by_id: &std::collections::HashMap<EpicId, &Epic>,
     orchestrated: &HashSet<EpicId>,
+    summaries: &std::collections::HashMap<EpicId, DateTime<Utc>>,
+    now: DateTime<Utc>,
 ) -> bool {
     epic_path_with(id, by_id).iter().any(|e| {
-        orchestrated.contains(e) && by_id.get(e).is_some_and(|x| x.status != TaskStatus::Done)
+        orchestrated.contains(e)
+            && by_id
+                .get(e)
+                .is_some_and(|x| open_or_curating(x, summaries.get(e).copied(), now))
+    })
+}
+
+fn open_or_curating(epic: &Epic, summary: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+    if epic.status != TaskStatus::Done {
+        return true;
+    }
+    epic.completed_at.is_some_and(|done| {
+        !summary.is_some_and(|at| at >= done)
+            && now < done + crate::models::orchestrator_summary_wait()
     })
 }
 

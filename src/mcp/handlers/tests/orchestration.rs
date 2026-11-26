@@ -1074,7 +1074,7 @@ async fn notes_items_and_answers_show_on_the_epics_read() {
     assert!(read.contains("answered task #"), "{read}");
     assert!(read.contains("yes — the epic says so"), "{read}");
 
-    // Anyone resolves an item, and a second resolve changes nothing.
+    // Anyone resolves an item; a second resolve is refused and changes nothing.
     ok_text(
         &tool(
             &state,
@@ -1083,15 +1083,18 @@ async fn notes_items_and_answers_show_on_the_epics_read() {
         )
         .await,
     );
-    let again = ok_text(
-        &tool(
-            &state,
-            "waiting-item_resolve",
-            json!({ "waiting_item_id": item }),
-        )
-        .await,
+    let again = tool(
+        &state,
+        "waiting-item_resolve",
+        json!({ "waiting_item_id": item }),
+    )
+    .await;
+    assert!(is_error(&again));
+    assert!(
+        error_message(&again).contains(&format!("waiting item {item} is already resolved")),
+        "{}",
+        error_message(&again)
     );
-    assert!(again.contains("already resolved"), "{again}");
     assert!(!epic_detail(&state, e)
         .await
         .contains("Waiting for the operator:"));

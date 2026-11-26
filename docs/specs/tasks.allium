@@ -1733,6 +1733,12 @@ rule MarkTaskReady {
     requires:
         if marked_by = agent: agent_name != null
         else: agent_name = null
+    -- The name is one the store holds: an agent's or an orchestrator's
+    -- (core.allium: OrchestratorNamesAreUnique shares the one name space).
+    requires:
+        marked_by != agent
+        or exists core/Agent{name: agent_name}
+        or exists core/Orchestrator{name: agent_name}
 
     ensures:
         if not exists core/ReadyMark{task: task}:
@@ -1748,7 +1754,9 @@ rule MarkTaskReady {
         -- error; the first marker stays recorded. A task outside backlog is
         -- refused with "only a backlog task can be marked ready", a missing
         -- one with "task <id> not found", an agent's mark without a name with
-        -- "an agent's ready mark names the agent", and an operator's mark
+        -- "an agent's ready mark names the agent", an agent's mark naming
+        -- no agent or orchestrator the store holds with "no agent is named
+        -- <name>; an agent's ready mark names the agent", and an operator's mark
         -- with one with "the operator's ready mark names no agent". A task
         -- may be marked whether or not an orchestrator covers it: the mark
         -- waits. Anyone may mark any task: the mark locks nothing.

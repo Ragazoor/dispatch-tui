@@ -402,8 +402,15 @@ use super::*;
 /// `orch-<epic id>`, finds the recorded window missing, and reads every
 /// session it starts as dead.
 ///
+/// Bumped: `orchestrator_close_task` refuses a task with a live agent or a
+/// PR, or one on another machine (`orchestrators.allium:
+/// OrchestratorClosesATask`, D6); `resolve_waiting_item` refuses a resolved
+/// item (`WaitingItemResolved`); an agent's ready mark names an agent or an
+/// orchestrator the store holds (`tasks.allium: MarkTaskReady`). A board on
+/// an older build mirrors closes, resolves and marks the store refuses.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 75;
+pub const RULES_VERSION: i64 = 76;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

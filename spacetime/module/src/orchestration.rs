@@ -220,6 +220,12 @@ pub fn check_mark_task_ready(
         READY_MARKER_OPERATOR if named_agent => {
             return Err("the operator's ready mark names no agent".into())
         }
+        READY_MARKER_AGENT if !name_taken(r, agent_name.trim()) => {
+            return Err(format!(
+                "no agent is named {}; an agent's ready mark names the agent",
+                agent_name.trim()
+            ))
+        }
         READY_MARKER_AGENT | READY_MARKER_OPERATOR => {}
         other => {
             return Err(format!(

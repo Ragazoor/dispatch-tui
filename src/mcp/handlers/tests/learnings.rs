@@ -1327,3 +1327,105 @@ async fn record_learning_refuses_the_removed_task_scope() {
         .unwrap();
     assert!(learnings.is_empty());
 }
+
+// --- the caller is the client's own identity --------------------------------
+
+/// `learnings.allium: LearningCaller`: a task's agent records as its own task.
+#[tokio::test]
+async fn record_learning_as_another_task_is_refused() {
+    let state = test_state().await;
+    let own = create_task_in_repo(&state, "/repo/foo").await;
+    let other = create_task_in_repo(&state, "/repo/foo").await;
+
+    let resp = call_as(
+        &state,
+        "tools/call",
+        Some(json!({
+            "name": "learning_record",
+            "arguments": {
+                "task_id": other.0,
+                "kind": "convention",
+                "summary": "Always use cargo fmt before committing",
+                "scope": "repo",
+                "scope_ref": "/repo/foo"
+            }
+        })),
+        CallerIdentity::Task(own),
+    )
+    .await;
+
+    assert_error(&resp, &format!("task_id must be your own task {}", own.0));
+    let all = state
+        .db
+        .list_learnings(crate::store::LearningFilter::default())
+        .await
+        .unwrap();
+    assert!(all.is_empty(), "{all:?}");
+}
+
+#[tokio::test]
+async fn search_learnings_as_another_task_or_name_is_refused() {
+    let state = test_state().await;
+    let own = create_task_in_repo(&state, "/repo/foo").await;
+    let other = create_task_in_repo(&state, "/repo/foo").await;
+
+    for (arg, identity, wanted) in [
+        (
+            json!(other.0),
+            CallerIdentity::Task(own),
+            format!("task_id must be your own task {}", own.0),
+        ),
+        (
+            json!(own.0),
+            CallerIdentity::Orchestrator("zlata".into()),
+            "task_id must be your own name zlata".to_string(),
+        ),
+    ] {
+        let resp = call_as(
+            &state,
+            "tools/call",
+            Some(json!({
+                "name": "learning_search",
+                "arguments": { "task_id": arg, "query": "fmt" }
+            })),
+            identity,
+        )
+        .await;
+        assert_error(&resp, &wanted);
+    }
+
+    let resp = call_as(
+        &state,
+        "tools/call",
+        Some(json!({
+            "name": "learning_search",
+            "arguments": { "task_id": own.0, "query": "fmt" }
+        })),
+        CallerIdentity::Task(own),
+    )
+    .await;
+    assert!(resp.error.is_none(), "own task: {:?}", resp.error);
+}
+
+#[tokio::test]
+async fn rate_learning_as_another_task_is_refused() {
+    let state = test_state().await;
+    let own = create_task_in_repo(&state, "/repo").await;
+    let other = create_task_in_repo(&state, "/repo").await;
+    let learning_id = create_retrieved_learning(&state, other, "Useful tip").await;
+
+    let resp = call_as(
+        &state,
+        "tools/call",
+        Some(json!({
+            "name": "learning_rate",
+            "arguments": { "task_id": other.0, "ratings": [{ "learning_id": learning_id, "verdict": "helped" }] }
+        })),
+        CallerIdentity::Task(own),
+    )
+    .await;
+
+    assert_error(&resp, &format!("task_id must be your own task {}", own.0));
+    let learning = state.db.get_learning(learning_id).await.unwrap().unwrap();
+    assert_eq!(learning.upvote_count, 0);
+}

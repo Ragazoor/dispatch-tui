@@ -536,8 +536,9 @@ rule MarkTaskDoneViaMcp {
     -- pr-workflow.allium). A session caller (a human's own Claude Code
     -- session, or a script with no dispatched identity of its own) may close
     -- ANY task this way, including one with a live tmux window. An epic's
-    -- orchestrator may close only a task its epic covers, with a reason
-    -- (orchestrators.allium: OrchestratorClosesATask, O19). A dispatched agent may likewise close any task OTHER than the
+    -- orchestrator may close only a task its epic covers, with a reason,
+    -- and never one with a live agent or a PR, or one on another machine
+    -- (orchestrators.allium: OrchestratorClosesATask, O19, D6). A dispatched agent may likewise close any task OTHER than the
     -- one it is running as — e.g. a triage/orchestrating agent closing
     -- sibling cards — but never itself.
     requires:
@@ -1619,8 +1620,9 @@ rule ResolveWaitingItemViaMcp {
         -- waiting-item_resolve(waiting_item_id), from any caller: the operator's own
         -- session resolves an item as the board's resolve key does, and the
         -- orchestrator resolves one the operator has answered. Resolving an
-        -- item that is already resolved changes nothing and says so
-        -- (idempotent).
+        -- item that is already resolved is refused in the store's words,
+        -- "waiting item <id> is already resolved" (orchestrators.allium:
+        -- WaitingItemResolved), and changes nothing.
 }
 
 rule RestartOrchestratorViaMcp {
