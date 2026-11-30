@@ -52,3 +52,5 @@ Dispatch's PR gate stops a task's first `gh pr create` once and points here. If 
 ## Keeping it true
 
 When you push more commits (review fixes, a changed scope), reread the title and body against the new diff. Fix what is no longer true and add anything new a reviewer must not miss, with `gh pr edit`. The body describes the PR as it is now, not a log of review rounds.
+
+To watch an open PR for review comments and answer each one in its thread, use /dispatch:pr-monitoring.

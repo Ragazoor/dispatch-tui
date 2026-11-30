@@ -1,0 +1,51 @@
+use super::*;
+
+/// The pr-monitoring skill body with every run of whitespace folded to one
+/// space, so a phrase the Markdown wraps across lines still matches.
+fn pr_monitoring_text() -> String {
+    skill_body("pr-monitoring")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// /pr-monitoring watches an open PR and answers its review comments. Each
+/// guarantee of `PrMonitoringSession` in
+/// `docs/specs/pr-monitoring-skill.allium` that is costly to lose is pinned
+/// here by the words in `SKILL.md` that hold it.
+#[test]
+fn pr_monitoring_skill_text_holds_each_session_guarantee() {
+    let content = pr_monitoring_text();
+    for (guarantee, needle) in [
+        ("ReadsAllThreeKinds", "pulls/<n>/comments"),
+        ("ReadsAllThreeKinds", "pulls/<n>/reviews"),
+        ("ReadsAllThreeKinds", "issues/<n>/comments"),
+        ("ReadsAllThreeKinds", "--paginate"),
+        ("RepliesAreIgnoreMarked", "<!-- pr-monitoring: ignore -->"),
+        ("AnswersInTheCommentsThread", "/replies"),
+        ("AnswersInTheCommentsThread", "first comment"),
+        ("ReplyNamesTheFixOrTheReason", "commit SHA"),
+        ("CommentsAreClaims", "a claim"),
+        ("PlainPushOnly", "never force-push"),
+        ("LeavesThreadsToTheReviewer", "Do not resolve"),
+        ("KeepsThePrShape", "draft state"),
+        ("RepliesOnlyInThePr", "Slack"),
+        ("WatchesAtALongInterval", "Monitor"),
+        ("MonitoringNeverWrapsUp", "done path"),
+    ] {
+        assert!(
+            content.contains(needle),
+            "pr-monitoring skill must hold {guarantee}: missing {needle:?}"
+        );
+    }
+}
+
+/// The pull-request skill keeps the rules for writing a PR and points to
+/// pr-monitoring for answering its review comments.
+#[test]
+fn pull_request_skill_points_to_pr_monitoring() {
+    assert!(
+        skill_body("pull-request").contains("/dispatch:pr-monitoring"),
+        "pull-request skill must point to /dispatch:pr-monitoring for review comments"
+    );
+}

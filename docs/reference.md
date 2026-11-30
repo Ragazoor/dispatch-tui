@@ -1106,7 +1106,7 @@ and `aarch64-apple-darwin` and uploads `dispatch-<target>.tar.gz` plus a
 
 ## Agent-Facing Skill Copy
 
-`plugin/skills/*/SKILL.md` is the **source of truth** for the skills agents run (`/wrap-up`, `/retro`, `/learnings`, `/grill`, `/decompose-review`, `/allium-loop`, `/fix`, `/preference-review`, `/voice`, `/pull-request`, `/curate-knowledge`). The directory is embedded in the binary via `include_dir!` and only reaches `~/.claude/plugins/local/dispatch/` when `dispatch tui`'s startup configuration check reports the plugin stale and the operator accepts (`docs/specs/startup.allium`) — editing the installed copy is editing a build artifact.
+`plugin/skills/*/SKILL.md` is the **source of truth** for the skills agents run (`/wrap-up`, `/retro`, `/learnings`, `/grill`, `/decompose-review`, `/allium-loop`, `/fix`, `/preference-review`, `/voice`, `/pull-request`, `/pr-monitoring`, `/curate-knowledge`). The directory is embedded in the binary via `include_dir!` and only reaches `~/.claude/plugins/local/dispatch/` when `dispatch tui`'s startup configuration check reports the plugin stale and the operator accepts (`docs/specs/startup.allium`) — editing the installed copy is editing a build artifact.
 
 **Hand-testing a skill change on dispatched agents.** The change must be on local `main`, and the binary rebuilt and installed, before the TUI restart: a restart alone reinstalls the skill embedded in the old binary. Before dispatching, diff `~/.claude/plugins/local/dispatch/skills/<name>/SKILL.md` against `plugin/skills/<name>/SKILL.md`.
 

@@ -118,6 +118,7 @@ mod feed_scripts;
 mod grill_skill;
 mod learnings_skill;
 mod plugin_install;
+mod pr_monitoring_skill;
 mod pull_request_skill;
 mod reference_files;
 mod retro_skill;

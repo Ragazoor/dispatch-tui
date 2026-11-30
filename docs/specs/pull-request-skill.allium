@@ -13,7 +13,8 @@
 --           /wrap-up pr path's own steps, its verify re-run and the pr_url
 --           it passes to session_exit (wrap-up-skill.allium: WrapUpSession;
 --           pr-workflow.allium: WrapUpPr); PR polling and merge detection
---           (pr-workflow.allium).
+--           (pr-workflow.allium); answering review comments
+--           (pr-monitoring-skill.allium).
 --
 -- Design decisions:
 --   - A guide, not a script. The skill states the goal (a PR a human can
@@ -255,7 +256,8 @@ surface PullRequestSession {
         -- the new diff, edits them where a line is no longer true and adds
         -- what a reviewer must now not miss. The
         -- body describes the PR as it is now, not a log of review rounds
-        -- (BranchMovedAfterOpen).
+        -- (BranchMovedAfterOpen). Answering the review comments on an open
+        -- PR is pr-monitoring-skill.allium's, which the skill points to.
 
     @guarantee UpstreamFixGoesStraightToAPr
         -- A small fix to an upstream repo, already proven, is opened as a PR
