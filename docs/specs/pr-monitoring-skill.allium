@@ -49,6 +49,7 @@ entity PrMonitoring {
         watching -> resolving
         resolving -> watching
         watching -> stopped
+        resolving -> stopped
         terminal: stopped
     }
 }
@@ -122,10 +123,22 @@ rule BackToWatching {
     ensures: monitoring.stage = watching
 }
 
+rule OperatorStopsMonitoring {
+    when: StopMonitoringRequested(monitoring)
+
+    requires: monitoring.stage != stopped
+
+    ensures: monitoring.stage = stopped
+
+    @guidance
+        -- As at PrClosedOrMerged, the agent reports and does not wrap up
+        -- (MonitoringNeverWrapsUp).
+}
+
 rule PrClosedOrMerged {
     when: PrEnded(monitoring)
 
-    requires: monitoring.stage = watching
+    requires: monitoring.stage != stopped
 
     ensures: monitoring.stage = stopped
 
@@ -151,6 +164,15 @@ surface PrMonitoringInvocation {
         -- skill://pr-monitoring/SKILL.md.
 }
 
+surface PrMonitoringOperator {
+    facing _: core/Operator
+
+    context monitoring: PrMonitoring
+
+    provides:
+        StopMonitoringRequested(monitoring) when monitoring.stage != stopped
+}
+
 surface PrMonitoringSession {
     facing _: core/Agent
 
@@ -162,7 +184,7 @@ surface PrMonitoringSession {
     provides:
         CommentsSeen(monitoring) when monitoring.stage = watching
         AllCommentsAnswered(monitoring) when monitoring.stage = resolving
-        PrEnded(monitoring) when monitoring.stage = watching
+        PrEnded(monitoring) when monitoring.stage != stopped
 
     @guarantee ReadsAllThreeKinds
         -- Each check reads inline review comments, review bodies and
@@ -205,7 +227,8 @@ surface PrMonitoringSession {
 
     @guarantee PlainPushOnly
         -- The agent never force-pushes and never rebases the stack; it
-        -- merges the base branch in when it must and pushes plainly
+        -- merges the base branch in when it must and pushes plainly. A
+        -- rejected push stops the work and goes to the operator
         -- (ResolveComment).
 
     @guarantee LeavesThreadsToTheReviewer
@@ -227,8 +250,8 @@ surface PrMonitoringSession {
         -- long interval (minutes, not seconds), never a tight poll.
 
     @guarantee MonitoringNeverWrapsUp
-        -- Watching stops when the PR is merged or closed, and the agent
-        -- reports to the operator. It never starts /wrap-up by itself, and
+        -- Watching stops when the PR is merged or closed, or when the
+        -- operator says so, and the agent reports to the operator. It never starts /wrap-up by itself, and
         -- a PR owner never takes the done path, which closes the PR
         -- (PrClosedOrMerged).
 }
