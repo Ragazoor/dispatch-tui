@@ -84,6 +84,14 @@ Ask these questions in order. The first yes decides.
 
 If none fits, it is no lasting knowledge: sort it `delete`.
 
+**A repo the operator does not own holds no home for a fold-in.** Their
+change there lands through someone else's review: a shared team repo or an
+upstream project. Where a question above would sort an entry `file_task`
+into such a repo, keep it at that repo's scope instead, like an
+outside-system fact. Marked sorted, it does not come back as the same
+fold-in every run. A fold-in in a repo the operator owns that ended on the
+done path does not count: sort its entries `file_task` again.
+
 ## Step 4: File the tasks
 
 **One fold-in task per repo** that has a `file_task` entry, with

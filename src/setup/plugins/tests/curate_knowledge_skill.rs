@@ -82,6 +82,18 @@ fn curate_knowledge_skill_text_holds_each_curation_guarantee() {
             "TheSummaryNamesWhatMoved",
             "Name the entries you moved and the fold-in tasks that carry them, the preferences task, the entries you kept and the ones you deleted.",
         ),
+        (
+            "ANonOwnedRepoIsNoHome",
+            "**A repo the operator does not own holds no home for a fold-in.**",
+        ),
+        (
+            "ANonOwnedRepoIsNoHome",
+            "keep it at that repo's scope instead, like an outside-system fact",
+        ),
+        (
+            "ANonOwnedRepoIsNoHome",
+            "A fold-in in a repo the operator owns that ended on the done path does not count",
+        ),
         ("GardenerRun", "The gardener sorts 20"),
         (
             "GardenerRun",

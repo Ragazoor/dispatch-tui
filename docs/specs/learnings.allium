@@ -533,7 +533,9 @@ rule ArchiveStaleLearning {
 -- docs page. An operator's decision about a repo moves to that repo like
 -- any finding; an operator's personal preference goes to the operator as a
 -- proposed line (PreferencesAndDecisionsMove). The store keeps only what has no home
--- at all: how an outside system or tool behaves. Two curators sort
+-- at all: how an outside system or tool behaves, and a finding whose only
+-- home is in a repo the operator does not own (ANonOwnedRepoIsNoHome).
+-- Two curators sort
 -- the inbox with one sorting rule (SortAnEntry), in one plugin skill both
 -- run:
 --   - an epic's orchestrator, once, when its epic is done, over the epic's
@@ -572,7 +574,8 @@ rule ArchiveStaleLearning {
 -- files a task for everything that should change (CuratorsFileTasks).
 --   file_task  — its home is in a repo, the curator's own included: one
 --                fold-in task per repo carries it
---   keep       — it is an outside-system fact with no repo home; it stays
+--   keep       — it is an outside-system fact with no repo home, or its
+--                only home is in a repo the operator does not own; it stays
 --                in the store at repo or user scope
 --   propose    — it is the operator's personal preference: one preferences
 --                task per run carries it to the operator
@@ -618,8 +621,10 @@ rule SortAnEntry {
         -- A kept entry stays subject to ArchiveStaleLearning: with nothing
         -- pushing it, it lasts while searches find it useful.
         --
-        -- keep. Only an outside-system fact is kept. An operator preference
-        -- or decision is never kept (PreferencesAndDecisionsMove).
+        -- keep. Only an outside-system fact is kept, and an entry whose only
+        -- home is in a repo the operator does not own (ANonOwnedRepoIsNoHome).
+        -- An operator preference or decision is never kept
+        -- (PreferencesAndDecisionsMove), unless it is about such a repo.
         -- A kept
         -- entry sits at repo scope (the repo it concerns) or user scope (it
         -- concerns every repo). An epic-scoped entry that is kept is recorded
@@ -821,6 +826,18 @@ surface CurationSkill {
         -- true only for a finished epic or project; is it an operator
         -- preference or decision (PreferencesAndDecisionsMove); else is it
         -- about an outside system.
+
+    @guarantee ANonOwnedRepoIsNoHome
+        -- A repo the operator does not own, where their change lands through
+        -- someone else's review (a shared team repo, an upstream project),
+        -- holds no home for a fold-in. Wherever the sorting questions would
+        -- sort an entry file_task into such a repo, the curator sorts it keep
+        -- at that repo's scope instead, like an outside-system fact, and
+        -- marks it sorted, so no later run files the same fold-in again.
+        -- A fold-in in a repo the operator owns that ended on the done path,
+        -- such as one whose hooks the operator would not bypass, does not
+        -- count: the next run sorts its entries file_task again. Decided
+        -- with the operator on 2026-11-30 (task 99581).
 
     @guarantee MovedEntriesGoWithTheChange
         -- An entry moved to a home is deleted by the agent whose change
