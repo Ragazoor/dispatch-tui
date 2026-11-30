@@ -2097,12 +2097,9 @@ fn a_dispatch_that_cannot_write_the_config_launches_without_the_flag() {
 /// fails before the agent ever starts.
 #[test]
 fn the_prompt_reaches_claude_as_an_operand_not_as_a_flag_value() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().unwrap();
     let stub = dir.path().join("claude-stub");
-    std::fs::write(&stub, "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\n").unwrap();
-    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_exec::write_executable(&stub, "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\n");
     let prompt = "This worktree was reused from a previous attempt";
     std::fs::write(dir.path().join(".claude-prompt"), prompt).unwrap();
 
@@ -2516,16 +2513,16 @@ fn provision_worktree_does_not_probe_a_start_point_the_fetch_already_proved() {
 /// command with awkward paths and check the stub receives each path verbatim.
 #[test]
 fn an_mcp_config_path_with_shell_metacharacters_reaches_claude_verbatim() {
-    use std::os::unix::fs::PermissionsExt;
-
     for awkward in [
         "My Projects/dispatch-mcp.json",
         "it's here/$HOME/a\"b;c.json",
     ] {
         let dir = tempfile::tempdir().unwrap();
         let stub = dir.path().join("claude-stub");
-        std::fs::write(&stub, "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\n").unwrap();
-        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_exec::write_executable(
+            &stub,
+            "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\n",
+        );
         std::fs::write(dir.path().join(".claude-prompt"), "the prompt").unwrap();
 
         let cmd = prompt_launch_command(

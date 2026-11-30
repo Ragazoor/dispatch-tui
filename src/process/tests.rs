@@ -176,8 +176,7 @@ fn claude_quoted_survives_the_launcher_command_shape() {
     for name in ["claude bin", "cla'ude", "claude"] {
         let dir = tempfile::tempdir().unwrap();
         let bin = dir.path().join(name);
-        std::fs::write(&bin, "#!/bin/sh\nprintf 'ran:%s' \"$1\"\n").unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_exec::write_executable(&bin, "#!/bin/sh\nprintf 'ran:%s' \"$1\"\n");
 
         let bins = AgentBinaries {
             claude: bin.to_string_lossy().into_owned(),

@@ -8,7 +8,6 @@
 //! agent's cwd happens to be on.
 
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -32,8 +31,7 @@ fn fake_dispatch(dir: &Path, exit_code: i32) -> (PathBuf, PathBuf) {
         log.display()
     );
     let path = bin.join("dispatch");
-    std::fs::write(&path, body).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dispatch_tui::test_exec::write_executable(&path, &body);
     (bin, log)
 }
 

@@ -284,7 +284,6 @@ fn cve_feed_paginates_dependabot_alerts() {
 /// Runs `scripts/fetch-reviews.sh` with the given `teams.conf` body and a stub
 /// `gh` whose body is `gh_body`. Returns (success, stdout, stderr).
 fn run_fetch_reviews(teams_conf: &str, gh_body: &str) -> (bool, String, String) {
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("fetch-reviews.sh");
     std::fs::write(&script, repo_file("scripts/fetch-reviews.sh")).unwrap();
@@ -293,8 +292,7 @@ fn run_fetch_reviews(teams_conf: &str, gh_body: &str) -> (bool, String, String) 
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let gh = bin.join("gh");
-    std::fs::write(&gh, format!("#!/usr/bin/env bash\n{gh_body}\n")).unwrap();
-    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dispatch_tui::test_exec::write_executable(&gh, &format!("#!/usr/bin/env bash\n{gh_body}\n"));
     let path = format!(
         "{}:{}",
         bin.display(),
@@ -351,7 +349,6 @@ fn fetch_reviews_fails_the_emission_when_a_search_fails() {
 /// Runs a script from a temp dir with the given `bots.conf` and a stub `gh`
 /// that answers everything with an empty list. Returns (success, stdout, stderr).
 fn run_with_bots_conf(script_rel: &str, bots_conf: &str) -> (bool, String, String) {
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let name = std::path::Path::new(script_rel).file_name().unwrap();
     let script = dir.path().join(name);
@@ -362,8 +359,7 @@ fn run_with_bots_conf(script_rel: &str, bots_conf: &str) -> (bool, String, Strin
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let gh = bin.join("gh");
-    std::fs::write(&gh, format!("#!/usr/bin/env bash\n{GH_OK}\n")).unwrap();
-    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dispatch_tui::test_exec::write_executable(&gh, &format!("#!/usr/bin/env bash\n{GH_OK}\n"));
     let path = format!(
         "{}:{}",
         bin.display(),

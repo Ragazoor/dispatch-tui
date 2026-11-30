@@ -169,10 +169,7 @@ fn spawn_hook_harness(
         observed.display()
     );
     let dispatch_shim = bin.join("dispatch");
-    std::fs::write(&dispatch_shim, shim).unwrap();
-    let mut p = std::fs::metadata(&dispatch_shim).unwrap().permissions();
-    p.set_mode(0o755);
-    std::fs::set_permissions(&dispatch_shim, p).unwrap();
+    crate::test_exec::write_executable(&dispatch_shim, &shim);
 
     let path = format!(
         "{}:{}",
@@ -652,10 +649,7 @@ fn pr_gate_hook_invokes_gate_only_for_gh_pr_create() {
         observed.display()
     );
     let dispatch_shim = bin.join("dispatch");
-    std::fs::write(&dispatch_shim, shim).unwrap();
-    let mut p = std::fs::metadata(&dispatch_shim).unwrap().permissions();
-    p.set_mode(0o755);
-    std::fs::set_permissions(&dispatch_shim, p).unwrap();
+    crate::test_exec::write_executable(&dispatch_shim, &shim);
     let path = format!(
         "{}:{}",
         bin.display(),

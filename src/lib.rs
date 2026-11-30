@@ -38,6 +38,8 @@ pub mod store;
 pub mod store_connection;
 pub mod sync;
 #[cfg(any(test, feature = "test-support"))]
+pub mod test_exec;
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_git;
 #[cfg(test)]
 mod test_log;

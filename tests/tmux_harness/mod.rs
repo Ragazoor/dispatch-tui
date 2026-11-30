@@ -40,8 +40,6 @@
 //!   windows *production* creates are observed, since `tmux::new_window` starts
 //!   the default shell and takes no command (`tests/tmux_lifecycle.rs`).
 
-use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -531,10 +529,7 @@ exec cat >> "{log}"
         log = log.display(),
         name = name,
     );
-    let mut f = std::fs::File::create(&path).expect("create stub");
-    f.write_all(script.as_bytes()).expect("write stub");
-    f.set_permissions(std::fs::Permissions::from_mode(0o755))
-        .expect("chmod stub");
+    dispatch_tui::test_exec::write_executable(&path, &script);
 }
 
 /// One recorded stub invocation: which binary ran, in which pane, from which
