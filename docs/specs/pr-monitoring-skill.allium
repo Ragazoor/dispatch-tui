@@ -19,8 +19,9 @@
 --   - Answer everything, unless told not to. Every comment gets an answer
 --     except one that asks to be ignored, in its rendered text or in a
 --     hidden HTML comment. The agent's own replies carry the hidden
---     ignore marker, so it never answers itself, and a comment followed in
---     its thread by an ignore-marked reply is handled. The state lives on
+--     ignore marker, so it never answers itself. An inline thread is
+--     handled when its last comment is a marked reply; a review body or a
+--     conversation comment when a marked reply links it. The state lives on
 --     the PR, so it survives a restart, and nothing is kept on disk.
 --   - The agent posts as the operator's own GitHub account, so the author
 --     of a comment cannot tell the agent's replies from the operator's
@@ -60,9 +61,9 @@ entity ReviewComment {
     -- True when the comment asks to be ignored, in its text or in a hidden
     -- HTML comment. Every reply the agent posts is ignore-marked.
     asks_to_be_ignored: Boolean
-    -- True when an ignore-marked reply follows it in its thread. Review
-    -- bodies and conversation comments share one thread, the PR's
-    -- conversation.
+    -- True when the agent already answered it: for an inline comment, its
+    -- thread's last comment is an ignore-marked reply; for a review body or
+    -- a conversation comment, an ignore-marked reply links its html_url.
     followed_by_marked_reply: Boolean
     -- True when the thread is resolved on GitHub.
     thread_resolved: Boolean
@@ -168,9 +169,12 @@ surface PrMonitoringSession {
         -- conversation comments, every page of each (StartMonitoring).
 
     @guarantee AnswersEverythingNotMarked
-        -- Every comment gets an answer unless it asks to be ignored, an
-        -- ignore-marked reply already follows it in its thread, or its
-        -- thread is resolved (ReviewComment.needs_answer).
+        -- Every comment gets an answer unless it asks to be ignored, the
+        -- agent already answered it (an inline thread ending in a marked
+        -- reply, or a marked reply linking a review body or conversation
+        -- comment), or its thread is resolved. The agent reads the thread
+        -- again just before it replies, so a comment that arrived meanwhile
+        -- is not lost (ReviewComment.needs_answer).
 
     @guarantee RepliesAreIgnoreMarked
         -- Every reply the agent posts ends with the hidden marker
@@ -210,7 +214,8 @@ surface PrMonitoringSession {
 
     @guarantee KeepsThePrShape
         -- The PR's title, base and draft state stay as they are unless the
-        -- operator asks. The body is still kept true after a fix
+        -- operator asks; this overrides KeepsItCurrent's title edit. Only the
+        -- body is kept true after a fix
         -- (pull-request-skill.allium: KeepsItCurrent).
 
     @guarantee RepliesOnlyInThePr
