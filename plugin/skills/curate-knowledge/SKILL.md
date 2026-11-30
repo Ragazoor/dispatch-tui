@@ -14,7 +14,8 @@ description: >-
 
 The store is an inbox. A finding lives in the repo it is about when that repo
 has a place for it. The store keeps only what has no home at all: how an
-outside system or tool behaves. You sort entries; you write no home. **Edit no
+outside system or tool behaves, and what only a repo the operator does not
+own could hold. You sort entries; you write no home. **Edit no
 file and commit nothing.** Every change to a repo goes into a task you file;
 your own work is store calls.
 
@@ -63,6 +64,11 @@ for this epic is simply not carried on.
 
 ## Step 3: Sort each entry
 
+**A repo the operator does not own holds no home for a fold-in.** Their
+change there lands through someone else's review: a shared team repo or an
+upstream project. A fold-in in a repo the operator owns that ended on the
+done path does not count: its entries still have their home.
+
 Ask these questions in order. The first yes decides.
 
 1. **Does a check or test make it needless?** If a failing check for a
@@ -70,27 +76,23 @@ Ask these questions in order. The first yes decides.
    Sort it `file_task` to its repo, naming the check to write. If the check
    already exists, sort it `delete`.
 2. **Does its repo have a home for it?** A doc, spec, skill, `CLAUDE.md` or
-   a check. Sort it `file_task` and name the repo and the file. This holds for
-   every repo, the dispatch repo and your own included. If the home already
-   says it, sort it `delete`.
+   a check. Sort it `file_task` and name the repo and the file. This holds
+   for every repo the operator owns, the dispatch repo and your own included.
+   If the home already says it, sort it `delete`.
 3. **Is it true only for a finished epic or project, stale, or wrong?** Sort
    it `delete`. A stale or wrong entry is deleted even when it names a home.
 4. **Is it an operator's preference or decision?** Ask one question: would it
    still hold in another repo? No: it is a decision about a repo; sort it
-   `file_task` to that repo's home. Yes: it is the operator's personal
-   preference; sort it `propose`. A preference or decision is never kept.
-5. **Else, is it about an outside system?** Sort it `keep`. A kept entry sits
-   at repo scope (the repo it concerns) or user scope (every repo).
+   `file_task` to that repo's home, or `keep` when the operator does not own
+   that repo. Yes: it is the operator's personal preference; sort it
+   `propose`. A preference or decision is never kept otherwise.
+5. **Else, is it about an outside system, or about a repo the operator does
+   not own?** Sort it `keep`. A kept entry sits at repo scope (the repo it
+   concerns) or user scope (every repo). Kept and marked sorted, an entry of
+   a repo the operator does not own does not come back as the same fold-in
+   every run.
 
 If none fits, it is no lasting knowledge: sort it `delete`.
-
-**A repo the operator does not own holds no home for a fold-in.** Their
-change there lands through someone else's review: a shared team repo or an
-upstream project. Where a question above would sort an entry `file_task`
-into such a repo, keep it at that repo's scope instead, like an
-outside-system fact. Marked sorted, it does not come back as the same
-fold-in every run. A fold-in in a repo the operator owns that ended on the
-done path does not count: sort its entries `file_task` again.
 
 ## Step 4: File the tasks
 

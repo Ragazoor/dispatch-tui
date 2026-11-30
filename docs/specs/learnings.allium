@@ -8,7 +8,8 @@
 --        curators sort the inbox: an epic's orchestrator when its epic is
 --        done, and a weekly gardener task for the rest. Each entry moves to
 --        a home in a repo, stays in the store, or is deleted. What stays is
---        a fact with no repo home, such as how an outside system behaves.
+--        a fact with no repo home, such as how an outside system behaves,
+--        or one whose home only a repo the operator does not own could hold.
 --        Agents rate the entries they act on with learning_rate, and a board
 --        sweep archives stale, unvalued ones. There is no TUI surface.
 -- Includes: the scope model, ranking, the MCP tools (learning_record,
@@ -623,8 +624,8 @@ rule SortAnEntry {
         --
         -- keep. Only an outside-system fact is kept, and an entry whose only
         -- home is in a repo the operator does not own (ANonOwnedRepoIsNoHome).
-        -- An operator preference or decision is never kept
-        -- (PreferencesAndDecisionsMove), unless it is about such a repo.
+        -- An operator preference or decision is never kept otherwise
+        -- (PreferencesAndDecisionsMove).
         -- A kept
         -- entry sits at repo scope (the repo it concerns) or user scope (it
         -- concerns every repo). An epic-scoped entry that is kept is recorded
@@ -668,8 +669,9 @@ rule FileFoldInTasks {
         -- gardener: nobody asked for the task yet, so the operator decides
         -- whether it is wanted (orchestrators.allium:
         -- MarksReadyOnlyWhatIsWanted). A caller whose own task asked for the
-        -- moves, such as a drain, may set it true. A home in a repo always means a task in
-        -- that repo (CuratorsFileTasks).
+        -- moves, such as a drain, may set it true. A home in a repo the
+        -- operator owns always means a task in that repo (CuratorsFileTasks,
+        -- ANonOwnedRepoIsNoHome).
 }
 
 rule FilePreferencesTask {
@@ -825,19 +827,20 @@ surface CurationSkill {
         -- or test make it needless; does its repo have a home for it; is it
         -- true only for a finished epic or project; is it an operator
         -- preference or decision (PreferencesAndDecisionsMove); else is it
-        -- about an outside system.
+        -- about an outside system, or about a repo the operator does not own
+        -- (ANonOwnedRepoIsNoHome).
 
     @guarantee ANonOwnedRepoIsNoHome
         -- A repo the operator does not own, where their change lands through
         -- someone else's review (a shared team repo, an upstream project),
-        -- holds no home for a fold-in. Wherever the sorting questions would
-        -- sort an entry file_task into such a repo, the curator sorts it keep
-        -- at that repo's scope instead, like an outside-system fact, and
-        -- marks it sorted, so no later run files the same fold-in again.
+        -- holds no home for a fold-in. An entry whose home only such a repo
+        -- could hold, a fact or an operator's decision about it, is sorted
+        -- keep at that repo's scope, like an outside-system fact, and marked
+        -- sorted, so no later run files the same fold-in again.
         -- A fold-in in a repo the operator owns that ended on the done path,
         -- such as one whose hooks the operator would not bypass, does not
         -- count: the next run sorts its entries file_task again. Decided
-        -- with the operator on 2026-11-30 (task 99581).
+        -- with the operator on 2026-11-30.
 
     @guarantee MovedEntriesGoWithTheChange
         -- An entry moved to a home is deleted by the agent whose change
@@ -847,17 +850,21 @@ surface CurationSkill {
     @guarantee CuratorsFileTasks
         -- A curator writes no home. The gardener files a fold-in task for
         -- everything that should change, in the dispatch repo as in any
-        -- other, and edits no file itself; the orchestrator does the same
+        -- other repo the operator owns (ANonOwnedRepoIsNoHome), and edits no
+        -- file itself; the orchestrator does the same
         -- (SortAnEntry: file_task, FileFoldInTasks). Each fold-in task is
         -- small and reviewed on its own. A curator's own deletes and keeps
         -- are store calls, not repo edits.
 
     @guarantee PreferencesAndDecisionsMove
         -- An entry that records an operator's preference or decision is
-        -- never kept: the store holds no preference and no decision. The
-        -- curator sorts it by the one question of preferences.allium
-        -- (SortPreference): would it still hold in another repo? No: it is a
-        -- decision about a repo, sorted file_task to that repo's home. Yes:
+        -- never kept: the store holds no preference and no decision, except
+        -- a decision about a repo the operator does not own
+        -- (ANonOwnedRepoIsNoHome). The curator sorts it by the one question
+        -- of preferences.allium (SortPreference): would it still hold in
+        -- another repo? No: it is a decision about a repo, sorted file_task
+        -- to that repo's home, or keep when the operator does not own that
+        -- repo. Yes:
         -- it is a personal preference, sorted propose, and the curator
         -- files a preferences task for it (FilePreferencesTask).
 

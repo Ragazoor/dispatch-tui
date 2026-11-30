@@ -46,7 +46,7 @@ fn curate_knowledge_skill_text_holds_each_curation_guarantee() {
         ),
         (
             "OneSortingRuleForBothCurators",
-            "**Else, is it about an outside system?** Sort it `keep`.",
+            "**Else, is it about an outside system, or about a repo the operator does not own?** Sort it `keep`.",
         ),
         (
             "MovedEntriesGoWithTheChange",
@@ -60,7 +60,7 @@ fn curate_knowledge_skill_text_holds_each_curation_guarantee() {
         ("CuratorsFileTasks", "**One fold-in task per repo**"),
         (
             "CuratorsFileTasks",
-            "the dispatch repo and your own included",
+            "every repo the operator owns, the dispatch repo and your own included",
         ),
         (
             "PreferencesAndDecisionsMove",
@@ -68,7 +68,7 @@ fn curate_knowledge_skill_text_holds_each_curation_guarantee() {
         ),
         (
             "PreferencesAndDecisionsMove",
-            "A preference or decision is never kept.",
+            "A preference or decision is never kept otherwise.",
         ),
         (
             "PreferencesAndDecisionsMove",
@@ -88,7 +88,7 @@ fn curate_knowledge_skill_text_holds_each_curation_guarantee() {
         ),
         (
             "ANonOwnedRepoIsNoHome",
-            "keep it at that repo's scope instead, like an outside-system fact",
+            "or `keep` when the operator does not own that repo",
         ),
         (
             "ANonOwnedRepoIsNoHome",

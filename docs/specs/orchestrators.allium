@@ -722,18 +722,22 @@ rule OrchestratorCuratesItsLearnings {
         --
         -- Each entry, and each note it judges worth keeping, is sorted by
         -- learnings.allium's SortAnEntry:
-        --   - a home in a repo: the orchestrator edits no file (O2), so it
-        --     lists the entry or note in one fold-in task per repo, filed in
-        --     the parent of its epic, or at the root when its epic is one,
+        --   - a home in a repo the operator owns: the orchestrator edits no
+        --     file (O2), so it lists the entry or note in one fold-in task
+        --     per repo, filed in the parent of its epic, or at the root when
+        --     its epic is one,
         --     never in the done epic, which a new task would reopen
         --     (learnings.allium: FileFoldInTasks). That task's agent writes
         --     the home and deletes the entries at its wrap-up;
         --   - an operator's preference or decision: never kept. A decision
-        --     about a repo goes to that repo's fold-in task; a personal
+        --     about a repo goes to that repo's fold-in task (kept instead
+        --     when the operator does not own the repo); a personal
         --     preference goes to one preferences task
         --     (learnings.allium: PreferencesAndDecisionsMove,
         --     FilePreferencesTask);
-        --   - an outside-system fact with no repo home: kept, or recorded,
+        --   - an outside-system fact with no repo home, or a finding whose
+        --     home only a repo the operator does not own could hold
+        --     (learnings.allium: ANonOwnedRepoIsNoHome): kept, or recorded,
         --     at repo or user scope, never epic scope;
         --   - true only for this epic, stale or wrong: deleted with
         --     learning_delete. A note of that kind is simply not carried on.
