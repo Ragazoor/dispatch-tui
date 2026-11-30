@@ -19,7 +19,7 @@ Every comment gets an answer, unless it asks to be ignored, in its text or in a 
 - review bodies: `gh api --paginate repos/<owner>/<repo>/pulls/<n>/reviews` (a review with an empty body only carries inline comments)
 - conversation comments: `gh api --paginate repos/<owner>/<repo>/issues/<n>/comments`
 
-End every reply you post with the hidden line `<!-- pr-monitoring: ignore -->`. You post as the operator's own GitHub account, so the author does not tell your replies from the operator's review; the marker does. It keeps you from answering yourself, and it tells a fresh session what is done. An inline thread is handled when its last comment is a marked reply. A review body or a conversation comment is handled when a marked reply links its `html_url`. A reviewer's follow-up after your reply is new and needs its own answer. The operator's own unmarked comments are review requests like any other.
+End every reply you post with the hidden line `<!-- pr-monitoring: ignore -->`. You post as the operator's own GitHub account, so the author does not tell your replies from the operator's review; the marker does. It keeps you from answering yourself, and it tells a fresh session what is done. An inline thread is handled when its last comment is a marked reply. A review body or a conversation comment is handled when a marked reply links its `html_url`. A reviewer's follow-up after your reply is new and needs its own answer. The operator's own unmarked comments are review requests like any other. <!-- allow-phantom-symbol: a GitHub API field, not a code symbol -->
 
 Skip a thread that is already resolved. The REST lists do not show that; read it with GraphQL:
 
@@ -41,9 +41,9 @@ Keep the PR's title, base and draft state as they are unless the operator asks. 
 
 Answer after the fix is pushed, so the commit SHA you name exists on GitHub. Read the thread again just before you reply: a comment that arrived while you worked needs its own answer, in the same reply or the next. The reply says how the comment was resolved: the commit SHA that fixed it, or why no change was made. Keep it to a sentence or two.
 
-- An inline comment: reply in its review thread, to the thread's first comment (the one with no `in_reply_to_id`); GitHub takes no reply to a reply.
+- An inline comment: reply in its review thread, to the thread's first comment (the one with no `in_reply_to_id`); GitHub takes no reply to a reply. <!-- allow-phantom-symbol: a GitHub API field, not a code symbol -->
   `gh api -X POST repos/<owner>/<repo>/pulls/<n>/comments/<first comment id>/replies -f body=...`
-- A review body or a conversation comment: post one PR comment that links the comment it answers (its `html_url`).
+- A review body or a conversation comment: post one PR comment that links the comment it answers (its `html_url`). <!-- allow-phantom-symbol: a GitHub API field, not a code symbol -->
   `gh api -X POST repos/<owner>/<repo>/issues/<n>/comments -f body=...`
 
 Do not resolve threads; the reviewer does that after checking the fix. Answer only in the PR: no Slack or other messages to people. Write a bare `@name` only to notify a real login.
