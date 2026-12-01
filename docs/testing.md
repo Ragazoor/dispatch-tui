@@ -350,7 +350,7 @@ Tests must never sleep on the wall clock — not to "wait for" `spawn_blocking` 
 
 `scripts/run-evals.sh` always sets `--max-cost-usd` (default 3, or `EVAL_MAX_COST_USD`) and `--runs` (default 3, or `EVAL_RUNS`), and passes other flags through. It also unsets `GRADLE_USER_HOME`, turns off the with-without baseline and keeps the HTML report local. A full run takes a few minutes, so start it in the background from a Claude Code session. The dispatch MCP server is mocked from `plugin/evals/mocks/`; a case never touches the live store.
 
-Things that trip up a new case: an `llm` grader needs `focus: trace` or it reads only the last message; Bash and git do not work inside a run, so state facts such as the branch in the prompt; the layout is in `plugin/evals/README.md`.
+Things that trip up a new case: an `llm` grader needs `focus: trace` or it reads only the last message; a run refuses to start ("registers more linked worktrees than can be screened") when the plugin's git directory has many worktrees, as this repo's main checkout usually does, so a case can be written but not run from a dispatch worktree; Bash and git do not work inside a run, so state facts such as the branch in the prompt; the layout is in `plugin/evals/README.md`.
 
 `plugin/` is embedded with `include_dir!`, so `plugin/evals/` is compiled into the binary too, but the installer skips it (`src/setup/plugins.rs::is_dev_only`) and removes a copy left by an older install. `plugin/evals/results/` is gitignored.
 
