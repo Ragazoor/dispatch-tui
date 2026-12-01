@@ -26,8 +26,10 @@
 --     pr path and the PR gate point here instead of carrying a copy, so the
 --     rules cannot drift apart.
 --   - The reader is a human with a minute. The body is easy to parse:
---     a short opening, a table or before/after where the change has a
---     shape, no summary section and nothing the diff or CI already shows.
+--     a short opening, what is fixed and why, sized to the diff, a table
+--     or before/after where the change has a shape, no summary section and
+--     nothing the diff or CI already shows. How the change works is the
+--     diff's to show.
 --     The review feed shows only a body's first 500 characters, so the
 --     opening carries the PR.
 --   - No template. The body takes the shape of the change; a repo's own PR
@@ -118,7 +120,8 @@ rule WriteTitleAndBody {
     @guidance
         -- The title follows TitleIsOneAction. The body serves
         -- ForAHumanWithAMinute through OpeningCarriesThePr,
-        -- ShowsTheChangeWhereItHasAShape and LeavesOutWhatTheReviewerHas.
+        -- SaysWhatIsFixedAndWhy, ShowsTheChangeWhereItHasAShape and
+        -- LeavesOutWhatTheReviewerHas.
         -- On an open PR this is the re-check after a later push
         -- (KeepsItCurrent).
 }
@@ -190,7 +193,10 @@ surface PullRequestSession {
     @guarantee RepoRulesComeFirst
         -- A repo's own PR template, or PR rules the task or the knowledge
         -- base gives for the repo, come before this skill; it covers what
-        -- they leave open (StartPullRequest).
+        -- they leave open (StartPullRequest). A task that asks the body to
+        -- mention a trade-off, an option not taken or how it was tested is
+        -- not such a rule: that content stays out unless the reviewer must
+        -- act on it (SaysWhatIsFixedAndWhy).
 
     @guarantee OneChangePerPr
         -- The agent reads the commit list and the whole diff before it
@@ -208,14 +214,23 @@ surface PullRequestSession {
         -- matters in a sentence or two, because the review feed shows only
         -- the first 500 characters (WriteTitleAndBody).
 
+    @guarantee SaysWhatIsFixedAndWhy
+        -- The body says what the PR fixes and why, in one or two sentences
+        -- per change, and leaves out how it works, which the diff shows. Its
+        -- length scales with the diff: a small diff gets a few lines, and a
+        -- body near the size of its diff is too long. Testing notes, options
+        -- not taken and trade-offs stay out unless the reviewer must act on
+        -- them, even when the task asks for them (WriteTitleAndBody).
+
     @guarantee ShowsTheChangeWhereItHasAShape
         -- Where the change has a shape, the body shows it: a table, a
         -- before/after, a few lines of example or a small diagram. A bug fix
         -- may need only two sentences, and a small config change two or
         -- three: the problem, the fix and the one caveat, with no
         -- before/after table. What a reviewer must not miss (a
-        -- breaking change, a deploy order, a change another team must make)
-        -- is said once, plainly (WriteTitleAndBody).
+        -- breaking change, a deploy order, a change another team must make, a
+        -- gap the reviewer must act on) is said once, plainly
+        -- (WriteTitleAndBody).
 
     @guarantee LeavesOutWhatTheReviewerHas
         -- No summary section and no recap: the diff shows the files, CI the
@@ -225,9 +240,10 @@ surface PullRequestSession {
         -- before cutting it (WriteTitleAndBody).
 
     @guarantee OperatorPreferences
-        -- The operator prefers short prose and tables to bullet lists in a
-        -- PR body, and a Test plan section only for a dangerous or breaking
-        -- change (WriteTitleAndBody).
+        -- The operator prefers short prose and tables in a PR body. A PR
+        -- with several independent changes may give one bold-led bullet per
+        -- change, each saying what is fixed and why. A Test plan section
+        -- appears only for a dangerous or breaking change (WriteTitleAndBody).
 
     @guarantee NeverReferencesTheDispatchTask
         -- No task id and no "Implements #N": GitHub links #N to an unrelated

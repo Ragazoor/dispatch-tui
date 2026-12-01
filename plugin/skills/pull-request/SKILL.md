@@ -12,7 +12,7 @@ description: >-
 
 A PR is read by a person between other work. Aim for one they can understand, and decide on, in about a minute. Everything below serves that aim, and none of it is a form to fill in: where a point does not fit the change in front of you, use your judgement.
 
-If the repo has its own PR template, or the task or the knowledge base gives PR rules for this repo, those come first. This guide covers what they leave open.
+If the repo has its own PR template, or the task or the knowledge base gives PR rules for this repo, those come first. This guide covers what they leave open. A task that asks the body to mention a trade-off, an option not taken or how you tested is not such a rule: that goes in only if the reviewer must act on it.
 
 ## What goes in
 
@@ -28,21 +28,23 @@ There is no template; the body takes the shape of the change. What makes a body 
 
 The opening carries the PR. Say the situation and why it matters in a sentence or two of plain words. The dispatch review feed shows only the first 500 characters of a body, so a reader who stops there should still know what this is and why it exists.
 
-Show the change where it has a shape. A table of inputs and outputs, a before/after of an interface or a config, a few lines of example, or a small diagram often says in seconds what a paragraph says slowly. A bug fix may need nothing beyond its two opening sentences. A small config change needs two or three sentences: the problem, the fix and the one caveat a reviewer must not miss, with no before/after table and no extra notes. Then say, once and plainly, what a reviewer must not miss: a breaking change, something left out on purpose, a deploy order, a change another team has to make. A heading earns its place when a part is for a different reader, such as that other team.
+The body is what is fixed and why, in one or two sentences per change. Leave out how it works: the diff shows that. Scale the body to the diff: a small diff gets a few lines, and a body near the size of its diff is too long. Testing notes, options not taken and trade-offs stay out unless the reviewer must act on them, even when the task asks for them.
+
+Show the change where it has a shape. A table of inputs and outputs, a before/after of an interface or a config, a few lines of example, or a small diagram often says in seconds what a paragraph says slowly. A bug fix may need nothing beyond its two opening sentences. A small config change needs two or three sentences: the problem, the fix and the one caveat a reviewer must not miss, with no before/after table and no extra notes. Then say, once and plainly, what a reviewer must not miss: a breaking change, a gap the reviewer must act on, a deploy order, a change another team has to make. A heading earns its place when a part is for a different reader, such as that other team.
 
 Leave out what the reviewer already has. The diff shows the files and functions, CI shows the tests, and the files say what they contain. A body that walks through the deliverable section by section is a table of contents, and one that ends with a summary of itself makes the reader read everything twice. The exception is a PR whose point is an argument, such as an ADR or an RFC: reviewers approve the reasoning, so it may belong in the body; ask before you cut it.
 
 A check that works: for each line, would the reviewer miss it if it were gone? If not, cut it.
 
-The operator's standing preferences: short prose and tables rather than bullet lists, and a Test plan section only for a dangerous or breaking change (a migration, auth, billing).
+The operator's standing preferences: short prose and tables, and a Test plan section only for a dangerous or breaking change (a migration, auth, billing). A PR with several independent changes may give one bold-led bullet per change, each saying what is fixed and why.
 
 Do not mention the dispatch task, by id or as "Implements #N": GitHub links `#N` to an unrelated issue or PR in the target repo. Notes meant for a reviewing agent rather than a human go in an HTML comment at the end of the body, out of the rendered preview; the attribution footer your harness requires stays last.
 
-As an illustration, not a template: a PR adding a token-check endpoint that the operator liked opened with two sentences on why a gateway needed it, gave a request → response table, a before/after table for the config another team had to change, and one line each for the deploy order and how to check it on staging. It had no summary and no file list.
+As an illustration, not a template: a PR adding a token-check endpoint that the operator liked opened with two sentences on why a gateway needed it, gave a request → response table, a before/after table for the config another team had to change, and one line each for the deploy order and how to check it on staging. It had no summary and no file list. A 35-line CI follow-up the operator accepted had a one-line opening, one bold-led bullet per change (what it fixes, then why in a sentence) and a one-line request to its reviewer. Its first draft explained each change's mechanism, a trade-off and how it was tested, ran about as long as the diff, and had to be cut.
 
 ## Opening it
 
-For a small fix to an upstream repo, already proven, open the PR directly and explain the problem in its body (the problem, its root cause, the fix, the tests); it needs no separate issue first unless that repo's own rules ask for one. When the task needs a branch to run a GitHub Actions workflow_dispatch deploy from, use the task's own branch. If the task's branch already has a merged PR (`gh pr list --head <branch> --state merged`) and that change was later reverted, tell the user: a re-run is a new task with a new PR.
+For a small fix to an upstream repo, already proven, open the PR directly and explain the problem in its body (the problem, its root cause and the fix); it needs no separate issue first unless that repo's own rules ask for one. When the task needs a branch to run a GitHub Actions workflow_dispatch deploy from, use the task's own branch. If the task's branch already has a merged PR (`gh pr list --head <branch> --state merged`) and that change was later reverted, tell the user: a re-run is a new task with a new PR.
 
 Push the branch with `git push -u origin <branch>`. If the push is rejected, stop and show the user the error; never force-push without their say.
 
