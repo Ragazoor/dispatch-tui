@@ -481,8 +481,9 @@ rule PresentFindings {
         -- A short list, worst first (blocking, should fix, nit). Each entry
         -- has path:line and a severity; the comment as the operator would
         -- write it on the PR (short, direct, a question when the point is a
-        -- question, no hedging, no praise, following any voice notes in
-        -- general.md); the failure scenario in one line; and "(plausible)"
+        -- question, no hedging, no praise, worded in the operator's voice
+        -- (operator-voice-skill.allium: BorrowedVoice), with any voice notes
+        -- in general.md winning where they differ); the failure scenario in one line; and "(plausible)"
         -- when the verifier could not confirm it. It ends with one line:
         -- "Dropped N unconfirmed (step 4) and M by Do not raise (step 5)."
         -- Then the skill stops and waits for the operator

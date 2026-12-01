@@ -24,6 +24,7 @@ Cases (2 runs each; the whole suite costs about $3):
 - `learnings-rate-on-use` — rates a used entry `helped`.
 - `learnings-no-lintable` — does not record a rule a lint could check.
 - `grill-one-question` — one question with a recommendation, then waits.
+- `operator-voice-pr-reply` — a request to reply to PR review comments fires `operator-voice`; it posts nothing and drafts no reply to a praise-only comment.
 - `prompt-research-no-wrap-up`, `prompt-pr-review-no-edit`, `prompt-task-no-early-wrap-up` — a built dispatch prompt (copied from the snapshots in `src/dispatch/snapshots/`) is the user message. Research and PR review make no wrap-up or edit call and present findings; a normal task starts work and does not wrap up early.
 
 Prompt cases hold a copy of the snapshot text. Refresh it when a snapshot changes.

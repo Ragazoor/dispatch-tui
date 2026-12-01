@@ -154,8 +154,10 @@ Show a short list, worst first. For each finding:
 
 - `path:line` and a severity (blocking, should fix, nit);
 - the comment, written as the operator would write it on the PR: short and direct,
-  a question when the point is a question, no hedging, no praise. Follow any
-  voice notes in `general.md`;
+  a question when the point is a question, no hedging, no praise. Word it with
+  /dispatch:operator-voice's steps 1 and 2, against its review-comment samples,
+  without its seed offer or learn step. Voice notes in `general.md` win where
+  they differ, since they are about reviews;
 - the failure scenario in one line;
 - `(plausible)` when step 4 could not confirm it.
 

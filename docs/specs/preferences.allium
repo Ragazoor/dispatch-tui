@@ -14,7 +14,7 @@
 --           skills record a store entry (learnings-skill.allium,
 --           retro-skill.allium); the review and voice folders, which keep
 --           long lists for one kind of work (preference-review.allium,
---           voice-skill.allium); the content of any preference.
+--           operator-voice-skill.allium); the content of any preference.
 --
 -- Design decisions:
 --   - The sorting test is one question: would this still hold in another

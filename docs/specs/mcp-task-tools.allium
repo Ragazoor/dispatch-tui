@@ -2614,9 +2614,9 @@ surface McpTaskTools {
         -- preference files. Its behaviour is specified in its own file
         -- (preference-review.allium: PreferenceReviewSession).
         --
-        -- The /voice skill drafts a message in the operator's voice and learns from
-        -- their edits. Its behaviour is specified in its own file
-        -- (voice-skill.allium: VoiceSession).
+        -- The /operator-voice skill drafts any text the operator posts or sends as
+        -- their own in their voice, and learns from their edits. Its behaviour is
+        -- specified in its own file (operator-voice-skill.allium: VoiceSession).
         --
         -- The /pull-request skill guides an agent through what goes into one
         -- PR, its title and body, opening it and keeping it current. The PR

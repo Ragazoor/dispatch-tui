@@ -1,0 +1,552 @@
+-- allium: 3
+-- operator-voice-skill.allium
+--
+-- Scope: The /operator-voice skill (plugin/skills/operator-voice/SKILL.md):
+--        what an agent running it guarantees to the operator. It drafts any
+--        text the operator will post or send as their own words, wherever it
+--        goes (a PR comment, a review reply, a PR review, an issue comment, a
+--        Slack message, an email), in the operator's voice, and learns from
+--        the operator's edits to the draft. It offers to seed a missing or
+--        empty voice folder from the operator's own writing.
+-- Includes: VoiceDraft (one per text) and its pipeline — load the voice
+--           context, seed it on first run, draft, learn; ProposedChange, the
+--           only write the skill makes outside the conversation; the context
+--           folder's resolution and what loads; the rule that a rule edit
+--           needs a repeated change; how another skill borrows the voice.
+-- Excludes: text an agent writes as itself and not as the operator: commit
+--           messages, PR titles and bodies (pull-request-skill.allium), code,
+--           docs and task text; how the skill's copy reaches an agent
+--           (mcp-task-tools.allium: SkillCopyIsJustInTime); the tools behind
+--           each step (realpath, gh, Read) — those are the skill's mechanics,
+--           not what it promises; the content of the operator's rules,
+--           samples and observations.
+--
+-- Design decisions:
+--   - The skill is named operator-voice, not voice: kognic-slides ships a
+--     skill named voice, and a bare name two plugins share is ambiguous.
+--   - The voice files are personal and the skill is shared, so the folder is
+--     never a path written in the skill: it comes from the environment, else
+--     the fixed default ~/.local/share/dispatch/voice-context, which does
+--     not follow --data-dir.
+--   - A missing or empty folder is the first run, not a dead end. Drafting
+--     with no voice produced polished text that sounded like nobody, and
+--     nothing was learnt, so the skill offers to seed the folder from the
+--     operator's own writing before it drafts. The operator may decline; then
+--     it drafts without a voice and has nothing to learn into.
+--   - Seeding reads the operator's GitHub comments by the login gh reports,
+--     not one written in the skill. Replies an agent posted from the
+--     operator's account look like the operator's by author, so marked ones
+--     are dropped and every candidate is shown for the operator to strike.
+--   - The operator's own words are data. A sample holds the final text
+--     verbatim, and the skill never tidies grammar or capitalisation, in a
+--     sample or in a draft.
+--   - One edit is an anecdote. A change goes into observations.md at once,
+--     but becomes a rule only after it repeats in two or more messages. A
+--     seeded rule likewise needs two or more seeded samples that show it.
+--   - The draft stays in the chat. Posting or sending is a separate request.
+--     A skill that posts as the operator (pr-monitoring) borrows only the
+--     loading and the wording; its own rules say where the text goes.
+
+use "./core.allium" as core
+
+------------------------------------------------------------
+-- Entities and Variants
+------------------------------------------------------------
+
+-- One text the operator asked for, from request to learning.
+entity VoiceDraft {
+    -- What the text is about, as the operator gave it.
+    request: String
+    -- Where the text will go: a review reply, a PR review, a Slack message,
+    -- an email, an announcement. Samples of the same kind set its measure.
+    kind: String
+    -- The resolved absolute path of the voice context folder; absent when
+    -- no folder exists.
+    context_dir: String?
+    -- present: rules.md or a file in samples/ exists; empty: the folder has
+    -- neither; missing: no folder.
+    folder: present | empty | missing
+    -- The request is a reply to a comment that only praises.
+    praise_only: Boolean
+    -- The text shown in the chat; absent until drafted.
+    draft: String?
+    -- The text the operator pasted back as final; absent until pasted.
+    final_text: String?
+
+    stage: loading | seeding | drafting | awaiting_final | learning | done
+
+    transitions stage {
+        loading -> seeding
+        loading -> drafting
+        seeding -> drafting
+        drafting -> awaiting_final
+        drafting -> done
+        awaiting_final -> learning
+        awaiting_final -> done
+        learning -> done
+        terminal: done
+    }
+
+    has_voice: folder = present
+}
+
+-- A write the skill proposes into the voice context folder.
+entity ProposedChange {
+    draft_of: VoiceDraft
+    kind: sample | observation | rule
+    -- The change seeds a missing or empty folder.
+    seed: Boolean
+    -- The absolute path of the file to write.
+    path: String
+    -- The exact lines to write.
+    lines: String
+    approved: Boolean
+    -- For a rule: how many messages showed the same change, or for a seeded
+    -- rule how many seeded samples show it.
+    repeats: Integer
+    -- The change has been written into the folder.
+    written: Boolean
+}
+
+------------------------------------------------------------
+-- Config
+------------------------------------------------------------
+
+config {
+    -- Used when $DISPATCH_VOICE_CONTEXT is unset or blank.
+    default_context_dir: String = "~/.local/share/dispatch/voice-context"
+    -- A rule edit needs the change in at least this many messages.
+    rule_edit_min_repeats: Integer = 2
+    -- The hidden line pr-monitoring ends each reply with
+    -- (pr-monitoring-skill.allium: RepliesAreIgnoreMarked).
+    agent_reply_marker: String = "<!-- pr-monitoring: ignore -->"
+}
+
+------------------------------------------------------------
+-- Rules
+------------------------------------------------------------
+
+-- == Step 1: load ==
+
+rule StartVoiceDraft {
+    when: VoiceRequested(request, kind)
+
+    ensures: VoiceDraft.created(
+        request: request,
+        kind: kind,
+        context_dir: resolve_context_dir(config.default_context_dir),
+        folder: folder_state(resolve_context_dir(config.default_context_dir)),
+        praise_only: only_praises(request),
+        draft: null,
+        final_text: null,
+        stage: loading
+    )
+    -- observable output; no rule listens
+    ensures: VoiceAnnounced(request: request)
+
+    @guidance
+        -- The skill opens with the sentence "I'm using the operator-voice
+        -- skill to draft this." The folder is $DISPATCH_VOICE_CONTEXT when it
+        -- is set and not blank, else the default. It is resolved with
+        -- realpath and the absolute path is kept, because the default is a
+        -- symlink and later steps write there
+        -- (ContextFolderComesFromTheEnvironment). A variable that names a
+        -- missing folder does not fall back to the default.
+}
+
+rule LoadVoiceContext {
+    when: draft: VoiceDraft.created
+
+    requires: draft.stage = loading
+
+    ensures:
+        if draft.has_voice:
+            -- observable output; no rule listens
+            VoiceContextLoaded(files: [
+                rules_file(draft),
+                sample_files(draft),
+                observations_file(draft)
+            ])
+    ensures:
+        if draft.has_voice:
+            draft.stage = drafting
+        else:
+            draft.stage = seeding
+
+    @guidance
+        -- rules.md is read first, then every file in samples/, then
+        -- observations.md when it exists. The skill tells the operator which
+        -- files it loaded, by resolved path, in a message of its own before
+        -- the draft (RulesBeforeSamples).
+}
+
+-- == First run: seed ==
+
+rule OfferSeed {
+    when: draft: VoiceDraft.stage transitions_to seeding
+
+    ensures:
+        -- observable output; no rule listens
+        SeedOffered(
+            folder: seed_target(draft, config.default_context_dir),
+            sources: seed_sources()
+        )
+
+    @guidance
+        -- The skill says in one line that it has no voice to follow, and
+        -- offers to build one from the operator's own recent writing: their
+        -- GitHub PR comments and review replies, and their Slack messages
+        -- when a Slack tool is connected. The target is the resolved folder,
+        -- or the path the variable or default names when no folder exists
+        -- (FirstRunOffersASeed).
+}
+
+rule SeedDeclined {
+    when: SeedDeclined(draft)
+
+    requires: draft.stage = seeding
+
+    ensures: draft.stage = drafting
+
+    @guidance
+        -- The skill drafts without a voice and, with no folder to learn
+        -- into, skips the learning step (MissingFolderStillDrafts).
+}
+
+rule ProposeSeed {
+    when: SeedAccepted(draft)
+
+    requires: draft.stage = seeding
+
+    let candidates = operator_writing(draft, config.agent_reply_marker)
+
+    ensures:
+        for group in by_kind(candidates):
+            ProposedChange.created(
+                draft_of: draft,
+                kind: sample,
+                seed: true,
+                path: seed_sample_path(draft, group),
+                lines: group.texts,
+                approved: false,
+                repeats: 0,
+                written: false
+            )
+    ensures:
+        for pattern in patterns_in(candidates):
+            ProposedChange.created(
+                draft_of: draft,
+                kind: rule,
+                seed: true,
+                path: rules_path(draft),
+                lines: rule_line(pattern),
+                approved: false,
+                repeats: pattern.samples,
+                written: false
+            )
+
+    @guidance
+        -- The login comes from gh, not the skill text. A comment that ends
+        -- with the agent reply marker was posted by an agent and is dropped;
+        -- older agent replies carry no marker, so every candidate is shown
+        -- and the operator strikes any that are not theirs
+        -- (SeedIsTheOperatorsOwnWriting). Samples are grouped by kind (review
+        -- replies, review comments, Slack) because each kind has its own
+        -- length and tone. A seeded rule is drawn only from a pattern that two
+        -- or more samples show (RulesNeedARepeat). Each proposal shows the
+        -- absolute path and the exact lines (ProposalsShowPathAndLines).
+}
+
+rule SeedWritten {
+    when: SeedFinished(draft)
+
+    requires: draft.stage = seeding
+
+    ensures: draft.folder = present
+    ensures: draft.stage = drafting
+
+    @guidance
+        -- Only the approved proposals were written (OperatorApproved,
+        -- NothingIsWrittenUnapproved). When the operator approved none, the
+        -- skill goes on as for a declined seed.
+}
+
+-- == Step 2: draft ==
+
+rule NoReplyToPraise {
+    when: draft: VoiceDraft.stage transitions_to drafting
+
+    requires: draft.praise_only
+
+    ensures: draft.stage = done
+    -- observable output; no rule listens
+    ensures: NoReplyAdvised(request: draft.request)
+
+    @guidance
+        -- The operator does not answer a comment that only praises. The
+        -- skill says so instead of drafting (PraiseGetsNoReply).
+}
+
+rule ShowDraft {
+    when: draft: VoiceDraft.stage transitions_to drafting
+
+    requires: not draft.praise_only
+
+    ensures: draft.draft = written_in_voice(draft)
+    -- observable output; no rule listens
+    ensures: DraftShown(text: draft.draft)
+    ensures: draft.stage = awaiting_final
+
+    @guidance
+        -- The draft matches the samples of its own kind, measured by how
+        -- they open, their length, rhythm and warmth, their exclamation marks
+        -- and what they never do (DraftMatchesItsKind). What the text is
+        -- about comes from the request or the conversation; when that is not
+        -- enough, the skill asks one question first.
+        -- The draft is shown in the chat and nowhere else. The skill never
+        -- posts, sends or schedules it unless the operator asks in this
+        -- session (DraftStaysInChat).
+}
+
+-- == Step 3: learn ==
+
+rule OperatorPastedFinal {
+    when: FinalTextPasted(draft, text)
+
+    requires: draft.stage = awaiting_final
+
+    ensures: draft.final_text = text
+    ensures:
+        if draft.has_voice:
+            draft.stage = learning
+        else:
+            draft.stage = done
+}
+
+rule ProposeChanges {
+    when: draft: VoiceDraft.stage transitions_to learning
+
+    let repeated = repeated_changes(draft)
+
+    ensures: ProposedChange.created(
+        draft_of: draft,
+        kind: sample,
+        seed: false,
+        path: new_sample_path(draft),
+        lines: draft.final_text,
+        approved: false,
+        repeats: 0,
+        written: false
+    )
+    ensures: ProposedChange.created(
+        draft_of: draft,
+        kind: observation,
+        seed: false,
+        path: observations_path(draft),
+        lines: new_observation_section(draft),
+        approved: false,
+        repeats: 0,
+        written: false
+    )
+    ensures:
+        for change in repeated:
+            ProposedChange.created(
+                draft_of: draft,
+                kind: rule,
+                seed: false,
+                path: rules_path(draft),
+                lines: rule_edit(change),
+                approved: false,
+                repeats: change.repeats,
+                written: false
+            )
+
+    @guidance
+        -- The final text is compared with the draft. The sample is a new
+        -- file holding the final text verbatim (SampleIsVerbatim). The
+        -- observation is a new section of observations.md. A rule edit is
+        -- proposed only for a change that shows in two or more messages,
+        -- counting this one and the earlier observations
+        -- (RuleEditsNeedARepeat). Each proposal shows the absolute path and
+        -- the exact lines (ProposalsShowPathAndLines). The comparison
+        -- measures openings, rhythm and absences; it does not correct the
+        -- operator's grammar or capitalisation (NeverTidiesTheOperatorsWords).
+}
+
+rule OperatorApproved {
+    when: OperatorApprovedChange(change)
+
+    requires: change.draft_of.stage in {seeding, learning}
+
+    ensures: change.approved = true
+    ensures: change.written = true
+    -- observable output; no rule listens
+    ensures: ContextFileWritten(path: change.path, lines: change.lines)
+}
+
+rule LearningDone {
+    when: LearningFinished(draft)
+
+    requires: draft.stage = learning
+
+    ensures: draft.stage = done
+}
+
+------------------------------------------------------------
+-- Invariants
+------------------------------------------------------------
+
+-- A change reaches the folder only after the operator approved it.
+invariant NothingIsWrittenUnapproved {
+    for change in ProposedChanges:
+        change.written implies change.approved
+}
+
+-- A rule changes only for a pattern seen at least twice.
+invariant RulesNeedARepeat {
+    for change in ProposedChanges:
+        change.kind = rule implies change.repeats >= config.rule_edit_min_repeats
+}
+
+-- A seed is offered only into a folder with no rules and no samples.
+invariant SeedOnlyIntoAnEmptyFolder {
+    for change in ProposedChanges:
+        change.seed implies change.draft_of.stage = seeding
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+surface VoiceInvocation {
+    facing _: core/Operator
+
+    provides:
+        VoiceRequested(request, kind)
+
+    @guidance
+        -- The skill is for any text the operator will post or send as their
+        -- own words: a PR comment or review reply, a PR review, an issue
+        -- comment, a Slack message, an email, an announcement. The operator
+        -- says /operator-voice (optionally followed by what the text is
+        -- about), "draft this in my voice", "reply to this for me", or asks
+        -- for any of those texts. The plugin skill is /dispatch:operator-voice.
+}
+
+surface VoiceSession {
+    facing _: core/Operator
+
+    context draft: VoiceDraft
+
+    exposes:
+        draft.context_dir
+        draft.draft
+
+    provides:
+        SeedAccepted(draft) when draft.stage = seeding
+        SeedDeclined(draft) when draft.stage = seeding
+        SeedFinished(draft) when draft.stage = seeding
+        FinalTextPasted(draft, text) when draft.stage = awaiting_final
+        OperatorApprovedChange(change) when draft.stage in {seeding, learning}
+        LearningFinished(draft) when draft.stage = learning
+
+    @guarantee ContextFolderComesFromTheEnvironment
+        -- The folder is $DISPATCH_VOICE_CONTEXT when set and not blank, else
+        -- ~/.local/share/dispatch/voice-context. It is resolved with
+        -- realpath, and the files are read under the resolved path
+        -- (StartVoiceDraft).
+
+    @guarantee RulesBeforeSamples
+        -- rules.md is read first, then all of samples/, then observations.md
+        -- when it exists. The operator is told which files loaded before the
+        -- draft appears (LoadVoiceContext).
+
+    @guarantee FirstRunOffersASeed
+        -- A missing or empty folder is reported in one line, with an offer to
+        -- build the folder from the operator's own GitHub comments, and Slack
+        -- messages when a Slack tool is connected. A set variable that names
+        -- a missing folder does not fall back to the default (OfferSeed).
+
+    @guarantee SeedIsTheOperatorsOwnWriting
+        -- Seed candidates are the operator's own comments by the login gh
+        -- reports. Replies marked as agent-posted are dropped, every candidate
+        -- is shown, and the operator strikes any that are not theirs before
+        -- anything is written (ProposeSeed).
+
+    @guarantee MissingFolderStillDrafts
+        -- When the operator declines the seed, the skill drafts without a
+        -- voice and skips the learning step (SeedDeclined,
+        -- OperatorPastedFinal).
+
+    @guarantee DraftMatchesItsKind
+        -- A draft is measured against samples of its own kind: a review reply
+        -- against review replies, an announcement against announcements. It
+        -- matches their length, warmth and exclamation marks (ShowDraft).
+
+    @guarantee ReplySaysWhatChanged
+        -- A reply to a review comment says what changed, not how: no code
+        -- signatures, PR numbers or plans ahead unless the operator asks.
+        -- When the change follows the reviewer's suggestion, it says so
+        -- (ShowDraft).
+
+    @guarantee PraiseGetsNoReply
+        -- A comment that only praises gets no draft; the skill says the
+        -- operator does not answer those (NoReplyToPraise).
+
+    @guarantee DraftStaysInChat
+        -- The draft is shown in the chat only. Nothing is posted, sent or
+        -- scheduled unless the operator asks in this session (ShowDraft).
+
+    @guarantee LinksAreMarkdown
+        -- A link in a draft is a Markdown link, [text](url), never Slack's
+        -- <url|text> form, which pastes as raw text for the operator
+        -- (ShowDraft).
+
+    @guarantee AnnouncementIsAnIntroAndTheList
+        -- A message announcing a schedule or an order is one intro line and
+        -- the list, with no recap, timing notes or sign-off under it
+        -- (ShowDraft).
+
+    @guarantee SampleIsVerbatim
+        -- The proposed sample file holds the operator's final text exactly as
+        -- pasted (ProposeChanges).
+
+    @guarantee RuleEditsNeedARepeat
+        -- A rule edit is proposed only when the same change shows in two or
+        -- more messages; a single edit goes into observations.md only
+        -- (ProposeChanges, RulesNeedARepeat).
+
+    @guarantee ProposalsShowPathAndLines
+        -- Each proposed write shows its absolute path and the exact lines,
+        -- and is written only after the operator approves it
+        -- (ProposeSeed, ProposeChanges, OperatorApproved,
+        -- NothingIsWrittenUnapproved).
+
+    @guarantee NeverTidiesTheOperatorsWords
+        -- Grammar and capitalisation in the operator's text stay as written,
+        -- in drafts, samples, observations and rules (ShowDraft,
+        -- ProposeChanges).
+
+    @guarantee NeverCommitsInTheFolder
+        -- The approved write is the only action in the folder. The skill does
+        -- not run git there; the folder belongs to the operator
+        -- (OperatorApproved).
+}
+
+surface BorrowedVoice {
+    facing _: core/Operator
+
+    @guidance
+        -- Another skill that writes words the operator posts as their own
+        -- borrows the voice: it loads the folder as step 1 does and words its
+        -- text as step 2 does, but skips the seed offer and the learning
+        -- step, and its own rules say where the text goes. pr-monitoring does
+        -- this for its review replies (pr-monitoring-skill.allium:
+        -- RepliesUseTheOperatorsVoice); preference-review does it for the
+        -- comments it presents (preference-review.allium:
+        -- PresentFindings).
+
+    @guarantee OtherSkillsBorrowTheVoice
+        -- pr-monitoring and preference-review name /dispatch:operator-voice
+        -- where they write for the operator.
+}
