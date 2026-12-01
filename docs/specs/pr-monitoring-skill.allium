@@ -212,8 +212,9 @@ surface PrMonitoringSession {
         -- answered with one PR comment that links it (ResolveComment).
 
     @guarantee ReplyNamesTheFixOrTheReason
-        -- A reply says how the comment was resolved: the SHA of the pushed
-        -- commit that fixed it, or why no change was made (ResolveComment).
+        -- A reply says how the comment was resolved: what changed, or why no
+        -- change was made. It names no commit SHA, as the operator's own
+        -- replies do not (ResolveComment).
 
     @guarantee RepliesUseTheOperatorsVoice
         -- A reply is posted from the operator's account, so it is worded in

@@ -77,7 +77,7 @@ and what they never do (closers, softeners).
 A one-line reply in the samples means a one-line draft.
 
 A reply to a review comment says what changed, not how: no code signatures,
-PR numbers or plans ahead unless the user asks. When the change follows the
+commit SHAs, PR numbers or plans ahead unless the user asks. When the change follows the
 reviewer's suggestion, credit the reviewer. A comment that only praises gets no reply:
 say so instead of drafting one.
 

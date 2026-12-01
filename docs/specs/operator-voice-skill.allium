@@ -506,7 +506,8 @@ surface VoiceSession {
 
     @guarantee ReplySaysWhatChanged
         -- A reply to a review comment says what changed, not how: no code
-        -- signatures, PR numbers or plans ahead unless the operator asks.
+        -- signatures, commit SHAs, PR numbers or plans ahead unless the
+        -- operator asks.
         -- When the change follows the reviewer's suggestion, it says so
         -- (ShowDraft).
 

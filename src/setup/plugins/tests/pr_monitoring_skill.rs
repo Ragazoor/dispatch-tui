@@ -26,7 +26,11 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
         ("RepliesAreIgnoreMarked", "<!-- pr-monitoring: ignore -->"),
         ("AnswersInTheCommentsThread", "/replies"),
         ("AnswersInTheCommentsThread", "first comment"),
-        ("ReplyNamesTheFixOrTheReason", "commit SHA"),
+        (
+            "ReplyNamesTheFixOrTheReason",
+            "what changed, or why no change was made",
+        ),
+        ("ReplyNamesTheFixOrTheReason", "Name no commit SHA"),
         (
             "AsksBeforeADesignChange",
             "goes to the operator before you act",

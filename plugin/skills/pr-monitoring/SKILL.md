@@ -39,7 +39,7 @@ Keep the PR's title, base and draft state as they are unless the operator asks. 
 
 ## Answering
 
-Answer after the fix is pushed, so the commit SHA you name exists on GitHub. Read the thread again just before you reply: a comment that arrived while you worked needs its own answer, in the same reply or the next. The reply says how the comment was resolved: the commit SHA that fixed it, or why no change was made. It goes out under the operator's name, so word it in their voice with /dispatch:operator-voice's steps 1 and 2: load their voice folder and match their review-reply samples, as short as those are. Skip that skill's seed offer and learn step; with no voice folder, keep the reply to a sentence or two.
+Answer after the fix is pushed, so the reviewer can see it. Read the thread again just before you reply: a comment that arrived while you worked needs its own answer, in the same reply or the next. The reply says how the comment was resolved: what changed, or why no change was made. Name no commit SHA. It goes out under the operator's name, so word it in their voice with /dispatch:operator-voice's steps 1 and 2: load their voice folder and match their review-reply samples, as short as those are. Skip that skill's seed offer and learn step; with no voice folder, keep the reply to a sentence or two.
 
 - An inline comment: reply in its review thread, to the thread's first comment (the one with no `in_reply_to_id`); GitHub takes no reply to a reply. <!-- allow-phantom-symbol: a GitHub API field, not a code symbol -->
   `gh api -X POST repos/<owner>/<repo>/pulls/<n>/comments/<first comment id>/replies -f body=...`
