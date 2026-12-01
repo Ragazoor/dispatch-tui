@@ -912,6 +912,12 @@ and a later agent picks up and fixes any breakage the combination causes
 (`AgentsRunTheVerifyCommand` in `docs/specs/mcp-task-tools.allium`). Assume a
 function you did not write may have been rewritten since you read it.
 
+**Rebase is this repo's wrap-up path.** Every task in the dispatch repo wraps
+up by rebasing straight onto `main`; the operator decided this on 2026-11-25
+(epic #69708, note #40). An orchestrator asked the wrap-up path question for a
+task in this repo answers "rebase" without passing it to the operator. A task
+whose own description names another path keeps that path.
+
 **On the rebase path, rebase rather than merge.** The wrap-up rebase is a plain
 `git rebase <base>` (`src/dispatch/finish.rs`), which drops merge commits and
 replays the commits under them. A conflict you resolved in a merge commit comes
