@@ -228,8 +228,8 @@ surface PullRequestSession {
         -- may need only two sentences, and a small config change two or
         -- three: the problem, the fix and the one caveat, with no
         -- before/after table. What a reviewer must not miss (a
-        -- breaking change, a deploy order, a change another team must make, a
-        -- gap the reviewer must act on) is said once, plainly
+        -- breaking change, a deploy order, a change another team must make,
+        -- something left out on purpose that the reviewer must act on) is said once, plainly
         -- (WriteTitleAndBody).
 
     @guarantee LeavesOutWhatTheReviewerHas
@@ -240,9 +240,9 @@ surface PullRequestSession {
         -- before cutting it (WriteTitleAndBody).
 
     @guarantee OperatorPreferences
-        -- The operator prefers short prose and tables in a PR body. A PR
-        -- with several independent changes may give one bold-led bullet per
-        -- change, each saying what is fixed and why. A Test plan section
+        -- The operator prefers short prose and tables to bullet lists in a
+        -- PR body. The exception is a PR with several independent changes,
+        -- which may give one bold-led bullet per change, each saying what is fixed and why. A Test plan section
         -- appears only for a dangerous or breaking change (WriteTitleAndBody).
 
     @guarantee NeverReferencesTheDispatchTask

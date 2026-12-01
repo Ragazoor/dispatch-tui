@@ -42,6 +42,7 @@ fn pull_request_skill_text_holds_each_session_guarantee() {
             "A small config change needs two or three sentences",
         ),
         ("LeavesOutWhatTheReviewerHas", "table of contents"),
+        ("OperatorPreferences", "bullet lists"),
         ("OperatorPreferences", "one bold-led bullet per change"),
         ("OperatorPreferences", "dangerous or breaking"),
         (
