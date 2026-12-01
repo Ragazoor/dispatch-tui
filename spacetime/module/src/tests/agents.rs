@@ -109,7 +109,7 @@ fn every_agent_name_is_short_and_unique() {
         assert!(seen.insert(*name), "duplicate name {name}");
         assert!(validate_agent_name(name).is_ok(), "{name}");
     }
-    assert!(AGENT_NAMES.len() >= 500, "{}", AGENT_NAMES.len());
+    assert!(AGENT_NAMES.len() >= 2000, "{}", AGENT_NAMES.len());
     for kept in ["ada", "linus", "grace"] {
         assert!(AGENT_NAMES.contains(&kept), "{kept}");
     }

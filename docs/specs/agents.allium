@@ -60,7 +60,7 @@
 --     Claude Code session name (`--name ada`), so ListAgents and SendMessage
 --     address it by name. The tmux WINDOW keeps its `task-<id>` name: the
 --     window belongs to the task's worktree and the board finds it by task.
---   - A11, the name list. Over six hundred short first names (three to seven
+--   - A11, the name list. Over two thousand short first names (three to seven
 --     lowercase ASCII letters) from many cultures, easy to read and say. The
 --     list leaves out names that are also common English words or tool names
 --     (will, mark, max, june, rose, ruby, julia, jack, perl and the like). It
