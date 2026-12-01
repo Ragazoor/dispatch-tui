@@ -34,7 +34,7 @@ Read `rules.md` first, then every file in `samples/`. A missing file is
 normal. `observations.md` holds past edits; read it too if it exists.
 
 Tell the user which files you loaded, by the resolved path, as its own message
-before the draft.
+before the draft. With nothing to load, go to the first-run section instead.
 
 ## First run: seed the folder
 
@@ -62,7 +62,8 @@ If the user declines, draft without a voice and skip step 3. If they accept:
 
 Show each proposal as step 3 does: the absolute path and the exact lines.
 Write only after the user approves; create the folder with the first approved
-write. Then load it as step 1 does and draft.
+write. Then load it as step 1 does and draft. If they approve none, go on as
+if they had declined.
 
 ## Step 2: Draft
 
@@ -71,8 +72,8 @@ is not enough, ask one question.
 
 Match the samples of the same kind, not a generic polished tone: a review
 reply against review replies, an announcement against announcements. Measure
-them as `kognic-slides:voice` does: how they open, their length and rhythm,
-their warmth and exclamation marks, what they never do (closers, softeners).
+how they open, their length and rhythm, their warmth and exclamation marks,
+and what they never do (closers, softeners).
 A one-line reply in the samples means a one-line draft.
 
 A reply to a review comment says what changed, not how: no code signatures,
@@ -109,6 +110,8 @@ allows. Do not commit in that folder; it belongs to the user.
 
 ## When another skill borrows the voice
 
-A skill that posts as the operator, such as /dispatch:pr-monitoring, uses
-step 1 and step 2 to word its text. It skips the seed offer and step 3, and
-its own rules say where the text goes and what it must carry.
+A skill that writes for the operator, such as /dispatch:pr-monitoring, loads
+the folder as step 1 does and words its text by step 2's measure and its
+rules for replies. It skips the seed offer, the one question, showing the
+draft and waiting, and step 3. Its own rules decide which comments get an
+answer, where the text goes and what it must carry.

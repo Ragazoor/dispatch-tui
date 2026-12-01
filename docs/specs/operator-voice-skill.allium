@@ -273,6 +273,14 @@ rule SeedWritten {
     ensures:
         if written.count > 0:
             draft.folder = present
+    ensures:
+        if written.count > 0:
+            -- observable output; no rule listens
+            VoiceContextLoaded(files: [
+                rules_file(draft),
+                sample_files(draft),
+                observations_file(draft)
+            ])
     ensures: draft.stage = drafting
 
     @guidance
@@ -552,8 +560,10 @@ surface BorrowedVoice {
     @guidance
         -- Another skill that writes words the operator posts as their own
         -- borrows the voice: it loads the folder as step 1 does and words its
-        -- text as step 2 does, but skips the seed offer and the learning
-        -- step, and its own rules say where the text goes. pr-monitoring does
+        -- text by step 2's measure and its rules for replies. It skips the
+        -- seed offer, the one question, showing the draft and waiting, and
+        -- the learning step. Its own rules decide which comments get an
+        -- answer, where the text goes and what it must carry. pr-monitoring does
         -- this for its review replies (pr-monitoring-skill.allium:
         -- RepliesUseTheOperatorsVoice); preference-review does it for the
         -- comments it presents (preference-review.allium:

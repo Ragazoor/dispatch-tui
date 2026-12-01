@@ -69,6 +69,10 @@ fn operator_voice_skill_text_holds_each_session_guarantee() {
         ("SampleIsVerbatim", "the final text verbatim"),
         ("RuleEditsNeedARepeat", "in two or more messages"),
         (
+            "RulesNeedARepeat",
+            "Write a rule only for a pattern two or more samples show",
+        ),
+        (
             "RuleEditsNeedARepeat",
             "A single edit goes into `observations.md` only",
         ),
