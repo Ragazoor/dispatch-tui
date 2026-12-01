@@ -50,7 +50,9 @@ If the user declines, draft without a voice and skip step 3. If they accept:
    (`gh search prs --commenter=@me --sort updated --limit 15 --json repository,number`),
    then read each PR's inline comments and conversation comments with
    `--paginate` and keep those whose author is the login. If a Slack tool is
-   connected, add their own recent Slack messages.
+   connected, add their own recent Slack messages, but first check that the
+   messages it calls theirs carry the user's own name: a Slack tool can be
+   signed in as someone else.
 3. Drop every comment that ends with `<!-- pr-monitoring: ignore -->`: an
    agent posted it from their account. Older agent replies carry no marker,
    so show every candidate and let the user strike any that are not theirs.

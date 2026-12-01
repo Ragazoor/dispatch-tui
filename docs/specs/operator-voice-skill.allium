@@ -485,7 +485,8 @@ surface VoiceSession {
     @guarantee FirstRunOffersASeed
         -- A missing or empty folder is reported in one line, with an offer to
         -- build the folder from the operator's own GitHub comments, and Slack
-        -- messages when a Slack tool is connected. A set variable that names
+        -- messages when a Slack tool is connected and signed in as the
+        -- operator. A set variable that names
         -- a missing folder does not fall back to the default (OfferSeed).
 
     @guarantee SeedIsTheOperatorsOwnWriting
