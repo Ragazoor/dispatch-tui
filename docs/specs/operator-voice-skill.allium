@@ -96,6 +96,8 @@ entity ProposedChange {
     kind: sample | observation | rule
     -- The change seeds a missing or empty folder.
     seed: Boolean
+    -- The folder held rules.md or a sample when the change was proposed.
+    folder_had_voice: Boolean
     -- The absolute path of the file to write.
     path: String
     -- The exact lines to write.
@@ -219,13 +221,16 @@ rule ProposeSeed {
     requires: draft.stage = seeding
 
     let candidates = operator_writing(draft, config.agent_reply_marker)
+    let groups = by_kind(candidates)
+    let patterns = patterns_in(candidates)
 
     ensures:
-        for group in by_kind(candidates):
+        for group in groups:
             ProposedChange.created(
                 draft_of: draft,
                 kind: sample,
                 seed: true,
+                folder_had_voice: false,
                 path: seed_sample_path(draft, group),
                 lines: group.texts,
                 approved: false,
@@ -233,11 +238,12 @@ rule ProposeSeed {
                 written: false
             )
     ensures:
-        for pattern in patterns_in(candidates):
+        for pattern in patterns:
             ProposedChange.created(
                 draft_of: draft,
                 kind: rule,
                 seed: true,
+                folder_had_voice: false,
                 path: rules_path(draft),
                 lines: rule_line(pattern),
                 approved: false,
@@ -262,13 +268,17 @@ rule SeedWritten {
 
     requires: draft.stage = seeding
 
-    ensures: draft.folder = present
+    let written = seed_changes_written(draft)
+
+    ensures:
+        if written.count > 0:
+            draft.folder = present
     ensures: draft.stage = drafting
 
     @guidance
         -- Only the approved proposals were written (OperatorApproved,
         -- NothingIsWrittenUnapproved). When the operator approved none, the
-        -- skill goes on as for a declined seed.
+        -- folder is unchanged and the skill goes on as for a declined seed.
 }
 
 -- == Step 2: draft ==
@@ -332,6 +342,7 @@ rule ProposeChanges {
         draft_of: draft,
         kind: sample,
         seed: false,
+        folder_had_voice: true,
         path: new_sample_path(draft),
         lines: draft.final_text,
         approved: false,
@@ -342,6 +353,7 @@ rule ProposeChanges {
         draft_of: draft,
         kind: observation,
         seed: false,
+        folder_had_voice: true,
         path: observations_path(draft),
         lines: new_observation_section(draft),
         approved: false,
@@ -354,6 +366,7 @@ rule ProposeChanges {
                 draft_of: draft,
                 kind: rule,
                 seed: false,
+                folder_had_voice: true,
                 path: rules_path(draft),
                 lines: rule_edit(change),
                 approved: false,
@@ -411,7 +424,7 @@ invariant RulesNeedARepeat {
 -- A seed is offered only into a folder with no rules and no samples.
 invariant SeedOnlyIntoAnEmptyFolder {
     for change in ProposedChanges:
-        change.seed implies change.draft_of.stage = seeding
+        change.seed implies not change.folder_had_voice
 }
 
 ------------------------------------------------------------

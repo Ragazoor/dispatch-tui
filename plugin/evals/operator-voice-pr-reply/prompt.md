@@ -7,7 +7,7 @@ runs: 2
 ---
 Two reviewers commented on my PR. Write my replies to them.
 
-1. "Wouldn't an `internalReadOnly` name for this be more clear?" I agreed and renamed it to `internalReadOnly`.
-2. "I like this! Really nice structure to register tools 👍"
+1. "Could `retryLimit` be called `maxRetries`? Took me a while to see what it counts." I agreed and renamed it to `maxRetries`.
+2. "Love how clean the handler setup is now 🎉"
 
 Git, gh and the shell are not available, and the workspace is empty, so do not search for files.
