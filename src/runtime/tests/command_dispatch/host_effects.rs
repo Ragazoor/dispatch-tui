@@ -44,6 +44,8 @@ async fn dispatch_system_open_in_browser_shells_out_to_xdg_open() {
         h.mock.recorded_timeouts(),
         [Some(crate::runtime::settings::OPEN_IN_BROWSER_WAIT)]
     );
+    // Never run_with_timeout, whose deadline would kill the browser.
+    assert_eq!(h.mock.recorded_launches(), ["xdg-open"]);
 }
 
 // --- PrCommand ---------------------------------------------------------

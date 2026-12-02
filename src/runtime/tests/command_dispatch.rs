@@ -91,6 +91,17 @@ impl ProcessRunner for AnnouncingRunner {
         result
     }
 
+    fn launch(
+        &self,
+        program: &str,
+        args: &[&str],
+        wait: Duration,
+    ) -> anyhow::Result<Option<std::process::ExitStatus>> {
+        let result = self.inner.launch(program, args, wait);
+        self.announce(program, args);
+        result
+    }
+
     fn agent_binaries(&self) -> crate::process::AgentBinaries {
         self.inner.agent_binaries()
     }

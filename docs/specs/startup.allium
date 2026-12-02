@@ -480,12 +480,21 @@ contract ManagedStoreHost {
     -- is a small file in the managed store's own data directory — outside the
     -- module's schema, so a migration cannot reshape it, readable without a
     -- connection, and independent of the board's --data-dir so that every board on
-    -- the managed store reads the same one. A record that exists and cannot
-    -- be read is neither null nor a hash: whether the store is current cannot
-    -- be told, so the launch aborts with module_publish_failed naming the file
-    -- (StopTheManagedStoreWhenStartupAborts) and publishes nothing.
+    -- the managed store reads the same one.
     embedded_module_hash: () -> String
     recorded_module_hash: () -> String?
+
+    -- Why a hash record that exists could not be read, naming the file; null
+    -- when it reads, as a hash or as nothing recorded. An unreadable record
+    -- is neither null nor a hash (AbortWhenTheModuleHashRecordIsUnreadable).
+    module_hash_record_error: () -> String?
+
+    -- Take the lock that serialises publish-and-record across every launch
+    -- on the managed store, waiting for one held elsewhere at most as long as
+    -- a publish may take. Null once it is held; otherwise why not: still held
+    -- elsewhere at the end of the wait, or its file could not be opened or
+    -- locked. Held until the hash is recorded or the launch aborts.
+    take_publish_lock: () -> String?
 
     -- Publish the embedded module to config.managed_database_name, never with
     -- any option that clears existing data.
@@ -802,9 +811,9 @@ enum StartupAbortReason {
     | host_identity_unavailable   -- the host file this machine's Host row lives in is unusable: the file exists and could not be read, the row could not be minted into a new one, or an unnamed machine's label could not be written back
     | spacetime_cli_missing       -- no store is named, so the board would run its own, and the `spacetime` CLI is not on PATH
     | managed_store_port_taken    -- no store is named, and the managed store's address is held by something that is not a store
-    | managed_store_did_not_start -- no store is named, nothing answered on the managed address, and the store started there exited or did not serve HTTP within config.managed_store_start_timeout
+    | managed_store_did_not_start -- no store is named, nothing answered on the managed address, and the store started there exited, did not serve HTTP within config.managed_store_start_timeout, or answered from a listener the board could not place
     | module_needs_manual_migration -- the embedded module differs from the managed store's, and the store would accept it only by deleting data
-    | module_publish_failed       -- the embedded module differs from the managed store's, and publishing it failed for any other reason
+    | module_publish_failed       -- the embedded module differs from the managed store's, and publishing it failed for any other reason; or the module hash record could not be read, or the publish lock could not be taken
     | managed_database_not_owned  -- the `spacetime` CLI is logged in as someone other than the identity that owns the managed database, so it could not publish
     | store_unavailable           -- the first connection to the store failed: unreachable, refused, timed out, not subscribable, or it identified this install as somebody else
     | store_switched              -- the store holds a different database from the one this install's boards last used, and the operator did not pass --accept-store-switch
@@ -1848,9 +1857,25 @@ rule AbortWhenTheCliDoesNotOwnTheManagedDatabase {
         -- nothing is connected to.
 }
 
+rule AbortWhenTheModuleHashRecordIsUnreadable {
+    when: ManagedStoreReady(operator)
+    requires: module_hash_record_error() != null
+
+    ensures: StartupAborted(reason: module_publish_failed)
+
+    @guidance
+        -- Whether the store runs this binary's module cannot be told, so
+        -- nothing is published and nothing is connected to; the abort names
+        -- the file and its error, and stops the store as any abort does
+        -- (StopTheManagedStoreWhenStartupAborts). Reading it as "nothing
+        -- recorded" would republish over a store the operator may have been
+        -- told is current.
+}
+
 rule ConnectWhenTheManagedModuleIsCurrent {
     when: ManagedStoreReady(operator)
     requires:
+        module_hash_record_error() = null
         recorded_module_hash() = embedded_module_hash()
         managed_database_exists()
         not (managed_database_owner() != null
@@ -1882,13 +1907,27 @@ rule ConnectWhenTheManagedModuleIsCurrent {
 rule PublishTheEmbeddedModuleWhenTheStoreDiffers {
     when: ManagedStoreReady(operator)
     requires:
+        module_hash_record_error() = null
         recorded_module_hash() != embedded_module_hash()
             or not managed_database_exists()
         not (managed_database_owner() != null
             and cli_identity() != null
             and managed_database_owner() != cli_identity())
 
-    ensures: ModulePublishFinished(operator, outcome: publish_embedded_module())
+    let lock_failure = take_publish_lock()
+
+    ensures:
+        if lock_failure != null:
+            StartupAborted(reason: module_publish_failed)
+        else:
+            if module_hash_record_error() != null:
+                StartupAborted(reason: module_publish_failed)
+            else:
+                if recorded_module_hash() = embedded_module_hash()
+                    and managed_database_exists():
+                    StoreChosenAtStartup(operator)
+                else:
+                    ModulePublishFinished(operator, outcome: publish_embedded_module())
 
     @guidance
         -- A recorded hash that differs, a store that has recorded none — a
@@ -1913,11 +1952,13 @@ rule PublishTheEmbeddedModuleWhenTheStoreDiffers {
         -- elsewhere is waited for, at most as long as a publish may take. Under
         -- the lock the record is read and the database asked about again: a
         -- launch that held the lock may just have made the store current, and
-        -- then nothing is published (ConnectWhenTheManagedModuleIsCurrent). A
-        -- lock that cannot be taken — still held at the end of that wait, or
-        -- its file cannot be opened or locked — aborts the launch with
-        -- module_publish_failed saying which; the launch never publishes
-        -- without the lock.
+        -- then nothing is published. A lock that cannot be taken aborts the
+        -- launch with module_publish_failed saying why; the launch never
+        -- publishes without the lock. Like any abort, it stops what this
+        -- process holds (StopTheManagedStoreWhenStartupAborts): a board stops
+        -- the store, an import only a store it started. The wait is as long as
+        -- a publish may take, so a lock still held after it belongs to a
+        -- publish that is itself stuck.
 }
 
 rule ConnectOnceTheModuleIsPublished {

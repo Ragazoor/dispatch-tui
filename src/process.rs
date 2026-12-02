@@ -829,6 +829,8 @@ pub struct MockProcessRunner {
     /// How many times [`ProcessRunner::start_sccache_server`] was called.
     sccache_server_starts: std::sync::atomic::AtomicUsize,
     sccache_start_limit: Mutex<Option<Duration>>,
+    /// The programs [`ProcessRunner::launch`] was asked for, in order.
+    launches: Mutex<Vec<String>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -857,6 +859,7 @@ impl MockProcessRunner {
             agent_scope: None,
             sccache_server_starts: std::sync::atomic::AtomicUsize::new(0),
             sccache_start_limit: Mutex::new(None),
+            launches: Mutex::new(Vec::new()),
         }
     }
 
@@ -1051,6 +1054,14 @@ impl MockProcessRunner {
         self.timeouts.lock().unwrap().clone()
     }
 
+    /// The programs started through [`ProcessRunner::launch`], which a
+    /// caller that must never kill what it starts uses instead of
+    /// `run_with_timeout`.
+    #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex (programming error)
+    pub fn recorded_launches(&self) -> Vec<String> {
+        self.launches.lock().unwrap().clone()
+    }
+
     /// Record a call and pop the next queued (delay, response) pair.
     /// Panics if no response is queued — same contract as `run` / `run_with_timeout`.
     #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex (programming error)
@@ -1146,6 +1157,18 @@ impl ProcessRunner for MockProcessRunner {
             std::thread::sleep(d);
         }
         response
+    }
+
+    #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex (programming error)
+    fn launch(
+        &self,
+        program: &str,
+        args: &[&str],
+        wait: Duration,
+    ) -> Result<Option<std::process::ExitStatus>> {
+        self.launches.lock().unwrap().push(program.to_string());
+        self.run_with_timeout(program, args, wait)
+            .map(|out| Some(out.status))
     }
 
     fn run_with_timeout(&self, program: &str, args: &[&str], timeout: Duration) -> Result<Output> {
