@@ -170,6 +170,24 @@ async fn a_done_task_with_its_worktree_reads_parked_and_never_matches_paused() {
 }
 
 #[tokio::test]
+async fn a_backlog_task_that_kept_its_worktree_reads_parked() {
+    let state = test_state().await;
+    let id = paused_task(&state, None).await;
+    state
+        .db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new().status(crate::models::TaskStatus::Backlog),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+    let resp = tool(&state, json!({ "agent_state": "parked" })).await;
+    assert_eq!(ids(&extract_response_text(&resp)), vec![id.0]);
+}
+
+#[tokio::test]
 async fn the_cut_line_counts_only_matching_tasks() {
     let state = test_state().await;
     for _ in 0..3 {

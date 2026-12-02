@@ -1647,7 +1647,7 @@ async fn get_epic_leaves_done_tasks_out_of_the_paused_line() {
 }
 
 #[tokio::test]
-async fn get_epic_names_a_paused_agent_whose_task_went_back_to_backlog() {
+async fn get_epic_leaves_a_backlog_task_that_kept_its_worktree_out_of_the_paused_line() {
     let state = test_state().await;
     let epic = state
         .db_write()
@@ -1655,11 +1655,11 @@ async fn get_epic_names_a_paused_agent_whose_task_went_back_to_backlog() {
         .await
         .unwrap()
         .id;
-    let parked = paused_in(&state, epic).await;
+    let (backlog, _) = paused_in(&state, epic).await;
     state
         .db_write()
         .patch_task(
-            crate::models::TaskId(parked.0),
+            crate::models::TaskId(backlog),
             &crate::store::TaskPatch::new().status(TaskStatus::Backlog),
             &crate::models::ChangeActor::Operator,
         )
@@ -1667,9 +1667,5 @@ async fn get_epic_names_a_paused_agent_whose_task_went_back_to_backlog() {
         .unwrap();
 
     let text = epic_text(&state, epic).await;
-    let want = format!(
-        "Paused agents (with sub-epics): {} (#{})",
-        parked.1, parked.0
-    );
-    assert!(text.lines().any(|l| l == want), "want {want}\nin {text}");
+    assert!(!text.contains("Paused agents"), "{text}");
 }

@@ -695,9 +695,11 @@ rule GetEpicViaMcp {
         --   "Paused agents (with sub-epics): <agent> (#<id>), ..."
         -- in ascending task id. It names at most 10; past that it ends
         -- ", +<n> more: task_search epic_id=<id> recursive=true
-        -- agent_state=paused". An epic with none has no such line. A done
-        -- task's windowless agent reads parked, not paused (agents.allium:
-        -- AgentIdentity), so done tasks are never named. The scope is the whole subtree, unlike the
+        -- agent_state=paused". An epic with none has no such line. Only
+        -- running and review tasks can have a paused agent: a done or
+        -- backlog task's windowless agent reads parked (agents.allium:
+        -- AgentIdentity), so they are never named. The scope is the whole
+        -- subtree, unlike the
         -- Subtasks count, because that is what an orchestrator of the epic
         -- covers (orchestrators.allium: O4) and where an operator who paused
         -- agents of the epic looks for them again.

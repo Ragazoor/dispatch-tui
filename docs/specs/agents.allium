@@ -545,10 +545,12 @@ surface AgentIdentity {
         -- task_search shows the task's display name (A18) and
         -- the state of the agent it comes from: live, paused, parked, not
         -- started (assigned) or ended. A current agent with no window reads
-        -- parked when its task is done and paused otherwise: a done task
-        -- keeps its worktree and so its agent (EndAgentWhenWorktreeGoes,
-        -- tasks.allium: "Done is not teardown"), which stays resumable but
-        -- is not at work.
+        -- paused when its task is running or review, which is the board's
+        -- detached (core.allium: Task.is_detached), and parked otherwise. A
+        -- done task keeps its worktree and so its agent
+        -- (EndAgentWhenWorktreeGoes, tasks.allium: "Done is not teardown"),
+        -- and a task moved back to backlog may keep both; neither agent is
+        -- at work.
         task.display_name
         display_agent(task).state
         display_agent(task).is_live

@@ -1133,9 +1133,10 @@ rule GetTaskViaMcp {
         -- A task with an agent (agents.allium: AgentIdentity) gets one
         -- line, "Agent: <name> (<state>)", straight after the Description line.
         -- The state is `live` when the agent holds a tmux window, `paused`
-        -- when it is current and holds none and the task is not done,
-        -- `parked` when it is current and holds none and the task is done
-        -- (agents.allium: AgentIdentity), `not started` while it is
+        -- when it is current and holds none and the task is running or
+        -- review, `parked` when it is current and holds none and the task
+        -- is done or backlog (agents.allium: AgentIdentity), `not started`
+        -- while it is
         -- assigned and has never launched, and `ended` once it has ended. The
         -- line shows the task's display agent (core.allium: display_name), so
         -- a task whose agent ended shows `ended`; a task with no agent has no
@@ -1407,8 +1408,8 @@ rule ListTasksViaMcp {
         -- == each row names the display agent ==
         -- A row for a task with an agent carries " agent:<name> (<state>)"
         -- after the title, with the same states as the detail form's Agent
-        -- line (live, paused, parked, not started, ended). A task with no agent shows
-        -- nothing.
+        -- line (live, paused, parked, not started, ended). A task with no
+        -- agent shows nothing.
         -- == agent_state narrows by the display agent's state ==
         -- agent_state, when set, is one state or a list of them: live,
         -- paused, parked, not_started, ended (not_started is the row's "not
@@ -1416,10 +1417,12 @@ rule ListTasksViaMcp {
         -- those states, by the same reading the row prints, so every row
         -- returned shows a state that was asked for. A task with no agent
         -- matches no value. paused is the state the board and task_resume
-        -- also call detached: current, holding no tmux window, on a task
-        -- that is not done. A done task keeps its agent until its worktree
-        -- goes (agents.allium: EndAgentWhenWorktreeGoes); with no window it
-        -- reads parked and matches parked, never paused. An unknown
+        -- also call detached (core.allium: Task.is_detached): current,
+        -- holding no tmux window, on a running or review task. A done task
+        -- keeps its agent until its worktree goes (agents.allium:
+        -- EndAgentWhenWorktreeGoes), and so may a task moved back to
+        -- backlog; with no window either reads parked and matches parked,
+        -- never paused. An unknown
         -- value is rejected as invalid params (-32602) and the error lists
         -- the valid ones. The filter applies before the sort and the limit,
         -- so the cut line counts only matching tasks. With epic_id and
@@ -1749,7 +1752,8 @@ rule ResumeTaskViaMcp {
         -- starts a new agent. A refusal that dispatch would answer (never
         -- ran, no worktree) names task_dispatch; one for an attached agent
         -- names ListAgents and SendMessage.
-        -- task_resume wakes a detached (paused) agent WITH its context. It
+        -- task_resume wakes a detached (paused) agent, or the parked agent
+        -- of a done task, WITH its context. It
         -- reattaches the task's worktree and starts `claude --continue`, so
         -- the agent's previous conversation is restored, and puts the task
         -- back to running. The older route — task_update status=backlog,

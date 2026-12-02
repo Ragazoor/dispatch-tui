@@ -515,8 +515,10 @@ impl ShownAgentState {
             AgentState::Assigned => Self::NotStarted,
             AgentState::Ended => Self::Ended,
             AgentState::Current if agent.is_live() => Self::Live,
-            AgentState::Current if status == TaskStatus::Done => Self::Parked,
-            AgentState::Current => Self::Paused,
+            AgentState::Current if matches!(status, TaskStatus::Running | TaskStatus::Review) => {
+                Self::Paused
+            }
+            AgentState::Current => Self::Parked,
         }
     }
 
@@ -899,7 +901,15 @@ mod tests {
         assert_eq!(super::agent_state_label(&agent, running), "ended");
         agent.state = AgentState::Current;
         assert_eq!(super::agent_state_label(&agent, running), "paused");
+        assert_eq!(
+            super::agent_state_label(&agent, TaskStatus::Review),
+            "paused"
+        );
         assert_eq!(super::agent_state_label(&agent, TaskStatus::Done), "parked");
+        assert_eq!(
+            super::agent_state_label(&agent, TaskStatus::Backlog),
+            "parked"
+        );
         assert_eq!(
             super::agent_state_label(&make_agent(Some("task-1")), TaskStatus::Done),
             "live"
@@ -922,17 +932,12 @@ mod tests {
     }
 
     #[test]
-    fn format_task_detail_shows_an_agent_with_no_window_as_paused() {
+    fn format_task_detail_shows_a_running_task_agent_with_no_window_as_paused() {
         let agent = make_agent(None);
-        let output = format_task_detail(
-            &make_task("main"),
-            Some(&agent),
-            &HashMap::new(),
-            None,
-            None,
-            false,
-            "",
-        );
+        let mut task = make_task("main");
+        task.status = crate::models::TaskStatus::Running;
+        let output =
+            format_task_detail(&task, Some(&agent), &HashMap::new(), None, None, false, "");
         assert!(output.contains("\nAgent: ada (paused)"), "{output}");
     }
 
