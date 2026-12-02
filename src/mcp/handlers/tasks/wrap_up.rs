@@ -266,13 +266,6 @@ pub(crate) async fn handle_exit_session(
     let Some(token_text) = parsed.token else {
         return JsonRpcResponse::err(id, INVALID_PARAMS, ERR_NO_TOKEN);
     };
-    let Some(action) = parsed.action else {
-        return JsonRpcResponse::err(
-            id,
-            INVALID_PARAMS,
-            "action is required — pass the same action used in session_wrap-up",
-        );
-    };
     let Ok(token) = token_text.trim().parse() else {
         return JsonRpcResponse::err(
             id,
@@ -281,6 +274,13 @@ pub(crate) async fn handle_exit_session(
         );
     };
     let token = SessionRequestId(token);
+    let Some(action) = parsed.action else {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            "action is required — pass the same action used in session_wrap-up",
+        );
+    };
 
     match state
         .task_svc

@@ -474,6 +474,14 @@ async fn exit_session_with_a_token_that_is_not_a_number_is_refused_in_the_tool()
             &format!("invalid exit token: {token} is not the number session_wrap-up returned"),
         );
     }
+    // The token is judged before the action, in the spec's order.
+    let no_action = call(
+        &state,
+        "tools/call",
+        Some(json!({"name": "session_exit", "arguments": {"task_id": task.0, "token": "abc"}})),
+    )
+    .await;
+    assert_error(&no_action, "invalid exit token: abc");
     assert_eq!(db.get_task(task).await.unwrap().status, TaskStatus::Running);
 }
 
