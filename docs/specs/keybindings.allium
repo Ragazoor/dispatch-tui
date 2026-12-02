@@ -983,6 +983,8 @@ rule KeypressRunsItsRowsAction {
         -- How long a chord waits differs by namespace (the board's times out,
         -- the companion pane's does not — see agent-tree.allium); that is a
         -- property of the handler, not of the row.
+        -- A board row whose action the handler has no arm for runs nothing,
+        -- and the status bar names the action.
 }
 
 rule KeyWithoutARowCannotAct {

@@ -1896,7 +1896,8 @@ surface EpicBoard {
         -- [E], the new-epic form (title, then description), finished. Inside an
         -- epic view the new epic is a sub-epic of the epic showing (CreateEpic).
         -- The form leaves sort_order and both feed fields unset. An empty title
-        -- or a cancelled description editor creates nothing.
+        -- or a cancelled description editor creates nothing. A form whose
+        -- draft was lost creates nothing either, and the status bar says so.
         CreateEpic(title, description, sort_order?, parent?)
         -- [e] on an epic card (EditEpic), its orchestrator section included.
         EditEpic(epic)

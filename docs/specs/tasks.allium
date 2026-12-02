@@ -2707,7 +2707,8 @@ surface Board {
         selection.selected_epics
 
     provides:
-        -- The new-task form, finished (CreateTask).
+        -- The new-task form, finished (CreateTask). A form whose draft was
+        -- lost creates nothing, and the status bar says so.
         CreateTask(title, description, repo_path, plan?, epic?, tag?, sort_order?, base_branch?, wrap_up_mode?, model?, auto_run_plan?, phoenix?)
         -- [c] on a task card, the copy form finished (CopyTask).
         CopyTask(source)

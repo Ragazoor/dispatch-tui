@@ -1626,7 +1626,8 @@ surface OrchestratorInEpicView {
         -- Below: on a task card it opens covering(task)'s; otherwise
         -- exactly one orchestrator below opens, and several give a status
         -- line naming them and open nothing. Elsewhere the key changes
-        -- nothing and says where it works.
+        -- nothing and says where it works. Before the board knows this
+        -- machine's host id it opens nothing and says so.
 
     @guarantee ResolveKey
         -- One key, I, in the epic view: it asks "Resolve item #N: <about>?
