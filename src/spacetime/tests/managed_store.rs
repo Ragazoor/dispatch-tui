@@ -23,7 +23,8 @@ use crate::spacetime::managed_store::{
     AddressAction, FileModuleHashRecord, HealthOutcome, ManagedAddressState, ManagedStore,
     ManagedStorePorts, ManagedStoreReady, ModuleAction, ModuleHashRecord, ModulePublishOutcome,
     SpacetimeCliPublisher, StoreSelection, MANAGED_DATABASE_NAME, MANAGED_STORE_ADDRESS,
-    MANAGED_STORE_START_TIMEOUT, MANAGED_STORE_STOP_TIMEOUT, MODULE_HASH_FILE,
+    MANAGED_STORE_KILL_GRACE, MANAGED_STORE_START_TIMEOUT, MANAGED_STORE_STOP_TIMEOUT,
+    MODULE_HASH_FILE,
 };
 use crate::startup_abort::StartupAbort;
 
@@ -196,6 +197,7 @@ fn managed_store_config_matches_the_spec_defaults() {
     assert_eq!(MANAGED_DATABASE_NAME, "dispatch");
     assert_eq!(MANAGED_STORE_START_TIMEOUT, Duration::from_secs(15));
     assert_eq!(MANAGED_STORE_STOP_TIMEOUT, Duration::from_secs(5));
+    assert_eq!(MANAGED_STORE_KILL_GRACE, Duration::from_secs(1));
     assert!(
         MANAGED_STORE_ADDRESS.starts_with("127.0.0.1:"),
         "the managed store is loopback only"
@@ -1331,7 +1333,7 @@ fn a_restart_whose_stop_timed_out_fails_and_never_starts_a_second_store() {
     let HealthOutcome::RestartFailed(reason) = store.check_health() else {
         panic!("a stop that timed out must fail the restart");
     };
-    assert!(reason.contains("did not stop"), "{reason}");
+    assert!(reason.contains("may still be running"), "{reason}");
     assert_eq!(ports.count(Call::Start), starts);
 }
 

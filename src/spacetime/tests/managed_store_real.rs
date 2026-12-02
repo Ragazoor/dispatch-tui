@@ -345,6 +345,24 @@ fn ports(
     dir: &Path,
     timeout: Duration,
 ) -> SpacetimeManagedStore {
+    ports_stopping_within(
+        runner,
+        spawner,
+        address,
+        dir,
+        timeout,
+        Duration::from_secs(5),
+    )
+}
+
+fn ports_stopping_within(
+    runner: Arc<dyn ProcessRunner>,
+    spawner: Arc<dyn StoreSpawner>,
+    address: String,
+    dir: &Path,
+    timeout: Duration,
+    stop_timeout: Duration,
+) -> SpacetimeManagedStore {
     SpacetimeManagedStore::new(
         runner,
         spawner,
@@ -355,7 +373,7 @@ fn ports(
         },
         b"\0asm test",
     )
-    .with_timeouts(timeout, Duration::from_secs(5))
+    .with_timeouts(timeout, stop_timeout)
 }
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -923,8 +941,73 @@ fn a_command_that_stalls_does_not_hang_the_stop() {
         Duration::from_millis(100),
     );
     // Only `run_with_timeout` returns; a plain `run` would block the test.
-    assert!(store.stop_managed_store());
+    // Nothing could list the port, so the stop cannot say the store is gone.
+    assert!(!store.stop_managed_store());
     assert_eq!(store.cli_identity(), None);
+}
+
+#[test]
+fn a_store_that_ignores_sigterm_is_killed_at_the_stop_timeout() {
+    let runner = Arc::new(ArgRecordingRunner(std::sync::Mutex::new(Vec::new())));
+    let dir = tempfile::tempdir().unwrap();
+    let store = ports_stopping_within(
+        runner.clone(),
+        Arc::new(GroupSpawner {
+            // The ignored SIGTERM is inherited by the sleep it runs.
+            script: "trap '' TERM; sleep 300",
+            ours: Ok(true),
+        }),
+        UNUSED_ADDRESS.into(),
+        dir.path(),
+        Duration::from_millis(200),
+        Duration::from_millis(300),
+    );
+    assert!(store.start_managed_store().is_err());
+    assert!(store.stop_spawned_store(), "killed and reaped");
+
+    let calls = runner.0.lock().unwrap().clone();
+    assert!(
+        calls.iter().any(|(p, a)| p == "kill"
+            && a.len() == 3
+            && a[0] == "-KILL"
+            && a[1] == "--"
+            && a[2].starts_with('-')),
+        "{calls:?}"
+    );
+}
+
+/// `ss` names a listener; every `kill` stalls, so whether it is alive
+/// cannot be read.
+struct UnreadableLivenessRunner;
+
+impl ProcessRunner for UnreadableLivenessRunner {
+    fn run(&self, _: &str, _: &[&str]) -> anyhow::Result<Output> {
+        panic!("an unbounded run")
+    }
+
+    fn run_with_timeout(&self, p: &str, _: &[&str], _: Duration) -> anyhow::Result<Output> {
+        if p == "ss" {
+            let ss =
+                "LISTEN 0 4096 0.0.0.0:3000 0.0.0.0:* users:((\"spacetimedb-sta\",pid=4242,fd=12))";
+            MockProcessRunner::ok_with_stdout(ss.as_bytes())
+        } else {
+            anyhow::bail!("{p} timed out")
+        }
+    }
+}
+
+#[test]
+fn a_listener_whose_liveness_cannot_be_read_is_not_reported_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ports_stopping_within(
+        Arc::new(UnreadableLivenessRunner),
+        Arc::new(FailingSpawner),
+        "127.0.0.1:3000".into(),
+        dir.path(),
+        TIMEOUT,
+        Duration::from_millis(100),
+    );
+    assert!(!store.stop_managed_store());
 }
 
 /// A plain `run` is a failure; only the bounded call answers (with a timeout).

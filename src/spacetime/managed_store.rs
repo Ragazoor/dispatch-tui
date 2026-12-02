@@ -63,6 +63,8 @@ pub const MANAGED_DATABASE_NAME: &str = "dispatch";
 pub const MANAGED_STORE_START_TIMEOUT: Duration = Duration::from_secs(15);
 /// `startup.allium`'s `config.managed_store_stop_timeout`.
 pub const MANAGED_STORE_STOP_TIMEOUT: Duration = Duration::from_secs(5);
+/// `startup.allium`'s `config.managed_store_kill_grace`.
+pub const MANAGED_STORE_KILL_GRACE: Duration = Duration::from_secs(1);
 /// `startup.allium`'s `config.managed_store_health_interval`.
 pub const MANAGED_STORE_HEALTH_INTERVAL: Duration = Duration::from_secs(10);
 /// What SpacetimeDB logs when it cannot write its commit log (a full disk).
@@ -851,24 +853,36 @@ impl SpacetimeManagedStore {
     }
 
     /// The pids listening on the store's port, through `ss` and then `lsof`.
-    fn listening_pids(&self) -> Vec<u32> {
+    /// `Err` when neither could list them.
+    fn listening_pids(&self) -> Result<Vec<u32>, String> {
         let filter = format!("sport = :{}", self.port());
-        if let Ok(out) = self
+        let ss = self
             .runner
-            .run_with_timeout("ss", &["-ltnpH", &filter], HELPER_TIMEOUT)
-        {
-            let pids = parse_ss_pids(&String::from_utf8_lossy(&out.stdout));
-            if !pids.is_empty() {
-                return pids;
+            .run_with_timeout("ss", &["-ltnpH", &filter], HELPER_TIMEOUT);
+        let ss_listed = match &ss {
+            Ok(out) if out.status.success() => {
+                let pids = parse_ss_pids(&String::from_utf8_lossy(&out.stdout));
+                if !pids.is_empty() {
+                    return Ok(pids);
+                }
+                true
             }
-        }
+            _ => false,
+        };
         let target = format!("-iTCP:{}", self.port());
         match self
             .runner
             .run_with_timeout("lsof", &["-t", &target, "-sTCP:LISTEN"], HELPER_TIMEOUT)
         {
-            Ok(out) => parse_lsof_pids(&String::from_utf8_lossy(&out.stdout)),
-            Err(_) => Vec::new(),
+            // `lsof` exits 1 when nothing matches.
+            Ok(out) if out.status.success() || out.status.code() == Some(1) => {
+                Ok(parse_lsof_pids(&String::from_utf8_lossy(&out.stdout)))
+            }
+            _ if ss_listed => Ok(Vec::new()),
+            Ok(out) => Err(format!("`lsof` exited with {}", out.status)),
+            Err(e) => Err(format!(
+                "neither `ss` nor `lsof` could list the port: {e:#}"
+            )),
         }
     }
 
@@ -894,8 +908,22 @@ impl SpacetimeManagedStore {
         )
     }
 
-    fn alive(&self, pid: u32) -> bool {
-        self.signal("-0", pid)
+    /// Whether `pid` is alive: `kill -0` succeeding says yes, failing says
+    /// no. `None` when `kill` could not be run or timed out.
+    fn alive(&self, pid: u32) -> Option<bool> {
+        self.probe(&["-0", &pid.to_string()])
+    }
+
+    /// [`Self::alive`] for any process in the group `pgid` leads.
+    fn group_alive(&self, pgid: u32) -> Option<bool> {
+        self.probe(&["-0", "--", &format!("-{pgid}")])
+    }
+
+    fn probe(&self, args: &[&str]) -> Option<bool> {
+        self.runner
+            .run_with_timeout("kill", args, HELPER_TIMEOUT)
+            .ok()
+            .map(|out| out.status.success())
     }
 }
 
@@ -1114,10 +1142,10 @@ impl ManagedStorePorts for SpacetimeManagedStore {
 impl SpacetimeManagedStore {
     fn stop(&self, scan_port: bool) -> bool {
         let mut tracked = lock(&self.child).take();
-        let mut pids = if scan_port {
-            self.listening_pids()
-        } else {
-            Vec::new()
+        let (mut pids, unlisted) = match scan_port.then(|| self.listening_pids()) {
+            Some(Ok(pids)) => (pids, None),
+            Some(Err(why)) => (Vec::new(), Some(why)),
+            None => (Vec::new(), None),
         };
         if let Some(child) = &tracked {
             if !pids.contains(&child.id()) {
@@ -1140,7 +1168,36 @@ impl SpacetimeManagedStore {
             }
         }
 
-        let deadline = Instant::now() + self.stop_timeout;
+        let gone = if self.wait_gone(&mut tracked, &pids, grouped, self.stop_timeout) {
+            true
+        } else {
+            let own_pid = tracked.as_ref().map(Child::id);
+            for pid in &pids {
+                if Some(*pid) == own_pid && grouped == Some(*pid) {
+                    self.signal_group("-KILL", *pid);
+                } else {
+                    self.signal("-KILL", *pid);
+                }
+            }
+            self.wait_gone(&mut tracked, &pids, grouped, MANAGED_STORE_KILL_GRACE)
+        };
+        if let Some(why) = &unlisted {
+            tracing::warn!("could not tell what listens on the managed store's port: {why}");
+        }
+        gone && unlisted.is_none()
+    }
+
+    /// Poll until the child, the group it leads and the other `pids` are all
+    /// known to be gone, for at most `within`. A process whose liveness
+    /// cannot be read counts as still there.
+    fn wait_gone(
+        &self,
+        tracked: &mut Option<Child>,
+        pids: &[u32],
+        grouped: Option<u32>,
+        within: Duration,
+    ) -> bool {
+        let deadline = Instant::now() + within;
         loop {
             // Our own child is reaped rather than probed: a zombie still
             // answers `kill -0`.
@@ -1152,8 +1209,8 @@ impl SpacetimeManagedStore {
             let others_gone = pids
                 .iter()
                 .filter(|pid| Some(**pid) != own_pid)
-                .all(|pid| !self.alive(*pid));
-            let group_gone = grouped.is_none_or(|pgid| !self.signal_group("-0", pgid));
+                .all(|pid| self.alive(*pid) == Some(false));
+            let group_gone = grouped.is_none_or(|pgid| self.group_alive(pgid) == Some(false));
             if child_gone && others_gone && group_gone {
                 return true;
             }
@@ -1286,7 +1343,9 @@ impl ManagedStore {
         *self.stopped.get_or_init(|| {
             let in_time = stop();
             if !in_time {
-                tracing::warn!("the managed store did not stop within its timeout");
+                tracing::warn!(
+                    "the managed store could not be confirmed stopped and may still be running"
+                );
             }
             in_time
         })
@@ -1401,11 +1460,10 @@ impl ManagedStore {
             return HealthOutcome::Healthy;
         }
         if !self.ports.stop_managed_store() {
-            tracing::warn!("the managed store did not stop within its timeout");
             // The old store may still hold the port and answer, so a start
             // could not be told from it: leave it alone and say so.
             return HealthOutcome::RestartFailed(
-                "the old managed store did not stop within its timeout and is still running; \
+                "the old managed store could not be confirmed stopped and may still be running; \
                  restart it by hand"
                     .to_string(),
             );

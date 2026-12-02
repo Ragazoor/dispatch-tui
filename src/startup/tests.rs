@@ -409,6 +409,7 @@ fn the_retire_wait_outlasts_the_managed_store_stop() {
     assert!(
         RETIRED_PANE_DEADLINE
             > crate::spacetime::managed_store::MANAGED_STORE_STOP_TIMEOUT
+                + crate::spacetime::managed_store::MANAGED_STORE_KILL_GRACE
                 + std::time::Duration::from_secs(1)
     );
 }
