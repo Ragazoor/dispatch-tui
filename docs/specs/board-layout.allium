@@ -964,7 +964,8 @@ given {
 --     card inside its parent's view. Entering a hidden epic is not possible
 --     from the board, because its card is gone. When the overlay closes while
 --     the user stands inside an epic or package view they have just hidden
---     (the epic itself or an ancestor), the board climbs out one level at a
+--     (the epic itself or an ancestor, the package itself, or a package the
+--     epic hides have emptied), the board climbs out one level at a
 --     time until the view it shows is not hidden, so it never sits inside
 --     work it no longer shows.
 --   - The move-to-epic and reparent pickers still offer hidden epics: moving
@@ -973,6 +974,19 @@ given {
 --
 -- Hiding a work package hides its card and nothing else. A package is a view
 -- over work, not work; its linked tasks and epics stay on the board.
+--
+-- Hiding epics can also take a package's card off the board: a package whose
+-- every linked item the board holds is hidden by the epic hide-list is
+-- emptied (BoardHides.package_is_emptied), and an emptied package draws no
+-- card, as if the user had hidden it. A linked epic counts as hidden when it
+-- or an ancestor is on the list; a linked task when its epic is. So a package
+-- that links one task outside every hidden epic keeps its card. A package
+-- with no links the board holds is never emptied: no filter emptied it.
+-- Only the epic hide-list empties a package; the repo filter, the
+-- only-active filter and the search query do not (the search has its own
+-- clause, work-packages.allium: PackageCardPlacement). Showing an epic again
+-- brings the card back. An emptied package is not on the package hide-list,
+-- so the badge below does not count it.
 --
 -- Hidden work is invisible in the sense every visibility clause in this file
 -- uses: a task under a hidden epic cannot place an ancestor's epic card
@@ -1088,8 +1102,10 @@ given {
 --   names a key the search does not answer (keybindings.allium:
 --   KeybindingDriftGate.HintsNameOnlyTableKeys).
 --
---   Work packages tab: every work package, one row each, marked hidden or
---   shown.
+--   Work packages tab: every work package, one row each, marked hidden
+--   (`[x]`) or shown (`[ ]`). A package the epic hides have emptied and the
+--   user has not hidden is marked `[-]` and drawn muted, like an epic row
+--   hidden by its parent. Space on any row toggles the user's own hide.
 --
 --   Invariant: the footer is never clipped. Every row the overlay draws is
 --   reserved by the height budget that sized the popup, including the tab
@@ -1667,11 +1683,23 @@ entity BoardHides {
 
     package_is_hidden(package): package in hidden_packages
 
+    -- The epic hide-list has emptied the package: it links at least one item
+    -- and every linked item is hidden ("Hidden Epics and Work Packages").
+    package_is_emptied(package):
+        package.links.count > 0
+        and package.linked_epics.all(e => epic_is_hidden(e))
+        and package.linked_tasks.all(t => task_is_hidden(t))
+
+    -- The package draws no card: the user hid it or the epic hides emptied it.
+    package_is_off_board(package):
+        package_is_hidden(package) or package_is_emptied(package)
+
     @guidance
         -- Each list is saved as ids, so it can name an epic or package the
         -- board no longer holds. Such an entry hides nothing; the counts
         -- the badge shows are BoardView.hidden_epic_count and
-        -- hidden_package_count, which skip it.
+        -- hidden_package_count, which skip it. A link likewise counts toward
+        -- package_is_emptied only when the board holds its task or epic.
 }
 
 ------------------------------------------------------------
@@ -1792,6 +1820,7 @@ surface BoardFilterOverlay {
             board_view.hides.epic_is_partly_hidden(epic)
         for package in board_view.packages:
             board_view.hides.package_is_hidden(package)
+            board_view.hides.package_is_emptied(package)
 
     provides:
         -- Space on an epic row in the Epics tab (ToggleHiddenEpic).

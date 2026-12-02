@@ -2,7 +2,7 @@
 //! Overlay Layout").
 
 use super::*;
-use crate::models::{EpicId, TaskStatus, WorkPackageId};
+use crate::models::{EpicId, TaskStatus, WorkPackageId, WorkPackageItem};
 use crate::tui::types::{FilterEpicMark, FilterTab};
 use crossterm::event::KeyCode;
 
@@ -375,6 +375,21 @@ fn space_on_the_packages_tab_hides_the_package_under_the_cursor() {
         app.filter.hidden_packages,
         [WorkPackageId(8)].into_iter().collect()
     );
+}
+
+#[test]
+fn a_package_the_epic_hides_emptied_is_marked_apart_from_a_hidden_one() {
+    let mut app = overlay_app();
+    app.board.work_package_links = vec![link(7, WorkPackageItem::Epic(EpicId(1)))];
+    app.filter.hidden_epics.insert(EpicId(1));
+    press(&mut app, KeyCode::BackTab);
+    let buf = render_to_buffer(&mut app, 120, 40);
+    assert!(buffer_contains(&buf, "[-] P7"));
+    assert!(buffer_contains(&buf, "[ ] P8"));
+
+    press(&mut app, KeyCode::Char(' '));
+    let buf = render_to_buffer(&mut app, 120, 40);
+    assert!(buffer_contains(&buf, "[x] P7"));
 }
 
 #[test]

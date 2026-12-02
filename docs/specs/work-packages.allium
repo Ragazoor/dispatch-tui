@@ -593,15 +593,21 @@ surface PackageCardPlacement {
         -- No package card is drawn inside an epic view or inside a package
         -- view.
 
+    @guarantee EmptiedPackageDrawsNoCard
+        -- A package whose every linked item is hidden by the epic hide-list
+        -- draws no card (board-layout.allium: BoardHides.package_is_emptied).
+        -- Its column is still computed from every placement task, so showing
+        -- the epics again brings the card back in the same column.
+
     @guidance
         -- Unlike an epic card, a package card is never hidden by the repo or
-        -- only-active filter, or by hiding the epics it links: a package is
-        -- the user's own grouping, not work in a repo. Two things take a
-        -- package's card off the board: the user hiding the package itself
-        -- in the board-filter overlay's Work packages tab
-        -- (board-layout.allium: BoardHides.package_is_hidden), and a search
-        -- query. Hiding a package hides its card only; its linked tasks and
-        -- epics stay.
+        -- only-active filter: a package is the user's own grouping, not work
+        -- in a repo. Three things take a package's card off the board: the
+        -- user hiding the package itself in the board-filter overlay's Work
+        -- packages tab (board-layout.allium: BoardHides.package_is_hidden),
+        -- hiding every epic that holds its linked items
+        -- (EmptiedPackageDrawsNoCard), and a search query. Hiding a package
+        -- hides its card only; its linked tasks and epics stay.
         -- Within a column, package cards sort above every epic and task card,
         -- by sort_order ?? id ascending (so in package id order, oldest
         -- first, until one is reordered with J/K: ReorderPackage). They do

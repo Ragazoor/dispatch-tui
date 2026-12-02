@@ -139,7 +139,10 @@ fn a_task_a_visible_package_links_stays_hidden_under_a_hidden_epic() {
     let mut app = tree_app();
     app.filter.lens = crate::tui::types::Lens::Flat;
     app.board.work_packages = vec![make_package(7, "P7")];
-    app.board.work_package_links = vec![link(7, WorkPackageItem::Task(TaskId(10)))];
+    app.board.work_package_links = vec![
+        link(7, WorkPackageItem::Task(TaskId(10))),
+        link(7, WorkPackageItem::Task(TaskId(30))),
+    ];
     app.filter.hidden_epics.insert(EpicId(1));
 
     assert!(!app
@@ -152,7 +155,7 @@ fn a_task_a_visible_package_links_stays_hidden_under_a_hidden_epic() {
 }
 
 #[test]
-fn hiding_a_finished_packages_only_epic_leaves_it_in_done() {
+fn hiding_a_packages_only_epic_takes_its_card_off_until_the_epic_shows_again() {
     let mut app = App::new(vec![epic_task(10, 1, TaskStatus::Done)]);
     app.board.epics = vec![make_epic(1)];
     app.board.work_packages = vec![make_package(7, "P7")];
@@ -160,7 +163,95 @@ fn hiding_a_finished_packages_only_epic_leaves_it_in_done() {
     assert_eq!(package_columns(&app, 7), vec![TaskStatus::Done]);
 
     app.filter.hidden_epics.insert(EpicId(1));
+    assert_eq!(package_columns(&app, 7), vec![]);
+
+    app.filter.hidden_epics.clear();
     assert_eq!(package_columns(&app, 7), vec![TaskStatus::Done]);
+}
+
+#[test]
+fn hiding_an_ancestor_empties_a_package_of_sub_epics_and_their_tasks() {
+    let mut app = tree_app();
+    app.board.work_packages = vec![make_package(7, "P7")];
+    app.board.work_package_links = vec![
+        link(7, WorkPackageItem::Epic(EpicId(2))),
+        link(7, WorkPackageItem::Task(TaskId(10))),
+    ];
+    app.filter.hidden_epics.insert(EpicId(1));
+    assert!(cards(&app).2.is_empty());
+}
+
+#[test]
+fn a_package_with_one_item_outside_the_hidden_epics_keeps_its_card() {
+    let mut app = tree_app();
+    app.board.work_packages = vec![make_package(7, "P7")];
+    app.board.work_package_links = vec![
+        link(7, WorkPackageItem::Epic(EpicId(2))),
+        link(7, WorkPackageItem::Task(TaskId(10))),
+    ];
+    app.filter.hidden_epics.insert(EpicId(2));
+    assert_eq!(cards(&app).2, vec![WorkPackageId(7)]);
+}
+
+#[test]
+fn a_package_with_no_links_the_board_holds_is_never_emptied() {
+    let mut app = tree_app();
+    app.board.work_packages = vec![make_package(7, "P7"), make_package(8, "P8")];
+    app.board.work_package_links = vec![link(8, WorkPackageItem::Task(TaskId(999)))];
+    app.filter.hidden_epics.insert(EpicId(1));
+    assert_eq!(cards(&app).2, vec![WorkPackageId(7), WorkPackageId(8)]);
+}
+
+#[test]
+fn a_link_the_board_does_not_hold_cannot_keep_an_emptied_package() {
+    let mut app = tree_app();
+    app.board.work_packages = vec![make_package(7, "P7")];
+    app.board.work_package_links = vec![
+        link(7, WorkPackageItem::Epic(EpicId(1))),
+        link(7, WorkPackageItem::Task(TaskId(999))),
+        link(7, WorkPackageItem::Epic(EpicId(999))),
+    ];
+    app.filter.hidden_epics.insert(EpicId(1));
+    assert!(cards(&app).2.is_empty());
+}
+
+#[test]
+fn a_title_search_cannot_bring_back_an_emptied_package() {
+    let mut app = tree_app();
+    app.board.work_packages = vec![make_package(7, "needle")];
+    app.board.work_package_links = vec![link(7, WorkPackageItem::Epic(EpicId(1)))];
+    app.search.query = "needle".into();
+    app.filter.hidden_epics.insert(EpicId(1));
+    assert!(cards(&app).2.is_empty());
+}
+
+#[test]
+fn the_badge_does_not_count_an_emptied_package() {
+    let mut app = tree_app();
+    app.board.work_packages = vec![make_package(7, "P7")];
+    app.board.work_package_links = vec![link(7, WorkPackageItem::Epic(EpicId(1)))];
+    app.filter.hidden_epics.insert(EpicId(1));
+    let buf = render_to_buffer(&mut app, 120, 30);
+    assert!(buffer_contains(&buf, "[hidden: 1 epic]"));
+}
+
+#[test]
+fn closing_the_overlay_leaves_a_package_view_the_epic_hides_emptied() {
+    let mut app = tree_app();
+    app.board.work_packages = vec![make_package(7, "P7")];
+    app.board.work_package_links = vec![link(7, WorkPackageItem::Epic(EpicId(1)))];
+    app.update(Message::WorkPackage(
+        crate::tui::messages::WorkPackageMessage::Enter(WorkPackageId(7)),
+    ));
+    assert!(matches!(app.board.view_mode, ViewMode::Package { .. }));
+    app.update(Message::BoardFilter(
+        crate::tui::messages::BoardFilterMessage::Start,
+    ));
+    app.filter.hidden_epics.insert(EpicId(1));
+    app.update(Message::BoardFilter(
+        crate::tui::messages::BoardFilterMessage::Close,
+    ));
+    assert!(matches!(app.board.view_mode, ViewMode::Board(_)));
 }
 
 #[test]

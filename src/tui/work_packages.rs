@@ -77,6 +77,34 @@ impl<'a> BoardView<'a> {
         )
     }
 
+    /// Whether the epic hide-list has emptied `package`
+    /// (`board-layout.allium: BoardHides.package_is_emptied`). `hidden` is the
+    /// hidden-epic closure ([`crate::models::hidden_epic_closure`]).
+    pub(in crate::tui) fn package_is_emptied(
+        self,
+        package: WorkPackageId,
+        hidden: &HashSet<EpicId>,
+    ) -> bool {
+        if hidden.is_empty() {
+            return false;
+        }
+        let (task_ids, epic_ids) = self.package_item_ids(package);
+        let tasks = self
+            .board
+            .tasks
+            .iter()
+            .filter(|t| task_ids.contains(&t.id))
+            .map(|t| t.epic_id.is_some_and(|e| hidden.contains(&e)));
+        let epics = self
+            .board
+            .epics
+            .iter()
+            .filter(|e| epic_ids.contains(&e.id))
+            .map(|e| hidden.contains(&e.id));
+        let mut held = tasks.chain(epics).peekable();
+        held.peek().is_some() && held.all(|is_hidden| is_hidden)
+    }
+
     /// Where each package card sits on the main board (`PackageCardPlacement`).
     /// Empty outside the main board (`PackageCardsOnlyOnMainBoard`).
     ///
@@ -101,13 +129,11 @@ impl<'a> BoardView<'a> {
         let filters = self.board_filters();
         let searching = !self.search.query.is_empty();
         let children = crate::models::build_children_map(&self.board.epics);
-        // A hidden package draws no card; its linked work is untouched.
-        for package in self
-            .board
-            .work_packages
-            .iter()
-            .filter(|p| !self.filter.package_is_hidden(p.id))
-        {
+        // A hidden or emptied package draws no card; its linked work is untouched.
+        for package in self.board.work_packages.iter().filter(|p| {
+            !self.filter.package_is_hidden(p.id)
+                && !self.package_is_emptied(p.id, &filters.hidden_epics)
+        }) {
             let (task_ids, linked_epics) = self.package_item_ids(package.id);
             let subtree = package_subtree_epics(linked_epics, &children);
             let mut any_placed = false;

@@ -338,20 +338,30 @@ fn epic_list_rows<'a>(rows: &[FilterEpicRow], cursor: usize, styles: &HintStyles
         .collect()
 }
 
-/// One row per work package: `[x]` hidden, `[ ]` shown.
+/// One row per work package: `[x]` hidden, `[-]` emptied by the epic hides,
+/// `[ ]` shown.
 fn package_rows<'a>(app: &'a App, styles: &HintStyles) -> Vec<Line<'a>> {
     let cursor = app.filter_overlay.package_cursor;
+    let hidden = crate::models::hidden_epic_closure(&app.filter.hidden_epics, &app.board.epics);
     app.board
         .work_packages
         .iter()
         .enumerate()
         .map(|(i, p)| {
+            let emptied = app.view().package_is_emptied(p.id, &hidden);
             let mark = if app.filter.package_is_hidden(p.id) {
                 "[x]"
+            } else if emptied {
+                "[-]"
             } else {
                 "[ ]"
             };
-            cursor_row(i == cursor, false, format!(" {mark} {}", p.title), styles)
+            cursor_row(
+                i == cursor,
+                emptied && !app.filter.package_is_hidden(p.id),
+                format!(" {mark} {}", p.title),
+                styles,
+            )
         })
         .collect()
 }
