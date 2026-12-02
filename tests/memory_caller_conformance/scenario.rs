@@ -289,13 +289,18 @@ fn memory_caller_matches_the_real_reducers() {
             rows_mem.default_wrap_up_mode("/repo"),
             "default_wrap_up_mode"
         );
+        // Born done, so the epic's delete at the end of the scenario takes it.
+        let born_done = |epic_id| bindings::Task {
+            status: "done".into(),
+            ..own_task_in_epic(epic_id)
+        };
         let defaulted_real = real
-            .create_task(own_task_in_epic(epic_id_real), "operator".to_string())
+            .create_task(born_done(epic_id_real), "operator".to_string())
             .await
             .unwrap();
         wait_for!(rows_real.task(defaulted_real).is_some());
         mem.align_next_task_id(defaulted_real.0);
-        mem.create_task(own_task_in_epic(epic_id_mem), "operator".to_string())
+        mem.create_task(born_done(epic_id_mem), "operator".to_string())
             .await
             .unwrap();
         compare_task(defaulted_real.0);
