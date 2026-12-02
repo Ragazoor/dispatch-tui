@@ -438,6 +438,50 @@ async fn update_task_pr_finalisation_reports_an_unreadable_reflection_setting() 
 }
 
 #[tokio::test]
+async fn an_unreadable_reflection_setting_still_writes_the_ready_mark() {
+    let state = test_state().await;
+    state
+        .db
+        .set_setting_string("learning_reflection_enabled", "true")
+        .await
+        .unwrap();
+    let task_id = state
+        .db_write()
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("PR finalise and clear", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({
+            "name": "task_update",
+            "arguments": {
+                "task_ids": [task_id.0],
+                "url": "https://github.com/org/repo/pull/7", "url_type": "pr",
+                "status": "review",
+                "ready": false
+            }
+        })),
+    )
+    .await;
+
+    let text = extract_response_text(&resp);
+    assert!(text.contains("learning_reflection_enabled"), "{text}");
+    assert!(
+        text.contains("(status, url, ready)"),
+        "the ready write still runs and is reported: {text}"
+    );
+}
+
+#[tokio::test]
 async fn update_task_pr_finalisation_omits_nudge_when_disabled() {
     let state = test_state().await;
     state

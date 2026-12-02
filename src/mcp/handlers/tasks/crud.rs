@@ -116,6 +116,7 @@ async fn handle_update_task(
         .collect();
 
     let mut nudge = "";
+    let mut nudge_error = None;
     // A call that sets nothing (a lone `url_type` is refused above) reaches
     // `update_task`, which refuses it as it always has.
     // A call that sets only the bookmark writes no task field, so it leaves
@@ -134,21 +135,10 @@ async fn handle_update_task(
                 Err(e) => return service_err_to_response(id, e),
             };
             if result.was_pr_finalisation {
-                nudge = match super::reflection_nudge(&*state.db).await {
-                    Ok(nudge) => nudge,
-                    Err(e) => {
-                        state.notify_task_changed(task_id);
-                        let task_ref = super::super::types::task_ref(state, task_id).await;
-                        return tool_error(
-                            id,
-                            format!(
-                                "{task_ref}: the fields were written ({}), but the reflection \
-                                 setting could not be read: {e:#}",
-                                fields.join(", ")
-                            ),
-                        );
-                    }
-                };
+                match super::reflection_nudge(&*state.db).await {
+                    Ok(read) => nudge = read,
+                    Err(e) => nudge_error = Some(e),
+                }
             }
         }
     }
@@ -173,6 +163,16 @@ async fn handle_update_task(
     }
     state.notify_task_changed(task_id);
     let task_ref = super::super::types::task_ref(state, task_id).await;
+    if let Some(e) = nudge_error {
+        return tool_error(
+            id,
+            format!(
+                "{task_ref}: the fields were written ({}), but the reflection setting could not \
+                 be read: {e:#}",
+                fields.join(", ")
+            ),
+        );
+    }
     let text = format!("{task_ref} updated ({}){}", fields.join(", "), nudge);
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }
