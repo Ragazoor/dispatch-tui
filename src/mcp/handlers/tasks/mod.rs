@@ -539,6 +539,10 @@ impl ShownAgentState {
         }
     }
 
+    pub(super) fn wire_names() -> Vec<&'static str> {
+        Self::ALL.iter().map(|s| s.wire()).collect()
+    }
+
     fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|state| state.wire() == s)
     }
@@ -568,10 +572,9 @@ impl<'de> Deserialize<'de> for AgentStateFilter {
             .iter()
             .map(|name| {
                 ShownAgentState::parse(name).ok_or_else(|| {
-                    let valid: Vec<&str> = ShownAgentState::ALL.iter().map(|s| s.wire()).collect();
                     D::Error::custom(format!(
                         "Unknown agent_state: {name}. Valid values: {}",
-                        valid.join(", ")
+                        ShownAgentState::wire_names().join(", ")
                     ))
                 })
             })
@@ -589,6 +592,7 @@ const PAUSED_AGENTS_NAMED: usize = 10;
 /// are none.
 pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String {
     let filter = crate::service::ListTasksFilter {
+        statuses: Some(vec![TaskStatus::Running, TaskStatus::Review]),
         epic_id: Some(epic),
         recursive: true,
         ..Default::default()
@@ -625,10 +629,6 @@ pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String
     line
 }
 
-fn agent_state_label(agent: &Agent, status: TaskStatus) -> &'static str {
-    ShownAgentState::of(agent, status).label()
-}
-
 fn format_task_detail(
     task: &Task,
     agent: Option<&Agent>,
@@ -650,7 +650,7 @@ fn format_task_detail(
         text.push_str(&format!(
             "\nAgent: {} ({})",
             agent.name,
-            agent_state_label(agent, task.status)
+            ShownAgentState::of(agent, task.status).label()
         ));
     }
     text.push_str(&format!("\nSub-status: {}", task.sub_status.as_str()));
@@ -774,7 +774,11 @@ fn format_task_line(
         None => String::new(),
     };
     let agent_indicator = agent.map_or(String::new(), |a| {
-        format!(" agent:{} ({})", a.name, agent_state_label(a, t.status))
+        format!(
+            " agent:{} ({})",
+            a.name,
+            ShownAgentState::of(a, t.status).label()
+        )
     });
     let epic_indicator = match t.epic_id {
         Some(eid) => match epic_titles.get(&eid) {
@@ -896,22 +900,31 @@ mod tests {
         let running = TaskStatus::Running;
         let mut agent = make_agent(None);
         agent.state = AgentState::Assigned;
-        assert_eq!(super::agent_state_label(&agent, running), "not started");
-        agent.state = AgentState::Ended;
-        assert_eq!(super::agent_state_label(&agent, running), "ended");
-        agent.state = AgentState::Current;
-        assert_eq!(super::agent_state_label(&agent, running), "paused");
         assert_eq!(
-            super::agent_state_label(&agent, TaskStatus::Review),
+            super::ShownAgentState::of(&agent, running).label(),
+            "not started"
+        );
+        agent.state = AgentState::Ended;
+        assert_eq!(super::ShownAgentState::of(&agent, running).label(), "ended");
+        agent.state = AgentState::Current;
+        assert_eq!(
+            super::ShownAgentState::of(&agent, running).label(),
             "paused"
         );
-        assert_eq!(super::agent_state_label(&agent, TaskStatus::Done), "parked");
         assert_eq!(
-            super::agent_state_label(&agent, TaskStatus::Backlog),
+            super::ShownAgentState::of(&agent, TaskStatus::Review).label(),
+            "paused"
+        );
+        assert_eq!(
+            super::ShownAgentState::of(&agent, TaskStatus::Done).label(),
             "parked"
         );
         assert_eq!(
-            super::agent_state_label(&make_agent(Some("task-1")), TaskStatus::Done),
+            super::ShownAgentState::of(&agent, TaskStatus::Backlog).label(),
+            "parked"
+        );
+        assert_eq!(
+            super::ShownAgentState::of(&make_agent(Some("task-1")), TaskStatus::Done).label(),
             "live"
         );
     }

@@ -389,8 +389,8 @@ also moves on later edits.",
                 "agent_state": {
                     "description": "List form: keep only tasks whose agent is in this state, the state each row shows after the agent's name: live (has a tmux window), paused (detached: no window, task running or review), parked (no window, task done or backlog: it kept its worktree), not_started (shown as not started) or ended. Single string or array of strings. A task with no agent matches none. Combines with the other filters.",
                     "oneOf": [
-                        { "type": "string", "enum": ["live", "paused", "parked", "not_started", "ended"] },
-                        { "type": "array", "items": { "type": "string", "enum": ["live", "paused", "parked", "not_started", "ended"] } }
+                        { "type": "string", "enum": super::tasks::ShownAgentState::wire_names() },
+                        { "type": "array", "items": { "type": "string", "enum": super::tasks::ShownAgentState::wire_names() } }
                     ]
                 },
                 "updated_after": {
