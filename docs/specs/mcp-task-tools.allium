@@ -2855,7 +2855,7 @@ surface McpTaskTools {
         -- or spacetime/module-tests/ (their lock files included), and none is
         -- rust-toolchain.toml, a root .cargo/ file or the module check's own
         -- script. No merge-base, or a decision that fails, runs the check. A
-        -- skip prints a line that names the base and the inputs it compared.
+        -- skip prints a line that names the base and where the inputs are listed.
         -- Only the verify command skips: the pre-push hook and CI run the
         -- module check on every push.
         --

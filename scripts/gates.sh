@@ -169,11 +169,10 @@ bash ./scripts/build-managed-module.sh --check
 
 # Last: it builds a second crate for a second target, so it is the slowest step
 # and the one most worth reaching only after the cheap checks have spoken.
-# A failing decision runs the check, as "changed" does.
 if [ -n "$module_base" ] &&
-    [ "$(./scripts/spacetime-module-changed.sh "$module_base" || echo changed)" = unchanged ]; then
-    echo "spacetime module: skipped, nothing it reads changed against $module_base" \
-        "(spacetime/module, spacetime/module-tests, rust-toolchain.toml, .cargo, scripts/check-spacetime-module.sh)"
+    [ "$(./scripts/spacetime-module-changed.sh "$module_base")" = unchanged ]; then
+    echo "spacetime module: skipped, none of its inputs changed against $module_base" \
+        "(scripts/spacetime-module-changed.sh lists them)"
 else
     echo "spacetime module..."
     bash ./scripts/check-spacetime-module.sh

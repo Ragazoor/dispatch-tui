@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# test-verify-level.sh — behavioural test for scripts/verify-level.sh and
-# scripts/spacetime-module-changed.sh.
+# test-verify-level.sh — behavioural test for scripts/verify-level.sh,
+# scripts/spacetime-module-changed.sh and the diff rule they share,
+# scripts/changed-paths.sh.
 #
 # verify.sh runs only as much as the branch changed (mcp-task-tools.allium:
 # AgentsRunTheVerifyCommand). verify-level.sh makes that choice. These cases pin it:
@@ -257,6 +258,10 @@ expect_module changed "a root cargo config"
 fresh
 echo b >'spacetime/module/src/a"b.rs'
 expect_module changed "a module file whose name git quotes"
+
+fresh
+echo b >docs/plans/möte.md
+expect_module unchanged "a non-ASCII name outside the module"
 
 fresh
 git rm -q spacetime/module-tests/tests/reducers.rs

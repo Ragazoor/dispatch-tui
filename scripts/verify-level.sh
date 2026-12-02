@@ -6,10 +6,8 @@
 #          not the tests;
 #   full   anything else, or no merge-base with the base: run everything.
 #
-# The change is the working tree against the merge-base with the base, plus
-# untracked files, because verify runs before the commit. Commits that landed
-# on the base since the branch forked do not count (mcp-task-tools.allium:
-# AgentsRunTheVerifyCommand).
+# The change is what scripts/changed-paths.sh lists: uncommitted and untracked
+# files count, because verify runs before the commit.
 #
 # Usage:  ./scripts/verify-level.sh [base]   (base defaults to main)
 # Self-test: scripts/test-verify-level.sh
@@ -17,7 +15,7 @@ set -eu
 
 base="${1:-main}"
 
-if ! mb="$(git merge-base HEAD "$base" 2>/dev/null)"; then
+if ! changed="$("$(dirname "$0")/changed-paths.sh" "$base")"; then
     echo full
     exit 0
 fi
@@ -35,11 +33,6 @@ is_safe() {
         *) return 1 ;;
     esac
 }
-
-changed="$(
-    git diff --name-only --no-renames "$mb"
-    git ls-files --others --exclude-standard
-)"
 
 if [ -z "$changed" ]; then
     echo none
