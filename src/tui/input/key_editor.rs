@@ -284,16 +284,14 @@ impl App {
             }
             return vec![];
         };
-        {
-            match result {
-                Ok(written) => {
-                    editor.staged.clear();
-                    editor.problems.clear();
-                    editor.notice = Some(if written { SAVED } else { UNCHANGED }.to_string());
-                }
-                Err(problems) => {
-                    editor.notice = Some(format!("Nothing was saved: {}", problems.join(" ")));
-                }
+        match result {
+            Ok(written) => {
+                editor.staged.clear();
+                editor.problems.clear();
+                editor.notice = Some(if written { SAVED } else { UNCHANGED }.to_string());
+            }
+            Err(problems) => {
+                editor.notice = Some(format!("Nothing was saved: {}", problems.join(" ")));
             }
         }
         vec![]

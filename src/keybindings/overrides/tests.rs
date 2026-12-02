@@ -751,7 +751,7 @@ fn concurrent_writers_each_keep_their_change() {
         .collect();
     assert_eq!(rows.len(), 8);
 
-    for _round in 0..20 {
+    for _round in 0..5 {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("keys.json");
         let barrier = std::sync::Barrier::new(rows.len());

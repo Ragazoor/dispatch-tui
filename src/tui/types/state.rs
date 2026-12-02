@@ -706,10 +706,9 @@ impl SelectionState {
     }
 
     pub(in crate::tui) fn keep_only_tasks(&mut self, keep: &[TaskId]) {
-        self.tasks.retain(|id| keep.contains(id));
-        self.epics.clear();
-        self.parked_tasks.clear();
-        self.parked_epics.clear();
+        let tasks = std::mem::take(&mut self.tasks);
+        self.clear();
+        self.tasks = tasks.into_iter().filter(|id| keep.contains(id)).collect();
     }
 }
 

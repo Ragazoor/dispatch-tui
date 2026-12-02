@@ -71,9 +71,7 @@ impl App {
 
         let Some(moving_title) = self
             .board
-            .tasks
-            .iter()
-            .find(|t| t.id == task_id)
+            .find_task(task_id)
             .map(|t| truncate_title(&t.title, TITLE_DISPLAY_LENGTH))
         else {
             self.status

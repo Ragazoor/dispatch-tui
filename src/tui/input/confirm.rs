@@ -119,16 +119,8 @@ impl App {
         id: EpicId,
     ) -> Vec<Command> {
         self.confirm_dialog(label, yes, "confirm_delete_epic", |s| {
-            if !s.board.epics.iter().any(|e| e.id == id) {
-                s.status
-                    .set("Cannot delete the epic: it is no longer on the board".to_string());
-                return vec![];
-            }
-            if !s.board.epic_subtree_all_done(id) {
-                let title = s.board.epic_label(id);
-                s.status.set(format!(
-                    "Cannot delete epic {title}: unfinished work in its subtree"
-                ));
+            if let Some(refusal) = s.epic_delete_refusal(id) {
+                s.status.set(refusal);
                 return vec![];
             }
             s.update(Message::Epic(crate::tui::messages::EpicMessage::Delete(id)))

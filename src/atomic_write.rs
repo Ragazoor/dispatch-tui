@@ -5,8 +5,8 @@
 //! crash leaves the old one intact.
 //!
 //! This protects readers, not concurrent writers: a caller that reads, edits
-//! and writes back can still lose another process's write made in between.
-//! Callers narrow that window by reading immediately before they write.
+//! and writes back can still lose another process's write made in between,
+//! unless it holds [`lock_beside`] across the read and the write.
 
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -67,6 +67,26 @@ fn sync_dir(dir: &Path) -> anyhow::Result<()> {
     std::fs::File::open(dir)
         .and_then(|d| d.sync_all())
         .with_context(|| format!("sync the directory {}", dir.display()))
+}
+
+/// An exclusive lock on `<path>.lock`, held until the returned file drops.
+/// Not on `path` itself: a write renames a new file into its place, so a lock
+/// on the old one would exclude no later writer.
+pub fn lock_beside(path: &Path) -> anyhow::Result<std::fs::File> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".lock");
+    let dir = parent_dir(path);
+    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    let lock_path = dir.join(name);
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock_path)
+        .with_context(|| format!("open {}", lock_path.display()))?;
+    lock.lock()
+        .with_context(|| format!("lock {}", lock_path.display()))?;
+    Ok(lock)
 }
 
 /// The directory `path` sits in, where its temporary file goes: `.` for a

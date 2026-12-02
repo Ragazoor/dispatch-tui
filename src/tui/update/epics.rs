@@ -324,17 +324,28 @@ impl App {
         cmds
     }
 
+    /// Why epic `id` cannot be deleted now (`epics.allium: ConfirmDeleteEpic`),
+    /// or `None` when it can.
+    pub(in crate::tui) fn epic_delete_refusal(&self, id: EpicId) -> Option<String> {
+        let Some(epic) = self.board.find_epic(id) else {
+            return Some("Cannot delete the epic: it is no longer on the board".to_string());
+        };
+        (!self.board.epic_subtree_all_done(id)).then(|| {
+            format!(
+                "Cannot delete epic {}: unfinished work in its subtree",
+                truncate_title(&epic.title, TITLE_DISPLAY_LENGTH)
+            )
+        })
+    }
+
     pub(in crate::tui) fn handle_confirm_delete_epic(&mut self) -> Vec<Command> {
         if let Some(ColumnItem::Epic(epic)) = self.selected_column_item() {
             let id = epic.id;
-            if !self.board.epic_subtree_all_done(id) {
-                let title = truncate_title(&epic.title, TITLE_DISPLAY_LENGTH);
-                self.status.set(format!(
-                    "Cannot delete epic {title}: unfinished work in its subtree"
-                ));
+            let title = truncate_title(&epic.title, TITLE_DISPLAY_LENGTH);
+            if let Some(refusal) = self.epic_delete_refusal(id) {
+                self.status.set(refusal);
                 return vec![];
             }
-            let title = truncate_title(&epic.title, TITLE_DISPLAY_LENGTH);
             self.input.mode = InputMode::ConfirmDeleteEpic(id);
             let keys = self.yes_no(crate::keybindings::KeyNamespace::BoardConfirmDeleteEpic);
             self.status

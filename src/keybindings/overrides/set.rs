@@ -104,30 +104,9 @@ pub fn unreadable_file_refusal(e: &KeyLoadError) -> String {
 
 /// Apply `changes` to the override file at `file`, all or nothing.
 pub fn set_key_overrides(file: &Path, changes: &[KeyChange]) -> Result<KeySetOutcome, KeySetError> {
-    let _lock = lock_beside(file).map_err(KeySetError::Write)?;
+    let _lock =
+        crate::atomic_write::lock_beside(file).map_err(|e| KeySetError::Write(format!("{e:#}")))?;
     set_key_overrides_locked(file, changes)
-}
-
-/// An exclusive lock on a lock file beside `file`, held until the guard
-/// drops. Not on `file` itself: the write renames a new file into its place,
-/// so a lock on the old one would exclude no later writer.
-fn lock_beside(file: &Path) -> Result<std::fs::File, String> {
-    let mut name = file.file_name().unwrap_or_default().to_os_string();
-    name.push(".lock");
-    let path = file.with_file_name(name);
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| format!("{} could not be created: {e}", dir.display()))?;
-    }
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path)
-        .map_err(|e| format!("{} could not be opened: {e}", path.display()))?;
-    lock.lock()
-        .map_err(|e| format!("{} could not be locked: {e}", path.display()))?;
-    Ok(lock)
 }
 
 fn set_key_overrides_locked(

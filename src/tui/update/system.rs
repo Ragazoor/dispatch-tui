@@ -253,15 +253,14 @@ impl App {
     /// was passing exactly `draft.repo_path`, and a parameter that can only
     /// hold one value is a chance to pass the wrong one.
     pub(in crate::tui) fn finish_task_creation(&mut self) -> Vec<Command> {
+        self.input.mode = InputMode::Normal;
         let Some(mut draft) = self.input.task_draft.take() else {
-            self.input.mode = InputMode::Normal;
             self.status
                 .set("Cannot create the task: its form was lost".to_string());
             return vec![];
         };
         let base_branch = draft.base_branch.clone();
         let repo_path = draft.repo_path.clone();
-        self.input.mode = InputMode::Normal;
         self.status.clear();
         let epic_id = match self.view().effective_view_mode() {
             BoardViewMode::Epic { epic_id, .. } => Some(epic_id),
