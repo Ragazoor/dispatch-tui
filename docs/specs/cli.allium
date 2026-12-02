@@ -660,7 +660,10 @@ rule StoreImportReportsItsCounts {
         -- not a directory, or that a running store is serving, is refused
         -- before anything is copied (spacetime-seed.allium: ImportOldStore).
         -- The copy is served for at most 30 seconds' worth of startup before
-        -- the import gives up.
+        -- the import gives up. Only an answer from the process group the
+        -- import started is read; another store on the port is skipped for a
+        -- fresh port, and a listener whose group cannot be told ends the
+        -- import with that reason.
         --
         -- With no store named, the `spacetime` CLI must be on PATH for the
         -- managed store to be brought up; without it the command ends with

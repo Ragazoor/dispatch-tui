@@ -17,6 +17,8 @@ struct FakeSpawner {
     output: Mutex<Option<std::process::ChildStdout>>,
     fail: bool,
     answer_on_start: bool,
+    /// Whether the listener check cannot tell whose the listener is.
+    cannot_tell: bool,
     /// How many starts report that another process holds the port.
     foreign_listeners: std::sync::atomic::AtomicUsize,
     /// How many starts fail as if another process took the port first.
@@ -37,11 +39,15 @@ impl Drop for ProcessGroup {
 }
 
 impl StoreSpawner for FakeSpawner {
-    fn listener_is_ours(&self, _: &str, _: &Path) -> bool {
+    fn listener_is_ours(&self, _: &str, _: u32) -> Result<bool, String> {
         use std::sync::atomic::Ordering::SeqCst;
-        self.foreign_listeners
+        if self.cannot_tell {
+            return Err("`ss` and `lsof` could not be run".to_string());
+        }
+        Ok(self
+            .foreign_listeners
             .try_update(SeqCst, SeqCst, |n| n.checked_sub(1))
-            .is_err()
+            .is_err())
     }
 
     fn spawn(&self, address: &str, data_dir: &Path, log: &Path) -> std::io::Result<Child> {
@@ -264,6 +270,31 @@ async fn a_port_lost_on_every_attempt_fails_as_a_lost_port() {
     .await
     .unwrap_err();
     assert!(lost_the_port(&err), "{err:#}");
+}
+
+/// A listener the import cannot place is never dumped, and the import fails
+/// with the reason rather than trying other ports.
+#[tokio::test]
+async fn a_listener_whose_owner_cannot_be_told_fails_without_dumping() {
+    let dir = data_folder();
+    let scratch = tempfile::tempdir().unwrap();
+    let spawner = FakeSpawner {
+        answer_on_start: true,
+        cannot_tell: true,
+        ..Default::default()
+    };
+    let err = read_data_dir_with(
+        dir.path(),
+        scratch.path(),
+        &spawner,
+        Duration::from_secs(10),
+        &|_| panic!("a store that cannot be placed must never be read"),
+    )
+    .await
+    .unwrap_err();
+    assert!(format!("{err:#}").contains("cannot be told"), "{err:#}");
+    assert!(format!("{err:#}").contains("lsof"), "{err:#}");
+    assert_eq!(spawner.starts.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
 
 #[tokio::test]

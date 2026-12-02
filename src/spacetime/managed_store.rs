@@ -575,35 +575,95 @@ impl SpacetimeCliPublisher {
 pub trait StoreSpawner: Send + Sync {
     fn spawn(&self, address: &str, data_dir: &Path, log_path: &Path) -> std::io::Result<Child>;
 
-    /// Whether the process listening on `address` is the store `spawn` started
-    /// over `data_dir`. A port picked by bind-and-drop can be taken by another
-    /// store before the child binds it, and that store would answer in its
-    /// place. The default is `true`: a stand-in spawner has no real port.
-    fn listener_is_ours(&self, _address: &str, _data_dir: &Path) -> bool {
-        true
-    }
+    /// Whether the process listening on `address` is in the process group
+    /// `group`, which the child `spawn` started leads. A port picked by
+    /// bind-and-drop can be taken by another store before the child binds it,
+    /// and an old store can still hold it; either would answer in its place.
+    /// `Err` says why it cannot tell.
+    fn listener_is_ours(&self, address: &str, group: u32) -> Result<bool, String>;
 }
 
-/// Whether a process listening on `address` has `arg` as one of its command
-/// line arguments (`ss` names the listeners, `/proc/<pid>/cmdline` their argv).
-/// `None` when it cannot tell (`ss` missing, failing or timing out): that is
-/// not the same as `Some(false)`, a listener that is somebody else's.
-pub fn listener_has_arg(address: &str, arg: &str) -> Option<bool> {
+/// The pids listening on `address`: `ss` names them on Linux, `lsof` where
+/// there is no `ss`. `Err` names both tools and what each said when neither
+/// names a listener.
+pub fn listener_pids(address: &str) -> Result<Vec<u32>, String> {
     let port = address.rsplit(':').next().unwrap_or_default();
     let filter = format!("sport = :{port}");
-    let out = run_bounded("ss", &["-ltnpH", &filter], None, HELPER_TIMEOUT).ok()?;
+    let ss = match run_bounded("ss", &["-ltnpH", &filter], None, HELPER_TIMEOUT) {
+        Ok(out) if out.status.success() => {
+            let pids = parse_ss_pids(&String::from_utf8_lossy(&out.stdout));
+            if !pids.is_empty() {
+                return Ok(pids);
+            }
+            "named no process".to_string()
+        }
+        Ok(out) => format!("exited with {}", out.status),
+        Err(e) => format!("{e:#}"),
+    };
+    let target = format!("-iTCP:{port}");
+    let lsof = match run_bounded(
+        "lsof",
+        &["-t", &target, "-sTCP:LISTEN"],
+        None,
+        HELPER_TIMEOUT,
+    ) {
+        Ok(out) => {
+            let pids = parse_lsof_pids(&String::from_utf8_lossy(&out.stdout));
+            if !pids.is_empty() {
+                return Ok(pids);
+            }
+            format!("named no process ({})", out.status)
+        }
+        Err(e) => format!("{e:#}"),
+    };
+    Err(format!(
+        "neither `ss` ({ss}) nor `lsof` ({lsof}) named the process listening on port {port}"
+    ))
+}
+
+/// The process group `pid` is in, from `ps`; `None` when `ps` cannot say.
+pub fn process_group_of(pid: u32) -> Option<u32> {
+    let out = run_bounded(
+        "ps",
+        &["-o", "pgid=", "-p", &pid.to_string()],
+        None,
+        HELPER_TIMEOUT,
+    )
+    .ok()?;
     if !out.status.success() {
         return None;
     }
-    Some(
-        parse_ss_pids(&String::from_utf8_lossy(&out.stdout))
-            .iter()
-            .any(|pid| {
-                std::fs::read(format!("/proc/{pid}/cmdline"))
-                    .map(|raw| raw.split(|b| *b == 0).any(|a| a == arg.as_bytes()))
-                    .unwrap_or(false)
-            }),
-    )
+    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+}
+
+/// Whether any of the listener `pids` is in `group`. `Err` when the pids
+/// could not be found, or no pid is in `group` and one's group could not be
+/// read: a listener that cannot be placed is never counted as ours or as
+/// somebody else's.
+pub fn listener_in_group(
+    pids: Result<Vec<u32>, String>,
+    group: u32,
+    group_of: impl Fn(u32) -> Option<u32>,
+) -> Result<bool, String> {
+    let pids = pids?;
+    if pids.is_empty() {
+        return Err("no process was named as the listener".to_string());
+    }
+    let mut unplaced = Vec::new();
+    for pid in pids {
+        match group_of(pid) {
+            Some(g) if g == group => return Ok(true),
+            Some(_) => {}
+            None => unplaced.push(pid),
+        }
+    }
+    if unplaced.is_empty() {
+        Ok(false)
+    } else {
+        Err(format!(
+            "`ps` could not say which process group listener {unplaced:?} is in"
+        ))
+    }
 }
 
 /// `spacetime start --listen-addr=<address> --data-dir=<dir> --non-interactive`,
@@ -691,10 +751,8 @@ impl StoreSpawner for SpacetimeStartSpawner {
         command.spawn()
     }
 
-    fn listener_is_ours(&self, address: &str, data_dir: &Path) -> bool {
-        // Only a listener known to be somebody else's is foreign: when `ss`
-        // cannot tell, the answer stands as before.
-        listener_has_arg(address, &format!("--data-dir={}", data_dir.display())) != Some(false)
+    fn listener_is_ours(&self, address: &str, group: u32) -> Result<bool, String> {
+        listener_in_group(listener_pids(address), group, process_group_of)
     }
 }
 
@@ -896,6 +954,8 @@ impl ManagedStorePorts for SpacetimeManagedStore {
                 &self.layout.log_path,
             )
             .map_err(|e| format!("could not run `spacetime start`: {e}"))?;
+        // The spawner makes the child the leader of its own group.
+        let group = child.id();
         // Tracked from the moment it exists, so a store that then misses the
         // deadline is still stopped.
         *lock(&self.child) = Some(child);
@@ -916,12 +976,18 @@ impl ManagedStorePorts for SpacetimeManagedStore {
             }
             // And only when the listener is ours: an old store that still
             // holds the port answers before our child has failed to bind it.
-            if answering
-                && self
-                    .spawner
-                    .listener_is_ours(&self.layout.address, &self.layout.data_dir)
-            {
-                return Ok(());
+            if answering {
+                match self.spawner.listener_is_ours(&self.layout.address, group) {
+                    Ok(true) => return Ok(()),
+                    Ok(false) => {}
+                    Err(why) => {
+                        return Err(format!(
+                            "a store answers on {}, but whether it is the one this board \
+                             started cannot be told: {why}",
+                            self.layout.address
+                        ))
+                    }
+                }
             }
             if Instant::now() >= deadline {
                 return Err(format!(

@@ -238,11 +238,19 @@ async fn dump_from_own_copy(
             Err(e) => return Err(e),
         };
         let answered = wait_until_answering(&address, start_timeout).await;
-        let foreign = answered.is_ok() && !spawner.listener_is_ours(&address, copy);
-        let result = match answered {
-            Err(e) => Err(e),
-            Ok(()) if !foreign => store_at(&format!("http://{address}")).dump().await,
-            Ok(()) => Err(anyhow::anyhow!(
+        let owner = answered
+            .as_ref()
+            .ok()
+            .map(|()| spawner.listener_is_ours(&address, child.id()));
+        let foreign = owner == Some(Ok(false));
+        let result = match (answered, owner) {
+            (Err(e), _) => Err(e),
+            (Ok(()), Some(Ok(true))) => store_at(&format!("http://{address}")).dump().await,
+            (Ok(()), Some(Err(why))) => Err(anyhow::anyhow!(
+                "a store answers on {address}, but whether it is the copy this import \
+                 started cannot be told: {why}"
+            )),
+            (Ok(()), _) => Err(anyhow::anyhow!(
                 "the store answering on {address} is not the copy this import started \
                  (another store took the port)"
             )),

@@ -206,6 +206,12 @@ impl StoreSpawner for ShellSpawner {
             .stderr(Stdio::null())
             .spawn()
     }
+
+    /// The answer comes from the test's own listener, which stands in for
+    /// the child.
+    fn listener_is_ours(&self, _: &str, _: u32) -> Result<bool, String> {
+        Ok(true)
+    }
 }
 
 /// Spawns a shell one-liner and waits for it, so the child is already gone
@@ -218,11 +224,19 @@ impl StoreSpawner for ExitedSpawner {
         child.wait()?;
         Ok(child)
     }
+
+    fn listener_is_ours(&self, _: &str, _: u32) -> Result<bool, String> {
+        Ok(true)
+    }
 }
 
 struct FailingSpawner;
 
 impl StoreSpawner for FailingSpawner {
+    fn listener_is_ours(&self, _: &str, _: u32) -> Result<bool, String> {
+        unreachable!("nothing was spawned to answer")
+    }
+
     fn spawn(&self, _: &str, _: &Path, _: &Path) -> std::io::Result<Child> {
         Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
@@ -272,7 +286,12 @@ pub(crate) fn candidate_address() -> String {
 /// The error says "already in use" so [`on_free_address`] retries on a fresh
 /// port.
 pub(crate) fn listener_runs_with_arg(address: &str, arg: &str) -> Result<(), String> {
-    let ours = crate::spacetime::managed_store::listener_has_arg(address, arg) == Some(true);
+    let ours = crate::spacetime::managed_store::listener_pids(address).is_ok_and(|pids| {
+        pids.iter().any(|pid| {
+            std::fs::read(format!("/proc/{pid}/cmdline"))
+                .is_ok_and(|raw| raw.split(|b| *b == 0).any(|a| a == arg.as_bytes()))
+        })
+    });
     if ours {
         Ok(())
     } else {
@@ -739,7 +758,7 @@ fn a_listener_is_identified_by_an_argument_on_its_command_line() {
 /// and says whether the listener is ours.
 struct GroupSpawner {
     script: &'static str,
-    ours: bool,
+    ours: Result<bool, &'static str>,
 }
 
 impl StoreSpawner for GroupSpawner {
@@ -754,8 +773,8 @@ impl StoreSpawner for GroupSpawner {
             .spawn()
     }
 
-    fn listener_is_ours(&self, _: &str, _: &Path) -> bool {
-        self.ours
+    fn listener_is_ours(&self, _: &str, _: u32) -> Result<bool, String> {
+        self.ours.map_err(str::to_string)
     }
 }
 
@@ -768,7 +787,7 @@ fn an_answer_from_a_listener_that_is_not_our_child_does_not_count_as_started() {
         Arc::new(KillOnlyRunner),
         Arc::new(GroupSpawner {
             script: "exec sleep 300",
-            ours: false,
+            ours: Ok(false),
         }),
         ping_server(),
         dir.path(),
@@ -786,7 +805,7 @@ fn an_answer_from_our_own_child_counts_as_started() {
         Arc::new(KillOnlyRunner),
         Arc::new(GroupSpawner {
             script: "exec sleep 300",
-            ours: true,
+            ours: Ok(true),
         }),
         ping_server(),
         dir.path(),
@@ -794,6 +813,58 @@ fn an_answer_from_our_own_child_counts_as_started() {
     );
     store.start_managed_store().unwrap();
     assert!(store.stop_spawned_store());
+}
+
+#[test]
+fn an_answer_from_a_listener_that_cannot_be_placed_fails_the_start_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ports(
+        Arc::new(KillOnlyRunner),
+        Arc::new(GroupSpawner {
+            script: "exec sleep 300",
+            ours: Err("`ss` and `lsof` could not be run"),
+        }),
+        ping_server(),
+        dir.path(),
+        // Far past the test's own runtime: the failure must not be the deadline.
+        Duration::from_secs(600),
+    );
+    let error = store.start_managed_store().unwrap_err();
+    assert!(error.contains("cannot be told"), "{error}");
+    assert!(error.contains("`ss` and `lsof`"), "{error}");
+    assert!(store.stop_spawned_store());
+}
+
+/// The test process listens, so its own process group is the listener's.
+#[test]
+fn the_real_check_places_a_listener_by_its_process_group() {
+    use crate::spacetime::managed_store::process_group_of;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let own = process_group_of(std::process::id()).expect("ps names this process's group");
+    let spawner = SpacetimeStartSpawner::new();
+    assert_eq!(spawner.listener_is_ours(&address, own), Ok(true));
+    // An old store over the same data directory is still another group.
+    assert_eq!(spawner.listener_is_ours(&address, own + 1), Ok(false));
+}
+
+#[test]
+fn a_listener_is_ours_only_when_one_of_its_pids_is_in_the_group() {
+    use crate::spacetime::managed_store::listener_in_group;
+    let groups = |pid: u32| match pid {
+        10 => Some(10),
+        20 => Some(99),
+        _ => None,
+    };
+    assert_eq!(listener_in_group(Ok(vec![20, 10]), 10, groups), Ok(true));
+    assert_eq!(listener_in_group(Ok(vec![20]), 10, groups), Ok(false));
+    // One the board cannot place is neither ours nor somebody else's.
+    assert!(listener_in_group(Ok(vec![20, 30]), 10, groups).is_err());
+    assert!(listener_in_group(Ok(vec![]), 10, groups).is_err());
+    assert_eq!(
+        listener_in_group(Err("no ss, no lsof".into()), 10, groups),
+        Err("no ss, no lsof".to_string())
+    );
 }
 
 /// Records every call's arguments, answers `kill` for real.
@@ -818,7 +889,7 @@ fn stopping_a_spawned_store_signals_its_whole_process_group() {
         Arc::new(GroupSpawner {
             // A wrapper that forks the real server, as `spacetime start` may.
             script: "sleep 300 & wait",
-            ours: true,
+            ours: Ok(true),
         }),
         UNUSED_ADDRESS.into(),
         dir.path(),

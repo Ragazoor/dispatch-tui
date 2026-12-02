@@ -1744,6 +1744,16 @@ rule StartTheManagedStoreWhenNothingAnswers {
         -- alive. Otherwise the loser of two boards starting together would
         -- either report success for the other board's store or kill it.
         --
+        -- AN ANSWER COUNTS ONLY FROM THE CHILD'S OWN PROCESS GROUP. The
+        -- process listening on the port must be in the group the spawned child
+        -- leads (the CLI may fork the real server inside it). A listener in any
+        -- other group, an old store over the same data directory included,
+        -- is not ready: the start keeps waiting for its own child. When the
+        -- board cannot tell whose the listener is (neither `ss` nor `lsof`
+        -- names it, or its group cannot be read), the start fails at once and
+        -- the failure names the tools it tried: an answer the board cannot
+        -- place never counts as its own.
+        --
         -- NO RETRY. As with the first connection, a store that did not come up
         -- is better answered now, with its own error attached, than behind a
         -- spinner.
