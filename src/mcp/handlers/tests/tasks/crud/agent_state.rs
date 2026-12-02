@@ -72,7 +72,7 @@ async fn ended_task(state: &Arc<McpState>) -> TaskId {
 }
 
 /// agents.allium: AgentIdentity, a done task's windowless agent.
-async fn parked_task(state: &Arc<McpState>) -> TaskId {
+async fn kept_task(state: &Arc<McpState>) -> TaskId {
     let id = create_running_task_with_window_in(state, "/repo", None).await;
     close(state, id).await;
     id
@@ -82,7 +82,7 @@ struct Board {
     not_started: TaskId,
     live: TaskId,
     paused: TaskId,
-    parked: TaskId,
+    kept: TaskId,
     ended: TaskId,
 }
 
@@ -91,7 +91,7 @@ async fn board(state: &Arc<McpState>) -> Board {
         not_started: backlog_task(state, None).await,
         live: create_running_task_with_window_in(state, "/repo", None).await,
         paused: paused_task(state, None).await,
-        parked: parked_task(state).await,
+        kept: kept_task(state).await,
         ended: ended_task(state).await,
     }
 }
@@ -104,7 +104,7 @@ async fn each_state_keeps_only_the_tasks_whose_row_shows_it() {
     for (value, label, want) in [
         ("live", "live", b.live),
         ("paused", "paused", b.paused),
-        ("parked", "parked", b.parked),
+        ("kept", "kept", b.kept),
         ("not_started", "not started", b.not_started),
         ("ended", "ended", b.ended),
     ] {
@@ -156,9 +156,9 @@ async fn it_combines_with_epic_id_and_recursive() {
 }
 
 #[tokio::test]
-async fn a_done_task_with_its_worktree_reads_parked_and_never_matches_paused() {
+async fn a_done_task_with_its_worktree_reads_kept_and_never_matches_paused() {
     let state = test_state().await;
-    let done = parked_task(&state).await;
+    let done = kept_task(&state).await;
     let running = paused_task(&state, None).await;
 
     let resp = tool(&state, json!({ "agent_state": "paused" })).await;
@@ -166,11 +166,11 @@ async fn a_done_task_with_its_worktree_reads_parked_and_never_matches_paused() {
 
     let resp = tool(&state, json!({ "task_id": done.0 })).await;
     let text = extract_response_text(&resp);
-    assert!(text.contains(" (parked)\n"), "{text}");
+    assert!(text.contains(" (kept)\n"), "{text}");
 }
 
 #[tokio::test]
-async fn a_backlog_task_that_kept_its_worktree_reads_parked() {
+async fn a_backlog_task_that_kept_its_worktree_reads_kept() {
     let state = test_state().await;
     let id = paused_task(&state, None).await;
     state
@@ -183,7 +183,7 @@ async fn a_backlog_task_that_kept_its_worktree_reads_parked() {
         .await
         .unwrap();
 
-    let resp = tool(&state, json!({ "agent_state": "parked" })).await;
+    let resp = tool(&state, json!({ "agent_state": "kept" })).await;
     assert_eq!(ids(&extract_response_text(&resp)), vec![id.0]);
 }
 
@@ -216,7 +216,7 @@ async fn an_unknown_state_is_invalid_params_naming_the_valid_ones() {
             extract_response_text(&resp)
         }
     };
-    for valid in ["live", "paused", "parked", "not_started", "ended"] {
+    for valid in ["live", "paused", "kept", "not_started", "ended"] {
         assert!(message.contains(valid), "{message}");
     }
 }

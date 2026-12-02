@@ -535,7 +535,7 @@ invariant AgentNameIsNotAnId {
 ------------------------------------------------------------
 
 -- What an MCP client sees of a task's agent, and how it names one. `state`
--- shows as live, paused, parked or ended.
+-- shows as live, paused, kept or ended.
 surface AgentIdentity {
     facing _: core/McpClient
 
@@ -543,10 +543,10 @@ surface AgentIdentity {
 
     exposes:
         -- task_search shows the task's display name (A18) and
-        -- the state of the agent it comes from: live, paused, parked, not
+        -- the state of the agent it comes from: live, paused, kept, not
         -- started (assigned) or ended. A current agent with no window reads
         -- paused when its task is running or review, which is the board's
-        -- detached (core.allium: Task.is_detached), and parked otherwise. A
+        -- detached (core.allium: Task.is_detached), and kept otherwise. A
         -- done task keeps its worktree and so its agent
         -- (EndAgentWhenWorktreeGoes, tasks.allium: "Done is not teardown"),
         -- and a task moved back to backlog may keep both; neither agent is

@@ -495,7 +495,7 @@ fn dispatch_request_line(request: &crate::models::DispatchRequest) -> String {
 pub(super) enum ShownAgentState {
     Live,
     Paused,
-    Parked,
+    Kept,
     NotStarted,
     Ended,
 }
@@ -504,7 +504,7 @@ impl ShownAgentState {
     const ALL: [Self; 5] = [
         Self::Live,
         Self::Paused,
-        Self::Parked,
+        Self::Kept,
         Self::NotStarted,
         Self::Ended,
     ];
@@ -518,7 +518,7 @@ impl ShownAgentState {
             AgentState::Current if matches!(status, TaskStatus::Running | TaskStatus::Review) => {
                 Self::Paused
             }
-            AgentState::Current => Self::Parked,
+            AgentState::Current => Self::Kept,
         }
     }
 
@@ -533,7 +533,7 @@ impl ShownAgentState {
         match self {
             Self::Live => "live",
             Self::Paused => "paused",
-            Self::Parked => "parked",
+            Self::Kept => "kept",
             Self::NotStarted => "not_started",
             Self::Ended => "ended",
         }
@@ -917,11 +917,11 @@ mod tests {
         );
         assert_eq!(
             super::ShownAgentState::of(&agent, TaskStatus::Done).label(),
-            "parked"
+            "kept"
         );
         assert_eq!(
             super::ShownAgentState::of(&agent, TaskStatus::Backlog).label(),
-            "parked"
+            "kept"
         );
         assert_eq!(
             super::ShownAgentState::of(&make_agent(Some("task-1")), TaskStatus::Done).label(),
