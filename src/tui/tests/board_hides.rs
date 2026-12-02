@@ -143,6 +143,7 @@ fn a_task_a_visible_package_links_stays_hidden_under_a_hidden_epic() {
         link(7, WorkPackageItem::Task(TaskId(10))),
         link(7, WorkPackageItem::Task(TaskId(30))),
     ];
+    app.board.tasks[4].status = TaskStatus::Done; // task 30
     app.filter.hidden_epics.insert(EpicId(1));
 
     assert!(!app

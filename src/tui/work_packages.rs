@@ -17,7 +17,7 @@ use super::types::*;
 use crate::models::{EpicId, TaskId, TaskStatus, WorkPackage, WorkPackageId, WorkPackageItem};
 
 /// Where each visible package's card is drawn, keyed by package id. A package
-/// absent from the map has no card at all (hidden by the search query).
+/// absent from the map has no card at all (hidden, emptied or searched away).
 pub(in crate::tui) type PackagePlacementMap = HashMap<WorkPackageId, EpicPlacement>;
 
 /// Each of `linked_epics` and every epic below it: the epics whose tasks a
@@ -116,8 +116,9 @@ impl<'a> BoardView<'a> {
     /// some placement task is visible — the twin of board_search_filter's
     /// own-match clause for epics.
     ///
-    /// Builds the epic children map once for every package, then makes one
-    /// task scan per package. Callers inside a pass read it through
+    /// Builds the epic children map once for every package, then scans the
+    /// tasks once per package for its column and once more for
+    /// [`Self::package_is_emptied`]. Callers inside a pass read it through
     /// [`EpicSearchPass::package_placements`](super::search::EpicSearchPass::package_placements) rather than calling this.
     pub(in crate::tui) fn compute_package_placements(self) -> PackagePlacementMap {
         let mut map = PackagePlacementMap::new();

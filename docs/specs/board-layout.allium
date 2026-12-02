@@ -1690,10 +1690,6 @@ entity BoardHides {
         and package.linked_epics.all(e => epic_is_hidden(e))
         and package.linked_tasks.all(t => task_is_hidden(t))
 
-    -- The package draws no card: the user hid it or the epic hides emptied it.
-    package_is_off_board(package):
-        package_is_hidden(package) or package_is_emptied(package)
-
     @guidance
         -- Each list is saved as ids, so it can name an epic or package the
         -- board no longer holds. Such an entry hides nothing; the counts
