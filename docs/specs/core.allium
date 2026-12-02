@@ -440,7 +440,8 @@ enum TaskModel { haiku | sonnet | opus | fable }
 --   current  -- its session can still be resumed: the worktree is there and
 --               no fresh launch has replaced it. Whether it is running right
 --               now is a separate, derived fact (is_live, below): a current
---               agent without a window is paused, and a resume brings it back.
+--               agent without a window is not live. MCP shows it paused or
+--               parked by its task's status (agents.allium: AgentIdentity).
 --   ended    -- it never can again. Terminal.
 enum AgentState { assigned | current | ended }
 
@@ -1021,9 +1022,10 @@ entity Agent {
     -- A deferred Stop that is waiting on background work, not only on subagents.
     waiting_on_background: stop_pending and background_work.total > 0
     -- Live: it holds a window, so its session may be running. A current agent
-    -- that is not live is paused — wrap-up, session_exit, a move back to
-    -- backlog, a crash or a window killed off-board took its window, and
-    -- nothing ended it (A7). Derived from the window rather than stored, so a
+    -- that is not live lost its window — wrap-up, session_exit, a move back
+    -- to backlog, a crash or a window killed off-board took it — and nothing
+    -- ended it (A7). MCP shows it paused on a running or review task and
+    -- parked otherwise (agents.allium: AgentIdentity). Derived from the window rather than stored, so a
     -- resume that re-records a window still open in tmux (dispatch.allium:
     -- ResumeTask with window_alive) needs no second write to say so.
     is_live: is_current and tmux_window != null
