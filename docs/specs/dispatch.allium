@@ -1585,7 +1585,6 @@ rule RetryFresh {
 -- cannot run, the path is not a repository, or git exits otherwise or
 -- replies with a ref outside refs/remotes/origin/ -- is an error, never
 -- config.default_branch. Each path that needs the answer reports it:
---   - a launch is refused (ALaunchWhoseReadsFailIsRefused below)
 --   - CreateTask and CreateTaskViaMcp refuse the create
 --   - a feed sync withholds the item whose repository cannot be read and
 --     reports it, and posts the rest additively, so the withheld item's card
@@ -1593,12 +1592,12 @@ rule RetryFresh {
 --   - BaseBranchPicker's prefill keeps what it shows and puts the error in
 --     the status bar
 
--- ALaunchWhoseReadsFailIsRefused: a dispatch reads, before it provisions
--- anything, this host's review command (settings.allium) and, when the task
--- names no base branch, the repository's default branch
--- (DefaultBaseBranchIsDetectedNotAssumed). A read that fails refuses the
--- launch with the read's error. An absent review command is not a failed read:
--- it is settings.allium's config.default_review_command.
+-- ALaunchWhoseReadsFailIsRefused: a dispatch reads this host's review command
+-- (settings.allium) before it provisions anything. A read that fails refuses
+-- the launch with the read's error. An absent review command is not a failed
+-- read: it is settings.allium's config.default_review_command. A launch never
+-- detects a base branch: every task carries one from its create
+-- (DefaultBaseBranchIsDetectedNotAssumed).
 
 -- BranchHistoryCapped: no repo path retains more than
 -- config.max_base_branches_per_repo remembered base branches. This is a

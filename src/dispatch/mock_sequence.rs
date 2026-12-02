@@ -1093,8 +1093,8 @@ impl DispatchScript {
         self
     }
 
-    /// The caller passed no base branch, so the dispatch detects the repo's
-    /// default branch first and then fetches `branch`.
+    /// The task was created with no base branch, so its create detects the
+    /// repo's default branch first and the dispatch then fetches `branch`.
     pub(crate) fn detecting_default_branch(mut self, branch: &'static str) -> Self {
         self.assert_is_dispatch();
         self.default_branch = Some(branch);

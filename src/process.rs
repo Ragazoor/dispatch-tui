@@ -1031,7 +1031,8 @@ impl MockProcessRunner {
     /// Use this wherever a test must supply a `ProcessRunner` but expects no
     /// commands to be run — the mock panics on the first call, so an
     /// accidental shell-out fails the test loudly instead of hitting the host.
-    /// Queued window lookups on purpose: a window lookup is a shell-out too, and
+    /// The one call it answers is the default-branch probe (see
+    /// `record_and_pop`). Queued window lookups on purpose: a window lookup is a shell-out too, and
     /// this runner's whole job is to panic on any of them.
     pub fn unused() -> Arc<dyn ProcessRunner> {
         Arc::new(Self::new(vec![]).with_queued_window_lookup())

@@ -35,7 +35,8 @@ pub(crate) enum FeedCycleOutcome {
         count: usize,
         affected_epics: Vec<EpicId>,
         /// `Some(reason)` when the sync ran ADDITIVELY because the command
-        /// wrote to stderr — it removed nothing, so a caller that presents this
+        /// wrote to stderr or an item's repository could not be read — it
+        /// removed nothing, so a caller that presents this
         /// outcome must say so rather than let it read as a full reconcile.
         /// See feeds.allium: `DegradedNonEmptyEmission`.
         ///
@@ -278,7 +279,7 @@ impl FeedCycle {
 
         let withheld = (!withheld.is_empty()).then(|| {
             let reason = format!(
-                "withheld {} item(s) whose repository could not be read, no removals this cycle: {}",
+                "withheld {} item(s) whose repository could not be read: {}",
                 withheld.len(),
                 withheld.join("; ")
             );
