@@ -128,13 +128,13 @@ impl TaskService {
         }
 
         if self.deadline_passed(&request) {
-            return self.report_failure(&request, DEADLINE_PASSED).await;
+            return self.report_failure(&request, DEADLINE_PASSED, false).await;
         }
         let task = match crate::service::read_task(&*self.db, request.task_id).await {
             Ok(task) => task,
             Err(e) => {
                 return self
-                    .report_failure(&request, &crate::service::unreadable_task_reason(e))
+                    .report_failure(&request, &crate::service::unreadable_task_reason(e), false)
                     .await
             }
         };
@@ -144,7 +144,11 @@ impl TaskService {
         let inputs =
             match dispatch::prepare_inputs(&*self.db, &task, self.bots_conf.as_deref()).await {
                 Ok(inputs) => inputs,
-                Err(e) => return self.report_provisioning_error(&request, &e).await,
+                Err(e) => {
+                    return self
+                        .report_failure(&request, &format!("{e:#}"), dispatch::is_setup_refusal(&e))
+                        .await
+                }
             };
         let runner = DeadlineRunner::new(
             Arc::clone(&self.runner),
@@ -171,14 +175,16 @@ impl TaskService {
             Ok(Ok(dr)) => dr,
             Ok(Err(e)) => {
                 // The provisioning rolled back what it made before returning.
-                if self.deadline_passed(&request) {
-                    return self.report_failure(&request, DEADLINE_PASSED).await;
-                }
-                return self.report_provisioning_error(&request, &e).await;
+                let (reason, setup_refusal) = if self.deadline_passed(&request) {
+                    (DEADLINE_PASSED.to_string(), false)
+                } else {
+                    (format!("{e:#}"), dispatch::is_setup_refusal(&e))
+                };
+                return self.report_failure(&request, &reason, setup_refusal).await;
             }
             Err(e) => {
                 return self
-                    .report_failure(&request, &format!("dispatch worker died: {e}"))
+                    .report_failure(&request, &format!("dispatch worker died: {e}"), false)
                     .await
             }
         };
@@ -220,7 +226,7 @@ impl TaskService {
         // already failed the failure report is refused in turn, and the row
         // keeps the module's reason.
         self.tear_down(&repo_path, &provisioned).await;
-        self.report_failure(&request, &reason).await
+        self.report_failure(&request, &reason, false).await
     }
 
     async fn report_provisioned(
@@ -252,38 +258,29 @@ impl TaskService {
         self.clock.now() >= request.deadline
     }
 
-    /// [`Self::report_failure`] for an error the provisioning returned, logged
-    /// at info when it is a [`dispatch::SetupRefusal`]
+    /// Report `reason` and answer with the reason the row ends up recording —
+    /// the module's own when the row had already failed under this host.
+    /// `setup_refusal` logs it at info instead of warn
     /// (`SetupRefusalsLogBelowWarn`).
-    async fn report_provisioning_error(
+    async fn report_failure(
         &self,
         request: &DispatchRequest,
-        e: &anyhow::Error,
+        reason: &str,
+        setup_refusal: bool,
     ) -> ServedDispatch {
-        let reason = format!("{e:#}");
-        if dispatch::is_setup_refusal(e) {
+        if setup_refusal {
             tracing::info!(
                 request = request.id.0,
                 task_id = request.task_id.0,
                 "dispatch refused by the task's setup: {reason}"
             );
-            return self.record_failure(request, &reason).await;
+        } else {
+            tracing::warn!(
+                request = request.id.0,
+                task_id = request.task_id.0,
+                "dispatch failed: {reason}"
+            );
         }
-        self.report_failure(request, &reason).await
-    }
-
-    /// Report `reason` and answer with the reason the row ends up recording —
-    /// the module's own when the row had already failed under this host.
-    async fn report_failure(&self, request: &DispatchRequest, reason: &str) -> ServedDispatch {
-        tracing::warn!(
-            request = request.id.0,
-            task_id = request.task_id.0,
-            "dispatch failed: {reason}"
-        );
-        self.record_failure(request, reason).await
-    }
-
-    async fn record_failure(&self, request: &DispatchRequest, reason: &str) -> ServedDispatch {
         let id = request.id;
         let recorded = match self.db.report_dispatch_failed(id, reason).await {
             Ok(true) => reason.to_string(),
