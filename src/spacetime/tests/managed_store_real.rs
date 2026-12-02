@@ -158,11 +158,11 @@ fn a_hash_record_is_read_back_from_the_store_data_directory_not_the_board_one() 
     assert!(FileModuleHashRecord::in_data_dir(store.path()).record_module_hash("sha256:x"));
     assert_eq!(
         FileModuleHashRecord::in_data_dir(store.path()).recorded_module_hash(),
-        Some("sha256:x".to_string())
+        Ok(Some("sha256:x".to_string()))
     );
     assert_eq!(
         FileModuleHashRecord::in_data_dir(board.path()).recorded_module_hash(),
-        None
+        Ok(None)
     );
 }
 
@@ -629,7 +629,10 @@ fn a_real_store_is_brought_up_published_to_and_stopped() {
         ManagedAddressState::StoreAnswering
     );
     assert!(real.managed_database_exists());
-    assert_eq!(hashes.recorded_module_hash(), Some(embedded_module_hash()));
+    assert_eq!(
+        hashes.recorded_module_hash(),
+        Ok(Some(embedded_module_hash()))
+    );
 
     assert!(managed.stop_on_exit());
     assert_eq!(
@@ -1058,7 +1061,10 @@ fn a_recorded_hash_leaves_no_temporary_file_behind() {
     let record = FileModuleHashRecord::in_data_dir(dir.path());
     assert!(record.record_module_hash("sha256:a"));
     assert!(record.record_module_hash("sha256:b"));
-    assert_eq!(record.recorded_module_hash(), Some("sha256:b".to_string()));
+    assert_eq!(
+        record.recorded_module_hash(),
+        Ok(Some("sha256:b".to_string()))
+    );
     let names: Vec<_> = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|e| e.unwrap().file_name())
@@ -1068,11 +1074,29 @@ fn a_recorded_hash_leaves_no_temporary_file_behind() {
 
 #[test]
 fn the_publish_lock_is_exclusive_until_it_is_dropped() {
-    use crate::spacetime::managed_store::PublishLock;
+    use crate::spacetime::managed_store::{PublishLock, PublishLockError};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("publish.lock");
     let first = PublishLock::acquire(&path, Duration::from_millis(200)).unwrap();
-    assert!(PublishLock::acquire(&path, Duration::from_millis(150)).is_none());
+    let held = PublishLock::acquire(&path, Duration::from_millis(150)).err();
+    assert!(
+        matches!(held, Some(PublishLockError::Held { .. })),
+        "{held:?}"
+    );
     drop(first);
-    assert!(PublishLock::acquire(&path, Duration::from_millis(200)).is_some());
+    assert!(PublishLock::acquire(&path, Duration::from_millis(200)).is_ok());
+}
+
+#[test]
+fn a_publish_lock_whose_file_cannot_be_opened_says_so() {
+    use crate::spacetime::managed_store::{PublishLock, PublishLockError};
+    let dir = tempfile::tempdir().unwrap();
+    let not_a_dir = dir.path().join("a-file");
+    std::fs::write(&not_a_dir, "x").unwrap();
+    let error =
+        PublishLock::acquire(&not_a_dir.join("publish.lock"), Duration::from_millis(50)).err();
+    assert!(
+        matches!(error, Some(PublishLockError::Open { .. })),
+        "{error:?}"
+    );
 }

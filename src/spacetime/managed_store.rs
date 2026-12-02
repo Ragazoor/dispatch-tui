@@ -381,15 +381,15 @@ pub trait ManagedStorePorts: Send + Sync {
 
     /// Serialise publish-and-record across launches that share the store's
     /// data directory. Held by the orchestrator from before the publish until
-    /// the hash is recorded. `None` when there is nothing to hold (a stand-in).
-    fn lock_publish(&self) -> Option<PublishLock> {
-        None
-    }
+    /// the hash is recorded. `Err` says why it could not be taken.
+    fn lock_publish(&self) -> Result<PublishLock, String>;
 }
 
 /// Where the published module's hash is kept.
 pub trait ModuleHashRecord: Send + Sync {
-    fn recorded_module_hash(&self) -> Option<String>;
+    /// `Ok(None)` when nothing is recorded; `Err` when a record exists and
+    /// cannot be read.
+    fn recorded_module_hash(&self) -> Result<Option<String>, String>;
     /// True when the record was kept.
     fn record_module_hash(&self, hash: &str) -> bool;
 }
@@ -413,10 +413,18 @@ impl FileModuleHashRecord {
 }
 
 impl ModuleHashRecord for FileModuleHashRecord {
-    fn recorded_module_hash(&self) -> Option<String> {
-        let text = std::fs::read_to_string(&self.path).ok()?;
-        let hash = text.trim();
-        (!hash.is_empty()).then(|| hash.to_string())
+    fn recorded_module_hash(&self) -> Result<Option<String>, String> {
+        match std::fs::read_to_string(&self.path) {
+            Ok(text) => {
+                let hash = text.trim();
+                Ok((!hash.is_empty()).then(|| hash.to_string()))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!(
+                "could not read the module hash record {}: {e}",
+                self.path.display()
+            )),
+        }
     }
 
     fn record_module_hash(&self, hash: &str) -> bool {
@@ -1094,18 +1102,15 @@ impl ManagedStorePorts for SpacetimeManagedStore {
         outcome
     }
 
-    fn lock_publish(&self) -> Option<PublishLock> {
+    fn lock_publish(&self) -> Result<PublishLock, String> {
         let path = self.layout.data_dir.join(PUBLISH_LOCK_FILE);
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let lock = PublishLock::acquire(&path, PUBLISH_TIMEOUT);
-        if lock.is_none() {
-            tracing::warn!(
-                "another launch holds the managed store's publish lock; going on without it"
-            );
-        }
-        lock
+        std::fs::create_dir_all(&self.layout.data_dir).map_err(|e| {
+            format!(
+                "could not create {} for the publish lock: {e}",
+                self.layout.data_dir.display()
+            )
+        })?;
+        PublishLock::acquire(&path, PUBLISH_TIMEOUT).map_err(|e| e.to_string())
     }
 
     fn managed_store_failed_to_save(&self) -> bool {
@@ -1230,25 +1235,84 @@ pub struct PublishLock {
     _file: std::fs::File,
 }
 
+/// Why [`PublishLock::acquire`] could not take the lock.
+#[derive(Debug)]
+pub enum PublishLockError {
+    /// The lock file could not be opened or created.
+    Open {
+        path: PathBuf,
+        error: std::io::Error,
+    },
+    /// Another launch still held it when the wait ran out.
+    Held { path: PathBuf, waited: Duration },
+    /// `flock` failed for a reason other than the lock being held.
+    Lock {
+        path: PathBuf,
+        error: std::io::Error,
+    },
+}
+
+impl std::fmt::Display for PublishLockError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Open { path, error } => {
+                write!(
+                    f,
+                    "could not open the publish lock {}: {error}",
+                    path.display()
+                )
+            }
+            Self::Held { path, waited } => write!(
+                f,
+                "another launch has held the publish lock {} for {}s",
+                path.display(),
+                waited.as_secs()
+            ),
+            Self::Lock { path, error } => {
+                write!(
+                    f,
+                    "could not lock the publish lock {}: {error}",
+                    path.display()
+                )
+            }
+        }
+    }
+}
+
 impl PublishLock {
-    /// Take the lock on `path`, polling until `timeout`. `None` when it is
-    /// held elsewhere that long, or the file cannot be opened.
-    pub fn acquire(path: &Path, timeout: Duration) -> Option<Self> {
+    /// Take the lock on `path`, polling until `timeout`.
+    pub fn acquire(path: &Path, timeout: Duration) -> Result<Self, PublishLockError> {
         use std::os::unix::io::AsRawFd;
         let file = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
             .open(path)
-            .ok()?;
+            .map_err(|error| PublishLockError::Open {
+                path: path.to_path_buf(),
+                error,
+            })?;
         let deadline = Instant::now() + timeout;
         loop {
             // SAFETY: `file` owns a valid open descriptor for the whole call.
             if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-                return Some(Self { _file: file });
+                return Ok(Self { _file: file });
+            }
+            let error = std::io::Error::last_os_error();
+            match error.kind() {
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted => {}
+                _ => {
+                    return Err(PublishLockError::Lock {
+                        path: path.to_path_buf(),
+                        error,
+                    })
+                }
             }
             if Instant::now() >= deadline {
-                return None;
+                return Err(PublishLockError::Held {
+                    path: path.to_path_buf(),
+                    waited: timeout,
+                });
             }
             std::thread::sleep(POLL_STEP);
         }
@@ -1405,29 +1469,7 @@ impl ManagedStore {
             }
         }
 
-        let recorded = self.hashes.recorded_module_hash();
-        // The database is only worth asking about when the hash would
-        // otherwise say "current": a differing hash publishes regardless.
-        let database_exists = recorded.as_deref() != Some(self.embedded_hash.as_str())
-            || self.ports.managed_database_exists();
-        if module_action(recorded.as_deref(), &self.embedded_hash, database_exists)
-            == ModuleAction::Publish
-        {
-            // Held until the hash is recorded: two launches never interleave
-            // a publish with the other's record.
-            let _publish_lock = self.ports.lock_publish();
-            let outcome = self.ports.publish_embedded_module();
-            if let Err(abort) = after_publish(&outcome) {
-                self.stop_after_abort(holder);
-                return Err(abort);
-            }
-            // A hash names only a module the store runs, so it is recorded
-            // after the publish was accepted. A record that cannot be kept
-            // costs the next launch one redundant publish.
-            if !self.hashes.record_module_hash(&self.embedded_hash) {
-                tracing::warn!("the managed module hash could not be recorded");
-            }
-        } else {
+        if !self.publish_if_due(holder)? {
             // No publish this launch, so nothing claimed: a claim that failed
             // after an earlier publish is retried here. Idempotent: "already
             // recorded" is success.
@@ -1437,6 +1479,50 @@ impl ManagedStore {
             server: format!("http://{address}"),
             database: MANAGED_DATABASE_NAME.to_string(),
         })
+    }
+
+    /// Whether the store must be published to, from the hash record and,
+    /// only when the hash would otherwise say "current", the database: a
+    /// differing hash publishes regardless.
+    fn publish_due(&self) -> Result<bool, String> {
+        let recorded = self.hashes.recorded_module_hash()?;
+        let database_exists = recorded.as_deref() != Some(self.embedded_hash.as_str())
+            || self.ports.managed_database_exists();
+        Ok(
+            module_action(recorded.as_deref(), &self.embedded_hash, database_exists)
+                == ModuleAction::Publish,
+        )
+    }
+
+    /// Publish and record the embedded module when the store needs it, under
+    /// the publish lock. `Ok(true)` when it published.
+    fn publish_if_due(&self, holder: Holder) -> Result<bool, StartupAbort> {
+        let abort = |reason: String| {
+            self.stop_after_abort(holder);
+            StartupAbort::ModulePublishFailed { reason }
+        };
+        if !self.publish_due().map_err(&abort)? {
+            return Ok(false);
+        }
+        // Held until the hash is recorded: two launches never interleave a
+        // publish with the other's record.
+        let _publish_lock = self.ports.lock_publish().map_err(&abort)?;
+        // Again under the lock: the launch that held it may have published.
+        if !self.publish_due().map_err(&abort)? {
+            return Ok(false);
+        }
+        let outcome = self.ports.publish_embedded_module();
+        if let Err(abort) = after_publish(&outcome) {
+            self.stop_after_abort(holder);
+            return Err(abort);
+        }
+        // A hash names only a module the store runs, so it is recorded after
+        // the publish was accepted. A record that cannot be kept costs the
+        // next launch one redundant publish.
+        if !self.hashes.record_module_hash(&self.embedded_hash) {
+            tracing::warn!("the managed module hash could not be recorded");
+        }
+        Ok(true)
     }
 
     /// `RestartTheManagedStoreWhenItStopsSaving`. A store this board does not

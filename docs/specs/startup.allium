@@ -480,7 +480,10 @@ contract ManagedStoreHost {
     -- is a small file in the managed store's own data directory — outside the
     -- module's schema, so a migration cannot reshape it, readable without a
     -- connection, and independent of the board's --data-dir so that every board on
-    -- the managed store reads the same one.
+    -- the managed store reads the same one. A record that exists and cannot
+    -- be read is neither null nor a hash: whether the store is current cannot
+    -- be told, so the launch aborts with module_publish_failed naming the file
+    -- (StopTheManagedStoreWhenStartupAborts) and publishes nothing.
     embedded_module_hash: () -> String
     recorded_module_hash: () -> String?
 
@@ -1903,6 +1906,18 @@ rule PublishTheEmbeddedModuleWhenTheStoreDiffers {
         -- forwards. It is treated the same way — SpacetimeDB decides whether it
         -- migrates automatically, and a change it refuses reaches
         -- AbortWhenTheModuleCannotMigrateAutomatically like any other.
+        --
+        -- ONE LAUNCH PUBLISHES AT A TIME. A launch that finds a publish due
+        -- takes a lock beside the hash record, shared by every launch on the
+        -- managed store, and holds it until the hash is recorded. A lock held
+        -- elsewhere is waited for, at most as long as a publish may take. Under
+        -- the lock the record is read and the database asked about again: a
+        -- launch that held the lock may just have made the store current, and
+        -- then nothing is published (ConnectWhenTheManagedModuleIsCurrent). A
+        -- lock that cannot be taken — still held at the end of that wait, or
+        -- its file cannot be opened or locked — aborts the launch with
+        -- module_publish_failed saying which; the launch never publishes
+        -- without the lock.
 }
 
 rule ConnectOnceTheModuleIsPublished {

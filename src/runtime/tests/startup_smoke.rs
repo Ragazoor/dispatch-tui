@@ -185,7 +185,7 @@ async fn a_fresh_install_starts_against_a_real_store() {
     );
     assert_eq!(
         FileModuleHashRecord::in_data_dir(&store_data).recorded_module_hash(),
-        Some(embedded_module_hash()),
+        Ok(Some(embedded_module_hash())),
         "the embedded module was not recorded as published"
     );
     assert!(
@@ -538,7 +538,7 @@ async fn an_upgrade_from_the_previous_store_keeps_every_task_and_epic() {
     // startup would only connect, never proving that the store's owner can
     // still publish to it — the step that fails when the CLI login changed.
     let record = FileModuleHashRecord::in_data_dir(&store_data);
-    if record.recorded_module_hash().as_deref() == Some(embedded_module_hash().as_str()) {
+    if record.recorded_module_hash().unwrap().as_deref() == Some(embedded_module_hash().as_str()) {
         eprintln!("upgrade smoke: module unchanged; republishing it, not migrating");
         std::fs::remove_file(record.path()).unwrap();
     } else {
@@ -556,7 +556,7 @@ async fn an_upgrade_from_the_previous_store_keeps_every_task_and_epic() {
     // is what proves the owner's publish ran, not just that startup finished.
     assert_eq!(
         record.recorded_module_hash(),
-        Some(embedded_module_hash()),
+        Ok(Some(embedded_module_hash())),
         "upgrade smoke: startup did not publish the embedded module"
     );
 
@@ -617,5 +617,9 @@ async fn a_cli_login_that_does_not_own_the_database_aborts_before_publishing() {
         message.contains(&other) && message.contains(&owner),
         "the abort names both identities: {message}"
     );
-    assert_eq!(record.recorded_module_hash(), None, "nothing was published");
+    assert_eq!(
+        record.recorded_module_hash(),
+        Ok(None),
+        "nothing was published"
+    );
 }

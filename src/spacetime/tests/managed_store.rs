@@ -58,6 +58,9 @@ struct FakePorts {
     owner: Option<String>,
     cli_identity: Option<String>,
     address: String,
+    /// What taking the publish lock does: `Err` refuses with that reason.
+    lock: Result<(), String>,
+    lock_dir: tempfile::TempDir,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -73,6 +76,8 @@ impl FakePorts {
             owner: None,
             cli_identity: None,
             address: MANAGED_STORE_ADDRESS.to_string(),
+            lock: Ok(()),
+            lock_dir: tempfile::tempdir().unwrap(),
             calls: Mutex::new(Vec::new()),
         }
     }
@@ -127,9 +132,14 @@ impl ManagedStorePorts for FakePorts {
         self.log(Call::StopSpawned);
         self.stop_in_time
     }
-    fn lock_publish(&self) -> Option<crate::spacetime::managed_store::PublishLock> {
+    fn lock_publish(&self) -> Result<crate::spacetime::managed_store::PublishLock, String> {
         self.log(Call::PublishLock);
-        None
+        self.lock.clone()?;
+        crate::spacetime::managed_store::PublishLock::acquire(
+            &self.lock_dir.path().join("publish.lock"),
+            Duration::from_secs(1),
+        )
+        .map_err(|e| e.to_string())
     }
     fn managed_store_failed_to_save(&self) -> bool {
         self.log(Call::FailedToSave);
@@ -143,6 +153,9 @@ fn stops(ports: &FakePorts) -> usize {
 
 struct FakeHashes {
     recorded: Mutex<Option<String>>,
+    /// Reads answered in turn before `recorded` is: an unreadable record,
+    /// or one another launch changes between two reads.
+    reads: Mutex<std::collections::VecDeque<Result<Option<String>, String>>>,
     keeps_records: bool,
     writes: Mutex<Vec<String>>,
 }
@@ -151,6 +164,7 @@ impl FakeHashes {
     fn new(recorded: Option<&str>) -> Self {
         Self {
             recorded: Mutex::new(recorded.map(str::to_string)),
+            reads: Mutex::new(std::collections::VecDeque::new()),
             keeps_records: true,
             writes: Mutex::new(Vec::new()),
         }
@@ -164,8 +178,11 @@ impl FakeHashes {
 }
 
 impl ModuleHashRecord for FakeHashes {
-    fn recorded_module_hash(&self) -> Option<String> {
-        self.current()
+    fn recorded_module_hash(&self) -> Result<Option<String>, String> {
+        match self.reads.lock().unwrap().pop_front() {
+            Some(read) => read,
+            None => Ok(self.current()),
+        }
     }
     fn record_module_hash(&self, hash: &str) -> bool {
         self.writes.lock().unwrap().push(hash.to_string());
@@ -967,7 +984,7 @@ fn no_hash_file_means_no_recorded_hash() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(
         FileModuleHashRecord::in_data_dir(dir.path()).recorded_module_hash(),
-        None
+        Ok(None)
     );
 }
 
@@ -977,7 +994,7 @@ fn a_blank_hash_file_means_no_recorded_hash() {
     std::fs::write(dir.path().join(MODULE_HASH_FILE), "\n").unwrap();
     assert_eq!(
         FileModuleHashRecord::in_data_dir(dir.path()).recorded_module_hash(),
-        None
+        Ok(None)
     );
 }
 
@@ -987,13 +1004,22 @@ fn a_recorded_hash_reads_back_across_instances() {
     assert!(FileModuleHashRecord::in_data_dir(dir.path()).record_module_hash(EMBEDDED));
     assert_eq!(
         FileModuleHashRecord::in_data_dir(dir.path()).recorded_module_hash(),
-        Some(EMBEDDED.to_string())
+        Ok(Some(EMBEDDED.to_string()))
     );
     assert!(FileModuleHashRecord::in_data_dir(dir.path()).record_module_hash(OLDER));
     assert_eq!(
         FileModuleHashRecord::in_data_dir(dir.path()).recorded_module_hash(),
-        Some(OLDER.to_string())
+        Ok(Some(OLDER.to_string()))
     );
+}
+
+#[test]
+fn a_hash_file_that_cannot_be_read_is_an_error_not_unrecorded() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(MODULE_HASH_FILE)).unwrap();
+    let read = FileModuleHashRecord::in_data_dir(dir.path()).recorded_module_hash();
+    let error = read.unwrap_err();
+    assert!(error.contains(MODULE_HASH_FILE), "{error}");
 }
 
 #[test]
@@ -1347,6 +1373,59 @@ fn a_launch_that_publishes_holds_the_publish_lock_first() {
     let lock = calls.iter().position(|c| *c == Call::PublishLock).unwrap();
     let publish = calls.iter().position(|c| *c == Call::Publish).unwrap();
     assert!(lock < publish, "lock before publish: {calls:?}");
+}
+
+#[test]
+fn a_publish_lock_that_cannot_be_taken_aborts_without_publishing() {
+    let mut fake = FakePorts::new(ManagedAddressState::StoreAnswering);
+    fake.lock = Err("another launch has held the publish lock for 300s".to_string());
+    let ports = Arc::new(fake);
+    let hashes = Arc::new(FakeHashes::new(None));
+    let result = store(&ports, &hashes).bring_up();
+
+    let Err(StartupAbort::ModulePublishFailed { reason }) = result else {
+        panic!("a lock that cannot be taken must abort: {result:?}");
+    };
+    assert!(reason.contains("held the publish lock"), "{reason}");
+    assert_eq!(ports.count(Call::Publish), 0);
+    assert!(hashes.writes().is_empty());
+    assert_eq!(stops(&ports), 1);
+}
+
+#[test]
+fn a_module_another_launch_published_while_this_one_waited_is_not_published_again() {
+    let ports = Arc::new(FakePorts::new(ManagedAddressState::StoreAnswering));
+    let hashes = Arc::new(FakeHashes::new(None));
+    // Unrecorded when first read; recorded by the launch that held the lock
+    // by the time this one reads it again.
+    hashes
+        .reads
+        .lock()
+        .unwrap()
+        .extend([Ok(None), Ok(Some(EMBEDDED.to_string()))]);
+    assert_eq!(store(&ports, &hashes).bring_up(), Ok(ready()));
+
+    assert_eq!(ports.count(Call::PublishLock), 1);
+    assert_eq!(ports.count(Call::Publish), 0);
+    assert_eq!(ports.count(Call::Claim), 1);
+    assert!(hashes.writes().is_empty());
+}
+
+#[test]
+fn an_unreadable_hash_record_aborts_without_publishing_and_stops_the_store() {
+    let ports = Arc::new(FakePorts::new(ManagedAddressState::StoreAnswering));
+    let hashes = Arc::new(FakeHashes::new(None));
+    hashes.reads.lock().unwrap().push_back(Err(
+        "could not read managed-module.sha256: permission denied".into(),
+    ));
+    let result = store(&ports, &hashes).bring_up();
+
+    let Err(StartupAbort::ModulePublishFailed { reason }) = result else {
+        panic!("an unreadable record must abort: {result:?}");
+    };
+    assert!(reason.contains("permission denied"), "{reason}");
+    assert_eq!(ports.count(Call::Publish), 0);
+    assert_eq!(stops(&ports), 1);
 }
 
 #[test]
