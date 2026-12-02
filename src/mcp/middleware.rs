@@ -28,21 +28,22 @@ pub async fn extract_caller_identity(
     mut req: Request<Body>,
     next: Next,
 ) -> Response {
+    req.extensions_mut().insert(caller_identity(&headers));
+    next.run(req).await
+}
+
+fn caller_identity(headers: &HeaderMap) -> Result<CallerIdentity, IdentityError> {
     let read = |name: &'static str| {
         headers
             .get(name)
             .map(|v| v.to_str().map_err(|_| IdentityError::Unreadable(name)))
             .transpose()
     };
-    let result: Result<CallerIdentity, IdentityError> = (|| {
-        CallerIdentity::from_headers(
-            read(HEADER_TASK_ID)?,
-            read(HEADER_KIND)?,
-            read(HEADER_ORCHESTRATOR)?,
-        )
-    })();
-    req.extensions_mut().insert(result);
-    next.run(req).await
+    CallerIdentity::from_headers(
+        read(HEADER_TASK_ID)?,
+        read(HEADER_KIND)?,
+        read(HEADER_ORCHESTRATOR)?,
+    )
 }
 
 /// Split a `Host` value (`host[:port]`) or an `Origin` value

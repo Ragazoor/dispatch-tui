@@ -524,10 +524,9 @@ pub(super) async fn fetch_caller_task(
 /// from the store. A task the store no longer holds is named by its bare id,
 /// the only name left.
 pub(super) async fn task_ref(state: &crate::mcp::McpState, id: crate::models::TaskId) -> String {
-    use crate::service::ServiceError;
     match state.task_svc.get_task(id).await {
         Ok(task) => task.reference(),
-        Err(ServiceError::NotFound(_) | ServiceError::Undecodable(_)) => format!("Task {id}"),
+        Err(e) if e.is_absent() => format!("Task {id}"),
         Err(e) => format!("Task {id} (the board could not read it: {e})"),
     }
 }
@@ -535,10 +534,9 @@ pub(super) async fn task_ref(state: &crate::mcp::McpState, id: crate::models::Ta
 /// The reference a reply uses for epic `id` (`Epic 314 ("Dispatch")`); a bare
 /// id when the store no longer holds the epic.
 pub(super) async fn epic_ref(state: &crate::mcp::McpState, id: crate::models::EpicId) -> String {
-    use crate::service::ServiceError;
     match state.epic_svc.get_epic(id).await {
         Ok(epic) => epic.reference(),
-        Err(ServiceError::NotFound(_) | ServiceError::Undecodable(_)) => format!("Epic {id}"),
+        Err(e) if e.is_absent() => format!("Epic {id}"),
         Err(e) => format!("Epic {id} (the board could not read it: {e})"),
     }
 }

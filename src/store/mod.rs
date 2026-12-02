@@ -1694,28 +1694,23 @@ impl Store {
 
     /// Make the next delete pre-check fail as a lost connection would.
     #[cfg(test)]
-    #[allow(clippy::expect_used)]
     pub(crate) fn fail_next_delete_check(&self) {
-        self.memory_caller
-            .as_ref()
-            .expect("an in-memory handle")
-            .fail_next(
-                "check_deletable",
-                crate::sync::memory_caller::InjectedFault::Unsent,
-            );
+        self.fail_next_unsent("check_deletable");
     }
 
     /// Make the next archived-task read fail as a lost connection would.
     #[cfg(test)]
-    #[allow(clippy::expect_used)]
     pub(crate) fn fail_next_archived_read(&self) {
+        self.fail_next_unsent("read_archived_task");
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::expect_used)]
+    fn fail_next_unsent(&self, call: &'static str) {
         self.memory_caller
             .as_ref()
             .expect("an in-memory handle")
-            .fail_next(
-                "read_archived_task",
-                crate::sync::memory_caller::InjectedFault::Unsent,
-            );
+            .fail_next(call, crate::sync::memory_caller::InjectedFault::Unsent);
     }
 
     /// Create an epic in the store, and plant the same row in this handle's

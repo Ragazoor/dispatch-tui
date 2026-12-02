@@ -273,20 +273,22 @@ impl MemoryReducerCaller {
             .push((reducer, fault));
     }
 
+    /// The first fault queued for `call`, removed from the queue.
+    fn take_fault(&self, call: &str) -> Option<InjectedFault> {
+        let mut faults = self.faults.lock().unwrap_or_else(|e| e.into_inner());
+        faults
+            .iter()
+            .position(|(r, _)| *r == call)
+            .map(|i| faults.remove(i).1)
+    }
+
     /// Run `apply` as `reducer` would, unless a fault is queued for it.
     fn faulted(
         &self,
         reducer: &'static str,
         apply: impl FnOnce() -> Result<ReducerOutcome>,
     ) -> Result<ReducerOutcome> {
-        let fault = {
-            let mut faults = self.faults.lock().unwrap_or_else(|e| e.into_inner());
-            faults
-                .iter()
-                .position(|(r, _)| *r == reducer)
-                .map(|i| faults.remove(i).1)
-        };
-        match fault {
+        match self.take_fault(reducer) {
             None => apply(),
             Some(InjectedFault::Unsent) => {
                 anyhow::bail!("injected transport failure: {reducer} was never sent")
@@ -803,28 +805,14 @@ impl ReducerCaller for MemoryReducerCaller {
         task_ids: Vec<TaskId>,
         epic_ids: Vec<EpicId>,
     ) -> Result<bindings::DeleteCheck> {
-        let fault = {
-            let mut faults = self.faults.lock().unwrap_or_else(|e| e.into_inner());
-            faults
-                .iter()
-                .position(|(r, _)| *r == "check_deletable")
-                .map(|i| faults.remove(i).1)
-        };
-        if fault.is_some() {
+        if self.take_fault("check_deletable").is_some() {
             anyhow::bail!("injected transport failure: check_deletable was never sent");
         }
         Ok(self.apply_check_deletable(task_ids, epic_ids))
     }
 
     async fn read_archived_task(&self, id: TaskId) -> Result<Option<bindings::ArchivedTask>> {
-        let fault = {
-            let mut faults = self.faults.lock().unwrap_or_else(|e| e.into_inner());
-            faults
-                .iter()
-                .position(|(r, _)| *r == "read_archived_task")
-                .map(|i| faults.remove(i).1)
-        };
-        if fault.is_some() {
+        if self.take_fault("read_archived_task").is_some() {
             anyhow::bail!("injected transport failure: read_archived_task was never sent");
         }
         Ok(self.apply_read_archived_task(id))

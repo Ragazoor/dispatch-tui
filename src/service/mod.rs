@@ -112,6 +112,17 @@ pub enum ServiceError {
     Undecodable(String),
 }
 
+impl ServiceError {
+    /// Whether this failure means the row is absent rather than that the read
+    /// failed (observability.allium: `ReadByIdReportsAnUndecodableTask`).
+    pub fn is_absent(&self) -> bool {
+        matches!(
+            self,
+            ServiceError::NotFound(_) | ServiceError::Undecodable(_)
+        )
+    }
+}
+
 impl std::fmt::Display for ServiceError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

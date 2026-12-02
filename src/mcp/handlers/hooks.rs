@@ -129,7 +129,7 @@ pub async fn handle_pane_view(
             worktree: task.worktree,
             base_branch: task.base_branch,
         }),
-        Err(ServiceError::NotFound(_) | ServiceError::Undecodable(_)) => None,
+        Err(e) if e.is_absent() => None,
         Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
     };
     Ok(Json(PaneView {
@@ -479,7 +479,7 @@ async fn undelivered_hint(
 
     let task = match state.task_svc.get_task(target_id).await {
         Ok(task) => task,
-        Err(ServiceError::NotFound(_) | ServiceError::Undecodable(_)) => return Ok(None),
+        Err(e) if e.is_absent() => return Ok(None),
         Err(e) => return Err(e),
     };
     let n = target_id.0;

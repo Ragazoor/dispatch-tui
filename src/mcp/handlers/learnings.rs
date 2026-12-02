@@ -208,8 +208,7 @@ fn orchestrator_scope_ref(
 }
 
 /// Up to five approved learnings of the same kind and scope as a new one, so the
-/// recorder can prefer an existing entry over a duplicate. A failed query only
-/// loses the hint.
+/// recorder can prefer an existing entry over a duplicate.
 async fn similar_learnings(
     state: &McpState,
     kind: LearningKind,
