@@ -64,26 +64,30 @@ pub(crate) struct FeedItemWithTarget {
 impl FeedItemWithTarget {
     /// Zip co-indexed `items`/`repo_paths`/`base_branches` into paired entries.
     /// `repo_paths` and `base_branches` are derived one-per-item upstream
-    /// (`resolve_feed_item_repo_paths` / `resolve_base_branches`), so the zip
-    /// is lossless. Called once per emission, at each `FeedCommandCompleted`
-    /// call site (`FeedRunner::tick`, `exec_trigger_epic_feed`) — the only
-    /// place three parallel collections still exist, immediately before they
-    /// collapse into these paired entries for the rest of the pipeline.
+    /// (`resolve_feed_item_repo_paths` / `resolve_base_branches`). Called once
+    /// per emission by `FeedCycle::sync_emission`, the only place three
+    /// parallel collections still exist. An item whose base branch could not be
+    /// read is withheld: the second value names each one as
+    /// `<external_id>: <error>`.
     pub(crate) fn zip(
         items: Vec<FeedItem>,
         repo_paths: Vec<String>,
-        base_branches: Vec<String>,
-    ) -> Vec<Self> {
-        items
-            .into_iter()
-            .zip(repo_paths)
-            .zip(base_branches)
-            .map(|((item, repo_path), base_branch)| Self {
-                item,
-                repo_path,
-                base_branch,
-            })
-            .collect()
+        base_branches: Vec<Result<String, String>>,
+    ) -> (Vec<Self>, Vec<String>) {
+        let mut entries = Vec::with_capacity(items.len());
+        let mut withheld = Vec::new();
+        for ((item, repo_path), base_branch) in items.into_iter().zip(repo_paths).zip(base_branches)
+        {
+            match base_branch {
+                Ok(base_branch) => entries.push(Self {
+                    item,
+                    repo_path,
+                    base_branch,
+                }),
+                Err(e) => withheld.push(format!("{}: {e}", item.external_id)),
+            }
+        }
+        (entries, withheld)
     }
 }
 

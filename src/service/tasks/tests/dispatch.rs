@@ -27,7 +27,7 @@ mod dispatch_seam {
         let bootstrap = task_svc(db);
         let id = bootstrap
             .create_task(
-                make_task_params_on_branch("/placeholder", "main"),
+                make_task_params("/placeholder"),
                 &crate::models::ChangeActor::Operator,
             )
             .await

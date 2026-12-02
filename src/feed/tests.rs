@@ -1455,7 +1455,7 @@ impl PerRepoBranchRunner {
 impl ProcessRunner for PerRepoBranchRunner {
     fn run(&self, program: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
         assert_eq!(program, "git");
-        // args = ["-C", <path>, "symbolic-ref", "refs/remotes/origin/HEAD"]
+        // args = ["-C", <path>, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"]
         let path = args.get(1).copied().unwrap_or("");
         // Only the default-branch lookup is counted. The repo-path resolver
         // also reads each clone's remote (`remote get-url origin`), once per

@@ -112,12 +112,7 @@ async fn create_task_without_base_branch_refuses_when_the_repo_cannot_be_read() 
     )
     .await;
 
-    let is_error = resp.error.is_some()
-        || resp
-            .result
-            .as_ref()
-            .is_some_and(|r| r["isError"] == json!(true));
-    assert!(is_error, "{resp:?}");
+    assert!(is_error(&resp), "{resp:?}");
     let text = extract_response_text(&resp);
     assert!(text.contains("not a git repository"), "{text}");
     assert!(state.db.list_all().await.is_empty());
@@ -851,7 +846,7 @@ async fn create_task_explicit_null_epic_creates_a_standalone_task() {
         "tools/call",
         Some(json!({
             "name": "task_create",
-            "arguments": { "title": "t", "repo_path": "/r", "epic_id": null, "base_branch": "main" }
+            "arguments": { "title": "t", "repo_path": "/r", "epic_id": null }
         })),
         CallerIdentity::Task(parent),
     )
@@ -970,7 +965,6 @@ async fn create_task_accepts_phoenix() {
                 "title": "Weekly dep audit",
                 "repo_path": "/repo",
                 "epic_id": null,
-                "base_branch": "main",
                 "phoenix": true
             }
         })),

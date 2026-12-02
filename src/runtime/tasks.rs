@@ -1383,16 +1383,21 @@ fn report_registration(
     tx: &tokio::sync::mpsc::UnboundedSender<Message>,
 ) {
     let message = match outcome {
-        Ok(()) if *pending => crate::tui::messages::SystemMessage::StatusInfo(
-            "This host is registered with the shared store again.".to_string(),
-        ),
+        Ok(()) if *pending => {
+            *pending = false;
+            crate::tui::messages::SystemMessage::StatusInfo(
+                "This host is registered with the shared store again.".to_string(),
+            )
+        }
         Ok(()) => return,
         Err(_) if *pending => return,
-        Err(e) => crate::tui::messages::SystemMessage::Error(format!(
-            "This host could not register with the shared store, and is retrying: {e:#}"
-        )),
+        Err(e) => {
+            *pending = true;
+            crate::tui::messages::SystemMessage::Error(format!(
+                "This host could not register with the shared store, and is retrying: {e:#}"
+            ))
+        }
     };
-    *pending = !*pending;
     let _ = tx.send(Message::System(message));
 }
 
@@ -1429,13 +1434,11 @@ async fn step_shared_store(
             ));
             return true;
         }
-        crate::sync::StepOutcome::Connected => {
-            let outcome = on_store_connected(store, settled_identity, reducer_caller).await;
-            report_registration(outcome, registration_pending, tx);
-        }
-        crate::sync::StepOutcome::Idle
-            if *registration_pending
-                && session.connection().status() == crate::sync::ConnectionStatus::Connected =>
+        step @ (crate::sync::StepOutcome::Connected | crate::sync::StepOutcome::Idle)
+            if step == crate::sync::StepOutcome::Connected
+                || (*registration_pending
+                    && session.connection().status()
+                        == crate::sync::ConnectionStatus::Connected) =>
         {
             let outcome = on_store_connected(store, settled_identity, reducer_caller).await;
             report_registration(outcome, registration_pending, tx);

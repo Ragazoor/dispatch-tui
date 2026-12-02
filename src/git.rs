@@ -194,23 +194,25 @@ pub fn detect_default_branch(
     repo_path: &str,
     runner: &dyn ProcessRunner,
 ) -> anyhow::Result<String> {
-    let output = git_in(
+    let output = match git_checked(
         runner,
         repo_path,
         &["symbolic-ref", "-q", "refs/remotes/origin/HEAD"],
         SUBPROCESS_TIMEOUT,
-    )
-    .map_err(|e| anyhow!("could not ask git for the default branch of {repo_path}: {e:#}"))?;
-    // `-q` makes exit 1 mean "origin/HEAD is not set" and nothing else.
-    if output.status.code() == Some(1) {
-        return Ok(crate::models::DEFAULT_BASE_BRANCH.to_string());
-    }
-    if !output.status.success() {
-        anyhow::bail!(
-            "git could not read the default branch of {repo_path}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-    }
+    ) {
+        Ok(output) => output,
+        // `-q` makes exit 1 mean "origin/HEAD is not set" and nothing else.
+        Err(GitFailure::Exit(output)) if output.status.code() == Some(1) => {
+            return Ok(crate::models::DEFAULT_BASE_BRANCH.to_string());
+        }
+        Err(GitFailure::Exit(output)) => anyhow::bail!(
+            "could not read the default branch of {repo_path}: {}",
+            git_error(&output)
+        ),
+        Err(GitFailure::Spawn(e)) => {
+            anyhow::bail!("{COULD_NOT_RUN_GIT} to read the default branch of {repo_path}: {e:#}")
+        }
+    };
     let refname = String::from_utf8_lossy(&output.stdout).trim().to_string();
     match refname.strip_prefix("refs/remotes/origin/") {
         Some(branch) if !branch.is_empty() => Ok(branch.to_string()),

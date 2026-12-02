@@ -149,10 +149,8 @@ impl FeedCycle {
             Ok(synced) => synced,
             Err(err) => return self.fail_sync(err).await,
         };
-        let degraded = match (degraded, withheld) {
-            (Some(stderr), Some(withheld)) => Some(format!("{stderr}; {withheld}")),
-            (degraded, withheld) => degraded.or(withheld),
-        };
+        let reasons: Vec<String> = [degraded, withheld].into_iter().flatten().collect();
+        let degraded = (!reasons.is_empty()).then(|| reasons.join("; "));
 
         // Teardown before the caller notifies, on BOTH surfaces: a notification
         // means reconciled AND cleaned up, so the board never shows a row gone
@@ -255,24 +253,7 @@ impl FeedCycle {
         let (entries, withheld) = tokio::task::spawn_blocking(move || {
             let repo_paths = resolve_feed_item_repo_paths(&items, &known_paths, &*runner);
             let base_branches = super::resolve_base_branches(&repo_paths, &*runner);
-            let mut kept = (Vec::new(), Vec::new(), Vec::new());
-            let mut withheld = Vec::new();
-            for ((item, repo_path), base_branch) in
-                items.into_iter().zip(repo_paths).zip(base_branches)
-            {
-                match base_branch {
-                    Ok(branch) => {
-                        kept.0.push(item);
-                        kept.1.push(repo_path);
-                        kept.2.push(branch);
-                    }
-                    Err(e) => withheld.push(format!("{}: {e}", item.external_id)),
-                }
-            }
-            (
-                super::FeedItemWithTarget::zip(kept.0, kept.1, kept.2),
-                withheld,
-            )
+            super::FeedItemWithTarget::zip(items, repo_paths, base_branches)
         })
         .await
         .map_err(|err| anyhow::anyhow!("resolving feed item repos failed: {err}"))?;
