@@ -51,10 +51,7 @@ fn entering_the_wrap_up_step_seeds_the_repository_default() {
     app.handle_key(make_key(KeyCode::Enter));
 
     assert_eq!(app.input.mode, InputMode::InputWrapUpMode);
-    assert_eq!(
-        app.input.task_draft.as_ref().and_then(|d| d.wrap_up_mode),
-        Some(WrapUpMode::Rebase)
-    );
+    assert_eq!(app.input.draft_wrap_up_mode(), Some(WrapUpMode::Rebase));
     assert!(
         crate::tui::ui::wrap_up_prompt(app.key_table, Some(WrapUpMode::Rebase))
             .ends_with("[Enter] rebase"),
@@ -94,11 +91,7 @@ fn the_wrap_up_step_keeps_a_seeded_mode_and_skips_without_a_default() {
         });
         app.input.set_buffer("main".to_string());
         app.handle_key(make_key(KeyCode::Enter));
-        assert_eq!(
-            app.input.task_draft.as_ref().and_then(|d| d.wrap_up_mode),
-            expected,
-            "{repo}"
-        );
+        assert_eq!(app.input.draft_wrap_up_mode(), expected, "{repo}");
     }
     assert!(crate::tui::ui::wrap_up_prompt(app.key_table, None).ends_with("[Enter] skip"));
 }

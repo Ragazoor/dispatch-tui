@@ -60,7 +60,7 @@ pub struct RepoPathRow {
     /// The repository's GitHub path (`org/repo`); `""` when unknown.
     pub github_path: String,
     /// The repository's default wrap-up mode for new tasks, as this row holds
-    /// it; read a path's through [`SharedRows::default_wrap_up_mode`].
+    /// it; read a path's through [`SharedRows::repo_wrap_up_defaults`].
     pub default_wrap_up_mode: Option<crate::models::WrapUpMode>,
 }
 
@@ -1833,25 +1833,21 @@ impl SharedRows {
         })
     }
 
-    /// The default wrap-up mode of the repository at `path`: the first one any
-    /// row of that repository holds, any host's
-    /// (`core.allium: SavedRepoPath.default_wrap_up_mode`). Mirrors the module's
-    /// `repository_default_wrap_up_mode`, so the board shows the mode the store
-    /// stamps on a new task.
-    pub fn default_wrap_up_mode(&self, path: &str) -> Option<crate::models::WrapUpMode> {
-        self.read(|rows| repository_default_wrap_up_mode(rows.repo_paths.values(), path))
-    }
-
-    /// [`Self::default_wrap_up_mode`] of every saved path that has one.
+    /// The default wrap-up mode of the repository at each saved path that has
+    /// one, any host's row (`core.allium: SavedRepoPath.default_wrap_up_mode`).
+    /// Mirrors the module's `repository_default_wrap_up_mode`, so the board
+    /// shows the mode the store stamps on a new task.
     pub fn repo_wrap_up_defaults(
         &self,
     ) -> std::collections::HashMap<String, crate::models::WrapUpMode> {
         self.read(|rows| {
-            rows.repo_paths
-                .values()
-                .filter_map(|r| {
-                    repository_default_wrap_up_mode(rows.repo_paths.values(), &r.path)
-                        .map(|m| (r.path.clone(), m))
+            let paths: std::collections::BTreeSet<&str> =
+                rows.repo_paths.values().map(|r| r.path.as_str()).collect();
+            paths
+                .into_iter()
+                .filter_map(|path| {
+                    repository_default_wrap_up_mode(rows.repo_paths.values(), path)
+                        .map(|m| (path.to_string(), m))
                 })
                 .collect()
         })
@@ -2009,9 +2005,7 @@ pub(crate) fn repository_default_wrap_up_mode<'a>(
     path: &str,
 ) -> Option<crate::models::WrapUpMode> {
     let named: Vec<&RepoPathRow> = rows.clone().filter(|r| r.path == path).collect();
-    let mut repository: Vec<&RepoPathRow> = rows
-        .filter(|r| named.iter().any(|n| is_sibling(r, n)))
-        .collect();
-    repository.sort_by_key(|r| r.id);
-    repository.into_iter().find_map(|r| r.default_wrap_up_mode)
+    rows.filter(|r| r.default_wrap_up_mode.is_some() && named.iter().any(|n| is_sibling(r, n)))
+        .min_by_key(|r| r.id)
+        .and_then(|r| r.default_wrap_up_mode)
 }

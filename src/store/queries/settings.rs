@@ -112,10 +112,6 @@ impl super::super::RepoConfigRead for Store {
         self.rows.verify_command(path, &self.host)
     }
 
-    async fn get_default_wrap_up_mode(&self, path: &str) -> Option<crate::models::WrapUpMode> {
-        self.rows.default_wrap_up_mode(path)
-    }
-
     async fn list_repo_wrap_up_defaults(
         &self,
     ) -> std::collections::HashMap<String, crate::models::WrapUpMode> {

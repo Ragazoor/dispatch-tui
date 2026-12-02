@@ -838,7 +838,7 @@ async fn a_default_wrap_up_mode_reaches_the_repository_and_new_tasks() {
         .applied()
         .unwrap();
     assert_eq!(
-        rows.default_wrap_up_mode("/bobs/api"),
+        rows.repo_wrap_up_defaults().get("/bobs/api").copied(),
         Some(crate::models::WrapUpMode::Rebase)
     );
 

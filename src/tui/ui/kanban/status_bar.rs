@@ -182,10 +182,7 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
         InputMode::InputBaseBranch => hint_text(app, "Base branch: ", YELLOW),
         InputMode::InputWrapUpMode => hint_text(
             app,
-            &crate::tui::ui::wrap_up_prompt(
-                t,
-                app.input.task_draft.as_ref().and_then(|d| d.wrap_up_mode),
-            ),
+            &crate::tui::ui::wrap_up_prompt(t, app.input.draft_wrap_up_mode()),
             YELLOW,
         ),
         InputMode::InputModel => {

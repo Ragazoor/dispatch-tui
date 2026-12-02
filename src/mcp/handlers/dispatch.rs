@@ -1031,7 +1031,9 @@ path on this machine. Pass mode=null to clear it.",
                 "mode": {
                     "type": ["string", "null"],
                     "description": "'rebase', 'pr' or 'done'. Omit or pass null to clear.",
-                    "enum": [null, "rebase", "pr", "done"]
+                    "enum": std::iter::once(serde_json::Value::Null)
+                        .chain(crate::models::WrapUpMode::ALL.iter().map(|m| m.as_str().into()))
+                        .collect::<Vec<_>>()
                 }
             },
             "required": ["repo_path"]

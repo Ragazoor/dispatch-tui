@@ -59,8 +59,9 @@ fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Ta
     // `next_due` or a `schedule_error`, and an invalid cron creates nothing.
     // A seed keeps its real id and is restored as it was.
     let row = if row.id == 0 {
-        let repos: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
-        with_repository_wrap_up_default(arm_created_task(row, &now(ctx))?, &repos)
+        with_repository_wrap_up_default(arm_created_task(row, &now(ctx))?, || {
+            ctx.db.repo_paths().iter().collect()
+        })
     } else {
         row
     };

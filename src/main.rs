@@ -833,11 +833,10 @@ async fn cmd_repo(
 /// Clap's parser for a `core/WrapUpMode` argument.
 fn parse_wrap_up_mode(raw: &str) -> Result<dispatch_tui::models::WrapUpMode, String> {
     dispatch_tui::models::WrapUpMode::parse(raw).ok_or_else(|| {
-        let modes: Vec<&str> = dispatch_tui::models::WrapUpMode::ALL
-            .iter()
-            .map(|m| m.as_str())
-            .collect();
-        format!("expected one of {}", modes.join(", "))
+        format!(
+            "expected one of {}",
+            dispatch_tui::models::WrapUpMode::valid_list()
+        )
     })
 }
 

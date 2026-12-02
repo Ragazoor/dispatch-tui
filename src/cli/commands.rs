@@ -125,12 +125,13 @@ pub async fn list_repos(database: &Store, out: &mut dyn Write) -> Result<()> {
         writeln!(out, "No repo paths configured.")?;
         return Ok(());
     }
+    let wrap_up_defaults = database.list_repo_wrap_up_defaults().await;
     for p in paths {
         let mut line = p.clone();
         if let Some(cmd) = database.get_verify_command(&p).await {
             line.push_str(&format!("\tverify: {cmd}"));
         }
-        if let Some(mode) = database.get_default_wrap_up_mode(&p).await {
+        if let Some(mode) = wrap_up_defaults.get(&p) {
             line.push_str(&format!("\twrap-up: {mode}"));
         }
         writeln!(out, "{line}")?;

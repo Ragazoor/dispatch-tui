@@ -215,16 +215,10 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(why));
         }
         let all: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
-        let Some(named) = all
-            .iter()
-            .find(|r| r.path == path && r.host == host)
-            .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
-        else {
-            return Ok(ReducerOutcome::Refused(format!(
-                "no repo path {path} for host {host}"
-            )));
+        let repository = match module::repository_acted_through(&all, &path, &host) {
+            Ok(rows) => rows,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        let repository = module::rows_of_the_repository_of(&all, named);
         for row in repository {
             self.write_repo_path(
                 &mut tables,
@@ -252,16 +246,11 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(why));
         }
         let all: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
-        let Some(named) = all
-            .iter()
-            .find(|r| r.path == path && r.host == host)
-            .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
-        else {
-            return Ok(ReducerOutcome::Refused(format!(
-                "no repo path {path} for host {host}"
-            )));
+        let repository = match module::repository_acted_through(&all, &path, &host) {
+            Ok(rows) => rows,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        for row in module::rows_of_the_repository_of(&all, named) {
+        for row in repository {
             self.write_repo_path(
                 &mut tables,
                 module::RepoPath {

@@ -317,17 +317,9 @@ pub fn set_verify_command(
     }
     require_acting_for(ctx, &host)?;
     let all: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
-    let Some(named) = all
-        .iter()
-        .find(|r| r.path == path && r.host == host)
-        .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
-    else {
-        return Err(format!("no repo path {path} for host {host}"));
-    };
     // The command belongs to the repository: every row that is the same one,
     // whatever host owns it.
-    let repository = rows_of_the_repository_of(&all, named);
-    for row in repository {
+    for row in repository_acted_through(&all, &path, &host)? {
         ctx.db.repo_paths().id().update(RepoPath {
             verify_command: command.clone(),
             ..row.clone()
@@ -336,28 +328,48 @@ pub fn set_verify_command(
     Ok(())
 }
 
+/// The rows of the repository `host` acts on through `path`: its own row of
+/// the path, else an unowned one, and every row of that row's repository. A
+/// path only another host has is refused, so two machines holding different
+/// repositories at one path cannot set each other's settings.
+pub fn repository_acted_through<'a>(
+    all: &'a [RepoPath],
+    path: &str,
+    host: &str,
+) -> Result<Vec<&'a RepoPath>, String> {
+    let Some(named) = all
+        .iter()
+        .find(|r| r.path == path && r.host == host)
+        .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
+    else {
+        return Err(format!("no repo path {path} for host {host}"));
+    };
+    Ok(rows_of_the_repository_of(all, named))
+}
+
 /// `core.allium: SavedRepoPath.default_wrap_up_mode`: the default of the
 /// repository at `path`, the one its lowest-id row with a default holds; `""`
 /// when none does. Read across the repository, so a row saved after the set needs no copy.
 pub fn repository_default_wrap_up_mode(rows: &[RepoPath], path: &str) -> String {
-    let mut repository = rows_of_the_repository_at(rows, path);
-    repository.sort_by_key(|r| r.id);
-    repository
+    rows_of_the_repository_at(rows, path)
         .into_iter()
-        .map(|r| r.default_wrap_up_mode.as_str())
-        .find(|m| !m.is_empty())
+        .filter(|r| !r.default_wrap_up_mode.is_empty())
+        .min_by_key(|r| r.id)
+        .map(|r| r.default_wrap_up_mode.clone())
         .unwrap_or_default()
-        .to_string()
 }
 
 /// `tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault`: a created task
 /// that names no wrap-up mode takes its repository's default, unless it is
-/// review-tagged.
-pub fn with_repository_wrap_up_default(task: Task, rows: &[RepoPath]) -> Task {
+/// review-tagged. `rows` reads the repo paths, only when the default can apply.
+pub fn with_repository_wrap_up_default(
+    task: Task,
+    rows: impl FnOnce() -> Vec<RepoPath>,
+) -> Task {
     if !task.wrap_up_mode.is_empty() || is_review_tag(&task.tag) {
         return task;
     }
-    let wrap_up_mode = repository_default_wrap_up_mode(rows, &task.repo_path);
+    let wrap_up_mode = repository_default_wrap_up_mode(&rows(), &task.repo_path);
     Task {
         wrap_up_mode,
         ..task
@@ -386,14 +398,7 @@ pub fn set_default_wrap_up_mode(
     validate_default_wrap_up_mode(&mode)?;
     require_acting_for(ctx, &host)?;
     let all: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
-    let Some(named) = all
-        .iter()
-        .find(|r| r.path == path && r.host == host)
-        .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
-    else {
-        return Err(format!("no repo path {path} for host {host}"));
-    };
-    for row in rows_of_the_repository_of(&all, named) {
+    for row in repository_acted_through(&all, &path, &host)? {
         ctx.db.repo_paths().id().update(RepoPath {
             default_wrap_up_mode: mode.clone(),
             ..row.clone()

@@ -987,6 +987,15 @@ pub enum WrapUpMode {
 
 impl WrapUpMode {
     pub const ALL: &'static [WrapUpMode] = &[WrapUpMode::Rebase, WrapUpMode::Pr, WrapUpMode::Done];
+
+    /// Every mode, comma-separated, for error messages.
+    pub fn valid_list() -> String {
+        Self::ALL
+            .iter()
+            .map(|m| m.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
 }
 
 define_str_enum!(WrapUpMode, "wrap-up mode" {

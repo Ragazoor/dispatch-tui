@@ -933,7 +933,7 @@ async fn dispatch_repo_set_wrap_up_stores_the_mode_and_lists_it() {
         "default wrap-up mode rebase set for /r\n"
     );
     assert_eq!(
-        db.get_default_wrap_up_mode("/r").await,
+        db.list_repo_wrap_up_defaults().await.get("/r").copied(),
         Some(WrapUpMode::Rebase)
     );
     assert_eq!(list(&db).await, "/r\twrap-up: rebase\n");
@@ -959,7 +959,10 @@ async fn dispatch_repo_clear_wrap_up_removes_the_mode() {
         String::from_utf8(out).unwrap(),
         "default wrap-up mode cleared for /r\n"
     );
-    assert_eq!(db.get_default_wrap_up_mode("/r").await, None);
+    assert_eq!(
+        db.list_repo_wrap_up_defaults().await.get("/r").copied(),
+        None
+    );
     assert_eq!(list(&db).await, "/r\n");
 }
 

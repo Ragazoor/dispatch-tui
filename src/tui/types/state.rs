@@ -345,6 +345,11 @@ impl Default for InputState {
 }
 
 impl InputState {
+    /// The wrap-up mode the new task's draft holds, if any.
+    pub(in crate::tui) fn draft_wrap_up_mode(&self) -> Option<crate::models::WrapUpMode> {
+        self.task_draft.as_ref().and_then(|d| d.wrap_up_mode)
+    }
+
     /// Replace the buffer and land the caret at the end (natural for editing an
     /// existing value, e.g. a copied repo path or the default base branch).
     pub fn set_buffer(&mut self, s: String) {

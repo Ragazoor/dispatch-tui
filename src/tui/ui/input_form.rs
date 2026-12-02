@@ -533,10 +533,7 @@ pub(in crate::tui) fn input_wrap_up_mode_lines(
         Line::from(Span::styled(
             format!(
                 "  {}",
-                wrap_up_prompt(
-                    app.key_table,
-                    app.input.task_draft.as_ref().and_then(|d| d.wrap_up_mode)
-                )
+                wrap_up_prompt(app.key_table, app.input.draft_wrap_up_mode())
             ),
             styles.active,
         )),

@@ -280,13 +280,13 @@ fn memory_caller_matches_the_real_reducers() {
         real.set_default_wrap_up_mode("/repo".into(), "host-a".into(), "rebase".into())
             .await
             .unwrap();
-        wait_for!(rows_real.default_wrap_up_mode("/repo").is_some());
+        wait_for!(rows_real.repo_wrap_up_defaults().get("/repo").copied().is_some());
         mem.set_default_wrap_up_mode("/repo".into(), "host-a".into(), "rebase".into())
             .await
             .unwrap();
         assert_eq!(
-            rows_real.default_wrap_up_mode("/repo"),
-            rows_mem.default_wrap_up_mode("/repo"),
+            rows_real.repo_wrap_up_defaults().get("/repo").copied(),
+            rows_mem.repo_wrap_up_defaults().get("/repo").copied(),
             "default_wrap_up_mode"
         );
         // Born done, so the epic's delete at the end of the scenario takes it.
@@ -315,8 +315,8 @@ fn memory_caller_matches_the_real_reducers() {
         mem.set_default_wrap_up_mode("/repo".into(), "host-a".into(), String::new())
             .await
             .unwrap();
-        wait_for!(rows_real.default_wrap_up_mode("/repo").is_none());
-        assert_eq!(rows_mem.default_wrap_up_mode("/repo"), None);
+        wait_for!(rows_real.repo_wrap_up_defaults().get("/repo").copied().is_none());
+        assert_eq!(rows_mem.repo_wrap_up_defaults().get("/repo").copied(), None);
 
         real.record_base_branch("/repo".into(), "main".into(), ts("2026-01-01 00:00:00.000"))
             .await

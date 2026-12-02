@@ -230,8 +230,10 @@ pub(in crate::tui) fn submit_base_branch(
     }
     input.clear_buffer();
     input.mode = InputMode::InputWrapUpMode;
-    let held = input.task_draft.as_ref().and_then(|d| d.wrap_up_mode);
-    status.set(crate::tui::ui::wrap_up_prompt(table, held));
+    status.set(crate::tui::ui::wrap_up_prompt(
+        table,
+        input.draft_wrap_up_mode(),
+    ));
     vec![]
 }
 

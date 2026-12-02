@@ -651,7 +651,12 @@ pub fn parse_editor_content(input: &str) -> EditorFields {
         s.remove("WRAP_UP_MODE").unwrap_or_default(),
         "WRAP_UP_MODE",
         crate::models::WrapUpMode::parse,
-        |raw| format!("unknown wrap-up mode: {raw:?} (valid: rebase, pr, done)"),
+        |raw| {
+            format!(
+                "unknown wrap-up mode: {raw:?} (valid: {})",
+                crate::models::WrapUpMode::valid_list()
+            )
+        },
         &mut errors,
     );
 

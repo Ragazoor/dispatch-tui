@@ -96,7 +96,12 @@ async fn default_wrap_up_mode_set_stores_the_mode_and_says_new_tasks_only() {
     assert!(text.contains("rebase"), "got: {text}");
     assert!(text.contains("new tasks"), "got: {text}");
     assert_eq!(
-        state.db.get_default_wrap_up_mode("/my/repo").await,
+        state
+            .db
+            .list_repo_wrap_up_defaults()
+            .await
+            .get("/my/repo")
+            .copied(),
         Some(crate::models::WrapUpMode::Rebase)
     );
 }
@@ -125,7 +130,15 @@ async fn default_wrap_up_mode_set_clears_when_mode_omitted_or_null() {
 
         let text = extract_response_text(&resp);
         assert!(text.contains("cleared"), "{args}: got {text}");
-        assert_eq!(state.db.get_default_wrap_up_mode("/my/repo").await, None);
+        assert_eq!(
+            state
+                .db
+                .list_repo_wrap_up_defaults()
+                .await
+                .get("/my/repo")
+                .copied(),
+            None
+        );
     }
 }
 

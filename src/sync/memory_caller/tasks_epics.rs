@@ -28,10 +28,9 @@ impl MemoryReducerCaller {
         // own schedule (schedules.allium: SetSchedule) and takes its
         // repository's wrap-up default.
         if row.id == 0 {
-            let repos: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
             row = module::with_repository_wrap_up_default(
                 module::arm_created_task(row, &self.now())?,
-                &repos,
+                || tables.repo_paths.values().cloned().collect(),
             );
         }
         if row.status == DONE && row.completed_at.is_empty() {

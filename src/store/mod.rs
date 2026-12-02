@@ -1090,11 +1090,8 @@ pub trait RepoConfigRead: Send + Sync {
 
     async fn get_verify_command(&self, path: &str) -> Option<String>;
 
-    /// The default wrap-up mode of the repository at `path`, any host's row
-    /// (`core.allium: SavedRepoPath.default_wrap_up_mode`).
-    async fn get_default_wrap_up_mode(&self, path: &str) -> Option<WrapUpMode>;
-
-    /// [`Self::get_default_wrap_up_mode`] of every saved path that has one.
+    /// The default wrap-up mode of the repository at each saved path that has
+    /// one, any host's row (`core.allium: SavedRepoPath.default_wrap_up_mode`).
     async fn list_repo_wrap_up_defaults(&self) -> std::collections::HashMap<String, WrapUpMode>;
 
     /// All `(repo_path, branch)` pairs across every repo, ordered by
