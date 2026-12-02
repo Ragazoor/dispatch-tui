@@ -65,14 +65,14 @@ impl App {
             InputMode::ConfirmQuit => N::BoardConfirmQuit,
             InputMode::ConfirmDeleteTask(_) => N::BoardConfirmDeleteTask,
             InputMode::ConfirmBatchDelete => N::BoardConfirmBatchDelete,
-            InputMode::ConfirmDeleteEpic => N::BoardConfirmDeleteEpic,
+            InputMode::ConfirmDeleteEpic(_) => N::BoardConfirmDeleteEpic,
             InputMode::ConfirmDone => N::BoardConfirmDone,
             InputMode::ConfirmRetry(_) => N::BoardConfirmRetry,
             InputMode::ConfirmDetachTmux(_) => N::BoardConfirmDetachTmux,
             InputMode::ConfirmOverrideFeedOwner { .. } => N::BoardConfirmOverrideFeedOwner,
             InputMode::ConfirmMoveTaskToEpic { .. } => N::BoardConfirmMoveToEpic,
             InputMode::ConfirmReparentEpic { .. } => N::BoardConfirmReparentEpic,
-            InputMode::ConfirmDeleteRepoPath => N::BoardConfirmDeleteRepoPath,
+            InputMode::ConfirmDeleteRepoPath(_) => N::BoardConfirmDeleteRepoPath,
             InputMode::ConfirmTrustRepo { .. } => N::BoardConfirmTrustRepo,
             InputMode::ConfirmTrustRepoQuickDispatch { .. } => {
                 N::BoardConfirmTrustRepoQuickDispatch
@@ -623,14 +623,14 @@ impl App {
             InputMode::ConfirmQuit => self.handle_key_confirm_quit(label, yes),
             InputMode::ConfirmDeleteTask(id) => self.handle_key_confirm_delete_task(label, yes, id),
             InputMode::ConfirmBatchDelete => self.handle_key_confirm_batch_delete(label, yes),
-            InputMode::ConfirmDeleteEpic => self.handle_key_confirm_delete_epic(label, yes),
+            InputMode::ConfirmDeleteEpic(id) => self.handle_key_confirm_delete_epic(label, yes, id),
             InputMode::ConfirmDone => self.handle_key_confirm_done(label, yes),
             InputMode::ConfirmDetachTmux(_) => self.handle_key_confirm_detach_tmux(label, yes),
             InputMode::ConfirmOverrideFeedOwner { .. } => {
                 self.handle_key_confirm_override_feed_owner(label, yes)
             }
-            InputMode::ConfirmDeleteRepoPath => {
-                self.handle_key_confirm_delete_repo_path(label, yes)
+            InputMode::ConfirmDeleteRepoPath(path) => {
+                self.handle_key_confirm_delete_repo_path(label, yes, path)
             }
             InputMode::ConfirmTrustRepo { task_id, mode } => {
                 self.handle_key_confirm_trust_repo(label, yes, task_id, mode)

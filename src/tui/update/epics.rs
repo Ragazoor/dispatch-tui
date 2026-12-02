@@ -335,7 +335,7 @@ impl App {
                 return vec![];
             }
             let title = truncate_title(&epic.title, TITLE_DISPLAY_LENGTH);
-            self.input.mode = InputMode::ConfirmDeleteEpic;
+            self.input.mode = InputMode::ConfirmDeleteEpic(id);
             let keys = self.yes_no(crate::keybindings::KeyNamespace::BoardConfirmDeleteEpic);
             self.status
                 .set(format!("Delete epic {title} and subtasks? {keys}"));

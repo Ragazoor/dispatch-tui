@@ -1049,7 +1049,9 @@ given {
 --   under the cursor; `1`-`9` toggle the repo at that list position
 --   regardless of the cursor; `i` switches the whole repo filter between
 --   including and excluding the toggled repos; Backspace/Delete forgets the repo path, after a
---   confirm, which takes the footer down to one row. The Repos footer shows
+--   confirm, which takes the footer down to one row. The confirm names the path
+--   under the cursor when the key was pressed, and y forgets that path, even
+--   when a repo list reload has moved the cursor since. The Repos footer shows
 --   `[Del] forget` so the key can be found; it also works on a path that no
 --   longer exists on disk, which is what it is for. `1`-`9`, `i` and
 --   Backspace/Delete do nothing on the other tabs.

@@ -505,7 +505,7 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
         N::BoardConfirmBatchDelete => one(draft_app(InputMode::ConfirmBatchDelete)),
         N::BoardConfirmDeleteEpic => {
             let mut app = make_app_with_epic_selected();
-            app.input.mode = InputMode::ConfirmDeleteEpic;
+            app.input.mode = InputMode::ConfirmDeleteEpic(EpicId(10));
             one(app)
         }
         N::BoardConfirmDone => one(draft_app(InputMode::ConfirmDone)),
@@ -536,7 +536,7 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
             one(app)
         }
         N::BoardConfirmDeleteRepoPath => {
-            let mut app = draft_app(InputMode::ConfirmDeleteRepoPath);
+            let mut app = draft_app(InputMode::ConfirmDeleteRepoPath("/repo".to_string()));
             app.input.repo_cursor = 0;
             one(app)
         }

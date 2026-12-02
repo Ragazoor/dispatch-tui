@@ -234,7 +234,10 @@ fn shared_confirm_dialogs_record_a_yes_no_pair() {
         (InputMode::ConfirmQuit, "confirm_quit"),
         (InputMode::ConfirmDeleteTask(TaskId(1)), "confirm_delete"),
         (InputMode::ConfirmBatchDelete, "confirm_delete"),
-        (InputMode::ConfirmDeleteEpic, "confirm_delete_epic"),
+        (
+            InputMode::ConfirmDeleteEpic(EpicId(10)),
+            "confirm_delete_epic",
+        ),
         (
             InputMode::ConfirmDetachTmux(vec![TaskId(1)]),
             "confirm_detach_tmux",

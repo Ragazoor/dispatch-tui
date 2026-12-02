@@ -241,7 +241,7 @@ fn epic_text_input_unrecognized_key_is_noop() {
 
 fn make_app_confirm_delete_epic() -> App {
     let mut app = make_app_with_epic_selected();
-    app.input.mode = InputMode::ConfirmDeleteEpic;
+    app.input.mode = InputMode::ConfirmDeleteEpic(EpicId(10));
     app.status.message = Some("Delete epic \"Epic 10\" and subtasks? [y/n]".to_string());
     app
 }
@@ -252,7 +252,7 @@ fn confirm_delete_epic_enters_mode_with_title() {
     app.update(Message::Epic(
         crate::tui::messages::EpicMessage::ConfirmDelete,
     ));
-    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic);
+    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
     assert_eq!(
         app.status.message.as_deref(),
         Some("Delete epic \"Epic 10\" and subtasks? [y/n]")
@@ -293,11 +293,19 @@ fn confirm_delete_epic_other_key_cancels() {
 }
 
 #[test]
-fn confirm_delete_epic_no_epic_selected_is_noop() {
+fn confirm_delete_epic_for_an_epic_gone_from_the_board_deletes_nothing() {
     let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
-    app.selection_mut().set_column(1); // cursor on task, not epic
-    app.input.mode = InputMode::ConfirmDeleteEpic;
+    app.selection_mut().set_column(1);
+    app.input.mode = InputMode::ConfirmDeleteEpic(EpicId(10));
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('y'))));
     assert_eq!(app.input.mode, InputMode::Normal);
-    assert!(cmds.is_empty()); // no deletion happened
+    assert!(cmds.is_empty());
+    assert!(
+        app.status
+            .message
+            .as_deref()
+            .is_some_and(|m| m.contains("no longer on the board")),
+        "got {:?}",
+        app.status.message
+    );
 }

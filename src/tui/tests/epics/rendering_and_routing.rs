@@ -88,7 +88,7 @@ fn refresh_epics_prunes_stale_epic_selections() {
 #[test]
 fn render_status_bar_confirm_delete_epic() {
     let mut app = make_app();
-    app.input.mode = InputMode::ConfirmDeleteEpic;
+    app.input.mode = InputMode::ConfirmDeleteEpic(EpicId(10));
     let buf = render_to_buffer(&mut app, 120, 30);
     assert!(
         buffer_contains(&buf, "Delete epic"),
@@ -395,7 +395,7 @@ fn handle_key_input_epic_description_routes_to_text_input() {
 #[test]
 fn handle_key_confirm_delete_epic_routes_correctly() {
     let mut app = make_app();
-    app.input.mode = InputMode::ConfirmDeleteEpic;
+    app.input.mode = InputMode::ConfirmDeleteEpic(EpicId(10));
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('n'))));
     assert!(cmds.is_empty());
     assert_eq!(app.input.mode, InputMode::Normal);

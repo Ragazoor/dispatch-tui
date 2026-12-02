@@ -109,17 +109,29 @@ impl App {
         }
     }
 
+    /// `epics.allium: ConfirmDeleteEpic` — the id was captured when 'x' was
+    /// pressed, and the subtree guard is checked again here, against the
+    /// board as it is now.
     pub(in crate::tui) fn handle_key_confirm_delete_epic(
         &mut self,
         label: &str,
         yes: bool,
+        id: EpicId,
     ) -> Vec<Command> {
         self.confirm_dialog(label, yes, "confirm_delete_epic", |s| {
-            if let Some(id) = s.selected_epic_id() {
-                s.update(Message::Epic(crate::tui::messages::EpicMessage::Delete(id)))
-            } else {
-                vec![]
+            if !s.board.epics.iter().any(|e| e.id == id) {
+                s.status
+                    .set("Cannot delete the epic: it is no longer on the board".to_string());
+                return vec![];
             }
+            if !s.board.epic_subtree_all_done(id) {
+                let title = s.board.epic_label(id);
+                s.status.set(format!(
+                    "Cannot delete epic {title}: unfinished work in its subtree"
+                ));
+                return vec![];
+            }
+            s.update(Message::Epic(crate::tui::messages::EpicMessage::Delete(id)))
         })
     }
 

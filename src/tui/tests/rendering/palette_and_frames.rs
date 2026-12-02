@@ -1278,7 +1278,7 @@ async fn repo_filter_renders_its_whole_footer_in_every_mode() {
         for (mode, expected_footer) in [
             (crate::tui::InputMode::BoardFilter, "[q/Esc] close"),
             (
-                crate::tui::InputMode::ConfirmDeleteRepoPath,
+                crate::tui::InputMode::ConfirmDeleteRepoPath("/repo".to_string()),
                 "n/Esc: cancel",
             ),
         ] {

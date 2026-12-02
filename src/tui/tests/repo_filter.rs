@@ -432,7 +432,10 @@ fn start_delete_repo_path_enters_confirm_mode() {
     app.update(Message::BoardFilter(
         crate::tui::messages::BoardFilterMessage::StartDeleteRepoPath,
     ));
-    assert_eq!(app.input.mode, InputMode::ConfirmDeleteRepoPath);
+    assert_eq!(
+        app.input.mode,
+        InputMode::ConfirmDeleteRepoPath("/repo-a".to_string())
+    );
 }
 
 #[test]
@@ -450,7 +453,7 @@ fn start_delete_repo_path_no_repos_is_noop() {
 fn confirm_delete_repo_path_emits_command() {
     let mut app = make_app();
     app.board.repo_paths = vec!["/repo-a".to_string(), "/repo-b".to_string()];
-    app.input.mode = InputMode::ConfirmDeleteRepoPath;
+    app.input.mode = InputMode::ConfirmDeleteRepoPath("/repo-b".to_string());
     app.input.repo_cursor = 1;
     let cmds = app.update(Message::BoardFilter(
         crate::tui::messages::BoardFilterMessage::DeleteRepoPath("/repo-b".to_string()),
@@ -465,7 +468,7 @@ fn confirm_delete_repo_path_emits_command() {
 fn cancel_delete_repo_path_returns_to_filter() {
     let mut app = make_app();
     app.board.repo_paths = vec!["/repo-a".to_string()];
-    app.input.mode = InputMode::ConfirmDeleteRepoPath;
+    app.input.mode = InputMode::ConfirmDeleteRepoPath("/repo-a".to_string());
     app.handle_key(make_key(KeyCode::Esc));
     assert_eq!(app.input.mode, InputMode::BoardFilter);
 }
@@ -476,7 +479,7 @@ fn delete_repo_path_removes_from_active_filter() {
     app.board.repo_paths = vec!["/repo-a".to_string(), "/repo-b".to_string()];
     app.filter.repos.insert("/repo-a".to_string());
     app.filter.repos.insert("/repo-b".to_string());
-    app.input.mode = InputMode::ConfirmDeleteRepoPath;
+    app.input.mode = InputMode::ConfirmDeleteRepoPath("/repo-a".to_string());
     app.update(Message::BoardFilter(
         crate::tui::messages::BoardFilterMessage::DeleteRepoPath("/repo-a".to_string()),
     ));
@@ -504,7 +507,10 @@ fn backspace_in_repo_filter_starts_delete() {
     app.input.mode = InputMode::BoardFilter;
     app.input.repo_cursor = 0; // on /repo-a, so Backspace will trigger
     app.handle_key(make_key(KeyCode::Backspace));
-    assert_eq!(app.input.mode, InputMode::ConfirmDeleteRepoPath);
+    assert_eq!(
+        app.input.mode,
+        InputMode::ConfirmDeleteRepoPath("/repo-a".to_string())
+    );
 }
 
 #[test]
@@ -514,14 +520,17 @@ fn delete_key_in_repo_filter_starts_delete() {
     app.input.mode = InputMode::BoardFilter;
     app.input.repo_cursor = 0; // on /repo-a, so Delete will trigger
     app.handle_key(make_key(KeyCode::Delete));
-    assert_eq!(app.input.mode, InputMode::ConfirmDeleteRepoPath);
+    assert_eq!(
+        app.input.mode,
+        InputMode::ConfirmDeleteRepoPath("/repo-a".to_string())
+    );
 }
 
 #[test]
 fn y_in_confirm_delete_repo_path_confirms() {
     let mut app = make_app();
     app.board.repo_paths = vec!["/repo-a".to_string()];
-    app.input.mode = InputMode::ConfirmDeleteRepoPath;
+    app.input.mode = InputMode::ConfirmDeleteRepoPath("/repo-a".to_string());
     app.input.repo_cursor = 0; // /repo-a
     let cmds = app.handle_key(make_key(KeyCode::Char('y')));
     assert_eq!(app.input.mode, InputMode::BoardFilter);
@@ -530,11 +539,42 @@ fn y_in_confirm_delete_repo_path_confirms() {
         .any(|c| matches!(c, Command::RepoFilter(crate::tui::commands::RepoFilterCommand::DeleteRepoPath(p)) if p == "/repo-a")));
 }
 
+/// A repo list reload under the prompt moves the cursor onto another path:
+/// `y` still forgets the path the prompt named, and the prompt names it.
+#[test]
+fn y_forgets_the_repo_path_the_prompt_named() {
+    let mut app = make_app();
+    app.board.repo_paths = vec!["/repo-a".to_string(), "/repo-b".to_string()];
+    app.input.mode = InputMode::BoardFilter;
+    app.input.repo_cursor = 1;
+    app.handle_key(make_key(KeyCode::Backspace));
+
+    app.update(Message::RepoPathsUpdated(vec![
+        "/repo-0".to_string(),
+        "/repo-a".to_string(),
+        "/repo-b".to_string(),
+    ]));
+    let buf = render_to_buffer(&mut app, 100, 30);
+    assert!(buffer_contains(&buf, "Delete /repo-b?"));
+
+    let cmds = app.handle_key(make_key(KeyCode::Char('y')));
+    let deleted: Vec<&String> = cmds
+        .iter()
+        .filter_map(|c| match c {
+            Command::RepoFilter(crate::tui::commands::RepoFilterCommand::DeleteRepoPath(p)) => {
+                Some(p)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(deleted, vec!["/repo-b"]);
+}
+
 #[test]
 fn n_in_confirm_delete_repo_path_cancels() {
     let mut app = make_app();
     app.board.repo_paths = vec!["/repo-a".to_string()];
-    app.input.mode = InputMode::ConfirmDeleteRepoPath;
+    app.input.mode = InputMode::ConfirmDeleteRepoPath("/repo-a".to_string());
     app.handle_key(make_key(KeyCode::Char('n')));
     assert_eq!(app.input.mode, InputMode::BoardFilter);
 }
@@ -587,7 +627,10 @@ fn handle_key_board_filter_backspace_starts_delete_repo_path() {
     app.input.repo_cursor = 0; // on /repo-a, so Backspace will trigger
 
     app.handle_key(make_key(KeyCode::Backspace));
-    assert_eq!(*app.mode(), InputMode::ConfirmDeleteRepoPath);
+    assert_eq!(
+        *app.mode(),
+        InputMode::ConfirmDeleteRepoPath("/repo".to_string())
+    );
 }
 
 #[test]
@@ -640,7 +683,7 @@ fn repo_filter_overlay_shows_tab_hint() {
 fn handle_key_confirm_delete_repo_path_y_deletes() {
     let mut app = make_app();
     app.board.repo_paths = vec!["/repo".to_string(), "/other".to_string()];
-    app.input.mode = InputMode::ConfirmDeleteRepoPath;
+    app.input.mode = InputMode::ConfirmDeleteRepoPath("/repo".to_string());
     app.input.repo_cursor = 0; // /repo
 
     let cmds = app.handle_key(make_key(KeyCode::Char('y')));
@@ -654,7 +697,7 @@ fn handle_key_confirm_delete_repo_path_y_deletes() {
 fn handle_key_confirm_delete_repo_path_other_cancels() {
     let mut app = make_app();
     app.board.repo_paths = vec!["/repo".to_string()];
-    app.input.mode = InputMode::ConfirmDeleteRepoPath;
+    app.input.mode = InputMode::ConfirmDeleteRepoPath("/repo".to_string());
 
     app.handle_key(make_key(KeyCode::Char('n')));
     assert_eq!(*app.mode(), InputMode::BoardFilter);
@@ -664,7 +707,7 @@ fn handle_key_confirm_delete_repo_path_other_cancels() {
 fn handle_key_confirm_delete_repo_path_uppercase_y() {
     let mut app = make_app();
     app.board.repo_paths = vec!["/repo".to_string()];
-    app.input.mode = InputMode::ConfirmDeleteRepoPath;
+    app.input.mode = InputMode::ConfirmDeleteRepoPath("/repo".to_string());
     app.input.repo_cursor = 0; // /repo
 
     let cmds = app.handle_key(make_key(KeyCode::Char('Y')));
@@ -720,7 +763,7 @@ fn filter_state_task_matches_only_active_true_requires_tmux_window() {
 #[test]
 fn handle_key_confirm_delete_repo_path_routes_correctly() {
     let mut app = make_app();
-    app.input.mode = InputMode::ConfirmDeleteRepoPath;
+    app.input.mode = InputMode::ConfirmDeleteRepoPath("/repo-a".to_string());
     // Any non-y key returns to RepoFilter
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('n'))));
     assert!(cmds.is_empty());
@@ -862,7 +905,10 @@ fn backspace_at_cursor_zero_starts_delete() {
     app.input.repo_cursor = 0; // first repo
 
     app.handle_key(make_key(KeyCode::Backspace));
-    assert_eq!(app.input.mode, InputMode::ConfirmDeleteRepoPath);
+    assert_eq!(
+        app.input.mode,
+        InputMode::ConfirmDeleteRepoPath("/repo-a".to_string())
+    );
 }
 
 #[test]

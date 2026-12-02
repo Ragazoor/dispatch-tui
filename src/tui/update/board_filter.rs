@@ -326,10 +326,10 @@ impl App {
     }
 
     pub(in crate::tui) fn handle_start_delete_repo_path(&mut self) -> Vec<Command> {
-        if self.board.repo_paths.is_empty() {
+        let Some(path) = self.board.repo_paths.get(self.input.repo_cursor).cloned() else {
             return vec![];
-        }
-        self.input.mode = InputMode::ConfirmDeleteRepoPath;
+        };
+        self.input.mode = InputMode::ConfirmDeleteRepoPath(path);
         vec![]
     }
 

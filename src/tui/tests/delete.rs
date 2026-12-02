@@ -333,7 +333,7 @@ fn x_on_an_epic_whose_whole_subtree_is_done_asks_to_delete_it() {
     let cmds = without_usage(press(&mut app, 'x'));
 
     assert!(cmds.is_empty());
-    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic);
+    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
     assert!(
         status_message(&app).contains("Delete epic"),
         "got {:?}",
@@ -387,6 +387,58 @@ fn x_on_an_epic_with_an_unfinished_task_deep_in_its_subtree_refuses() {
     assert_eq!(app.board.tasks.len(), 3);
 }
 
+/// A reload while the prompt is open removes epic 10 and leaves a finished
+/// epic 30 under the cursor: `y` deletes neither.
+#[test]
+fn y_deletes_only_the_epic_the_prompt_named() {
+    let mut app = app_with_nested_epic(None);
+    app.selection_mut().set_column(4);
+    app.selection_mut().set_row(4, 0);
+    assert_selected_epic(&app, 10);
+    press(&mut app, 'x');
+
+    let mut other = make_epic(30);
+    other.status = TaskStatus::Done;
+    let mut done = task_in(4, TaskStatus::Done, 30);
+    done.completed_at = Some(chrono::Utc::now());
+    app.board.epics = vec![other];
+    app.board.tasks = vec![done];
+    app.sync_board_selection();
+    assert_selected_epic(&app, 30);
+
+    let cmds = press(&mut app, 'y');
+
+    assert!(deleted_epic_ids(&cmds).is_empty(), "got {cmds:?}");
+    assert_eq!(app.board.epics.len(), 1, "epic 30 is still there");
+    assert!(
+        status_message(&app).contains("no longer on the board"),
+        "got {:?}",
+        status_message(&app)
+    );
+}
+
+/// Unfinished work that reaches the subtree while the prompt is open refuses
+/// the delete at `y`.
+#[test]
+fn y_refuses_when_the_subtree_gained_unfinished_work_under_the_prompt() {
+    let mut app = app_with_nested_epic(None);
+    app.selection_mut().set_column(4);
+    app.selection_mut().set_row(4, 0);
+    press(&mut app, 'x');
+    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
+
+    app.board.tasks.push(task_in(3, TaskStatus::Running, 20));
+    let cmds = press(&mut app, 'y');
+
+    assert!(deleted_epic_ids(&cmds).is_empty(), "got {cmds:?}");
+    assert_eq!(app.board.epics.len(), 2);
+    assert!(
+        status_message(&app).contains("unfinished work"),
+        "got {:?}",
+        status_message(&app)
+    );
+}
+
 #[test]
 fn x_on_an_epic_with_no_tasks_at_all_asks_to_delete_it() {
     let mut app = App::new(vec![]);
@@ -396,7 +448,7 @@ fn x_on_an_epic_with_no_tasks_at_all_asks_to_delete_it() {
     assert_selected_epic(&app, 10);
 
     press(&mut app, 'x');
-    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic);
+    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
     let cmds = press(&mut app, 'y');
     assert!(app.board.epics.is_empty());
     assert_eq!(deleted_epic_ids(&cmds), vec![EpicId(10)]);

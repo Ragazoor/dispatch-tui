@@ -114,7 +114,7 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
             ),
             PURPLE,
         ),
-        InputMode::ConfirmDeleteEpic => hint_text(
+        InputMode::ConfirmDeleteEpic(_) => hint_text(
             app,
             &format!(
                 "Delete epic and subtasks? {}",
@@ -151,9 +151,9 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
             ),
             CYAN,
         ),
-        InputMode::ConfirmDeleteRepoPath => hint(
+        InputMode::ConfirmDeleteRepoPath(path) => hint(
             format!(
-                "Delete repo path? {} to confirm, any key to cancel",
+                "Delete repo path {path}? {} to confirm, any key to cancel",
                 key(
                     N::BoardConfirmDeleteRepoPath,
                     "confirm_delete_repo_path_yes",

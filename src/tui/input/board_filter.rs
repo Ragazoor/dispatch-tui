@@ -114,20 +114,17 @@ impl App {
         &mut self,
         label: &str,
         yes: bool,
+        path: String,
     ) -> Vec<Command> {
         if yes {
-            if let Some(path) = self.board.repo_paths.get(self.input.repo_cursor).cloned() {
-                return self.dispatch_keyed(
-                    Message::BoardFilter(crate::tui::messages::BoardFilterMessage::DeleteRepoPath(
-                        path,
-                    )),
-                    "confirm_delete_repo_path_yes",
-                    label,
-                );
-            }
+            return self.dispatch_keyed(
+                Message::BoardFilter(crate::tui::messages::BoardFilterMessage::DeleteRepoPath(
+                    path,
+                )),
+                "confirm_delete_repo_path_yes",
+                label,
+            );
         }
-        // Declined, or the cursor no longer points at a deletable row — the
-        // prompt just closes, which is the same outcome as declining.
         self.input.mode = InputMode::BoardFilter;
         vec![key_event("confirm_delete_repo_path_no", label)]
     }

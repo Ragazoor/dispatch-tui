@@ -156,7 +156,7 @@ pub(in crate::tui::ui::kanban) fn render_board_filter_overlay(
 ) {
     let is_filter_mode = matches!(
         app.mode(),
-        InputMode::BoardFilter | InputMode::BoardFilterSearch | InputMode::ConfirmDeleteRepoPath
+        InputMode::BoardFilter | InputMode::BoardFilterSearch | InputMode::ConfirmDeleteRepoPath(_)
     );
     if !is_filter_mode {
         return;
@@ -412,18 +412,19 @@ fn append_windowed_list<'a>(
 /// is the key of its row in the board's table (`HintsNameOnlyTableKeys`).
 fn append_help_lines<'a>(lines: &mut Vec<Line<'a>>, app: &'a App, styles: &HintStyles) {
     match app.mode() {
-        InputMode::ConfirmDeleteRepoPath => lines.push(delete_repo_path_help_line(app, styles)),
+        InputMode::ConfirmDeleteRepoPath(path) => {
+            lines.push(delete_repo_path_help_line(app, path, styles))
+        }
         InputMode::BoardFilterSearch => append_search_help_lines(lines, app.key_table, styles),
         _ => append_browse_help_lines(lines, app.key_table, app.filter_overlay.tab, styles),
     }
 }
 
-fn delete_repo_path_help_line<'a>(app: &'a App, styles: &HintStyles) -> Line<'a> {
-    let path_label = app
-        .repo_paths()
-        .get(app.input.repo_cursor)
-        .map(|p| p.as_str())
-        .unwrap_or("?");
+fn delete_repo_path_help_line<'a>(
+    app: &'a App,
+    path_label: &'a str,
+    styles: &HintStyles,
+) -> Line<'a> {
     let ns = KeyNamespace::BoardConfirmDeleteRepoPath;
     let yes = hint_key(app.key_table, ns, None, "confirm_delete_repo_path_yes", "y");
     Line::from(vec![

@@ -385,6 +385,13 @@ rule ConfirmDeleteEpic {
     ensures: ConfirmationShown(epic, "Delete epic and subtasks?")
 
     @guidance
+        -- The prompt holds the epic it was opened on, never the card under the
+        -- cursor: a reload that moves or removes that card while the prompt is
+        -- open cannot point y at another epic. y checks the requires clause
+        -- again against the board as it is then; an epic that has left the
+        -- board, or whose subtree now holds unfinished work, deletes nothing,
+        -- and the status bar says why.
+        --
         -- Reached from 'x' on a single selected epic (tasks.allium:
         -- DeleteKeyRouting). A multi-selection containing epics goes through
         -- BatchDelete instead, which applies the same guard per epic and
