@@ -119,7 +119,8 @@ fn is_binary_notice(diff: &str) -> bool {
 }
 
 /// One open file's diff for the selected source, or `None` when there is
-/// nothing to show for it — the spec's `git_file_diff`.
+/// nothing to show for it — the spec's
+/// `git_file_diff(root, source, against, path)`.
 ///
 /// Unstaged work is the working tree against the INDEX, naming no revision;
 /// the whole branch is the working tree against the fork point the tree
