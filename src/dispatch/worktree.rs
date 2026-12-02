@@ -309,13 +309,15 @@ fn ensure_local_base_resolves(
     // absence anyway.
     .unwrap_or(true);
 
-    anyhow::ensure!(
-        resolves,
-        "Cannot base a worktree on {base}: this repository has neither \
-         origin/{base} nor a local {base}. Set the task's base branch to one \
-         the repository actually has (`git -C {repo_path} branch -a`), then \
-         dispatch again."
-    );
+    if !resolves {
+        return Err(super::SetupRefusal(format!(
+            "Cannot base a worktree on {base}: this repository has neither \
+             origin/{base} nor a local {base}. Set the task's base branch to one \
+             the repository actually has (`git -C {repo_path} branch -a`), then \
+             dispatch again."
+        ))
+        .into());
+    }
     Ok(())
 }
 
@@ -348,7 +350,7 @@ struct WorktreePaths {
 /// when it has one, else from its repo path and title
 /// (`StoredWorktreeIsReused` in docs/specs/dispatch.allium).
 fn worktree_paths(task: &Task) -> Result<WorktreePaths> {
-    validate_repo_path(&task.repo_path).map_err(|e| anyhow::anyhow!(e))?;
+    validate_repo_path(&task.repo_path).map_err(super::SetupRefusal)?;
     let repo_path = task.repo_path.clone();
     let root = lexical_path(&worktrees_root(&repo_path).to_string_lossy());
     let (worktree_name, worktree_path) = match task.worktree.as_deref() {
@@ -360,14 +362,15 @@ fn worktree_paths(task: &Task) -> Result<WorktreePaths> {
                 .and_then(|n| n.to_str())
                 .filter(|n| n.starts_with(&id_prefix) && stored.parent() == Some(root.as_path()));
             let Some(name) = name else {
-                anyhow::bail!(
+                return Err(super::SetupRefusal(format!(
                     "refusing to dispatch task {}: its stored worktree {} is not one of \
                      its worktrees under {}. Set the repo path back to the repo that \
                      holds it",
                     task.id,
                     stored.display(),
                     root.display()
-                );
+                ))
+                .into());
             };
             (name.to_string(), stored)
         }
@@ -449,10 +452,11 @@ fn resolve_start_point(
             // origin doesn't have it, there is nothing safe to base the
             // review on, so abort rather than silently reviewing the
             // wrong code.
-            BaseRef::PrHead(b) => anyhow::bail!(
+            BaseRef::PrHead(b) => Err(super::SetupRefusal(format!(
                 "origin has no branch {b}; refusing to base a PR review on a local branch \
                  of the same name"
-            ),
+            ))
+            .into()),
         },
         // Reuse path only. Nothing is being created from this ref, so the
         // choice only sets the preamble's rebase target.
