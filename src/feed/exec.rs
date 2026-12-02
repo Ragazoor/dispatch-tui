@@ -76,12 +76,20 @@ pub(crate) const MAX_FEED_STDOUT_BYTES: usize = 32 * 1024 * 1024;
 /// SIGKILL every process in the group `pid` leads. `pid` is the `sh -c` spawned
 /// started by `detach_from_terminal`, so its pid is the group id. Goes through
 /// `kill(1)` so the async caller never blocks the runtime thread.
+/// How long the `kill` that stops a feed command's group may take.
+const KILL_TIMEOUT: Duration = Duration::from_secs(5);
+
+// Bounded by `KILL_TIMEOUT` around it.
+#[allow(clippy::disallowed_methods)]
 async fn kill_process_group(pid: Option<u32>) {
     let Some(pid) = pid else { return };
-    let _ = tokio::process::Command::new("kill")
+    let kill = tokio::process::Command::new("kill")
         .args(["-KILL", "--", &format!("-{pid}")])
-        .output()
-        .await;
+        .kill_on_drop(true)
+        .output();
+    if tokio::time::timeout(KILL_TIMEOUT, kill).await.is_err() {
+        tracing::warn!("kill of feed command group {pid} timed out");
+    }
 }
 
 /// How long to keep reading buffered output after the child has exited.
@@ -108,8 +116,10 @@ async fn read_capped<R: tokio::io::AsyncRead + Unpin>(
 
 /// Run `cmd` under `sh -c` with the feed bounds: `timeout`, a process-group
 /// kill and a stdout cap. Shared by the runtime ([`exec_feed_command`]) and the
-/// `verify-feed` CLI so both enforce the same limits. Logs nothing; the caller
-/// reports the `Err` text.
+/// `verify-feed` CLI so both enforce the same limits. Logs only a group kill
+/// that timed out; the caller reports the `Err` text.
+// The waits inside run under `tokio::time::timeout(timeout, ..)`.
+#[allow(clippy::disallowed_methods)]
 pub async fn run_feed_command_bounded(
     cmd: &str,
     timeout: Duration,

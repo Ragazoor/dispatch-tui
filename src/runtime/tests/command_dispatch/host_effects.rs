@@ -20,6 +20,10 @@ async fn dispatch_system_send_notification_shells_out_to_notify_send() {
         call.contains("critical"),
         "an urgent notification must carry the critical urgency: {call}"
     );
+    assert_eq!(
+        h.mock.recorded_timeouts(),
+        [Some(crate::runtime::settings::NOTIFY_TIMEOUT)]
+    );
 }
 
 #[tokio::test]
@@ -35,6 +39,10 @@ async fn dispatch_system_open_in_browser_shells_out_to_xdg_open() {
     assert!(
         call.contains("https://github.com/org/repo/pull/1"),
         "got: {call}"
+    );
+    assert_eq!(
+        h.mock.recorded_timeouts(),
+        [Some(crate::runtime::settings::OPEN_IN_BROWSER_WAIT)]
     );
 }
 

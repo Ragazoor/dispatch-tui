@@ -224,7 +224,7 @@ pub fn check_pr_status(
     runner: &dyn ProcessRunner,
 ) -> std::result::Result<RawPrStatus, PrCheckFailure> {
     let output = runner
-        .run(
+        .run_with_timeout(
             "gh",
             &[
                 "pr",
@@ -235,6 +235,7 @@ pub fn check_pr_status(
                 "-q",
                 r#"[.state, .reviewDecision] | join("\n")"#,
             ],
+            crate::process::SUBPROCESS_TIMEOUT,
         )
         .context("Failed to run gh pr view")
         // A spawn failure is about this machine, not about this PR, so it must

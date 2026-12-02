@@ -15,6 +15,38 @@ fn dispatch_program_names_no_directory() {
     );
 }
 
+// --- launch ---
+
+#[test]
+fn a_launched_program_that_exits_in_time_reports_its_status() {
+    let status = RealProcessRunner::default()
+        .launch("sh", &["-c", "exit 3"], Duration::from_secs(10))
+        .unwrap();
+    assert_eq!(status.and_then(|s| s.code()), Some(3));
+}
+
+/// A program that outlives the wait (xdg-open running a browser in the
+/// foreground) is left running, never killed.
+#[test]
+fn a_launched_program_that_outlives_the_wait_is_left_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("survived");
+    let script = format!("sleep 0.3; touch {}", marker.display());
+    let status = RealProcessRunner::default()
+        .launch("sh", &["-c", &script], Duration::from_millis(20))
+        .unwrap();
+    assert_eq!(status, None);
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !marker.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the launched program was stopped before it finished"
+        );
+        // allow-test-sleep: a deadline-bounded poll for a file a detached process writes
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 // --- Timeouts ---
 
 /// A network hiccup during `git fetch`/`git worktree add` (slow DNS, a

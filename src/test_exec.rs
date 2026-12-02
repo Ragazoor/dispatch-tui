@@ -28,6 +28,7 @@ pub fn write_executable(path: &Path, contents: &str) {
         .expect("piped stdin")
         .write_all(contents.as_bytes())
         .expect("write executable contents");
+    #[allow(clippy::disallowed_methods)] // test support: a hung child fails the test run
     let status = child.wait().expect("wait for sh");
     assert!(
         status.success(),

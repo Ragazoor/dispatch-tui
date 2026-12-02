@@ -12,6 +12,17 @@ fn check_pr_status_empty_output_returns_error() {
     );
 }
 
+#[test]
+fn check_pr_status_is_bounded() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"OPEN\nAPPROVED")]);
+    let _ = check_pr_status("https://github.com/org/repo/pull/42", &mock);
+    assert!(
+        mock.recorded_timeouts().iter().all(Option::is_some),
+        "gh pr view must run with a timeout: {:?}",
+        mock.recorded_timeouts()
+    );
+}
+
 // --- check_pr_status failure classification ---
 //
 // Every stderr string below is a verbatim `gh` failure taken from a real

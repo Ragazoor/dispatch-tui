@@ -529,7 +529,7 @@ contract ManagedStoreHost {
     -- may still be running. A start counts only when the listener answering is the process
     -- this board spawned, not a store that already held the port.
     --
-    -- Every command this host runs (publish, login, ss, lsof, kill) is bounded
+    -- Every command this host runs (publish, login, ss, lsof, ps, kill) is bounded
     -- by a timeout, so a store that accepts connections and then stalls cannot
     -- hang the board. A stop signals the store's whole process group.
     restart_managed_store: () -> String?

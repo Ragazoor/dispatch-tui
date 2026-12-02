@@ -225,6 +225,9 @@ fn launch(
     }
 }
 
+// The helper runs for as long as the hold lasts, by design: the wait is on its
+// own task and the hold ends by closing its stdin or killing it.
+#[allow(clippy::disallowed_methods)]
 fn spawn_helper(
     command: &HoldCommand,
     on_event: impl Fn(HoldEvent) + Send + Sync + 'static,

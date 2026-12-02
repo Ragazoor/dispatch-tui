@@ -1,5 +1,11 @@
 use super::*;
 
+/// How long `notify-send` may take.
+pub(crate) const NOTIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long `xdg-open` is waited for. It may run the browser in the
+/// foreground, so one still running then is left running, never killed.
+pub(crate) const OPEN_IN_BROWSER_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 impl TuiRuntime {
     pub(super) fn exec_send_notification(
         &self,
@@ -12,8 +18,18 @@ impl TuiRuntime {
         let title = title.to_owned();
         let body = body.to_owned();
         tokio::task::spawn_blocking(move || {
-            if let Err(e) = runner.run("notify-send", &["-u", urgency, &title, &body]) {
-                tracing::warn!("notify-send failed: {e}");
+            match runner.run_with_timeout(
+                "notify-send",
+                &["-u", urgency, &title, &body],
+                NOTIFY_TIMEOUT,
+            ) {
+                Ok(out) if out.status.success() => {}
+                Ok(out) => tracing::warn!(
+                    "notify-send exited with {}: {}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ),
+                Err(e) => tracing::warn!("notify-send failed: {e:#}"),
             }
         })
     }
@@ -52,8 +68,14 @@ impl TuiRuntime {
     pub(super) fn exec_open_in_browser(&self, url: String) -> tokio::task::JoinHandle<()> {
         let runner = self.runner.clone();
         tokio::task::spawn_blocking(move || {
-            if let Err(e) = runner.run("xdg-open", &[&url]) {
-                tracing::warn!("Failed to open browser: {e}");
+            match runner.launch("xdg-open", &[&url], OPEN_IN_BROWSER_WAIT) {
+                Ok(Some(status)) if status.success() => {}
+                Ok(Some(status)) => tracing::warn!("xdg-open exited with {status} for {url}"),
+                Ok(None) => tracing::warn!(
+                    "xdg-open was still running after {}s for {url}; left running",
+                    OPEN_IN_BROWSER_WAIT.as_secs()
+                ),
+                Err(e) => tracing::warn!("Failed to open browser: {e:#}"),
             }
         })
     }

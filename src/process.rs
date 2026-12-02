@@ -237,6 +237,13 @@ pub(crate) fn detach_from_terminal(command: &mut std::process::Command) {
     }
 }
 
+/// Wait for a child [`RealProcessRunner::launch`] left running, so it is not
+/// left a zombie. Only this thread blocks on it.
+#[allow(clippy::disallowed_methods)]
+fn reap(mut child: std::process::Child) {
+    let _ = child.wait();
+}
+
 /// Give up on `child`: kill it and its process group, reap it so it cannot
 /// linger as an orphan or zombie, and describe the overrun. Output it had
 /// already produced is dropped with it — see [`run_bounded`].
@@ -244,6 +251,7 @@ fn abandon(child: &mut std::process::Child, program: &str, timeout: Duration) ->
     kill_process_group(child.id(), "KILL");
     // Fallback for when `kill` itself could not be run.
     let _ = child.kill();
+    #[allow(clippy::disallowed_methods)] // killed just above: the reap returns at once
     let _ = child.wait();
     anyhow::anyhow!("{program} timed out after {timeout:?}")
 }
@@ -401,8 +409,24 @@ pub trait ProcessRunner: Send + Sync {
     ///
     /// The default implementation ignores `timeout` and delegates to `run()`.
     /// Override this on real runners that can actually spawn and kill children.
+    // A runner that cannot spawn (a test double) has no child to bound.
+    #[allow(clippy::disallowed_methods)]
     fn run_with_timeout(&self, program: &str, args: &[&str], _timeout: Duration) -> Result<Output> {
         self.run(program, args)
+    }
+
+    /// Start a program that may hand off to a long-lived process of its own
+    /// (`xdg-open` running a browser in the foreground). Its output is
+    /// discarded and it is waited for up to `wait`; one still running then is
+    /// left running, never killed. `None` when it outlived `wait`.
+    fn launch(
+        &self,
+        program: &str,
+        args: &[&str],
+        wait: Duration,
+    ) -> Result<Option<std::process::ExitStatus>> {
+        self.run_with_timeout(program, args, wait)
+            .map(|out| Some(out.status))
     }
 
     /// Which `claude` / `dispatch` binaries the agent launchers should invoke.
@@ -611,6 +635,38 @@ impl ProcessRunner for RealProcessRunner {
         run_bounded(program, args, None, timeout)
     }
 
+    fn launch(
+        &self,
+        program: &str,
+        args: &[&str],
+        wait: Duration,
+    ) -> Result<Option<std::process::ExitStatus>> {
+        let mut command = std::process::Command::new(program);
+        command
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        // Its own session: a browser it starts outlives the board's pane.
+        detach_from_terminal(&mut command);
+        let mut child = command
+            .spawn()
+            .with_context(|| format!("failed to spawn {program}"))?;
+        let deadline = std::time::Instant::now() + wait;
+        loop {
+            if let Some(status) = child.try_wait()? {
+                return Ok(Some(status));
+            }
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(EXIT_POLL_STEP.min(left));
+        }
+        std::thread::spawn(move || reap(child));
+        Ok(None)
+    }
+
     fn board_cargo_build_jobs(&self) -> Option<String> {
         std::env::var("CARGO_BUILD_JOBS")
             .ok()
@@ -692,6 +748,7 @@ fn wait_bounded(
         }
         if start.elapsed() >= timeout {
             let _ = child.kill();
+            #[allow(clippy::disallowed_methods)] // killed just above: the reap returns at once
             let _ = child.wait();
             return Err(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,

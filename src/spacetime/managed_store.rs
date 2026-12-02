@@ -1501,14 +1501,14 @@ impl ManagedStore {
             self.stop_after_abort(holder);
             StartupAbort::ModulePublishFailed { reason }
         };
-        if !self.publish_due().map_err(&abort)? {
+        if !self.publish_due().map_err(abort)? {
             return Ok(false);
         }
         // Held until the hash is recorded: two launches never interleave a
         // publish with the other's record.
-        let _publish_lock = self.ports.lock_publish().map_err(&abort)?;
+        let _publish_lock = self.ports.lock_publish().map_err(abort)?;
         // Again under the lock: the launch that held it may have published.
-        if !self.publish_due().map_err(&abort)? {
+        if !self.publish_due().map_err(abort)? {
             return Ok(false);
         }
         let outcome = self.ports.publish_embedded_module();

@@ -4,12 +4,21 @@ allow-expect-in-tests = true
 # `JsonRpcResponse` past the default 128 bytes.
 large-error-threshold = 256
 
-# Every child process runs bounded. Command::output and ::status wait
-# forever on a child that stalls (a store that accepts connections and then
-# hangs held bring-up at "Starting the local store..."). Use
-# ProcessRunner::run_with_timeout or process::run_bounded; the few
-# deliberate sites in src/process.rs carry an #[allow] saying why.
+# Every child process runs bounded. Command::output and ::status, the
+# unbounded ProcessRunner::run and every Child wait block forever on a child
+# that stalls (a store that accepts connections and then hangs held bring-up
+# at "Starting the local store..."). Use ProcessRunner::run_with_timeout or
+# process::run_bounded, ProcessRunner::launch for a program that may hand off
+# to a long-lived one (xdg-open), or poll try_wait against a deadline; each
+# deliberate site carries an #[allow] saying why.
 disallowed-methods = [
     { path = "std::process::Command::output", reason = "unbounded wait: use ProcessRunner::run_with_timeout or process::run_bounded" },
     { path = "std::process::Command::status", reason = "unbounded wait: use ProcessRunner::run_with_timeout or process::run_bounded" },
+    { path = "dispatch_tui::process::ProcessRunner::run", reason = "unbounded wait: use ProcessRunner::run_with_timeout" },
+    { path = "std::process::Child::wait", reason = "unbounded wait: poll try_wait against a deadline, or use process::run_bounded" },
+    { path = "std::process::Child::wait_with_output", reason = "unbounded wait: use process::run_bounded" },
+    { path = "tokio::process::Child::wait", reason = "unbounded wait: wrap it in tokio::time::timeout" },
+    { path = "tokio::process::Child::wait_with_output", reason = "unbounded wait: wrap it in tokio::time::timeout" },
+    { path = "tokio::process::Command::output", reason = "unbounded wait: wrap it in tokio::time::timeout" },
+    { path = "tokio::process::Command::status", reason = "unbounded wait: wrap it in tokio::time::timeout" },
 ]

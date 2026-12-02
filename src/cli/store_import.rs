@@ -163,6 +163,7 @@ fn stop_store(mut child: std::process::Child, grace: Duration) {
     // The leader may be gone while the server behind it is not.
     crate::process::kill_process_group(group, "KILL");
     let _ = child.kill();
+    #[allow(clippy::disallowed_methods)] // killed just above: the reap returns at once
     let _ = child.wait();
 }
 

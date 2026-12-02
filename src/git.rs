@@ -35,6 +35,7 @@ pub(crate) fn git_in_unbounded(
     dir: &str,
     args: &[&str],
 ) -> anyhow::Result<Output> {
+    #[allow(clippy::disallowed_methods)] // unbounded by design, see above
     runner.run("git", &with_dir(dir, args))
 }
 
