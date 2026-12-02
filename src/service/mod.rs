@@ -12,7 +12,9 @@ pub mod work_packages;
 
 pub use api::{EpicServiceApi, LearningServiceApi, TaskServiceApi, WorkPackageServiceApi};
 #[cfg(test)]
-pub use api::{LearningServiceApiStub, MockLearningService, TaskServiceApiStub};
+pub use api::{
+    EpicServiceApiStub, LearningServiceApiStub, MockLearningService, TaskServiceApiStub,
+};
 pub use epics::{CreateEpicParams, EpicService, UpdateEpicParams, UpdateEpicResult};
 pub use learnings::{
     CreateLearningParams, CurationListing, LearningService, ListedLearning, ListedSource,

@@ -147,6 +147,39 @@ async fn a_task_reference_names_a_failed_read() {
     assert!(reference.contains(UNREACHABLE), "{reference}");
 }
 
+/// An epic service whose every read of an epic fails as an unreachable store
+/// would.
+struct UnreachableEpicService;
+
+#[async_trait::async_trait]
+impl crate::service::EpicServiceApiStub for UnreachableEpicService {
+    async fn get_epic(
+        &self,
+        _epic_id: crate::models::EpicId,
+    ) -> Result<crate::models::Epic, ServiceError> {
+        Err(unreachable())
+    }
+}
+
+crate::epic_service_api!(service_api_stub_bridge, UnreachableEpicService);
+
+#[tokio::test]
+async fn an_epic_reference_names_a_failed_read() {
+    let mut state = Arc::into_inner(test_state().await).expect("the only handle");
+    state.epic_svc = Arc::new(UnreachableEpicService);
+    let state = Arc::new(state);
+    let reference = crate::mcp::handlers::types::epic_ref(&state, crate::models::EpicId(9)).await;
+    assert!(reference.starts_with("Epic 9 "), "{reference}");
+    assert!(reference.contains(UNREACHABLE), "{reference}");
+}
+
+#[tokio::test]
+async fn a_missing_epic_is_referenced_by_its_bare_id() {
+    let state = test_state().await;
+    let reference = crate::mcp::handlers::types::epic_ref(&state, crate::models::EpicId(9)).await;
+    assert_eq!(reference, "Epic 9");
+}
+
 #[tokio::test]
 async fn a_missing_task_is_referenced_by_its_bare_id() {
     let state = test_state().await;

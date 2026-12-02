@@ -744,6 +744,8 @@ work_package_service_api!(service_api_delegate);
 #[cfg(test)]
 task_service_api!(service_api_stub_trait);
 #[cfg(test)]
+epic_service_api!(service_api_stub_trait);
+#[cfg(test)]
 learning_service_api!(service_api_stub_trait);
 #[cfg(test)]
 work_package_service_api!(service_api_stub_trait);
