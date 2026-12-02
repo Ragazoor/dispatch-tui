@@ -180,6 +180,8 @@ Test code has three shapes here: test directories (`src/store/tests/`), sibling 
 
 **A plain `cargo build` or `cargo check` skips `test-support` code.** It does not compile `TaskBuilder`, `Store::give_agent` or the module crate dependency; `cargo test` and `cargo clippy --all-targets` do, since the `tests/` targets turn the feature on. After changing a trait that a test double implements, run one of those two; a clean `cargo build` says nothing about the gated side.
 
+**A tool's refusal is a result, not `resp.error`.** `tools/call` returns most tool errors as a result with `isError: true`, so `resp.error` is `None` and the error code is not visible. Read them with `error_message` or `assert_error` (`src/mcp/handlers/tests/mod.rs`).
+
 ## Removing code
 
 Removal has its own test-first order. To remove a key, mode or variant: write a test that asserts it is gone and watch it fail against the current code; delete the production code and watch the test pass; then delete the old positive tests, which no longer compile.
