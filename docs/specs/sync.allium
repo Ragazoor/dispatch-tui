@@ -815,7 +815,7 @@ rule RegisterHostOnConnect {
         -- is a catch-up rather than a forwarding.
         --
         -- FIRES ON EVERY CONNECTION THAT COMES UP, RECONNECTS INCLUDED: the
-        -- first through src/store_connection/mod.rs::connect_first, every
+        -- first through src/runtime/store_target.rs::connect_to_store, every
         -- reconnect through src/runtime/tasks.rs::step_shared_store, both
         -- calling src/store_connection/mod.rs::on_store_connected. It is the
         -- board's: a one-shot CLI command connects without registering the
@@ -853,6 +853,17 @@ rule RegisterHostOnConnect {
         -- identity settles. A connection whose initial subscription is refused
         -- (ASubscriptionTheStoreRefusesIsAnOutage) sends no registration; the
         -- next connection that does come up sends it.
+        --
+        -- A ROW THIS HOST CANNOT READ IS NEITHER GUESSED NOR DROPPED IN
+        -- SILENCE. Building the row reads this host's own identity: its id
+        -- and label, and the settled UserIdentity. When one of those reads
+        -- fails, or the label is missing, nothing is sent. The board shows
+        -- the error once and asks again on each tick while the connection
+        -- stays up, and says so when the row has been sent. The first
+        -- connection is no exception: the failure does not stop the board
+        -- starting, and the same retry runs from its first tick. The send
+        -- itself stays best-effort, as above. A one-shot CLI command whose
+        -- user identity cannot be read stops with that error instead.
 }
 
 rule RegisterHostOnRename {

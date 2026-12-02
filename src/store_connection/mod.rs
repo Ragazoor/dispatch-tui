@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::store;
 
@@ -145,7 +145,8 @@ async fn open_cli_store_checked(
     }
     // No host-registry push: a short-lived command is not a board, and the
     // board already registers this host on every connect.
-    let session = connect_first(server, &parts, None).await?;
+    let session = connect_first(server, &parts).await?;
+    settle_from_store(&*parts.database, &parts.settled_identity).await?;
     Ok(CliStore {
         database: parts.database,
         _session: session,
@@ -262,13 +263,12 @@ async fn open_with_cli_identity(data_dir: &Path) -> Result<String> {
 
 /// The first connection, shared by the board and the CLI: connect, settle the
 /// identity, apply the initial subscription — or abort with the attempt's
-/// reason (`startup.allium`: `AbortWhenTheStoreCannotBeReached`). With a
-/// `register_with` caller, the host is mirrored into the shared registry too
-/// (`sync.allium: RegisterHostOnConnect`) — the board's case.
+/// reason (`startup.allium`: `AbortWhenTheStoreCannotBeReached`). The caller
+/// then publishes the settled identity: the CLI through [`settle_from_store`],
+/// the board through [`on_store_connected`], which also registers the host.
 pub(crate) async fn connect_first(
     server: String,
     parts: &StoreParts,
-    register_with: Option<&dyn crate::sync::ReducerCaller>,
 ) -> Result<crate::sync::SyncSession> {
     let mut session = crate::sync::SyncSession::open(server, parts.connector.clone());
     session
@@ -278,73 +278,49 @@ pub(crate) async fn connect_first(
             tracing::error!("first connection to the shared store failed: {reason}");
             crate::startup_abort::StartupAbort::StoreUnavailable { reason }
         })?;
-    match register_with {
-        Some(caller) => on_store_connected(&*parts.database, &parts.settled_identity, caller).await,
-        None => {
-            settle_from_store(&*parts.database, &parts.settled_identity).await;
-        }
-    }
     Ok(session)
 }
 
 /// What follows every successful connection — the first one at startup and
 /// every reconnect alike: publish the settled identity so a write may stamp
 /// it, and mirror this host into the shared registry
-/// (`sync.allium: RegisterHostOnConnect`).
+/// (`sync.allium: RegisterHostOnConnect`). `Err` when this host's own
+/// identity cannot be read, so nothing was sent; the caller shows it and asks
+/// again.
 pub(crate) async fn on_store_connected(
     store: &dyn crate::sync::SyncStore,
     settled_identity: &crate::sync::SettledIdentity,
     reducer_caller: &dyn crate::sync::ReducerCaller,
-) {
-    let Some(user) = settle_from_store(store, settled_identity).await else {
-        return;
-    };
-    // Fires on every connection whose initial subscription is applied,
-    // reconnects included, for the same reason
-    // subscriptions are re-asserted unconditionally: a dropped connection does
-    // not say whether the registry's copy of this row is still current.
-    // Best-effort; a failure here must not stop the board from using the
-    // connection it just got.
-    match store.ensure_host_identity().await {
-        Ok((id, label)) => {
-            crate::sync::push_host_registration(
-                reducer_caller,
-                id,
-                label.unwrap_or_default(),
-                user,
-            )
-            .await;
-        }
-        Err(e) => tracing::warn!("could not read this host's identity to register it: {e:#}"),
-    }
+) -> Result<()> {
+    let user = settle_from_store(store, settled_identity).await?;
+    let (id, label) = store
+        .ensure_host_identity()
+        .await
+        .context("could not read this host's identity to register it")?;
+    let label = label.context("this host has no label to register it under")?;
+    crate::sync::push_host_registration(reducer_caller, id, label, user).await;
+    Ok(())
 }
 
 /// Publish the identity the session just settled, and answer it.
 ///
 /// Read from the store rather than returned by the step, because the step's
 /// job is the connection and widening its outcome to carry an identity would
-/// put two unrelated answers on one return value. `None` — connected with no
-/// stored identity — is not reachable, since the settled arm writes one; it is
-/// a broken settings store, and is left unset so a user-board create is
-/// refused with a message rather than stamped with a guess.
+/// put two unrelated answers on one return value. No stored identity after a
+/// connection is a broken host file, since the settled arm writes one; it is
+/// left unset so a user-board create is refused rather than stamped with a
+/// guess.
 pub(crate) async fn settle_from_store(
     store: &dyn crate::sync::SyncStore,
     settled_identity: &crate::sync::SettledIdentity,
-) -> Option<String> {
-    match store.user_identity().await {
-        Ok(Some(user)) => {
-            settled_identity.settle(user.clone());
-            Some(user)
-        }
-        Ok(None) => {
-            tracing::warn!("connected to the shared store but no user identity was stored");
-            None
-        }
-        Err(e) => {
-            tracing::warn!("could not read the user identity: {e:#}");
-            None
-        }
-    }
+) -> Result<String> {
+    let user = store
+        .user_identity()
+        .await
+        .context("could not read this install's user identity")?
+        .context("connected to the shared store but no user identity was stored")?;
+    settled_identity.settle(user.clone());
+    Ok(user)
 }
 
 #[cfg(test)]

@@ -971,7 +971,7 @@ impl TuiRuntime {
         // with, the example feed epic, the managed feeds, the repo paths and
         // every setting the loaders read — is a shared row, and would read
         // nothing from a store that had not answered yet.
-        let (store_server, session) = connect_to_store(
+        let (store_server, session, registration) = connect_to_store(
             &inputs.target,
             &data_dir,
             &parts,
@@ -1054,7 +1054,7 @@ impl TuiRuntime {
         // the W8 catch-up, on the same terms.
         drop(runtime.recover_session_requests().await);
 
-        runtime.start_background_tasks(&parts, session, sync_store);
+        runtime.start_background_tasks(&parts, session, sync_store, registration);
 
         Ok(Bootstrap {
             store_server,
@@ -1071,6 +1071,7 @@ impl TuiRuntime {
         parts: &StoreParts,
         session: crate::sync::SyncSession,
         sync_store: Arc<dyn crate::sync::SyncStore>,
+        registration: anyhow::Result<()>,
     ) {
         // Keep the board redrawing behind the connection, and keep the
         // connection up: the first attempt is already answered (above), so the
@@ -1081,6 +1082,7 @@ impl TuiRuntime {
             sync_store,
             parts.settled_identity.clone(),
             parts.reducer_caller.clone(),
+            registration,
         ));
     }
 
