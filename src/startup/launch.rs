@@ -265,10 +265,10 @@ impl StartupAbort {
                 name = BOARD_WINDOW_NAME.as_str(),
             ),
             Self::SessionUnidentified => String::from(
-                "tmux would not say which session this window belongs to, so dispatch \
-                 cannot tell which board to replace. Check that the tmux server is \
-                 healthy (`tmux list-sessions`), or run `dispatch tui` from outside \
-                 tmux.",
+                "tmux would not say which session this window belongs to, or $TMUX_PANE \
+                 is not set, so dispatch cannot tell which board to replace. Check that \
+                 the tmux server is healthy (`tmux list-sessions`) and that $TMUX_PANE \
+                 reaches this shell, or run `dispatch tui` from outside tmux.",
             ),
             Self::AgentPortUnavailable { port } => format!(
                 "Port {port} is already in use, so agents would have no way to reach this \
@@ -450,10 +450,18 @@ pub fn read_launch_context(runner: &dyn ProcessRunner) -> LaunchContext {
 /// against a real tmux server rather than re-implemented there, and so no test
 /// depends on an environment the harness shares across threads.
 pub fn launch_context_inside(pane: Option<&PaneId>, runner: &dyn ProcessRunner) -> LaunchContext {
+    let unidentified = LaunchContext::Inside {
+        session: String::new(),
+        role: BoardWindowRole::NotTheBoard,
+    };
+    let Some(pane) = pane else {
+        tracing::warn!("no $TMUX_PANE: cannot ask tmux about this window");
+        return unidentified;
+    };
     // One probe answers both questions, so a launch pays for a single
     // subprocess. Inside a session, the session in hand is the one used, so its
     // existence is not a question.
-    match tmux::current_window_context(pane, runner) {
+    match tmux::current_window_context(Some(pane), runner) {
         Ok(ctx) => LaunchContext::Inside {
             session: ctx.session_name,
             role: BoardWindowRole::of(&ctx.window_name, ctx.window_panes),
@@ -466,10 +474,7 @@ pub fn launch_context_inside(pane: Option<&PaneId>, runner: &dyn ProcessRunner) 
         // window dispatch may not own.
         Err(e) => {
             tracing::warn!("could not read this tmux window's context: {e}");
-            LaunchContext::Inside {
-                session: String::new(),
-                role: BoardWindowRole::NotTheBoard,
-            }
+            unidentified
         }
     }
 }

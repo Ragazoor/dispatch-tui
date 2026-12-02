@@ -279,8 +279,10 @@ contract SessionLauncher {
 
     -- Whether tmux will say which session this process is inside. False is not
     -- the same as "no session" — it means the question could not be answered,
-    -- and there is then no session name to scope a retire to. See
-    -- RefuseWhenTheSessionCannotBeIdentified.
+    -- and there is then no session name to scope a retire to. It is false,
+    -- without asking tmux, when this process has no $TMUX_PANE: tmux can then
+    -- only answer about the session's active window, which need not be this
+    -- process's. See RefuseWhenTheSessionCannotBeIdentified.
     session_is_identified: () -> Boolean
 
     -- Close the board's window in `session`, whatever it currently holds.
@@ -780,7 +782,7 @@ enum StartupAbortReason {
     | launch_rejected             -- tmux was reached and refused
     | board_already_in_this_window -- the launch came from the board's own window
     | previous_board_not_retired  -- the old board's window would not close
-    | session_unidentified        -- tmux would not say which session this is
+    | session_unidentified        -- tmux would not say which session this is, or this process has no $TMUX_PANE to ask about
     | agent_port_unavailable      -- another process holds the agent port
     | host_unnamed                -- this machine has no label and nobody could be asked for one
     | host_identity_unavailable   -- the host file this machine's Host row lives in is unusable: the file exists and could not be read, the row could not be minted into a new one, or an unnamed machine's label could not be written back

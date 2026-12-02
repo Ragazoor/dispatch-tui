@@ -46,6 +46,21 @@ fn argv() -> Vec<String> {
     vec!["/bin/dispatch".to_string(), "tui".to_string()]
 }
 
+/// startup.allium: `RefuseWhenTheSessionCannotBeIdentified`. Without
+/// `$TMUX_PANE` tmux can only answer about the session's active window, so
+/// the launch refuses without asking it.
+#[test]
+fn a_launch_without_its_own_pane_id_is_refused_without_asking_tmux() {
+    let runner = MockProcessRunner::new(vec![]);
+    assert_eq!(
+        plan_launch(launch_context_inside(None, &runner), argv()),
+        LaunchPlan::Refuse(StartupAbort::SessionUnidentified)
+    );
+    assert!(runner.recorded_calls().is_empty());
+    let msg = StartupAbort::SessionUnidentified.message();
+    assert!(msg.contains("$TMUX_PANE"), "{msg}");
+}
+
 #[test]
 fn plan_launch_inside_tmux_continues_in_this_process() {
     let plan = plan_launch(inside("work", BoardWindowRole::NotTheBoard), argv());
