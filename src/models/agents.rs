@@ -88,6 +88,19 @@ pub fn display_agent<'a>(agents: impl IntoIterator<Item = &'a Agent>) -> Option<
     last_ended
 }
 
+/// [`display_agent`] of every task that has an agent, keyed by task.
+pub fn display_agents_by_task(agents: &[Agent]) -> std::collections::HashMap<TaskId, &Agent> {
+    let mut by_task: std::collections::HashMap<TaskId, Vec<&Agent>> =
+        std::collections::HashMap::new();
+    for a in agents {
+        by_task.entry(a.task_id).or_default().push(a);
+    }
+    by_task
+        .into_iter()
+        .filter_map(|(task, of_task)| display_agent(of_task).map(|a| (task, a)))
+        .collect()
+}
+
 /// `task` as the board shows it: the live-session facts read off its current
 /// agent (agents A4), and its display name (A18). The stored Task row holds
 /// none of them, so the board's `Task` keeps the field names as a derived

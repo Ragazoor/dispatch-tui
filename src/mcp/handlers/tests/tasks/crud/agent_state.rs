@@ -39,17 +39,7 @@ async fn backlog_task(state: &Arc<McpState>, epic_id: Option<EpicId>) -> TaskId 
 }
 
 async fn paused_task(state: &Arc<McpState>, epic_id: Option<EpicId>) -> TaskId {
-    let id = create_running_task_with_window_in(state, "/repo", epic_id).await;
-    state
-        .db_write()
-        .patch_task(
-            id,
-            &crate::store::TaskPatch::new().tmux_window(None),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    id
+    detached_in(state, "/repo", epic_id).await
 }
 
 async fn close(state: &Arc<McpState>, id: TaskId) {

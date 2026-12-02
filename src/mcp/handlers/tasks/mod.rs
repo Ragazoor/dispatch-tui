@@ -550,8 +550,10 @@ impl<'de> Deserialize<'de> for AgentStateFilter {
             .iter()
             .map(|name| {
                 ShownAgentState::parse(name).ok_or_else(|| {
+                    let valid: Vec<&str> = ShownAgentState::ALL.iter().map(|s| s.wire()).collect();
                     D::Error::custom(format!(
-                        "Unknown agent_state: {name}. Valid values: live, paused, not_started, ended"
+                        "Unknown agent_state: {name}. Valid values: {}",
+                        valid.join(", ")
                     ))
                 })
             })
@@ -579,7 +581,7 @@ pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String
         Ok(tasks) => tasks,
         Err(e) => return format!("\nPaused agents: {e}"),
     };
-    let shown = crud::display_agents(&agents);
+    let shown = crate::models::display_agents_by_task(&agents);
     let mut paused: Vec<(TaskId, &str)> = tasks
         .iter()
         .filter_map(|t| shown.get(&t.id).map(|a| (t.id, *a)))

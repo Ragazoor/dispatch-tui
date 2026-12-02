@@ -27,21 +27,6 @@ async fn save(state: &Arc<McpState>, key: &str, value: &str) {
 }
 
 /// A Running task with a worktree and no window.
-async fn detached_in(
-    state: &Arc<McpState>,
-    repo: &str,
-    epic: Option<crate::models::EpicId>,
-) -> TaskId {
-    let id = create_running_task_with_window_in(state, repo, epic).await;
-    let patch = crate::store::TaskPatch::new().tmux_window(None);
-    state
-        .db_write()
-        .patch_task(id, &patch, &crate::models::ChangeActor::Operator)
-        .await
-        .unwrap();
-    id
-}
-
 #[tokio::test]
 async fn with_nothing_saved_the_pane_view_lists_every_agent_and_hides_none() {
     let state = test_state().await;

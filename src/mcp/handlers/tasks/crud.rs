@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
-use crate::models::{Agent, EpicId, Task, TaskId, TaskStatus};
+use crate::models::{EpicId, Task, TaskId, TaskStatus};
 use crate::service::{
     CreateTaskParams, ListTasksFilter, ServiceError, UpdateTaskParams, UrlUpdate,
 };
@@ -710,31 +710,10 @@ fn applied_filters(p: &TaskSearchArgs) -> Option<String> {
 
 pub(super) use crate::mcp::handlers::types::empty_reply;
 
-/// Each task's display agent (agents.allium: A18): not ended, else the last to end.
-pub(super) fn display_agents(agents: &[Agent]) -> HashMap<TaskId, &Agent> {
-    let mut by_task: HashMap<TaskId, Vec<&Agent>> = HashMap::new();
-    for a in agents {
-        by_task.entry(a.task_id).or_default().push(a);
-    }
-    by_task
-        .into_iter()
-        .filter_map(|(task, of_task)| {
-            crate::models::display_agent(of_task.iter().copied()).map(|a| (task, a))
-        })
-        .collect()
-}
-
 /// `ListTasksViaMcp`'s second empty-reply line for an `epic_id` without
 /// `recursive` whose epic has sub-epics, with its leading newline; else empty.
 async fn sub_epic_hint(state: &McpState, epic: EpicId) -> String {
-    let children = match state.epic_svc.list_epics().await {
-        Ok(epics) => epics
-            .iter()
-            .filter(|e| e.parent_epic_id == Some(epic))
-            .count(),
-        Err(e) => return format!("\nCould not count the sub-epics of epic {epic}: {e}"),
-    };
-    match children {
+    match state.db.list_sub_epics(epic).await.len() {
         0 => String::new(),
         1 => format!("\nEpic {epic} has 1 sub-epic; pass recursive=true to include its tasks."),
         n => {
@@ -862,7 +841,7 @@ async fn list_tasks(
         filtered.retain(|t| bookmarks.contains(&t.id) == wanted);
     }
     let agents = state.db.list_agents().await;
-    let current_agents = display_agents(&agents);
+    let current_agents = crate::models::display_agents_by_task(&agents);
     if let Some(wanted) = &parsed.agent_state {
         filtered.retain(|t| {
             current_agents

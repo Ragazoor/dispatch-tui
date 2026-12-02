@@ -322,6 +322,22 @@ async fn create_running_task_with_window_in(
     task_id
 }
 
+/// A running task whose agent holds no window: paused, detached on the board.
+async fn detached_in(
+    state: &Arc<McpState>,
+    repo: &str,
+    epic: Option<crate::models::EpicId>,
+) -> crate::models::TaskId {
+    let id = create_running_task_with_window_in(state, repo, epic).await;
+    let patch = crate::store::TaskPatch::new().tmux_window(None);
+    state
+        .db_write()
+        .patch_task(id, &patch, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
+    id
+}
+
 /// The PR url [`close_session_via_mcp`] supplies for the `Pr` action.
 const TEST_PR_URL: &str = "https://github.com/acme/repo/pull/1";
 

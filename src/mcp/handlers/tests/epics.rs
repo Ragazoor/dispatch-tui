@@ -1499,16 +1499,7 @@ async fn get_epic_by_id_rejects_the_time_filters() {
 // -- GetEpicViaMcp: the paused agents line -------------------------------------
 
 async fn paused_in(state: &Arc<McpState>, epic: crate::models::EpicId) -> (i64, String) {
-    let id = create_running_task_with_window_in(state, "/repo", Some(epic)).await;
-    state
-        .db_write()
-        .patch_task(
-            id,
-            &crate::store::TaskPatch::new().tmux_window(None),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
+    let id = detached_in(state, "/repo", Some(epic)).await;
     let name = state.db.current_agent(id).await.unwrap().name;
     (id.0, name)
 }
