@@ -45,7 +45,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::process::{run_bounded, ProcessRunner, SUBPROCESS_TIMEOUT};
+use crate::process::{ProcessRunner, SUBPROCESS_TIMEOUT};
 
 /// Bound on a `spacetime publish`: generous, since the store compiles and
 /// migrates the module, but finite, so a store that accepts connections and
@@ -593,53 +593,50 @@ pub trait StoreSpawner: Send + Sync {
     fn listener_is_ours(&self, address: &str, group: u32) -> Result<bool, String>;
 }
 
-/// The pids listening on `address`: `ss` names them on Linux, `lsof` where
-/// there is no `ss`. `Err` names both tools and what each said when neither
-/// names a listener.
-pub fn listener_pids(address: &str) -> Result<Vec<u32>, String> {
-    let port = address.rsplit(':').next().unwrap_or_default();
+/// The pids listening on `address`'s port: `ss` names them on Linux, `lsof`
+/// where there is no `ss`. `Ok`, possibly empty, once either has answered;
+/// `Err` names both tools and what each said when neither could.
+pub fn listener_pids(runner: &dyn ProcessRunner, address: &str) -> Result<Vec<u32>, String> {
+    let port = address.rsplit(':').next().unwrap_or(address);
     let filter = format!("sport = :{port}");
-    let ss = match run_bounded("ss", &["-ltnpH", &filter], None, HELPER_TIMEOUT) {
+    let ss_failure = match runner.run_with_timeout("ss", &["-ltnpH", &filter], HELPER_TIMEOUT) {
         Ok(out) if out.status.success() => {
             let pids = parse_ss_pids(&String::from_utf8_lossy(&out.stdout));
             if !pids.is_empty() {
                 return Ok(pids);
             }
-            "named no process".to_string()
+            None
+        }
+        Ok(out) => Some(format!("exited with {}", out.status)),
+        Err(e) => Some(format!("{e:#}")),
+    };
+    let target = format!("-iTCP:{port}");
+    let lsof = runner.run_with_timeout("lsof", &["-t", &target, "-sTCP:LISTEN"], HELPER_TIMEOUT);
+    let lsof_failure = match lsof {
+        // `lsof` exits 1 when nothing matches.
+        Ok(out) if out.status.success() || out.status.code() == Some(1) => {
+            return Ok(parse_lsof_pids(&String::from_utf8_lossy(&out.stdout)));
         }
         Ok(out) => format!("exited with {}", out.status),
         Err(e) => format!("{e:#}"),
     };
-    let target = format!("-iTCP:{port}");
-    let lsof = match run_bounded(
-        "lsof",
-        &["-t", &target, "-sTCP:LISTEN"],
-        None,
-        HELPER_TIMEOUT,
-    ) {
-        Ok(out) => {
-            let pids = parse_lsof_pids(&String::from_utf8_lossy(&out.stdout));
-            if !pids.is_empty() {
-                return Ok(pids);
-            }
-            format!("named no process ({})", out.status)
-        }
-        Err(e) => format!("{e:#}"),
-    };
-    Err(format!(
-        "neither `ss` ({ss}) nor `lsof` ({lsof}) named the process listening on port {port}"
-    ))
+    match ss_failure {
+        None => Ok(Vec::new()),
+        Some(ss) => Err(format!(
+            "neither `ss` ({ss}) nor `lsof` ({lsof_failure}) could list port {port}"
+        )),
+    }
 }
 
 /// The process group `pid` is in, from `ps`; `None` when `ps` cannot say.
-pub fn process_group_of(pid: u32) -> Option<u32> {
-    let out = run_bounded(
-        "ps",
-        &["-o", "pgid=", "-p", &pid.to_string()],
-        None,
-        HELPER_TIMEOUT,
-    )
-    .ok()?;
+pub fn process_group_of(runner: &dyn ProcessRunner, pid: u32) -> Option<u32> {
+    let out = runner
+        .run_with_timeout(
+            "ps",
+            &["-o", "pgid=", "-p", &pid.to_string()],
+            HELPER_TIMEOUT,
+        )
+        .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -657,7 +654,7 @@ pub fn listener_in_group(
 ) -> Result<bool, String> {
     let pids = pids?;
     if pids.is_empty() {
-        return Err("no process was named as the listener".to_string());
+        return Err("neither `ss` nor `lsof` named the process listening there".to_string());
     }
     let mut unplaced = Vec::new();
     for pid in pids {
@@ -762,7 +759,10 @@ impl StoreSpawner for SpacetimeStartSpawner {
     }
 
     fn listener_is_ours(&self, address: &str, group: u32) -> Result<bool, String> {
-        listener_in_group(listener_pids(address), group, process_group_of)
+        let runner = crate::process::RealProcessRunner::default();
+        listener_in_group(listener_pids(&runner, address), group, |pid| {
+            process_group_of(&runner, pid)
+        })
     }
 }
 
@@ -852,82 +852,31 @@ impl SpacetimeManagedStore {
         self
     }
 
-    fn port(&self) -> &str {
-        self.layout
-            .address
-            .rsplit(':')
-            .next()
-            .unwrap_or(&self.layout.address)
-    }
-
-    /// The pids listening on the store's port, through `ss` and then `lsof`.
-    /// `Err` when neither could list them.
-    fn listening_pids(&self) -> Result<Vec<u32>, String> {
-        let filter = format!("sport = :{}", self.port());
-        let ss = self
-            .runner
-            .run_with_timeout("ss", &["-ltnpH", &filter], HELPER_TIMEOUT);
-        let ss_listed = match &ss {
-            Ok(out) if out.status.success() => {
-                let pids = parse_ss_pids(&String::from_utf8_lossy(&out.stdout));
-                if !pids.is_empty() {
-                    return Ok(pids);
-                }
-                true
-            }
-            _ => false,
-        };
-        let target = format!("-iTCP:{}", self.port());
-        match self
-            .runner
-            .run_with_timeout("lsof", &["-t", &target, "-sTCP:LISTEN"], HELPER_TIMEOUT)
-        {
-            // `lsof` exits 1 when nothing matches.
-            Ok(out) if out.status.success() || out.status.code() == Some(1) => {
-                Ok(parse_lsof_pids(&String::from_utf8_lossy(&out.stdout)))
-            }
-            _ if ss_listed => Ok(Vec::new()),
-            Ok(out) => Err(format!("`lsof` exited with {}", out.status)),
-            Err(e) => Err(format!(
-                "neither `ss` nor `lsof` could list the port: {e:#}"
-            )),
-        }
-    }
-
     fn signal(&self, signal: &str, pid: u32) -> bool {
-        matches!(
-            self.runner
-                .run_with_timeout("kill", &[signal, &pid.to_string()], HELPER_TIMEOUT),
-            Ok(out) if out.status.success()
-        )
+        self.kill(&[signal, &pid.to_string()]) == Some(true)
     }
 
     /// `signal` to every process in the group `pgid` leads. The spawner puts
     /// the store in its own group, so this reaches a server the `spacetime`
     /// wrapper forked.
     fn signal_group(&self, signal: &str, pgid: u32) -> bool {
-        matches!(
-            self.runner.run_with_timeout(
-                "kill",
-                &[signal, "--", &format!("-{pgid}")],
-                HELPER_TIMEOUT
-            ),
-            Ok(out) if out.status.success()
-        )
+        self.kill(&[signal, "--", &format!("-{pgid}")]) == Some(true)
     }
 
     /// Whether `pid` is alive: `kill -0` succeeding says yes, failing says
     /// no. `None` when `kill` could not be run or timed out.
     fn alive(&self, pid: u32) -> Option<bool> {
-        self.probe(&["-0", &pid.to_string()])
+        self.kill(&["-0", &pid.to_string()])
     }
 
     /// [`Self::alive`] for any process in the group `pgid` leads.
     fn group_alive(&self, pgid: u32) -> Option<bool> {
-        self.probe(&["-0", "--", &format!("-{pgid}")])
+        self.kill(&["-0", "--", &format!("-{pgid}")])
     }
 
-    fn probe(&self, args: &[&str]) -> Option<bool> {
+    /// `kill` with `args`: whether it succeeded, `None` when it could not be
+    /// run or timed out.
+    fn kill(&self, args: &[&str]) -> Option<bool> {
         self.runner
             .run_with_timeout("kill", args, HELPER_TIMEOUT)
             .ok()
@@ -1147,11 +1096,12 @@ impl ManagedStorePorts for SpacetimeManagedStore {
 impl SpacetimeManagedStore {
     fn stop(&self, scan_port: bool) -> bool {
         let mut tracked = lock(&self.child).take();
-        let (mut pids, unlisted) = match scan_port.then(|| self.listening_pids()) {
-            Some(Ok(pids)) => (pids, None),
-            Some(Err(why)) => (Vec::new(), Some(why)),
-            None => (Vec::new(), None),
-        };
+        let (mut pids, unlisted) =
+            match scan_port.then(|| listener_pids(&*self.runner, &self.layout.address)) {
+                Some(Ok(pids)) => (pids, None),
+                Some(Err(why)) => (Vec::new(), Some(why)),
+                None => (Vec::new(), None),
+            };
         if let Some(child) = &tracked {
             if !pids.contains(&child.id()) {
                 pids.push(child.id());

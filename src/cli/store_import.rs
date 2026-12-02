@@ -162,9 +162,7 @@ fn stop_store(mut child: std::process::Child, grace: Duration) {
     }
     // The leader may be gone while the server behind it is not.
     crate::process::kill_process_group(group, "KILL");
-    let _ = child.kill();
-    #[allow(clippy::disallowed_methods)] // killed just above: the reap returns at once
-    let _ = child.wait();
+    crate::process::kill_and_reap(&mut child);
 }
 
 /// `read_data_dir` with the process start, the wait and the store reached
@@ -239,22 +237,23 @@ async fn dump_from_own_copy(
             Err(e) => return Err(e),
         };
         let answered = wait_until_answering(&address, start_timeout).await;
-        let owner = answered
-            .as_ref()
-            .ok()
-            .map(|()| spawner.listener_is_ours(&address, child.id()));
-        let foreign = owner == Some(Ok(false));
-        let result = match (answered, owner) {
-            (Err(e), _) => Err(e),
-            (Ok(()), Some(Ok(true))) => store_at(&format!("http://{address}")).dump().await,
-            (Ok(()), Some(Err(why))) => Err(anyhow::anyhow!(
-                "a store answers on {address}, but whether it is the copy this import \
-                 started cannot be told: {why}"
-            )),
-            (Ok(()), _) => Err(anyhow::anyhow!(
-                "the store answering on {address} is not the copy this import started \
-                 (another store took the port)"
-            )),
+        let mut foreign = false;
+        let result = match answered {
+            Err(e) => Err(e),
+            Ok(()) => match spawner.listener_is_ours(&address, child.id()) {
+                Ok(true) => store_at(&format!("http://{address}")).dump().await,
+                Ok(false) => {
+                    foreign = true;
+                    Err(anyhow::anyhow!(
+                        "the store answering on {address} is not the copy this import started \
+                         (another store took the port)"
+                    ))
+                }
+                Err(why) => Err(anyhow::anyhow!(
+                    "a store answers on {address}, but whether it is the copy this import \
+                     started cannot be told: {why}"
+                )),
+            },
         };
         // Stopped and reaped before the next start or the scratch folder goes.
         let _ = tokio::task::spawn_blocking(move || stop_store(child, STOP_GRACE)).await;

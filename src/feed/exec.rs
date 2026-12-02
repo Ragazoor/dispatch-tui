@@ -118,8 +118,6 @@ async fn read_capped<R: tokio::io::AsyncRead + Unpin>(
 /// kill and a stdout cap. Shared by the runtime ([`exec_feed_command`]) and the
 /// `verify-feed` CLI so both enforce the same limits. Logs only a group kill
 /// that timed out; the caller reports the `Err` text.
-// The waits inside run under `tokio::time::timeout(timeout, ..)`.
-#[allow(clippy::disallowed_methods)]
 pub async fn run_feed_command_bounded(
     cmd: &str,
     timeout: Duration,
@@ -163,6 +161,8 @@ pub async fn run_feed_command_bounded(
     // reads are cut short after the child exits.
     let mut out_buf = Vec::new();
     let mut err_buf = Vec::new();
+    // Its waits run under `tokio::time::timeout(timeout, run)` below.
+    #[allow(clippy::disallowed_methods)]
     let run = async {
         let reads = async {
             tokio::join!(

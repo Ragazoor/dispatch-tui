@@ -244,15 +244,20 @@ fn reap(mut child: std::process::Child) {
     let _ = child.wait();
 }
 
+/// SIGKILL `child` and reap it. The kill makes the wait return at once.
+#[allow(clippy::disallowed_methods)]
+pub(crate) fn kill_and_reap(child: &mut std::process::Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Give up on `child`: kill it and its process group, reap it so it cannot
 /// linger as an orphan or zombie, and describe the overrun. Output it had
 /// already produced is dropped with it — see [`run_bounded`].
 fn abandon(child: &mut std::process::Child, program: &str, timeout: Duration) -> anyhow::Error {
     kill_process_group(child.id(), "KILL");
     // Fallback for when `kill` itself could not be run.
-    let _ = child.kill();
-    #[allow(clippy::disallowed_methods)] // killed just above: the reap returns at once
-    let _ = child.wait();
+    kill_and_reap(child);
     anyhow::anyhow!("{program} timed out after {timeout:?}")
 }
 
@@ -419,14 +424,16 @@ pub trait ProcessRunner: Send + Sync {
     /// (`xdg-open` running a browser in the foreground). Its output is
     /// discarded and it is waited for up to `wait`; one still running then is
     /// left running, never killed. `None` when it outlived `wait`.
+    ///
+    /// The default refuses: a runner that cannot launch must not fall back to
+    /// a bounded run, whose deadline would kill what it started.
     fn launch(
         &self,
         program: &str,
-        args: &[&str],
-        wait: Duration,
+        _args: &[&str],
+        _wait: Duration,
     ) -> Result<Option<std::process::ExitStatus>> {
-        self.run_with_timeout(program, args, wait)
-            .map(|out| Some(out.status))
+        anyhow::bail!("this runner cannot launch {program}")
     }
 
     /// Which `claude` / `dispatch` binaries the agent launchers should invoke.
@@ -747,9 +754,7 @@ fn wait_bounded(
             return Ok(status);
         }
         if start.elapsed() >= timeout {
-            let _ = child.kill();
-            #[allow(clippy::disallowed_methods)] // killed just above: the reap returns at once
-            let _ = child.wait();
+            kill_and_reap(&mut child);
             return Err(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,
                 "timed out",

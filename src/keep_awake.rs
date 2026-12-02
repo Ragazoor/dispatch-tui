@@ -225,9 +225,6 @@ fn launch(
     }
 }
 
-// The helper runs for as long as the hold lasts, by design: the wait is on its
-// own task and the hold ends by closing its stdin or killing it.
-#[allow(clippy::disallowed_methods)]
 fn spawn_helper(
     command: &HoldCommand,
     on_event: impl Fn(HoldEvent) + Send + Sync + 'static,
@@ -262,6 +259,10 @@ fn spawn_helper(
         // the helper started (the inner command, or a grandchild after the
         // helper dies alone) can keep the pipes open, and the end of the
         // hold must not wait for it (keep-awake.allium: BadgeMeansHeld).
+        // The helper runs for as long as the hold lasts, by design: this
+        // task waits, nothing else, and the hold ends by closing its stdin
+        // or killing it.
+        #[allow(clippy::disallowed_methods)]
         let status = loop {
             tokio::select! {
                 line = next_line(&mut out_lines), if out_lines.is_some() => match line {

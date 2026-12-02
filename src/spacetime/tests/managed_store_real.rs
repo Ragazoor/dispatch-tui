@@ -286,7 +286,11 @@ pub(crate) fn candidate_address() -> String {
 /// The error says "already in use" so [`on_free_address`] retries on a fresh
 /// port.
 pub(crate) fn listener_runs_with_arg(address: &str, arg: &str) -> Result<(), String> {
-    let ours = crate::spacetime::managed_store::listener_pids(address).is_ok_and(|pids| {
+    let ours = crate::spacetime::managed_store::listener_pids(
+        &crate::process::RealProcessRunner::default(),
+        address,
+    )
+    .is_ok_and(|pids| {
         pids.iter().any(|pid| {
             std::fs::read(format!("/proc/{pid}/cmdline"))
                 .is_ok_and(|raw| raw.split(|b| *b == 0).any(|a| a == arg.as_bytes()))
@@ -862,7 +866,11 @@ fn the_real_check_places_a_listener_by_its_process_group() {
     use crate::spacetime::managed_store::process_group_of;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
-    let own = process_group_of(std::process::id()).expect("ps names this process's group");
+    let own = process_group_of(
+        &crate::process::RealProcessRunner::default(),
+        std::process::id(),
+    )
+    .expect("ps names this process's group");
     let spawner = SpacetimeStartSpawner::new();
     assert_eq!(spawner.listener_is_ours(&address, own), Ok(true));
     // An old store over the same data directory is still another group.
