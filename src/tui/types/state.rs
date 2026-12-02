@@ -683,9 +683,20 @@ impl SelectionState {
         !self.tasks.is_empty() || !self.epics.is_empty()
     }
 
+    /// Empties the selection, the cards the only-active filter hides
+    /// included.
     pub fn clear(&mut self) {
         self.tasks.clear();
         self.epics.clear();
+        self.parked_tasks.clear();
+        self.parked_epics.clear();
+    }
+
+    /// Narrows the task selection to `keep`, dropping every hidden card.
+    pub(in crate::tui) fn keep_only_tasks(&mut self, keep: &[TaskId]) {
+        self.tasks.retain(|id| keep.contains(id));
+        self.parked_tasks.clear();
+        self.parked_epics.clear();
     }
 }
 

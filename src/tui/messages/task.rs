@@ -266,7 +266,7 @@ impl TaskMessage {
             } => app.handle_cleanup_failed(id, worktree, error, follow_up),
             TaskMessage::DeleteRefused { error } => app.handle_delete_refused(error),
             TaskMessage::BatchMoved { refused } => {
-                app.select.tasks.retain(|id| refused.contains(id));
+                app.select.keep_only_tasks(&refused);
                 app.dirty = true;
                 vec![]
             }

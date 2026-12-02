@@ -879,15 +879,19 @@ given {
 -- BoardLens.only_active is that predicate's switch.
 --
 -- A selection acts only on the cards flat_active shows. A selected card the
--- only-active filter hides stays selected, but no key acts on it or changes
--- it: the keys that act on a selection (x, H/L, m, w, J/K, v, a, T, Esc's
--- clear_selection and the like) and the confirmations they open see only
--- the selected cards the lens shows, and with none shown a key acts on the
--- cursor card as it does with no selection. A hidden selected card is back
--- in the selection when the lens shows it again: a step to flat, or its
--- task's session starting. A shown selected card whose session ends while
--- flat_active is on is hidden the same way. The orchestrator view keeps a
--- selection the same way ("Orchestrator View").
+-- only-active filter hides stays selected, but no key acts on it: the keys
+-- that act on a selection (x, H/L, m, w, J/K, v, a, T and the like) and the
+-- confirmations they open see only the selected cards the lens shows, and
+-- with none shown a key acts on the cursor card as it does with no
+-- selection. A hidden selected card is back in the selection when the lens
+-- shows it again: a step to flat, or its task's session starting. A shown
+-- selected card whose session ends while flat_active is on is hidden the
+-- same way. What ends a selection ends all of it, hidden cards included:
+-- Esc's clear_selection (tasks.allium: ClearSelection), a batch status move,
+-- a confirmed move to done, a batch delete, and a batch move to an epic,
+-- which keeps only the cards the store refused. A card cleared while hidden
+-- does not come back when the lens shows it. The orchestrator view keeps a
+-- selection too, by refusing the selection keys ("Orchestrator View").
 --
 -- State model:
 --   - One lens per board, preserved as the user navigates into sub-epics and

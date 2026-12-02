@@ -442,7 +442,7 @@ impl App {
         for id in ids {
             cmds.extend(self.handle_move_task(id, direction));
         }
-        self.select.tasks.clear();
+        self.select.clear();
         cmds
     }
 }

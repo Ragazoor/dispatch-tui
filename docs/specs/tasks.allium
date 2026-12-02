@@ -1128,6 +1128,10 @@ rule ClearSelection {
         -- specs carries as a field — it is board view state, described in
         -- core.allium under Cursor Selection Preservation). Every other path
         -- affects one or the other, never both.
+        --
+        -- The selection it empties includes the selected cards the
+        -- flat_active lens hides (board-layout.allium, "Board Lens"): a
+        -- cleared card does not come back when the lens shows it again.
 }
 
 -- == Section Collapse ==

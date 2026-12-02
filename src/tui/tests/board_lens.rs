@@ -94,21 +94,88 @@ fn flat_active_acts_only_on_the_selected_cards_it_shows() {
     assert_eq!(app.status.message.as_deref(), Some("Delete 1 items? [y/n]"));
 }
 
-#[test]
-fn a_selected_card_flat_active_hides_outlives_a_cleared_selection() {
-    let mut app = App::new(vec![idle_done(1), live_done(2)]);
+fn with_status(mut t: Task, status: TaskStatus) -> Task {
+    t.status = status;
+    t
+}
+
+/// Select tasks 1 (hidden under flat_active) and 2 (shown), switch to
+/// flat_active, run `act`, then step back to flat: task 1 must not come back.
+fn assert_hidden_selection_cleared_by(tasks: Vec<Task>, act: impl FnOnce(&mut App)) {
+    let mut app = App::new(tasks);
     select(&mut app, 1);
     select(&mut app, 2);
     cycle_lens_to(&mut app, Lens::FlatActive);
 
-    app.update(Message::Task(
-        crate::tui::messages::TaskMessage::BatchDeleted,
-    ));
-    app.update(Message::ClearSelection);
+    act(&mut app);
     cycle_lens_to(&mut app, Lens::Flat);
 
-    assert!(app.selected_tasks().contains(&TaskId(1)));
-    assert!(!app.selected_tasks().contains(&TaskId(2)));
+    assert!(
+        app.selected_tasks().is_empty(),
+        "got {:?}",
+        app.selected_tasks()
+    );
+}
+
+#[test]
+fn clear_selection_also_clears_the_cards_flat_active_hides() {
+    assert_hidden_selection_cleared_by(vec![idle_done(1), live_done(2)], |app| {
+        app.update(Message::ClearSelection);
+    });
+}
+
+#[test]
+fn a_batch_delete_also_clears_the_cards_flat_active_hides() {
+    assert_hidden_selection_cleared_by(vec![idle_done(1), live_done(2)], |app| {
+        app.update(Message::Task(
+            crate::tui::messages::TaskMessage::BatchDeleted,
+        ));
+    });
+}
+
+#[test]
+fn a_batch_move_also_clears_the_cards_flat_active_hides() {
+    let tasks = vec![
+        with_status(idle_done(1), TaskStatus::Backlog),
+        with_status(live_done(2), TaskStatus::Running),
+    ];
+    assert_hidden_selection_cleared_by(tasks, |app| {
+        app.update(Message::Task(
+            crate::tui::messages::TaskMessage::BatchMove {
+                ids: vec![TaskId(2)],
+                direction: MoveDirection::Backward,
+            },
+        ));
+    });
+}
+
+#[test]
+fn a_confirmed_move_to_done_also_clears_the_cards_flat_active_hides() {
+    let tasks = vec![
+        with_status(idle_done(1), TaskStatus::Review),
+        with_status(live_done(2), TaskStatus::Review),
+    ];
+    assert_hidden_selection_cleared_by(tasks, |app| {
+        app.update(Message::Task(
+            crate::tui::messages::TaskMessage::BatchMove {
+                ids: vec![TaskId(2)],
+                direction: MoveDirection::Forward,
+            },
+        ));
+        assert!(matches!(app.input.mode, InputMode::ConfirmDone));
+        app.update(Message::Input(
+            crate::tui::messages::InputMessage::ConfirmDone,
+        ));
+    });
+}
+
+#[test]
+fn a_batch_move_to_an_epic_keeps_only_the_refused_cards_selected() {
+    assert_hidden_selection_cleared_by(vec![idle_done(1), live_done(2)], |app| {
+        app.update(Message::Task(
+            crate::tui::messages::TaskMessage::BatchMoved { refused: vec![] },
+        ));
+    });
 }
 
 #[test]

@@ -143,7 +143,7 @@ impl App {
                 cmds.extend(self.maybe_respawn_split_pane(id));
             }
         }
-        self.select.tasks.clear();
+        self.select.clear();
         self.sync_board_selection();
         cmds
     }
