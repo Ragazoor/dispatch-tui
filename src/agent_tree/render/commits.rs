@@ -164,10 +164,10 @@ pub fn render_commits(
 
     let fixed = FIXED_ROWS
         .iter()
-        .map(|(source, label)| (source.clone(), (*label).to_string()));
+        .map(|(source, label)| (source == selected, (*label).to_string()));
     let commits = section.commits.iter().map(|commit| {
         (
-            Source::Commit(commit.id.clone()),
+            matches!(selected, Source::Commit(id) if *id == commit.id),
             format!("{} {}", short_id(&commit.id), commit.subject),
         )
     });
@@ -176,8 +176,8 @@ pub fn render_commits(
         .enumerate()
         .skip(section.offset)
         .take(visible)
-        .map(|(index, (id, label))| {
-            let marker = if &id == selected {
+        .map(|(index, (is_selected, label))| {
+            let marker = if is_selected {
                 SELECTED_MARKER
             } else {
                 UNSELECTED_MARKER

@@ -96,21 +96,6 @@ pub struct TreeNode {
 }
 
 impl TreeNode {
-    /// Resolve a chain of name segments, relative to this node, to the node it
-    /// names — `None` if any segment matches no child. Segment chains are how
-    /// the companion pane's tree widget identifies a node (see
-    /// `build_tree_items` in `src/agent_tree/render/mod.rs`), so this is what turns a
-    /// widget selection back into a `TreeNode`.
-    ///
-    /// A segment here is a node's `name`, which for a chain-merged directory is
-    /// a whole route rather than one path component — `node_at(&["a/b",
-    /// "c.rs"])`, not `node_at(&["a", "b", "c.rs"])`. The chain is the widget's
-    /// key, not the path; joining it with the separator gives the path.
-    ///
-    /// An empty path resolves to `self`. Callers that need to distinguish "the
-    /// root" from "nothing selected" must check for that themselves — the
-    /// synthetic root is a `Directory`, so it is otherwise indistinguishable
-    /// from a real directory selection.
     /// The widget identifiers of the row standing at `path` (relative path
     /// segments): the row for exactly that path, or the merged row that
     /// absorbed it as one of its links.
@@ -131,6 +116,21 @@ impl TreeNode {
         (!ids.is_empty()).then_some(ids)
     }
 
+    /// Resolve a chain of name segments, relative to this node, to the node it
+    /// names — `None` if any segment matches no child. Segment chains are how
+    /// the companion pane's tree widget identifies a node (see
+    /// `build_tree_items` in `src/agent_tree/render/mod.rs`), so this is what turns a
+    /// widget selection back into a `TreeNode`.
+    ///
+    /// A segment here is a node's `name`, which for a chain-merged directory is
+    /// a whole route rather than one path component — `node_at(&["a/b",
+    /// "c.rs"])`, not `node_at(&["a", "b", "c.rs"])`. The chain is the widget's
+    /// key, not the path; joining it with the separator gives the path.
+    ///
+    /// An empty path resolves to `self`. Callers that need to distinguish "the
+    /// root" from "nothing selected" must check for that themselves — the
+    /// synthetic root is a `Directory`, so it is otherwise indistinguishable
+    /// from a real directory selection.
     pub fn node_at<S: AsRef<str>>(&self, path: &[S]) -> Option<&TreeNode> {
         let mut current = self;
         for segment in path {

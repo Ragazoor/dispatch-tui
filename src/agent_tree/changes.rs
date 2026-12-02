@@ -57,6 +57,46 @@ pub enum ChangeSource {
     Commit { id: String },
 }
 
+impl ChangeSource {
+    /// The commit this comparison names: the fork point or the commit.
+    pub fn revision(&self) -> Option<&str> {
+        match self {
+            ChangeSource::Branch { fork_point } => fork_point.as_deref(),
+            ChangeSource::Unstaged => None,
+            ChangeSource::Commit { id } => Some(id),
+        }
+    }
+
+    /// The git command asking for this comparison, with `flags` before its
+    /// revision; `None` while the whole branch has no fork point to compare
+    /// against. The tree's badges and counts and the diff pane all build their
+    /// command here, so they answer the same question.
+    pub fn git_args<'a>(&'a self, flags: &[&'a str]) -> Option<Vec<&'a str>> {
+        let mut args = match self {
+            ChangeSource::Branch { fork_point: None } => return None,
+            ChangeSource::Branch { .. } | ChangeSource::Unstaged => vec!["diff"],
+            // `git show --first-parent --format=` is the commit against its
+            // first parent, and a root commit against the empty tree.
+            ChangeSource::Commit { .. } => vec!["show", "--first-parent", "--format="],
+        };
+        args.extend_from_slice(flags);
+        args.extend(self.revision());
+        Some(args)
+    }
+
+    /// Whether the comparison reaches the working tree, and so its untracked
+    /// files: a commit does not, and a branch with no fork point shows nothing.
+    pub fn includes_untracked(&self) -> bool {
+        matches!(
+            self,
+            ChangeSource::Unstaged
+                | ChangeSource::Branch {
+                    fork_point: Some(_)
+                }
+        )
+    }
+}
+
 /// One working read of the commits section: the fork point it resolved and
 /// the commits since it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,42 +221,18 @@ pub fn git_changes(
     runner: &dyn ProcessRunner,
 ) -> Result<Vec<GitFileChange>> {
     let root = root.to_string_lossy().into_owned();
-    let fork = match source {
-        ChangeSource::Branch { fork_point: None } => return Ok(Vec::new()),
-        ChangeSource::Branch {
-            fork_point: Some(fork),
-        } => Some(fork.as_str()),
-        _ => None,
+    let (Some(name_status), Some(numstat)) = (
+        source.git_args(&["--name-status", "--no-renames", "-z"]),
+        source.git_args(&["--numstat", "--no-renames", "-z"]),
+    ) else {
+        return Ok(Vec::new());
     };
-
-    // The two asks per form share one baseline and one rename setting, so a
-    // row's badge and its numbers answer the same question.
-    let diff_args = |stat: &'static str| -> Vec<&str> {
-        match (source, fork) {
-            (ChangeSource::Branch { .. }, Some(fork)) => {
-                vec!["diff", stat, "--no-renames", "-z", fork]
-            }
-            (ChangeSource::Branch { .. }, None) => Vec::new(),
-            (ChangeSource::Unstaged, _) => vec!["diff", stat, "--no-renames", "-z"],
-            // `git show --first-parent --format=` is the commit against its
-            // first parent, and a root commit against the empty tree.
-            (ChangeSource::Commit { id }, _) => vec![
-                "show",
-                "--first-parent",
-                "--format=",
-                stat,
-                "--no-renames",
-                "-z",
-                id,
-            ],
-        }
-    };
-    let diff = run_git(runner, &root, &diff_args("--name-status"), GIT_TIMEOUT)?;
-    let numstat = run_git(runner, &root, &diff_args("--numstat"), GIT_TIMEOUT)?;
+    let diff = run_git(runner, &root, &name_status, GIT_TIMEOUT)?;
+    let numstat = run_git(runner, &root, &numstat, GIT_TIMEOUT)?;
 
     let mut changes = parse_name_status(&diff)?;
     attach_line_counts(&mut changes, &parse_numstat(&numstat)?);
-    if !matches!(source, ChangeSource::Commit { .. }) {
+    if source.includes_untracked() {
         // Appended after the counts are attached: an untracked path is in
         // neither the index nor any commit, so the numstat query never saw it
         // (UntrackedFilesHaveNoLineCounts).

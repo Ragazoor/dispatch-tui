@@ -142,13 +142,15 @@ pub fn file_diff(
     let root = root.to_string_lossy().into_owned();
     let path_arg = path.to_string_lossy().into_owned();
 
+    let Some(mut args) = source.git_args(&["--no-renames"]) else {
+        return Ok(None);
+    };
     let diff = match source {
-        ChangeSource::Branch { fork_point: None } => return Ok(None),
         // An untracked file is invisible to a diff against the index or a
         // commit, so its diff is taken against nothing: every line an
         // addition. `--no-index` exits 1 when the sides differ, which is the
         // whole point here.
-        ChangeSource::Unstaged | ChangeSource::Branch { .. } if untracked.contains(path) => {
+        _ if source.includes_untracked() && untracked.contains(path) => {
             let output = git_in(
                 runner,
                 &root,
@@ -170,36 +172,10 @@ pub fn file_diff(
         }
         // `--` separates the revision from the pathspec, so a path that looks
         // like a ref ("main", "HEAD") is still read as a path.
-        ChangeSource::Unstaged => run_git(
-            runner,
-            &root,
-            &["diff", "--no-renames", "--", &path_arg],
-            GIT_TIMEOUT,
-        )?,
-        ChangeSource::Branch {
-            fork_point: Some(fork),
-        } => run_git(
-            runner,
-            &root,
-            &["diff", "--no-renames", fork, "--", &path_arg],
-            GIT_TIMEOUT,
-        )?,
-        // `git show` diffs a commit against its first parent, and a root
-        // commit against the empty tree; `--format=` suppresses the header.
-        ChangeSource::Commit { id } => run_git(
-            runner,
-            &root,
-            &[
-                "show",
-                "--first-parent",
-                "--format=",
-                "--no-renames",
-                id,
-                "--",
-                &path_arg,
-            ],
-            GIT_TIMEOUT,
-        )?,
+        _ => {
+            args.extend(["--", &path_arg]);
+            run_git(runner, &root, &args, GIT_TIMEOUT)?
+        }
     };
 
     if diff.trim().is_empty() {
@@ -584,29 +560,14 @@ fn open_files_fingerprint(
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
 
-    let mut args: Vec<&str> = Vec::new();
-    match source {
-        ChangeSource::Branch { fork_point: None } => return Ok(String::new()),
-        // The same comparisons the tree's counts answer.
-        ChangeSource::Unstaged => args.extend(["diff", "--numstat", "--no-renames", "-z", "--"]),
-        ChangeSource::Branch {
-            fork_point: Some(fork),
-        } => args.extend(["diff", "--numstat", "--no-renames", "-z", fork, "--"]),
-        ChangeSource::Commit { id } => args.extend([
-            "show",
-            "--first-parent",
-            "--format=",
-            "--numstat",
-            "--no-renames",
-            "-z",
-            id,
-            "--",
-        ]),
-    }
+    let Some(mut args) = source.git_args(&["--numstat", "--no-renames", "-z"]) else {
+        return Ok(String::new());
+    };
+    args.push("--");
     args.extend(paths.iter().map(String::as_str));
     let mut fingerprint = run_git(runner, &root_arg, &args, GIT_TIMEOUT)?;
 
-    if !matches!(source, ChangeSource::Commit { .. }) {
+    if source.includes_untracked() {
         // The counts never see an untracked path. Which open paths are
         // untracked, and each one's size and modification time, stand in for
         // its contents: a growing new file moves them, and staging one takes
@@ -726,14 +687,10 @@ fn rebuild(
     {
         return Ok(None);
     }
-    // A commit has no untracked files, and the whole branch with no fork
-    // point yet shows nothing at all.
-    let untracked = match source {
-        ChangeSource::Unstaged
-        | ChangeSource::Branch {
-            fork_point: Some(_),
-        } => untracked_paths(root, open, runner)?,
-        _ => BTreeSet::new(),
+    let untracked = if source.includes_untracked() {
+        untracked_paths(root, open, runner)?
+    } else {
+        BTreeSet::new()
     };
     let lines = build_document(root, &source, open, &untracked, runner)?;
     last.open = open.to_vec();

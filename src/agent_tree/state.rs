@@ -450,15 +450,7 @@ impl RenderState {
         let target = root
             .row_at_path(&path)
             .filter(|ids| self.is_visible_row(root, ids))
-            .or_else(|| {
-                crate::agent_tree::render::build_tree_items(
-                    root,
-                    &self.open_diffs,
-                    self.tree_state.opened(),
-                )
-                .first()
-                .map(|item| vec![item.identifier().clone()])
-            })
+            .or_else(|| root.children.first().map(|row| vec![row.name.clone()]))
             .unwrap_or_default();
         self.tree_state.select(target);
     }

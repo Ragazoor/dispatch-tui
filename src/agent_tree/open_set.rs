@@ -161,12 +161,7 @@ pub fn read_selected_source(worktree_path: &str) -> Result<ChangeSource> {
             path.display()
         )
     })?;
-    let id = match &source {
-        ChangeSource::Branch { fork_point } => fork_point.as_deref(),
-        ChangeSource::Unstaged => None,
-        ChangeSource::Commit { id } => Some(id.as_str()),
-    };
-    match id {
+    match source.revision() {
         Some(id) if id.is_empty() || !id.bytes().all(|b| b.is_ascii_hexdigit()) => {
             anyhow::bail!("the agent tree's selected source {id:?} is not a commit id")
         }
