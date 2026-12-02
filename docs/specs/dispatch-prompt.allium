@@ -1809,7 +1809,11 @@ surface OrchestratorSessionPrompt {
 --     summary;
         --   one line per task of the subtree, in board order: the task named
         --     as the naming line asks, "<agent name> (#<id>)", then title,
-        --     status, sub-status and ready (backlog only);
+        --     status, sub-status and ready (backlog only); the list's heading
+        --     says these include the tasks of every epic below it, and that
+        --     task_search lists them with epic_id <id> and recursive=true
+        --     (without recursive it lists the epic's own tasks only), a call
+        --     the schema cannot imply (ThePromptNamesNoToolMerelyToSayItExists);
         --   its memory (orchestrators.allium, O13): every note of the epic,
         --     open first, each with its id and a done tick; every open item,
         --     with its id, task, what it is about and what it recommends; and

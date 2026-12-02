@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
-use crate::models::{Agent, Task, TaskId, TaskStatus};
+use crate::models::{Agent, EpicId, Task, TaskId, TaskStatus};
 use crate::service::{
     CreateTaskParams, ListTasksFilter, ServiceError, UpdateTaskParams, UrlUpdate,
 };
@@ -612,6 +612,7 @@ pub(crate) async fn handle_task_search(
                     ("query", parsed.query.is_some()),
                     ("limit", parsed.limit.is_some()),
                     ("bookmarked", parsed.bookmarked.is_some()),
+                    ("agent_state", parsed.agent_state.is_some()),
                     ("archived", parsed.archived),
                     ("updated_after", parsed.updated_after.is_some()),
                     ("updated_before", parsed.updated_before.is_some()),
@@ -690,6 +691,10 @@ fn applied_filters(p: &TaskSearchArgs) -> Option<String> {
     if let Some(b) = p.bookmarked {
         parts.push(format!("bookmarked={b}"));
     }
+    if let Some(states) = &p.agent_state {
+        let names: Vec<&str> = states.0.iter().map(|s| s.wire()).collect();
+        parts.push(format!("agent_state=[{}]", names.join(", ")));
+    }
     for (name, value) in [
         ("updated_after", &p.updated_after),
         ("updated_before", &p.updated_before),
@@ -704,6 +709,39 @@ fn applied_filters(p: &TaskSearchArgs) -> Option<String> {
 }
 
 pub(super) use crate::mcp::handlers::types::empty_reply;
+
+/// Each task's display agent (agents.allium: A18): not ended, else the last to end.
+pub(super) fn display_agents(agents: &[Agent]) -> HashMap<TaskId, &Agent> {
+    let mut by_task: HashMap<TaskId, Vec<&Agent>> = HashMap::new();
+    for a in agents {
+        by_task.entry(a.task_id).or_default().push(a);
+    }
+    by_task
+        .into_iter()
+        .filter_map(|(task, of_task)| {
+            crate::models::display_agent(of_task.iter().copied()).map(|a| (task, a))
+        })
+        .collect()
+}
+
+/// `ListTasksViaMcp`'s second empty-reply line for an `epic_id` without
+/// `recursive` whose epic has sub-epics, with its leading newline; else empty.
+async fn sub_epic_hint(state: &McpState, epic: EpicId) -> String {
+    let children = match state.epic_svc.list_epics().await {
+        Ok(epics) => epics
+            .iter()
+            .filter(|e| e.parent_epic_id == Some(epic))
+            .count(),
+        Err(_) => 0,
+    };
+    match children {
+        0 => String::new(),
+        1 => format!("\nEpic {epic} has 1 sub-epic; pass recursive=true to include its tasks."),
+        n => {
+            format!("\nEpic {epic} has {n} sub-epics; pass recursive=true to include their tasks.")
+        }
+    }
+}
 
 /// Keep the first `limit` rows (50 when `limit` is `None`). Returns the line
 /// to append when rows were cut: it says how many, in what order, and how to
@@ -733,12 +771,16 @@ async fn list_tasks(
     tracing::info!(status = ?parsed.status, "MCP task_search list");
 
     if parsed.archived
-        && (parsed.status.is_some() || parsed.recursive || parsed.bookmarked.is_some())
+        && (parsed.status.is_some()
+            || parsed.recursive
+            || parsed.bookmarked.is_some()
+            || parsed.agent_state.is_some())
     {
         return JsonRpcResponse::err(
             id,
             INVALID_PARAMS,
-            "status, recursive and bookmarked do not apply to archived tasks".to_string(),
+            "status, recursive, bookmarked and agent_state do not apply to archived tasks"
+                .to_string(),
         );
     }
     let time_filters_set = parsed.updated_after.is_some()
@@ -819,11 +861,21 @@ async fn list_tasks(
     if let Some(wanted) = parsed.bookmarked {
         filtered.retain(|t| bookmarks.contains(&t.id) == wanted);
     }
+    let agents = state.db.list_agents().await;
+    let current_agents = display_agents(&agents);
+    if let Some(wanted) = &parsed.agent_state {
+        filtered.retain(|t| {
+            current_agents
+                .get(&t.id)
+                .is_some_and(|a| wanted.0.contains(&super::ShownAgentState::of(a)))
+        });
+    }
     if filtered.is_empty() {
-        return JsonRpcResponse::ok(
-            id,
-            json!({"content": [{"type": "text", "text": empty_reply("tasks", filters)}]}),
-        );
+        let mut text = empty_reply("tasks", filters);
+        if let (Some(epic), false) = (epic_id, parsed.recursive) {
+            text.push_str(&sub_epic_hint(state, epic).await);
+        }
+        return JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}));
     }
     // ListTasksViaMcp: most recently updated first, ties by id descending.
     filtered.sort_by(|a, b| {
@@ -837,23 +889,11 @@ async fn list_tasks(
         "most recently updated first",
         "epic_id, status, query or the time filters",
     );
-    let (epic_titles, plan_goals, agents, ready) = tokio::join!(
+    let (epic_titles, plan_goals, ready) = tokio::join!(
         super::build_epic_titles(state),
         build_plan_goal_cache(&filtered),
-        state.db.list_agents(),
         state.db.ready_task_ids()
     );
-    // The display agent (agents.allium: A18): not ended, else the last to end.
-    let mut by_task: HashMap<TaskId, Vec<&Agent>> = HashMap::new();
-    for a in &agents {
-        by_task.entry(a.task_id).or_default().push(a);
-    }
-    let current_agents: HashMap<TaskId, &Agent> = by_task
-        .into_iter()
-        .filter_map(|(task, of_task)| {
-            crate::models::display_agent(of_task.iter().copied()).map(|a| (task, a))
-        })
-        .collect();
     let mut lines: Vec<String> = filtered
         .iter()
         .map(|t| {

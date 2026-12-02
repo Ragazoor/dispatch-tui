@@ -1495,3 +1495,123 @@ async fn get_epic_by_id_rejects_the_time_filters() {
         "epic_id plus a time filter is invalid params: {resp:?}"
     );
 }
+
+// -- GetEpicViaMcp: the paused agents line -------------------------------------
+
+async fn paused_in(state: &Arc<McpState>, epic: crate::models::EpicId) -> (i64, String) {
+    let id = create_running_task_with_window_in(state, "/repo", Some(epic)).await;
+    state
+        .db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new().tmux_window(None),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let name = state.db.current_agent(id).await.unwrap().name;
+    (id.0, name)
+}
+
+async fn epic_text(state: &Arc<McpState>, epic: crate::models::EpicId) -> String {
+    let resp = call(
+        state,
+        "tools/call",
+        Some(json!({ "name": "epic_search", "arguments": { "epic_id": epic.0 } })),
+    )
+    .await;
+    extract_response_text(&resp)
+}
+
+#[tokio::test]
+async fn get_epic_names_the_paused_agents_of_its_whole_subtree() {
+    let state = test_state().await;
+    let root = state
+        .db_write()
+        .create_epic("Root", "", None)
+        .await
+        .unwrap()
+        .id;
+    let mid = state
+        .db_write()
+        .create_epic("Mid", "", Some(root))
+        .await
+        .unwrap()
+        .id;
+    let leaf = state
+        .db_write()
+        .create_epic("Leaf", "", Some(mid))
+        .await
+        .unwrap()
+        .id;
+    let other = state
+        .db_write()
+        .create_epic("Other", "", None)
+        .await
+        .unwrap()
+        .id;
+    let deep = paused_in(&state, leaf).await;
+    let own = paused_in(&state, root).await;
+    let _live = create_running_task_with_window_in(&state, "/repo", Some(leaf)).await;
+    let _elsewhere = paused_in(&state, other).await;
+
+    let text = epic_text(&state, root).await;
+    let (first, second) = if own.0 < deep.0 {
+        (&own, &deep)
+    } else {
+        (&deep, &own)
+    };
+    let want = format!(
+        "\nPaused agents (with sub-epics): {} (#{}), {} (#{})",
+        first.1, first.0, second.1, second.0
+    );
+    let line = text
+        .lines()
+        .find(|l| l.starts_with("Paused agents"))
+        .unwrap_or_else(|| panic!("no paused line in {text}"));
+    assert_eq!(format!("\n{line}"), want, "{text}");
+    let subtasks = text.find("\nSubtasks:").unwrap();
+    assert!(text.find("\nPaused agents").unwrap() > subtasks, "{text}");
+}
+
+#[tokio::test]
+async fn get_epic_with_no_paused_agent_has_no_paused_line() {
+    let state = test_state().await;
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    let _live = create_running_task_with_window_in(&state, "/repo", Some(epic)).await;
+    let text = epic_text(&state, epic).await;
+    assert!(!text.contains("Paused agents"), "{text}");
+}
+
+#[tokio::test]
+async fn get_epic_names_ten_paused_agents_and_points_at_task_search_for_the_rest() {
+    let state = test_state().await;
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    let mut paused = Vec::new();
+    for _ in 0..12 {
+        paused.push(paused_in(&state, epic).await);
+    }
+    paused.sort();
+
+    let text = epic_text(&state, epic).await;
+    let named: Vec<String> = paused[..10]
+        .iter()
+        .map(|(id, name)| format!("{name} (#{id})"))
+        .collect();
+    let want = format!(
+        "Paused agents (with sub-epics): {}, +2 more: task_search epic_id={} recursive=true agent_state=paused",
+        named.join(", "),
+        epic.0
+    );
+    assert!(text.lines().any(|l| l == want), "want {want}\nin {text}");
+}

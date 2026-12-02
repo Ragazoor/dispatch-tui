@@ -256,6 +256,9 @@ pub(super) struct TaskSearchArgs {
     /// (false). Not a scope filter.
     #[serde(default)]
     pub(super) bookmarked: Option<bool>,
+    /// Keep only tasks whose display agent is in one of these states.
+    #[serde(default)]
+    pub(super) agent_state: Option<AgentStateFilter>,
     /// List archived (deleted) tasks instead of live ones
     /// (`ListArchivedTasksViaMcp`).
     #[serde(default)]
@@ -478,17 +481,132 @@ fn dispatch_request_line(request: &crate::models::DispatchRequest) -> String {
     line
 }
 
-/// What `task_search` prints for an agent's state: live when it
+/// An agent's state as `task_search` shows it and filters on it: live when it
 /// holds a tmux window, paused when it does not, not started while assigned and
 /// ended once it has ended (`AgentIdentity`).
-fn agent_state_label(agent: &Agent) -> &'static str {
-    use crate::models::AgentState;
-    match agent.state {
-        AgentState::Assigned => "not started",
-        AgentState::Ended => "ended",
-        AgentState::Current if agent.is_live() => "live",
-        AgentState::Current => "paused",
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShownAgentState {
+    Live,
+    Paused,
+    NotStarted,
+    Ended,
+}
+
+impl ShownAgentState {
+    const ALL: [Self; 4] = [Self::Live, Self::Paused, Self::NotStarted, Self::Ended];
+
+    pub(super) fn of(agent: &Agent) -> Self {
+        use crate::models::AgentState;
+        match agent.state {
+            AgentState::Assigned => Self::NotStarted,
+            AgentState::Ended => Self::Ended,
+            AgentState::Current if agent.is_live() => Self::Live,
+            AgentState::Current => Self::Paused,
+        }
     }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::NotStarted => "not started",
+            other => other.wire(),
+        }
+    }
+
+    pub(super) fn wire(self) -> &'static str {
+        match self {
+            Self::Live => "live",
+            Self::Paused => "paused",
+            Self::NotStarted => "not_started",
+            Self::Ended => "ended",
+        }
+    }
+
+    fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|state| state.wire() == s)
+    }
+}
+
+/// `task_search.agent_state`: one state or an array of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct AgentStateFilter(pub(super) Vec<ShownAgentState>);
+
+impl<'de> Deserialize<'de> for AgentStateFilter {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::Error;
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum OneOrMany {
+            One(String),
+            Many(Vec<String>),
+        }
+        let names = match OneOrMany::deserialize(deserializer)? {
+            OneOrMany::One(name) => vec![name],
+            OneOrMany::Many(names) => names,
+        };
+        names
+            .iter()
+            .map(|name| {
+                ShownAgentState::parse(name).ok_or_else(|| {
+                    D::Error::custom(format!(
+                        "Unknown agent_state: {name}. Valid values: live, paused, not_started, ended"
+                    ))
+                })
+            })
+            .collect::<Result<_, _>>()
+            .map(AgentStateFilter)
+    }
+}
+
+/// How many paused agents `GetEpicViaMcp`'s line names before it points at
+/// `task_search` for the rest.
+const PAUSED_AGENTS_NAMED: usize = 10;
+
+/// `GetEpicViaMcp`'s paused agents line, with its leading newline: the paused
+/// display agents of the epic's tasks and its sub-epics' tasks. Empty when
+/// there are none.
+pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String {
+    let filter = crate::service::ListTasksFilter {
+        epic_id: Some(epic),
+        recursive: true,
+        ..Default::default()
+    };
+    let (tasks, agents) = tokio::join!(state.task_svc.list_tasks(filter), state.db.list_agents());
+    let tasks = match tasks {
+        Ok(tasks) => tasks,
+        Err(e) => return format!("\nPaused agents: {e}"),
+    };
+    let shown = crud::display_agents(&agents);
+    let mut paused: Vec<(TaskId, &str)> = tasks
+        .iter()
+        .filter_map(|t| shown.get(&t.id).map(|a| (t.id, *a)))
+        .filter(|(_, a)| ShownAgentState::of(a) == ShownAgentState::Paused)
+        .map(|(id, a)| (id, a.name.as_str()))
+        .collect();
+    if paused.is_empty() {
+        return String::new();
+    }
+    paused.sort_by_key(|(id, _)| id.0);
+    let named: Vec<String> = paused
+        .iter()
+        .take(PAUSED_AGENTS_NAMED)
+        .map(|(id, name)| format!("{name} (#{})", id.0))
+        .collect();
+    let mut line = format!("\nPaused agents (with sub-epics): {}", named.join(", "));
+    if paused.len() > PAUSED_AGENTS_NAMED {
+        line.push_str(&format!(
+            ", +{} more: task_search epic_id={} recursive=true agent_state=paused",
+            paused.len() - PAUSED_AGENTS_NAMED,
+            epic.0
+        ));
+    }
+    line
+}
+
+fn agent_state_label(agent: &Agent) -> &'static str {
+    ShownAgentState::of(agent).label()
 }
 
 fn format_task_detail(

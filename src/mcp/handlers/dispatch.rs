@@ -354,7 +354,7 @@ also moves on later edits.",
                 },
                 "epic_id": {
                     "type": "integer",
-                    "description": "List form: filter to only tasks belonging to this epic. Without it tasks of every epic are listed, whoever you are."
+                    "description": "List form: filter to only tasks belonging to this epic itself; tasks of its sub-epics need recursive. Without it tasks of every epic are listed, whoever you are."
                 },
                 "repo_paths": {
                     "type": "array",
@@ -363,7 +363,7 @@ also moves on later edits.",
                 },
                 "recursive": {
                     "type": "boolean",
-                    "description": "List form: also include tasks of every descendant epic of epic_id. Rejected without epic_id."
+                    "description": "List form: also include tasks of every descendant epic of epic_id, which is every task that epic's orchestrator covers. Rejected without epic_id."
                 },
                 "base_branch": {
                     "type": "string",
@@ -384,7 +384,14 @@ also moves on later edits.",
                 },
                 "archived": {
                     "type": "boolean",
-                    "description": "List form: true lists archived (deleted) tasks instead of live ones, newest first, with their title, epic, agent and a description preview. epic_id, repo_paths, base_branch, query and limit apply; status, recursive, bookmarked and the four time filters are rejected. Defaults to false."
+                    "description": "List form: true lists archived (deleted) tasks instead of live ones, newest first, with their title, epic, agent and a description preview. epic_id, repo_paths, base_branch, query and limit apply; status, recursive, bookmarked, agent_state and the four time filters are rejected. Defaults to false."
+                },
+                "agent_state": {
+                    "description": "List form: keep only tasks whose agent is in this state, the state each row shows after the agent's name: live (has a tmux window), paused (detached: no window, resumable with task_resume), not_started (shown as not started) or ended. Single string or array of strings. A task with no agent matches none. Combines with the other filters.",
+                    "oneOf": [
+                        { "type": "string", "enum": ["live", "paused", "not_started", "ended"] },
+                        { "type": "array", "items": { "type": "string", "enum": ["live", "paused", "not_started", "ended"] } }
+                    ]
                 },
                 "updated_after": {
                     "type": "string",

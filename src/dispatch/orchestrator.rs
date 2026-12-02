@@ -254,7 +254,12 @@ pub fn build_orchestrator_prompt(
          waiting item. When the board says the epic is done, curate its knowledge, then record your \
          closing summary.\n",
     );
-    p.push_str("\nThe epic's tasks (agent (id), title, status, sub-status, ready):\n");
+    p.push_str(&format!(
+        "\nThe epic's tasks (agent (id), title, status, sub-status, ready). They include the \
+         tasks of every epic below it; task_search with epic_id {id} and recursive true lists \
+         them all, without recursive only the epic's own:\n",
+        id = epic.id.0,
+    ));
     if tasks.is_empty() {
         p.push_str("- none\n");
     }
@@ -428,6 +433,28 @@ mod tests {
                 .find(part)
                 .unwrap_or_else(|| panic!("{part:?} missing or out of order in:\n{p}"));
             from += at + part.len();
+        }
+    }
+
+    /// dispatch-prompt.allium: ThePromptsParts, the task list's heading: an
+    /// orchestrator's tasks may sit in sub-epics, which task_search lists only
+    /// with recursive.
+    #[test]
+    fn the_task_list_says_how_to_list_the_subtree() {
+        let epic = EpicBuilder::new(7).title("E").build();
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory::default(),
+        );
+        let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        for part in [
+            "include the tasks of every epic below it",
+            "task_search with epic_id 7 and recursive true",
+        ] {
+            assert!(flat.contains(part), "{part:?} missing in:\n{p}");
         }
     }
 
