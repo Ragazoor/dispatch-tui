@@ -69,6 +69,28 @@ fn gates_script_checks_formatting_unless_asked_to_fix() {
     );
 }
 
+/// Only the verify command may skip the module check when the branch left its
+/// inputs alone (`mcp-task-tools.allium: AgentsRunTheVerifyCommand`). The hook
+/// must not opt in: a push is the one gate that always builds the module.
+#[test]
+fn only_verify_lets_the_gates_skip_an_unchanged_module() {
+    let verify = script("verify.sh");
+    assert!(
+        verify.contains("scripts/gates.sh --check --module-base"),
+        "verify.sh must pass its base to gates.sh so an unchanged module is skipped; body:\n{verify}"
+    );
+    let hook = std::fs::read_to_string(pre_push_path()).unwrap();
+    assert!(
+        !hook.contains("--module-base"),
+        "the pre-push hook must always run the module check; body:\n{hook}"
+    );
+    let gates = script("gates.sh");
+    assert!(
+        gates.contains("scripts/spacetime-module-changed.sh"),
+        "gates.sh must decide the skip with scripts/spacetime-module-changed.sh; body:\n{gates}"
+    );
+}
+
 /// Every argument-less `scripts/check-*.sh` must be in the shared gate.
 /// (`check-commit-msg.sh` needs a file, so it is exercised by its self-test.)
 #[test]

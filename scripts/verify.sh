@@ -6,6 +6,9 @@
 #   full   anything else: the gates, then the full test suite.
 # It prints the level first, so the agent can say what ran.
 #
+# The gates skip the spacetime module check when the branch left everything
+# it reads alone (spacetime-module-changed.sh); the hook and CI never skip it.
+#
 # Whenever it runs the gates (every level but none), it fails when the host
 # rustc is not the pinned version (see gates.sh, check-toolchain.sh): rustup
 # keeps them equal, a distro rustc only by luck.
@@ -26,7 +29,7 @@ case "$level" in
     *) echo "verify: code changed against $base, gates and the full test suite" ;;
 esac
 
-./scripts/gates.sh --check
+./scripts/gates.sh --check --module-base "$base"
 
 if [ "$level" = full ]; then
     echo "tests..."

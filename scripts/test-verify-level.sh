@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# test-verify-level.sh — behavioural test for scripts/verify-level.sh.
+# test-verify-level.sh — behavioural test for scripts/verify-level.sh and
+# scripts/spacetime-module-changed.sh.
 #
 # verify.sh runs only as much as the branch changed (mcp-task-tools.allium:
 # AgentsRunTheVerifyCommand). verify-level.sh makes that choice. These cases pin it:
@@ -8,6 +9,9 @@
 #   - only paths no test or gate reads as code changed prints "gates";
 #   - anything else prints "full", and so does a base with no merge-base;
 #   - every docs/ path a test source reads prints "full".
+# spacetime-module-changed.sh decides whether the gates may skip the module
+# check, by the same diff rule: "changed" when a path the check reads changed,
+# or when there is no merge-base; "unchanged" otherwise.
 # Uncommitted and untracked files count, because verify runs before the commit.
 #
 # Hermetic: every case runs in a temp git repository.
@@ -21,6 +25,7 @@ unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LEVEL="$SCRIPT_DIR/verify-level.sh"
+MODULE="$SCRIPT_DIR/spacetime-module-changed.sh"
 
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -33,7 +38,8 @@ fail() {
 # The template: a repository on main with one commit, and a branch "work"
 # from it. Built once; each case starts from a copy.
 template() {
-    mkdir -p "$WORKDIR/template/docs/project" "$WORKDIR/template/docs/specs" "$WORKDIR/template/docs/guide" "$WORKDIR/template/docs/plans" "$WORKDIR/template/src"
+    mkdir -p "$WORKDIR/template/docs/project" "$WORKDIR/template/docs/specs" "$WORKDIR/template/docs/guide" "$WORKDIR/template/docs/plans" "$WORKDIR/template/src" \
+        "$WORKDIR/template/spacetime/module/src" "$WORKDIR/template/spacetime/module-tests/tests" "$WORKDIR/template/scripts"
     cd "$WORKDIR/template"
     git init -q -b main
     git config user.email test@example.com
@@ -45,6 +51,12 @@ template() {
     echo a >src/lib.rs
     echo a >README.md
     echo a >CLAUDE.md
+    echo a >spacetime/module/src/lib.rs
+    echo a >spacetime/module/Cargo.lock
+    echo a >spacetime/module-tests/Cargo.lock
+    echo a >spacetime/module-tests/tests/reducers.rs
+    echo a >rust-toolchain.toml
+    echo a >scripts/check-spacetime-module.sh
     git add -A
     git commit -q -m init
     git checkout -q -b work
@@ -183,5 +195,95 @@ for doc in $read_docs; do
     echo b >>"$target"
     expect full "a test reads $doc"
 done
+
+expect_module() {
+    local want="$1" label="$2"
+    shift 2
+    local got
+    got="$("$MODULE" "$@")" || fail "module: $label: spacetime-module-changed.sh exited non-zero"
+    [ "$got" = "$want" ] || fail "module: $label: want '$want', got '$got'"
+}
+
+fresh
+expect_module unchanged "no change"
+
+fresh
+echo b >>src/lib.rs
+echo b >docs/plans/plan.md
+commit_all
+expect_module unchanged "code and docs outside the module"
+
+fresh
+echo b >spacetime/moduleish.md
+expect_module unchanged "a sibling path that only shares the prefix"
+
+fresh
+echo b >>spacetime/module/src/lib.rs
+commit_all
+expect_module changed "committed module source"
+
+fresh
+echo b >>spacetime/module/src/lib.rs
+expect_module changed "uncommitted module source"
+
+fresh
+echo b >spacetime/module-tests/tests/new.rs
+expect_module changed "untracked reducer test"
+
+fresh
+echo b >>spacetime/module/Cargo.lock
+expect_module changed "module lock file"
+
+fresh
+echo b >>spacetime/module-tests/Cargo.lock
+commit_all
+expect_module changed "module-tests lock file"
+
+fresh
+echo b >>rust-toolchain.toml
+commit_all
+expect_module changed "toolchain pin"
+
+fresh
+echo b >>scripts/check-spacetime-module.sh
+commit_all
+expect_module changed "the module check's own script"
+
+fresh
+mkdir -p .cargo
+echo b >.cargo/config.toml
+expect_module changed "a root cargo config"
+
+fresh
+echo b >'spacetime/module/src/a"b.rs'
+expect_module changed "a module file whose name git quotes"
+
+fresh
+git rm -q spacetime/module-tests/tests/reducers.rs
+commit_all
+expect_module changed "deleted reducer test"
+
+fresh
+git mv spacetime/module/src/lib.rs src/moved.rs
+commit_all
+expect_module changed "module file moved out: both paths count"
+
+fresh
+echo b >docs/plans/plan.md
+commit_all
+git checkout -q main
+echo c >>spacetime/module/src/lib.rs
+commit_all
+git checkout -q work
+expect_module unchanged "main moved the module: only the branch's own change counts"
+
+fresh
+git branch -q other
+echo b >>spacetime/module/src/lib.rs
+commit_all
+expect_module changed "base passed as an argument" other
+
+fresh
+expect_module changed "unknown base: no merge-base" no-such-branch
 
 echo "verify-level self-test: ok"

@@ -2848,6 +2848,17 @@ surface McpTaskTools {
         -- Its first line names the level it chose, so the agent can report
         -- what actually ran.
         --
+        -- At the gates and full levels it also skips the SpacetimeDB module
+        -- check (the wasm build, the module's unit tests and the in-memory
+        -- reducer tests) when the branch cannot change its result: no
+        -- changed path, by the same diff rule, lies under spacetime/module/
+        -- or spacetime/module-tests/ (their lock files included), and none is
+        -- rust-toolchain.toml, a root .cargo/ file or the module check's own
+        -- script. No merge-base, or a decision that fails, runs the check. A
+        -- skip prints a line that names the base and the inputs it compared.
+        -- Only the verify command skips: the pre-push hook and CI run the
+        -- module check on every push.
+        --
         -- When the verify command fails for a reason the agent did not
         -- cause, including a broken base branch, no fixed procedure is
         -- specified. The repository's CLAUDE.md tells agents to coordinate

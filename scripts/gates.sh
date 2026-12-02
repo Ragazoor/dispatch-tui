@@ -7,9 +7,12 @@
 # the same gates a push meets. (Clippy failed on committed `main` this way on
 # 2026-11-04; two checkers did on 2026-10-14.)
 #
-# Usage:  ./scripts/gates.sh [--check | --fix]
+# Usage:  ./scripts/gates.sh [--check | --fix] [--module-base <base>]
 #   --check (default)  `cargo fmt --check`: fail on unformatted code.
 #   --fix              `cargo fmt`: reformat in place. The pre-push hook uses it.
+#   --module-base      skip the spacetime module check when nothing it reads
+#                      changed against <base> (spacetime-module-changed.sh).
+#                      Only verify.sh passes it; the hook and CI always run it.
 #
 # The toolchain check is a hard failure, not a skip: a distro cargo without
 # rustup ignores rust-toolchain.toml, and its clippy disagrees with CI. See
@@ -29,14 +32,22 @@ set -e
 # git finds the repository without them.
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 
+usage() {
+    echo "usage: gates.sh [--check | --fix] [--module-base <base>]" >&2
+    exit 2
+}
+
 fmt_mode="${1:---check}"
 case "$fmt_mode" in
     --check | --fix) ;;
-    *)
-        echo "usage: gates.sh [--check | --fix]" >&2
-        exit 2
-        ;;
+    *) usage ;;
 esac
+
+module_base=""
+if [ $# -gt 1 ]; then
+    [ "$2" = --module-base ] && [ $# -eq 3 ] && [ -n "$3" ] || usage
+    module_base="$3"
+fi
 
 # First: a host cargo that ignores rust-toolchain.toml makes fmt and clippy
 # disagree with CI, so say so before they report errors the change did not cause.
@@ -158,5 +169,12 @@ bash ./scripts/build-managed-module.sh --check
 
 # Last: it builds a second crate for a second target, so it is the slowest step
 # and the one most worth reaching only after the cheap checks have spoken.
-echo "spacetime module..."
-bash ./scripts/check-spacetime-module.sh
+# A failing decision runs the check, as "changed" does.
+if [ -n "$module_base" ] &&
+    [ "$(./scripts/spacetime-module-changed.sh "$module_base" || echo changed)" = unchanged ]; then
+    echo "spacetime module: skipped, nothing it reads changed against $module_base" \
+        "(spacetime/module, spacetime/module-tests, rust-toolchain.toml, .cargo, scripts/check-spacetime-module.sh)"
+else
+    echo "spacetime module..."
+    bash ./scripts/check-spacetime-module.sh
+fi
