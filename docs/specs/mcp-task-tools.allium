@@ -700,6 +700,11 @@ rule PrFinalisationReflectionNudge {
         -- applies its mutations regardless, and when the flag is false the
         -- response text is simply shorter.
         --
+        -- A stored flag that cannot be read (settings.allium: a yes/no value
+        -- other than "1" or "0") does not decide either way: the update stays
+        -- written, and the response is an error that says the fields were
+        -- written and quotes the read's error.
+        --
         -- The service layer decides the finalisation shape from the task as
         -- it was before the write, and the tool reads the setting only when
         -- the shape matched.

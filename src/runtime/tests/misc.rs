@@ -132,6 +132,19 @@ mod load_init_helpers {
     }
 
     #[tokio::test]
+    async fn load_notifications_pref_shows_an_unreadable_value() {
+        let db = Store::open_in_memory().unwrap();
+        db.set_setting_string("notifications_enabled", "yes")
+            .await
+            .unwrap();
+        let mut app = empty_app();
+        load_notifications_pref(&db, &mut app).await;
+        assert!(!app.notifications_enabled());
+        let shown = app.error_popup().map(str::to_string).unwrap_or_default();
+        assert!(shown.contains("notifications_enabled"), "{shown:?}");
+    }
+
+    #[tokio::test]
     async fn load_board_filter_loads_paths_and_mode() {
         let db = Store::open_in_memory().unwrap();
         db.set_setting_string(

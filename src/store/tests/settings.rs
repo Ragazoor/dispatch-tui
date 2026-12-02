@@ -35,6 +35,21 @@ async fn get_setting_bool_returns_none_when_absent() {
 }
 
 #[tokio::test]
+async fn get_setting_bool_refuses_a_value_that_is_neither_1_nor_0() {
+    let db = Store::open_in_memory().unwrap();
+    db.set_setting_string("notifications_enabled", "true")
+        .await
+        .unwrap();
+    let err = db
+        .get_setting_bool("notifications_enabled")
+        .await
+        .expect_err("\"true\" is not a stored boolean");
+    let message = format!("{err:#}");
+    assert!(message.contains("notifications_enabled"), "{message}");
+    assert!(message.contains("\"true\""), "{message}");
+}
+
+#[tokio::test]
 async fn set_and_get_setting_bool_roundtrips() {
     let db = Store::open_in_memory().unwrap();
     db.set_setting_bool("notifications_enabled", true)

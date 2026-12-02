@@ -360,6 +360,53 @@ async fn update_task_pr_finalisation_appends_reflection_nudge_by_default() {
 }
 
 #[tokio::test]
+async fn update_task_pr_finalisation_reports_an_unreadable_reflection_setting() {
+    let state = test_state().await;
+    state
+        .db
+        .set_setting_string("learning_reflection_enabled", "true")
+        .await
+        .unwrap();
+    let task_id = state
+        .db_write()
+        .create_task(
+            CreateTaskRequest {
+                description: "desc",
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("PR finalise unreadable", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({
+            "name": "task_update",
+            "arguments": {
+                "task_ids": [task_id.0],
+                "url": "https://github.com/org/repo/pull/7", "url_type": "pr",
+                "status": "review"
+            }
+        })),
+    )
+    .await;
+
+    assert_eq!(
+        resp.result.as_ref().unwrap()["isError"],
+        json!(true),
+        "{resp:?}"
+    );
+    let text = extract_response_text(&resp);
+    assert!(text.contains("were written"), "{text}");
+    assert!(text.contains("learning_reflection_enabled"), "{text}");
+    let task = state.db.get_task(task_id).await.unwrap();
+    assert_eq!(task.status, TaskStatus::Review);
+}
+
+#[tokio::test]
 async fn update_task_pr_finalisation_omits_nudge_when_disabled() {
     let state = test_state().await;
     state

@@ -812,18 +812,17 @@ fn format_task_line(
 // Task tool handlers (thin wrappers over TaskService)
 // ---------------------------------------------------------------------------
 
-async fn reflection_nudge(db: &dyn crate::store::TaskReadStore) -> &'static str {
+async fn reflection_nudge(db: &dyn crate::store::TaskReadStore) -> anyhow::Result<&'static str> {
     let enabled = db
         .get_setting_bool("learning_reflection_enabled")
-        .await
-        .unwrap_or(None)
+        .await?
         .unwrap_or(true);
-    if enabled {
+    Ok(if enabled {
         " Before finishing, did you discover anything non-obvious about \
 this repo or task? If so, call learning_record with a brief summary."
     } else {
         ""
-    }
+    })
 }
 
 /// An exit token as the agent sent it: a string, or the integer the

@@ -1352,12 +1352,15 @@ async fn hydrate_app(
 // ---------------------------------------------------------------------------
 
 async fn load_notifications_pref(db: &dyn store::SettingsStore, app: &mut App) {
-    let enabled = db
-        .get_setting_bool("notifications_enabled")
-        .await
-        .unwrap_or(None)
-        .unwrap_or(false);
-    app.set_notifications_enabled(enabled);
+    match db.get_setting_bool("notifications_enabled").await {
+        Ok(enabled) => app.set_notifications_enabled(enabled.unwrap_or(false)),
+        Err(e) => {
+            app.set_notifications_enabled(false);
+            app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                format!("Notifications are off: {e:#}"),
+            )));
+        }
+    }
 }
 
 /// Restore the repo filter, its mode and the hidden epics and work packages the

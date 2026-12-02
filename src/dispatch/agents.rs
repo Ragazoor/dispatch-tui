@@ -874,13 +874,10 @@ pub async fn prepare_inputs(
 ) -> Result<DispatchInputs> {
     let agent_name = current_agent_name(db, task.id).await?;
     let epic_ctx = EpicContext::from_db(task, db).await;
-    // A failed read falls back to the default: a settings hiccup must not
-    // block a launch, and the default is what an unset host runs.
     let review_command = effective_review_command(
         db.get_setting_string(REVIEW_COMMAND_KEY)
             .await
-            .ok()
-            .flatten(),
+            .context("could not read this host's review command")?,
     );
     let bot_logins = match (task.tag.filter(|t| t.is_review()), bots_conf) {
         (None, _) => BotLogins::default(),

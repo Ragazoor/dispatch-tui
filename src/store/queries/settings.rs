@@ -5,7 +5,14 @@ use super::super::{EpicId, Store};
 #[async_trait::async_trait]
 impl super::super::SettingsStore for Store {
     async fn get_setting_bool(&self, key: &str) -> Result<Option<bool>> {
-        Ok(self.get_setting_string(key).await?.map(|v| v == "1"))
+        match self.get_setting_string(key).await?.as_deref() {
+            None => Ok(None),
+            Some("1") => Ok(Some(true)),
+            Some("0") => Ok(Some(false)),
+            Some(other) => {
+                anyhow::bail!("the {key} setting holds {other:?}, which is neither \"1\" nor \"0\"")
+            }
+        }
     }
 
     async fn set_setting_bool(&self, key: &str, value: bool) -> Result<()> {

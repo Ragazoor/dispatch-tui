@@ -73,6 +73,15 @@ config {
 -- SettingsAreStoredPerHost: one machine's `/review-pr` never reaches
 -- another's board. A blank value is the same as no row, so clearing it saves
 -- a blank rather than deleting the row: no board path emits ClearSetting.
+-- A read of the setting that fails is not an absent row: the launch that
+-- needed it is refused with the read's error (dispatch.allium:
+-- ALaunchWhoseReadsFailIsRefused), never run with the default.
+--
+-- A yes/no setting (notifications, learning reflection) is stored as "1" or
+-- "0". Any other stored value is unreadable: its read reports the key and the
+-- value rather than taking it as "no" or as the default. The board shows it
+-- when it starts and starts with notifications off; task_update's PR
+-- finalisation reports it after the update it already wrote.
 
 ------------------------------------------------------------
 -- Rules
