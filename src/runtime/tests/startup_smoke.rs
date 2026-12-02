@@ -121,6 +121,7 @@ fn new_task(
 ) -> crate::service::CreateTaskParams {
     crate::service::CreateTaskParams {
         epic_id,
+        base_branch: Some("main".to_string()),
         ..crate::service::CreateTaskParams::fixture(title, "/tmp/smoke-repo")
     }
 }

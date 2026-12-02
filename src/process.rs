@@ -1013,13 +1013,17 @@ impl MockProcessRunner {
             args.iter().map(|s| s.to_string()).collect(),
         ));
         self.timeouts.lock().unwrap().push(timeout);
-        self.responses
-            .lock()
-            .unwrap()
-            .pop_front()
-            .unwrap_or_else(|| {
-                panic!("MockProcessRunner: no response queued for {program} {args:?}")
-            })
+        let next = self.responses.lock().unwrap().pop_front();
+        next.unwrap_or_else(|| {
+            // With nothing queued, the default-branch probe answers as a repo
+            // that names no default (`git symbolic-ref -q` exits 1), so a test
+            // that creates a task without naming its base branch need not
+            // script the probe. Any other unqueued call still fails the test.
+            if program == "git" && args.contains(&"symbolic-ref") {
+                return (None, Self::fail(""));
+            }
+            panic!("MockProcessRunner: no response queued for {program} {args:?}")
+        })
     }
 
     /// A runner with no queued responses, ready to inject as a dependency.
