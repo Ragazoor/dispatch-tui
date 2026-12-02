@@ -741,6 +741,29 @@ fn real_fork_point(repo: &TestRepo) -> String {
         .fork_point
 }
 
+/// A file the fork point holds, taken out of the index with `git rm --cached`
+/// but still on disk, is both deleted against the fork point and untracked:
+/// in the whole branch it is added, with no counts.
+#[test]
+fn the_whole_branch_shows_a_file_taken_out_of_the_index_as_added_without_counts() {
+    let repo = TestRepo::new();
+    repo.git(&["rm", "-q", "--cached", "seed.txt"]);
+
+    let fork = real_fork_point(&repo);
+    let changes = real_changes(
+        &repo,
+        &ChangeSource::Branch {
+            fork_point: Some(fork),
+        },
+    );
+
+    assert_eq!(changes.len(), 2, "both queries report it: {changes:?}");
+    let tree = build_tree(&root(), &changes);
+    let node = tree.node_at(&["seed.txt"]).expect("seed.txt");
+    assert_eq!(node.badge, Some(FileChange::Added));
+    assert_eq!(node.counts, None);
+}
+
 /// The whole branch shows everything the branch would bring to its base:
 /// committed, staged and unstaged work and untracked files, each once, and
 /// none of the base branch's own later work.

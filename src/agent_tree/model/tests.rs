@@ -224,11 +224,12 @@ fn a_directory_with_no_counted_descendants_has_no_counts() {
     assert_eq!(counts_of(&tree, &["src"]), None);
 }
 
-/// The `git rm --cached` collision: the diff reports the path with counts
-/// and the untracked listing reports it without. The counted answer is the
-/// informative one, and which query ran first must not decide it.
+/// The `git rm --cached` collision: the diff reports the path deleted with
+/// counts and the untracked listing reports it added without. Added wins,
+/// and the row carries the winner's counts — none — whichever query ran
+/// first (ChangePrecedence, UntrackedFilesHaveNoLineCounts).
 #[test]
-fn a_path_reported_by_both_queries_keeps_the_counts_it_has() {
+fn a_path_reported_by_both_queries_carries_the_counts_of_the_badge_it_shows() {
     let orders: [Vec<GitFileChange>; 2] = [
         vec![
             counted("foo.rs", FileChange::Deleted, 0, 9),
@@ -241,13 +242,7 @@ fn a_path_reported_by_both_queries_keeps_the_counts_it_has() {
     ];
     for changes in orders {
         let tree = build_tree(&root(), &changes);
-        assert_eq!(
-            counts_of(&tree, &["foo.rs"]),
-            Some(LineCounts {
-                added: 0,
-                removed: 9
-            })
-        );
+        assert_eq!(counts_of(&tree, &["foo.rs"]), None);
     }
 }
 

@@ -284,16 +284,17 @@ pub fn build_tree(root: &Path, changes: &[GitFileChange]) -> TreeNode {
         let (badge, counts) = badges
             .entry(components)
             .or_insert((change.change, change.counts));
-        if change_precedence(change.change) > change_precedence(*badge) {
-            *badge = change.change;
+        // A row's counts belong to the record whose badge it shows, so the
+        // untracked side of a `git rm --cached` collision brings none
+        // (UntrackedFilesHaveNoLineCounts), whichever query ran first.
+        match change_precedence(change.change).cmp(&change_precedence(*badge)) {
+            std::cmp::Ordering::Greater => {
+                *badge = change.change;
+                *counts = change.counts;
+            }
+            std::cmp::Ordering::Equal => *counts = counts.or(change.counts),
+            std::cmp::Ordering::Less => {}
         }
-        // Counts are merged independently of the badge, because the two queries
-        // that collide on a path do not both supply them: only the diff counts,
-        // and the untracked listing never does. Taking the counted answer
-        // whichever query produced it is what keeps the result independent of
-        // which ran first — the same property `change_precedence` gives the
-        // badge.
-        *counts = counts.or(change.counts);
     }
 
     let root_name = root

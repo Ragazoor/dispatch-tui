@@ -2454,10 +2454,15 @@ rule RefreshAgentTreeCommitList {
     -- The selection survives a read that still lists its commit, and falls
     -- back to the whole branch when the read no longer does. Kept by id, so
     -- a new commit arriving above it leaves it on the same commit.
+    -- Like a keypress, the fallback switches the tree now and from nothing
+    -- (SelectAgentTreeSource): the vanished commit's rows are never drawn
+    -- under the whole branch's name.
     ensures:
         if source_was = commit and not commits.any(c => c.id = selected):
             pane.source = branch
             pane.selected_commit = null
+            pane.rendered_changes = []
+            pane.last_rendered_at = now - config.agent_tree_refresh_interval
 
     -- A fork point that moved while the whole branch is shown makes the tree
     -- ask again at once rather than on its next tick, and the new fork point
@@ -2508,8 +2513,8 @@ rule RefreshAgentTreeCommitList {
         -- agent's work, and its row is gone, so nothing on screen would say
         -- what the tree is showing. The whole branch is the default and
         -- holds every listed commit's work, the vanished one's replacement
-        -- included, so that is where the selection goes. The tree and the
-        -- diff pane follow on their own next ticks.
+        -- included, so that is where the selection goes. The tree starts
+        -- over and asks at once; the diff pane follows on its next tick.
         --
         -- The fallback is silent: no notice. The list itself shows what
         -- happened — the row is gone and "whole branch" is marked selected.
