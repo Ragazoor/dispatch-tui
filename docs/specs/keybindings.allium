@@ -1158,6 +1158,11 @@ rule SetKeyOverridesViaMcp {
         -- how a default is restored, and the only place an empty list is
         -- accepted (in the file itself it is empty_keys).
         --
+        -- Two writers at once (this tool and the key editor, or two calls)
+        -- each keep their change: a call reads, checks and writes the file
+        -- under one lock, so neither works from a file the other is
+        -- replacing.
+        --
         -- The changes of one call are applied together and checked together,
         -- by the checks LoadKeyTable runs, over the default table plus the
         -- file's entries plus the changes. So a swap of two rows' keys is

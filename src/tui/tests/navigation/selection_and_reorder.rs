@@ -353,6 +353,18 @@ fn reorder_item_is_noop_for_invalid_columns() {
     }
 }
 
+/// A cursor row past the end of a column that shrank under it does not
+/// panic: there is no card there to move.
+#[test]
+fn reorder_item_with_the_cursor_past_the_last_row_is_a_noop() {
+    let mut app = App::new(vec![]);
+    app.board.epics = vec![make_epic(10), make_epic(20)];
+    app.selection_mut().set_column(1);
+    app.selection_mut().set_row(1, 2);
+    let cmds = app.handle_reorder_item(-1);
+    assert!(cmds.is_empty(), "got {cmds:?}");
+}
+
 // --- handle_reorder_item: epic branches ---
 //
 // Epics and tasks share a column (Backlog is not flattened without a search), so an epic

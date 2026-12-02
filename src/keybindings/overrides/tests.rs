@@ -724,3 +724,48 @@ fn a_tmux_key_is_written_in_tmuxs_spelling() {
         assert_eq!(tmux_key_name(key).as_deref(), tmux, "{key}");
     }
 }
+
+/// Two writers at once must not lose either's change: each call reads, plans
+/// and writes the file under one lock (`SetKeyOverridesViaMcp`). Writers on
+/// rows of different namespaces, so no change conflicts with another.
+#[test]
+fn concurrent_writers_each_keep_their_change() {
+    let mut namespaces = Vec::new();
+    let rows: Vec<usize> = (0..KEY_BINDINGS.len())
+        .filter(|&row| {
+            let b = &KEY_BINDINGS[row];
+            let free = !KEY_BINDINGS
+                .iter()
+                .any(|o| o.namespace == b.namespace && o.keys.contains(&"F12"));
+            let accepted =
+                plan_key_overrides(&[], &[KeyChange::for_row(row, vec!["F12".to_string()])])
+                    .is_ok();
+            if b.context.is_none() && free && accepted && !namespaces.contains(&b.namespace) {
+                namespaces.push(b.namespace);
+                true
+            } else {
+                false
+            }
+        })
+        .take(8)
+        .collect();
+    assert_eq!(rows.len(), 8);
+
+    for _round in 0..20 {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("keys.json");
+        let barrier = std::sync::Barrier::new(rows.len());
+        std::thread::scope(|s| {
+            for &row in &rows {
+                let (file, barrier) = (&file, &barrier);
+                s.spawn(move || {
+                    barrier.wait();
+                    set_key_overrides(file, &[KeyChange::for_row(row, vec!["F12".to_string()])])
+                        .unwrap();
+                });
+            }
+        });
+        let entries = read_override_entries(&file).unwrap();
+        assert_eq!(entries.len(), rows.len(), "{entries:?}");
+    }
+}

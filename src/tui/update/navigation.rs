@@ -160,7 +160,11 @@ impl App {
         // is nothing to swap — a non-card row, or a Done card the column cannot
         // date — and the reorder is refused rather than persisting a value that
         // would leave the card exactly where it was.
-        let resolved = [row, target_row].map(|i| reorder_target(&items[i], status, &placements));
+        let resolved = [row, target_row].map(|i| {
+            items
+                .get(i)
+                .and_then(|item| reorder_target(item, status, &placements))
+        });
         drop(placements);
         drop(cached);
         drop(items);
