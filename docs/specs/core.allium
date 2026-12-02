@@ -1162,10 +1162,13 @@ entity SavedRepoPath {
                              -- creator gives none (tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault); null means
                              -- no default. Belongs to the REPOSITORY, like verify_command: a set or clear through
                              -- the caller's row of the path reaches every row of that row's repository
-                             -- (spacetime/module/src/config.rs::rows_of_the_repository_of), and a read takes the first
-                             -- non-null value among the rows of the repository at a path
+                             -- (spacetime/module/src/config.rs::rows_of_the_repository_of), and a read takes the value
+                             -- of the lowest-id row with one among the rows of the repository at a path, any host's
                              -- (spacetime/module/src/config.rs::repository_default_wrap_up_mode), so a row saved after
-                             -- the set needs no copy of it. Same authority as set-verify-command.
+                             -- the set needs no copy of it. Unlike the verify lookup, the read does not prefer this
+                             -- host's row: the store stamps it on a create, where no host is asking, so two machines
+                             -- that hold different repositories at one path share one default.
+                             -- Same authority as set-verify-command.
     github_path: String?     -- the repository's GitHub path ("org/repo"), read by the saving host from its clone's
                              -- origin remote; null when unknown (no origin, not GitHub). Rows with the same
                              -- non-null github_path are one repository on several machines, so they share

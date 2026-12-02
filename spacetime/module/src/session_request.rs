@@ -203,6 +203,11 @@ pub fn validate_wrap_up_action(action: &str) -> Result<(), String> {
 /// (`mcp-task-tools.allium: ReviewTasksAreNotWrappedUp`).
 const REVIEW_TAGS: [&str; 3] = ["pr-review", "dependabot", "release-please"];
 
+/// Whether `tag` is one of the review tags, whose tasks are never wrapped up.
+pub fn is_review_tag(tag: &str) -> bool {
+    REVIEW_TAGS.contains(&tag)
+}
+
 /// `RequestWrapUp`'s task `requires`, in the order a caller is best told about
 /// them, with the wording the tool gave before the rule moved here.
 /// `has_open_request` is whether the task already holds an open session request
@@ -218,7 +223,7 @@ pub fn validate_wrap_up_request(
             "Task {id} cannot be wrapped up. Requires Running or Review status with a worktree."
         ));
     }
-    if REVIEW_TAGS.contains(&task.tag.as_str()) {
+    if is_review_tag(&task.tag) {
         return Err(format!(
             "Task {id} is tagged `{}`, so it is not wrapped up. A review task ends when its PR \
              merges — the feed that created it deletes the card on the next poll — or when you \

@@ -224,7 +224,7 @@ pub(in crate::tui) fn submit_base_branch(
     };
     if let Some(ref mut draft) = input.task_draft {
         draft.base_branch = base_branch;
-        if draft.wrap_up_mode.is_none() {
+        if draft.wrap_up_mode.is_none() && !draft.tag.is_some_and(|t| t.is_review()) {
             draft.wrap_up_mode = wrap_up_defaults.get(&draft.repo_path).copied();
         }
     }

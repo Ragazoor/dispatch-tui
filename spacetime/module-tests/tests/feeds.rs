@@ -836,3 +836,38 @@ fn deleting_a_feed_epic_retires_nothing_and_drops_its_records() {
         "only the surviving feed's record may remain"
     );
 }
+
+/// `tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault` — a feed insert with
+/// no mode takes its repository's default; an item that names one keeps it.
+#[test]
+fn a_feed_insert_without_a_mode_takes_its_repositorys_default() {
+    let store = Store::new();
+    store.register_host_for(HOST_A, "alice");
+    store
+        .call("alice", |ctx| {
+            save_repo_path(ctx, "/repo".into(), "t".into(), HOST_A.into(), String::new())?;
+            set_default_wrap_up_mode(ctx, "/repo".into(), HOST_A.into(), "rebase".into())
+        })
+        .expect("default");
+    let epic = feed_epic(&store, "feed", 0);
+    let named = FeedTaskUpsertItem {
+        wrap_up_mode: "pr".into(),
+        ..feed_item("ext-2", "named", "backlog")
+    };
+    ingest(
+        &store,
+        epic,
+        vec![feed_item("ext-1", "plain", "backlog"), named],
+        CREATOR,
+    );
+    let mode_of = |title: &str| {
+        store
+            .db()
+            .tasks()
+            .iter()
+            .find(|t| t.title == title)
+            .map(|t| t.wrap_up_mode)
+    };
+    assert_eq!(mode_of("plain").as_deref(), Some("rebase"));
+    assert_eq!(mode_of("named").as_deref(), Some("pr"));
+}

@@ -337,10 +337,12 @@ pub fn set_verify_command(
 }
 
 /// `core.allium: SavedRepoPath.default_wrap_up_mode`: the default of the
-/// repository at `path`, the first one any of its rows holds; `""` when none
-/// does. Read across the repository, so a row saved after the set needs no copy.
+/// repository at `path`, the one its lowest-id row with a default holds; `""`
+/// when none does. Read across the repository, so a row saved after the set needs no copy.
 pub fn repository_default_wrap_up_mode(rows: &[RepoPath], path: &str) -> String {
-    rows_of_the_repository_at(rows, path)
+    let mut repository = rows_of_the_repository_at(rows, path);
+    repository.sort_by_key(|r| r.id);
+    repository
         .into_iter()
         .map(|r| r.default_wrap_up_mode.as_str())
         .find(|m| !m.is_empty())
@@ -349,9 +351,10 @@ pub fn repository_default_wrap_up_mode(rows: &[RepoPath], path: &str) -> String 
 }
 
 /// `tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault`: a created task
-/// that names no wrap-up mode takes its repository's default.
+/// that names no wrap-up mode takes its repository's default, unless it is
+/// review-tagged.
 pub fn with_repository_wrap_up_default(task: Task, rows: &[RepoPath]) -> Task {
-    if !task.wrap_up_mode.is_empty() {
+    if !task.wrap_up_mode.is_empty() || is_review_tag(&task.tag) {
         return task;
     }
     let wrap_up_mode = repository_default_wrap_up_mode(rows, &task.repo_path);

@@ -77,15 +77,18 @@ fn the_wrap_up_step_keeps_a_seeded_mode_and_skips_without_a_default() {
     app.update(Message::RepoWrapUpDefaultsUpdated(
         [("/repo".to_string(), WrapUpMode::Rebase)].into(),
     ));
-    for (repo, held, expected) in [
-        ("/repo", Some(WrapUpMode::Pr), Some(WrapUpMode::Pr)),
-        ("/other", None, None),
+    for (repo, tag, held, expected) in [
+        ("/repo", None, Some(WrapUpMode::Pr), Some(WrapUpMode::Pr)),
+        ("/other", None, None, None),
+        // A review task is never wrapped up, so it takes no default.
+        ("/repo", Some(crate::models::TaskTag::PrReview), None, None),
     ] {
         app.input.mode = InputMode::InputBaseBranch;
         app.input.task_draft = Some(TaskDraft {
             title: "T".to_string(),
             repo_path: repo.to_string(),
             base_branch: "main".into(),
+            tag,
             wrap_up_mode: held,
             ..Default::default()
         });

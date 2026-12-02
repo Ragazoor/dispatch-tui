@@ -2001,14 +2001,17 @@ fn is_sibling(a: &RepoPathRow, b: &RepoPathRow) -> bool {
     }
 }
 
-/// The default wrap-up mode of the repository at `path`: the first one held by
-/// a row that is a sibling of any row of `path`. Mirrors the module's
+/// The default wrap-up mode of the repository at `path`: the one held by the
+/// lowest-id row that is a sibling of any row of `path`. Mirrors the module's
 /// `repository_default_wrap_up_mode`.
 pub(crate) fn repository_default_wrap_up_mode<'a>(
     rows: impl Iterator<Item = &'a RepoPathRow> + Clone,
     path: &str,
 ) -> Option<crate::models::WrapUpMode> {
     let named: Vec<&RepoPathRow> = rows.clone().filter(|r| r.path == path).collect();
-    rows.filter(|r| named.iter().any(|n| is_sibling(r, n)))
-        .find_map(|r| r.default_wrap_up_mode)
+    let mut repository: Vec<&RepoPathRow> = rows
+        .filter(|r| named.iter().any(|n| is_sibling(r, n)))
+        .collect();
+    repository.sort_by_key(|r| r.id);
+    repository.into_iter().find_map(|r| r.default_wrap_up_mode)
 }

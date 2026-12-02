@@ -796,3 +796,51 @@ fn setting_a_default_leaves_existing_tasks_alone() {
         .expect("clear");
     assert_eq!(store.task(after).wrap_up_mode, "");
 }
+
+/// A phoenix respawn is a creation: a predecessor with no mode respawns with
+/// its repository's default.
+#[test]
+fn a_phoenix_respawn_takes_its_repositorys_default() {
+    let store = repo_store();
+    save(&store, "/repo", "host-a", "");
+    let id = store.create(
+        "alice",
+        Task {
+            phoenix: true,
+            ..user_task("recurring", "alice")
+        },
+    );
+    set_default(&store, "/repo", "host-a", "done").expect("set");
+    store
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("done"), "operator".into())
+        })
+        .expect("to done");
+    let respawn = store
+        .db()
+        .tasks()
+        .iter()
+        .find(|t| t.id != id)
+        .expect("the respawned task");
+    assert_eq!(store.task(id).wrap_up_mode, "");
+    assert_eq!(respawn.wrap_up_mode, "done");
+}
+
+/// A review-tagged task is never wrapped up (`ReviewTasksAreNotWrappedUp`), so
+/// it takes no default.
+#[test]
+fn a_review_tagged_task_takes_no_default() {
+    let store = repo_store();
+    save(&store, "/repo", "host-a", "");
+    set_default(&store, "/repo", "host-a", "rebase").expect("set");
+    for tag in ["pr-review", "dependabot", "release-please"] {
+        let id = store.create(
+            "alice",
+            Task {
+                tag: tag.into(),
+                ..user_task(tag, "alice")
+            },
+        );
+        assert_eq!(store.task(id).wrap_up_mode, "", "{tag}");
+    }
+}

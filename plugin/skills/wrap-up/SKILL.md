@@ -44,7 +44,7 @@ Under **100** changed lines, skip (task #4973's retrospective: review sub-agents
 
 ## Step 4: Ask which path
 
-Skip this step if an argument or `Wrap-up mode` already gave the action.
+Skip this step if an argument or `Wrap-up mode` already gave the action. A task created in a repository with a default wrap-up mode carries that default as its `Wrap-up mode`.
 
 Otherwise ask and wait. When your task's prompt names an orchestrator, send it this question as a message and wait for its answer; it answers only when the task or the epic states a preferred path, and passes the question on to the operator otherwise. Without one, or when it is not running, use `AskUserQuestion`. Rebase fast-forwards a shared branch, the PR path opens a PR under the user's identity, and done integrates nothing; even work that looks like a PR may want a rebase. Ask:
 

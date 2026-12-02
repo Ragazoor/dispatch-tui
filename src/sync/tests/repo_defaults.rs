@@ -18,6 +18,9 @@ const ROWS: &[(&str, &str, &str, &str)] = &[
     ("/other", "a", "org/other", ""),
     ("/mixed", "a", "org/mixed", ""),
     ("/mixed", "b", "", "done"),
+    // Two rows of one repository holding different defaults: the lowest id wins.
+    ("/split", "a", "org/split", "pr"),
+    ("/split", "b", "org/split", "done"),
 ];
 
 #[test]
@@ -54,6 +57,7 @@ fn the_board_reads_the_default_the_module_stamps() {
         "/plain",
         "/other",
         "/mixed",
+        "/split",
         "/unknown",
     ] {
         assert_eq!(

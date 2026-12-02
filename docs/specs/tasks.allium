@@ -276,6 +276,9 @@ rule NewTaskTakesItsRepositoryWrapUpDefault {
     -- A seed or import restores a row as it was (spacetime-seed.allium).
     requires: not is_restored(task)
     requires: task.wrap_up_mode = null
+    -- A review task is never wrapped up
+    -- (mcp-task-tools.allium: ReviewTasksAreNotWrappedUp).
+    requires: not task.is_review_tagged
 
     let default = repository_default_wrap_up_mode(task.repo_path)
     requires: default != null
@@ -433,9 +436,9 @@ rule CreateTask {
         -- Answering it moves the form on to InputModel.
         --
         -- WrapUpStepSeedsTheRepositoryDefault. Entering InputWrapUpMode with
-        -- a draft that holds no mode seeds the draft with the selected
-        -- repo's default_wrap_up_mode, when it has one; a draft that holds
-        -- one (a copy's) keeps it. Enter keeps the draft (EnterKeepsTheDraft),
+        -- a draft that holds no mode and no review tag seeds the draft with
+        -- the selected repo's default_wrap_up_mode, when it has one; a draft
+        -- that holds one (a copy's) keeps it. Enter keeps the draft (EnterKeepsTheDraft),
         -- so it creates the task with the default. The prompt names what
         -- Enter keeps: "[Enter] <mode>" when the draft holds one, else
         -- "[Enter] skip".

@@ -350,8 +350,9 @@ pub fn work_package_link(row: &bindings::WorkPackageLink) -> Decoded<WorkPackage
 // module is the only consumer of it on the read path, and a column moving off
 // `""` should mean one place to change.
 //
-// None of the three can fail: they carry no enum, no timestamp and no foreign
-// key, so there is nothing to refuse.
+// None of the three can fail: they carry no timestamp and no foreign key.
+// `repo_paths.default_wrap_up_mode` is the one enum, and the module stores
+// only a wrap-up action there, so an unknown literal reads as no default.
 
 /// The store's `repo_paths` row.
 pub fn repo_path(row: &bindings::RepoPath) -> RepoPathRow {
