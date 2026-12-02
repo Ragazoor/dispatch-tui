@@ -887,3 +887,80 @@ fn a_tree_that_empties_and_fills_again_gets_its_cursor_back_on_the_first_row() {
     rig.refresh(&three_node_changes());
     assert_eq!(rig.selected(), vec!["a.rs".to_string()]);
 }
+
+/// A file under a merged folder row keeps the cursor when a refresh splits
+/// the row: the file's row is still there, under a new route.
+#[test]
+fn the_cursor_stays_on_a_file_whose_folder_row_splits() {
+    let mut rig = KeyRig::new(&[modified("a/b/c.rs")]);
+    rig.press(KeyCode::Char('j'));
+    assert_eq!(rig.selected(), vec!["a/b".to_string(), "c.rs".to_string()]);
+
+    rig.refresh(&[modified("a/b/c.rs"), modified("a/x.rs")]);
+
+    assert_eq!(
+        rig.selected(),
+        vec!["a".to_string(), "b".to_string(), "c.rs".to_string()]
+    );
+}
+
+/// ...and a folder row merged into a longer route keeps it too: the merged
+/// row stands for every link it absorbed.
+#[test]
+fn the_cursor_stays_on_a_folder_merged_into_a_longer_row() {
+    let mut rig = KeyRig::new(&[modified("a/b/c.rs"), modified("a/x.rs")]);
+    assert_eq!(rig.selected(), vec!["a".to_string()]);
+    rig.press(KeyCode::Char('j'));
+    rig.press(KeyCode::Char('j'));
+    assert_eq!(rig.selected(), vec!["a".to_string(), "b".to_string()]);
+
+    rig.refresh(&[modified("a/b/c.rs"), modified("a/x.rs"), modified("z.rs")]);
+    rig.refresh(&[modified("a/b/c.rs"), modified("z.rs")]);
+
+    assert_eq!(rig.selected(), vec!["a/b".to_string()]);
+}
+
+/// The path the user takes: a fresh pane opens on the agents view, the tree
+/// arrives while hidden, and `s` shows it with the cursor drawn on its
+/// first row.
+#[test]
+fn switching_to_a_fresh_tree_shows_the_cursor_on_its_first_row() {
+    let mut state = RenderState::new(crate::keybindings::KEY_BINDINGS);
+    assert_eq!(state.focus, Focus::Agents);
+    let mut tree = build_tree(&root(), &[]);
+    adopt_tree(
+        build_tree(&root(), &three_node_changes()),
+        &mut tree,
+        &mut state,
+    );
+
+    handle_key(
+        &mut state,
+        &tree,
+        KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE),
+    );
+    assert_eq!(state.focus, Focus::Tree);
+    let mut terminal = Terminal::new(TestBackend::new(40, 16)).expect("terminal");
+    terminal
+        .draw(|frame| render_pane(frame, frame.area(), &tree, &mut state, "wt"))
+        .expect("draw");
+
+    let buffer = terminal.backend().buffer();
+    let out = buffer_to_string(buffer);
+    let y = u16::try_from(out.lines().position(|l| l.contains("a.rs")).expect(&out)).unwrap();
+    let x = u16::try_from(
+        out.lines()
+            .nth(usize::from(y))
+            .unwrap()
+            .find("a.rs")
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        buffer[(x, y)]
+            .style()
+            .add_modifier
+            .contains(ratatui::style::Modifier::REVERSED),
+        "the first row must carry the cursor highlight:\n{out}"
+    );
+}

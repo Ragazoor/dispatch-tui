@@ -3776,11 +3776,14 @@ surface AgentTreeCompanionPane {
         -- it is, however rows above or below it came and went. An empty tree
         -- has no cursor, and the first row to appear takes it.
         --
-        -- A row a refresh renames — a single-child directory chain merging or
-        -- unmerging (MergedDirectoryChainRows), `src` becoming `src/tui` or
-        -- the reverse — is a different row, so the cursor on it moves to the
-        -- first row too. Only the collapse memory follows a row through a
-        -- rename.
+        -- A refresh that merges or unmerges a single-child directory chain
+        -- (MergedDirectoryChainRows) keeps the cursor on the same path: on a
+        -- file whose folder row split or merged, it stays on that file; on a
+        -- folder merged into a longer row (`src` becoming `src/tui`), it
+        -- moves to that longer row; on a merged row that split (`src/tui`
+        -- becoming `src` and `src/tui`), it moves to the row for its
+        -- deepest path (`tui`). Only when that row is hidden under a
+        -- collapsed directory does the cursor go to the first row.
         --
         -- No key moves the cursor off the tree either: h or Left on a closed
         -- top-level row has no parent to step out to, so it does nothing and

@@ -229,8 +229,7 @@ pub(crate) fn adopt_selected_source(root: &Path, tree: &mut TreeNode, state: &mu
 }
 
 /// Record the selection, resolved to its baseline, where the diff pane reads
-/// it. A failure is the direct answer to a keypress, like a failed diff-pane
-/// split.
+/// it. A failure shows in the notice like a failed diff-pane split.
 fn publish_selected_source(root: &Path, state: &mut RenderState) {
     if let Err(e) = crate::agent_tree::open_set::write_selected_source(
         &root.to_string_lossy(),

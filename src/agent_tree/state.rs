@@ -438,22 +438,37 @@ impl RenderState {
         }
     }
 
-    /// `TreeCursorIsAlwaysOnARow`: a cursor that is not on a row the user can
-    /// see moves to the first row, and an empty tree has none.
+    /// `TreeCursorIsAlwaysOnARow`: a cursor follows its row's path through a
+    /// rebuild, and one with no row the user can see there moves to the first
+    /// row; an empty tree has none.
     pub fn keep_cursor_on_a_row(&mut self, root: &TreeNode) {
-        let selected = self.tree_state.selected();
-        let opened = self.tree_state.opened();
-        let visible = !selected.is_empty()
-            && root.node_at(selected).is_some()
-            && (1..selected.len()).all(|depth| opened.contains(&selected[..depth].to_vec()));
-        if visible {
+        let selected = self.tree_state.selected().to_vec();
+        if self.is_visible_row(root, &selected) {
             return;
         }
-        let first = crate::agent_tree::render::build_tree_items(root, &self.open_diffs, opened)
-            .first()
-            .map(|item| vec![item.identifier().clone()])
+        let path: Vec<&str> = selected.iter().flat_map(|id| id.split('/')).collect();
+        let target = root
+            .row_at_path(&path)
+            .filter(|ids| self.is_visible_row(root, ids))
+            .or_else(|| {
+                crate::agent_tree::render::build_tree_items(
+                    root,
+                    &self.open_diffs,
+                    self.tree_state.opened(),
+                )
+                .first()
+                .map(|item| vec![item.identifier().clone()])
+            })
             .unwrap_or_default();
-        self.tree_state.select(first);
+        self.tree_state.select(target);
+    }
+
+    /// Whether `ids` names a row of `root` with every directory above it open.
+    fn is_visible_row(&self, root: &TreeNode, ids: &[String]) -> bool {
+        let opened = self.tree_state.opened();
+        !ids.is_empty()
+            && root.node_at(ids).is_some()
+            && (1..ids.len()).all(|depth| opened.contains(&ids[..depth].to_vec()))
     }
 
     /// Open every directory holding a change, except the ones the user has

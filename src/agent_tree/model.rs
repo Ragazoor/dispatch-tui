@@ -111,6 +111,26 @@ impl TreeNode {
     /// root" from "nothing selected" must check for that themselves — the
     /// synthetic root is a `Directory`, so it is otherwise indistinguishable
     /// from a real directory selection.
+    /// The widget identifiers of the row standing at `path` (relative path
+    /// segments): the row for exactly that path, or the merged row that
+    /// absorbed it as one of its links.
+    pub fn row_at_path(&self, path: &[&str]) -> Option<Vec<String>> {
+        let mut node = self;
+        let mut rest = path;
+        let mut ids = Vec::new();
+        while !rest.is_empty() {
+            let (child, used) = node.children.iter().find_map(|child| {
+                let segments: Vec<&str> = child.name.split('/').collect();
+                let used = segments.len().min(rest.len());
+                (segments[..used] == rest[..used]).then_some((child, used))
+            })?;
+            ids.push(child.name.clone());
+            rest = &rest[used..];
+            node = child;
+        }
+        (!ids.is_empty()).then_some(ids)
+    }
+
     pub fn node_at<S: AsRef<str>>(&self, path: &[S]) -> Option<&TreeNode> {
         let mut current = self;
         for segment in path {
