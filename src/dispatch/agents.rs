@@ -607,11 +607,10 @@ fn dispatch_with_prompt(
     base_branch: &str,
 ) -> Result<DispatchResult> {
     if task.repo_path.is_empty() {
-        return Err(super::SetupRefusal(
+        anyhow::bail!(super::SetupRefusal(
             "Repository path is not set. Edit the task (press 'e') to set it before dispatching."
                 .to_string(),
-        )
-        .into());
+        ));
     }
     let repo_path = &task.repo_path;
 
