@@ -286,9 +286,9 @@ rule NewTaskTakesItsRepositoryWrapUpDefault {
     ensures: task.wrap_up_mode = default
 
     @guidance
-        -- repository_default_wrap_up_mode(path) is the first non-null
-        -- core/SavedRepoPath.default_wrap_up_mode among the rows of the
-        -- repository at path, any host's
+        -- repository_default_wrap_up_mode(path) is the
+        -- core/SavedRepoPath.default_wrap_up_mode of the lowest-id row that
+        -- has one among the rows of the repository at path, any host's
         -- (spacetime/module/src/config.rs::repository_default_wrap_up_mode).
         --
         -- NoAskValueBlocksTheDefault. A creator cannot ask for "decide at
