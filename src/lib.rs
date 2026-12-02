@@ -6,6 +6,7 @@
 pub const DEFAULT_PORT: u16 = 3142;
 
 pub mod agent_tree;
+pub mod app_log;
 pub mod atomic_write;
 pub mod backoff;
 pub mod board_event;

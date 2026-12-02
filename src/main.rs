@@ -420,11 +420,10 @@ fn init_app_log_subscriber(data_dir: &std::path::Path) -> Result<()> {
         .create(true)
         .append(true)
         .open(&log_path)?;
-    tracing_subscriber::fmt()
-        .with_writer(log_file)
-        .with_ansi(false)
-        .with_env_filter(EnvFilter::from_default_env().add_directive(Level::INFO.into()))
-        .init();
+    dispatch_tui::app_log::init(
+        log_file,
+        EnvFilter::from_default_env().add_directive(Level::INFO.into()),
+    );
     Ok(())
 }
 

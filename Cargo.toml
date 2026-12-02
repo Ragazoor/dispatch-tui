@@ -85,7 +85,9 @@ dispatch-spacetime-module = { path = "spacetime/module", optional = true }
 
 [dev-dependencies]
 insta = "1"
+log = "0.4"
 proptest = "1"
+tracing-log = "0.2"
 tower = { version = "0.4", features = ["util"] }
 # Self-dependency with test-support on, so `tests/` targets can see
 # `MockProcessRunner`. `cargo test` unifies this with the lib build; a plain

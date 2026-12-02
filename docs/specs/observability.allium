@@ -20,6 +20,8 @@
 --           out never drives a kill or a delete;
 --           the ObservedFailures surface through which the producers of
 --           these failures report them;
+--           the one record of the store client's that app.log drops: its
+--           echo of a close the board asked for;
 --           StatusLineDecorator, the `dispatch statusline` process wired as
 --           the statusLine command of every dispatch-spawned session — it
 --           records the subscription windows and the active model from the
@@ -261,6 +263,31 @@ rule AlreadyDoneTeardownIsNotAFailure {
         -- classifier the tmux listings already use to read "no server" as "no
         -- windows", so the board and its listings agree on when the server is
         -- gone.
+}
+
+rule TheStoreClientsCloseEchoIsNotLogged {
+    -- The store client (the spacetimedb-sdk crate) answers the store's reply
+    -- to a close the board asked for with a warn-level record headed
+    -- "Unexpected WebSocket message Close(", under its target
+    -- spacetimedb_sdk::websocket. Its native read loop has no arm for that
+    -- reply, so every clean close warns: the board's exit
+    -- (startup.allium: CloseTheStoreConnectionWhenTheBoardExits), a
+    -- reconnect replacing a connection, an abandoned attempt.
+    when: StoreClientEchoedACloseItWasAsked()
+
+    ensures: CloseEchoLeftOutOfTheLog()
+
+    @guidance
+        -- Dropped from app.log, not demoted: it is the board's own close
+        -- coming back, and says nothing the board did not already know.
+        -- The match is that target AND that message head, nothing wider. A
+        -- connection the store reset without a close, and every other
+        -- warning of the store client's, still reach the log at its level:
+        -- the reset is the only record app.log keeps of a real outage.
+        --
+        -- AN UPSTREAM GAP, checked in spacetimedb-sdk 2.12.0 (the version
+        -- linked) and 2.16.3 (websocket.rs, the native message loop). Remove
+        -- this rule and its filter once the client handles a Close frame.
 }
 
 rule TeardownFailureIsWarned {
@@ -627,6 +654,7 @@ surface ObservedFailures {
         SingleRowDecodeFailed(task_id, reason)
         OrchestrationRowDecodeFailed(entity_kind, key, reason)
         DestructiveDecisionDue(reads_kinds)
+        StoreClientEchoedACloseItWasAsked()
 
     @guarantee FailuresNeverReachTheCaller
         -- None of the write and teardown failures changes the answer the
