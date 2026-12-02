@@ -77,6 +77,43 @@ fn a_cold_start_reaches_a_live_subscription_promptly() {
     );
 }
 
+/// `startup.allium: CloseTheStoreConnectionWhenTheBoardExits`, against a real
+/// server: a released connection is acknowledged by the store, so the exit's
+/// wait ends on the close rather than on its bound, and the board does not
+/// connect again after it.
+#[test]
+fn a_released_connection_is_acknowledged_and_stays_down() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+    let instance = Instance::start("module-test");
+    let published = instance.publish(&module_path(), None);
+    assert!(published.status.success(), "{}", describe(&published));
+
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    runtime.block_on(async {
+        let connector =
+            SpacetimeSdkConnector::new(instance.database(), Arc::new(SharedRows::new()));
+        let accepted = connector
+            .connect(&instance.host(), None)
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        connector
+            .subscribe(&SubscriptionRequest::new(accepted.identity, "host-release"))
+            .await
+            .unwrap_or_else(|e| panic!("subscribe: {e}"));
+
+        tokio::time::timeout(Duration::from_secs(10), connector.release())
+            .await
+            .expect("the store never acknowledged the close");
+
+        assert!(
+            connector.connect(&instance.host(), None).await.is_err(),
+            "a released connector must not reconnect"
+        );
+    });
+}
+
 /// The loose ceiling for the cold-start measurement above.
 ///
 /// Set well above anything a healthy run produces, because the failure worth

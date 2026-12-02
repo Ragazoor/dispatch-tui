@@ -3,6 +3,7 @@
 
 use async_trait::async_trait;
 use spacetimedb_sdk::{DbContext, Identity, SubscriptionHandle as _, Table as _};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::sync::oneshot;
 
@@ -25,6 +26,7 @@ impl SpacetimeSdkConnector {
         (
             DbConnection,
             oneshot::Receiver<Result<(Identity, String), String>>,
+            oneshot::Receiver<()>,
         ),
         ConnectError,
     > {
@@ -40,6 +42,7 @@ impl SpacetimeSdkConnector {
         let (answer, identified) = answer_once::<Result<(Identity, String), String>>();
         let on_error = answer.clone();
         let on_drop = Arc::clone(&self.dropped);
+        let (closed, closed_rx) = answer_once::<()>();
 
         let built = tokio::task::spawn_blocking(move || {
             DbConnection::builder()
@@ -62,6 +65,8 @@ impl SpacetimeSdkConnector {
                     // value already here is this same outage — and the first
                     // reason is the one that explains it.
                     slot.get_or_insert(reason);
+                    drop(slot);
+                    closed(());
                 })
                 .build()
         });
@@ -73,15 +78,20 @@ impl SpacetimeSdkConnector {
             Err(_elapsed) => return Err(ConnectError::timed_out(&target)),
         };
 
-        Ok((connection, identified))
+        Ok((connection, identified, closed_rx))
     }
 }
 
 #[async_trait]
 impl StoreConnector for SpacetimeSdkConnector {
     async fn connect(&self, server: &str, token: Option<&str>) -> Result<Accepted, ConnectError> {
+        if self.released.load(Ordering::SeqCst) {
+            return Err(ConnectError::new(
+                "the board released its store connection as it exits, so it does not reconnect",
+            ));
+        }
         let target = format!("{server}/{}", self.database);
-        let (connection, identified) = self.open_connection(server, token).await?;
+        let (connection, identified, closed) = self.open_connection(server, token).await?;
 
         // Nothing arrives, and no callback fires, until the connection is being
         // advanced. This is the SDK's explicit requirement rather than an
@@ -127,7 +137,7 @@ impl StoreConnector for SpacetimeSdkConnector {
         }
 
         self.wire_rows(&connection);
-        self.install(Arc::new(connection));
+        self.install(Arc::new(connection), closed);
         Ok(Accepted {
             identity: identity.to_hex().to_string(),
             token,
@@ -143,6 +153,7 @@ impl StoreConnector for SpacetimeSdkConnector {
         if let Some(connection) = previous {
             let _ = connection.disconnect();
         }
+        self.closed.lock().unwrap_or_else(|e| e.into_inner()).take();
         // The rows belonged to that connection. Left behind they would be a
         // board's contents on screen with nothing live behind them, which is
         // the read-through `SharedRows` exists not to have.
@@ -151,6 +162,18 @@ impl StoreConnector for SpacetimeSdkConnector {
         // outage to report, and `disconnect` is called on paths the session has
         // already recorded the failure for.
         self.take_dropped();
+    }
+
+    async fn release(&self) {
+        self.released.store(true, Ordering::SeqCst);
+        // Taken before `disconnect`, which drops it along with the connection.
+        let closed = self.closed.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.disconnect().await;
+        if let Some(closed) = closed {
+            // A dropped sender means the connection went without a callback;
+            // either way there is nothing left to wait for.
+            let _ = closed.await;
+        }
     }
 
     async fn take_drop(&self) -> Option<String> {

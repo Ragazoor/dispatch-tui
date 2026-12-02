@@ -175,4 +175,15 @@ pub trait StoreConnector: Send + Sync {
     /// Idempotent, and a no-op where there is nothing to close: a caller should
     /// not have to know whether a connection was ever established.
     async fn disconnect(&self) {}
+
+    /// Close the connection for good, as the board exits
+    /// (`startup.allium: CloseTheStoreConnectionWhenTheBoardExits`), and
+    /// return once the store has acknowledged the close.
+    ///
+    /// Unbounded here: the caller holds the bound. Every later `connect` is
+    /// refused, because the reconnect loop is still running while the board
+    /// exits.
+    async fn release(&self) {
+        self.disconnect().await;
+    }
 }

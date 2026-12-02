@@ -926,6 +926,11 @@ config {
     managed_store_start_timeout: Duration = 15.seconds
     managed_store_stop_timeout: Duration = 5.seconds
 
+    -- How long an exit waits for the board's own store connection to close
+    -- before it stops the managed store (CloseTheStoreConnectionWhenTheBoardExits).
+    -- A close on loopback answers in milliseconds; the bound only caps a store
+    -- that has stopped answering, and the operator waits it out on every quit.
+    store_close_timeout: Duration = 250.milliseconds
     -- How long a store still running at the stop timeout has, once killed,
     -- to be gone before the stop reports that it may still be running.
     managed_store_kill_grace: Duration = 1.seconds
@@ -2121,12 +2126,38 @@ rule PinTheStoreOnceItAnswers {
         -- reads an older pin, or none, and checks against that.
 }
 
-rule StopTheManagedStoreWhenTheBoardExits {
+rule CloseTheStoreConnectionWhenTheBoardExits {
     when: BoardExited(cause)
     -- An abort stops it in StopTheManagedStoreWhenStartupAborts, which keeps
     -- the abort's reason.
     requires: cause != startup_aborted
     requires: managed_store_held_by_this_board()
+
+    ensures: BoardStoreConnectionReleased()
+
+    @guidance
+        -- The board closes its own connection to the managed store, and waits
+        -- for the store to acknowledge the close, before it stops the store
+        -- (StopTheManagedStoreWhenTheBoardExits). A store stopped under a live
+        -- connection resets the socket, and the board's transport reports every
+        -- reset as an outage: once per quit, in the same words a real outage
+        -- uses. Closing first keeps that report for real outages only.
+        --
+        -- THE WAIT IS BOUNDED by config.store_close_timeout, and the release
+        -- happens whether the close was acknowledged, failed or ran out its
+        -- time. A store that no longer answers must not hold up its own stop.
+        --
+        -- A RELEASED CONNECTION STAYS DOWN. The board's reconnect loop is still
+        -- running while it exits, and a reconnect to the store being stopped
+        -- would put back the connection the close took away. So once released,
+        -- the board makes no further connection attempt.
+        --
+        -- A NAMED STORE IS LEFT ALONE: the board does not stop it, so nothing
+        -- resets the connection, and the process exit closes it.
+}
+
+rule StopTheManagedStoreWhenTheBoardExits {
+    when: BoardStoreConnectionReleased()
 
     ensures: ManagedStoreStopRequested()
 

@@ -68,6 +68,20 @@ async fn subscribing_before_connecting_is_an_error_not_a_panic() {
 }
 
 #[tokio::test]
+async fn a_released_transport_makes_no_further_connection_attempt() {
+    let (connector, _) = unconnected();
+
+    connector.release().await;
+    let err = connector
+        .connect("http://127.0.0.1:1", None)
+        .await
+        .unwrap_err()
+        .to_string();
+
+    assert!(err.contains("released"), "{err}");
+}
+
+#[tokio::test]
 async fn an_unconnected_transport_has_no_drop_and_disconnects_quietly() {
     let (connector, _) = unconnected();
 

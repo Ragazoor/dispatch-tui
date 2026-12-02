@@ -24,7 +24,7 @@ use crate::spacetime::managed_store::{
     ManagedStorePorts, ManagedStoreReady, ModuleAction, ModuleHashRecord, ModulePublishOutcome,
     SpacetimeCliPublisher, StoreSelection, MANAGED_DATABASE_NAME, MANAGED_STORE_ADDRESS,
     MANAGED_STORE_KILL_GRACE, MANAGED_STORE_START_TIMEOUT, MANAGED_STORE_STOP_TIMEOUT,
-    MODULE_HASH_FILE,
+    MODULE_HASH_FILE, STORE_CLOSE_TIMEOUT,
 };
 use crate::startup_abort::StartupAbort;
 
@@ -46,6 +46,9 @@ enum Call {
     StopSpawned,
     FailedToSave,
     PublishLock,
+    /// Logged by a test's own close future, so its place among the store
+    /// calls is recorded in the same order.
+    Close,
 }
 
 struct FakePorts {
@@ -775,6 +778,70 @@ fn the_board_exit_stops_a_store_it_started() {
 
     assert!(managed.stop_on_exit());
     assert_eq!(ports.count(Call::Stop), 1);
+}
+
+// ---------------------------------------------------------------------------
+// CloseTheStoreConnectionWhenTheBoardExits
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_board_exit_closes_its_connection_before_it_stops_the_store() {
+    let ports = Arc::new(FakePorts::new(ManagedAddressState::StoreAnswering));
+    let hashes = Arc::new(FakeHashes::new(Some(EMBEDDED)));
+    let managed = Arc::new(store(&ports, &hashes));
+    managed.bring_up().unwrap();
+
+    let closing = ports.clone();
+    let stopped = managed
+        .stop_on_exit_after_closing(async move { closing.log(Call::Close) }, STORE_CLOSE_TIMEOUT)
+        .await;
+
+    assert!(stopped);
+    let calls = ports.calls();
+    let close = calls.iter().position(|c| *c == Call::Close);
+    let stop = calls.iter().position(|c| *c == Call::Stop);
+    assert!(
+        matches!((close, stop), (Some(close), Some(stop)) if close < stop),
+        "the connection closes, then the store stops: {calls:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_close_that_never_finishes_still_lets_the_store_stop() {
+    let ports = Arc::new(FakePorts::new(ManagedAddressState::StoreAnswering));
+    let hashes = Arc::new(FakeHashes::new(Some(EMBEDDED)));
+    let managed = Arc::new(store(&ports, &hashes));
+    managed.bring_up().unwrap();
+
+    let exit =
+        managed.stop_on_exit_after_closing(std::future::pending::<()>(), Duration::from_millis(10));
+    let stopped = tokio::time::timeout(Duration::from_secs(30), exit)
+        .await
+        .expect("a close that never answers must not hold up the stop");
+
+    assert!(stopped);
+    assert_eq!(ports.count(Call::Stop), 1);
+}
+
+#[test]
+fn the_close_bound_is_well_under_a_second() {
+    assert!(STORE_CLOSE_TIMEOUT < Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn a_board_that_holds_no_store_neither_closes_nor_stops_on_exit() {
+    let ports = Arc::new(FakePorts::new(ManagedAddressState::StoreAnswering));
+    let hashes = Arc::new(FakeHashes::new(Some(EMBEDDED)));
+    let managed = Arc::new(store(&ports, &hashes));
+
+    let closing = ports.clone();
+    let stopped = managed
+        .stop_on_exit_after_closing(async move { closing.log(Call::Close) }, STORE_CLOSE_TIMEOUT)
+        .await;
+
+    assert!(stopped);
+    assert_eq!(ports.count(Call::Close), 0);
+    assert_eq!(stops(&ports), 0);
 }
 
 #[test]

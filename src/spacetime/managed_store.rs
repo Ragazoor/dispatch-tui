@@ -63,6 +63,8 @@ pub const MANAGED_DATABASE_NAME: &str = "dispatch";
 pub const MANAGED_STORE_START_TIMEOUT: Duration = Duration::from_secs(15);
 /// `startup.allium`'s `config.managed_store_stop_timeout`.
 pub const MANAGED_STORE_STOP_TIMEOUT: Duration = Duration::from_secs(5);
+/// `config.store_close_timeout`.
+pub const STORE_CLOSE_TIMEOUT: Duration = Duration::from_millis(250);
 /// `startup.allium`'s `config.managed_store_kill_grace`.
 pub const MANAGED_STORE_KILL_GRACE: Duration = Duration::from_secs(1);
 /// `startup.allium`'s `config.managed_store_health_interval`.
@@ -1523,6 +1525,29 @@ impl ManagedStore {
             return true;
         }
         self.stop_once(|| self.ports.stop_managed_store())
+    }
+
+    /// `CloseTheStoreConnectionWhenTheBoardExits`, then
+    /// `StopTheManagedStoreWhenTheBoardExits`: `close` releases the board's
+    /// own connection, and the stop follows once it finishes or `bound`
+    /// passes, whichever is first. Returns what [`Self::stop_on_exit`] does.
+    pub async fn stop_on_exit_after_closing(
+        self: &Arc<Self>,
+        close: impl std::future::Future<Output = ()>,
+        bound: Duration,
+    ) -> bool {
+        if !self.held_by_this_board() {
+            return true;
+        }
+        if tokio::time::timeout(bound, close).await.is_err() {
+            tracing::info!(
+                "the store connection did not close within {bound:?}; stopping the store anyway"
+            );
+        }
+        let store = Arc::clone(self);
+        tokio::task::spawn_blocking(move || store.stop_on_exit())
+            .await
+            .unwrap_or(false)
     }
 
     /// The import's exit (`ImportBringsUpTheManagedStore`): stops a store

@@ -308,6 +308,9 @@ struct Bootstrap {
     /// The store the board connected to: the one named, or the managed
     /// store's address once it was brought up.
     store_server: String,
+    /// The connection to it, which every exit releases before it stops a
+    /// managed store.
+    connector: Arc<dyn crate::sync::StoreConnector>,
     app: App,
     runtime: TuiRuntime,
     mcp_notify_rx: mpsc::UnboundedReceiver<crate::board_event::BoardEvent>,
@@ -475,10 +478,12 @@ pub async fn run_tui(
     forget_stale_store_record_for(&target, data_dir);
     let _record_guard = StoreRecordGuard::for_target(&target, data_dir);
     let keys_bound = Arc::new(OnceLock::new());
+    let store_connection = Arc::new(OnceLock::new());
     clean_up_on_termination(
         target.managed().cloned(),
         target.is_named().then(|| data_dir.to_path_buf()),
         keys_bound.clone(),
+        store_connection.clone(),
     );
     let bootstrapped = TuiRuntime::bootstrap(BootstrapInputs {
         data_dir,
@@ -491,6 +496,7 @@ pub async fn run_tui(
     .await;
     let Bootstrap {
         store_server: server,
+        connector,
         mut app,
         mut runtime,
         mut mcp_notify_rx,
@@ -500,6 +506,7 @@ pub async fn run_tui(
         // `StopTheManagedStoreWhenStartupAborts`: the abort keeps its reason.
         Err(e) => return Err(abort_managed_startup(target.managed(), e)),
     };
+    let _ = store_connection.set(connector);
 
     let mut terminal = enter_tui_terminal()?;
     let tmux_runner = runtime.runner.clone();
@@ -572,6 +579,15 @@ pub async fn run_tui(
     );
 
     leave_tui_terminal(&mut terminal)?;
+
+    if let Some(store) = target.managed() {
+        store
+            .stop_on_exit_after_closing(
+                release_store_connection(store_connection),
+                crate::spacetime::managed_store::STORE_CLOSE_TIMEOUT,
+            )
+            .await;
+    }
 
     // `sync.allium: StopOnAUserIdentityConflict`: the board left on its own,
     // and the reason is printed now the terminal is back. It wins over a loop
@@ -894,8 +910,8 @@ use event_loop::{await_split_restores, run_loop};
 use store_target::record_store_server_for;
 use store_target::{
     abort_managed_startup, clean_up_on_termination, connect_to_store,
-    forget_stale_store_record_for, select_store_target, watch_managed_store, ManagedStoreGuard,
-    StoreRecordGuard, StoreTarget,
+    forget_stale_store_record_for, release_store_connection, select_store_target,
+    watch_managed_store, ManagedStoreGuard, StoreRecordGuard, StoreTarget,
 };
 
 impl TuiRuntime {
@@ -1058,6 +1074,7 @@ impl TuiRuntime {
 
         Ok(Bootstrap {
             store_server,
+            connector: parts.connector.clone(),
             app,
             runtime,
             mcp_notify_rx,

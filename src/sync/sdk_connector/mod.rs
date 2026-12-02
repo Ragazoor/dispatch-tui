@@ -38,7 +38,9 @@ pub use callers::SdkReducerCaller;
 pub(in crate::sync) use queries::subscription_queries;
 
 use spacetimedb_sdk::{DbContext as _, SubscriptionHandle as _};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
+use tokio::sync::oneshot;
 
 use crate::spacetime::bindings::{DbConnection, SubscriptionHandle};
 use crate::sync::SharedRows;
@@ -78,6 +80,11 @@ pub struct SpacetimeSdkConnector {
     /// transport would be deciding the retry policy. So the reason lands here
     /// and the next step collects it.
     dropped: Arc<Mutex<Option<String>>>,
+    /// Answers once the live connection's `on_disconnect` has fired: the
+    /// store acknowledged the close, or the socket went.
+    closed: Mutex<Option<oneshot::Receiver<()>>>,
+    /// Set by [`StoreConnector::release`](crate::sync::connector::StoreConnector::release); refuses every later `connect`.
+    released: AtomicBool,
 }
 
 impl SpacetimeSdkConnector {
@@ -88,6 +95,8 @@ impl SpacetimeSdkConnector {
             subscription: Mutex::new(None),
             rows,
             dropped: Arc::new(Mutex::new(None)),
+            closed: Mutex::new(None),
+            released: AtomicBool::new(false),
         }
     }
 
@@ -97,7 +106,7 @@ impl SpacetimeSdkConnector {
     /// Dropping the old handle without disconnecting leaks a socket and a
     /// thread, and on a board that reconnects several times a day that is not a
     /// slow leak.
-    pub(super) fn install(&self, connection: Arc<DbConnection>) {
+    pub(super) fn install(&self, connection: Arc<DbConnection>, closed: oneshot::Receiver<()>) {
         let mut slot = self.connection.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(previous) = slot.take() {
             let _ = previous.disconnect();
@@ -112,6 +121,7 @@ impl SpacetimeSdkConnector {
         // that report must not surface as an outage of the connection that just
         // succeeded — which would take the board down one step after it came up.
         self.take_dropped();
+        *self.closed.lock().unwrap_or_else(|e| e.into_inner()) = Some(closed);
         *slot = Some(connection);
     }
 
