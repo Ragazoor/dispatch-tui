@@ -1600,7 +1600,7 @@ async fn get_epic_names_ten_paused_agents_and_points_at_task_search_for_the_rest
         .map(|(id, name)| format!("{name} (#{id})"))
         .collect();
     let want = format!(
-        "Paused agents (with sub-epics): {}, +2 more: task_search epic_id={} recursive=true agent_state=paused status=[running, review]",
+        "Paused agents (with sub-epics): {}, +2 more: task_search epic_id={} recursive=true agent_state=paused",
         named.join(", "),
         epic.0
     );
@@ -1642,6 +1642,34 @@ async fn get_epic_leaves_done_tasks_out_of_the_paused_line() {
     let want = format!(
         "Paused agents (with sub-epics): {} (#{})",
         review.1, review.0
+    );
+    assert!(text.lines().any(|l| l == want), "want {want}\nin {text}");
+}
+
+#[tokio::test]
+async fn get_epic_names_a_paused_agent_whose_task_went_back_to_backlog() {
+    let state = test_state().await;
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    let parked = paused_in(&state, epic).await;
+    state
+        .db_write()
+        .patch_task(
+            crate::models::TaskId(parked.0),
+            &crate::store::TaskPatch::new().status(TaskStatus::Backlog),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+    let text = epic_text(&state, epic).await;
+    let want = format!(
+        "Paused agents (with sub-epics): {} (#{})",
+        parked.1, parked.0
     );
     assert!(text.lines().any(|l| l == want), "want {want}\nin {text}");
 }

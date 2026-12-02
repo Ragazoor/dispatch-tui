@@ -688,18 +688,16 @@ rule GetEpicViaMcp {
         -- the direct subtasks are counted. Without the shared rollup a
         -- group_by_repo epic whose tasks all live in per-repo sub-epics
         -- reports 0/0 here while epic_search shows the real totals.
-        -- After the Subtasks line, when any running or review task of the
+        -- After the Subtasks line, when any task of the
         -- epic or of any epic below it has a paused display agent
         -- (mcp-task-tools.allium: ListTasksViaMcp, "agent_state"), a line
         -- names them:
         --   "Paused agents (with sub-epics): <agent> (#<id>), ..."
         -- in ascending task id. It names at most 10; past that it ends
         -- ", +<n> more: task_search epic_id=<id> recursive=true
-        -- agent_state=paused status=[running, review]". An epic with none has
-        -- no such line. Done tasks are left out: a done task keeps its agent,
-        -- which reads paused, until its worktree goes (agents.allium:
-        -- EndAgentWhenWorktreeGoes), and on a busy epic they outnumber the
-        -- agents still at work. The scope is the whole subtree, unlike the
+        -- agent_state=paused". An epic with none has no such line. A done
+        -- task's windowless agent reads parked, not paused (agents.allium:
+        -- AgentIdentity), so done tasks are never named. The scope is the whole subtree, unlike the
         -- Subtasks count, because that is what an orchestrator of the epic
         -- covers (orchestrators.allium: O4) and where an operator who paused
         -- agents of the epic looks for them again.

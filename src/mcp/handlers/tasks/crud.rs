@@ -860,7 +860,7 @@ async fn list_tasks(
         filtered.retain(|t| {
             current_agents
                 .get(&t.id)
-                .is_some_and(|a| wanted.0.contains(&super::ShownAgentState::of(a)))
+                .is_some_and(|a| wanted.0.contains(&super::ShownAgentState::of(a, t.status)))
         });
     }
     if filtered.is_empty() {

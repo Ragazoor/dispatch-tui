@@ -71,10 +71,18 @@ async fn ended_task(state: &Arc<McpState>) -> TaskId {
     id
 }
 
+/// agents.allium: AgentIdentity, a done task's windowless agent.
+async fn parked_task(state: &Arc<McpState>) -> TaskId {
+    let id = create_running_task_with_window_in(state, "/repo", None).await;
+    close(state, id).await;
+    id
+}
+
 struct Board {
     not_started: TaskId,
     live: TaskId,
     paused: TaskId,
+    parked: TaskId,
     ended: TaskId,
 }
 
@@ -83,6 +91,7 @@ async fn board(state: &Arc<McpState>) -> Board {
         not_started: backlog_task(state, None).await,
         live: create_running_task_with_window_in(state, "/repo", None).await,
         paused: paused_task(state, None).await,
+        parked: parked_task(state).await,
         ended: ended_task(state).await,
     }
 }
@@ -95,6 +104,7 @@ async fn each_state_keeps_only_the_tasks_whose_row_shows_it() {
     for (value, label, want) in [
         ("live", "live", b.live),
         ("paused", "paused", b.paused),
+        ("parked", "parked", b.parked),
         ("not_started", "not started", b.not_started),
         ("ended", "ended", b.ended),
     ] {
@@ -145,26 +155,18 @@ async fn it_combines_with_epic_id_and_recursive() {
     assert_eq!(ids(&extract_response_text(&resp)), vec![in_sub.0]);
 }
 
-/// A done task keeps its agent until its worktree goes, so its row reads
-/// paused and paused matches it; a status filter leaves it out.
 #[tokio::test]
-async fn a_done_task_with_its_worktree_still_matches_paused() {
+async fn a_done_task_with_its_worktree_reads_parked_and_never_matches_paused() {
     let state = test_state().await;
-    let done = create_running_task_with_window_in(&state, "/repo", None).await;
-    close(&state, done).await;
+    let done = parked_task(&state).await;
     let running = paused_task(&state, None).await;
 
     let resp = tool(&state, json!({ "agent_state": "paused" })).await;
-    let mut want = vec![done.0, running.0];
-    want.sort_unstable();
-    assert_eq!(ids(&extract_response_text(&resp)), want);
-
-    let resp = tool(
-        &state,
-        json!({ "agent_state": "paused", "status": ["running", "review"] }),
-    )
-    .await;
     assert_eq!(ids(&extract_response_text(&resp)), vec![running.0]);
+
+    let resp = tool(&state, json!({ "task_id": done.0 })).await;
+    let text = extract_response_text(&resp);
+    assert!(text.contains(" (parked)\n"), "{text}");
 }
 
 #[tokio::test]
@@ -196,7 +198,7 @@ async fn an_unknown_state_is_invalid_params_naming_the_valid_ones() {
             extract_response_text(&resp)
         }
     };
-    for valid in ["live", "paused", "not_started", "ended"] {
+    for valid in ["live", "paused", "parked", "not_started", "ended"] {
         assert!(message.contains(valid), "{message}");
     }
 }

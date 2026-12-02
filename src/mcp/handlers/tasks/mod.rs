@@ -489,26 +489,33 @@ fn dispatch_request_line(request: &crate::models::DispatchRequest) -> String {
     line
 }
 
-/// An agent's state as `task_search` shows it and filters on it: live when it
-/// holds a tmux window, paused when it does not, not started while assigned and
-/// ended once it has ended (`AgentIdentity`).
+/// An agent's state as `task_search` shows it and filters on it
+/// (`AgentIdentity`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ShownAgentState {
     Live,
     Paused,
+    Parked,
     NotStarted,
     Ended,
 }
 
 impl ShownAgentState {
-    const ALL: [Self; 4] = [Self::Live, Self::Paused, Self::NotStarted, Self::Ended];
+    const ALL: [Self; 5] = [
+        Self::Live,
+        Self::Paused,
+        Self::Parked,
+        Self::NotStarted,
+        Self::Ended,
+    ];
 
-    pub(super) fn of(agent: &Agent) -> Self {
+    pub(super) fn of(agent: &Agent, status: TaskStatus) -> Self {
         use crate::models::AgentState;
         match agent.state {
             AgentState::Assigned => Self::NotStarted,
             AgentState::Ended => Self::Ended,
             AgentState::Current if agent.is_live() => Self::Live,
+            AgentState::Current if status == TaskStatus::Done => Self::Parked,
             AgentState::Current => Self::Paused,
         }
     }
@@ -524,6 +531,7 @@ impl ShownAgentState {
         match self {
             Self::Live => "live",
             Self::Paused => "paused",
+            Self::Parked => "parked",
             Self::NotStarted => "not_started",
             Self::Ended => "ended",
         }
@@ -575,11 +583,10 @@ impl<'de> Deserialize<'de> for AgentStateFilter {
 const PAUSED_AGENTS_NAMED: usize = 10;
 
 /// `GetEpicViaMcp`'s paused agents line, with its leading newline: the paused
-/// display agents of the running and review tasks of the epic and its
-/// sub-epics. Empty when there are none.
+/// display agents of the tasks of the epic and its sub-epics. Empty when there
+/// are none.
 pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String {
     let filter = crate::service::ListTasksFilter {
-        statuses: Some(vec![TaskStatus::Running, TaskStatus::Review]),
         epic_id: Some(epic),
         recursive: true,
         ..Default::default()
@@ -592,9 +599,9 @@ pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String
     let shown = crate::models::display_agents_by_task(&agents);
     let mut paused: Vec<(TaskId, &str)> = tasks
         .iter()
-        .filter_map(|t| shown.get(&t.id).map(|a| (t.id, *a)))
-        .filter(|(_, a)| ShownAgentState::of(a) == ShownAgentState::Paused)
-        .map(|(id, a)| (id, a.name.as_str()))
+        .filter_map(|t| shown.get(&t.id).map(|a| (t, *a)))
+        .filter(|(t, a)| ShownAgentState::of(a, t.status) == ShownAgentState::Paused)
+        .map(|(t, a)| (t.id, a.name.as_str()))
         .collect();
     if paused.is_empty() {
         return String::new();
@@ -608,8 +615,7 @@ pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String
     let mut line = format!("\nPaused agents (with sub-epics): {}", named.join(", "));
     if paused.len() > PAUSED_AGENTS_NAMED {
         line.push_str(&format!(
-            ", +{} more: task_search epic_id={} recursive=true agent_state=paused \
-             status=[running, review]",
+            ", +{} more: task_search epic_id={} recursive=true agent_state=paused",
             paused.len() - PAUSED_AGENTS_NAMED,
             epic.0
         ));
@@ -617,8 +623,8 @@ pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String
     line
 }
 
-fn agent_state_label(agent: &Agent) -> &'static str {
-    ShownAgentState::of(agent).label()
+fn agent_state_label(agent: &Agent, status: TaskStatus) -> &'static str {
+    ShownAgentState::of(agent, status).label()
 }
 
 fn format_task_detail(
@@ -642,7 +648,7 @@ fn format_task_detail(
         text.push_str(&format!(
             "\nAgent: {} ({})",
             agent.name,
-            agent_state_label(agent)
+            agent_state_label(agent, task.status)
         ));
     }
     text.push_str(&format!("\nSub-status: {}", task.sub_status.as_str()));
@@ -766,7 +772,7 @@ fn format_task_line(
         None => String::new(),
     };
     let agent_indicator = agent.map_or(String::new(), |a| {
-        format!(" agent:{} ({})", a.name, agent_state_label(a))
+        format!(" agent:{} ({})", a.name, agent_state_label(a, t.status))
     });
     let epic_indicator = match t.epic_id {
         Some(eid) => match epic_titles.get(&eid) {
@@ -884,16 +890,18 @@ mod tests {
 
     #[test]
     fn the_agent_state_label_covers_every_state() {
-        use crate::models::AgentState;
+        use crate::models::{AgentState, TaskStatus};
+        let running = TaskStatus::Running;
         let mut agent = make_agent(None);
         agent.state = AgentState::Assigned;
-        assert_eq!(super::agent_state_label(&agent), "not started");
+        assert_eq!(super::agent_state_label(&agent, running), "not started");
         agent.state = AgentState::Ended;
-        assert_eq!(super::agent_state_label(&agent), "ended");
+        assert_eq!(super::agent_state_label(&agent, running), "ended");
         agent.state = AgentState::Current;
-        assert_eq!(super::agent_state_label(&agent), "paused");
+        assert_eq!(super::agent_state_label(&agent, running), "paused");
+        assert_eq!(super::agent_state_label(&agent, TaskStatus::Done), "parked");
         assert_eq!(
-            super::agent_state_label(&make_agent(Some("task-1"))),
+            super::agent_state_label(&make_agent(Some("task-1")), TaskStatus::Done),
             "live"
         );
     }

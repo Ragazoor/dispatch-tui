@@ -535,7 +535,7 @@ invariant AgentNameIsNotAnId {
 ------------------------------------------------------------
 
 -- What an MCP client sees of a task's agent, and how it names one. `state`
--- shows as live, paused or ended.
+-- shows as live, paused, parked or ended.
 surface AgentIdentity {
     facing _: core/McpClient
 
@@ -543,8 +543,12 @@ surface AgentIdentity {
 
     exposes:
         -- task_search shows the task's display name (A18) and
-        -- the state of the agent it comes from: live, paused, not started
-        -- (assigned) or ended.
+        -- the state of the agent it comes from: live, paused, parked, not
+        -- started (assigned) or ended. A current agent with no window reads
+        -- parked when its task is done and paused otherwise: a done task
+        -- keeps its worktree and so its agent (EndAgentWhenWorktreeGoes,
+        -- tasks.allium: "Done is not teardown"), which stays resumable but
+        -- is not at work.
         task.display_name
         display_agent(task).state
         display_agent(task).is_live
