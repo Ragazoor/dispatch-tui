@@ -348,20 +348,14 @@ fn package_rows<'a>(app: &'a App, styles: &HintStyles) -> Vec<Line<'a>> {
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let emptied = app.view().package_is_emptied(p.id, &hidden);
-            let mark = if app.filter.package_is_hidden(p.id) {
-                "[x]"
-            } else if emptied {
-                "[-]"
+            let (mark, muted) = if app.filter.package_is_hidden(p.id) {
+                ("[x]", false)
+            } else if app.view().package_is_off_board(p.id, &hidden) {
+                ("[-]", true)
             } else {
-                "[ ]"
+                ("[ ]", false)
             };
-            cursor_row(
-                i == cursor,
-                emptied && !app.filter.package_is_hidden(p.id),
-                format!(" {mark} {}", p.title),
-                styles,
-            )
+            cursor_row(i == cursor, muted, format!(" {mark} {}", p.title), styles)
         })
         .collect()
 }

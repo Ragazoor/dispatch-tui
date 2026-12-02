@@ -80,21 +80,37 @@ impl<'a> BoardView<'a> {
     /// Whether the epic hide-list has emptied `package`
     /// (`board-layout.allium: BoardHides.package_is_emptied`). `hidden` is the
     /// hidden-epic closure ([`crate::models::hidden_epic_closure`]).
-    pub(in crate::tui) fn package_is_emptied(
+    fn package_is_emptied(self, package: WorkPackageId, hidden: &HashSet<EpicId>) -> bool {
+        let (task_ids, epic_ids) = self.package_item_ids(package);
+        self.items_all_hidden(&task_ids, &epic_ids, hidden)
+    }
+
+    /// Whether a package's card is off the board: the user hid it, or the epic
+    /// hides emptied it. `hidden` is the hidden-epic closure.
+    pub(in crate::tui) fn package_is_off_board(
         self,
         package: WorkPackageId,
+        hidden: &HashSet<EpicId>,
+    ) -> bool {
+        self.filter.package_is_hidden(package) || self.package_is_emptied(package, hidden)
+    }
+
+    /// The board holds at least one of these items and every one is hidden.
+    fn items_all_hidden(
+        self,
+        task_ids: &HashSet<TaskId>,
+        epic_ids: &HashSet<EpicId>,
         hidden: &HashSet<EpicId>,
     ) -> bool {
         if hidden.is_empty() {
             return false;
         }
-        let (task_ids, epic_ids) = self.package_item_ids(package);
         let tasks = self
             .board
             .tasks
             .iter()
             .filter(|t| task_ids.contains(&t.id))
-            .map(|t| t.epic_id.is_some_and(|e| hidden.contains(&e)));
+            .map(|t| crate::models::task_hidden_by_epics(hidden, t));
         let epics = self
             .board
             .epics
@@ -116,9 +132,9 @@ impl<'a> BoardView<'a> {
     /// some placement task is visible — the twin of board_search_filter's
     /// own-match clause for epics.
     ///
-    /// Builds the epic children map once for every package, then scans the
-    /// tasks once per package for its column and once more for
-    /// [`Self::package_is_emptied`]. Callers inside a pass read it through
+    /// Builds the epic children map once for every package, then makes one
+    /// task scan per package for its column, plus one while any epic is
+    /// hidden ([`Self::package_is_off_board`]). Callers inside a pass read it through
     /// [`EpicSearchPass::package_placements`](super::search::EpicSearchPass::package_placements) rather than calling this.
     pub(in crate::tui) fn compute_package_placements(self) -> PackagePlacementMap {
         let mut map = PackagePlacementMap::new();
@@ -131,11 +147,16 @@ impl<'a> BoardView<'a> {
         let searching = !self.search.query.is_empty();
         let children = crate::models::build_children_map(&self.board.epics);
         // A hidden or emptied package draws no card; its linked work is untouched.
-        for package in self.board.work_packages.iter().filter(|p| {
-            !self.filter.package_is_hidden(p.id)
-                && !self.package_is_emptied(p.id, &filters.hidden_epics)
-        }) {
+        for package in self
+            .board
+            .work_packages
+            .iter()
+            .filter(|p| !self.filter.package_is_hidden(p.id))
+        {
             let (task_ids, linked_epics) = self.package_item_ids(package.id);
+            if self.items_all_hidden(&task_ids, &linked_epics, &filters.hidden_epics) {
+                continue;
+            }
             let subtree = package_subtree_epics(linked_epics, &children);
             let mut any_placed = false;
             let mut any_visible = false;

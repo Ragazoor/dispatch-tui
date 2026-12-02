@@ -239,8 +239,7 @@ impl App {
             let inside_hidden = match &self.board.view_mode {
                 ViewMode::Epic { epic_id, .. } => hidden.contains(epic_id),
                 ViewMode::Package { package_id, .. } => {
-                    self.filter.package_is_hidden(*package_id)
-                        || self.view().package_is_emptied(*package_id, &hidden)
+                    self.view().package_is_off_board(*package_id, &hidden)
                 }
                 _ => false,
             };

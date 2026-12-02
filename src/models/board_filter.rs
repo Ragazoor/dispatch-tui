@@ -86,8 +86,12 @@ pub fn task_admitted(
     hidden: &HashSet<EpicId>,
     task: &Task,
 ) -> bool {
-    repo_filter_admits(repos, mode, &task.repo_path)
-        && !task.epic_id.is_some_and(|e| hidden.contains(&e))
+    repo_filter_admits(repos, mode, &task.repo_path) && !task_hidden_by_epics(hidden, task)
+}
+
+/// Whether `task` sits under an epic in `hidden` (a [`hidden_epic_closure`]).
+pub fn task_hidden_by_epics(hidden: &HashSet<EpicId>, task: &Task) -> bool {
+    task.epic_id.is_some_and(|e| hidden.contains(&e))
 }
 
 /// The repo filter and epic hide-list as the board last saved them. An absent
