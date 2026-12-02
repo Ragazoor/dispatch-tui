@@ -13,6 +13,8 @@ use tracing_subscriber::EnvFilter;
 
 const STORE_CLIENT_TARGET: &str = "spacetimedb_sdk::websocket";
 const CLOSE_ECHO_HEAD: &str = "Unexpected WebSocket message Close(";
+/// The target `tracing-log` gives a record bridged from the `log` crate.
+const LOG_BRIDGE_TARGET: &str = "log";
 
 /// The formatting layer `app.log` is written through.
 pub fn layer<S, W>(writer: W) -> impl Layer<S>
@@ -52,13 +54,14 @@ impl<S> Filter<S> for DropCloseEcho {
 }
 
 fn is_close_echo(event: &Event<'_>) -> bool {
+    let own_target = event.metadata().target();
+    if own_target != STORE_CLIENT_TARGET && own_target != LOG_BRIDGE_TARGET {
+        return false;
+    }
     let mut fields = Fields::default();
     event.record(&mut fields);
     // A record bridged from the `log` crate carries its target as a field.
-    let target = fields
-        .log_target
-        .as_deref()
-        .unwrap_or_else(|| event.metadata().target());
+    let target = fields.log_target.as_deref().unwrap_or(own_target);
     target == STORE_CLIENT_TARGET && fields.message.starts_with(CLOSE_ECHO_HEAD)
 }
 

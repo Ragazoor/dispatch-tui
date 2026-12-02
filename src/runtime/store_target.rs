@@ -133,12 +133,6 @@ pub(super) fn abort_managed_startup(
     })
 }
 
-/// A board that is signalled -- SIGHUP is what tmux sends when a later launch
-/// retires this board's window (`kill-window`), SIGTERM what `kill` sends --
-/// would otherwise die on the default disposition without running its exit,
-/// and leave its managed store, a named board's store record, or its tmux key
-/// bindings behind. Catch both, stop the store or forget the record, unbind the
-/// keys once `keys_bound` says the board made them, and go.
 /// The board's store connection, once the bootstrap has made one. Set after
 /// the signal handler is installed, so it is shared rather than passed.
 pub(super) type StoreConnectionSlot =
@@ -146,12 +140,33 @@ pub(super) type StoreConnectionSlot =
 
 /// `CloseTheStoreConnectionWhenTheBoardExits`: release the connection in
 /// `slot`, if the board got as far as making one.
-pub(super) async fn release_store_connection(slot: StoreConnectionSlot) {
+async fn release_store_connection(slot: StoreConnectionSlot) {
     if let Some(connector) = slot.get() {
         connector.release().await;
     }
 }
 
+/// `CloseTheStoreConnectionWhenTheBoardExits`, then
+/// `StopTheManagedStoreWhenTheBoardExits`: the one exit sequence both the quit
+/// and a signal run.
+pub(super) async fn stop_managed_store_on_exit(
+    store: &Arc<crate::spacetime::managed_store::ManagedStore>,
+    slot: StoreConnectionSlot,
+) {
+    store
+        .stop_on_exit_after_closing(
+            release_store_connection(slot),
+            crate::spacetime::managed_store::STORE_CLOSE_TIMEOUT,
+        )
+        .await;
+}
+
+/// A board that is signalled -- SIGHUP is what tmux sends when a later launch
+/// retires this board's window (`kill-window`), SIGTERM what `kill` sends --
+/// would otherwise die on the default disposition without running its exit,
+/// and leave its managed store, a named board's store record, or its tmux key
+/// bindings behind. Catch both, stop the store or forget the record, unbind the
+/// keys once `keys_bound` says the board made them, and go.
 pub(super) fn clean_up_on_termination(
     store: Option<Arc<crate::spacetime::managed_store::ManagedStore>>,
     record_db: Option<std::path::PathBuf>,
@@ -184,12 +199,7 @@ pub(super) fn clean_up_on_termination(
         })
         .await;
         if let Some(store) = store {
-            store
-                .stop_on_exit_after_closing(
-                    release_store_connection(store_connection),
-                    crate::spacetime::managed_store::STORE_CLOSE_TIMEOUT,
-                )
-                .await;
+            stop_managed_store_on_exit(&store, store_connection).await;
         }
         if let Some(data_dir) = record_db {
             crate::startup::forget_store_server(&data_dir);

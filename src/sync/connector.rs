@@ -180,9 +180,10 @@ pub trait StoreConnector: Send + Sync {
     /// (`startup.allium: CloseTheStoreConnectionWhenTheBoardExits`), and
     /// return once the store has acknowledged the close.
     ///
-    /// Unbounded here: the caller holds the bound. Every later `connect` is
-    /// refused, because the reconnect loop is still running while the board
-    /// exits.
+    /// Unbounded here: the caller holds the bound. A connector that can
+    /// reconnect refuses every later `connect`, because the reconnect loop is
+    /// still running while the board exits; the default, for one that cannot,
+    /// only disconnects.
     async fn release(&self) {
         self.disconnect().await;
     }

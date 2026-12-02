@@ -63,10 +63,7 @@ fn install() {
             *meta.level() <= LevelFilter::DEBUG && capturing()
         })
         .with_max_level_hint(LevelFilter::DEBUG);
-        let layer = tracing_subscriber::fmt::layer()
-            .with_writer(capture_writer)
-            .with_ansi(false)
-            .with_filter(filter);
+        let layer = crate::app_log::layer(capture_writer).with_filter(filter);
         tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer))
             .expect("test_log owns the test binary's global subscriber");
         tracing::callsite::rebuild_interest_cache();

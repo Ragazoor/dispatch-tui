@@ -153,7 +153,6 @@ impl StoreConnector for SpacetimeSdkConnector {
         if let Some(connection) = previous {
             let _ = connection.disconnect();
         }
-        self.closed.lock().unwrap_or_else(|e| e.into_inner()).take();
         // The rows belonged to that connection. Left behind they would be a
         // board's contents on screen with nothing live behind them, which is
         // the read-through `SharedRows` exists not to have.
@@ -166,7 +165,6 @@ impl StoreConnector for SpacetimeSdkConnector {
 
     async fn release(&self) {
         self.released.store(true, Ordering::SeqCst);
-        // Taken before `disconnect`, which drops it along with the connection.
         let closed = self.closed.lock().unwrap_or_else(|e| e.into_inner()).take();
         self.disconnect().await;
         if let Some(closed) = closed {
@@ -174,6 +172,8 @@ impl StoreConnector for SpacetimeSdkConnector {
             // either way there is nothing left to wait for.
             let _ = closed.await;
         }
+        // The close just acknowledged was asked for, not an outage.
+        self.take_dropped();
     }
 
     async fn take_drop(&self) -> Option<String> {

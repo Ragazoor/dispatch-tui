@@ -581,12 +581,7 @@ pub async fn run_tui(
     leave_tui_terminal(&mut terminal)?;
 
     if let Some(store) = target.managed() {
-        store
-            .stop_on_exit_after_closing(
-                release_store_connection(store_connection),
-                crate::spacetime::managed_store::STORE_CLOSE_TIMEOUT,
-            )
-            .await;
+        stop_managed_store_on_exit(store, store_connection).await;
     }
 
     // `sync.allium: StopOnAUserIdentityConflict`: the board left on its own,
@@ -910,7 +905,7 @@ use event_loop::{await_split_restores, run_loop};
 use store_target::record_store_server_for;
 use store_target::{
     abort_managed_startup, clean_up_on_termination, connect_to_store,
-    forget_stale_store_record_for, release_store_connection, select_store_target,
+    forget_stale_store_record_for, select_store_target, stop_managed_store_on_exit,
     watch_managed_store, ManagedStoreGuard, StoreRecordGuard, StoreTarget,
 };
 
