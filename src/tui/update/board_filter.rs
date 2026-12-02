@@ -295,7 +295,7 @@ impl App {
             ),
             (
                 crate::models::REPO_FILTER_KEY,
-                serde_json::to_string(&paths).unwrap_or_else(|_| "[]".to_string()),
+                serde_json::Value::from(paths).to_string(),
             ),
             (
                 crate::models::REPO_FILTER_MODE_KEY,
@@ -348,7 +348,7 @@ impl App {
 fn sorted_ids_json(ids: impl Iterator<Item = i64>) -> String {
     let mut ids: Vec<i64> = ids.collect();
     ids.sort_unstable();
-    serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_string())
+    serde_json::Value::from(ids).to_string()
 }
 
 /// One walk of the epic tree for the filter overlay: the inputs that stay the

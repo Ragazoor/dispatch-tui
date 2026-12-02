@@ -63,7 +63,10 @@ impl App {
     }
 
     pub(in crate::tui) fn handle_error(&mut self, msg: String) -> Vec<Command> {
-        self.status.error_popup = Some(msg);
+        self.status.error_popup = Some(match self.status.error_popup.take() {
+            Some(shown) if shown != msg => format!("{shown}\n\n{msg}"),
+            _ => msg,
+        });
         vec![]
     }
 
@@ -253,7 +256,12 @@ impl App {
     /// was passing exactly `draft.repo_path`, and a parameter that can only
     /// hold one value is a chance to pass the wrong one.
     pub(in crate::tui) fn finish_task_creation(&mut self) -> Vec<Command> {
-        let mut draft = self.input.task_draft.take().unwrap_or_default();
+        let Some(mut draft) = self.input.task_draft.take() else {
+            self.input.mode = InputMode::Normal;
+            self.status
+                .set("Cannot create the task: its form was lost".to_string());
+            return vec![];
+        };
         let base_branch = draft.base_branch.clone();
         let repo_path = draft.repo_path.clone();
         self.input.mode = InputMode::Normal;
@@ -383,8 +391,12 @@ impl App {
             }
             InputMode::InputEpicDescription => {
                 super::epic_input::apply_epic_description(&mut self.input, value);
-                let draft = self.input.epic_draft.take().unwrap_or_default();
                 self.input.mode = InputMode::Normal;
+                let Some(draft) = self.input.epic_draft.take() else {
+                    self.status
+                        .set("Cannot create the epic: its form was lost".to_string());
+                    return vec![];
+                };
                 self.status.clear();
                 vec![Command::Epic(crate::tui::commands::EpicCommand::Insert(
                     draft,

@@ -315,6 +315,26 @@ fn in_an_epic_nothing_orchestrates_it_asks_and_y_switches_one_on() {
 }
 
 #[test]
+fn the_orchestrator_key_before_the_host_id_is_known_says_so() {
+    let mut app = covered_app(on_ten(true));
+    app.local_host_id = None;
+    enter(&mut app, 10);
+
+    let cmds = press(&mut app, EpicMessage::OpenOrchestrator);
+
+    assert!(cmds.is_empty(), "{cmds:?}");
+    assert!(
+        app.status
+            .message
+            .as_deref()
+            .unwrap_or_default()
+            .contains("host id is not known"),
+        "{:?}",
+        app.status.message
+    );
+}
+
+#[test]
 fn a_live_orchestrator_opens_its_window() {
     let mut app = covered_app(on_ten(true));
     enter(&mut app, 10);

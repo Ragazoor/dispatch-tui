@@ -125,6 +125,11 @@ impl App {
                     }));
                     true
                 }
+                None if !editor.staged.is_empty() => {
+                    editor.notice =
+                        Some("Nothing was saved: this board has no key override file".to_string());
+                    true
+                }
                 _ => false,
             },
             "key_editor_search" => {
@@ -272,7 +277,14 @@ impl App {
         &mut self,
         result: Result<bool, Vec<String>>,
     ) -> Vec<Command> {
-        if let Some(editor) = self.key_editor_mut() {
+        let Some(editor) = self.key_editor_mut() else {
+            if let Err(problems) = result {
+                self.status
+                    .set(format!("The keys were not saved: {}", problems.join(" ")));
+            }
+            return vec![];
+        };
+        {
             match result {
                 Ok(written) => {
                     editor.staged.clear();

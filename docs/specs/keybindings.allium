@@ -1412,6 +1412,9 @@ rule SaveKeyEdits {
         -- pane opened before then already uses them), or, when the file
         -- already said what was staged, that nothing was written. With
         -- nothing staged, the key changes nothing and records nothing.
+        -- A board that has no override file location writes nothing and
+        -- the editor says so. A refused save that answers after the editor
+        -- closed shows in the status bar instead.
 }
 
 rule CloseKeyEditor {

@@ -290,6 +290,50 @@ fn a_swap_clashes_after_its_first_edit_and_is_clean_after_its_second() {
 }
 
 #[test]
+fn saving_with_no_override_file_says_nothing_was_saved() {
+    let row = row_of(KeyNamespace::BoardNormal, "navigate_row_down");
+    let mut app = editor_on(row);
+    app.key_override_file = None;
+    app.input
+        .key_editor
+        .as_deref_mut()
+        .unwrap()
+        .stage(row, strings(&["j", "Down", "F12"]));
+
+    let cmds = app.handle_key(ch('w'));
+
+    assert!(
+        !cmds.iter().any(|c| matches!(
+            c,
+            Command::Settings(SettingsCommand::SaveKeyOverrides { .. })
+        )),
+        "{cmds:?}"
+    );
+    assert!(
+        editor(&app)
+            .notice
+            .as_deref()
+            .is_some_and(|n| n.contains("Nothing was saved")),
+        "{:?}",
+        editor(&app).notice
+    );
+}
+
+#[test]
+fn a_refused_save_after_the_editor_closed_is_still_shown() {
+    let mut app = help_app();
+    app.handle_key_editor_saved(Err(vec!["the file is gone".to_string()]));
+    assert!(
+        app.status
+            .message
+            .as_deref()
+            .is_some_and(|m| m.contains("the file is gone")),
+        "{:?}",
+        app.status.message
+    );
+}
+
+#[test]
 fn saving_with_nothing_staged_does_nothing() {
     let mut app = editor_on(0);
     let cmds = app.handle_key(ch('w'));

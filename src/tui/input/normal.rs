@@ -37,6 +37,8 @@ impl App {
     pub(in crate::tui) fn run_normal(&mut self, b: &KeyBinding, label: &str) -> Vec<Command> {
         self.try_run_normal(b, label).unwrap_or_else(|| {
             tracing::warn!(action = b.action, "board.normal action has no handler arm");
+            self.status
+                .set(format!("The key's action {} does nothing here", b.action));
             Vec::new()
         })
     }

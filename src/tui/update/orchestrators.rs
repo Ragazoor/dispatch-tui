@@ -147,7 +147,12 @@ impl App {
             },
         };
         let title = self.board.epic_label(target);
-        let host = self.local_host_id.clone().unwrap_or_default();
+        let Some(host) = self.local_host_id.clone() else {
+            self.status.set(format!(
+                "Cannot open the orchestrator of {title}: this machine's host id is not known yet"
+            ));
+            return vec![];
+        };
         let Some(o) = self.board.orchestration.orchestrator_on(target, &host) else {
             self.status.set(format!(
                 "The orchestrator of {title} has not started on this machine yet"
