@@ -1092,6 +1092,10 @@ rule ResumeTask {
     -- and this rule reattaches to it. See the guidance below for why the other
     -- three preconditions do not already imply this one.
     requires: task.is_locally_owned
+    -- No dispatch of this task is in flight on this board: it is not a
+    -- DispatchingFeedback member (a pending ask, or an open request row).
+    -- See "== Not while a dispatch is in flight ==" below.
+    requires: not dispatching(task)
 
     -- current_agent(task).tmux_window = null is a persisted-field precondition, not proof
     -- that no live tmux window exists: the field can go stale (a race, or a
@@ -1119,6 +1123,22 @@ rule ResumeTask {
         -- launch, so every precondition and ensures here holds for each.
         -- Only Space sets go_to_task: once the window is recorded the board
         -- goes to it (split-pane.allium: GoToTaskSpaceResumed).
+        --
+        -- == Not while a dispatch is in flight ==
+        -- A backlog task keeps its worktree (tasks.allium: MoveTaskBackward),
+        -- and the dispatch claim writes running before provisioning starts.
+        -- So for the length of a dispatch the card reads running, with a
+        -- worktree and no window: every other precondition here holds. A
+        -- resume then starts `claude --continue` in the OLD worktree (which
+        -- may be in a repository the task no longer names), and provisioning
+        -- fails when it finds the window the resume made
+        -- (TmuxWindowNamesAreUnique). The board refuses the resume with a
+        -- status message instead, and writes and launches nothing.
+        -- Membership, not dispatch_in_flight: the claim-stamp half of that
+        -- test reads every recently active provisioned task as in flight
+        -- (agent hooks refresh the stamp), so it would refuse ordinary
+        -- resumes. A dispatch only another host can see is not guarded here;
+        -- its provisioning still refuses the duplicate window name.
         --
         -- == One resume per task at a time (ResumeTaskOncePerTask) ==
         -- The window is recorded only when the launch reports back, so the
@@ -2291,7 +2311,10 @@ surface DispatchingFeedback {
         -- shows "dispatching…" across the claim as well as across
         -- provisioning. A member is therefore normally backlog (asked, not yet
         -- claimed) or running with worktree = null (claimed, being
-        -- provisioned), and the indicator takes priority over every
+        -- provisioned) — or running with the worktree a backlog task kept
+        -- from an earlier session, which Space and ResumeTask must not treat
+        -- as resumable while it is a member (ResumeTask's
+        -- `not dispatching(task)`) — and the indicator takes priority over every
         -- status-derived one precisely so the claim's early running write does
         -- not make an in-flight dispatch render as a live agent. The pending
         -- part hands over to the open part without a gap: it is dropped when

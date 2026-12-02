@@ -554,11 +554,16 @@ enum KeyReceiver { dispatch | tmux }
 --                              nor worktree and no dispatch
 --                              possibly in flight
 --   task_dispatching          "on a task whose dispatch is      activate_unavailable
---                              still starting": no window, no
---                              worktree, a dispatch possibly
---                              in flight, not stuck
+--                              still starting": no window, and
+--                              either no worktree, a dispatch
+--                              possibly in flight and not
+--                              stuck, or a worktree kept from
+--                              an earlier session while the
+--                              task is a DispatchingFeedback
+--                              member (this outranks stuck)
 --   task_with_worktree        "on a task with a worktree but    resume_task
---                              no window", not stuck
+--                              no window", not stuck and not a
+--                              DispatchingFeedback member
 --   task_without_worktree     "on a task with neither window    activate_unavailable
 --                              nor worktree", not stuck and no
 --                              dispatch in flight — a Review

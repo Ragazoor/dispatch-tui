@@ -107,6 +107,10 @@ impl App {
         if task.status == TaskStatus::Backlog {
             return Some(C::BacklogTask);
         }
+        let has_worktree = task.worktree.is_some();
+        if has_worktree && self.is_dispatching(task.id) {
+            return Some(C::TaskDispatching);
+        }
         let now = chrono::Utc::now();
         let in_flight = self.dispatch_may_be_in_flight(task, now);
         // Stale/Crashed, or Running with nothing provisioned behind it and no
@@ -118,7 +122,6 @@ impl App {
         if stuck {
             return Some(C::StuckTask);
         }
-        let has_worktree = task.worktree.is_some();
         if !has_worktree && in_flight {
             return Some(C::TaskDispatching);
         }
