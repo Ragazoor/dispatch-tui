@@ -4,7 +4,7 @@
 //! sets `task.epic_id` (or clears it for the "— no parent —" sentinel) rather
 //! than reparenting an epic.
 
-use crate::models::{EpicId, TaskId};
+use crate::models::TaskId;
 
 use super::super::types::*;
 use super::super::{truncate_title, App, MoveTaskPickerState, TITLE_DISPLAY_LENGTH};
@@ -60,21 +60,26 @@ impl App {
             .as_ref()
             .and_then(|p| p.tree_state.borrow().selected().last().cloned());
 
-        let new_epic: Option<EpicId> = match selected_id.as_deref() {
-            Some(s) if s != crate::tui::types::REPARENT_NO_PARENT_SENTINEL => s
-                .strip_prefix("epic:")
-                .and_then(|n| n.parse::<i64>().ok())
-                .map(EpicId),
-            _ => None,
-        };
+        let new_epic =
+            match super::epic_input::picker_target(selected_id.as_deref(), &self.board.epics) {
+                Ok(target) => target,
+                Err(reason) => {
+                    self.status.set(reason);
+                    return vec![];
+                }
+            };
 
-        let moving_title = self
+        let Some(moving_title) = self
             .board
             .tasks
             .iter()
             .find(|t| t.id == task_id)
             .map(|t| truncate_title(&t.title, TITLE_DISPLAY_LENGTH))
-            .unwrap_or_default();
+        else {
+            self.status
+                .set("Cannot move: the task is no longer on the board".to_string());
+            return vec![];
+        };
 
         let batch_len = self
             .interaction
@@ -94,8 +99,9 @@ impl App {
                     .epics
                     .iter()
                     .find(|e| e.id == eid)
-                    .map(|e| truncate_title(&e.title, TITLE_DISPLAY_LENGTH))
-                    .unwrap_or_else(|| "the epic".to_string());
+                    .map_or_else(String::new, |e| {
+                        truncate_title(&e.title, TITLE_DISPLAY_LENGTH)
+                    });
                 if batch_len > 0 {
                     format!("Move {batch_len} tasks to {epic_label}? {keys}")
                 } else {

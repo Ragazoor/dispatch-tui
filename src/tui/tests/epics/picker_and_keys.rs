@@ -100,10 +100,6 @@ fn reparent_confirm_with_no_parent_selected_transitions_to_confirm_mode() {
     let mut app = App::new(vec![]);
     app.board.epics = vec![make_epic(10), make_epic(20)];
     app.update(Message::Epic(EpicMessage::StartReparent(EpicId(10))));
-    // select_first picks "— no parent —" (our sentinel)
-    if let Some(picker) = &app.interaction.reparent_picker {
-        picker.tree_state.borrow_mut().select_first();
-    }
 
     app.update(Message::Epic(EpicMessage::ReparentConfirm));
 
@@ -426,6 +422,48 @@ fn reparent_target_epics_keeps_eligible_epics() {
 // Picker item pre-computation
 // ---------------------------------------------------------------------------
 
+/// Opens the reparent picker for epic 1 with epic 2 on the board, sets the
+/// picker's selection to `selected` and presses confirm.
+fn confirm_reparent_with_selection(selected: Option<&str>) -> App {
+    let mut app = App::new(vec![]);
+    app.board.epics = vec![make_epic(1), make_epic(2)];
+    app.update(Message::Epic(
+        crate::tui::messages::EpicMessage::StartReparent(EpicId(1)),
+    ));
+    let picker = app.interaction.reparent_picker.as_ref().unwrap();
+    let path = selected.map(|s| vec![s.to_string()]).unwrap_or_default();
+    picker.tree_state.borrow_mut().select(path);
+    app.update(Message::Epic(
+        crate::tui::messages::EpicMessage::ReparentConfirm,
+    ));
+    app
+}
+
+#[test]
+fn a_reparent_picker_without_a_readable_target_opens_no_confirmation() {
+    for selected in [None, Some("epic:abc"), Some("bogus"), Some("epic:99")] {
+        let app = confirm_reparent_with_selection(selected);
+        assert_eq!(
+            app.input.mode,
+            InputMode::ReparentEpic(EpicId(1)),
+            "{selected:?}"
+        );
+        assert!(app.status.message.is_some(), "{selected:?}");
+    }
+}
+
+#[test]
+fn only_the_no_parent_row_asks_to_make_a_root_epic() {
+    let app = confirm_reparent_with_selection(Some(crate::tui::types::REPARENT_NO_PARENT_SENTINEL));
+    assert_eq!(
+        app.input.mode,
+        InputMode::ConfirmReparentEpic {
+            epic_id: EpicId(1),
+            new_parent: None
+        }
+    );
+}
+
 #[test]
 fn reparent_picker_has_prebuilt_tree_items_on_open() {
     let mut app = App::new(vec![]);
@@ -586,6 +624,8 @@ fn space_confirms_in_reparent_picker_and_does_not_expand() {
     let mut app = App::new(vec![]);
     app.board.epics = vec![make_epic(10), make_epic(20)];
     app.update(Message::Epic(EpicMessage::StartReparent(EpicId(20))));
+    // Tree keys move over the rows last drawn.
+    render_to_buffer(&mut app, 120, 40);
     app.handle_key(make_key(KeyCode::Char('j')));
 
     app.handle_key(make_key(KeyCode::Char(' ')));

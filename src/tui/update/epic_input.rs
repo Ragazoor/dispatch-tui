@@ -128,19 +128,22 @@ pub(in crate::tui) fn reparent_confirm(
         .as_ref()
         .and_then(|p| p.selected_id());
 
-    let new_parent: Option<EpicId> = match selected_id.as_deref() {
-        Some(s) if s != crate::tui::types::REPARENT_NO_PARENT_SENTINEL => s
-            .strip_prefix("epic:")
-            .and_then(|n| n.parse::<i64>().ok())
-            .map(EpicId),
-        _ => None,
+    let new_parent = match picker_target(selected_id.as_deref(), epics) {
+        Ok(target) => target,
+        Err(reason) => {
+            status.set(reason);
+            return;
+        }
     };
 
-    let moving_title = epics
+    let Some(moving_title) = epics
         .iter()
         .find(|e| e.id == epic_id)
         .map(|e| truncate_title(&e.title, TITLE_DISPLAY_LENGTH))
-        .unwrap_or_default();
+    else {
+        status.set("Cannot reparent: the epic is no longer on the board".to_string());
+        return;
+    };
 
     let keys = crate::keybindings::yes_no_hint(
         table,
@@ -152,8 +155,9 @@ pub(in crate::tui) fn reparent_confirm(
             let parent_label = epics
                 .iter()
                 .find(|e| e.id == pid)
-                .map(|e| truncate_title(&e.title, TITLE_DISPLAY_LENGTH))
-                .unwrap_or_else(|| "the epic".to_string());
+                .map_or_else(String::new, |e| {
+                    truncate_title(&e.title, TITLE_DISPLAY_LENGTH)
+                });
             format!("Reparent {moving_title} under {parent_label}? {keys}")
         }
     };
@@ -222,4 +226,29 @@ pub(in crate::tui) fn reparent_cancel(
         _ => {}
     }
     vec![]
+}
+
+/// The epic a reparent or move-to-epic picker's selection names: `Ok(None)`
+/// for the no-parent row only, `Ok(Some)` for an epic on the board, and an
+/// error message for anything else (`epics.allium: ReparentEpicFromTui`,
+/// `tasks.allium: MoveTaskToEpic`).
+pub(in crate::tui) fn picker_target(
+    selected: Option<&str>,
+    epics: &[Epic],
+) -> Result<Option<EpicId>, String> {
+    let Some(selected) = selected else {
+        return Err("No epic is selected in the picker".to_string());
+    };
+    if selected == crate::tui::types::REPARENT_NO_PARENT_SENTINEL {
+        return Ok(None);
+    }
+    let id = selected
+        .strip_prefix("epic:")
+        .and_then(|n| n.parse::<i64>().ok())
+        .map(EpicId)
+        .ok_or_else(|| format!("The picker's selection {selected:?} names no epic"))?;
+    if !epics.iter().any(|e| e.id == id) {
+        return Err(format!("Epic #{} is no longer on the board", id.0));
+    }
+    Ok(Some(id))
 }

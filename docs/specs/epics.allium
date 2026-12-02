@@ -1183,6 +1183,11 @@ rule ReparentEpicFromTui {
             RecalculateEpicStatus(was_child_of)
 
     @guidance
+        -- Only the picker's "no parent" row confirms a null new_parent. A
+        -- picker with no selection, a selection that names no epic, an epic
+        -- that has left the board, or a moving epic that has, opens no
+        -- confirmation: the picker stays open and the status bar says why.
+        --
         -- Triggered from the kanban board when the user presses `m` on an
         -- epic card (not when inside the epic view). A collapsible tree
         -- overlay lists only epics that are relevant reparent targets: it

@@ -1471,6 +1471,11 @@ rule MoveTaskToEpic {
         if target != prior_epic: TaskRelinked(task: task)
 
     @guidance
+        -- Only the picker's "no parent" row confirms a null new_epic (a
+        -- detach). A picker with no selection, a selection that names no
+        -- epic, an epic that has left the board, or a task that has, opens no
+        -- confirmation: the picker stays open and the status bar says why.
+        --
         -- Triggered from the kanban board or an epic view by pressing `m`
         -- on a task card (when `m` is pressed on an epic card it runs the
         -- epic ReparentEpic flow instead — see epics.allium). Operates on

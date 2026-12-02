@@ -49,10 +49,6 @@ fn move_to_epic_confirm_with_no_parent_selected_detaches() {
     let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
     app.board.epics = vec![make_epic(10), make_epic(20)];
     app.update(Message::Task(TaskMessage::StartMoveToEpic(TaskId(1))));
-    // select_first picks the "— no parent —" sentinel.
-    if let Some(picker) = &app.interaction.move_task_picker {
-        picker.tree_state.borrow_mut().select_first();
-    }
 
     app.update(Message::Task(TaskMessage::MoveToEpicConfirm));
 
@@ -203,6 +199,66 @@ fn start_move_to_epic_without_current_epic_starts_on_no_parent() {
     );
 }
 
+/// Opens the picker for task 1 with epic 10 on the board, sets the picker's
+/// selection to `selected` and presses confirm.
+fn confirm_move_with_selection(selected: Option<&str>) -> App {
+    let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
+    app.board.epics = vec![make_epic(10)];
+    app.update(Message::Task(TaskMessage::StartMoveToEpic(TaskId(1))));
+    let picker = app.interaction.move_task_picker.as_ref().unwrap();
+    let mut state = picker.tree_state.borrow_mut();
+    match selected {
+        Some(id) => {
+            state.select(vec![id.to_string()]);
+        }
+        None => {
+            state.select(vec![]);
+        }
+    }
+    drop(state);
+    app.update(Message::Task(TaskMessage::MoveToEpicConfirm));
+    app
+}
+
+#[test]
+fn a_move_picker_without_a_readable_target_opens_no_confirmation() {
+    for selected in [None, Some("epic:abc"), Some("bogus"), Some("epic:99")] {
+        let app = confirm_move_with_selection(selected);
+        assert_eq!(
+            app.input.mode,
+            InputMode::MoveTaskToEpic(TaskId(1)),
+            "{selected:?}"
+        );
+        assert!(
+            app.status.message.is_some(),
+            "{selected:?}: the refusal is shown"
+        );
+    }
+}
+
+#[test]
+fn only_the_no_parent_row_asks_to_detach() {
+    let app = confirm_move_with_selection(Some(crate::tui::types::REPARENT_NO_PARENT_SENTINEL));
+    assert_eq!(
+        app.input.mode,
+        InputMode::ConfirmMoveTaskToEpic {
+            task_id: TaskId(1),
+            new_epic: None
+        }
+    );
+}
+
+#[test]
+fn a_move_picker_for_a_task_gone_from_the_board_opens_no_confirmation() {
+    let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
+    app.board.epics = vec![make_epic(10)];
+    app.update(Message::Task(TaskMessage::StartMoveToEpic(TaskId(1))));
+    app.board.tasks.clear();
+    app.update(Message::Task(TaskMessage::MoveToEpicConfirm));
+    assert_eq!(app.input.mode, InputMode::MoveTaskToEpic(TaskId(1)));
+    assert!(app.status.message.is_some());
+}
+
 #[test]
 fn space_confirms_in_move_to_epic_picker_and_does_not_expand() {
     let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
@@ -248,9 +304,6 @@ fn move_to_epic_with_selection_moves_every_selected_task() {
     app.select.tasks.insert(TaskId(3));
 
     app.update(Message::Task(TaskMessage::StartMoveToEpic(TaskId(1))));
-    if let Some(picker) = &app.interaction.move_task_picker {
-        picker.tree_state.borrow_mut().select_first();
-    }
     app.update(Message::Task(TaskMessage::MoveToEpicConfirm));
     let msg = app.status.message.clone().unwrap_or_default();
     assert!(
@@ -297,9 +350,6 @@ fn move_to_epic_without_selection_moves_only_the_cursor_task() {
         make_task(2, TaskStatus::Backlog),
     ]);
     app.update(Message::Task(TaskMessage::StartMoveToEpic(TaskId(2))));
-    if let Some(picker) = &app.interaction.move_task_picker {
-        picker.tree_state.borrow_mut().select_first();
-    }
     app.update(Message::Task(TaskMessage::MoveToEpicConfirm));
     let cmds = app.update(Message::Task(TaskMessage::MoveToEpicExecute));
 
@@ -325,9 +375,6 @@ fn move_to_epic_says_when_selected_epics_were_skipped() {
     app.select.tasks.insert(TaskId(2));
     app.select.epics.insert(crate::models::EpicId(9));
     app.update(Message::Task(TaskMessage::StartMoveToEpic(TaskId(1))));
-    if let Some(picker) = &app.interaction.move_task_picker {
-        picker.tree_state.borrow_mut().select_first();
-    }
     app.update(Message::Task(TaskMessage::MoveToEpicConfirm));
     app.update(Message::Task(TaskMessage::MoveToEpicExecute));
 
