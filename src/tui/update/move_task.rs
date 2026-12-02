@@ -88,20 +88,12 @@ impl App {
             .map_or(0, |p| p.batch.len());
 
         let keys = self.yes_no(crate::keybindings::KeyNamespace::BoardConfirmMoveToEpic);
-        let msg = match new_epic {
+        let msg = match &new_epic {
             None if batch_len > 0 => {
                 format!("Detach {batch_len} tasks from their epics? {keys}")
             }
             None => format!("Detach {moving_title} from its epic? {keys}"),
-            Some(eid) => {
-                let epic_label = self
-                    .board
-                    .epics
-                    .iter()
-                    .find(|e| e.id == eid)
-                    .map_or_else(String::new, |e| {
-                        truncate_title(&e.title, TITLE_DISPLAY_LENGTH)
-                    });
+            Some((_, epic_label)) => {
                 if batch_len > 0 {
                     format!("Move {batch_len} tasks to {epic_label}? {keys}")
                 } else {
@@ -110,7 +102,10 @@ impl App {
             }
         };
 
-        self.input.mode = InputMode::ConfirmMoveTaskToEpic { task_id, new_epic };
+        self.input.mode = InputMode::ConfirmMoveTaskToEpic {
+            task_id,
+            new_epic: new_epic.map(|(id, _)| id),
+        };
         self.status.set(msg);
         vec![]
     }

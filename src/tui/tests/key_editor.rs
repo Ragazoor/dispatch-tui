@@ -331,6 +331,8 @@ fn a_refused_save_after_the_editor_closed_is_still_shown() {
         "{:?}",
         app.status.message
     );
+    let buf = render_to_buffer(&mut app, 160, 40);
+    assert!(buffer_contains(&buf, "the file is gone"));
 }
 
 #[test]

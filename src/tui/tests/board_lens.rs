@@ -171,11 +171,28 @@ fn a_confirmed_move_to_done_also_clears_the_cards_flat_active_hides() {
 
 #[test]
 fn a_batch_move_to_an_epic_keeps_only_the_refused_cards_selected() {
-    assert_hidden_selection_cleared_by(vec![idle_done(1), live_done(2)], |app| {
-        app.update(Message::Task(
-            crate::tui::messages::TaskMessage::BatchMoved { refused: vec![] },
-        ));
-    });
+    let mut app = App::new(vec![idle_done(1), live_done(2), live_done(3)]);
+    app.board.epics = vec![make_epic(10)];
+    select(&mut app, 1);
+    select(&mut app, 2);
+    select(&mut app, 3);
+    app.update(Message::Epic(
+        crate::tui::messages::EpicMessage::ToggleSelect(EpicId(10)),
+    ));
+    cycle_lens_to(&mut app, Lens::FlatActive);
+
+    app.update(Message::Task(
+        crate::tui::messages::TaskMessage::BatchMoved {
+            refused: vec![TaskId(2)],
+        },
+    ));
+    cycle_lens_to(&mut app, Lens::Flat);
+
+    assert_eq!(
+        app.selected_tasks().iter().copied().collect::<Vec<_>>(),
+        vec![TaskId(2)]
+    );
+    assert!(app.select.epics.is_empty());
 }
 
 #[test]

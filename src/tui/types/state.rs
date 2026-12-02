@@ -168,6 +168,21 @@ pub struct StatusState {
 }
 
 impl StatusState {
+    /// Adds `msg` to the error popup below what it already shows.
+    pub(in crate::tui) fn show_error(&mut self, msg: String) {
+        const SEPARATOR: &str = "\n\n";
+        const KEPT: usize = 3;
+        let mut shown: Vec<String> = self
+            .error_popup
+            .take()
+            .map(|s| s.split(SEPARATOR).map(str::to_string).collect())
+            .unwrap_or_default();
+        shown.retain(|m| *m != msg);
+        shown.push(msg);
+        let skip = shown.len().saturating_sub(KEPT);
+        self.error_popup = Some(shown[skip..].join(SEPARATOR));
+    }
+
     /// Set a transient status message with auto-clear timestamp.
     pub(in crate::tui) fn set(&mut self, msg: String) {
         self.show(msg, false);
@@ -683,8 +698,6 @@ impl SelectionState {
         !self.tasks.is_empty() || !self.epics.is_empty()
     }
 
-    /// Empties the selection, the cards the only-active filter hides
-    /// included.
     pub fn clear(&mut self) {
         self.tasks.clear();
         self.epics.clear();
@@ -692,9 +705,9 @@ impl SelectionState {
         self.parked_epics.clear();
     }
 
-    /// Narrows the task selection to `keep`, dropping every hidden card.
     pub(in crate::tui) fn keep_only_tasks(&mut self, keep: &[TaskId]) {
         self.tasks.retain(|id| keep.contains(id));
+        self.epics.clear();
         self.parked_tasks.clear();
         self.parked_epics.clear();
     }

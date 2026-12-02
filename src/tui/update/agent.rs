@@ -767,7 +767,7 @@ impl App {
         error: String,
     ) -> Vec<Command> {
         self.resuming.remove(&id);
-        self.status.error_popup = Some(error);
+        self.status.show_error(error);
         vec![]
     }
 

@@ -63,10 +63,7 @@ impl App {
     }
 
     pub(in crate::tui) fn handle_error(&mut self, msg: String) -> Vec<Command> {
-        self.status.error_popup = Some(match self.status.error_popup.take() {
-            Some(shown) if shown != msg => format!("{shown}\n\n{msg}"),
-            _ => msg,
-        });
+        self.status.show_error(msg);
         vec![]
     }
 
@@ -360,7 +357,7 @@ impl App {
         match newly_failed.as_slice() {
             [] => {}
             [row] => {
-                self.status.error_popup = Some(format!(
+                self.status.show_error(format!(
                     "Dispatch of {} failed: {}",
                     self.board.task_label(row.task_id),
                     reason_of(row)
@@ -371,7 +368,7 @@ impl App {
                     .iter()
                     .map(|r| format!("{}: {}", self.board.task_label(r.task_id), reason_of(r)))
                     .collect();
-                self.status.error_popup = Some(format!(
+                self.status.show_error(format!(
                     "{} dispatches failed — {}",
                     rows.len(),
                     each.join("; ")

@@ -1440,6 +1440,7 @@ rule BatchMoveToEpic {
         for task in tasks:
             MoveTaskToEpic(task, new_epic)
         selection.selected_tasks = {task in tasks where task.refused}
+        selection.selected_epics = {}
 
     @guidance
         -- [m] with one or more tasks selected and the cursor on a task

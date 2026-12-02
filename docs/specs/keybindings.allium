@@ -1115,6 +1115,9 @@ rule BoardShowsKeyLoadErrors {
         -- Another error the board raises before the popup is dismissed (a
         -- failed dispatch the restart sweep reports) does not replace it:
         -- that error shows first, and the load errors once it is dismissed.
+        -- A second error raised while the popup shows one does not replace
+        -- it either: the popup lists them, newest last, keeps the three
+        -- newest distinct ones, and one dismiss clears them all.
         -- The popup grows to fit the list and fits an 80x24 board: it shows
         -- the first three errors and says how many more there are, and a
         -- message that lists every valid name (unknown_namespace,

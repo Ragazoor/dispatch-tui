@@ -448,7 +448,14 @@ fn a_reparent_picker_without_a_readable_target_opens_no_confirmation() {
             InputMode::ReparentEpic(EpicId(1)),
             "{selected:?}"
         );
-        assert!(app.status.message.is_some(), "{selected:?}");
+        let said = app.status.message.clone().unwrap_or_default();
+        assert!(!said.is_empty(), "{selected:?}");
+        let mut app = app;
+        let buf = render_to_buffer(&mut app, 160, 40);
+        assert!(
+            buffer_contains(&buf, &said),
+            "{selected:?}: {said:?} is drawn"
+        );
     }
 }
 

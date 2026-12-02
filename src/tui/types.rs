@@ -290,8 +290,7 @@ pub enum InputMode {
     InputEpicTitle,
     InputEpicDescription,
     /// Single-epic permanent delete (`epics.allium: ConfirmDeleteEpic`),
-    /// guarded on the epic's whole subtree being done. Holds the epic the
-    /// prompt names, so a reload under the prompt cannot redirect `y`.
+    /// guarded on the epic's whole subtree being done.
     ConfirmDeleteEpic(EpicId),
     /// Shown after `EditEpic` applies a `feed_command` change that conflicts
     /// with an existing `core/PollOwner` claim (`epics.allium: EditEpic`,
@@ -317,8 +316,6 @@ pub enum InputMode {
     BoardFilter,
     /// Typing the Epics tab's `/` title search inside the board filter.
     BoardFilterSearch,
-    /// Holds the path the prompt names, so a reload under the prompt cannot
-    /// redirect `y`.
     ConfirmDeleteRepoPath(String),
     ConfirmQuit,
     ConfirmTrustRepo {

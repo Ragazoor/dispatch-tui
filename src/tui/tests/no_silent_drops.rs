@@ -79,4 +79,17 @@ fn a_second_error_does_not_hide_the_first() {
         shown.contains("first") && shown.contains("second"),
         "{shown}"
     );
+    let buf = render_to_buffer(&mut app, 100, 30);
+    assert!(buffer_contains(&buf, "first") && buffer_contains(&buf, "second"));
+}
+
+#[test]
+fn the_error_popup_keeps_the_three_newest_distinct_errors() {
+    let mut app = App::new(vec![]);
+    for msg in ["a1", "b2", "b2", "c3", "d4", "d4"] {
+        app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+            msg.to_string(),
+        )));
+    }
+    assert_eq!(app.error_popup(), Some("b2\n\nc3\n\nd4"));
 }

@@ -229,9 +229,13 @@ fn a_move_picker_without_a_readable_target_opens_no_confirmation() {
             InputMode::MoveTaskToEpic(TaskId(1)),
             "{selected:?}"
         );
+        let said = app.status.message.clone().unwrap_or_default();
+        assert!(!said.is_empty(), "{selected:?}: the refusal is shown");
+        let mut app = app;
+        let buf = render_to_buffer(&mut app, 160, 40);
         assert!(
-            app.status.message.is_some(),
-            "{selected:?}: the refusal is shown"
+            buffer_contains(&buf, &said),
+            "{selected:?}: {said:?} is drawn"
         );
     }
 }

@@ -149,22 +149,16 @@ pub(in crate::tui) fn reparent_confirm(
         table,
         crate::keybindings::KeyNamespace::BoardConfirmReparentEpic,
     );
-    let msg = match new_parent {
+    let msg = match &new_parent {
         None => format!("Make {moving_title} a root epic? {keys}"),
-        Some(pid) => {
-            let parent_label = epics
-                .iter()
-                .find(|e| e.id == pid)
-                .map_or_else(String::new, |e| {
-                    truncate_title(&e.title, TITLE_DISPLAY_LENGTH)
-                });
+        Some((_, parent_label)) => {
             format!("Reparent {moving_title} under {parent_label}? {keys}")
         }
     };
 
     input.mode = InputMode::ConfirmReparentEpic {
         epic_id,
-        new_parent,
+        new_parent: new_parent.map(|(id, _)| id),
     };
     status.set(msg);
 }
@@ -228,14 +222,13 @@ pub(in crate::tui) fn reparent_cancel(
     vec![]
 }
 
-/// The epic a reparent or move-to-epic picker's selection names: `Ok(None)`
-/// for the no-parent row only, `Ok(Some)` for an epic on the board, and an
-/// error message for anything else (`epics.allium: ReparentEpicFromTui`,
-/// `tasks.allium: MoveTaskToEpic`).
+/// The epic a reparent or move-to-epic picker's selection names, with its
+/// display title (`epics.allium: ReparentEpicFromTui`, `tasks.allium:
+/// MoveTaskToEpic`).
 pub(in crate::tui) fn picker_target(
     selected: Option<&str>,
     epics: &[Epic],
-) -> Result<Option<EpicId>, String> {
+) -> Result<Option<(EpicId, String)>, String> {
     let Some(selected) = selected else {
         return Err("No epic is selected in the picker".to_string());
     };
@@ -247,8 +240,12 @@ pub(in crate::tui) fn picker_target(
         .and_then(|n| n.parse::<i64>().ok())
         .map(EpicId)
         .ok_or_else(|| format!("The picker's selection {selected:?} names no epic"))?;
-    if !epics.iter().any(|e| e.id == id) {
-        return Err(format!("Epic #{} is no longer on the board", id.0));
-    }
-    Ok(Some(id))
+    let epic = epics
+        .iter()
+        .find(|e| e.id == id)
+        .ok_or_else(|| format!("Epic #{} is no longer on the board", id.0))?;
+    Ok(Some((
+        id,
+        truncate_title(&epic.title, TITLE_DISPLAY_LENGTH),
+    )))
 }
