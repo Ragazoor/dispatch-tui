@@ -85,9 +85,13 @@ impl InputMessage {
                 value,
             ),
             InputMessage::SubmitTag(tag) => forms::submit_tag(&mut app.input, &mut app.status, tag),
-            InputMessage::SubmitBaseBranch(value) => {
-                forms::submit_base_branch(&mut app.input, &mut app.status, value, app.key_table)
-            }
+            InputMessage::SubmitBaseBranch(value) => forms::submit_base_branch(
+                &mut app.input,
+                &mut app.status,
+                &app.board.repo_wrap_up_defaults,
+                value,
+                app.key_table,
+            ),
             InputMessage::StartSetDisplayName => app.handle_start_set_display_name(),
             InputMessage::SubmitDisplayName(name) => app.handle_submit_display_name(name),
             InputMessage::DefaultBranchDetected { branch, replacing } => {

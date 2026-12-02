@@ -24,6 +24,9 @@ pub struct BoardState {
     /// each list ordered most-recent-first (see docs/specs/dispatch.allium:
     /// surface BaseBranchPicker).
     pub(in crate::tui) repo_base_branches: HashMap<String, Vec<String>>,
+    /// Each saved repo path's default wrap-up mode, seeded into a new task's
+    /// draft at the wrap-up step (`tasks.allium: WrapUpStepSeedsTheRepositoryDefault`).
+    pub(in crate::tui) repo_wrap_up_defaults: HashMap<String, crate::models::WrapUpMode>,
     pub(in crate::tui) split: SplitState,
     /// This person's work packages, oldest first
     /// (`docs/specs/work-packages.allium`).

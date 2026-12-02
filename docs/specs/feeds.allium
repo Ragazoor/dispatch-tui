@@ -115,8 +115,10 @@ value FeedItem {
                               -- drops out is removed, and the item's return
                               -- inserts it afresh, taking the feed value again
                               -- (same tradeoff as status/repo_path). Absent
-                              -- leaves the Task's wrap_up_mode null (decide at
-                              -- wrap-up time). Used by the CVE-alert feed
+                              -- gives the Task its repository's default
+                              -- (tasks.allium:
+                              -- NewTaskTakesItsRepositoryWrapUpDefault), else
+                              -- null (decide at wrap-up time). Used by the CVE-alert feed
                               -- scripts (fetch-cve.sh, fetch-security.sh) to
                               -- default fix tasks to pr so wrap-up goes
                               -- straight to a PR — a CVE-shaped item defaults

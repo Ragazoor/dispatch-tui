@@ -25,9 +25,14 @@ impl MemoryReducerCaller {
     ) -> Result<(), String> {
         Self::validate_task_write(tables, &row, &self.now())?;
         // Mirrors the module's `store_task`: a created row is armed from its
-        // own schedule (schedules.allium: SetSchedule).
+        // own schedule (schedules.allium: SetSchedule) and takes its
+        // repository's wrap-up default.
         if row.id == 0 {
-            row = module::arm_created_task(row, &self.now())?;
+            let repos: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
+            row = module::with_repository_wrap_up_default(
+                module::arm_created_task(row, &self.now())?,
+                &repos,
+            );
         }
         if row.status == DONE && row.completed_at.is_empty() {
             row.completed_at = self.now();

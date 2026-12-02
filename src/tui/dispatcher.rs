@@ -27,6 +27,10 @@ pub(in crate::tui) fn dispatch(app: &mut App, msg: Message) -> Vec<Command> {
         Message::Split(sm) => sm.route(app),
         Message::RepoPathsUpdated(paths) => app.handle_repo_paths_updated(paths),
         Message::BaseBranchesUpdated(map) => app.handle_base_branches_updated(map),
+        Message::RepoWrapUpDefaultsUpdated(map) => {
+            app.board.repo_wrap_up_defaults = map;
+            vec![]
+        }
 
         Message::ClearSelection => {
             app.select.clear();

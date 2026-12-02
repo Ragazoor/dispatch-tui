@@ -13,6 +13,7 @@ pub struct RepoPath {
     pub verify_command: String,
     pub host: String,
     pub github_path: String,
+    pub default_wrap_up_mode: String,
 }
 
 impl __sdk::InModule for RepoPath {
@@ -29,6 +30,7 @@ pub struct RepoPathCols {
     pub verify_command: __sdk::__query_builder::Col<RepoPath, String>,
     pub host: __sdk::__query_builder::Col<RepoPath, String>,
     pub github_path: __sdk::__query_builder::Col<RepoPath, String>,
+    pub default_wrap_up_mode: __sdk::__query_builder::Col<RepoPath, String>,
 }
 
 impl __sdk::__query_builder::HasCols for RepoPath {
@@ -41,6 +43,10 @@ impl __sdk::__query_builder::HasCols for RepoPath {
             verify_command: __sdk::__query_builder::Col::new(table_name, "verify_command"),
             host: __sdk::__query_builder::Col::new(table_name, "host"),
             github_path: __sdk::__query_builder::Col::new(table_name, "github_path"),
+            default_wrap_up_mode: __sdk::__query_builder::Col::new(
+                table_name,
+                "default_wrap_up_mode",
+            ),
         }
     }
 }

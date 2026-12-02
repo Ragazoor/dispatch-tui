@@ -293,7 +293,7 @@ usually the right answer.",
                 },
                 "wrap_up_mode": {
                     "type": "string",
-                    "description": "Pre-set the wrap-up action: 'rebase' (rebase onto base_branch), 'pr' (create a PR), or 'done' (mark done immediately).",
+                    "description": "Pre-set the wrap-up action: 'rebase' (rebase onto base_branch), 'pr' (create a PR), or 'done' (mark done immediately). Omitted, the task takes its repository's default wrap-up mode when it has one.",
                     "enum": crate::models::WrapUpMode::ALL.iter().map(|m| m.as_str()).collect::<Vec<_>>()
                 },
                 "model": {
@@ -1014,6 +1014,27 @@ Returns the saved name.",
                 "name": { "type": "string", "description": "The display name, 1 to 64 characters after trimming." }
             },
             "required": ["name"]
+        };
+
+    async idempotent "default-wrap-up-mode_set" => tasks::handle_default_wrap_up_mode_set,
+        "Set or clear a repository's default wrap-up mode: the wrap_up_mode a task created in that \
+repository starts with when task_create (or any other way of creating a task) gives none. It applies to \
+tasks created from now on; existing tasks keep their mode. The repository must already be a saved repo \
+path on this machine. Pass mode=null to clear it.",
+        {
+            "type": "object",
+            "properties": {
+                "repo_path": {
+                    "type": "string",
+                    "description": "Absolute path to the repository root (e.g. a task's repo_path)"
+                },
+                "mode": {
+                    "type": ["string", "null"],
+                    "description": "'rebase', 'pr' or 'done'. Omit or pass null to clear.",
+                    "enum": [null, "rebase", "pr", "done"]
+                }
+            },
+            "required": ["repo_path"]
         };
 
     async idempotent "verify-command_set" => tasks::handle_verify_command_set,

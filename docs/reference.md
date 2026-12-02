@@ -268,7 +268,9 @@ dispatch verify-feed '<command>'                 # run a feed command and valida
 # Per-repo settings
 dispatch repo set-verify <path> <command>        # set the repo's verify command
 dispatch repo clear-verify <path>                # clear it; refuses a path this machine never saved
-dispatch repo list                               # known repo paths + their verify commands
+dispatch repo set-wrap-up <path> <rebase|pr|done>   # default wrap-up mode for new tasks in the repo
+dispatch repo clear-wrap-up <path>               # clear it; refuses a path this machine never saved
+dispatch repo list                               # known repo paths + their verify commands and wrap-up defaults
 dispatch prune-repo-paths                        # forget repo paths that no longer exist; judges only rows this host saved
                                                  # (plus unowned legacy rows: adopts if present here, leaves them if missing)
 
@@ -1078,6 +1080,10 @@ To analyse the live store, dump the `learnings` and `learning_retrievals` tables
 ## Verify Command
 
 A per-repo, single-line shell command that dispatched agents run before a rebase or pr wrap-up (a done wrap-up runs none). Stored on the `repo_paths` row for the task's `repo_path`, and shared by every row with the same GitHub path (one repository on several machines runs the same command); set via the `verify-command_set` MCP tool or `cargo run -- repo set-verify <path> <command>`. Newlines and carriage returns are rejected — chain steps with `&&` or `;`. It never appears in the dispatch prompt. It reaches the agent through `task_search`'s "Verify command" line, and the agent runs it itself in its worktree, guided by the wrap-up skill. The board never runs it and `session_wrap-up` does not check the result; `session_wrap-up` refuses only a worktree with uncommitted changes and never asks for a re-run, even after a rebase that moved the branch. The agent runs the command as printed, with no arguments added, so a command that should scale to the change decides that itself (this repo's `scripts/verify.sh` does). See `AgentsRunTheVerifyCommand` and `WrapUpRefusesUnfinishedWork` in `docs/specs/mcp-task-tools.allium`.
+
+## Default Wrap-up Mode
+
+A per-repo default `wrap_up_mode`. A task created in the repo with no mode of its own starts with it, whichever way it was created (TUI form, `task_create`, quick dispatch, a feed, a phoenix respawn); the store stamps it in the same transaction as the insert. It applies only to tasks created after it is set: existing tasks keep their mode. Stored on the `repo_paths` rows of the repository, like the verify command, and set via the `default-wrap-up-mode_set` MCP tool or `dispatch repo set-wrap-up <path> <mode>`. The TUI form's wrap-up step starts on it, so Enter keeps it. There is no "ask me" value: to be asked at wrap-up, clear the task's mode after creating it. See `NewTaskTakesItsRepositoryWrapUpDefault` in `docs/specs/tasks.allium`.
 
 ## Releases
 

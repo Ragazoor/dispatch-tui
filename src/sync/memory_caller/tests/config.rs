@@ -822,3 +822,49 @@ async fn a_command_shared_from_a_path_row_reaches_whole_repositories() {
     assert_eq!(of_a.len(), 2);
     assert!(of_a[0] == of_a[1], "org/a rows disagree: {of_a:?}");
 }
+
+/// `core.allium: SavedRepoPath.default_wrap_up_mode` reaches every row of the
+/// repository, and `tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault`
+/// stamps it on a create that names no mode.
+#[tokio::test]
+async fn a_default_wrap_up_mode_reaches_the_repository_and_new_tasks() {
+    let (caller, rows) = repo_path_caller();
+    caller.seed_repo_path("/bobs/api", "bobs", "org/api", "");
+    save_path(&caller, "/repo", "a", "org/api").await;
+    caller
+        .set_default_wrap_up_mode("/repo".into(), "a".into(), "rebase".into())
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
+    assert_eq!(
+        rows.default_wrap_up_mode("/bobs/api"),
+        Some(crate::models::WrapUpMode::Rebase)
+    );
+
+    let id = caller
+        .create_task(
+            bindings::Task {
+                repo_path: "/repo".into(),
+                ..blank_task()
+            },
+            "operator".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.task(id).and_then(|t| t.wrap_up_mode),
+        Some(crate::models::WrapUpMode::Rebase)
+    );
+}
+
+#[tokio::test]
+async fn set_default_wrap_up_mode_refuses_a_mode_outside_the_enum() {
+    let (caller, _rows) = repo_path_caller();
+    save_path(&caller, "/repo", "a", "").await;
+    let outcome = caller
+        .set_default_wrap_up_mode("/repo".into(), "a".into(), "merge".into())
+        .await
+        .unwrap();
+    assert!(matches!(outcome, ReducerOutcome::Refused(_)));
+}

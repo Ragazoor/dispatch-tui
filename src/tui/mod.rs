@@ -410,6 +410,7 @@ impl App {
                 view_mode: ViewMode::default(),
                 repo_paths: Vec::new(),
                 repo_base_branches: HashMap::new(),
+                repo_wrap_up_defaults: HashMap::new(),
                 split: SplitState::default(),
                 work_packages: Vec::new(),
                 work_package_links: Vec::new(),

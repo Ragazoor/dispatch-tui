@@ -1006,6 +1006,7 @@ impl TuiRuntime {
         let links = db.list_work_package_links().await;
         let paths = db.list_repo_paths().await;
         let pairs = db.list_all_base_branches().await;
+        let wrap_up_defaults = db.list_repo_wrap_up_defaults().await;
         // This host's dispatch requests, from the same read as the cards, so
         // DispatchingFeedback follows the row (dispatch.allium).
         let requests = db.dispatch_requests().await;
@@ -1019,6 +1020,7 @@ impl TuiRuntime {
             Message::WorkPackage(WorkPackageMessage::Refresh { packages, links }),
             Message::RepoPathsUpdated(paths),
             Message::BaseBranchesUpdated(super::group_base_branches_by_repo(pairs)),
+            Message::RepoWrapUpDefaultsUpdated(wrap_up_defaults),
             Message::Task(TaskMessage::DispatchRequestsRefreshed(requests.clone())),
             Message::Epic(EpicMessage::OrchestrationRefreshed(Box::new(orchestration))),
             Message::System(

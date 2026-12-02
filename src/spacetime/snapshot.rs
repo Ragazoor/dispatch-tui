@@ -363,7 +363,7 @@ impl SharedTable {
                 ("parent_id", Z),
                 ("owner", S),
             ],
-            SharedTable::RepoPaths => &[("verify_command", S)],
+            SharedTable::RepoPaths => &[("verify_command", S), ("default_wrap_up_mode", S)],
             SharedTable::Hosts => &[("label", S), ("owner", S)],
             // Every column is already required on these four. PollOwners in
             // particular has nothing optional to begin with: a row that

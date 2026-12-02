@@ -266,6 +266,38 @@ entity BoardSelection {
 
 -- == Task Creation ==
 
+-- Every created task whose creator gave no wrap_up_mode starts with its
+-- repository's default, whichever path created it: the TUI form and copy, MCP
+-- task_create, quick dispatch, a feed insert and a phoenix respawn. The store
+-- applies it in the same transaction as the insert, so no client can miss it.
+rule NewTaskTakesItsRepositoryWrapUpDefault {
+    when: task: core/Task.created
+
+    -- A seed or import restores a row as it was (spacetime-seed.allium).
+    requires: not is_restored(task)
+    requires: task.wrap_up_mode = null
+
+    let default = repository_default_wrap_up_mode(task.repo_path)
+    requires: default != null
+
+    ensures: task.wrap_up_mode = default
+
+    @guidance
+        -- repository_default_wrap_up_mode(path) is the first non-null
+        -- core/SavedRepoPath.default_wrap_up_mode among the rows of the
+        -- repository at path, any host's
+        -- (spacetime/module/src/config.rs::repository_default_wrap_up_mode).
+        --
+        -- NoAskValueBlocksTheDefault. A creator cannot ask for "decide at
+        -- wrap-up" in a repository with a default: an omitted mode and a null
+        -- one are the same thing. To be asked at wrap-up, clear the mode
+        -- after creation (SetWrapUpMode with null); a write after creation is
+        -- not a creation, so the default does not come back.
+        --
+        -- Only new tasks: setting or changing a repository's default leaves
+        -- every existing task's wrap_up_mode as it is.
+}
+
 rule CreateTask {
     when: CreateTask(title, description, repo_path, plan?, epic?, tag?, sort_order?, base_branch?, wrap_up_mode?, model?, auto_run_plan?, phoenix?)
 
@@ -396,8 +428,17 @@ rule CreateTask {
         -- not have, and `git worktree add` rejects it at dispatch.
         -- wrap_up_mode is set during the TUI creation form (InputWrapUpMode
         -- step, after InputBaseBranch) or via the MCP task_create tool. When
-        -- null, the wrap-up path is decided at wrap-up time. Answering it
-        -- moves the form on to InputModel.
+        -- null, the wrap-up path is decided at wrap-up time, unless the
+        -- repository has a default (NewTaskTakesItsRepositoryWrapUpDefault).
+        -- Answering it moves the form on to InputModel.
+        --
+        -- WrapUpStepSeedsTheRepositoryDefault. Entering InputWrapUpMode with
+        -- a draft that holds no mode seeds the draft with the selected
+        -- repo's default_wrap_up_mode, when it has one; a draft that holds
+        -- one (a copy's) keeps it. Enter keeps the draft (EnterKeepsTheDraft),
+        -- so it creates the task with the default. The prompt names what
+        -- Enter keeps: "[Enter] <mode>" when the draft holds one, else
+        -- "[Enter] skip".
         --
         -- ModelPicker. model is set at the InputModel step, the form's last
         -- step, or via the MCP task_create tool. InputModel is a

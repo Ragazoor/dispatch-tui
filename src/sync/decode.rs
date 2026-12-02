@@ -362,6 +362,7 @@ pub fn repo_path(row: &bindings::RepoPath) -> RepoPathRow {
         verify_command: text(&row.verify_command).map(str::to_owned),
         host: row.host.clone(),
         github_path: row.github_path.clone(),
+        default_wrap_up_mode: text(&row.default_wrap_up_mode).and_then(WrapUpMode::parse),
     }
 }
 

@@ -13,7 +13,8 @@
 --           store address a board records in its data directory, and the host
 --           file they need and never write (CliCommandsNeedAHostFile); the
 --           operator-facing
---           output of `repo set-verify`, `repo clear-verify`, `repo list`,
+--           output of `repo set-verify`, `repo clear-verify`,
+--           `repo set-wrap-up`, `repo clear-wrap-up`, `repo list`,
 --           `prune-repo-paths`, `plan`, `spacetime dump-server|restore` and
 --           `store import`; the plan file check that precedes the store;
 --           what `uninstall` removes and what it leaves alone
@@ -456,6 +457,34 @@ rule ClearVerifyRefusesAPathThisHostNeverSaved {
         -- No row is created.
 }
 
+rule SetWrapUpDefaultViaCli {
+    when: CliSetWrapUpDefault(path, mode)
+
+    ensures: DefaultWrapUpModeStored(path: expand_tilde(path), mode: mode)
+    ensures: CliPrinted(line: "default wrap-up mode " + mode + " set for " + expand_tilde(path))
+
+    @guidance
+        -- `dispatch repo set-wrap-up <path> <rebase|pr|done>`. Like
+        -- `repo set-verify`, it saves this host's row of the path first when
+        -- it has none, and the mode lands on every row of the repository
+        -- (core.allium: SavedRepoPath.default_wrap_up_mode). Clap refuses a
+        -- mode outside core/WrapUpMode before anything is written. New tasks
+        -- only (tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault).
+}
+
+rule ClearWrapUpDefaultViaCli {
+    when: CliClearWrapUpDefault(path)
+    requires: saved_on_this_host(expand_tilde(path))
+
+    ensures: DefaultWrapUpModeStored(path: expand_tilde(path), mode: null)
+    ensures: CliPrinted(line: "default wrap-up mode cleared for " + expand_tilde(path))
+
+    @guidance
+        -- `dispatch repo clear-wrap-up <path>`. A path this machine never
+        -- saved is refused as ClearVerifyRefusesAPathThisHostNeverSaved
+        -- refuses it, with the same message, and nothing is written.
+}
+
 rule ListReposViaCli {
     when: CliListRepos(operator)
 
@@ -470,8 +499,9 @@ rule ListReposViaCli {
 
     @guidance
         -- `dispatch repo list`. One line per saved path, most recently used
-        -- first: the path alone, or the path, a tab and `verify: <command>`
-        -- when it has one. A path several hosts saved is one line, not one
+        -- first: the path, then a tab and `verify: <command>` when it has
+        -- one, then a tab and `wrap-up: <mode>` when its repository has a
+        -- default wrap-up mode. A path several hosts saved is one line, not one
         -- per row. An empty list is not an error — the command still
         -- succeeds.
         --
@@ -862,7 +892,7 @@ surface DispatchCommandLine {
         --   statusline                  observability.allium: StatusLineDecorator
         --   verify-feed <command>       feeds.allium: VerifyFeed
         --   caller-headers              mcp-task-tools.allium: TheHelperAnswersSessionUnconditionally
-        --   repo set-verify|clear-verify|list
+        --   repo set-verify|clear-verify|set-wrap-up|clear-wrap-up|list
         --                               the rules above
         --   prune-repo-paths            PruneRepoPathsViaCli
         --   spacetime dump-server|restore

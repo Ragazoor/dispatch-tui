@@ -209,6 +209,7 @@ pub(in crate::tui) fn default_branch_detected(
 pub(in crate::tui) fn submit_base_branch(
     input: &mut InputState,
     status: &mut StatusState,
+    wrap_up_defaults: &std::collections::HashMap<String, WrapUpMode>,
     value: String,
     table: &'static [crate::keybindings::KeyBinding],
 ) -> Vec<Command> {
@@ -223,10 +224,14 @@ pub(in crate::tui) fn submit_base_branch(
     };
     if let Some(ref mut draft) = input.task_draft {
         draft.base_branch = base_branch;
+        if draft.wrap_up_mode.is_none() {
+            draft.wrap_up_mode = wrap_up_defaults.get(&draft.repo_path).copied();
+        }
     }
     input.clear_buffer();
     input.mode = InputMode::InputWrapUpMode;
-    status.set(crate::tui::ui::wrap_up_prompt(table));
+    let held = input.task_draft.as_ref().and_then(|d| d.wrap_up_mode);
+    status.set(crate::tui::ui::wrap_up_prompt(table, held));
     vec![]
 }
 

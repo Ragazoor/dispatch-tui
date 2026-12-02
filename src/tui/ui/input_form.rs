@@ -531,7 +531,13 @@ pub(in crate::tui) fn input_wrap_up_mode_lines(
     form_step_page(
         answered_step_lines(app, area, styles.completed),
         Line::from(Span::styled(
-            format!("  {}", wrap_up_prompt(app.key_table)),
+            format!(
+                "  {}",
+                wrap_up_prompt(
+                    app.key_table,
+                    app.input.task_draft.as_ref().and_then(|d| d.wrap_up_mode)
+                )
+            ),
             styles.active,
         )),
         hint_key(
@@ -548,14 +554,20 @@ pub(in crate::tui) fn input_wrap_up_mode_lines(
 /// The wrap-up step's prompt, shared by the form panel's active line, the
 /// status-bar hint and the transient status set on entering the step. Each
 /// key is the key of its row in `table` (`HintsNameOnlyTableKeys`).
-pub(in crate::tui) fn wrap_up_prompt(table: &'static [KeyBinding]) -> String {
+/// `[Enter]` names the mode Enter keeps, the draft's (a copy's or the repo
+/// default), else "skip".
+pub(in crate::tui) fn wrap_up_prompt(
+    table: &'static [KeyBinding],
+    draft_mode: Option<crate::models::WrapUpMode>,
+) -> String {
     let key = |action, shown| hint_key(table, N::BoardPickerWrapUpMode, None, action, shown);
     format!(
-        "Wrap-up: {}  {}  {}  [{}] skip",
+        "Wrap-up: {}  {}  {}  [{}] {}",
         embedded_hint(key("wrap_up_mode_picker_select_rebase", "r"), "rebase"),
         embedded_hint(key("wrap_up_mode_picker_select_pr", "p"), "pr"),
         embedded_hint(key("wrap_up_mode_picker_select_done", "d"), "done"),
         key("wrap_up_mode_picker_default", "Enter"),
+        draft_mode.map_or("skip", |m| m.as_str()),
     )
 }
 

@@ -279,7 +279,15 @@ enum RepoAction {
     SetVerify { path: String, command: String },
     /// Clear the verify command for a repo path.
     ClearVerify { path: String },
-    /// List known repo paths and their verify commands.
+    /// Set the default wrap-up mode new tasks in a repo start with. Creates the path entry if it doesn't exist.
+    SetWrapUp {
+        path: String,
+        #[arg(value_parser = parse_wrap_up_mode)]
+        mode: dispatch_tui::models::WrapUpMode,
+    },
+    /// Clear the default wrap-up mode for a repo path.
+    ClearWrapUp { path: String },
+    /// List known repo paths, their verify commands and default wrap-up modes.
     List,
 }
 
@@ -812,8 +820,25 @@ async fn cmd_repo(
         RepoAction::ClearVerify { path } => {
             commands::clear_verify(database, cli_home().as_deref(), &path, &mut out).await
         }
+        RepoAction::SetWrapUp { path, mode } => {
+            commands::set_wrap_up(database, cli_home().as_deref(), &path, mode, &mut out).await
+        }
+        RepoAction::ClearWrapUp { path } => {
+            commands::clear_wrap_up(database, cli_home().as_deref(), &path, &mut out).await
+        }
         RepoAction::List => commands::list_repos(database, &mut out).await,
     }
+}
+
+/// Clap's parser for a `core/WrapUpMode` argument.
+fn parse_wrap_up_mode(raw: &str) -> Result<dispatch_tui::models::WrapUpMode, String> {
+    dispatch_tui::models::WrapUpMode::parse(raw).ok_or_else(|| {
+        let modes: Vec<&str> = dispatch_tui::models::WrapUpMode::ALL
+            .iter()
+            .map(|m| m.as_str())
+            .collect();
+        format!("expected one of {}", modes.join(", "))
+    })
 }
 
 async fn cmd_prune_repo_paths(

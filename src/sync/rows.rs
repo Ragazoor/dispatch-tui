@@ -59,6 +59,9 @@ pub struct RepoPathRow {
     pub host: String,
     /// The repository's GitHub path (`org/repo`); `""` when unknown.
     pub github_path: String,
+    /// The repository's default wrap-up mode for new tasks, as this row holds
+    /// it; read a path's through [`SharedRows::default_wrap_up_mode`].
+    pub default_wrap_up_mode: Option<crate::models::WrapUpMode>,
 }
 
 /// One `repo_base_branches` row: a repo's recently-used base branch.
@@ -1830,6 +1833,30 @@ impl SharedRows {
         })
     }
 
+    /// The default wrap-up mode of the repository at `path`: the first one any
+    /// row of that repository holds, any host's
+    /// (`core.allium: SavedRepoPath.default_wrap_up_mode`). Mirrors the module's
+    /// `repository_default_wrap_up_mode`, so the board shows the mode the store
+    /// stamps on a new task.
+    pub fn default_wrap_up_mode(&self, path: &str) -> Option<crate::models::WrapUpMode> {
+        self.read(|rows| repository_default_wrap_up_mode(rows.repo_paths.values(), path))
+    }
+
+    /// [`Self::default_wrap_up_mode`] of every saved path that has one.
+    pub fn repo_wrap_up_defaults(
+        &self,
+    ) -> std::collections::HashMap<String, crate::models::WrapUpMode> {
+        self.read(|rows| {
+            rows.repo_paths
+                .values()
+                .filter_map(|r| {
+                    repository_default_wrap_up_mode(rows.repo_paths.values(), &r.path)
+                        .map(|m| (r.path.clone(), m))
+                })
+                .collect()
+        })
+    }
+
     /// This host's setting `key`.
     pub fn setting(&self, key: &str) -> Option<String> {
         self.read(|rows| {
@@ -1961,4 +1988,27 @@ fn retire_raw<K: Ord, R: PartialEq, D>(
         decoded.remove(key);
     }
     removed
+}
+
+/// Two rows are one repository when they share a non-empty GitHub path, or
+/// share a local path and at least one of them has no GitHub path. Mirrors the
+/// module's `is_sibling`.
+fn is_sibling(a: &RepoPathRow, b: &RepoPathRow) -> bool {
+    if !a.github_path.is_empty() && !b.github_path.is_empty() {
+        a.github_path == b.github_path
+    } else {
+        a.path == b.path
+    }
+}
+
+/// The default wrap-up mode of the repository at `path`: the first one held by
+/// a row that is a sibling of any row of `path`. Mirrors the module's
+/// `repository_default_wrap_up_mode`.
+pub(crate) fn repository_default_wrap_up_mode<'a>(
+    rows: impl Iterator<Item = &'a RepoPathRow> + Clone,
+    path: &str,
+) -> Option<crate::models::WrapUpMode> {
+    let named: Vec<&RepoPathRow> = rows.clone().filter(|r| r.path == path).collect();
+    rows.filter(|r| named.iter().any(|n| is_sibling(r, n)))
+        .find_map(|r| r.default_wrap_up_mode)
 }

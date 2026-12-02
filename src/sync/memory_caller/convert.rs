@@ -195,7 +195,8 @@ mirror!(
         last_used,
         verify_command,
         host,
-        github_path
+        github_path,
+        default_wrap_up_mode
     }
 );
 

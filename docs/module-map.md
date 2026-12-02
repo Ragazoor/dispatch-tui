@@ -152,7 +152,7 @@ lifecycle (`managed_store.rs`), generated `bindings/` and snapshot tooling.
 | `src/mcp/handlers/tasks/dispatch.rs` | Dispatch handler: `task_dispatch` |
 | `src/mcp/handlers/tasks/resume.rs` | Resume handler: `task_resume` (refuses a task with no resumable session, then sends `BoardEvent::ResumeTask`; the board runs the Space key's resume) |
 | `src/mcp/handlers/tasks/wrap_up.rs` | Wrap-up handlers: `session_wrap-up` (checks, then a request row, then a wait on it for a rebase) and `session_exit` (one `request_exit_session` call, answered without waiting for the teardown); `task_update(status="done")` lives in `crud.rs` and makes one `close_task` call |
-| `src/mcp/handlers/tasks/verify.rs` | Verify handler: `verify-command_set` |
+| `src/mcp/handlers/tasks/verify.rs` | Repo setting handlers: `verify-command_set`, `default-wrap-up-mode_set` |
 | `src/mcp/handlers/epics.rs` | Epic tool handlers (thin wrappers): parse JSON-RPC args → call `EpicService` → format response |
 | `src/mcp/handlers/learnings.rs` | Knowledge base tool handlers |
 | `src/mcp/handlers/managed_feeds.rs` | Managed feed config tool handlers (`feed-config_read`, `feed-config_set`) |

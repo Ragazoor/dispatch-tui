@@ -21,8 +21,8 @@ use tempfile::NamedTempFile;
 
 use common::seed_task;
 use dispatch_tui::cli::commands;
-use dispatch_tui::models::TaskId;
-use dispatch_tui::store::{Store, TaskRead};
+use dispatch_tui::models::{TaskId, WrapUpMode};
+use dispatch_tui::store::{RepoConfigRead, Store, TaskRead};
 
 /// A fresh in-memory store for the in-process command tests. The temp file is
 /// only a path that nothing opens.
@@ -82,6 +82,7 @@ fn store_backed_commands_fail_cleanly_when_the_store_is_unreachable() {
     for args in [
         vec!["repo", "list"],
         vec!["repo", "set-verify", "/r", "true"],
+        vec!["repo", "set-wrap-up", "/r", "rebase"],
         vec!["prune-repo-paths"],
         vec!["plan", "1", plan],
     ] {
@@ -917,6 +918,64 @@ async fn prune_repo_paths_empty_db_succeeds() {
 // ---------------------------------------------------------------------------
 // repo set-verify / clear-verify / list
 // ---------------------------------------------------------------------------
+
+/// `cli.allium: SetWrapUpDefaultViaCli` saves the path when needed, stores the
+/// mode and `repo list` shows it.
+#[tokio::test]
+async fn dispatch_repo_set_wrap_up_stores_the_mode_and_lists_it() {
+    let (_tmp, db) = in_memory_store().await;
+    let mut out = Vec::new();
+    commands::set_wrap_up(&db, None, "/r", WrapUpMode::Rebase, &mut out)
+        .await
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "default wrap-up mode rebase set for /r\n"
+    );
+    assert_eq!(
+        db.get_default_wrap_up_mode("/r").await,
+        Some(WrapUpMode::Rebase)
+    );
+    assert_eq!(list(&db).await, "/r\twrap-up: rebase\n");
+
+    commands::set_verify(&db, None, "/r", "cargo test", &mut Vec::new())
+        .await
+        .unwrap();
+    assert_eq!(list(&db).await, "/r\tverify: cargo test\twrap-up: rebase\n");
+}
+
+/// `cli.allium: ClearWrapUpDefaultViaCli`.
+#[tokio::test]
+async fn dispatch_repo_clear_wrap_up_removes_the_mode() {
+    let (_tmp, db) = in_memory_store().await;
+    commands::set_wrap_up(&db, None, "/r", WrapUpMode::Pr, &mut Vec::new())
+        .await
+        .unwrap();
+    let mut out = Vec::new();
+    commands::clear_wrap_up(&db, None, "/r", &mut out)
+        .await
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "default wrap-up mode cleared for /r\n"
+    );
+    assert_eq!(db.get_default_wrap_up_mode("/r").await, None);
+    assert_eq!(list(&db).await, "/r\n");
+}
+
+/// A path this machine never saved is refused and nothing is written.
+#[tokio::test]
+async fn dispatch_repo_clear_wrap_up_refuses_a_path_this_host_never_saved() {
+    let (_tmp, db) = in_memory_store().await;
+    let err = commands::clear_wrap_up(&db, None, "/typo", &mut Vec::new())
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("this machine has not saved /typo"),
+        "{err}"
+    );
+    assert!(db.list_repo_paths().await.is_empty());
+}
 
 #[tokio::test]
 async fn dispatch_repo_set_verify_writes_command() {

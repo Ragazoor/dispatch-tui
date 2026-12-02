@@ -483,6 +483,9 @@ async fn every_store_mutation_reaches_the_transport() {
     db.set_verify_command("/repo", Some("cargo test"))
         .await
         .unwrap();
+    db.set_default_wrap_up_mode("/repo", Some(crate::models::WrapUpMode::Rebase))
+        .await
+        .unwrap();
     db.record_base_branch("/repo", "main").await.unwrap();
     db.adopt_repo_path("/repo").await.unwrap();
     db.delete_repo_path("/repo").await.unwrap();
@@ -649,6 +652,7 @@ async fn every_store_mutation_reaches_the_transport() {
             "BatchDelete",
             "SaveRepoPath",
             "SetVerifyCommand",
+            "SetDefaultWrapUpMode",
             "RecordBaseBranch",
             "AdoptRepoPath",
             "DeleteRepoPath",

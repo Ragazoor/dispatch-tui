@@ -1322,11 +1322,13 @@ async fn hydrate_app(
 ) -> App {
     let mut app = App::new(tasks);
     app.set_local_host_id(host_id.to_string());
-    let (repo_paths, base_branch_pairs) = tokio::join!(
+    let (repo_paths, base_branch_pairs, wrap_up_defaults) = tokio::join!(
         database.list_repo_paths(),
-        database.list_all_base_branches()
+        database.list_all_base_branches(),
+        database.list_repo_wrap_up_defaults()
     );
     app.update(Message::RepoPathsUpdated(repo_paths));
+    app.update(Message::RepoWrapUpDefaultsUpdated(wrap_up_defaults));
     app.update(Message::BaseBranchesUpdated(group_base_branches_by_repo(
         base_branch_pairs,
     )));

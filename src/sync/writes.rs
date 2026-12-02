@@ -355,6 +355,14 @@ pub trait ReducerCaller: Send + Sync {
         host: String,
         command: String,
     ) -> Result<ReducerOutcome>;
+    /// Set (`""` clears) the default wrap-up mode of `host`'s row of
+    /// `path`'s repository (`core.allium: SavedRepoPath.default_wrap_up_mode`).
+    async fn set_default_wrap_up_mode(
+        &self,
+        path: String,
+        host: String,
+        mode: String,
+    ) -> Result<ReducerOutcome>;
     async fn record_base_branch(
         &self,
         repo_path: String,

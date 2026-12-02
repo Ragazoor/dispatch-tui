@@ -86,6 +86,7 @@ enum Sent {
     AdoptRepoPath(String, String),
     DeleteRepoPath(String, String),
     SetVerifyCommand(String, String, String),
+    SetDefaultWrapUpMode(String, String, String),
     RecordBaseBranch(String, String, String),
     Subscribe(String, i64),
     Unsubscribe(String, i64),
@@ -616,6 +617,15 @@ impl ReducerCaller for RecordingCaller {
         command: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::SetVerifyCommand(path, host, command))
+    }
+
+    async fn set_default_wrap_up_mode(
+        &self,
+        path: String,
+        host: String,
+        mode: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::SetDefaultWrapUpMode(path, host, mode))
     }
 
     async fn record_base_branch(

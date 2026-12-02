@@ -32,7 +32,7 @@ pub(super) use crud::{
 pub(super) use dispatch::handle_dispatch_task;
 pub(super) use resume::handle_resume_task;
 pub(crate) use resume::{hand_resume_to_board, pane_refusal_text, unresumable, Unresumable};
-pub(super) use verify::handle_verify_command_set;
+pub(super) use verify::{handle_default_wrap_up_mode_set, handle_verify_command_set};
 pub(super) use wrap_up::{handle_exit_session, handle_wrap_up};
 
 // ---------------------------------------------------------------------------
@@ -345,6 +345,14 @@ pub(super) struct ExitSessionArgs {
     pub(super) action: Option<WrapUpAction>,
     #[serde(default)]
     pub(super) pr_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetDefaultWrapUpModeArgs {
+    pub(super) repo_path: String,
+    #[serde(default)]
+    pub(super) mode: Option<WrapUpMode>,
 }
 
 #[derive(Deserialize)]

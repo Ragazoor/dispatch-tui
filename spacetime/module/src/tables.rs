@@ -391,6 +391,11 @@ pub struct RepoPath {
     /// base-branch history (`core.allium: SavedRepoPath.github_path`).
     #[default("")]
     pub github_path: String,
+    /// The repository's default `wrap_up_mode` for new tasks, `""` for none
+    /// (`core.allium: SavedRepoPath.default_wrap_up_mode`). Appended last so
+    /// the store can automigrate the table.
+    #[default("")]
+    pub default_wrap_up_mode: String,
 }
 
 #[spacetimedb::table(accessor = repo_base_branches, public)]

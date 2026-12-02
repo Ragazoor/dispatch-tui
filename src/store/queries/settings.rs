@@ -112,6 +112,16 @@ impl super::super::RepoConfigRead for Store {
         self.rows.verify_command(path, &self.host)
     }
 
+    async fn get_default_wrap_up_mode(&self, path: &str) -> Option<crate::models::WrapUpMode> {
+        self.rows.default_wrap_up_mode(path)
+    }
+
+    async fn list_repo_wrap_up_defaults(
+        &self,
+    ) -> std::collections::HashMap<String, crate::models::WrapUpMode> {
+        self.rows.repo_wrap_up_defaults()
+    }
+
     async fn list_all_base_branches(&self) -> Vec<(String, String)> {
         self.rows.base_branches()
     }
@@ -200,6 +210,21 @@ impl super::super::RepoConfigStore for Store {
                 path.to_string(),
                 self.host.clone(),
                 normalised_verify_command(command),
+            )
+            .await?
+            .applied()
+    }
+
+    async fn set_default_wrap_up_mode(
+        &self,
+        path: &str,
+        mode: Option<crate::models::WrapUpMode>,
+    ) -> Result<()> {
+        self.caller
+            .set_default_wrap_up_mode(
+                path.to_string(),
+                self.host.clone(),
+                mode.map(|m| m.as_str().to_string()).unwrap_or_default(),
             )
             .await?
             .applied()

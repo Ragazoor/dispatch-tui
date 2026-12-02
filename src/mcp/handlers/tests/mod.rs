@@ -1447,6 +1447,7 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("learning_delete", json!({"learning_id": 1})),
         ("learning_sort", json!({"learning_ids": [1]})),
         ("verify-command_set", json!({"repo_path": "/r"})),
+        ("default-wrap-up-mode_set", json!({"repo_path": "/r"})),
         ("display-name_set", json!({"name": "n"})),
         ("review-command_read", json!({})),
         ("review-command_set", json!({"command": "/c"})),

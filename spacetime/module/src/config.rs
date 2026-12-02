@@ -174,6 +174,7 @@ pub fn save_repo_path(
                 verify_command,
                 host,
                 github_path,
+                default_wrap_up_mode: String::new(),
             })
         }
     };
@@ -329,6 +330,69 @@ pub fn set_verify_command(
     for row in repository {
         ctx.db.repo_paths().id().update(RepoPath {
             verify_command: command.clone(),
+            ..row.clone()
+        });
+    }
+    Ok(())
+}
+
+/// `core.allium: SavedRepoPath.default_wrap_up_mode`: the default of the
+/// repository at `path`, the first one any of its rows holds; `""` when none
+/// does. Read across the repository, so a row saved after the set needs no copy.
+pub fn repository_default_wrap_up_mode(rows: &[RepoPath], path: &str) -> String {
+    rows_of_the_repository_at(rows, path)
+        .into_iter()
+        .map(|r| r.default_wrap_up_mode.as_str())
+        .find(|m| !m.is_empty())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// `tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault`: a created task
+/// that names no wrap-up mode takes its repository's default.
+pub fn with_repository_wrap_up_default(task: Task, rows: &[RepoPath]) -> Task {
+    if !task.wrap_up_mode.is_empty() {
+        return task;
+    }
+    let wrap_up_mode = repository_default_wrap_up_mode(rows, &task.repo_path);
+    Task {
+        wrap_up_mode,
+        ..task
+    }
+}
+
+/// Refuse a default wrap-up mode that is neither a wrap-up action nor `""`.
+pub fn validate_default_wrap_up_mode(mode: &str) -> Result<(), String> {
+    if mode.is_empty() {
+        Ok(())
+    } else {
+        validate_wrap_up_action(mode)
+    }
+}
+
+/// Set (or, with `""`, clear) the default wrap-up mode of the repository
+/// `host`'s row of `path` belongs to. Reaches its rows as
+/// [`set_verify_command`] does, with the same authority.
+#[spacetimedb::reducer]
+pub fn set_default_wrap_up_mode(
+    ctx: &ReducerContext,
+    path: String,
+    host: String,
+    mode: String,
+) -> Result<(), String> {
+    validate_default_wrap_up_mode(&mode)?;
+    require_acting_for(ctx, &host)?;
+    let all: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
+    let Some(named) = all
+        .iter()
+        .find(|r| r.path == path && r.host == host)
+        .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
+    else {
+        return Err(format!("no repo path {path} for host {host}"));
+    };
+    for row in rows_of_the_repository_of(&all, named) {
+        ctx.db.repo_paths().id().update(RepoPath {
+            default_wrap_up_mode: mode.clone(),
             ..row.clone()
         });
     }

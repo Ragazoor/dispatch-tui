@@ -357,6 +357,7 @@ impl MemoryReducerCaller {
                 verify_command: verify_command.into(),
                 host: host.into(),
                 github_path: github_path.into(),
+                default_wrap_up_mode: String::new(),
             },
         );
     }
@@ -689,6 +690,15 @@ impl ReducerCaller for MemoryReducerCaller {
         command: String,
     ) -> Result<ReducerOutcome> {
         self.apply_set_verify_command(path, host, command)
+    }
+
+    async fn set_default_wrap_up_mode(
+        &self,
+        path: String,
+        host: String,
+        mode: String,
+    ) -> Result<ReducerOutcome> {
+        self.apply_set_default_wrap_up_mode(path, host, mode)
     }
 
     async fn record_base_branch(

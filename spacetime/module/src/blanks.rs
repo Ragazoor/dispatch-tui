@@ -132,6 +132,7 @@ pub(crate) fn blank_repo_path() -> RepoPath {
         verify_command: String::new(),
         host: String::new(),
         github_path: String::new(),
+        default_wrap_up_mode: String::new(),
     }
 }
 

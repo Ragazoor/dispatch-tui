@@ -166,6 +166,7 @@ pub mod seed_work_packages_reducer;
 pub mod session_request_timeout_type;
 pub mod session_request_type;
 pub mod set_bookmark_reducer;
+pub mod set_default_wrap_up_mode_reducer;
 pub mod set_display_name_reducer;
 pub mod set_epic_group_by_repo_reducer;
 pub mod set_managed_feed_settings_reducer;
@@ -389,6 +390,7 @@ pub use seed_work_packages_reducer::seed_work_packages;
 pub use session_request_timeout_type::SessionRequestTimeout;
 pub use session_request_type::SessionRequest;
 pub use set_bookmark_reducer::set_bookmark;
+pub use set_default_wrap_up_mode_reducer::set_default_wrap_up_mode;
 pub use set_display_name_reducer::set_display_name;
 pub use set_epic_group_by_repo_reducer::set_epic_group_by_repo;
 pub use set_managed_feed_settings_reducer::set_managed_feed_settings;
@@ -890,6 +892,11 @@ pub enum Reducer {
         task_id: i64,
         bookmarked: bool,
     },
+    SetDefaultWrapUpMode {
+        path: String,
+        host: String,
+        mode: String,
+    },
     SetDisplayName {
         name: String,
     },
@@ -1102,6 +1109,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::SeedWorkPackageLinks { .. } => "seed_work_package_links",
             Reducer::SeedWorkPackages { .. } => "seed_work_packages",
             Reducer::SetBookmark { .. } => "set_bookmark",
+            Reducer::SetDefaultWrapUpMode { .. } => "set_default_wrap_up_mode",
             Reducer::SetDisplayName { .. } => "set_display_name",
             Reducer::SetEpicGroupByRepo { .. } => "set_epic_group_by_repo",
             Reducer::SetManagedFeedSettings { .. } => "set_managed_feed_settings",
@@ -1887,6 +1895,15 @@ Reducer::RaiseOrchestratorDownItem{
                 subscriber: subscriber.clone(),
                 task_id: task_id.clone(),
                 bookmarked: bookmarked.clone(),
+}),
+            Reducer::SetDefaultWrapUpMode{
+                path,
+                host,
+                mode,
+}             => __sats::bsatn::to_vec(&set_default_wrap_up_mode_reducer::SetDefaultWrapUpModeArgs {
+                path: path.clone(),
+                host: host.clone(),
+                mode: mode.clone(),
 }),
             Reducer::SetDisplayName{
                 name,

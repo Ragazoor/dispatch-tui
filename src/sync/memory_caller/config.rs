@@ -111,6 +111,7 @@ impl MemoryReducerCaller {
                     verify_command,
                     host,
                     github_path,
+                    default_wrap_up_mode: String::new(),
                 }
             }
         };
@@ -229,6 +230,42 @@ impl MemoryReducerCaller {
                 &mut tables,
                 module::RepoPath {
                     verify_command: command.clone(),
+                    ..row.clone()
+                },
+            );
+        }
+        Ok(ReducerOutcome::Applied(vec![]))
+    }
+
+    /// Mirrors the module's `set_default_wrap_up_mode`.
+    pub(super) fn apply_set_default_wrap_up_mode(
+        &self,
+        path: String,
+        host: String,
+        mode: String,
+    ) -> Result<ReducerOutcome> {
+        if let Err(why) = module::validate_default_wrap_up_mode(&mode) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        let mut tables = self.lock();
+        if let Err(why) = self.acting_for(&tables, &host) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        let all: Vec<module::RepoPath> = tables.repo_paths.values().cloned().collect();
+        let Some(named) = all
+            .iter()
+            .find(|r| r.path == path && r.host == host)
+            .or_else(|| all.iter().find(|r| r.path == path && r.host.is_empty()))
+        else {
+            return Ok(ReducerOutcome::Refused(format!(
+                "no repo path {path} for host {host}"
+            )));
+        };
+        for row in module::rows_of_the_repository_of(&all, named) {
+            self.write_repo_path(
+                &mut tables,
+                module::RepoPath {
+                    default_wrap_up_mode: mode.clone(),
                     ..row.clone()
                 },
             );

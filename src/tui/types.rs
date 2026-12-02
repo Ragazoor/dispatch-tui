@@ -158,6 +158,9 @@ pub enum Message {
     /// Full-board reload of per-repo base_branch history, keyed by repo_path
     /// (see docs/specs/dispatch.allium: surface BaseBranchPicker).
     BaseBranchesUpdated(std::collections::HashMap<String, Vec<String>>),
+    /// Each saved repo path's default wrap-up mode, for those that have one
+    /// (`core.allium: SavedRepoPath.default_wrap_up_mode`).
+    RepoWrapUpDefaultsUpdated(std::collections::HashMap<String, crate::models::WrapUpMode>),
     ClearSelection,
     SelectAllColumn,
     /// Fold or unfold the sub-status section the cursor is in

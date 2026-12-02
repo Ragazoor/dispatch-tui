@@ -368,6 +368,30 @@ async fn clearing_a_verify_command_sends_the_absent_sentinel() {
     );
 }
 
+/// A default wrap-up mode is sent as its literal, and a clear as the store's
+/// absent sentinel, naming this host.
+#[tokio::test]
+async fn a_default_wrap_up_mode_sends_its_literal_and_a_clear_the_sentinel() {
+    let (writer, caller) = writer_with(RecordingCaller::default());
+
+    writer
+        .set_default_wrap_up_mode("/repo", Some(crate::models::WrapUpMode::Rebase))
+        .await
+        .unwrap();
+    writer
+        .set_default_wrap_up_mode("/repo", None)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        caller.sent(),
+        vec![
+            Sent::SetDefaultWrapUpMode("/repo".into(), "host-me".into(), "rebase".into()),
+            Sent::SetDefaultWrapUpMode("/repo".into(), "host-me".into(), String::new()),
+        ]
+    );
+}
+
 /// A new epic is born in backlog and manual —
 /// `epics.allium: CreateEpic`. Those are the epic's birth state rather than
 /// defaults somebody forgot, and they are set here so the store has no opinion

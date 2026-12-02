@@ -1,5 +1,5 @@
 use super::*;
-use crate::models::test_pane_id;
+use crate::models::{test_pane_id, WrapUpMode};
 
 // ---------------------------------------------------------------------------
 // InputWrapUpMode tests
@@ -29,6 +29,75 @@ fn submit_base_branch_transitions_to_wrap_up_mode() {
         cmds.is_empty(),
         "no commands should be emitted before wrap-up mode selection"
     );
+}
+
+/// tasks.allium: WrapUpStepSeedsTheRepositoryDefault — entering the wrap-up
+/// step seeds an empty draft with the selected repo's default, the prompt
+/// names it as what Enter keeps, and Enter then creates the task with it.
+#[test]
+fn entering_the_wrap_up_step_seeds_the_repository_default() {
+    let mut app = make_app();
+    app.update(Message::RepoWrapUpDefaultsUpdated(
+        [("/repo".to_string(), WrapUpMode::Rebase)].into(),
+    ));
+    app.input.mode = InputMode::InputBaseBranch;
+    app.input.task_draft = Some(TaskDraft {
+        title: "T".to_string(),
+        repo_path: "/repo".to_string(),
+        base_branch: "main".into(),
+        ..Default::default()
+    });
+    app.input.set_buffer("main".to_string());
+    app.handle_key(make_key(KeyCode::Enter));
+
+    assert_eq!(app.input.mode, InputMode::InputWrapUpMode);
+    assert_eq!(
+        app.input.task_draft.as_ref().and_then(|d| d.wrap_up_mode),
+        Some(WrapUpMode::Rebase)
+    );
+    assert!(
+        crate::tui::ui::wrap_up_prompt(app.key_table, Some(WrapUpMode::Rebase))
+            .ends_with("[Enter] rebase"),
+        "the prompt names the mode Enter keeps"
+    );
+
+    app.handle_key(make_key(KeyCode::Enter));
+    let cmds = app.handle_key(make_key(KeyCode::Enter));
+    assert_eq!(
+        insert_draft(&cmds).and_then(|d| d.wrap_up_mode),
+        Some(WrapUpMode::Rebase)
+    );
+}
+
+/// A draft that already holds a mode (a copy's) keeps it; a repo with no
+/// default leaves the draft empty and Enter still reads "skip".
+#[test]
+fn the_wrap_up_step_keeps_a_seeded_mode_and_skips_without_a_default() {
+    let mut app = make_app();
+    app.update(Message::RepoWrapUpDefaultsUpdated(
+        [("/repo".to_string(), WrapUpMode::Rebase)].into(),
+    ));
+    for (repo, held, expected) in [
+        ("/repo", Some(WrapUpMode::Pr), Some(WrapUpMode::Pr)),
+        ("/other", None, None),
+    ] {
+        app.input.mode = InputMode::InputBaseBranch;
+        app.input.task_draft = Some(TaskDraft {
+            title: "T".to_string(),
+            repo_path: repo.to_string(),
+            base_branch: "main".into(),
+            wrap_up_mode: held,
+            ..Default::default()
+        });
+        app.input.set_buffer("main".to_string());
+        app.handle_key(make_key(KeyCode::Enter));
+        assert_eq!(
+            app.input.task_draft.as_ref().and_then(|d| d.wrap_up_mode),
+            expected,
+            "{repo}"
+        );
+    }
+    assert!(crate::tui::ui::wrap_up_prompt(app.key_table, None).ends_with("[Enter] skip"));
 }
 
 /// A draft parked at the wrap-up step. phoenix is decided earlier, at

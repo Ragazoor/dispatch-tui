@@ -150,6 +150,7 @@ fn seed(store: &Store, path: &str, host: &str, github: &str) {
                 path: path.into(),
                 last_used: "t".into(),
                 verify_command: String::new(),
+                default_wrap_up_mode: String::new(),
                 host: host.into(),
                 github_path: github.into(),
             });
@@ -471,6 +472,7 @@ fn seed_with_command(
                 verify_command: command.into(),
                 host: host.into(),
                 github_path: github.into(),
+                default_wrap_up_mode: String::new(),
             });
             Ok(())
         })
@@ -657,4 +659,140 @@ fn reparenting_onto_a_twin_of_its_role_is_refused() {
         .expect_err("the parent already has a my_reviews epic");
     assert!(why.contains("already exists"), "{why}");
     assert_eq!(store.epic(roles[1]).parent_epic_id, second_parent);
+}
+
+
+fn repo_defaults(store: &Store, path: &str) -> Vec<String> {
+    let mut rows: Vec<String> = store
+        .db()
+        .repo_paths()
+        .iter()
+        .filter(|r| r.path == path)
+        .map(|r| r.default_wrap_up_mode)
+        .collect();
+    rows.sort();
+    rows
+}
+
+fn set_default(store: &Store, path: &str, host: &str, mode: &str) -> Result<(), String> {
+    store.call("alice", |ctx| {
+        set_default_wrap_up_mode(ctx, path.into(), host.into(), mode.into())
+    })
+}
+
+/// `core.allium: SavedRepoPath.default_wrap_up_mode` belongs to the repository:
+/// a set through one host's row reaches every row with the same GitHub path,
+/// and a clear clears them all.
+#[test]
+fn the_default_wrap_up_mode_is_shared_across_rows_with_one_github_path() {
+    let store = repo_store();
+    save(&store, "/home/a/api", "host-a", "org/api");
+    save(&store, "/home/b/api", "host-b", "org/api");
+    save(&store, "/home/a/other", "host-a", "org/other");
+    set_default(&store, "/home/a/api", "host-a", "rebase").expect("set");
+    assert_eq!(repo_defaults(&store, "/home/b/api"), vec!["rebase"]);
+    assert_eq!(repo_defaults(&store, "/home/a/other"), vec![""]);
+
+    set_default(&store, "/home/b/api", "host-b", "").expect("clear");
+    assert_eq!(repo_defaults(&store, "/home/a/api"), vec![""]);
+}
+
+/// Only a `core/WrapUpMode` literal (or `""` to clear) is stored.
+#[test]
+fn a_default_wrap_up_mode_outside_the_enum_is_refused() {
+    let store = repo_store();
+    save(&store, "/repo", "host-a", "");
+    let why = set_default(&store, "/repo", "host-a", "merge").expect_err("not a mode");
+    assert!(why.contains("merge"), "{why}");
+    assert_eq!(repo_defaults(&store, "/repo"), vec![""]);
+}
+
+/// The same authority as a verify command: the caller must own the host, and a
+/// path only another host has is not reachable.
+#[test]
+fn a_default_wrap_up_mode_is_refused_for_a_path_only_another_host_has() {
+    let store = repo_store();
+    save(&store, "/repo", "host-a", "");
+    let why = set_default(&store, "/repo", "host-b", "rebase").expect_err("no row of host-b");
+    assert!(why.contains("no repo path"), "{why}");
+    store.register_host_for("bobs", "bob");
+    let refused = store.call("alice", |ctx| {
+        set_default_wrap_up_mode(ctx, "/repo".into(), "bobs".into(), "rebase".into())
+    });
+    assert!(refused.is_err(), "alice may not act for bob's host");
+}
+
+/// `tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault` — a created task with
+/// no mode takes its repository's default, whichever host's row holds it; a
+/// named mode wins; another repository's task stays undecided.
+#[test]
+fn a_new_task_without_a_mode_takes_its_repositorys_default() {
+    let store = repo_store();
+    save(&store, "/repo", "host-a", "org/api");
+    save(&store, "/elsewhere", "host-a", "");
+    set_default(&store, "/repo", "host-a", "rebase").expect("set");
+
+    let plain = store.create("alice", user_task("plain", "alice"));
+    assert_eq!(store.task(plain).wrap_up_mode, "rebase");
+
+    let named = store.create(
+        "alice",
+        Task {
+            wrap_up_mode: "pr".into(),
+            ..user_task("named", "alice")
+        },
+    );
+    assert_eq!(store.task(named).wrap_up_mode, "pr");
+
+    let other = store.create(
+        "alice",
+        Task {
+            repo_path: "/elsewhere".into(),
+            ..user_task("other", "alice")
+        },
+    );
+    assert_eq!(store.task(other).wrap_up_mode, "");
+
+    let signalled = store.create_signalled("alice", user_task("signalled", "alice"));
+    assert_eq!(store.task(signalled).wrap_up_mode, "rebase");
+}
+
+/// A row of the same repository at another path carries the default too: the
+/// read follows the repository, not the one row of the task's path.
+#[test]
+fn a_new_task_takes_the_default_through_a_sibling_row() {
+    let store = repo_store();
+    save(&store, "/home/a/api", "host-a", "org/api");
+    set_default(&store, "/home/a/api", "host-a", "done").expect("set");
+    // Saved after the set, so its own row holds no default.
+    save(&store, "/home/b/api", "host-b", "org/api");
+    let id = store.create(
+        "alice",
+        Task {
+            repo_path: "/home/b/api".into(),
+            ..user_task("t", "alice")
+        },
+    );
+    assert_eq!(store.task(id).wrap_up_mode, "done");
+}
+
+/// Only new tasks: setting a default leaves an existing task's mode alone, and
+/// a mode cleared after creation stays cleared.
+#[test]
+fn setting_a_default_leaves_existing_tasks_alone() {
+    let store = repo_store();
+    save(&store, "/repo", "host-a", "");
+    let before = store.create("alice", user_task("before", "alice"));
+    set_default(&store, "/repo", "host-a", "rebase").expect("set");
+    assert_eq!(store.task(before).wrap_up_mode, "");
+
+    let after = store.create("alice", user_task("after", "alice"));
+    let clear = TaskPatch {
+        wrap_up_mode: Some(String::new()),
+        ..TaskPatch::default()
+    };
+    store
+        .call("alice", |ctx| patch_task(ctx, after, clear, "operator".into()))
+        .expect("clear");
+    assert_eq!(store.task(after).wrap_up_mode, "");
 }

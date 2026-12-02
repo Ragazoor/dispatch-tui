@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::models::{expand_tilde, TaskId};
+use crate::models::{expand_tilde, TaskId, WrapUpMode};
 use crate::store::{RepoConfigRead, RepoConfigStore, Store};
 
 /// `dispatch repo set-verify <path> <command>`.
@@ -32,21 +32,74 @@ pub async fn set_verify(
     if command.trim().is_empty() {
         anyhow::bail!("verify command is empty; use `repo clear-verify` to remove it");
     }
-    // Saves this host's row of the path when it has none (`cli.allium`:
-    // `SetVerifyCommandViaCli`): the store's `set_verify_command` acts through
-    // the caller's own row. The save adopts an unowned row of the path, or else
-    // adds one beside any row only another host saved; a row this host already
-    // has is not re-saved. The command then lands on every row of the
-    // repository.
+    save_own_row(database, &path).await?;
+    database.set_verify_command(&path, Some(command)).await?;
+    writeln!(out, "verify_command set for {path}")?;
+    Ok(())
+}
+
+/// Saves this host's row of `path` when it has none (`cli.allium`:
+/// `SetVerifyCommandViaCli`): the store's repository settings act through the
+/// caller's own row. The save adopts an unowned row of the path, or else adds
+/// one beside any row only another host saved; a row this host already has is
+/// not re-saved.
+async fn save_own_row(database: &Store, path: &str) -> Result<()> {
     if !database
         .list_repo_paths_saved_by_this_host()
         .await
-        .contains(&path)
+        .iter()
+        .any(|p| p == path)
     {
-        database.save_repo_path(&path).await?;
+        database.save_repo_path(path).await?;
     }
-    database.set_verify_command(&path, Some(command)).await?;
-    writeln!(out, "verify_command set for {path}")?;
+    Ok(())
+}
+
+/// Refuses a path this host has no row of to act through, its own or an
+/// unowned one (`cli.allium`: `ClearVerifyRefusesAPathThisHostNeverSaved`).
+async fn require_actable_row(database: &Store, path: &str) -> Result<()> {
+    let actable = database
+        .list_repo_paths_saved_by_this_host()
+        .await
+        .iter()
+        .any(|p| p == path)
+        || database
+            .list_unowned_repo_paths()
+            .await
+            .iter()
+            .any(|p| p == path);
+    if !actable {
+        anyhow::bail!("this machine has not saved {path}");
+    }
+    Ok(())
+}
+
+/// `dispatch repo set-wrap-up <path> <mode>` (`cli.allium`: `SetWrapUpDefaultViaCli`).
+pub async fn set_wrap_up(
+    database: &Store,
+    home: Option<&str>,
+    path: &str,
+    mode: WrapUpMode,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let path = expand_tilde(path, home);
+    save_own_row(database, &path).await?;
+    database.set_default_wrap_up_mode(&path, Some(mode)).await?;
+    writeln!(out, "default wrap-up mode {mode} set for {path}")?;
+    Ok(())
+}
+
+/// `dispatch repo clear-wrap-up <path>` (`cli.allium`: `ClearWrapUpDefaultViaCli`).
+pub async fn clear_wrap_up(
+    database: &Store,
+    home: Option<&str>,
+    path: &str,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let path = expand_tilde(path, home);
+    require_actable_row(database, &path).await?;
+    database.set_default_wrap_up_mode(&path, None).await?;
+    writeln!(out, "default wrap-up mode cleared for {path}")?;
     Ok(())
 }
 
@@ -59,16 +112,7 @@ pub async fn clear_verify(
     out: &mut dyn Write,
 ) -> Result<()> {
     let path = expand_tilde(path, home);
-    // Only a row this host can act through (its own, or an unowned one) has a
-    // command this host may clear.
-    let actable = database
-        .list_repo_paths_saved_by_this_host()
-        .await
-        .contains(&path)
-        || database.list_unowned_repo_paths().await.contains(&path);
-    if !actable {
-        anyhow::bail!("this machine has not saved {path}");
-    }
+    require_actable_row(database, &path).await?;
     database.set_verify_command(&path, None).await?;
     writeln!(out, "verify_command cleared for {path}")?;
     Ok(())
@@ -82,10 +126,14 @@ pub async fn list_repos(database: &Store, out: &mut dyn Write) -> Result<()> {
         return Ok(());
     }
     for p in paths {
-        match database.get_verify_command(&p).await {
-            Some(cmd) => writeln!(out, "{p}\tverify: {cmd}")?,
-            None => writeln!(out, "{p}")?,
+        let mut line = p.clone();
+        if let Some(cmd) = database.get_verify_command(&p).await {
+            line.push_str(&format!("\tverify: {cmd}"));
         }
+        if let Some(mode) = database.get_default_wrap_up_mode(&p).await {
+            line.push_str(&format!("\twrap-up: {mode}"));
+        }
+        writeln!(out, "{line}")?;
     }
     Ok(())
 }

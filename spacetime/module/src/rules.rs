@@ -419,8 +419,13 @@ use super::*;
 /// client calls to write a task take that actor as an argument. A board on
 /// an older build calls them without it.
 ///
+/// Bumped: a created task that names no wrap-up mode takes its repository's
+/// default (`tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault`), set by
+/// the new `set_default_wrap_up_mode`. A board on an older build mirrors a
+/// create without it.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 78;
+pub const RULES_VERSION: i64 = 79;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

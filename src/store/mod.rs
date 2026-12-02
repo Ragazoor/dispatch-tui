@@ -1090,6 +1090,13 @@ pub trait RepoConfigRead: Send + Sync {
 
     async fn get_verify_command(&self, path: &str) -> Option<String>;
 
+    /// The default wrap-up mode of the repository at `path`, any host's row
+    /// (`core.allium: SavedRepoPath.default_wrap_up_mode`).
+    async fn get_default_wrap_up_mode(&self, path: &str) -> Option<WrapUpMode>;
+
+    /// [`Self::get_default_wrap_up_mode`] of every saved path that has one.
+    async fn list_repo_wrap_up_defaults(&self) -> std::collections::HashMap<String, WrapUpMode>;
+
     /// All `(repo_path, branch)` pairs across every repo, ordered by
     /// `last_used DESC, id DESC`.
     async fn list_all_base_branches(&self) -> Vec<(String, String)>;
@@ -1114,6 +1121,11 @@ pub trait RepoConfigStore: RepoConfigRead {
     /// `command` must not contain a newline (`\n`) or carriage return (`\r`);
     /// returns an error if it does.
     async fn set_verify_command(&self, path: &str, command: Option<&str>) -> Result<()>;
+
+    /// Set (`None` clears) the default wrap-up mode of `path`'s repository,
+    /// through this host's row of it. A path this host has no row of is
+    /// refused (`no repo path ...`).
+    async fn set_default_wrap_up_mode(&self, path: &str, mode: Option<WrapUpMode>) -> Result<()>;
 
     // -- Base branch history (task #3422) --
     // Per-repo most-recently-used base_branch history. See

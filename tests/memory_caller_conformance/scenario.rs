@@ -276,6 +276,43 @@ fn memory_caller_matches_the_real_reducers() {
             "verify_command"
         );
 
+        // -- the repository's default wrap-up mode, and a create that takes it --
+        real.set_default_wrap_up_mode("/repo".into(), "host-a".into(), "rebase".into())
+            .await
+            .unwrap();
+        wait_for!(rows_real.default_wrap_up_mode("/repo").is_some());
+        mem.set_default_wrap_up_mode("/repo".into(), "host-a".into(), "rebase".into())
+            .await
+            .unwrap();
+        assert_eq!(
+            rows_real.default_wrap_up_mode("/repo"),
+            rows_mem.default_wrap_up_mode("/repo"),
+            "default_wrap_up_mode"
+        );
+        let defaulted_real = real
+            .create_task(own_task_in_epic(epic_id_real), "operator".to_string())
+            .await
+            .unwrap();
+        wait_for!(rows_real.task(defaulted_real).is_some());
+        mem.align_next_task_id(defaulted_real.0);
+        mem.create_task(own_task_in_epic(epic_id_mem), "operator".to_string())
+            .await
+            .unwrap();
+        compare_task(defaulted_real.0);
+        assert_eq!(
+            rows_real.task(defaulted_real).and_then(|t| t.wrap_up_mode),
+            Some(dispatch_tui::models::WrapUpMode::Rebase),
+            "a create with no mode takes the repository's default"
+        );
+        real.set_default_wrap_up_mode("/repo".into(), "host-a".into(), String::new())
+            .await
+            .unwrap();
+        mem.set_default_wrap_up_mode("/repo".into(), "host-a".into(), String::new())
+            .await
+            .unwrap();
+        wait_for!(rows_real.default_wrap_up_mode("/repo").is_none());
+        assert_eq!(rows_mem.default_wrap_up_mode("/repo"), None);
+
         real.record_base_branch("/repo".into(), "main".into(), ts("2026-01-01 00:00:00.000"))
             .await
             .unwrap();

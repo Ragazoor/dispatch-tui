@@ -3,7 +3,8 @@
 --
 -- Scope: the dispatch MCP server's task tools (task_create, task_search,
 --        task_update, usage_read, task_dispatch, task_resume,
---        session_wrap-up, session_exit, verify-command_set, review-command_read,
+--        session_wrap-up, session_exit, verify-command_set,
+--        default-wrap-up-mode_set, review-command_read,
 --        review-command_set), an orchestrator's memory tools
 --        (orchestrator-answer_record, orchestrator-summary_record,
 --        orchestrator-log_search, waiting-item_create, waiting-item_resolve,
@@ -855,6 +856,8 @@ rule CreateTaskViaMcp {
         tag: tag,
         sort_order: sort_order,
         base_branch: base_branch ?? detect_default_branch(repo_path),
+        -- Omitted, the repository's default applies
+        -- (tasks.allium: NewTaskTakesItsRepositoryWrapUpDefault).
         wrap_up_mode: wrap_up_mode,
         model: model,
         auto_run_plan: auto_run_plan ?? false,
@@ -1808,7 +1811,8 @@ rule AttachPlanViaCli {
 -- Other CLI subcommands: the inventory, and where each one is specified, is
 -- cli.allium's (DispatchCommandLine). The ones that touch this spec's
 -- domain point back here: `dispatch repo set-verify|clear-verify|list` is
--- the operator's equivalent of SetVerifyCommandViaMcp, and
+-- the operator's equivalent of SetVerifyCommandViaMcp, `dispatch repo
+-- set-wrap-up|clear-wrap-up` of SetDefaultWrapUpModeViaMcp, and
 -- `dispatch caller-headers` prints the header CreateTaskViaMcp's guidance
 -- describes (TheHelperAnswersSessionUnconditionally).
 --
@@ -2012,6 +2016,39 @@ rule ExitSessionViaMcp {
         -- review with a pr-typed url until the exact same transaction that
         -- also nulls tmux_window, so PollPrStatus (which filters on status =
         -- review and url.url_type = pr) can never observe it mid-session.
+}
+
+rule SetDefaultWrapUpModeViaMcp {
+    when: McpSetDefaultWrapUpMode(caller_identity, repo_path, mode?)
+
+    -- mode is one of core/WrapUpMode's literals; any other string is
+    -- refused with JSON-RPC -32602 (invalid params) before the store is
+    -- called. Omitted or null clears the default.
+    requires: saved_on_this_host(repo_path)
+
+    ensures: core/SavedRepoPath.default_wrap_up_mode_set(
+        path: repo_path,
+        default_wrap_up_mode: mode
+    )
+
+    @guidance
+        -- `default-wrap-up-mode_set` sets or clears the repository's default
+        -- wrap-up mode (core/SavedRepoPath.default_wrap_up_mode). The store
+        -- acts through this host's row of the path, else an unowned one, and
+        -- writes every row of that row's repository, as set_verify_command
+        -- does. A path this host has no row of is refused with the store's
+        -- reason ("no repo path ..."): the tool does not save a path.
+        --
+        -- The reply names the path and the mode set, or says it was cleared,
+        -- and says that it applies to tasks created from now on: existing
+        -- tasks keep their mode (tasks.allium:
+        -- NewTaskTakesItsRepositoryWrapUpDefault). A new task's mode shows on
+        -- task_search's "Wrap-up mode" line, so no read tool is needed;
+        -- `dispatch repo list` shows the default per path.
+        --
+        -- == Black boxes ==
+        -- saved_on_this_host(path) is whether this host has a row of the
+        -- path: its own, or one no host owns.
 }
 
 rule SetVerifyCommandViaMcp {
