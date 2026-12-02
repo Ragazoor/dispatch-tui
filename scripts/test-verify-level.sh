@@ -100,6 +100,10 @@ echo b >docs/research.md
 expect gates "untracked doc"
 
 fresh
+echo b >docs/plans/möte.md
+expect gates "untracked doc with a non-ASCII name"
+
+fresh
 echo b >>README.md
 commit_all
 expect full "README: tests read its names"
