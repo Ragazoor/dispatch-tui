@@ -144,9 +144,13 @@ impl FeedCycle {
                 Err(outcome) => return outcome,
             };
 
-        let outcome = match self.sync_emission(items, mode).await {
-            Ok(outcome) => outcome,
+        let (outcome, withheld) = match self.sync_emission(items, mode).await {
+            Ok(synced) => synced,
             Err(err) => return self.fail_sync(err).await,
+        };
+        let degraded = match (degraded, withheld) {
+            (Some(stderr), Some(withheld)) => Some(format!("{stderr}; {withheld}")),
+            (degraded, withheld) => degraded.or(withheld),
         };
 
         // Teardown before the caller notifies, on BOTH surfaces: a notification
@@ -233,27 +237,65 @@ impl FeedCycle {
     }
 
     /// Resolve each item's repo and base branch from local clones, then post
-    /// the lot to the store, which decides what it does.
+    /// the lot to the store, which decides what it does. An item whose repo
+    /// cannot be read is withheld, and the rest post additively; the second
+    /// value names the withheld items (feeds.allium: DegradedNonEmptyEmission).
     async fn sync_emission(
         &self,
         items: Vec<crate::models::FeedItem>,
         mode: super::SyncMode,
-    ) -> anyhow::Result<crate::store::FeedIngestOutcome> {
+    ) -> anyhow::Result<(crate::store::FeedIngestOutcome, Option<String>)> {
         let known_paths = match &self.known_paths {
             Some(paths) => Arc::clone(paths),
             None => Arc::new(self.db.list_repo_paths_saved_by_this_host().await),
         };
         // `git` calls, each bounded at 10 s: keep them off the async workers.
         let runner = Arc::clone(&self.runner);
-        let entries = tokio::task::spawn_blocking(move || {
+        let (entries, withheld) = tokio::task::spawn_blocking(move || {
             let repo_paths = resolve_feed_item_repo_paths(&items, &known_paths, &*runner);
             let base_branches = super::resolve_base_branches(&repo_paths, &*runner);
-            super::FeedItemWithTarget::zip(items, repo_paths, base_branches)
+            let mut kept = (Vec::new(), Vec::new(), Vec::new());
+            let mut withheld = Vec::new();
+            for ((item, repo_path), base_branch) in
+                items.into_iter().zip(repo_paths).zip(base_branches)
+            {
+                match base_branch {
+                    Ok(branch) => {
+                        kept.0.push(item);
+                        kept.1.push(repo_path);
+                        kept.2.push(branch);
+                    }
+                    Err(e) => withheld.push(format!("{}: {e}", item.external_id)),
+                }
+            }
+            (
+                super::FeedItemWithTarget::zip(kept.0, kept.1, kept.2),
+                withheld,
+            )
         })
         .await
         .map_err(|err| anyhow::anyhow!("resolving feed item repos failed: {err}"))?;
 
-        super::ingest_emission(&*self.db, self.epic_id, entries, mode).await
+        let withheld = (!withheld.is_empty()).then(|| {
+            let reason = format!(
+                "withheld {} item(s) whose repository could not be read, no removals this cycle: {}",
+                withheld.len(),
+                withheld.join("; ")
+            );
+            tracing::warn!(
+                epic_id = self.epic_id.0,
+                epic_title = %self.epic_title,
+                "feed: {reason}"
+            );
+            reason
+        });
+        let mode = if withheld.is_some() {
+            super::SyncMode::Additive
+        } else {
+            mode
+        };
+        let outcome = super::ingest_emission(&*self.db, self.epic_id, entries, mode).await?;
+        Ok((outcome, withheld))
     }
 
     /// The sync failed. If the epic was deleted while the command ran (it can

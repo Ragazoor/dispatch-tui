@@ -1529,6 +1529,95 @@ async fn tick_resolves_default_branch_per_unique_repo() {
     assert_eq!(proc_runner.calls_for("/home/user/code/repo-b"), 1);
 }
 
+/// A runner over two clones where repo-b is not a readable repository.
+struct BrokenRepoBRunner;
+
+impl ProcessRunner for BrokenRepoBRunner {
+    fn run(&self, _program: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
+        if args.get(2).copied() == Some("remote") {
+            return crate::process::MockProcessRunner::fail("no remote");
+        }
+        if args.get(1).copied() == Some("/home/user/code/repo-b") {
+            return crate::process::MockProcessRunner::fail_with_code(
+                128,
+                "fatal: not a git repository",
+            );
+        }
+        crate::process::MockProcessRunner::ok_with_stdout(b"refs/remotes/origin/main\n")
+    }
+}
+
+/// dispatch.allium: DefaultBaseBranchIsDetectedNotAssumed; feeds.allium:
+/// DegradedNonEmptyEmission ("an item whose repository cannot be read").
+#[tokio::test]
+async fn an_item_whose_repo_cannot_be_read_is_withheld_and_keeps_its_card() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let repo_a = "/home/user/code/repo-a";
+    let repo_b = "/home/user/code/repo-b";
+    let epic = db.create_epic("Feed Epic", "", None).await.unwrap();
+    let seeded = crate::models::FeedItem {
+        external_id: "b1".to_string(),
+        title: "Seeded".to_string(),
+        description: String::new(),
+        url: String::new(),
+        url_type: None,
+        status: TaskStatus::Backlog,
+        tag: TaskTag::Bug,
+        labels: Vec::new(),
+        sort_order: None,
+        signals: vec![],
+        wrap_up_mode: None,
+    };
+    db.ingest_feed(
+        epic.id,
+        &[seeded],
+        &[repo_b.to_string()],
+        &["main".to_string()],
+        false,
+    )
+    .await
+    .unwrap();
+    let cmd = r#"echo '[
+            {"external_id":"a1","title":"A1","description":"","url":"https://github.com/org/repo-a/pull/1","status":"backlog","tag":"bug"},
+            {"external_id":"b2","title":"B2","description":"","url":"https://github.com/org/repo-b/pull/2","status":"backlog","tag":"bug"}
+        ]'"#;
+    db.patch_epic(epic.id, &EpicPatch::new().feed_command(Some(cmd)))
+        .await
+        .unwrap();
+
+    let outcome = crate::feed::FeedCycle {
+        db: db.clone(),
+        board_reads: db.clone(),
+        runner: Arc::new(BrokenRepoBRunner),
+        guard: Arc::new(crate::feed::guard::FeedSyncGuard::default()),
+        epic_id: epic.id,
+        epic_title: "Feed Epic".into(),
+        known_paths: Some(Arc::new(vec![repo_a.to_string(), repo_b.to_string()])),
+        command_timeout: crate::feed::FEED_COMMAND_TIMEOUT,
+    }
+    .run()
+    .await;
+
+    let crate::feed::FeedCycleOutcome::Synced { degraded, .. } = outcome else {
+        panic!("the readable items still sync");
+    };
+    let reason = degraded.expect("the withheld item is reported");
+    assert!(reason.contains("b2"), "{reason}");
+    assert!(reason.contains("not a git repository"), "{reason}");
+    let ids: Vec<String> = db
+        .list_tasks_for_epic(epic.id)
+        .await
+        .into_iter()
+        .filter_map(|t| t.external_id)
+        .collect();
+    assert!(ids.contains(&"a1".to_string()), "{ids:?}");
+    assert!(!ids.contains(&"b2".to_string()), "{ids:?}");
+    assert!(
+        ids.contains(&"b1".to_string()),
+        "an emission with a withheld item removes nothing: {ids:?}"
+    );
+}
+
 #[tokio::test]
 async fn tick_falls_back_to_main_when_origin_head_missing() {
     let db = Arc::new(Store::open_in_memory().unwrap());

@@ -48,7 +48,10 @@ impl ProcessRunner for CountingRunner {
 fn empty_path_resolves_to_main_without_calling_runner() {
     let paths = vec!["".to_string(), "".to_string()];
     let branches = resolve_base_branches(&paths, &AlwaysFailRunner);
-    assert_eq!(branches, vec!["main", "main"]);
+    assert_eq!(
+        branches,
+        vec![Ok("main".to_string()), Ok("main".to_string())]
+    );
 }
 
 #[test]
@@ -56,7 +59,7 @@ fn known_path_resolves_to_configured_branch() {
     let runner = FixedBranchRunner::new(&[("/repo/a", "develop")]);
     let paths = vec!["/repo/a".to_string()];
     let branches = resolve_base_branches(&paths, &runner);
-    assert_eq!(branches, vec!["develop"]);
+    assert_eq!(branches, vec![Ok("develop".to_string())]);
 }
 
 #[test]
@@ -77,10 +80,29 @@ fn same_path_queried_only_once() {
 }
 
 #[test]
-fn unknown_path_falls_back_to_main() {
+fn a_repo_naming_no_default_resolves_to_main() {
     let paths = vec!["/unknown/repo".to_string()];
     let branches = resolve_base_branches(&paths, &AlwaysFailRunner);
-    assert_eq!(branches, vec!["main"]);
+    assert_eq!(branches, vec![Ok("main".to_string())]);
+}
+
+struct NotARepoRunner;
+
+impl ProcessRunner for NotARepoRunner {
+    fn run(&self, _: &str, _: &[&str]) -> anyhow::Result<std::process::Output> {
+        MockProcessRunner::fail_with_code(128, "fatal: not a git repository")
+    }
+}
+
+#[test]
+fn an_unreadable_repo_resolves_to_its_error() {
+    let paths = vec!["/broken".to_string(), String::new()];
+    let branches = resolve_base_branches(&paths, &NotARepoRunner);
+    let Err(err) = &branches[0] else {
+        panic!("an unreadable repo must not resolve: {branches:?}");
+    };
+    assert!(err.contains("not a git repository"), "{err}");
+    assert_eq!(branches[1], Ok("main".to_string()));
 }
 
 // --- exec_feed_command ---

@@ -452,6 +452,7 @@ impl TaskService {
             None => {
                 crate::git::detect_default_branch_async(repo_path.clone(), Arc::clone(&self.runner))
                     .await
+                    .map_err(ServiceError::Internal)?
             }
         };
 

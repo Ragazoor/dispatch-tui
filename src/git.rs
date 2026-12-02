@@ -188,27 +188,36 @@ pub(crate) fn prune_worktrees(runner: &dyn ProcessRunner, repo: &str, timeout: D
 
 /// Detect the default branch for a repo by inspecting `origin/HEAD`.
 ///
-/// Falls back to `"main"` when the remote ref is missing or the command
-/// fails (no remote, fresh clone without `git remote set-head`, etc.).
 /// `repo_path` must already be tilde-expanded (`crate::models::expand_tilde`).
-pub fn detect_default_branch(repo_path: &str, runner: &dyn ProcessRunner) -> String {
-    if let Ok(output) = git_in(
+/// dispatch.allium: DefaultBaseBranchIsDetectedNotAssumed.
+pub fn detect_default_branch(
+    repo_path: &str,
+    runner: &dyn ProcessRunner,
+) -> anyhow::Result<String> {
+    let output = git_in(
         runner,
         repo_path,
-        &["symbolic-ref", "refs/remotes/origin/HEAD"],
+        &["symbolic-ref", "-q", "refs/remotes/origin/HEAD"],
         SUBPROCESS_TIMEOUT,
-    ) {
-        if output.status.success() {
-            let refname = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            // e.g. "refs/remotes/origin/master" → "master"
-            if let Some(branch) = refname.strip_prefix("refs/remotes/origin/") {
-                if !branch.is_empty() {
-                    return branch.to_string();
-                }
-            }
-        }
+    )
+    .map_err(|e| anyhow!("could not ask git for the default branch of {repo_path}: {e:#}"))?;
+    // `-q` makes exit 1 mean "origin/HEAD is not set" and nothing else.
+    if output.status.code() == Some(1) {
+        return Ok(crate::models::DEFAULT_BASE_BRANCH.to_string());
     }
-    "main".to_string()
+    if !output.status.success() {
+        anyhow::bail!(
+            "git could not read the default branch of {repo_path}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    let refname = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    match refname.strip_prefix("refs/remotes/origin/") {
+        Some(branch) if !branch.is_empty() => Ok(branch.to_string()),
+        _ => anyhow::bail!(
+            "git named {refname:?} as the default branch of {repo_path}, which is not a branch of origin"
+        ),
+    }
 }
 
 /// The `owner/repo` of a clone's `origin` remote, when it is a GitHub remote
@@ -236,21 +245,13 @@ pub(crate) fn origin_github_repo(repo_path: &str, runner: &dyn ProcessRunner) ->
 }
 
 /// [`detect_default_branch`] off the async event loop.
-///
-/// It shells out synchronously, so every async caller has to hand it to the
-/// blocking pool — and each then has to decide what a `JoinError` means. Three
-/// callers made that decision three different ways before this existed. The
-/// answer is the same one the sync helper already gives when it cannot read
-/// the repo: fall back to the configured default. A join failure means the
-/// question was never asked, which is not more informative than asking and
-/// getting no answer.
 pub async fn detect_default_branch_async(
     repo_path: String,
     runner: Arc<dyn ProcessRunner>,
-) -> String {
+) -> anyhow::Result<String> {
     tokio::task::spawn_blocking(move || detect_default_branch(&repo_path, &*runner))
         .await
-        .unwrap_or_else(|_| crate::models::DEFAULT_BASE_BRANCH.to_string())
+        .map_err(|e| anyhow!("the default-branch read did not finish: {e}"))?
 }
 
 /// The remote-tracking ref for a branch name: `origin/<base_branch>`.

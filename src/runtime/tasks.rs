@@ -775,11 +775,6 @@ impl TuiRuntime {
     /// make the guarantee this serves unreachable: the user cannot type
     /// during an await, so the answer could never arrive late enough to be
     /// refused, and the guard would be dead code that tests pass against.
-    ///
-    /// A failure needs no report. `detect_default_branch` answers with the
-    /// configured default when it cannot read the repo, which is exactly the
-    /// prefill the field already shows — so the late answer is a no-op and
-    /// there is nothing to tell the user about.
     pub(super) fn exec_detect_default_branch(
         &self,
         repo_path: String,
@@ -790,10 +785,18 @@ impl TuiRuntime {
         let runner = Arc::clone(&self.runner);
 
         tokio::task::spawn_blocking(move || {
-            let branch = crate::git::detect_default_branch(&expanded, &*runner);
-            let _ = tx.send(Message::Input(
-                crate::tui::messages::InputMessage::DefaultBranchDetected { branch, replacing },
-            ));
+            let message = match crate::git::detect_default_branch(&expanded, &*runner) {
+                Ok(branch) => {
+                    Message::Input(crate::tui::messages::InputMessage::DefaultBranchDetected {
+                        branch,
+                        replacing,
+                    })
+                }
+                Err(e) => Message::System(crate::tui::messages::SystemMessage::StatusInfo(
+                    format!("{e:#}"),
+                )),
+            };
+            let _ = tx.send(message);
         })
     }
 

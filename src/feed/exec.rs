@@ -8,12 +8,13 @@ use crate::process::ProcessRunner;
 
 /// Resolve a base branch for each `repo_paths[i]`, caching by unique path so
 /// `git symbolic-ref` is invoked at most once per distinct repo. Empty paths
-/// (unresolved repos) get `"main"` without shelling out.
+/// (unresolved repos) get `"main"` without shelling out. A repo whose default
+/// branch cannot be read resolves to the read's error.
 pub(crate) fn resolve_base_branches(
     repo_paths: &[String],
     runner: &dyn ProcessRunner,
-) -> Vec<String> {
-    let mut cache: HashMap<&str, String> = HashMap::new();
+) -> Vec<Result<String, String>> {
+    let mut cache: HashMap<&str, Result<String, String>> = HashMap::new();
     repo_paths
         .iter()
         .map(|path| {
@@ -21,9 +22,9 @@ pub(crate) fn resolve_base_branches(
                 .entry(path.as_str())
                 .or_insert_with(|| {
                     if path.is_empty() {
-                        "main".to_string()
+                        Ok(crate::models::DEFAULT_BASE_BRANCH.to_string())
                     } else {
-                        detect_default_branch(path, runner)
+                        detect_default_branch(path, runner).map_err(|e| format!("{e:#}"))
                     }
                 })
                 .clone()

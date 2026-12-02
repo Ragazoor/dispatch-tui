@@ -57,7 +57,7 @@ fn detect_default_branch_returns_remote_head_when_set() {
     let runner = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
         b"refs/remotes/origin/master\n",
     )]);
-    assert_eq!(detect_default_branch("/repo", &runner), "master");
+    assert_eq!(detect_default_branch("/repo", &runner).unwrap(), "master");
 }
 
 #[test]
@@ -65,7 +65,10 @@ fn detect_default_branch_keeps_a_slash_in_the_branch_name() {
     let runner = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
         b"refs/remotes/origin/release/2024\n",
     )]);
-    assert_eq!(detect_default_branch("/repo", &runner), "release/2024");
+    assert_eq!(
+        detect_default_branch("/repo", &runner).unwrap(),
+        "release/2024"
+    );
 }
 
 #[test]
@@ -85,17 +88,37 @@ fn current_branch_fails_closed_when_git_exits_non_zero() {
 }
 
 #[test]
-fn detect_default_branch_falls_back_when_origin_head_missing() {
-    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail(
-        "fatal: ref refs/remotes/origin/HEAD is not a symbolic ref",
-    )]);
-    assert_eq!(detect_default_branch("/repo", &runner), "main");
+fn detect_default_branch_is_main_when_the_repo_names_no_default() {
+    // `git symbolic-ref -q` exits 1, silently, when origin/HEAD is not set.
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail("")]);
+    assert_eq!(detect_default_branch("/repo", &runner).unwrap(), "main");
 }
 
 #[test]
-fn detect_default_branch_falls_back_when_runner_errors() {
+fn detect_default_branch_refuses_when_git_cannot_run() {
     let runner = MockProcessRunner::new(vec![Err(anyhow::anyhow!("git not on PATH"))]);
-    assert_eq!(detect_default_branch("/repo", &runner), "main");
+    let err = format!("{:#}", detect_default_branch("/repo", &runner).unwrap_err());
+    assert!(err.contains("git not on PATH"), "{err}");
+    assert!(err.contains("/repo"), "{err}");
+}
+
+#[test]
+fn detect_default_branch_refuses_a_path_that_is_not_a_repo() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
+        128,
+        "fatal: not a git repository",
+    )]);
+    let err = format!("{:#}", detect_default_branch("/repo", &runner).unwrap_err());
+    assert!(err.contains("not a git repository"), "{err}");
+}
+
+#[test]
+fn detect_default_branch_refuses_a_ref_outside_origin() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
+        b"refs/heads/main\n",
+    )]);
+    let err = format!("{:#}", detect_default_branch("/repo", &runner).unwrap_err());
+    assert!(err.contains("refs/heads/main"), "{err}");
 }
 
 // --- has_origin_remote ---
@@ -164,6 +187,7 @@ fn detect_default_branch_invokes_correct_git_command() {
             "-C".to_string(),
             "/some/repo".to_string(),
             "symbolic-ref".to_string(),
+            "-q".to_string(),
             "refs/remotes/origin/HEAD".to_string(),
         ]
     );

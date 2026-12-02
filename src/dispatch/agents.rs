@@ -1,7 +1,6 @@
 use anyhow::{Context, Result};
 use std::fs;
 
-use crate::git::detect_default_branch;
 use crate::models::{
     DispatchResult, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag, TmuxWindow,
 };
@@ -605,7 +604,7 @@ fn dispatch_with_prompt(
     make_prompt: impl FnOnce() -> String,
     runner: &dyn ProcessRunner,
     teardown: &dyn ProcessRunner,
-    base_branch: Option<&str>,
+    base_branch: &str,
 ) -> Result<DispatchResult> {
     if task.repo_path.is_empty() {
         anyhow::bail!(
@@ -613,11 +612,6 @@ fn dispatch_with_prompt(
         );
     }
     let repo_path = &task.repo_path;
-
-    // Resolve the repo's base branch (task base_branch or detected default).
-    let resolved: String = base_branch
-        .map(str::to_owned)
-        .unwrap_or_else(|| detect_default_branch(repo_path, runner));
 
     // Review tasks (pr-review / dependabot / release-please) that carry a PR URL base
     // their worktree on the PR's head branch so the agent sees the PR's code.
@@ -632,10 +626,10 @@ fn dispatch_with_prompt(
     // A PR head is never compared against a local ref of the same name — a
     // review must see exactly the PR's code — so it picks its own `BaseRef`
     // variant. Borrowing throughout: `pr_branch` is still needed for
-    // `select_preamble` after provisioning, and `resolved` is unused hereafter.
+    // `select_preamble` after provisioning.
     let base_ref = match pr_branch.as_deref() {
         Some(branch) => BaseRef::PrHead(branch),
-        None => BaseRef::Branch(&resolved),
+        None => BaseRef::Branch(base_branch),
     };
 
     let provision = provision_worktree(task, runner, teardown, Some(base_ref), SUBPROCESS_TIMEOUT)?;
@@ -742,7 +736,7 @@ pub fn dispatch_agent_with_review_command(
         },
         runner,
         teardown,
-        Some(&task.base_branch),
+        &task.base_branch,
     )
 }
 
@@ -770,7 +764,7 @@ pub fn research_agent(
         },
         runner,
         teardown,
-        Some(&task.base_branch),
+        &task.base_branch,
     )
 }
 
@@ -795,7 +789,7 @@ pub fn quick_dispatch_agent(
         },
         runner,
         teardown,
-        Some(&task.base_branch),
+        &task.base_branch,
     )
 }
 

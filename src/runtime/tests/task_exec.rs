@@ -14,6 +14,29 @@ async fn serve(rt: &TuiRuntime) {
     }
 }
 
+/// dispatch.allium: DefaultBaseBranchIsDetectedNotAssumed — the picker's
+/// prefill keeps what it shows and the failed read reaches the status bar.
+#[tokio::test]
+async fn exec_detect_default_branch_reports_an_unreadable_repo() {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let runner = Arc::new(MockProcessRunner::new(vec![
+        MockProcessRunner::fail_with_code(128, "fatal: not a git repository"),
+    ]));
+    let rt = make_runtime(test_db().await, tx, runner).await;
+    rt.exec_detect_default_branch("/repo".into(), "main".into())
+        .await
+        .unwrap();
+    let Ok(Message::System(crate::tui::messages::SystemMessage::StatusInfo(text))) = rx.try_recv()
+    else {
+        panic!("a failed detection must put its error in the status bar");
+    };
+    assert!(text.contains("not a git repository"), "{text}");
+    assert!(
+        rx.try_recv().is_err(),
+        "no prefill answer follows a failed read"
+    );
+}
+
 #[tokio::test]
 async fn exec_save_base_branch_records_and_updates_app_state() {
     let (rt, mut app) = test_runtime().await;

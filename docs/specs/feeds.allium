@@ -3387,6 +3387,14 @@ rule DegradedNonEmptyEmission {
     -- stays unconditional. The failure this rule addresses is better fixed
     -- by not acting on a wrong absence than by softening its consequences.
     --
+    -- AN ITEM WHOSE REPOSITORY CANNOT BE READ. Resolving an item's base
+    -- branch reads its local clone (dispatch.allium:
+    -- DefaultBaseBranchIsDetectedNotAssumed). When that read fails, the item
+    -- is withheld from the post, the cycle reports it, and the rest of the
+    -- emission posts additively, as this rule's does: the withheld item is
+    -- absent from the post for a reason that is not the source's, so its card
+    -- must not be removed. The other items still reach the board.
+    --
     -- RESIDUAL RISK, stated honestly: this rule keys on stderr, so a feed
     -- script that degrades SILENTLY — soft-failing a sub-query without
     -- printing anything — is not detected, and its omissions are still acted

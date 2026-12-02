@@ -330,14 +330,12 @@ async fn create_task_with_an_explicit_base_branch_does_not_probe_the_repo() {
 
 #[tokio::test]
 async fn create_task_falls_back_to_main_when_the_repo_names_no_default() {
-    // config.default_branch is the detection helper's own last resort, not a
-    // first answer. task_create stays total: it never refuses over a branch
-    // the caller did not ask about.
+    // config.default_branch is the detection helper's own last resort, for a
+    // repo git says names no default (`symbolic-ref -q` exits 1); a read that
+    // fails refuses the create instead.
     let db = test_db().await;
     let runner = Arc::new(crate::process::MockProcessRunner::new(vec![
-        crate::process::MockProcessRunner::fail(
-            "fatal: ref refs/remotes/origin/HEAD is not a symbolic ref",
-        ),
+        crate::process::MockProcessRunner::fail(""),
     ]));
     let svc = task_svc_with_runner(&db, runner);
 

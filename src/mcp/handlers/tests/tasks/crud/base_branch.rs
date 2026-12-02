@@ -81,15 +81,46 @@ async fn create_task_without_base_branch_detects_the_repo_default() {
 
 #[tokio::test]
 async fn create_task_without_base_branch_falls_back_to_main_when_the_repo_names_no_default() {
-    // config.default_branch is the detection helper's own last resort. The
-    // tool stays total: it never refuses over a branch the caller did not ask
-    // about, because a repo that is temporarily unreachable must not break a
-    // bulk decomposition.
-    let branch = base_branch_created_with(MockProcessRunner::fail(
-        "fatal: ref refs/remotes/origin/HEAD is not a symbolic ref",
-    ))
-    .await;
+    // config.default_branch is the detection helper's own last resort, for a
+    // repo git says names no default (`symbolic-ref -q` exits 1).
+    let branch = base_branch_created_with(MockProcessRunner::fail("")).await;
     assert_eq!(branch, "main");
+}
+
+#[tokio::test]
+async fn create_task_without_base_branch_refuses_when_the_repo_cannot_be_read() {
+    let (state, _db) = test_state_with_overrides(
+        Arc::new(MockProcessRunner::new(vec![
+            MockProcessRunner::fail_with_code(128, "fatal: not a git repository"),
+        ])),
+        None,
+        None,
+    )
+    .await;
+
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({
+            "name": "task_create",
+            "arguments": {
+                "title": "Unreadable Repo Task",
+                "repo_path": "/repo",
+                "epic_id": null,
+            }
+        })),
+    )
+    .await;
+
+    let is_error = resp.error.is_some()
+        || resp
+            .result
+            .as_ref()
+            .is_some_and(|r| r["isError"] == json!(true));
+    assert!(is_error, "{resp:?}");
+    let text = extract_response_text(&resp);
+    assert!(text.contains("not a git repository"), "{text}");
+    assert!(state.db.list_all().await.is_empty());
 }
 
 #[tokio::test]
@@ -776,7 +807,7 @@ async fn create_task_explicit_null_epic_creates_a_standalone_task() {
         "tools/call",
         Some(json!({
             "name": "task_create",
-            "arguments": { "title": "t", "repo_path": "/r", "epic_id": null }
+            "arguments": { "title": "t", "repo_path": "/r", "epic_id": null, "base_branch": "main" }
         })),
         CallerIdentity::Task(parent),
     )
@@ -895,6 +926,7 @@ async fn create_task_accepts_phoenix() {
                 "title": "Weekly dep audit",
                 "repo_path": "/repo",
                 "epic_id": null,
+                "base_branch": "main",
                 "phoenix": true
             }
         })),
