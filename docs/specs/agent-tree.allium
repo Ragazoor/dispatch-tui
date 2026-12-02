@@ -4,12 +4,15 @@
 -- Scope: The agent file tree panel — a companion pane living inside each
 --        agent's own tmux window that shows which files in that agent's
 --        worktree have changed.
--- Includes: The git query that answers "what changed" — by default a diff of
---           the worktree against the index (the agent's UNSTAGED work only)
---           plus untracked files, and, when the user has selected one of the
---           agent's commits, that one commit against its parent; in both
---           cases with how many lines each changed file gained and lost (see
---           AgentTreeShowsUnstagedWorkOnly and AgentTreeSourceIsOneSelection);
+-- Includes: The git query that answers "what changed" — by default the WHOLE
+--           BRANCH: a diff of the worktree against the fork point from the
+--           task's base branch (committed, staged and unstaged work alike)
+--           plus untracked files; when the user selects "unstaged work", a
+--           diff of the worktree against the index plus untracked files; and,
+--           when the user has selected one of the agent's commits, that one
+--           commit against its parent; in every case with how many lines each
+--           changed file gained and lost (see AgentTreeDefaultsToTheWholeBranch
+--           and AgentTreeSourceIsOneSelection);
 --           the companion pane's lifecycle (split at agent-window
 --           creation, global toggle keybinding bound alongside the board TUI,
 --           kill-pane + re-split); the tree/badge rendering rules
@@ -17,9 +20,9 @@
 --           auto-expanded directories); and the DIFF PANE the tree opens
 --           beneath itself to show the contents of the change (its open set,
 --           its own lifecycle, and its rendering caps); the COMMITS SECTION
---           beneath the tree, which lists the agent's own commits since the
---           fork point from the task's base branch and selects which change
---           the tree and diff pane show; and the AGENTS SECTION beneath that,
+--           beneath the tree, which resolves the fork point from the task's
+--           base branch, lists the agent's own commits since it, and selects
+--           which change the tree and diff pane show; and the AGENTS SECTION beneath that,
 --           which lists every task with an agent — attached to a live window
 --           or detached from one — that the board's own filter shows, jumps to
 --           the selected attached agent's window, and asks the board to resume
@@ -33,9 +36,10 @@
 --           next to the kanban board (see split-pane.allium — a different pane,
 --           in a different window, with a different lifecycle);
 --           agent-window creation itself (see dispatch.allium); and,
---           deliberately, any view of the whole branch's work at once and any
---           view of STAGED changes — the tree shows unstaged work or one
---           commit, never a combined diff (see AgentTreeShowsUnstagedWorkOnly).
+--           deliberately, any view of STAGED changes alone — staged work shows
+--           in the whole-branch view among everything else since the fork
+--           point, but no source isolates it (see
+--           AgentTreeDefaultsToTheWholeBranch).
 --
 -- GIT IS THE SOLE SOURCE OF TRUTH. The pane runs git against the worktree and
 -- renders what git reports; it stores nothing, remembers nothing between
@@ -93,8 +97,10 @@ value GitFileChange {
 
     -- How many lines this path gained and lost against the baseline, as git
     -- counted them. Null for an UNTRACKED path and only for an untracked path:
-    -- a diff against the index cannot see a file that is not in it, so there
-    -- is no count to report and none is invented (see
+    -- a diff of the working tree cannot see a file its baseline and the index
+    -- both lack, so there is no count to report and none is invented — and
+    -- where git does count a path the untracked listing also names, the count
+    -- belongs to the record that lost (ChangePrecedence) and is dropped (see
     -- UntrackedFilesHaveNoLineCounts). A tracked path always has both, and
     -- both may be zero — a permission-only change is a real change with no
     -- lines moved.
@@ -192,9 +198,12 @@ value AgentTreeNode {
 -- PaneView.task until the board's rows hold the task, which is how "not
 -- arrived yet" and "arrived without a worktree" stay two different answers.
 --
--- base_branch does not decide what the TREE shows by default — that is the
--- worktree against its index (AgentTreeShowsUnstagedWorkOnly). It decides only
--- which commits the commits section lists (AgentTreeBaselineIsTaskBaseBranch).
+-- base_branch is what the fork point is resolved from, and the fork point
+-- decides both which commits the commits section lists and what the default
+-- whole-branch source compares the worktree against
+-- (AgentTreeBaselineIsTaskBaseBranch, AgentTreeDefaultsToTheWholeBranch). Only
+-- the commits read resolves it; the tree uses what that read found
+-- (AgentTreePane.fork_point).
 value PaneTask {
     worktree: String?     -- the directory the tree is rooted at; null when the task has none
     base_branch: String   -- the NAME the commit range's fork point is resolved from (AgentTreeBaselineIsTaskBaseBranch)
@@ -261,9 +270,10 @@ contract AgentTreeRendering {
     -- One AgentTreeNode per entry of changed_tree(changes) under root, with
     -- the files whose path is in open marked as open.
     rendered_tree: (root: String, changes: List<GitFileChange>, open: List<String>) -> List<AgentTreeNode>
-    -- One FileDiff per path in open that the source touches; commit null is
-    -- the worktree's unstaged work.
-    rendered_file_diffs: (root: String, commit: String?, open: List<String>) -> List<FileDiff>
+    -- One FileDiff per path in open that the source touches. against is the
+    -- commit the source compares with: the fork point for branch, the
+    -- selected commit for commit, and null (unused) for unstaged.
+    rendered_file_diffs: (root: String, source: AgentTreeSource, against: String?, open: List<String>) -> List<FileDiff>
 }
 
 -- The read a companion pane's renderer makes of the running board, in place of
@@ -364,7 +374,8 @@ contract BoardPaneView {
 ------------------------------------------------------------
 
 -- What git says happened to a file, relative to the selected source's
--- baseline — the index for unstaged work, the parent for a commit. Also the badge
+-- baseline — the fork point for the whole branch, the index for unstaged work,
+-- the parent for a commit. Also the badge
 -- vocabulary: a rendered node's badge is a FileChange, so there is exactly one
 -- enum for both, and a badge cannot say anything git did not.
 --
@@ -383,8 +394,9 @@ enum TreeNodeKind { file | directory }
 --   binary    -- git reports the change without line contents.
 --   too_large -- the diff exceeds config.agent_tree_diff_max_bytes.
 --
--- There is no "untracked" refusal. Against an index baseline, advice to stage
--- the file would remove it from the pane instead of revealing it. An
+-- There is no "untracked" refusal. Advice to stage the file would reveal
+-- nothing: against the index it would remove the file from the pane, and
+-- against the fork point it would show the same additions again. An
 -- untracked file's diff is its whole contents as additions
 -- (RefreshAgentTreeDiff's "Untracked files"), and both refusals above apply
 -- to those contents exactly as they apply to any other diff.
@@ -407,8 +419,10 @@ enum DiffRefusal { binary | too_large }
 --                  file that is not on disk, or the pane could not record
 --                  what the lower pane reads (the open set, the selected
 --                  source, or that an editor took the pane over). A
---                  selection the commits read falls back on is recorded the
---                  same way, so this one can also be raised on that timer.
+--                  selection the commits read falls back on, and a new fork
+--                  point it publishes for the whole-branch source, are
+--                  recorded the same way, so this one can also be raised on
+--                  that timer.
 --   agent_jump  -- a jump to another agent's window failed, the board
 --                  refused a resume or could not be asked for one
 --                  (AgentTreeResumeRefusedIsVisible), or a resumed agent
@@ -424,6 +438,17 @@ enum NoticeSource { git_query | diff_open | agent_list | agent_jump | commit_lis
 -- tree or commits means the browse view is showing; focus agents means the
 -- agents view is. See SwitchAgentTreeView and SwitchAgentTreeBrowseFocus.
 enum AgentTreeFocus { tree | commits | agents }
+
+-- Which change the tree and the diff pane show (AgentTreeSourceIsOneSelection),
+-- chosen in the commits section (SelectAgentTreeSource):
+--   branch   -- the whole branch: the worktree against the fork point from
+--               the task's base branch, plus untracked files. The default,
+--               and the fixed "whole branch" row.
+--   unstaged -- the worktree against its index, plus untracked files: the
+--               work in progress. The fixed "unstaged work" row.
+--   commit   -- one listed commit against its first parent. A commit row.
+-- See AgentTreeDefaultsToTheWholeBranch for each source's baseline.
+enum AgentTreeSource { branch | unstaged | commit }
 
 -- Which of the board's listed agents the agents section shows
 -- (CycleAgentListFilter). `all` shows every listed agent, attached and
@@ -457,10 +482,11 @@ entity AgentTreePane {
     --
     -- The task supplies two things the git queries need and nothing else can:
     -- its worktree (pane.root) and its base_branch. The worktree is all the
-    -- default view needs, since its baseline is the worktree's own index
-    -- (AgentTreeShowsUnstagedWorkOnly). The base branch is the NAME the
-    -- commits section's fork point is resolved from, not the fork point
-    -- itself — see AgentTreeBaselineIsTaskBaseBranch.
+    -- unstaged view and a selected commit need. The base branch is the NAME
+    -- the commits read resolves the fork point from, not the fork point
+    -- itself; the default whole-branch view compares against that fork point
+    -- (pane.fork_point), so it needs both — see
+    -- AgentTreeBaselineIsTaskBaseBranch and AgentTreeDefaultsToTheWholeBranch.
     task: core/Task
 
     -- Absolute directory the tree is rooted at: always the task's worktree path
@@ -495,7 +521,7 @@ entity AgentTreePane {
 
     -- Which files' diffs the user has opened, relative to root. One of the
     -- two pieces of state in this spec that the user builds up rather than
-    -- git supplying (the other is selected_commit); everything else the pane
+    -- git supplying (the other is the selected source); everything else the pane
     -- shows is re-derived from a git query every tick. It holds at most ONE
     -- path (OneOpenFileAtATime): the lower pane shows one file, and opening
     -- another replaces it. It stays a list because the diff pane reads it as
@@ -504,7 +530,7 @@ entity AgentTreePane {
     --
     -- It holds PATHS, not nodes, so it survives a refresh that rebuilds every
     -- node — and it survives a change of selected source too: a path open
-    -- under unstaged work stays open when a commit is selected, and shows
+    -- under the whole branch stays open when a commit is selected, and shows
     -- that commit's diff of the path if the commit touched it. A path whose
     -- file stops being reported by git simply stops
     -- matching anything and contributes no diff; it is not an error, and it is
@@ -634,26 +660,46 @@ entity AgentTreePane {
     -- first. A failed read leaves it alone
     -- (AgentTreeCommitListFailureKeepsLastList). Empty before the first read,
     -- and empty is also the honest answer for an agent that has not
-    -- committed yet. The section's fixed top row, "unstaged work", is not in
-    -- this list: it is not a commit, and it is always there.
+    -- committed yet. The section's two fixed top rows, "whole branch" and
+    -- "unstaged work", are not in this list: they are not commits, and they
+    -- are always there.
     listed_commits: [AgentCommit]
+
+    -- The fork-point commit id the last SUCCESSFUL commits read resolved
+    -- (AgentTreeBaselineIsTaskBaseBranch), set alongside listed_commits by
+    -- RefreshAgentTreeCommitList and, like it, left alone by a failed read
+    -- (AgentTreeCommitListFailureKeepsLastList). Null on a fresh renderer
+    -- until its first successful read, and for good if none ever succeeds.
+    -- It is what the whole-branch source compares the worktree against: the
+    -- tree's own query never resolves a branch, it uses this
+    -- (AgentTreeDefaultsToTheWholeBranch).
+    fork_point: String?
 
     -- The commits section's own redraw stamp, separate from the tree's and
     -- the agents section's for the same reason those two are separate.
     last_commits_listed_at: Timestamp
 
-    -- Which change the tree and the diff pane show: null for unstaged work
-    -- (the default, and the state every fresh renderer starts in), or the
-    -- id of one listed commit. Keyed by commit ID rather than by row, so a
-    -- new commit arriving above it does not move the selection onto a
-    -- different commit. Always null or the id of a commit in listed_commits
-    -- (SelectedCommitIsListed): when a read finds the selected commit gone —
-    -- the agent rebased, amended or reset it away — the selection falls back
-    -- to unstaged work (RefreshAgentTreeCommitList).
+    -- Which change the tree and the diff pane show: the whole branch (the
+    -- default, and the state every fresh renderer starts in), unstaged work,
+    -- or one listed commit (AgentTreeSourceIsOneSelection).
     --
     -- View state, like open_diff_paths, and shared with the diff pane the
     -- same way and in the same direction — see OpenSetIsNotWorktreeState.
-    selected_commit: String?
+    source: AgentTreeSource
+
+    -- The id of the selected commit while the source is a commit. Keyed by
+    -- commit ID rather than by row, so a new commit arriving above it does
+    -- not move the selection onto a different commit. Always the id of a
+    -- commit in listed_commits (SelectedCommitIsListed): when a read finds
+    -- the selected commit gone — the agent rebased, amended or reset it away
+    -- — the source falls back to the whole branch
+    -- (RefreshAgentTreeCommitList).
+    selected_commit: String when source = commit
+
+    -- The commit the selected source compares against: the fork point for
+    -- the whole branch, the selected commit for a commit, and none for
+    -- unstaged work, whose baseline is the index. Derived, never stored.
+    source_against: if source = commit: selected_commit else if source = branch: fork_point else: null
 
     -- Whether the tree's renderer has read its task back from the board yet.
     -- pane.task is what the pane is FOR; this is whether the process drawing it
@@ -678,7 +724,8 @@ entity AgentTreePane {
     -- The same three fields for the diff pane's renderer, which is a
     -- separate process that resolves the same task separately, on its own
     -- clock — see RefreshAgentTreeDiff's "The same baseline, asked the same
-    -- way" for why the two processes do not hand each other values.
+    -- way" for why the two processes do not hand each other values, the
+    -- published fork point being the one exception.
     diff_task_resolution: waiting | resolved | unresolved
     diff_renderer_started_at: Timestamp
     diff_startup_failure: String when diff_task_resolution = unresolved
@@ -718,7 +765,11 @@ entity AgentTreePane {
     -- The diff pane is its own process with its own resolution, and needs a
     -- diff pane to exist. The ok and failed rule of each read share its
     -- condition, and exactly one of the two fires each time it turns true.
-    tree_refresh_due: status = shown and task_resolution = resolved and last_rendered_at + config.agent_tree_refresh_interval <= now
+    -- The tree's condition also waits for a fork point while the whole branch
+    -- is selected: until a commits read has resolved one there is nothing to
+    -- compare against, so the tree runs no query and stays empty
+    -- (RefreshAgentTree). A fork point arriving turns the condition true.
+    tree_refresh_due: status = shown and task_resolution = resolved and (source != branch or fork_point != null) and last_rendered_at + config.agent_tree_refresh_interval <= now
     diff_refresh_due: diff_pane != null and diff_task_resolution = resolved and last_diff_rendered_at + config.agent_tree_refresh_interval <= now
     commits_refresh_due: status = shown and task_resolution = resolved and last_commits_listed_at + config.agent_tree_commits_refresh_interval <= now
     agents_refresh_due: status = shown and task_resolution = resolved and last_agents_listed_at + config.agent_tree_agents_refresh_interval <= now
@@ -732,7 +783,7 @@ entity AgentTreePane {
     -- The diffs the diff pane draws: one FileDiff per open path that the
     -- selected source touches, built as RefreshAgentTreeDiff's "How a diff
     -- is built" describes. Derived, never stored.
-    rendered_diffs: rendered_file_diffs(root, selected_commit, open_diff_paths)
+    rendered_diffs: rendered_file_diffs(root, source, source_against, open_diff_paths)
 
     -- A renderer either finds its task or gives up; a new renderer (a show,
     -- a re-split) starts waiting again whatever the last one reached.
@@ -775,12 +826,13 @@ config {
 
     -- Redraw cadence. Each tick runs the git query (see AgentTreeGitQuery) and
     -- rebuilds only if its answer changed, so the visible cost of a one-second
-    -- poll is three short-lived git processes per open pane for unstaged
-    -- work, two while a commit is selected. That is well below the point
-    -- where a follow-along view feels laggy: neither form resolves a branch,
-    -- and git's own index caching makes a repeated no-change query cheap. The
-    -- fork-point resolution lives on the commits section's own timer
-    -- (config.agent_tree_commits_refresh_interval), not on this one. Not tied
+    -- poll is three short-lived git processes per open pane for the whole
+    -- branch or unstaged work, two while a commit is selected. That is well
+    -- below the point where a follow-along view feels laggy: no form resolves
+    -- a branch, and git's own index caching makes a repeated no-change query
+    -- cheap. The fork-point resolution lives on the commits section's own
+    -- timer (config.agent_tree_commits_refresh_interval), not on this one;
+    -- the whole-branch form uses the fork point that read found. Not tied
     -- to the board TUI's tick_interval — the two processes are independent.
     agent_tree_refresh_interval: Duration = 1.second
 
@@ -798,8 +850,9 @@ config {
     -- The bound is per command. A tree tick runs at most three, so its worst
     -- case is three times this, and all three can realistically reach it: an
     -- index lock is by far the commonest cause of a slow query, and both
-    -- diffs and the untracked listing read the index. (A commit selected,
-    -- the tick runs two, and neither reads the index.)
+    -- diffs and the untracked listing read the index, in the whole-branch
+    -- form as in the unstaged one. (A commit selected, the tick runs two,
+    -- and neither reads the index.)
     --
     -- A commits-section read runs up to four: the fork-point resolution's
     -- merge-base probes (one per candidate ref, so two at most), the
@@ -839,15 +892,18 @@ config {
 
     -- How often the commits section re-reads the agent's commits. The same
     -- cadence as the tree: a commit should appear in the list about when the
-    -- tree empties of the work that went into it, or the user sees the work
-    -- vanish with nowhere visible for it to have gone.
+    -- unstaged view empties of the work that went into it, or the user sees
+    -- the work vanish with nowhere visible for it to have gone. The same read
+    -- resolves the fork point the whole-branch view compares against, so a
+    -- moved fork point reaches the tree on this cadence too.
     agent_tree_commits_refresh_interval: Duration = 1.second
 
-    -- The most rows the commits section takes from the pane, its fixed
-    -- "unstaged work" row included. It grows with the number of commits up
-    -- to this cap and scrolls beyond it. How many commits are READ is
+    -- The most rows the commits section takes from the pane, its two fixed
+    -- rows ("whole branch" and "unstaged work") included, so five commits
+    -- show before it scrolls. It grows with the number of commits up to this
+    -- cap and scrolls beyond it. How many commits are READ is
     -- config.agent_tree_commits_max_listed, below.
-    agent_tree_commits_max_rows: Integer = 6
+    agent_tree_commits_max_rows: Integer = 7
 
     -- The most commits the commits section lists: the newest this many
     -- since the fork point. Older commits are NOT listed — not as a
@@ -982,8 +1038,11 @@ rule SplitAgentTreePaneOnAgentLaunch {
         pending_jump_reads: 0,
         last_commits_listed_at: now - config.agent_tree_commits_refresh_interval,
         listed_commits: [],
-        -- Unstaged work is the default source (AgentTreeShowsUnstagedWorkOnly).
-        selected_commit: null,
+        -- The whole branch is the default source
+        -- (AgentTreeDefaultsToTheWholeBranch). No fork point until the first
+        -- commits read, so the tree stays empty until then.
+        source: branch,
+        fork_point: null,
         -- The renderer starts before its task is necessarily readable; see
         -- "Companion Pane Startup".
         task_resolution: waiting,
@@ -1208,11 +1267,15 @@ rule ShowAgentTreePane {
     ensures: pane.notice_source = null
 
     -- And the same for the commits section — and the selection goes back to
-    -- unstaged work. It is view state, and like focus it does not survive a
-    -- hide: a pane always reopens on what the agent is doing now.
+    -- the whole branch. It is view state, and like focus it does not survive
+    -- a hide: a pane always reopens on everything the branch holds now. The
+    -- fork point is forgotten with the list and found again by the first
+    -- read, so the fresh tree shows nothing until then.
     ensures: pane.listed_commits = []
     ensures: pane.last_commits_listed_at = now - config.agent_tree_commits_refresh_interval
+    ensures: pane.source = branch
     ensures: pane.selected_commit = null
+    ensures: pane.fork_point = null
 
     -- A fresh renderer is a fresh process, so it resolves its task afresh
     -- and gets its own startup wait, whatever the last renderer reached.
@@ -1428,20 +1491,25 @@ rule AgentTreeDiffPaneTaskNeverArrives {
 
 rule RefreshAgentTree {
     -- A shown pane redraws on a timer, asking git afresh each time what has
-    -- changed — in the worktree's unstaged work, or in the selected commit.
-    -- Only a shown pane whose renderer knows its worktree refreshes
-    -- (tree_refresh_due). Showing the pane or resolving its task makes the
-    -- first refresh happen at once, not one interval later.
+    -- changed — on the whole branch since the fork point, in the worktree's
+    -- unstaged work, or in the selected commit. Only a shown pane whose
+    -- renderer knows its worktree refreshes, and with the whole branch
+    -- selected only once a commits read has found the fork point
+    -- (tree_refresh_due). Until then the tree stays empty and sets no notice
+    -- of its own: if the commits read failed, its commit_list notice already
+    -- says why. Showing the pane or resolving its task makes the first
+    -- refresh happen at once, not one interval later.
     when: pane: AgentTreePane.tree_refresh_due
 
     -- The git query succeeded. A failed query is the other rule
     -- (AgentTreeGitFailureKeepsLastGoodTree), and the two are mutually
     -- exclusive on this guard so exactly one of them fires per tick.
-    -- selected_commit is the source: null asks about unstaged work, a commit
-    -- id asks about that commit (AgentTreeSourceIsOneSelection).
-    requires: git_changes(pane.root, pane.selected_commit).ok
+    -- pane.source decides the form, and source_against names the commit it
+    -- compares with: the fork point for the whole branch, the commit itself
+    -- for a selected commit (AgentTreeSourceIsOneSelection).
+    requires: git_changes(pane.root, pane.source, pane.source_against).ok
 
-    let changes = git_changes(pane.root, pane.selected_commit).value
+    let changes = git_changes(pane.root, pane.source, pane.source_against).value
     let notice_was = pane.notice_source
 
     ensures: pane.last_rendered_at = now
@@ -1484,14 +1552,30 @@ rule RefreshAgentTree {
         --     set: a tick redraws the marker, it does not decide it.
         --
         -- == AgentTreeGitQuery: what "asking git" means ==
-        -- Two forms, decided by pane.selected_commit. Every step runs against
-        -- pane.root and is bounded by config.agent_tree_git_timeout, and
-        -- neither form resolves a branch: the fork point belongs to the
-        -- commits section alone (AgentTreeBaselineIsTaskBaseBranch).
+        -- Three forms, decided by pane.source. Every step runs against
+        -- pane.root and is bounded by config.agent_tree_git_timeout, and no
+        -- form resolves a branch: the fork point is resolved by the commits
+        -- section's read alone (AgentTreeBaselineIsTaskBaseBranch), and the
+        -- whole-branch form uses the one it last found (pane.fork_point).
         --
-        -- UNSTAGED WORK (selected_commit = null, the default). Three steps;
-        -- the baseline is the worktree's own index, so there is nothing to
-        -- resolve first (AgentTreeShowsUnstagedWorkOnly):
+        -- WHOLE BRANCH (source = branch, the default). Three steps, the same
+        -- shape as the unstaged form with the fork-point commit as the
+        -- baseline in place of the index (AgentTreeDefaultsToTheWholeBranch):
+        --
+        --   1. A name-and-status diff of the WORKING TREE against the
+        --      fork-point commit, with rename detection off.
+        --   2. A per-file added/removed line count of the same comparison.
+        --   3. A listing of untracked files, honouring the repo's ignore
+        --      rules.
+        --
+        -- So it shows the agent's committed, staged and unstaged work since
+        -- the fork point together, plus untracked files. Other people's work
+        -- on the base branch never appears: the fork point already holds
+        -- everything the branch started from. No query runs while the fork
+        -- point is unknown (tree_refresh_due).
+        --
+        -- UNSTAGED WORK (source = unstaged). Three steps; the baseline is the
+        -- worktree's own index, so there is nothing to resolve first:
         --
         --   1. A name-and-status diff of the WORKING TREE against the INDEX,
         --      with rename detection off.
@@ -1500,7 +1584,7 @@ rule RefreshAgentTree {
         --   3. A listing of untracked files, honouring the repo's ignore
         --      rules.
         --
-        -- ONE COMMIT (selected_commit = a commit id). Two steps, both a diff
+        -- ONE COMMIT (source = commit, selected_commit its id). Two steps, both a diff
         -- of the commit against its PARENT, with rename detection off:
         --
         --   1. Name and status.
@@ -1516,15 +1600,16 @@ rule RefreshAgentTree {
         -- rule is stated so the query has an answer for every id it can be
         -- handed.) The working tree and the index play no part, so an agent
         -- editing files while a commit is selected changes nothing on screen
-        -- until the user selects unstaged work again.
+        -- until the user selects the whole branch or unstaged work again.
         --
         -- Step 2 is a SEPARATE ask, not a richer form of step 1, and the two
         -- must agree on the baseline and on rename detection or a row's badge
         -- and its counts would describe different comparisons. In the
-        -- unstaged form it reports nothing for the untracked paths step 3
-        -- finds, which is where
+        -- whole-branch and unstaged forms it reports nothing for the untracked
+        -- paths step 3 finds, which is where
         -- UntrackedFilesHaveNoLineCounts comes from — not from a decision this
-        -- pane made, but from what a diff against the index can see. It also
+        -- pane made, but from what a diff of the working tree can see: git
+        -- compares only the paths the baseline or the index holds. It also
         -- reports no counts for a binary file, and that is the same fact
         -- reaching the user by the same route.
         --
@@ -1536,7 +1621,7 @@ rule RefreshAgentTree {
         -- under the failure notice (AgentTreeGitFailureKeepsLastGoodTree), as for any
         -- failed git query.
         --
-        -- Every step of both forms asks git for NUL-delimited output. Git's
+        -- Every step of every form asks git for NUL-delimited output. Git's
         -- default is to C-quote any path containing a non-ASCII byte, so a file
         -- whose name holds an accented letter comes back C-quoted, with the
         -- letter replaced by its octal escapes — which would be rendered as
@@ -1545,14 +1630,25 @@ rule RefreshAgentTree {
         -- no field may be trimmed: every byte between delimiters is part of the
         -- filename.
         --
+        -- In the whole-branch form, the first step covers every change to a
+        -- tracked file since the fork point, wherever it now sits — committed,
+        -- staged or only in the working tree — measured as the file stands on
+        -- disk. The third step covers files the agent created and has not
+        -- staged, which a diff cannot see; once staged or committed they are
+        -- in step 1 instead, still badged added. A file's badge there
+        -- describes its whole change since the fork point: a file the branch
+        -- created is badged added however often it was edited since, and a
+        -- tracked file removed from disk is badged deleted whether or not the
+        -- deletion was staged or committed.
+        --
         -- In the unstaged form, the first step covers every change to a
         -- tracked file the agent has made and not yet staged — the work in
         -- progress, and only that. Staged and committed changes are absent by
         -- design: the index is the baseline, so whatever reached it is no
-        -- longer "ongoing" (see AgentTreeShowsUnstagedWorkOnly); committed
-        -- work is reached through the commits section instead. The third
-        -- step covers files the agent created and has not staged, which a
-        -- diff cannot see.
+        -- longer "ongoing" (see AgentTreeDefaultsToTheWholeBranch); committed
+        -- work is in the whole-branch view and the commits section instead.
+        -- The third step covers files the agent created and has not staged,
+        -- which a diff cannot see.
         --
         -- Against the index, a file's badge describes its UNSTAGED change, not
         -- its history. A new file that was staged and then edited again is
@@ -1562,8 +1658,8 @@ rule RefreshAgentTree {
         --
         -- == CollapsedGitStatusLetters ==
         -- Git's status letters map onto FileChange as:
-        --   A, and every untracked path from the unstaged form's
-        --   third step                                          -> added
+        --   A, and every untracked path from the whole-branch or
+        --   unstaged form's third step                          -> added
         --   D                                                   -> deleted
         --   M, T (type change), U (unmerged: the agent is mid-merge
         --   or mid-rebase with the path in conflict)            -> modified
@@ -1595,8 +1691,21 @@ rule RefreshAgentTree {
         -- ran last. Added wins because a file that is listed as present is
         -- there; deleted beats modified because a deletion is the more
         -- consequential fact and the one a file tree exists to show. It costs
-        -- nothing and decides no case git produces. The commit form has
-        -- only one listing, so the question does not arise there.
+        -- nothing and decides no case git produces against the index. The
+        -- commit form has only one listing, so the question does not arise
+        -- there.
+        --
+        -- The whole-branch form is where it does decide a case. Its diff is
+        -- against the fork-point commit, which can hold a path the index no
+        -- longer does: `git rm --cached foo` on a file the branch started
+        -- with leaves foo on disk and out of the index, so the diff reports it
+        -- deleted (the commit holds it, the index does not), and the per-file
+        -- count reports every line it had at the fork point as removed, while
+        -- the untracked listing reports it present. Added wins, and foo is
+        -- badged added with no counts, exactly as in the unstaged form: to git
+        -- it is now an untracked file, and it is on disk. The count describes
+        -- the deletion that lost, so it is dropped with it rather than shown
+        -- beside an added badge it contradicts (UntrackedFilesHaveNoLineCounts).
         --
         -- == The four rendering rules, in one place ==
         --   1. ROOT. The tree is rooted at the pane's root — the task's
@@ -1655,9 +1764,11 @@ rule RefreshAgentTree {
         --      surface's RowsPutAFoldersOwnFilesFirst.
         --
         -- == Black boxes ==
-        -- git_changes(root, commit) runs the unstaged form above when commit
-        -- is null and the one-commit form when it is a commit id, and returns
-        -- either the parsed set of GitFileChanges or a failure.
+        -- git_changes(root, source, against) runs the form above that source
+        -- names — the whole-branch form against the fork-point commit against,
+        -- the unstaged form (against unused), or the one-commit form for the
+        -- commit against — and returns either the parsed set of GitFileChanges
+        -- or a failure.
         -- changed_tree(changes) derives (path, kind) entries for every changed
         -- path and each of its ancestor directories, deduplicated, then merges
         -- every single-child directory chain into one entry whose path is the
@@ -1706,14 +1817,17 @@ rule RefreshAgentTree {
 rule AgentTreeGitFailureKeepsLastGoodTree {
     -- The same timer tick, when git could not answer: the index is locked,
     -- the worktree is gone or no longer a git worktree, git is not on PATH,
-    -- or the query overran config.agent_tree_git_timeout — or, with a commit
-    -- selected, git could not read that commit. A missing or stale base
-    -- branch is NOT among them: the tree's query names no branch, and a
-    -- base branch that will not resolve fails the commits section instead
-    -- (AgentTreeCommitListFailureKeepsLastList), leaving the tree working.
+    -- or the query overran config.agent_tree_git_timeout — or git could not
+    -- read the commit the source compares with (the fork point, or the
+    -- selected commit). A missing or stale base branch is NOT among them:
+    -- the tree's query names no branch, and a base branch that will not
+    -- resolve fails the commits section instead
+    -- (AgentTreeCommitListFailureKeepsLastList), leaving the tree working —
+    -- on the last fork point found, for the whole branch, or empty and
+    -- waiting when none has been found yet (RefreshAgentTree).
     when: pane: AgentTreePane.tree_refresh_due
 
-    requires: not git_changes(pane.root, pane.selected_commit).ok
+    requires: not git_changes(pane.root, pane.source, pane.source_against).ok
 
     -- Stamped anyway, so the next tick is a normal tick rather than an
     -- immediate retry: a persistently broken git must not spin.
@@ -1722,7 +1836,7 @@ rule AgentTreeGitFailureKeepsLastGoodTree {
     -- The last good tree stays on screen: rendered_changes is the only input
     -- to the tree, and this rule does not touch it.
 
-    ensures: pane.error_notice = git_failure_reason(pane.root, pane.selected_commit)
+    ensures: pane.error_notice = git_failure_reason(pane.root, pane.source, pane.source_against)
     ensures: pane.notice_source = git_query
 
     @guidance
@@ -2126,20 +2240,25 @@ rule RefreshAgentTreeDiff {
 
     @guidance
         -- == How a diff is built ==
-        -- rendered_file_diffs(root, commit, open) builds one FileDiff per open
-        -- path the source touches, with that path and git_file_diff(root,
-        -- commit, path)'s body and refusal. Exactly one of the two is
-        -- non-null: git either printed the change or said why it would not,
-        -- and the pane shows whichever it got (DiffBodyExcludesRefusal). The
-        -- source is the tree's selection, read the same way the open set is:
-        -- null for unstaged work, else the selected commit
-        -- (AgentTreeSourceIsOneSelection).
+        -- rendered_file_diffs(root, source, against, open) builds one FileDiff
+        -- per open path the source touches, with that path and
+        -- git_file_diff(root, source, against, path)'s body and refusal.
+        -- Exactly one of the two is non-null: git either printed the change or
+        -- said why it would not, and the pane shows whichever it got
+        -- (DiffBodyExcludesRefusal). The source is the tree's selection, read
+        -- the same way the open set is: the whole branch with the fork-point
+        -- commit the tree published beside it, unstaged work, or the selected
+        -- commit (AgentTreeSourceIsOneSelection). A whole-branch selection
+        -- published before any fork point was known shows nothing, as the
+        -- tree shows nothing then.
         --
         -- == The same baseline, asked the same way ==
         -- file_diff asks about the SAME source the tree is showing, the same
         -- way the tree's query does (AgentTreeGitQuery), with rename detection
-        -- off. For unstaged work it diffs the working tree against the INDEX,
-        -- naming no revision; for a selected commit it diffs that commit
+        -- off. For the whole branch it diffs the path in the working tree
+        -- against the fork-point commit the tree published; for unstaged work
+        -- it diffs the working tree against the INDEX, naming no revision; for
+        -- a selected commit it diffs that commit
         -- against its first parent (or the empty tree, for a root commit). It
         -- has to: a diff taken against a different baseline than the badge
         -- beside it would show the user two answers to one question — a body
@@ -2152,7 +2271,15 @@ rule RefreshAgentTreeDiff {
         -- (OpenSetIsNotWorktreeState), and asks git itself rather than having
         -- changes passed across from the tree, because the two panes are
         -- separate processes and a value handed between them is a value that
-        -- can go stale. A selection change therefore reaches this pane on its
+        -- can go stale. The fork point is the one value that does cross: for
+        -- the whole branch the tree publishes the fork-point commit id with
+        -- the selection, so this pane never resolves a branch itself and both
+        -- panes compare against the same commit. Resolving it here as well
+        -- would be a second resolution on a second clock that could land on a
+        -- different commit while the base branch moves. The tree re-publishes
+        -- it whenever a commits read moves it (RefreshAgentTreeCommitList),
+        -- so it is as fresh as the selection itself. A selection change,
+        -- fork point included, therefore reaches this pane on its
         -- next tick, as an open-set change already does; for up to one
         -- config.agent_tree_refresh_interval after a switch the two panes may
         -- show different sources, and that lag is accepted.
@@ -2163,20 +2290,22 @@ rule RefreshAgentTreeDiff {
         -- pane renders it in the order given.
         --
         -- == Untracked files ==
-        -- In the unstaged-work view an open UNTRACKED path — a new file, or one
-        -- taken out of the index by `git rm --cached` — is shown as a diff
-        -- against nothing: every line of the file as an addition, under the
-        -- same path heading as any other diff. A diff against the index cannot
-        -- see the file, so this is the one diff the pane takes against an empty
-        -- side rather than against the source's baseline; it is still git's
-        -- diff output and still read-only. It is not a refusal, and the pane
-        -- does not advise staging the file: in this view staging it would
-        -- remove it from the pane.
+        -- In the whole-branch and unstaged-work views an open UNTRACKED path —
+        -- a new file, or one taken out of the index by `git rm --cached` — is
+        -- shown as a diff against nothing: every line of the file as an
+        -- addition, under the same path heading as any other diff, the same in
+        -- both views. A diff of the working tree cannot see the file, so this
+        -- is the one diff the pane takes against an empty side rather than
+        -- against the source's baseline; it is still git's diff output and
+        -- still read-only. It is not a refusal, and the pane does not advise
+        -- staging the file: in the unstaged view staging it would remove it
+        -- from the pane, and in the whole-branch view it would show the same
+        -- additions.
         --
         -- The tree row for the same file still carries no counts
         -- (UntrackedFilesHaveNoLineCounts). That is deliberate: the tree's
-        -- counts come from one numstat of the worktree against the index, and
-        -- an untracked file is outside it. The diff pane shows the file's
+        -- counts come from one numstat of the worktree against the source's
+        -- baseline, and an untracked file is outside it. The diff pane shows the file's
         -- contents; the tree does not count them.
         --
         -- == Refusals ==
@@ -2190,18 +2319,20 @@ rule RefreshAgentTreeDiff {
         -- pane, which is why it is not routed through error_notice.
         --
         -- == An unreadable open set or selection is an error ==
-        -- A missing open set or selection file is the empty set and unstaged
-        -- work, as before the tree first writes them. A file that is there but
-        -- does not parse, a path in it that escapes the worktree or appears
-        -- twice, or a selection that is not a commit id is an error: the pane keeps its
-        -- last document and shows the error as its notice, the same way a
-        -- failed git query does. Read as empty or as unstaged work, it would
-        -- show the user a document they did not open.
+        -- A missing open set is the empty set, and a missing selection file is
+        -- the whole branch with no fork point yet, which shows nothing — as
+        -- before the tree first writes them. A file that is there but does not
+        -- parse, a path in it that escapes the worktree or appears twice, a
+        -- selection that names no source, a commit selection without a commit
+        -- id, or a fork point that is not a commit id is an error: the pane
+        -- keeps its last document and shows the error as its notice, the same
+        -- way a failed git query does. Read as empty or as some default
+        -- source, it would show the user a document they did not open.
         --
         -- == A path with nothing to show is not an error ==
         -- The open set holds paths, and a path can stop being reported by git
         -- between the press that opened it and this tick — the agent reverted
-        -- the file, staged it, or committed it — or the user selected a source
+        -- the file, or (under unstaged work) staged or committed it — or the user selected a source
         -- that does not touch it. Such a path contributes no entry
         -- and no placeholder. It is not pruned from the open set either: the
         -- agent may change the file again, and the user did not ask for it to
@@ -2210,9 +2341,10 @@ rule RefreshAgentTreeDiff {
         -- == Only re-read the diffs when the answer changes ==
         -- Fetching the open file's contents is the expensive part, and the
         -- tick would otherwise pay it once a second forever. So the pass first
-        -- asks for the open paths' line counts — one command git answers from
-        -- the index without materialising a patch — and re-reads the contents
-        -- only when that answer, the open set, or the selected source has
+        -- asks for the open paths' line counts — one command git answers
+        -- without materialising a patch — and re-reads the contents
+        -- only when that answer, the open set, or the selected source (the
+        -- fork point included, for the whole branch) has
         -- moved since the last pass. The steady-state cost of the poll is
         -- therefore a few short git processes. A
         -- selected commit never changes, so with one selected only the open
@@ -2223,15 +2355,18 @@ rule RefreshAgentTreeDiff {
         -- scroll position survives a tick precisely because nothing is rebuilt
         -- on a no-change tick.
         --
-        -- (The rest of this heading concerns the unstaged source only.)
+        -- (The rest of this heading concerns the whole-branch and unstaged
+        -- sources, the two that list untracked files.)
         -- An untracked path never appears in that count answer, so the counts
         -- alone cannot see it change. Two things have to be caught for it.
         -- Its CONTENTS: the agent keeps writing a new file, and the diff pane
         -- shows all of it, so an open untracked path's contents changing must
         -- trigger a re-read like a count change does. And its LEAVING the
-        -- untracked listing: staging a new file and editing nothing further
-        -- moves it from untracked to absent, and the count answer is empty for
-        -- it both before and after. So whether each open path is untracked,
+        -- untracked listing: under unstaged work, staging a new file and
+        -- editing nothing further moves it from untracked to absent, and the
+        -- count answer is empty for it both before and after. (Under the
+        -- whole branch the staged file enters the count answer instead, which
+        -- the counts do see.) So whether each open path is untracked,
         -- and some cheap fingerprint of each open untracked path's contents
         -- (its size and modification time suffice), are part of what the pass
         -- compares, alongside the counts, the open set and the source;
@@ -2246,12 +2381,14 @@ rule RefreshAgentTreeDiff {
         -- two panes fail independently because they run independently.
         --
         -- == Black box ==
-        -- git_file_diff(root, commit, path) takes the diff of that one path
-        -- for the source — the working tree against the index when commit is
-        -- null, the commit against its first parent otherwise — and returns
-        -- either the body or the DiffRefusal that stopped it, never both and
-        -- never neither. For an untracked path under the null source the body
-        -- is the whole file as additions (see "Untracked files" above).
+        -- git_file_diff(root, source, against, path) takes the diff of that one
+        -- path for the source — the working tree against the fork-point commit
+        -- against for the whole branch, the working tree against the index for
+        -- unstaged work, the commit named by against diffed with its first parent for a
+        -- commit — and returns either the body or the DiffRefusal that stopped
+        -- it, never both and never neither. For an untracked path under the
+        -- whole-branch or unstaged source the body is the whole file as
+        -- additions (see "Untracked files" above).
 }
 
 rule ClearAgentTreeErrorNotice {
@@ -2283,13 +2420,15 @@ rule ClearAgentTreeErrorNotice {
 --
 -- Beneath the tree, above the agents section, the pane lists the agent's own
 -- commits: the newest config.agent_tree_commits_max_listed commits on HEAD
--- since the fork point from the task's base
--- branch, newest first, under a fixed top row "unstaged work". Selecting a row
--- decides what the tree and the diff pane show. "unstaged work" is selected
--- whenever a renderer starts, so by default the pane shows the work in
--- progress (AgentTreeShowsUnstagedWorkOnly); a commit row shows that one
--- commit against its parent. This is how committed work stays reachable,
--- since committing empties the default view.
+-- since the fork point from the task's base branch, newest first, under two
+-- fixed rows: "whole branch" first, "unstaged work" second. Selecting a row
+-- decides what the tree and the diff pane show. "whole branch" is selected
+-- whenever a renderer starts, so by default the pane shows everything the
+-- branch holds since the fork point, committed or not
+-- (AgentTreeDefaultsToTheWholeBranch); "unstaged work" narrows it to the work
+-- in progress; a commit row shows that one commit against its parent. The
+-- same read resolves the fork point the whole-branch source compares against
+-- (AgentTreePane.fork_point).
 
 rule RefreshAgentTreeCommitList {
     -- A shown pane re-reads the agent's commits on its own timer.
@@ -2300,19 +2439,36 @@ rule RefreshAgentTreeCommitList {
 
     requires: git_branch_commits(pane.root, pane.task.base_branch).ok
 
-    let commits = git_branch_commits(pane.root, pane.task.base_branch).value
+    let read = git_branch_commits(pane.root, pane.task.base_branch)
+    let commits = read.value
+    let fork = read.fork_point
+    let source_was = pane.source
     let selected = pane.selected_commit
+    let fork_was = pane.fork_point
     let notice_was = pane.notice_source
 
     ensures: pane.last_commits_listed_at = now
     ensures: pane.listed_commits = commits
+    ensures: pane.fork_point = fork
 
     -- The selection survives a read that still lists its commit, and falls
-    -- back to unstaged work when the read no longer does. Kept by id, so a
-    -- new commit arriving above it leaves it on the same commit.
+    -- back to the whole branch when the read no longer does. Kept by id, so
+    -- a new commit arriving above it leaves it on the same commit.
     ensures:
-        if selected != null and not commits.any(c => c.id = selected):
+        if source_was = commit and not commits.any(c => c.id = selected):
+            pane.source = branch
             pane.selected_commit = null
+
+    -- A fork point that moved while the whole branch is shown makes the tree
+    -- ask again at once rather than on its next tick, and the new fork point
+    -- is published to the diff pane with the selection. The tree keeps its
+    -- last rows until that query answers: the source has not changed, only
+    -- its baseline. The first fork point a fresh renderer finds is a move
+    -- from null, and the condition tree_refresh_due waits on turns true
+    -- with it.
+    ensures:
+        if source_was = branch and fork != fork_was:
+            pane.last_rendered_at = now - config.agent_tree_refresh_interval
 
     -- A working read clears its own stale notice and nothing else, exactly
     -- as RefreshAgentTree does for git.
@@ -2324,14 +2480,15 @@ rule RefreshAgentTreeCommitList {
     @guidance
         -- == What the list is ==
         -- git_branch_commits(root, base) resolves the fork point from base
-        -- exactly as AgentTreeBaselineIsTaskBaseBranch describes, then lists
+        -- exactly as AgentTreeBaselineIsTaskBaseBranch describes, answers its
+        -- commit id (fork_point), then lists
         -- the commits reachable from HEAD and not from that fork point,
         -- newest first, as (id, subject) pairs — at most
         -- config.agent_tree_commits_max_listed of them, the newest. Older
         -- commits in the range are not listed at all, and the section does
         -- not mark that any were left out. A selected commit that a run of
         -- newer commits pushes past the limit has left the list, so the
-        -- selection falls back to unstaged work exactly as for a rewritten
+        -- selection falls back to the whole branch exactly as for a rewritten
         -- commit. Not ok when the fork point
         -- cannot be resolved (neither ref of the base branch exists, or a
         -- ranking comparison could not be made), when git cannot run, or when
@@ -2340,25 +2497,28 @@ rule RefreshAgentTreeCommitList {
         -- The range includes merge commits the agent made, and any commits a
         -- merge brought in that are not on the base branch. Merging the base
         -- branch itself into the task branch moves the fork point forward,
-        -- so the base branch's commits never appear, before or after.
+        -- so the base branch's commits never appear, before or after — not
+        -- in the list, and not in the whole-branch view, which follows the
+        -- fork point forward on the same read.
         --
         -- == Falling back ==
         -- A selected commit disappears when the agent rebases, amends,
         -- resets or otherwise rewrites it away. The tree must not go on
         -- showing a commit the branch no longer holds — it is no longer the
         -- agent's work, and its row is gone, so nothing on screen would say
-        -- what the tree is showing. Unstaged work is the one source that
-        -- always exists, so that is where the selection goes. The tree and
-        -- the diff pane follow on their own next ticks.
+        -- what the tree is showing. The whole branch is the default and
+        -- holds every listed commit's work, the vanished one's replacement
+        -- included, so that is where the selection goes. The tree and the
+        -- diff pane follow on their own next ticks.
         --
         -- The fallback is silent: no notice. The list itself shows what
-        -- happened — the row is gone and "unstaged work" is marked selected.
+        -- happened — the row is gone and "whole branch" is marked selected.
         --
         -- == The cursor follows its commit ==
         -- As in the agents section, a read that changes the list keeps the
         -- commits cursor on the row it was on by commit id, not by index, and
         -- stays at its row index (clamped to the last row) when that commit
-        -- has gone. The cursor and the
+        -- has gone. The two fixed rows never move. The cursor and the
         -- selection are separate: moving the cursor selects nothing.
         --
         -- == Latency ==
@@ -2374,7 +2534,8 @@ rule AgentTreeCommitListFailureKeepsLastList {
 
     -- Stamped anyway, so a persistently broken read does not spin.
     ensures: pane.last_commits_listed_at = now
-    -- listed_commits and selected_commit are left as they were.
+    -- listed_commits, fork_point and the selected source are left as they
+    -- were.
     ensures: pane.error_notice = git_branch_commits_failure_reason(pane.root, pane.task.base_branch)
     ensures: pane.notice_source = commit_list
 
@@ -2387,34 +2548,49 @@ rule AgentTreeCommitListFailureKeepsLastList {
         -- The selection is kept rather than dropped: a failed read says
         -- nothing about whether the commit still exists, and the tree's own
         -- query of a selected commit does not depend on the fork point, so it
-        -- goes on working.
+        -- goes on working. The fork point is kept for the same reason: a
+        -- whole-branch tree goes on working against the last one found. Only
+        -- when no read has ever succeeded is there no fork point, and then the
+        -- whole-branch tree stays empty with this rule's notice saying why.
         --
         -- When neither ref of the base branch resolves, the message names the
         -- LOCAL branch — see AgentTreeBaselineIsTaskBaseBranch.
         --
-        -- A failure here touches only this section. The tree, which in its
-        -- default view resolves no branch at all, keeps working.
+        -- A failure here touches only this section's notice. The tree, which
+        -- never resolves a branch itself, keeps working: on the last fork
+        -- point for the whole branch, unaffected for unstaged work or a
+        -- commit.
 }
 
 rule SelectAgentTreeSource {
     -- Space or Enter on a row of the commits section selects that row as
-    -- the source the tree and the diff pane show: the "unstaged work" row
-    -- selects unstaged work, a commit row selects that commit.
-    when: SelectAgentTreeSourceKeyPressed(user, pane, commit)
+    -- the source the tree and the diff pane show: the "whole branch" row
+    -- selects the whole branch, the "unstaged work" row selects unstaged
+    -- work, a commit row selects that commit.
+    when: SelectAgentTreeSourceKeyPressed(user, pane, source, commit_id)
 
     requires: pane.focus = commits
 
-    -- commit is null for the "unstaged work" row, or a listed commit's id.
-    requires: commit = null or pane.listed_commits.any(c => c.id = commit)
+    -- commit_id is a listed commit's id for a commit row, and null for the two
+    -- fixed rows.
+    requires: source = commit implies pane.listed_commits.any(c => c.id = commit_id)
+    requires: source != commit implies commit_id = null
 
     -- Selecting what is already selected is a no-op, not a rebuild.
-    requires: commit != pane.selected_commit
+    requires: source != pane.source or (source = commit and commit_id != pane.selected_commit)
 
-    ensures: pane.selected_commit = commit
+    ensures: pane.source = source
+    ensures:
+        if source = commit:
+            pane.selected_commit = commit_id
+        else:
+            pane.selected_commit = null
 
     -- The tree switches now, not on the next tick, and starts from nothing:
     -- the old source's tree is never drawn under the new source's name,
-    -- even if the first query of the new source fails.
+    -- even if the first query of the new source fails. Selecting the whole
+    -- branch before any fork point is known leaves it empty until one is
+    -- (tree_refresh_due).
     ensures: pane.rendered_changes = []
     ensures: pane.last_rendered_at = now - config.agent_tree_refresh_interval
 
@@ -2430,7 +2606,8 @@ rule SelectAgentTreeSource {
         -- diffs in the tree.
         --
         -- The selection is recorded where the diff pane reads it
-        -- (OpenSetIsNotWorktreeState). A failed write of it is shown like a
+        -- (OpenSetIsNotWorktreeState), with the fork point beside it when it
+        -- is the whole branch. A failed write of it is shown like a
         -- failed diff-pane split (AgentTreeDiffPaneFailureIsVisible).
         --
         -- Selecting changes only what the pane shows. Nothing is checked out,
@@ -2998,17 +3175,21 @@ invariant NodeDiffOpenMatchesOpenSet {
 }
 
 -- An untracked file never carries line counts, and it is the only kind of file
--- that never can. Untracked files appear only in the unstaged-work view, whose
--- baseline IS the index, and a diff against it cannot see a path the index does
--- not hold — an untracked file, or one taken out by `git rm --cached` — so
--- there is no number to show and the pane declines to invent one. Showing
+-- that never can. Untracked files appear only in the whole-branch and
+-- unstaged-work views, whose diffs compare the working tree with the fork point
+-- or the index, and such a diff cannot see a path neither holds — a new
+-- untracked file, or one taken out of the index by `git rm --cached` — so
+-- there is no number to show and the pane declines to invent one. (A file the
+-- fork point held and `git rm --cached` took out is the one case git does
+-- count in the whole-branch view, as a deletion; that count loses with the
+-- deletion — ChangePrecedence — and is not shown.) Showing
 -- "+0 -0" for a file the agent just wrote would be the single most misleading
 -- row the pane could draw.
 --
 -- The diff pane is not bound by this: it shows an untracked file's whole
 -- contents as additions (RefreshAgentTreeDiff's "Untracked files"). The tree
 -- row stays without counts deliberately — its counts are the numstat of the
--- worktree against the index, which does not include the file, and the pane
+-- worktree against the source's baseline, which does not include the file, and the pane
 -- does not invent a second way of counting for one kind of row.
 invariant UntrackedFilesHaveNoLineCounts {
     for p in AgentTreePanes:
@@ -3062,16 +3243,28 @@ invariant DiffBodyExcludesRefusal {
 }
 
 -- The tree never shows a commit the commits section does not list. Either
--- the selection is unstaged work, or it names a commit on screen in the list,
--- so the marked row always says what the tree and the diff pane are showing.
--- Held by the rules that write either field: a fresh renderer starts with
--- neither, a selection can only name a listed row (SelectAgentTreeSource), a
--- successful read falls back when it drops the selected commit
--- (RefreshAgentTreeCommitList), and a failed read changes neither.
+-- the selection is the whole branch or unstaged work — one of the two fixed
+-- rows — or it names a commit on screen in the list, so the marked row always
+-- says what the tree and the diff pane are showing. Held by the rules that
+-- write either field: a fresh renderer starts on the whole branch with no
+-- list, a selection can only name a listed row (SelectAgentTreeSource), a
+-- successful read falls back to the whole branch when it drops the selected
+-- commit (RefreshAgentTreeCommitList), and a failed read changes neither.
 invariant SelectedCommitIsListed {
     for p in AgentTreePanes:
-        p.selected_commit = null
-            or p.listed_commits.any(c => c.id = p.selected_commit)
+        p.source = commit
+            implies p.listed_commits.any(c => c.id = p.selected_commit)
+}
+
+-- The whole-branch tree shows nothing until a commits read has found the fork
+-- point it compares against: no query runs before then (tree_refresh_due), a
+-- fresh renderer starts empty (ShowAgentTreePane), and selecting the whole
+-- branch empties the tree (SelectAgentTreeSource). Once found, the fork point
+-- is never lost while the renderer runs (AgentTreeCommitListFailureKeepsLastList).
+invariant BranchTreeWaitsForTheForkPoint {
+    for p in AgentTreePanes:
+        (p.source = branch and p.fork_point = null)
+            implies p.rendered_changes = []
 }
 
 -- A pane is always rooted at its task's worktree — never at the parent repo,
@@ -3140,7 +3333,8 @@ surface AgentTreeCompanionPane {
         pane.error_notice
         pane.focus
         pane.listed_commits
-        pane.selected_commit
+        pane.source
+        pane.selected_commit when pane.source = commit
         pane.shown_agents
         pane.agent_filter
         pane.hidden_agent_count
@@ -3220,7 +3414,7 @@ surface AgentTreeCompanionPane {
         SwitchAgentTreeBrowseFocusKeyPressed(user, pane)    -- Tab, Shift+Tab (browse view)
         CycleAgentListFilterKeyPressed(user, pane)          -- Tab, Shift+Tab (agents view)
         OpenSelectedAgentTreeFileInEditor(user, pane, node) -- v (file, tree focus)
-        SelectAgentTreeSourceKeyPressed(user, pane, commit) -- Space, Enter (commits focus)
+        SelectAgentTreeSourceKeyPressed(user, pane, source, commit_id) -- Space, Enter (commits focus)
         JumpToAgentWindowKeyPressed(user, pane, target)     -- Space, Enter (agents focus, attached row)
         JumpToOrchestratorWindowKeyPressed(user, pane, orchestrator) -- Space, Enter (agents focus, orchestrator row)
         ResumeDetachedAgent(user, pane, target)             -- Space, Enter (agents focus, detached row)
@@ -3324,11 +3518,12 @@ surface AgentTreeCompanionPane {
         -- only (TreeTitleNamesItsSource).
         --
         -- In the browse view the commits section is as tall as its rows — the
-        -- "unstaged work" row plus one per listed commit — capped at
-        -- config.agent_tree_commits_max_rows and scrolling past the cap, and
-        -- the tree keeps every row the commits section does not take. It always
-        -- has at least the "unstaged work" row, so it is never empty. "unstaged
-        -- work" is the top row, then commits newest first, as `git log` reads.
+        -- "whole branch" and "unstaged work" rows plus one per listed commit —
+        -- capped at config.agent_tree_commits_max_rows and scrolling past the
+        -- cap, and the tree keeps every row the commits section does not take.
+        -- It always has at least the two fixed rows, so it is never empty.
+        -- "whole branch" is the top row, "unstaged work" the second, then
+        -- commits newest first, as `git log` reads.
         --
         -- In the agents view the section fills the pane and scrolls to keep its
         -- cursor in view. With no agents shown it still shows its border and
@@ -3350,8 +3545,9 @@ surface AgentTreeCompanionPane {
         -- for the human watching the agent and has NO MCP twin. This is an
         -- explicit exception to the convention that interactive capabilities
         -- get one. Everything the pane shows is a read-only view of git
-        -- state an agent can query directly — the unstaged diff, a commit's
-        -- diff, the commit range — and the selection is a view choice with
+        -- state an agent can query directly — the branch's diff since the fork
+        -- point, the unstaged diff, a commit's diff, the commit range — and
+        -- the selection is a view choice with
         -- no effect outside this pane. A tool that mirrored it would expose
         -- the pane's view state, not any capability the agent lacks.
 
@@ -3370,12 +3566,13 @@ surface AgentTreeCompanionPane {
 
     @guarantee TreeTitleNamesItsSource
         -- The tree's title says which source the tree is showing: the pane
-        -- root alone for unstaged work, and the selected commit's short id
-        -- beside it when a commit is selected. A tree showing a commit looks
-        -- exactly like a tree showing unstaged work row for row, so without
-        -- this the user could take a finished commit for work in progress —
-        -- or the reverse — whenever the commits section was scrolled or
-        -- focus was elsewhere.
+        -- root alone for the whole branch, the root and the word "unstaged"
+        -- for unstaged work, and the root and the selected commit's short id
+        -- when a commit is selected. The three trees look exactly alike row
+        -- for row, so without this the user could take a finished commit for
+        -- work in progress, or the work in progress for the whole branch —
+        -- or the reverse — whenever the commits section was scrolled or focus
+        -- was elsewhere.
 
     @guarantee AgentRowShowsAgentName
         -- Each agent row reads `<dot> <agent name> <title>`, clipped at the
@@ -3525,7 +3722,9 @@ surface AgentTreeCompanionPane {
         -- press is looked up in the focused section's namespace and runs that
         -- row's action; a press no applicable row lists does nothing — h/l and
         -- Left/Right in the commits and agents sections, l/Right on a file, and
-        -- Space/Enter with a stale or empty selection all land here. A press
+        -- Space/Enter in an empty section or on a stale agents or commits
+        -- row all land here (the tree has no stale row:
+        -- TreeCursorIsAlwaysOnARow). A press
         -- with Ctrl or Alt held matches only a row listing that modified form,
         -- so Ctrl-D moves half a page and Alt-j does nothing.
         --
@@ -3560,6 +3759,40 @@ surface AgentTreeCompanionPane {
         -- row of the pane's namespaces lists: its first character arms the
         -- chord, is bound to nothing else (keybindings.allium:
         -- ChordPrefixIsFree) and never expires.
+
+    @guarantee TreeCursorIsAlwaysOnARow
+        -- Whenever the tree has at least one row, its cursor is on a row the
+        -- user can see. When it would not be, it moves to the FIRST row: a
+        -- fresh renderer's first tree, the tree rebuilt for a newly selected
+        -- source (SelectAgentTreeSource), and a refresh after which the row
+        -- under the cursor has gone — git stopped reporting its file — or is
+        -- hidden under a collapsed directory, all land the cursor on the top
+        -- row. A refresh that keeps the cursor's row leaves the cursor where
+        -- it is, however rows above or below it came and went. An empty tree
+        -- has no cursor, and the first row to appear takes it.
+        --
+        -- A row a refresh renames — a single-child directory chain merging or
+        -- unmerging (MergedDirectoryChainRows), `src` becoming `src/tui` or
+        -- the reverse — is a different row, so the cursor on it moves to the
+        -- first row too. Only the collapse memory follows a row through a
+        -- rename.
+        --
+        -- No key moves the cursor off the tree either: h or Left on a closed
+        -- top-level row has no parent to step out to, so it does nothing and
+        -- records nothing.
+        --
+        -- So the first j does not have to "enter" the tree, and Space, Enter,
+        -- `v` and h/l always have a row to act on whenever there is one: no
+        -- press in a non-empty tree lands on nothing. The highlight is still
+        -- drawn only while the tree has focus (AgentRowShowsAgentName's last
+        -- paragraph holds for the tree as for every section); the position
+        -- is kept, unseen, while focus is elsewhere.
+        --
+        -- The commits and agents sections keep their own cursor rules ("The
+        -- cursor follows its commit", "The cursor follows its task"). The
+        -- cursor position is per-process view state and not a field here
+        -- (the AgentTreeViewState open question), which is why this is a
+        -- guarantee and not an invariant.
 
     @guarantee MergedDirectoryChainRows
         -- A directory that holds nothing but one other directory gets no row
@@ -3679,92 +3912,120 @@ surface AgentTreeCompanionPane {
         -- inventing a second source to supply it is the thing this guarantee
         -- forbids.
 
-    @guarantee AgentTreeShowsUnstagedWorkOnly
-        -- By default — whenever "unstaged work" is the selected source, which
-        -- it is whenever a renderer starts — "changed" means "changed in the
-        -- working tree relative to the index": the agent's UNSTAGED work and
-        -- nothing else. The default view is of what the agent is doing now,
-        -- not an account of everything on the branch, and the tree, its line
-        -- counts and the diff pane all answer that same question. What
-        -- follows for the user:
+    @guarantee AgentTreeDefaultsToTheWholeBranch
+        -- The tree shows one of three sources (AgentTreeSource), and each has
+        -- its own baseline. The tree, its line counts and the diff pane all
+        -- answer the same question for whichever is selected
+        -- (AgentTreeSourceIsOneSelection).
         --
-        --   * Staged changes are not shown. A file staged and not changed
-        --     again is absent from the tree; staging a whole edit empties its
-        --     row. A staged deletion that also removed the file from disk is
-        --     not shown either. No source shows staged work: it is neither
-        --     unstaged nor a commit.
-        --   * Committed work is not shown in this view. Committing empties the
-        --     tree of everything that went into the commit — and the commit
-        --     appears in the commits section, from which the user can select
-        --     it to see exactly that work again (AgentTreeSourceIsOneSelection).
+        --   * WHOLE BRANCH, the default — selected whenever a renderer
+        --     starts. "Changed" means "changed in the working tree relative to
+        --     the fork point from the task's base branch"
+        --     (AgentTreeBaselineIsTaskBaseBranch): everything the agent has
+        --     done on this branch, committed, staged and unstaged together,
+        --     plus untracked files. The fork point is the one the commits read
+        --     last resolved (AgentTreePane.fork_point); the tree never
+        --     resolves it itself, and shows nothing until one is known.
+        --   * UNSTAGED WORK. "Changed" means "changed in the working tree
+        --     relative to the index": the agent's UNSTAGED work and nothing
+        --     else, plus untracked files. It is there for watching the work in
+        --     progress — an agent that commits as it goes would otherwise bury
+        --     the edit it is making right now under every edit it has
+        --     finished.
+        --   * ONE COMMIT, against its first parent, chosen from the commits
+        --     section.
+        --
+        -- What follows for the user:
+        --
+        --   * Staged changes are shown in the whole-branch view, because they
+        --     differ from the fork point, mixed with everything else there. No
+        --     source shows staged changes ALONE: the unstaged view leaves them
+        --     out, a commit holds none, and the whole branch does not tell them
+        --     apart. Staging a whole edit empties its row in the unstaged view
+        --     only. A staged deletion that also removed the file from disk is
+        --     shown, deleted, in the whole-branch view and not in the unstaged
+        --     one.
+        --   * Committing no longer empties the default view: committed work
+        --     stays in the whole-branch tree, and the commit also appears in
+        --     the commits section, where the user can select it to see exactly
+        --     that work. Committing still empties the unstaged view of
+        --     everything that went into the commit, as staging does.
         --   * Untracked files ARE shown, as added and without counts
-        --     (UntrackedFilesHaveNoLineCounts) — they are unstaged by
-        --     definition. That includes a file taken out of the index with
-        --     `git rm --cached`, which is still on disk.
-        --   * Other people's work on the base branch never appears: whatever
-        --     reached this branch by commit or merge is already in the index.
+        --     (UntrackedFilesHaveNoLineCounts), in both the whole-branch and
+        --     the unstaged view. That includes a file taken out of the index
+        --     with `git rm --cached`, which is still on disk.
+        --   * Other people's work on the base branch never appears in any
+        --     view: the whole branch is measured from the fork point, not the
+        --     base tip, and whatever reached this branch by merge of the base
+        --     moves the fork point with it; the unstaged view's index already
+        --     holds it.
         --
-        -- == Committing empties the default view ==
-        -- Committing empties the default view, and staging does too, because
-        -- the user watches ongoing work rather than the branch's accumulated
-        -- diff — an agent that commits as it goes would otherwise bury the
-        -- edit it is making right now under every edit it has finished.
-        -- Committing does not make the work unreachable: it moves from the
-        -- tree to a row of the commits section.
+        -- == The whole branch is the default ==
+        -- The default answers "what has this agent done", which is the
+        -- question a user opening the pane most often brings, and it holds
+        -- still while the agent commits: work does not vanish from the tree
+        -- the moment it is committed. The unstaged view stays one keypress
+        -- away for watching the edit in progress. This reverses an earlier
+        -- choice, under which unstaged work was the default and no source
+        -- showed the whole branch at once; the operator overrode it.
         --
-        -- == No combined branch view ==
-        -- There is no source that shows the whole branch's diff at once, and
-        -- no fork-point tree. That is a deliberate
-        -- exclusion, not an omission. The branch's full change set is what
-        -- the board's review flow and the pull request are for; here the user
-        -- reads the branch one commit at a time, which is how the agent made
-        -- it.
-        --
-        -- The baseline is re-derived from git on every tick, like everything
+        -- Every baseline is re-derived from git on every tick, like everything
         -- else the pane shows, which keeps AgentTreeIsGitDerived true of it:
-        -- the index is read as it stands, and nothing about it is remembered
-        -- between refreshes.
+        -- the index is read as it stands, and the fork point is the last
+        -- answer of a read that resolves it afresh every interval.
 
     @guarantee AgentTreeSourceIsOneSelection
         -- The tree and the diff pane always show the SAME source, and exactly
-        -- one: unstaged work, or one commit from the commits section against
-        -- its parent. pane.selected_commit is that selection, and both panes
-        -- read it — the tree directly, the diff pane from where it reads the
-        -- open set — so a row's badge, its counts and its diff can never come
-        -- from two different comparisons (RefreshAgentTreeDiff's "The same
-        -- baseline, asked the same way"). The diff pane may lag a selection
-        -- change by one refresh interval, as it already lags an open-set
-        -- change; it never settles on a different source.
+        -- one: the whole branch against the fork point, unstaged work, or one
+        -- commit from the commits section against its parent. pane.source
+        -- (with pane.selected_commit for a commit) is that selection, and both
+        -- panes read it — the tree directly, the diff pane from where it reads
+        -- the open set, with the fork point the tree publishes beside a
+        -- whole-branch selection — so a row's badge, its counts and its diff
+        -- can never come from two different comparisons
+        -- (RefreshAgentTreeDiff's "The same baseline, asked the same way").
+        -- The diff pane may lag a selection or fork-point change by one
+        -- refresh interval, as it already lags an open-set change; it never
+        -- settles on a different source or a different fork point.
         --
         -- The selection is the user's, made by a keypress
-        -- (SelectAgentTreeSource), and is keyed by commit id. The repository
-        -- can take it away — a rebase, amend or reset that drops the commit
-        -- from the branch — and then it falls back to unstaged work
-        -- (RefreshAgentTreeCommitList); nothing else changes it. A new commit
-        -- does not move it, and a fresh renderer always starts on unstaged
-        -- work.
+        -- (SelectAgentTreeSource), and a commit is keyed by its id. The
+        -- repository can take a commit away — a rebase, amend or reset that
+        -- drops it from the branch — and then the selection falls back to
+        -- the whole branch (RefreshAgentTreeCommitList); nothing else changes
+        -- it. A new commit does not move it, and a fresh renderer always
+        -- starts on the whole branch. The repository can move the whole
+        -- branch's fork point, which changes what that source compares
+        -- against but not which source is selected.
         --
         -- Selecting a commit is a READ, like everything else here
         -- (ReadOnlyObservation): it changes what the pane shows and nothing
         -- in the worktree, the index or HEAD.
 
     @guarantee AgentTreeBaselineIsTaskBaseBranch
-        -- Governs ONE thing: which commits the commits section lists. "The
-        -- agent's commits" always means "commits reachable from HEAD and not
-        -- from this worktree's fork point from the task's base branch" —
-        -- never relative to HEAD alone, and never relative to a base tip. It
-        -- does not decide what the TREE shows; that is unstaged work or one
-        -- selected commit (AgentTreeShowsUnstagedWorkOnly,
-        -- AgentTreeSourceIsOneSelection), and no tree query resolves a branch.
+        -- Governs TWO things, both through one fork point: which commits the
+        -- commits section lists, and what the whole-branch source compares
+        -- the worktree against. "The agent's commits" always means "commits
+        -- reachable from HEAD and not from this worktree's fork point from
+        -- the task's base branch", and "the whole branch" means "the working
+        -- tree against that fork point" — never relative to HEAD alone, and
+        -- never relative to a base tip. The commits read resolves the fork
+        -- point and keeps it as pane.fork_point; the tree never resolves it
+        -- itself, it uses the one the commits read found
+        -- (AgentTreeDefaultsToTheWholeBranch), and the diff pane uses the one
+        -- the tree published. Which source the tree shows is the user's
+        -- selection (AgentTreeSourceIsOneSelection); unstaged work and a
+        -- single commit do not depend on the fork point at all.
         -- What the user depends on:
         --
         --   * The agent's commits on this branch are listed, up to the newest
         --     config.agent_tree_commits_max_listed, so recently committed
         --     work stays reachable. Older ones are not listed.
-        --   * Other people's work on the base branch never appears. The fork
-        --     point is not the current base tip, so commits that landed on
-        --     the base branch after this task branched are not the agent's
-        --     and are not listed as such.
+        --   * Other people's work on the base branch never appears, in the
+        --     list or in the whole-branch view. The fork point is not the
+        --     current base tip, so commits that landed on the base branch
+        --     after this task branched are not the agent's and are not
+        --     listed or diffed as such.
         --
         -- == Resolving the fork point: a base branch names up to two refs ==
         -- task.base_branch is a NAME, and a repo can hold two refs under it:
@@ -3835,10 +4096,12 @@ surface AgentTreeCompanionPane {
         -- the whole bug. The remote name is one decision for the whole system
         -- or none.
         --
-        -- The whole resolution is re-derived from git on every tick and nothing
-        -- about it is remembered between refreshes, which is what keeps
-        -- AgentTreeIsGitDerived true of the commit range as well as of the
-        -- changes. The alternative — recording at provision time which ref the
+        -- The whole resolution is re-derived from git on every tick, which is
+        -- what keeps AgentTreeIsGitDerived true of the commit range and the
+        -- whole-branch baseline as well as of the changes. The only thing
+        -- kept between reads is the last good answer — listed_commits and
+        -- fork_point, which a failed read leaves alone — exactly as the tree
+        -- keeps its last good change set. The alternative — recording at provision time which ref the
         -- worktree was branched from — is not taken, for that reason: it makes
         -- the pane depend on dispatch-time bookkeeping that no later git
         -- command can confirm or repair, and it says nothing at all about a
@@ -3871,8 +4134,10 @@ surface AgentTreeCompanionPane {
         -- worktree nor this task.
         --
         -- The git commands this pane runs are read-only by construction — two
-        -- diffs of the worktree against the index and a file listing for
-        -- unstaged work; two diffs of a commit against its parent for a
+        -- diffs of the worktree against the fork-point commit and a file
+        -- listing for the whole branch; two diffs of the worktree against the
+        -- index and a file listing for unstaged work; two diffs of a commit
+        -- against its parent for a
         -- selected commit; and, for the commits section, the fork-point
         -- resolution's merge-base and ancestry probes and a commit listing.
         -- Selecting a commit checks nothing out. Nothing here fetches, commits,
@@ -3888,7 +4153,8 @@ surface AgentTreeCompanionPane {
         -- nothing the pane does on its own can write to the worktree.
         --
         -- One write does exist and it is outside the worktree: the tree records
-        -- its open set, and its selected source, where the diff pane can read
+        -- its open set, and its selected source (with the fork point, for the
+        -- whole branch), where the diff pane can read
         -- them. It goes in the
         -- worktree's git administrative directory, which git never reports and
         -- which `git worktree remove` deletes with the worktree, so it can
@@ -3904,7 +4170,8 @@ surface AgentTreeCompanionPane {
 
     @guarantee OpenSetIsNotWorktreeState
         -- The set of files whose diffs are open, and the selected source
-        -- (pane.selected_commit), are the user's, not the repository's, and
+        -- (pane.source and pane.selected_commit, published with the fork point
+        -- for the whole branch), are the user's, not the repository's, and
         -- they are kept where the repository cannot see them: the
         -- worktree's own git administrative directory. Three properties follow
         -- and all three are required, not merely convenient.
@@ -3928,12 +4195,14 @@ surface AgentTreeCompanionPane {
         -- It is not durable state and nothing reads it back after the tree
         -- exits: KillAgentTreeDiffPaneWithItsTree empties the set, so a file
         -- left behind by a killed renderer describes nothing. A fresh renderer
-        -- writes unstaged work as the selection before the diff pane can be
-        -- split, so a stale selection is never read either.
+        -- writes the whole branch, with no fork point yet, as the selection
+        -- at startup, before the diff pane can be split, so a stale selection
+        -- or a stale fork point is never read either. The fork point follows
+        -- with the first commits read (RefreshAgentTreeCommitList).
 
     @guarantee OpenDiffPathsMaySurviveTheirFiles
         -- A path stays in the open set even when git stops reporting the file —
-        -- the agent reverted it, staged it, or committed it, or the user
+        -- the agent reverted it, or (under unstaged work) staged or committed it, or the user
         -- selected a source that does not touch it. It renders nothing while
         -- that lasts, and starts rendering again by itself if the agent
         -- changes the file once more or the user selects a source that does.
@@ -3947,13 +4216,15 @@ surface AgentTreeCompanionPane {
         -- The pane's initial state is shown, so an agent window opens with the
         -- tree already visible. Everything the pane displays is derived from a
         -- git query, so it survives its own restart: toggling off and on
-        -- rebuilds the same unstaged-work badges, because it asks the same
-        -- question again. A selected commit does not survive it — a fresh
-        -- renderer starts on unstaged work (ShowAgentTreePane).
+        -- rebuilds the same whole-branch badges, because it asks the same
+        -- question again once the first commits read has found the fork
+        -- point. A selected commit or the unstaged view does not survive it —
+        -- a fresh renderer starts on the whole branch (ShowAgentTreePane).
         --
         -- The cursor position and the user's manual expansions do NOT survive a
         -- restart. They live in the renderer process and are modelled nowhere in
-        -- this spec — see the AgentTreeViewState open question. What does survive
+        -- this spec — see the AgentTreeViewState open question; where the
+        -- cursor may rest is pinned by TreeCursorIsAlwaysOnARow all the same. What does survive
         -- a refresh is the manual expansion state within one renderer's life: a
         -- directory the user collapsed stays collapsed when new changes land.
         --
@@ -4071,8 +4342,9 @@ surface AgentTreeDiffPane {
         -- Everything this pane shows comes from git, exactly as the tree's
         -- badges do (AgentTreeIsGitDerived). It reads the open set to know
         -- WHICH files to ask about, and the selected source to know WHICH
-        -- comparison to ask for (AgentTreeSourceIsOneSelection), and nothing
-        -- else: the paths come from the
+        -- comparison to ask for (AgentTreeSourceIsOneSelection) — with the
+        -- fork-point commit the tree published, for the whole branch — and
+        -- nothing else: the paths come from the
         -- tree, the contents never do. So the two panes cannot disagree about
         -- what changed, and a diff cannot outlive the fact behind it — the next
         -- tick asks again.
@@ -4146,3 +4418,4 @@ open question "AgentTreeViewState: the renderer's cursor position and the set of
 open question "MergedRouteWidth: a chain-merged directory row carries its whole route, so a deep one can be wider than the pane — around forty columns — and MergedRoutesClipAtThePaneEdge says it is then clipped from the right, losing the last segment, the badge and the counts. Those are the parts of the row the merging was meant to make prominent, so clipping is the least useful place to lose width. Should a route too wide for the pane elide its middle segments instead, keeping the first and last, should the row drop leading segments until it fits, or is clipping plus the user's own tmux resize the intended answer here as it is for the diff pane?"
 
 open question "IgnoredFileChanges: git's ignore rules decide what the pane can see, so an agent writing to an ignored path (a build artefact, a scratch file, a local config) leaves no trace in the tree at all. That is usually right — an ignored file is ignored for a reason — but it does mean the pane cannot show an agent scribbling somewhere it should not. Is silent omission the intended behaviour, or should ignored changes be surfaced somewhere distinguishable?"
+

@@ -10,7 +10,7 @@ use super::*;
 /// the pane flicker empty.
 #[test]
 fn a_failed_git_query_keeps_the_last_good_tree_and_sets_a_notice() {
-    let mut state = browse_state();
+    let mut state = unstaged_state();
     let mut tree = build_tree(&root(), &[]);
 
     let good = git_rig(&["M", "src/a.rs"], &[]);
@@ -36,7 +36,7 @@ fn a_failed_git_query_keeps_the_last_good_tree_and_sets_a_notice() {
 #[tokio::test]
 async fn a_git_query_that_could_not_run_logs_its_cause() {
     let log = crate::test_log::logged_during(|| async {
-        let mut state = browse_state();
+        let mut state = unstaged_state();
         let mut tree = build_tree(&root(), &[]);
         let timeout =
             || Err(anyhow::anyhow!("git timed out after 10s").context("could not run git"));
@@ -52,7 +52,7 @@ async fn a_git_query_that_could_not_run_logs_its_cause() {
 /// A working git retracts its own complaint on the next tick.
 #[test]
 fn a_recovering_git_query_clears_its_own_notice() {
-    let mut state = browse_state();
+    let mut state = unstaged_state();
     let mut tree = build_tree(&root(), &[]);
 
     let bad = failing_git_rig("fatal: unable to read index.lock\n");
@@ -74,7 +74,7 @@ fn a_successful_git_query_leaves_other_writers_notices_alone() {
         Notice::diff("could not split the diff pane"),
         Notice::commit_list("not a valid object name main"),
     ] {
-        let mut state = browse_state();
+        let mut state = unstaged_state();
         let mut tree = build_tree(&root(), &[]);
         state.notice = Some(other.clone());
 
@@ -90,7 +90,7 @@ fn a_successful_git_query_leaves_other_writers_notices_alone() {
 /// not modified must not show as modified.
 #[test]
 fn a_reverted_file_disappears_from_the_tree() {
-    let mut state = browse_state();
+    let mut state = unstaged_state();
     let mut tree = build_tree(&root(), &[]);
 
     let dirty = git_rig(&["M", "a.rs"], &[]);
@@ -111,7 +111,7 @@ fn a_reverted_file_disappears_from_the_tree() {
 #[test]
 fn a_refresh_with_a_commit_selected_shows_that_commit() {
     let mut state = browse_state();
-    state.selected_commit = Some(COMMIT.to_string());
+    state.source = Source::Commit(COMMIT.to_string());
     let mut tree = build_tree(&root(), &[]);
 
     let runner = commit_rig(&["A", "src/new.rs"], &["4\t0\tsrc/new.rs"]);
@@ -125,6 +125,81 @@ fn a_refresh_with_a_commit_selected_shows_that_commit() {
         assert!(call.contains(COMMIT), "{call}");
         assert!(!call.contains("ls-files"), "{call}");
     }
+}
+
+/// The whole branch before the first commits read has no fork point: the
+/// tick asks git nothing, the tree stays empty and no notice is raised.
+#[test]
+fn a_refresh_on_the_whole_branch_with_no_fork_point_runs_no_git() {
+    let mut state = browse_state();
+    let mut tree = build_tree(&root(), &[]);
+    let runner = MockProcessRunner::new(vec![]);
+
+    refresh(&root(), &runner, &mut tree, &mut state);
+
+    assert!(runner.flattened_calls().is_empty());
+    assert_eq!(tree, build_tree(&root(), &[]));
+    assert!(state.notice.is_none());
+}
+
+/// Once a commits read has resolved the fork point, the whole branch is
+/// the working tree against it.
+#[test]
+fn a_refresh_on_the_whole_branch_compares_against_the_fork_point() {
+    let fork = "6666666666666666666666666666666666666666";
+    let mut state = browse_state();
+    state.adopt_commit_list(Ok(BranchRead {
+        fork_point: fork.to_string(),
+        commits: vec![],
+    }));
+    let mut tree = build_tree(&root(), &[]);
+
+    let runner = git_rig(&["M", "src/a.rs"], &["new.rs"]);
+    refresh(&root(), &runner, &mut tree, &mut state);
+
+    assert!(tree.node_at(&["src", "a.rs"]).is_some());
+    assert!(tree.node_at(&["new.rs"]).is_some());
+    let calls = runner.flattened_calls();
+    assert!(calls[0].ends_with(fork), "{calls:?}");
+    assert!(calls[1].ends_with(fork), "{calls:?}");
+}
+
+/// A commits read that moves the fork point while the whole branch is
+/// selected re-publishes the source with the new fork point, so the diff
+/// pane compares against the same commit the tree does.
+#[test]
+fn a_moved_fork_point_on_the_whole_branch_is_republished() {
+    let dir = tempfile::tempdir().unwrap();
+    let (worktree, _) = crate::worktree_admin::tests::make_linked_worktree(dir.path(), "42-fix");
+    let worktree = PathBuf::from(worktree);
+    let mut state = browse_state();
+    let mut tree = build_tree(&worktree, &[]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let read = |fork: &str| {
+        Ok(BranchRead {
+            fork_point: fork.to_string(),
+            commits: vec![],
+        })
+    };
+    let first = "7777777777777777777777777777777777777777";
+    let moved = "8888888888888888888888888888888888888888";
+
+    tx.send(read(first)).unwrap();
+    assert!(drain_commit_reads(&rx, &worktree, &mut tree, &mut state));
+    tx.send(read(first)).unwrap();
+    assert!(
+        !drain_commit_reads(&rx, &worktree, &mut tree, &mut state),
+        "the same fork point is no news"
+    );
+    tx.send(read(moved)).unwrap();
+    assert!(drain_commit_reads(&rx, &worktree, &mut tree, &mut state));
+
+    assert_eq!(
+        crate::agent_tree::open_set::read_selected_source(&worktree.to_string_lossy()).unwrap(),
+        ChangeSource::Branch {
+            fork_point: Some(moved.to_string())
+        }
+    );
 }
 
 // ---- v: the editor takes over without the close path -------------------

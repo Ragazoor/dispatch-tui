@@ -9,7 +9,6 @@ use super::*;
 #[test]
 fn space_on_another_file_replaces_the_open_one() {
     let mut rig = KeyRig::new(&[modified("a.rs"), modified("b.rs")]);
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.press(KeyCode::Char(' ')), KeyAction::DiffSetChanged);
     assert!(rig.state.is_diff_open(Path::new("a.rs")));
 
@@ -48,7 +47,6 @@ fn a_no_longer_opens_anything() {
 #[test]
 fn opening_a_file_under_a_merged_row_records_its_whole_relative_path() {
     let mut rig = KeyRig::new(&[modified("a/b/c/d.rs")]);
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["a/b/c".to_string()]);
     rig.press(KeyCode::Char('j'));
 
@@ -155,7 +153,6 @@ fn a_lone_g_moves_nothing() {
 fn a_key_between_the_two_gs_disarms_the_chord_and_still_acts() {
     let mut rig = KeyRig::new(&flat_file_changes(6));
     rig.press(KeyCode::Char('j'));
-    rig.press(KeyCode::Char('j'));
 
     rig.press(KeyCode::Char('g'));
     rig.press(KeyCode::Char('j'));
@@ -195,7 +192,6 @@ fn shift_g_jumps_to_the_last_visible_node() {
 fn shift_g_skips_rows_a_collapsed_directory_hides() {
     let mut rig = KeyRig::new(&[modified("a.rs"), modified("src/lib.rs")]);
     rig.press(KeyCode::Char('j'));
-    rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('h'));
     assert!(!rig.is_open(&["src"]), "precondition: src is collapsed");
 
@@ -210,7 +206,6 @@ fn gg_lands_on_the_first_row_without_expanding_it() {
     // FILE would sort ahead of `src` (`RowsPutAFoldersOwnFilesFirst`) and
     // there would be nothing collapsible to land on.
     let mut rig = KeyRig::new(&[modified("src/lib.rs"), modified("z/z.rs")]);
-    rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('h'));
     assert!(!rig.is_open(&["src"]), "precondition: src is collapsed");
 
@@ -227,7 +222,6 @@ fn gg_lands_on_the_first_row_without_expanding_it() {
 #[test]
 fn ctrl_d_moves_the_cursor_half_a_page_down() {
     let mut rig = KeyRig::new(&flat_file_changes(20));
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.press_ctrl(KeyCode::Char('d')), KeyAction::Continue);
     assert_eq!(rig.selected_name(), "f06.rs");
     rig.press_ctrl(KeyCode::Char('d'));
@@ -266,12 +260,10 @@ fn ctrl_u_clamps_at_the_first_visible_node() {
 #[test]
 fn half_a_page_scales_with_the_pane_height() {
     let mut tall = KeyRig::sized(&flat_file_changes(20), 20);
-    tall.press(KeyCode::Char('j'));
     tall.press_ctrl(KeyCode::Char('d'));
     assert_eq!(tall.selected_name(), "f10.rs");
 
     let mut short = KeyRig::sized(&flat_file_changes(20), 8);
-    short.press(KeyCode::Char('j'));
     short.press_ctrl(KeyCode::Char('d'));
     assert_eq!(short.selected_name(), "f04.rs");
 }
@@ -281,7 +273,6 @@ fn half_a_page_scales_with_the_pane_height() {
 #[test]
 fn a_pane_too_short_to_halve_still_moves_one_row() {
     let mut rig = KeyRig::sized(&flat_file_changes(6), 3);
-    rig.press(KeyCode::Char('j'));
     rig.press_ctrl(KeyCode::Char('d'));
     assert_eq!(rig.selected_name(), "f02.rs");
     rig.press_ctrl(KeyCode::Char('u'));
@@ -319,21 +310,21 @@ fn q_after_a_lone_g_still_exits() {
 fn rig_for(binding: &crate::keybindings::KeyBinding) -> KeyRig {
     let mut rig = KeyRig::with_agents(&three_node_changes(), vec![agent(1, false)]);
     match binding.context {
-        Some(KeyContext::OnFile) => {
-            rig.press(KeyCode::Char('j'));
-        }
+        // The cursor starts on a.rs, the first row.
+        Some(KeyContext::OnFile) => {}
         Some(KeyContext::OnDirectory) => {
-            for _ in 0..3 {
+            for _ in 0..2 {
                 rig.press(KeyCode::Char('j'));
             }
         }
         None => {}
         Some(other) => panic!("the tree pane has no context {other:?}"),
     }
-    // Collapse acts on a selection: with none there is nothing to close or
-    // step out of.
+    // Collapse needs an open directory: on a top-level file it does nothing.
     if binding.action == "collapse_directory" {
-        rig.press(KeyCode::Char('j'));
+        for _ in 0..2 {
+            rig.press(KeyCode::Char('j'));
+        }
     }
     // Directories start open; expand needs a closed one.
     if binding.action == "expand_directory" {
@@ -384,14 +375,16 @@ fn pressing_each_key_of_each_pane_row_records_the_rows_action() {
     assert!(pressed > 30, "{pressed}");
 }
 
-/// `h` with nothing selected and `l` on a directory that is already open find
-/// nothing to do, so they record nothing.
+/// `h` on a top-level file and `l` on a directory that is already open find
+/// nothing to do, so they record nothing, and `h` keeps the cursor on its
+/// row rather than stepping out of the tree (TreeCursorIsAlwaysOnARow).
 #[test]
 fn tree_expand_and_collapse_with_nothing_to_do_record_nothing() {
     let mut rig = KeyRig::new(&three_node_changes());
     rig.press(KeyCode::Char('h'));
     assert!(rig.state.usage.is_empty(), "{:?}", rig.state.usage);
-    for _ in 0..3 {
+    assert_eq!(rig.selected(), vec!["a.rs".to_string()]);
+    for _ in 0..2 {
         rig.press(KeyCode::Char('j'));
     }
     // Directories start open, so `l` finds nothing to expand.
@@ -429,9 +422,9 @@ fn a_modified_press_with_no_row_does_nothing_in_the_pane() {
 /// An unlisted key, and a press whose context fails, record nothing.
 #[test]
 fn unbound_and_contextless_presses_record_nothing() {
-    let mut rig = KeyRig::new(&three_node_changes());
+    let mut rig = KeyRig::new(&[]);
     rig.press(KeyCode::Char('x'));
-    // Nothing selected: Space/Enter/l have no applicable row.
+    // An empty tree has no cursor: Space/Enter/l have no applicable row.
     for code in [KeyCode::Char(' '), KeyCode::Enter, KeyCode::Char('l')] {
         rig.press(code);
     }
@@ -443,7 +436,7 @@ fn unbound_and_contextless_presses_record_nothing() {
     rig.press(KeyCode::Char(' '));
     assert!(rig.state.usage.is_empty(), "{:?}", rig.state.usage);
     // h/l/Left/Right have no row in the commits section, and Space/Enter on
-    // the row already selected ("unstaged work", the default) does nothing.
+    // the row already selected ("whole branch", the default) does nothing.
     rig.state.focus = Focus::Commits;
     for code in [
         KeyCode::Char('h'),
@@ -463,7 +456,6 @@ fn unbound_and_contextless_presses_record_nothing() {
 #[test]
 fn v_on_a_file_asks_for_the_editor_and_elsewhere_does_nothing() {
     let mut rig = KeyRig::new(&[modified("a.rs")]);
-    rig.press(KeyCode::Char('j'));
     rig.state.usage.clear();
     assert_eq!(
         rig.press(KeyCode::Char('v')),
@@ -475,9 +467,13 @@ fn v_on_a_file_asks_for_the_editor_and_elsewhere_does_nothing() {
         "the loop empties the set only once the editor opens"
     );
 
-    let mut empty = KeyRig::new(&[modified("a.rs")]);
-    assert_eq!(empty.press(KeyCode::Char('v')), KeyAction::Continue);
-    assert!(empty.state.usage.is_empty());
+    let mut on_a_directory = KeyRig::new(&[modified("src/a.rs")]);
+    assert_eq!(on_a_directory.selected(), vec!["src".to_string()]);
+    assert_eq!(
+        on_a_directory.press(KeyCode::Char('v')),
+        KeyAction::Continue
+    );
+    assert!(on_a_directory.state.usage.is_empty());
 }
 
 // ---- a remapped table (keybindings.allium: RemappedTableDrivesDispatch) ----
@@ -545,7 +541,7 @@ impl KeyRig {
             self.rendered(),
             self.selected(),
             self.state.agents.selected().map(|r| r.label().to_string()),
-            self.state.commits.cursor_commit().map(|c| c.id.clone())
+            self.state.commits.cursor_source()
         )
     }
 

@@ -4,13 +4,13 @@ use crate::process::RealProcessRunner;
 
 fn diff_of(
     repo: &TestRepo,
-    commit: Option<&str>,
+    source: &ChangeSource,
     path: &str,
     untracked: &[&str],
 ) -> Option<FileDiff> {
     file_diff(
         repo.root(),
-        commit,
+        source,
         Path::new(path),
         &untracked_set(untracked),
         &RealProcessRunner::default(),
@@ -33,7 +33,12 @@ fn an_untracked_file_is_shown_whole_as_additions() {
     let repo = TestRepo::new();
     repo.write("new.rs", "one\ntwo\n");
 
-    let body = body(diff_of(&repo, None, "new.rs", &["new.rs"]));
+    let body = body(diff_of(
+        &repo,
+        &ChangeSource::Unstaged,
+        "new.rs",
+        &["new.rs"],
+    ));
 
     let added: Vec<&str> = body
         .lines()
@@ -51,7 +56,8 @@ fn an_untracked_binary_file_is_refused_as_binary() {
     let repo = TestRepo::new();
     repo.write_bytes("logo.png", b"\x89PNG\0\x01\x02\x03\0binary");
 
-    let diff = diff_of(&repo, None, "logo.png", &["logo.png"]).expect("a refusal");
+    let diff =
+        diff_of(&repo, &ChangeSource::Unstaged, "logo.png", &["logo.png"]).expect("a refusal");
 
     assert_eq!(diff.content, FileDiffContent::Refused(DiffRefusal::Binary));
 }
@@ -61,7 +67,8 @@ fn an_untracked_file_too_large_to_show_is_refused() {
     let repo = TestRepo::new();
     repo.write("huge.txt", &"x\n".repeat(DIFF_MAX_BYTES));
 
-    let diff = diff_of(&repo, None, "huge.txt", &["huge.txt"]).expect("a refusal");
+    let diff =
+        diff_of(&repo, &ChangeSource::Unstaged, "huge.txt", &["huge.txt"]).expect("a refusal");
 
     assert_eq!(
         diff.content,
@@ -78,7 +85,7 @@ fn only_the_unstaged_hunk_of_a_file_is_shown() {
     repo.git(&["add", "seed.txt"]);
     repo.append("seed.txt", "unstaged line\n");
 
-    let body = body(diff_of(&repo, None, "seed.txt", &[]));
+    let body = body(diff_of(&repo, &ChangeSource::Unstaged, "seed.txt", &[]));
 
     assert!(body.contains("+unstaged line"), "{body}");
     assert!(!body.contains("+staged line"), "{body}");
@@ -92,7 +99,10 @@ fn a_fully_staged_file_has_nothing_to_show() {
     repo.write("seed.txt", "seed\nstaged line\n");
     repo.git(&["add", "seed.txt"]);
 
-    assert_eq!(diff_of(&repo, None, "seed.txt", &[]), None);
+    assert_eq!(
+        diff_of(&repo, &ChangeSource::Unstaged, "seed.txt", &[]),
+        None
+    );
 }
 
 /// A selected commit's diff is that commit against its parent, whatever
@@ -106,7 +116,7 @@ fn a_selected_commits_diff_is_that_commit_against_its_parent() {
     let second = repo.commit_all("second");
     repo.write("a.rs", "work in progress\n");
 
-    let body = body(diff_of(&repo, Some(&second), "a.rs", &[]));
+    let body = body(diff_of(&repo, &commit_source(&second), "a.rs", &[]));
 
     assert!(body.contains("+a2"), "{body}");
     assert!(!body.contains("work in progress"), "{body}");
@@ -118,7 +128,12 @@ fn a_root_commits_file_is_diffed_against_nothing() {
     let repo = TestRepo::new();
     let root_commit = repo.git(&["rev-list", "--max-parents=0", "HEAD"]);
 
-    let body = body(diff_of(&repo, Some(root_commit.trim()), "seed.txt", &[]));
+    let body = body(diff_of(
+        &repo,
+        &commit_source(root_commit.trim()),
+        "seed.txt",
+        &[],
+    ));
 
     assert!(body.contains("+seed"), "{body}");
 }
@@ -132,5 +147,34 @@ fn a_path_the_selected_commit_did_not_touch_shows_nothing() {
     repo.write("a.rs", "a\n");
     let commit = repo.commit_all("add a");
 
-    assert_eq!(diff_of(&repo, Some(&commit), "seed.txt", &[]), None);
+    assert_eq!(
+        diff_of(&repo, &commit_source(&commit), "seed.txt", &[]),
+        None
+    );
+}
+
+fn commit_source(id: &str) -> ChangeSource {
+    ChangeSource::Commit { id: id.to_string() }
+}
+
+/// The whole branch shows a file's committed and uncommitted change since
+/// the fork point together, and an untracked file whole.
+#[test]
+fn the_whole_branchs_diff_spans_commits_and_the_working_tree() {
+    let repo = TestRepo::new();
+    let fork = repo.head();
+    repo.write("a.rs", "committed\n");
+    repo.commit_all("add a");
+    repo.append("a.rs", "uncommitted\n");
+    repo.write("new.rs", "brand new\n");
+    let branch = ChangeSource::Branch {
+        fork_point: Some(fork),
+    };
+
+    let a = body(diff_of(&repo, &branch, "a.rs", &[]));
+    assert!(a.contains("+committed"), "{a}");
+    assert!(a.contains("+uncommitted"), "{a}");
+
+    let new = body(diff_of(&repo, &branch, "new.rs", &["new.rs"]));
+    assert!(new.contains("+brand new"), "{new}");
 }

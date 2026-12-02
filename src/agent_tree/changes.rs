@@ -31,7 +31,7 @@ use crate::process::ProcessRunner;
 /// ignore a keypress.
 ///
 /// The bound is PER COMMAND, and a tree tick runs at most three of them
-/// ([`git_changes`]): the two `diff`s and `ls-files` touch the index, and a lock
+/// ([`git_changes`]): the two diffs and `ls-files` touch the index, and a lock
 /// the agent's own git holds is by far the commonest cause of a slow query. The
 /// commits section's fork-point resolution ([`git_branch_commits`], up to four
 /// commands) runs on its own worker, never in this loop.
@@ -39,6 +39,31 @@ pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The most commits listed — the spec's `config.agent_tree_commits_max_listed`.
 pub(crate) const MAX_LISTED: usize = 50;
+
+/// The comparison the tree and the diff pane both ask git for: the user's
+/// selection (`RenderState::source`) resolved to the commit it compares
+/// against. The tree publishes it beside the open set in this form, so the
+/// diff pane compares against the very fork point the tree does
+/// (`AgentTreeSourceIsOneSelection`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ChangeSource {
+    /// The working tree against the fork point; `None` until a commits read
+    /// has resolved one, when there is nothing to compare against.
+    Branch { fork_point: Option<String> },
+    /// The working tree against the index.
+    Unstaged,
+    /// One commit against its first parent.
+    Commit { id: String },
+}
+
+/// One working read of the commits section: the fork point it resolved and
+/// the commits since it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchRead {
+    pub fork_point: String,
+    pub commits: Vec<AgentCommit>,
+}
 
 /// The commit where this worktree forked from `git_ref`, or git's own error if
 /// the ref does not resolve.
@@ -90,8 +115,8 @@ fn is_ancestor(
 }
 
 /// Resolve this worktree's fork point from `base_branch`, which bounds the
-/// commits section's list ([`git_branch_commits`]). The tree itself no longer
-/// resolves any branch (`AgentTreeShowsUnstagedWorkOnly`).
+/// commits section's list and is the whole branch's baseline
+/// ([`git_branch_commits`]). The tree's own query never resolves it.
 ///
 /// A base branch is a NAME, and a repo can hold two refs under it: the local
 /// branch and its remote-tracking counterpart. Dispatch branches a worktree
@@ -144,81 +169,57 @@ fn fork_point(root: &str, base_branch: &str, runner: &dyn ProcessRunner) -> Resu
 /// they reported, with paths relative to `root` — the spec's
 /// `AgentTreeGitQuery`.
 ///
-/// `commit = None` is UNSTAGED WORK (the default): the working tree against
-/// the index — `git diff --name-status --no-renames -z` and
-/// `git diff --numstat --no-renames -z`, naming no revision — plus
-/// `git ls-files --others --exclude-standard -z` for untracked files, which
-/// come back Added with no counts (`AgentTreeShowsUnstagedWorkOnly`,
-/// `UntrackedFilesHaveNoLineCounts`).
-///
-/// `commit = Some(id)` is ONE COMMIT against its first parent (the empty tree
-/// for a root commit): two NUL-delimited, rename-free diffs and no untracked
-/// listing. Neither form resolves a branch.
+/// Unstaged work and the whole branch diff the WORKING TREE — against the
+/// index, or against the fork point — and add the untracked listing, whose
+/// paths come back Added with no counts (`UntrackedFilesHaveNoLineCounts`).
+/// One commit is diffed against its first parent (the empty tree for a root
+/// commit), with no untracked listing. The whole branch with no fork point yet
+/// runs no git and reports nothing. No form resolves a branch.
 pub fn git_changes(
     root: &Path,
-    commit: Option<&str>,
+    source: &ChangeSource,
     runner: &dyn ProcessRunner,
 ) -> Result<Vec<GitFileChange>> {
     let root = root.to_string_lossy().into_owned();
-
-    let (diff, numstat) = match commit {
-        None => (
-            run_git(
-                runner,
-                &root,
-                &["diff", "--name-status", "--no-renames", "-z"],
-                GIT_TIMEOUT,
-            )?,
-            // The SAME comparison and the same rename setting as the diff
-            // above: one question asked twice, so a row's badge and its
-            // numbers cannot answer different ones.
-            run_git(
-                runner,
-                &root,
-                &["diff", "--numstat", "--no-renames", "-z"],
-                GIT_TIMEOUT,
-            )?,
-        ),
-        // `git show --first-parent --format=` is the commit against its first
-        // parent, and a root commit against the empty tree.
-        Some(commit) => (
-            run_git(
-                runner,
-                &root,
-                &[
-                    "show",
-                    "--first-parent",
-                    "--format=",
-                    "--name-status",
-                    "--no-renames",
-                    "-z",
-                    commit,
-                ],
-                GIT_TIMEOUT,
-            )?,
-            run_git(
-                runner,
-                &root,
-                &[
-                    "show",
-                    "--first-parent",
-                    "--format=",
-                    "--numstat",
-                    "--no-renames",
-                    "-z",
-                    commit,
-                ],
-                GIT_TIMEOUT,
-            )?,
-        ),
+    let fork = match source {
+        ChangeSource::Branch { fork_point: None } => return Ok(Vec::new()),
+        ChangeSource::Branch {
+            fork_point: Some(fork),
+        } => Some(fork.as_str()),
+        _ => None,
     };
+
+    // The two asks per form share one baseline and one rename setting, so a
+    // row's badge and its numbers answer the same question.
+    let diff_args = |stat: &'static str| -> Vec<&str> {
+        match (source, fork) {
+            (ChangeSource::Branch { .. }, Some(fork)) => {
+                vec!["diff", stat, "--no-renames", "-z", fork]
+            }
+            (ChangeSource::Branch { .. }, None) => Vec::new(),
+            (ChangeSource::Unstaged, _) => vec!["diff", stat, "--no-renames", "-z"],
+            // `git show --first-parent --format=` is the commit against its
+            // first parent, and a root commit against the empty tree.
+            (ChangeSource::Commit { id }, _) => vec![
+                "show",
+                "--first-parent",
+                "--format=",
+                stat,
+                "--no-renames",
+                "-z",
+                id,
+            ],
+        }
+    };
+    let diff = run_git(runner, &root, &diff_args("--name-status"), GIT_TIMEOUT)?;
+    let numstat = run_git(runner, &root, &diff_args("--numstat"), GIT_TIMEOUT)?;
 
     let mut changes = parse_name_status(&diff)?;
     attach_line_counts(&mut changes, &parse_numstat(&numstat)?);
-    if commit.is_none() {
-        // Appended after the counts are attached, and deliberately: an
-        // untracked path is not in the index, so the numstat query never saw
-        // it and there is nothing to attach (UntrackedFilesHaveNoLineCounts).
+    if !matches!(source, ChangeSource::Commit { .. }) {
+        // Appended after the counts are attached: an untracked path is in
+        // neither the index nor any commit, so the numstat query never saw it
+        // (UntrackedFilesHaveNoLineCounts).
         let untracked = run_git(
             runner,
             &root,
@@ -233,13 +234,13 @@ pub fn git_changes(
 /// The agent's own commits for the commits section: the newest
 /// [`MAX_LISTED`] commits reachable from HEAD
 /// and not from this worktree's [`fork_point`] from `base_branch`, newest
-/// first — the spec's `git_branch_commits` (`RefreshAgentTreeCommitList`,
-/// `AgentTreeBaselineIsTaskBaseBranch`).
+/// first, with that fork point — the spec's `git_branch_commits`
+/// (`RefreshAgentTreeCommitList`, `AgentTreeBaselineIsTaskBaseBranch`).
 pub fn git_branch_commits(
     root: &Path,
     base_branch: &str,
     runner: &dyn ProcessRunner,
-) -> Result<Vec<crate::agent_tree::render::commits::AgentCommit>> {
+) -> Result<BranchRead> {
     let root = root.to_string_lossy().into_owned();
     let fork = fork_point(&root, base_branch, runner)?;
     let range = format!("{fork}..HEAD");
@@ -250,7 +251,7 @@ pub fn git_branch_commits(
         &["log", &max, "--format=%H %s", &range],
         GIT_TIMEOUT,
     )?;
-    Ok(listing
+    let commits = listing
         .lines()
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
@@ -260,5 +261,9 @@ pub fn git_branch_commits(
                 subject: subject.to_string(),
             }
         })
-        .collect())
+        .collect();
+    Ok(BranchRead {
+        fork_point: fork,
+        commits,
+    })
 }

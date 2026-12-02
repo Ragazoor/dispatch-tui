@@ -37,6 +37,14 @@ fn browse_state() -> RenderState {
     state
 }
 
+/// A browse-view state on unstaged work, for the tests about that source's
+/// queries.
+fn unstaged_state() -> RenderState {
+    let mut state = browse_state();
+    state.source = Source::Unstaged;
+    state
+}
+
 mod agents;
 mod changes;
 mod commits;
@@ -164,7 +172,6 @@ fn rendering_never_changes_the_widget_open_set() {
 fn a_poll_with_an_unchanged_answer_leaves_a_manual_collapse_alone() {
     let changes = [modified("src/a.rs")];
     let mut rig = KeyRig::new(&changes);
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["src".to_string()]);
     rig.press(KeyCode::Char('h'));
     assert!(!rig.is_open(&["src"]), "precondition: src is collapsed");
@@ -176,7 +183,6 @@ fn a_poll_with_an_unchanged_answer_leaves_a_manual_collapse_alone() {
 #[test]
 fn sync_expansion_opens_a_newly_changed_sibling_without_reopening_a_closed_one() {
     let mut rig = KeyRig::new(&[modified("src/a.rs")]);
-    rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('h'));
     assert!(!rig.is_open(&["src"]), "precondition: src is collapsed");
 
@@ -197,7 +203,6 @@ fn sync_expansion_opens_a_newly_changed_sibling_without_reopening_a_closed_one()
 #[test]
 fn a_directory_that_disappears_and_returns_opens_again() {
     let mut rig = KeyRig::new(&[modified("src/a.rs"), modified("top.rs")]);
-    rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["src".to_string()]);
     rig.press(KeyCode::Char('h'));
@@ -261,10 +266,12 @@ impl KeyRig {
 
     /// `height` is the whole pane, borders included, so the visible row
     /// count the half-page motions divide is `height - 2`.
+    /// The tree arrives the way the loop's first refresh brings it: an empty
+    /// tree, then the first answer adopted on top of it.
     fn sized(changes: &[GitFileChange], height: u16) -> Self {
-        let tree = build_tree(&root(), changes);
+        let mut tree = build_tree(&root(), &[]);
         let mut state = browse_state();
-        state.sync_expansion(&tree);
+        adopt_tree(build_tree(&root(), changes), &mut tree, &mut state);
         let terminal = Terminal::new(TestBackend::new(50, height)).expect("terminal");
         let mut rig = Self {
             tree,

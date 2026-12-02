@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent_tree::changes::ChangeSource;
 // The one on-disk encoding of a linked worktree, shared with every other
 // test of this placement rule — see its own doc comment.
 use crate::worktree_admin::tests::make_linked_worktree;
@@ -35,53 +36,59 @@ fn a_write_uses_no_fixed_temporary_name_and_leaves_none_behind() {
 
 // ---- the selected source (AgentTreeSourceIsOneSelection) ----------
 
+const ID: &str = "0123456789abcdef0123456789abcdef01234567";
+
+/// Every source reads back as it was written: the whole branch with and
+/// without its fork point, unstaged work, and one commit.
 #[test]
-fn a_selected_commit_reads_back_unchanged() {
+fn every_selected_source_reads_back_unchanged() {
     let dir = tempfile::tempdir().unwrap();
     let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
-    let id = "0123456789abcdef0123456789abcdef01234567";
+    for source in [
+        ChangeSource::Branch { fork_point: None },
+        ChangeSource::Branch {
+            fork_point: Some(ID.to_string()),
+        },
+        ChangeSource::Unstaged,
+        ChangeSource::Commit { id: ID.to_string() },
+    ] {
+        write_selected_source(&worktree, &source).unwrap();
+        assert_eq!(read_selected_source(&worktree).unwrap(), source);
+    }
+}
 
-    write_selected_source(&worktree, Some(id)).unwrap();
+/// An id is handed to git as an argument, so a recorded commit or fork
+/// point that is not a hex object id (an option such as `--output=x`) is not
+/// trusted, and not read as some other source either: it is an error the
+/// pane shows.
+#[test]
+fn a_selected_source_whose_id_is_not_hex_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
+    for source in [
+        ChangeSource::Commit {
+            id: "--output=/tmp/x".to_string(),
+        },
+        ChangeSource::Branch {
+            fork_point: Some("--output=/tmp/x".to_string()),
+        },
+    ] {
+        write_selected_source(&worktree, &source).unwrap();
+        let err = read_selected_source(&worktree).unwrap_err().to_string();
+        assert!(err.contains("--output=/tmp/x"), "{err}");
+    }
+}
 
+/// The whole branch is the default source: nothing recorded reads as it,
+/// before any fork point is known.
+#[test]
+fn an_unwritten_selection_reads_as_the_whole_branch_with_no_fork_point() {
+    let dir = tempfile::tempdir().unwrap();
+    let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
     assert_eq!(
-        read_selected_source(&worktree).unwrap().as_deref(),
-        Some(id)
+        read_selected_source(&worktree).unwrap(),
+        ChangeSource::Branch { fork_point: None }
     );
-}
-
-/// The id is handed to git as an argument, so a recorded value that is not
-/// a hex object id (an option such as `--output=x`) is not trusted, and not
-/// read as unstaged work either: it is an error the pane shows.
-#[test]
-fn a_selected_source_that_is_not_a_hex_id_is_an_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
-
-    write_selected_source(&worktree, Some("--output=/tmp/x")).unwrap();
-
-    let err = read_selected_source(&worktree).unwrap_err().to_string();
-    assert!(err.contains("--output=/tmp/x"), "{err}");
-}
-
-/// Selecting "unstaged work" again replaces the commit rather than
-/// leaving it behind.
-#[test]
-fn selecting_unstaged_work_reads_back_as_no_commit() {
-    let dir = tempfile::tempdir().unwrap();
-    let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
-    write_selected_source(&worktree, Some("abc")).unwrap();
-
-    write_selected_source(&worktree, None).unwrap();
-
-    assert_eq!(read_selected_source(&worktree).unwrap(), None);
-}
-
-/// Unstaged work is the default source: nothing recorded reads as it.
-#[test]
-fn an_unwritten_selection_reads_as_unstaged_work() {
-    let dir = tempfile::tempdir().unwrap();
-    let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
-    assert_eq!(read_selected_source(&worktree).unwrap(), None);
 }
 
 /// The selection and the open set are two things the tree publishes;
@@ -90,16 +97,14 @@ fn an_unwritten_selection_reads_as_unstaged_work() {
 fn the_selection_and_the_open_set_are_independent() {
     let dir = tempfile::tempdir().unwrap();
     let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
+    let commit = ChangeSource::Commit { id: ID.to_string() };
 
     write_open_set(&worktree, &paths_of(&["a.rs"])).unwrap();
-    write_selected_source(&worktree, Some("abc")).unwrap();
+    write_selected_source(&worktree, &commit).unwrap();
     assert_eq!(read_open_set(&worktree).unwrap(), paths_of(&["a.rs"]));
 
     write_open_set(&worktree, &paths_of(&["b.rs"])).unwrap();
-    assert_eq!(
-        read_selected_source(&worktree).unwrap().as_deref(),
-        Some("abc")
-    );
+    assert_eq!(read_selected_source(&worktree).unwrap(), commit);
 }
 
 /// OpenSetIsNotWorktreeState covers the selection too: nothing the pane
@@ -109,7 +114,7 @@ fn the_selection_is_never_written_inside_the_working_tree() {
     let dir = tempfile::tempdir().unwrap();
     let (worktree, _) = make_linked_worktree(dir.path(), "42-fix");
 
-    write_selected_source(&worktree, Some("abc")).unwrap();
+    write_selected_source(&worktree, &ChangeSource::Unstaged).unwrap();
 
     let stray: Vec<_> = std::fs::read_dir(&worktree)
         .unwrap()
@@ -120,16 +125,19 @@ fn the_selection_is_never_written_inside_the_working_tree() {
 }
 
 /// A pane outside a linked worktree has nowhere to record a selection,
-/// and reading reports unstaged work rather than failing.
+/// and reading reports the default rather than failing.
 #[test]
-fn a_path_that_is_not_a_linked_worktree_reads_unstaged_work() {
+fn a_path_that_is_not_a_linked_worktree_reads_the_default_source() {
     let dir = tempfile::tempdir().unwrap();
     let plain = dir.path().join("main-checkout");
     std::fs::create_dir_all(plain.join(".git")).unwrap();
     let plain = plain.to_string_lossy().into_owned();
 
-    assert_eq!(read_selected_source(&plain).unwrap(), None);
-    assert!(write_selected_source(&plain, Some("abc")).is_err());
+    assert_eq!(
+        read_selected_source(&plain).unwrap(),
+        ChangeSource::Branch { fork_point: None }
+    );
+    assert!(write_selected_source(&plain, &ChangeSource::Unstaged).is_err());
 }
 
 fn paths_of(paths: &[&str]) -> Vec<PathBuf> {

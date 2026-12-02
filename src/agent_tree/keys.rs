@@ -220,6 +220,12 @@ fn run_tree_action(
         }
         // Nothing closed, nothing to step out to: no effect, no record.
         "collapse_directory" => {
+            // The widget steps out of a closed top-level row to an empty
+            // selection, which would leave the cursor above the tree.
+            let selected = state.tree_state.selected();
+            if selected.len() <= 1 && !state.tree_state.opened().contains(selected) {
+                return None;
+            }
             if !state.tree_state.key_left() {
                 return None;
             }
@@ -263,11 +269,11 @@ fn run_tree_action(
         // becomes the source. The row already selected is a no-op, so it
         // records nothing (SelectAgentTreeSource).
         "select_source" => {
-            let target = state.commits.cursor_commit().map(|c| c.id.clone());
-            if target == state.selected_commit {
+            let target = state.commits.cursor_source();
+            if target == state.source {
                 return None;
             }
-            state.selected_commit = target;
+            state.source = target;
             KeyAction::SourceChanged
         }
         _ => return None,

@@ -40,7 +40,7 @@ fn each_file_renders_under_its_own_path_heading() {
 
     let doc = build_document(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         &open_set(&["a.rs", "src/lib.rs"]),
         &BTreeSet::new(),
         &runner,
@@ -63,7 +63,7 @@ fn the_document_follows_the_published_order_rather_than_sorting() {
 
     let doc = build_document(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         &open_set(&["a.rs", "z.rs", "src/lib.rs"]),
         &BTreeSet::new(),
         &runner,
@@ -82,7 +82,7 @@ fn a_refused_file_renders_its_reason_in_place_of_contents() {
 
     let doc = build_document(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         &open_set(&["logo.png"]),
         &BTreeSet::new(),
         &runner,
@@ -102,7 +102,7 @@ fn a_refusal_does_not_stop_the_files_around_it_rendering() {
 
     let doc = build_document(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         &open_set(&["a.rs", "logo.png", "z.rs"]),
         &BTreeSet::new(),
         &runner,
@@ -127,7 +127,7 @@ fn a_path_with_nothing_to_show_contributes_no_section() {
 
     let doc = build_document(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         &open_set(&["a.rs", "b.rs"]),
         &BTreeSet::new(),
         &runner,
@@ -140,7 +140,14 @@ fn a_path_with_nothing_to_show_contributes_no_section() {
 #[test]
 fn an_empty_open_set_builds_an_empty_document() {
     let runner = rig(&[]);
-    let doc = build_document(Path::new("/wt"), None, &[], &BTreeSet::new(), &runner).unwrap();
+    let doc = build_document(
+        Path::new("/wt"),
+        &ChangeSource::Unstaged,
+        &[],
+        &BTreeSet::new(),
+        &runner,
+    )
+    .unwrap();
     assert!(doc.is_empty());
 }
 
@@ -149,7 +156,7 @@ fn added_and_removed_lines_are_classified_apart_from_the_file_headers() {
     let runner = rig(&[&patch("a.rs")]);
     let doc = build_document(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         &open_set(&["a.rs"]),
         &BTreeSet::new(),
         &runner,
@@ -185,7 +192,7 @@ fn a_git_failure_fails_the_whole_build() {
     let runner = MockProcessRunner::new(vec![MockProcessRunner::fail("fatal: bad object")]);
     assert!(build_document(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         &open_set(&["a.rs"]),
         &BTreeSet::new(),
         &runner,

@@ -21,7 +21,7 @@ fn a_tracked_files_diff_comes_back_as_its_body() {
 
     let diff = file_diff(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         Path::new("a.rs"),
         &no_untracked(),
         &runner,
@@ -43,7 +43,7 @@ fn unstaged_work_is_diffed_against_the_index_naming_no_revision() {
 
     file_diff(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         Path::new("main"),
         &no_untracked(),
         &runner,
@@ -64,7 +64,9 @@ fn a_selected_commits_diff_names_the_commit_and_the_path() {
 
     let diff = file_diff(
         Path::new("/wt"),
-        Some(COMMIT),
+        &ChangeSource::Commit {
+            id: COMMIT.to_string(),
+        },
         Path::new("main"),
         &no_untracked(),
         &runner,
@@ -80,6 +82,48 @@ fn a_selected_commits_diff_names_the_commit_and_the_path() {
     assert!(calls[0].ends_with("-- main"), "{calls:?}");
 }
 
+/// The whole branch diffs the path in the working tree against the fork
+/// point the tree published, rename detection off, the path after `--`.
+#[test]
+fn the_whole_branchs_diff_names_the_fork_point_and_the_path() {
+    let runner = diff_rig(A_PATCH);
+
+    file_diff(
+        Path::new("/wt"),
+        &ChangeSource::Branch {
+            fork_point: Some(COMMIT.to_string()),
+        },
+        Path::new("main"),
+        &no_untracked(),
+        &runner,
+    )
+    .unwrap();
+
+    assert_eq!(
+        runner.flattened_calls(),
+        vec![format!("git -C /wt diff --no-renames {COMMIT} -- main")]
+    );
+}
+
+/// With no fork point published yet there is nothing to compare against:
+/// nothing is shown and git is not asked.
+#[test]
+fn the_whole_branch_with_no_fork_point_shows_nothing_and_runs_no_git() {
+    let runner = MockProcessRunner::new(vec![]);
+
+    let diff = file_diff(
+        Path::new("/wt"),
+        &ChangeSource::Branch { fork_point: None },
+        Path::new("a.rs"),
+        &no_untracked(),
+        &runner,
+    )
+    .unwrap();
+
+    assert_eq!(diff, None);
+    assert!(runner.flattened_calls().is_empty());
+}
+
 #[test]
 fn a_binary_file_is_refused_with_its_own_reason() {
     let runner = diff_rig(
@@ -88,7 +132,7 @@ fn a_binary_file_is_refused_with_its_own_reason() {
 
     let diff = file_diff(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         Path::new("logo.png"),
         &no_untracked(),
         &runner,
@@ -109,7 +153,7 @@ fn a_patch_mentioning_the_binary_notice_is_not_mistaken_for_one() {
 
     let diff = file_diff(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         Path::new("x.rs"),
         &no_untracked(),
         &runner,
@@ -130,7 +174,7 @@ fn a_diff_over_the_cap_is_refused_rather_than_rendered() {
 
     let diff = file_diff(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         Path::new("big.rs"),
         &no_untracked(),
         &runner,
@@ -153,7 +197,7 @@ fn a_path_git_no_longer_reports_shows_nothing_at_all() {
 
     let diff = file_diff(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         Path::new("reverted.rs"),
         &no_untracked(),
         &runner,
@@ -169,7 +213,7 @@ fn a_git_failure_is_an_error_not_a_silently_empty_diff() {
 
     let err = file_diff(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         Path::new("a.rs"),
         &no_untracked(),
         &runner,
@@ -184,7 +228,7 @@ fn every_diff_query_is_bounded_by_the_shared_timeout() {
     let runner = diff_rig(A_PATCH);
     file_diff(
         Path::new("/wt"),
-        None,
+        &ChangeSource::Unstaged,
         Path::new("a.rs"),
         &no_untracked(),
         &runner,

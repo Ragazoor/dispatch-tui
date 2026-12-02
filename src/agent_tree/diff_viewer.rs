@@ -32,7 +32,10 @@ use ratatui::{Frame, Terminal};
 
 use crate::agent_tree::model::parse_untracked;
 use crate::agent_tree::pane::RefreshSchedule;
-use crate::agent_tree::{changes::GIT_TIMEOUT, run::REFRESH_INTERVAL};
+use crate::agent_tree::{
+    changes::{ChangeSource, GIT_TIMEOUT},
+    run::REFRESH_INTERVAL,
+};
 use crate::git::{git_error, git_in, run_git, COULD_NOT_RUN_GIT};
 use crate::models::TaskId;
 use crate::palette::{FG, GREEN, RED, YELLOW};
@@ -116,13 +119,14 @@ fn is_binary_notice(diff: &str) -> bool {
 }
 
 /// One open file's diff for the selected source, or `None` when there is
-/// nothing to show for it — the spec's `git_file_diff(root, commit, path)`.
+/// nothing to show for it — the spec's `git_file_diff`.
 ///
-/// `commit = None` is unstaged work: the working tree against the INDEX,
-/// naming no revision — and, for a path in `untracked`, the whole file as
-/// additions (RefreshAgentTreeDiff's "Untracked files"). `commit = Some(id)`
-/// is that commit against its first parent (the empty tree for a root
-/// commit). Rename detection is off in both.
+/// Unstaged work is the working tree against the INDEX, naming no revision;
+/// the whole branch is the working tree against the fork point the tree
+/// published, and shows nothing before one is known. In both, a path in
+/// `untracked` is the whole file as additions (RefreshAgentTreeDiff's
+/// "Untracked files"). One commit is that commit against its first parent
+/// (the empty tree for a root commit). Rename detection is off throughout.
 ///
 /// `None` is not an error and not a placeholder: a path git no longer reports
 /// for this source renders nothing and stays open
@@ -130,7 +134,7 @@ fn is_binary_notice(diff: &str) -> bool {
 /// untracked file's contents included — come back as a [`DiffRefusal`].
 pub fn file_diff(
     root: &Path,
-    commit: Option<&str>,
+    source: &ChangeSource,
     path: &Path,
     untracked: &BTreeSet<PathBuf>,
     runner: &dyn ProcessRunner,
@@ -138,11 +142,13 @@ pub fn file_diff(
     let root = root.to_string_lossy().into_owned();
     let path_arg = path.to_string_lossy().into_owned();
 
-    let diff = match commit {
-        // An untracked file is invisible to a diff against the index, so its
-        // diff is taken against nothing: every line an addition. `--no-index`
-        // exits 1 when the sides differ, which is the whole point here.
-        None if untracked.contains(path) => {
+    let diff = match source {
+        ChangeSource::Branch { fork_point: None } => return Ok(None),
+        // An untracked file is invisible to a diff against the index or a
+        // commit, so its diff is taken against nothing: every line an
+        // addition. `--no-index` exits 1 when the sides differ, which is the
+        // whole point here.
+        ChangeSource::Unstaged | ChangeSource::Branch { .. } if untracked.contains(path) => {
             let output = git_in(
                 runner,
                 &root,
@@ -164,15 +170,23 @@ pub fn file_diff(
         }
         // `--` separates the revision from the pathspec, so a path that looks
         // like a ref ("main", "HEAD") is still read as a path.
-        None => run_git(
+        ChangeSource::Unstaged => run_git(
             runner,
             &root,
             &["diff", "--no-renames", "--", &path_arg],
             GIT_TIMEOUT,
         )?,
+        ChangeSource::Branch {
+            fork_point: Some(fork),
+        } => run_git(
+            runner,
+            &root,
+            &["diff", "--no-renames", fork, "--", &path_arg],
+            GIT_TIMEOUT,
+        )?,
         // `git show` diffs a commit against its first parent, and a root
         // commit against the empty tree; `--format=` suppresses the header.
-        Some(commit) => run_git(
+        ChangeSource::Commit { id } => run_git(
             runner,
             &root,
             &[
@@ -180,7 +194,7 @@ pub fn file_diff(
                 "--first-parent",
                 "--format=",
                 "--no-renames",
-                commit,
+                id,
                 "--",
                 &path_arg,
             ],
@@ -316,8 +330,7 @@ pub struct DiffLine {
     pub text: String,
 }
 
-/// Build the document for `open` against the selected source (`commit`: `None`
-/// for unstaged work).
+/// Build the document for `open` against the selected source.
 ///
 /// Order is the order of `open`, the open set as the tree published it. It
 /// holds at most one path (`OneOpenFileAtATime` in agent-tree.allium), so no
@@ -328,14 +341,14 @@ pub struct DiffLine {
 /// while keeping the last good document on screen.
 pub fn build_document(
     root: &Path,
-    commit: Option<&str>,
+    source: &ChangeSource,
     open: &[PathBuf],
     untracked: &BTreeSet<PathBuf>,
     runner: &dyn ProcessRunner,
 ) -> Result<Vec<DiffLine>> {
     let mut files = Vec::new();
     for path in open {
-        if let Some(diff) = file_diff(root, commit, path, untracked, runner)? {
+        if let Some(diff) = file_diff(root, source, path, untracked, runner)? {
             files.push(diff);
         }
     }
@@ -561,7 +574,7 @@ pub fn render(frame: &mut Frame, area: Rect, lines: &[DiffLine], state: &mut Dif
 /// untracked listing, which the line counts alone cannot.
 fn open_files_fingerprint(
     root: &Path,
-    commit: Option<&str>,
+    source: &ChangeSource,
     open: &[PathBuf],
     runner: &dyn ProcessRunner,
 ) -> Result<String> {
@@ -572,25 +585,28 @@ fn open_files_fingerprint(
         .collect();
 
     let mut args: Vec<&str> = Vec::new();
-    match commit {
-        // Unstaged work: the working tree against the index, naming no
-        // revision — the same comparison the tree's counts answer.
-        None => args.extend(["diff", "--numstat", "--no-renames", "-z", "--"]),
-        Some(commit) => args.extend([
+    match source {
+        ChangeSource::Branch { fork_point: None } => return Ok(String::new()),
+        // The same comparisons the tree's counts answer.
+        ChangeSource::Unstaged => args.extend(["diff", "--numstat", "--no-renames", "-z", "--"]),
+        ChangeSource::Branch {
+            fork_point: Some(fork),
+        } => args.extend(["diff", "--numstat", "--no-renames", "-z", fork, "--"]),
+        ChangeSource::Commit { id } => args.extend([
             "show",
             "--first-parent",
             "--format=",
             "--numstat",
             "--no-renames",
             "-z",
-            commit,
+            id,
             "--",
         ]),
     }
     args.extend(paths.iter().map(String::as_str));
     let mut fingerprint = run_git(runner, &root_arg, &args, GIT_TIMEOUT)?;
 
-    if commit.is_none() {
+    if !matches!(source, ChangeSource::Commit { .. }) {
         // The counts never see an untracked path. Which open paths are
         // untracked, and each one's size and modification time, stand in for
         // its contents: a growing new file moves them, and staging one takes
@@ -622,9 +638,10 @@ struct LastSeen {
     /// The open paths as the tree last published them (at most one: the set is
     /// a `BTreeSet`) — a change of file is a reason to rebuild.
     open: Vec<PathBuf>,
-    /// The source the document was built for; a selection change is a reason
-    /// to rebuild even when nothing else moved.
-    source: Option<String>,
+    /// The source the document was built for; a selection change — a moved
+    /// fork point included — is a reason to rebuild even when nothing else
+    /// moved.
+    source: Option<ChangeSource>,
     fingerprint: String,
 }
 
@@ -704,19 +721,23 @@ fn rebuild(
     // (AgentTreeSourceIsOneSelection). Whether it moved since the last pass is
     // part of the short-circuit below.
     let source = crate::agent_tree::open_set::read_selected_source(&root.to_string_lossy())?;
-    let fingerprint = open_files_fingerprint(root, source.as_deref(), open, runner)?;
-    if open == last.open && source == last.source && fingerprint == last.fingerprint {
+    let fingerprint = open_files_fingerprint(root, &source, open, runner)?;
+    if open == last.open && last.source.as_ref() == Some(&source) && fingerprint == last.fingerprint
+    {
         return Ok(None);
     }
-    // A commit has no untracked files.
-    let untracked = if source.is_none() {
-        untracked_paths(root, open, runner)?
-    } else {
-        BTreeSet::new()
+    // A commit has no untracked files, and the whole branch with no fork
+    // point yet shows nothing at all.
+    let untracked = match source {
+        ChangeSource::Unstaged
+        | ChangeSource::Branch {
+            fork_point: Some(_),
+        } => untracked_paths(root, open, runner)?,
+        _ => BTreeSet::new(),
     };
-    let lines = build_document(root, source.as_deref(), open, &untracked, runner)?;
+    let lines = build_document(root, &source, open, &untracked, runner)?;
     last.open = open.to_vec();
-    last.source = source;
+    last.source = Some(source);
     last.fingerprint = fingerprint;
     Ok(Some(lines))
 }

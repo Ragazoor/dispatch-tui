@@ -22,35 +22,62 @@ fn commits(ns: &[u32]) -> Vec<AgentCommit> {
     ns.iter().map(|n| commit(*n)).collect()
 }
 
+/// The fork point the commit-list rigs resolve.
+const FORK: &str = "4444444444444444444444444444444444444444";
+
+/// A working commits read: the fork point and the commits it lists.
+fn listed(ns: &[u32]) -> Result<BranchRead, String> {
+    listed_from(FORK, ns)
+}
+
+fn listed_from(fork: &str, ns: &[u32]) -> Result<BranchRead, String> {
+    Ok(BranchRead {
+        fork_point: fork.to_string(),
+        commits: commits(ns),
+    })
+}
+
+fn on_commit(n: u32) -> Source {
+    Source::Commit(commit_id(n))
+}
+
 impl KeyRig {
     fn with_commits(changes: &[GitFileChange], listed: Vec<AgentCommit>) -> Self {
         let mut rig = Self::new(changes);
-        rig.state.adopt_commit_list(Ok(listed));
+        rig.state.adopt_commit_list(Ok(BranchRead {
+            fork_point: FORK.to_string(),
+            commits: listed,
+        }));
         rig.draw();
         rig
     }
 
-    fn cursor_commit(&self) -> Option<String> {
-        self.state.commits.cursor_commit().map(|c| c.id.clone())
+    fn cursor_source(&self) -> Source {
+        self.state.commits.cursor_source()
     }
 }
 
-/// The commits section's config: re-read every second, at most six rows on
-/// screen, at most fifty commits listed.
+/// The commits section's config: re-read every second, at most seven rows on
+/// screen (the two fixed rows and five commits), at most fifty commits listed.
 #[test]
 fn the_commits_sections_config_defaults() {
     use crate::agent_tree::{changes::MAX_LISTED, run::COMMITS_REFRESH_INTERVAL};
     assert_eq!(COMMITS_REFRESH_INTERVAL, std::time::Duration::from_secs(1));
-    assert_eq!(COMMITS_MAX_ROWS, 6);
+    assert_eq!(COMMITS_MAX_ROWS, 7);
     assert_eq!(MAX_LISTED, 50);
 }
 
 /// ShowAgentTreePane / SplitAgentTreePaneOnAgentLaunch: a fresh renderer
-/// starts on unstaged work, with nothing listed yet.
+/// starts on the whole branch, with nothing listed and no fork point yet.
 #[test]
-fn the_pane_starts_on_unstaged_work_with_no_commits_listed() {
+fn the_pane_starts_on_the_whole_branch_with_no_commits_listed() {
     let state = browse_state();
-    assert_eq!(state.selected_commit, None);
+    assert_eq!(state.source, Source::Branch);
+    assert_eq!(state.fork_point, None);
+    assert_eq!(
+        state.change_source(),
+        ChangeSource::Branch { fork_point: None }
+    );
     assert!(state.commits.commits().is_empty());
 }
 
@@ -59,11 +86,30 @@ fn the_pane_starts_on_unstaged_work_with_no_commits_listed() {
 #[test]
 fn a_working_commit_read_replaces_the_list() {
     let mut state = browse_state();
-    state.adopt_commit_list(Ok(commits(&[2, 1])));
+    state.adopt_commit_list(listed(&[2, 1]));
     assert_eq!(state.commits.commits(), commits(&[2, 1]).as_slice());
 
-    state.adopt_commit_list(Ok(commits(&[3, 2, 1])));
+    state.adopt_commit_list(listed(&[3, 2, 1]));
     assert_eq!(state.commits.commits(), commits(&[3, 2, 1]).as_slice());
+}
+
+/// The whole-branch source's baseline is the fork point the last working
+/// read resolved; a later read that resolves another one moves it.
+#[test]
+fn a_working_commit_read_records_its_fork_point() {
+    let mut state = browse_state();
+    state.adopt_commit_list(listed(&[1]));
+    assert_eq!(state.fork_point.as_deref(), Some(FORK));
+    assert_eq!(
+        state.change_source(),
+        ChangeSource::Branch {
+            fork_point: Some(FORK.to_string())
+        }
+    );
+
+    let moved = "5555555555555555555555555555555555555555";
+    state.adopt_commit_list(listed_from(moved, &[1]));
+    assert_eq!(state.fork_point.as_deref(), Some(moved));
 }
 
 /// The selection is keyed by commit id, so a new commit arriving above it
@@ -71,40 +117,41 @@ fn a_working_commit_read_replaces_the_list() {
 #[test]
 fn a_new_commit_above_the_selection_does_not_move_it() {
     let mut state = browse_state();
-    state.adopt_commit_list(Ok(commits(&[2, 1])));
-    state.selected_commit = Some(commit_id(1));
+    state.adopt_commit_list(listed(&[2, 1]));
+    state.source = on_commit(1);
 
-    state.adopt_commit_list(Ok(commits(&[3, 2, 1])));
+    state.adopt_commit_list(listed(&[3, 2, 1]));
 
-    assert_eq!(state.selected_commit, Some(commit_id(1)));
+    assert_eq!(state.source, on_commit(1));
 }
 
 /// A selected commit the agent rebased, amended or reset away falls back to
-/// unstaged work — silently: the list shows what happened.
+/// the whole branch — silently: the list shows what happened.
 #[test]
-fn a_selected_commit_that_vanishes_falls_back_to_unstaged_work_silently() {
+fn a_selected_commit_that_vanishes_falls_back_to_the_whole_branch_silently() {
     let mut state = browse_state();
-    state.adopt_commit_list(Ok(commits(&[2, 1])));
-    state.selected_commit = Some(commit_id(2));
+    state.adopt_commit_list(listed(&[2, 1]));
+    state.source = on_commit(2);
 
-    state.adopt_commit_list(Ok(commits(&[9, 1])));
+    state.adopt_commit_list(listed(&[9, 1]));
 
-    assert_eq!(state.selected_commit, None);
+    assert_eq!(state.source, Source::Branch);
     assert_eq!(state.notice, None, "the fallback raises no notice");
 }
 
 /// A stale list that says it is stale beats an empty one: a failed read
-/// keeps the list AND the selection, and says why.
+/// keeps the list, the selection AND the fork point, and says why.
 #[test]
-fn a_failed_commit_read_keeps_the_list_and_the_selection_and_says_why() {
+fn a_failed_commit_read_keeps_the_list_the_selection_and_the_fork_point_and_says_why() {
     let mut state = browse_state();
-    state.adopt_commit_list(Ok(commits(&[2, 1])));
-    state.selected_commit = Some(commit_id(1));
+    state.adopt_commit_list(listed(&[2, 1]));
+    state.source = on_commit(1);
 
     state.adopt_commit_list(Err("fatal: Not a valid object name main".to_string()));
 
     assert_eq!(state.commits.commits(), commits(&[2, 1]).as_slice());
-    assert_eq!(state.selected_commit, Some(commit_id(1)));
+    assert_eq!(state.source, on_commit(1));
+    assert_eq!(state.fork_point.as_deref(), Some(FORK));
     assert_eq!(
         state.notice,
         Some(Notice::commit_list("fatal: Not a valid object name main"))
@@ -116,7 +163,7 @@ fn a_failed_commit_read_keeps_the_list_and_the_selection_and_says_why() {
 fn a_working_commit_read_clears_only_its_own_notice() {
     let mut state = browse_state();
     state.notice = Some(Notice::commit_list("no base branch"));
-    state.adopt_commit_list(Ok(vec![]));
+    state.adopt_commit_list(listed(&[]));
     assert_eq!(state.notice, None);
 
     for other in [
@@ -126,17 +173,22 @@ fn a_working_commit_read_clears_only_its_own_notice() {
         Notice::agent_jump("no window"),
     ] {
         state.notice = Some(other.clone());
-        state.adopt_commit_list(Ok(vec![]));
+        state.adopt_commit_list(listed(&[]));
         assert_eq!(state.notice, Some(other));
     }
 }
 
-/// Row 0 is "unstaged work"; the cursor starts there.
+/// Row 0 is "whole branch" and the cursor starts there; row 1 is
+/// "unstaged work"; the commits follow.
 #[test]
-fn the_commits_cursor_starts_on_unstaged_work() {
+fn the_commits_cursor_starts_on_the_whole_branch_with_unstaged_work_below() {
     let mut section = CommitsSection::new();
     section.set_commits(commits(&[2, 1]));
-    assert_eq!(section.cursor_commit(), None);
+    assert_eq!(section.cursor_source(), Source::Branch);
+    section.down();
+    assert_eq!(section.cursor_source(), Source::Unstaged);
+    section.down();
+    assert_eq!(section.cursor_source(), on_commit(2));
 }
 
 /// The cursor follows its commit by id, not by index.
@@ -144,13 +196,12 @@ fn the_commits_cursor_starts_on_unstaged_work() {
 fn the_commits_cursor_follows_its_commit_when_a_new_one_arrives() {
     let mut section = CommitsSection::new();
     section.set_commits(commits(&[2, 1]));
-    section.down();
-    section.down();
-    assert_eq!(section.cursor_commit(), Some(&commit(1)));
+    section.bottom();
+    assert_eq!(section.cursor_source(), on_commit(1));
 
     section.set_commits(commits(&[3, 2, 1]));
 
-    assert_eq!(section.cursor_commit(), Some(&commit(1)));
+    assert_eq!(section.cursor_source(), on_commit(1));
 }
 
 /// ...and clamps to the last row when that commit has gone.
@@ -159,11 +210,11 @@ fn the_commits_cursor_clamps_to_the_last_row_when_its_commit_has_gone() {
     let mut section = CommitsSection::new();
     section.set_commits(commits(&[3, 2, 1]));
     section.bottom();
-    assert_eq!(section.cursor_commit(), Some(&commit(1)));
+    assert_eq!(section.cursor_source(), on_commit(1));
 
     section.set_commits(commits(&[3, 2]));
 
-    assert_eq!(section.cursor_commit(), Some(&commit(2)));
+    assert_eq!(section.cursor_source(), on_commit(2));
 }
 
 // -- keys with the commits section focused (AgentKeysFollowFocus) --------
@@ -175,13 +226,17 @@ fn with_the_commits_section_focused_j_and_k_move_its_cursor_not_the_trees() {
     rig.state.focus = Focus::Commits;
 
     rig.press(KeyCode::Char('j'));
-    assert_eq!(rig.cursor_commit(), Some(commit_id(2)));
+    assert_eq!(rig.cursor_source(), Source::Unstaged);
     rig.press(KeyCode::Down);
-    assert_eq!(rig.cursor_commit(), Some(commit_id(1)));
+    assert_eq!(rig.cursor_source(), on_commit(2));
     rig.press(KeyCode::Char('k'));
-    assert_eq!(rig.cursor_commit(), Some(commit_id(2)));
+    assert_eq!(rig.cursor_source(), Source::Unstaged);
     rig.press(KeyCode::Up);
-    assert_eq!(rig.cursor_commit(), None, "back on unstaged work");
+    assert_eq!(
+        rig.cursor_source(),
+        Source::Branch,
+        "back on the whole branch"
+    );
     assert_eq!(rig.selected(), tree_before);
 }
 
@@ -191,17 +246,18 @@ fn with_the_commits_section_focused_gg_capital_g_and_half_pages_jump_its_cursor(
     rig.state.focus = Focus::Commits;
 
     rig.press(KeyCode::Char('G'));
-    assert_eq!(rig.cursor_commit(), Some(commit_id(1)));
+    assert_eq!(rig.cursor_source(), on_commit(1));
     rig.press(KeyCode::Char('g'));
     rig.press(KeyCode::Char('g'));
-    assert_eq!(rig.cursor_commit(), None);
+    assert_eq!(rig.cursor_source(), Source::Branch);
     rig.press_ctrl(KeyCode::Char('d'));
-    assert!(
-        rig.cursor_commit().is_some(),
+    assert_ne!(
+        rig.cursor_source(),
+        Source::Branch,
         "Ctrl-D moved off the top row"
     );
     rig.press_ctrl(KeyCode::Char('u'));
-    assert_eq!(rig.cursor_commit(), None);
+    assert_eq!(rig.cursor_source(), Source::Branch);
 }
 
 /// The cursor and the selection are separate: moving selects nothing.
@@ -211,7 +267,7 @@ fn moving_the_commits_cursor_selects_nothing() {
     rig.state.focus = Focus::Commits;
     rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('G'));
-    assert_eq!(rig.state.selected_commit, None);
+    assert_eq!(rig.state.source, Source::Branch);
 }
 
 /// SelectAgentTreeSource: Space or Enter on a commit row selects that
@@ -222,10 +278,11 @@ fn space_and_enter_on_a_commit_row_select_it_as_the_source() {
         let mut rig = KeyRig::with_commits(&[modified("a.rs")], commits(&[2, 1]));
         rig.state.focus = Focus::Commits;
         rig.press(KeyCode::Char('j'));
+        rig.press(KeyCode::Char('j'));
         rig.state.usage.clear();
 
         assert_eq!(rig.press(code), KeyAction::SourceChanged, "{detail}");
-        assert_eq!(rig.state.selected_commit, Some(commit_id(2)), "{detail}");
+        assert_eq!(rig.state.source, on_commit(2), "{detail}");
         assert_eq!(
             recorded_usage(&rig.state),
             vec![("select_source".to_string(), Some(detail.to_string()))]
@@ -233,19 +290,20 @@ fn space_and_enter_on_a_commit_row_select_it_as_the_source() {
     }
 }
 
-/// The "unstaged work" row selects unstaged work.
+/// The "unstaged work" row selects unstaged work, and the "whole branch"
+/// row selects the whole branch again.
 #[test]
-fn space_on_the_unstaged_work_row_selects_unstaged_work_again() {
+fn space_on_the_fixed_rows_selects_unstaged_work_and_the_whole_branch() {
     let mut rig = KeyRig::with_commits(&[modified("a.rs")], commits(&[2, 1]));
     rig.state.focus = Focus::Commits;
     rig.press(KeyCode::Char('j'));
-    rig.press(KeyCode::Char(' '));
-    assert_eq!(rig.state.selected_commit, Some(commit_id(2)));
+    assert_eq!(rig.press(KeyCode::Char(' ')), KeyAction::SourceChanged);
+    assert_eq!(rig.state.source, Source::Unstaged);
 
     rig.press(KeyCode::Char('g'));
     rig.press(KeyCode::Char('g'));
     assert_eq!(rig.press(KeyCode::Char(' ')), KeyAction::SourceChanged);
-    assert_eq!(rig.state.selected_commit, None);
+    assert_eq!(rig.state.source, Source::Branch);
 }
 
 /// Selecting what is already selected is a no-op, not a rebuild, and
@@ -254,13 +312,16 @@ fn space_on_the_unstaged_work_row_selects_unstaged_work_again() {
 fn selecting_the_row_already_selected_does_nothing_and_records_nothing() {
     let mut rig = KeyRig::with_commits(&[modified("a.rs")], commits(&[2, 1]));
     rig.state.focus = Focus::Commits;
+    assert_eq!(rig.press(KeyCode::Char(' ')), KeyAction::Continue);
+    assert_eq!(rig.state.source, Source::Branch);
+    rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char(' '));
     rig.state.usage.clear();
 
     assert_eq!(rig.press(KeyCode::Char(' ')), KeyAction::Continue);
     assert_eq!(rig.press(KeyCode::Enter), KeyAction::Continue);
-    assert_eq!(rig.state.selected_commit, Some(commit_id(2)));
+    assert_eq!(rig.state.source, on_commit(2));
     assert!(rig.state.usage.is_empty(), "{:?}", rig.state.usage);
 }
 
@@ -270,19 +331,19 @@ fn selecting_the_row_already_selected_does_nothing_and_records_nothing() {
 #[test]
 fn selecting_a_source_leaves_the_open_set_and_the_focus_alone() {
     let mut rig = KeyRig::with_commits(&[modified("a.rs")], commits(&[1]));
-    rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char(' '));
     assert!(rig.state.is_diff_open(Path::new("a.rs")));
     assert_eq!(
-        rig.state.selected_commit, None,
+        rig.state.source,
+        Source::Branch,
         "Space selects a source only with the commits section focused"
     );
 
     rig.state.focus = Focus::Commits;
-    rig.press(KeyCode::Char('j'));
+    rig.press(KeyCode::Char('G'));
     rig.press(KeyCode::Char(' '));
 
-    assert_eq!(rig.state.selected_commit, Some(commit_id(1)));
+    assert_eq!(rig.state.source, on_commit(1));
     assert!(rig.state.is_diff_open(Path::new("a.rs")));
     assert_eq!(rig.state.focus, Focus::Commits);
 }
@@ -295,6 +356,7 @@ fn h_l_left_and_right_do_nothing_with_the_commits_section_focused() {
     let selected = rig.selected();
     rig.state.focus = Focus::Commits;
     rig.press(KeyCode::Char('j'));
+    rig.press(KeyCode::Char('j'));
     for code in [
         KeyCode::Char('h'),
         KeyCode::Left,
@@ -305,7 +367,7 @@ fn h_l_left_and_right_do_nothing_with_the_commits_section_focused() {
     }
     assert_eq!(rig.state.tree_state.opened(), &opened);
     assert_eq!(rig.selected(), selected);
-    assert_eq!(rig.cursor_commit(), Some(commit_id(2)));
+    assert_eq!(rig.cursor_source(), on_commit(2));
 }
 
 /// The pane-wide keys act from the commits section too.
@@ -326,14 +388,39 @@ fn selecting_a_source_empties_the_tree_at_once_and_publishes_the_selection() {
     let root = PathBuf::from(&worktree);
     let mut tree = build_tree(&root, &[modified("a.rs")]);
     let mut state = browse_state();
-    state.selected_commit = Some(commit_id(1));
+    state.source = on_commit(1);
 
     adopt_selected_source(&root, &mut tree, &mut state);
 
     assert_eq!(tree, build_tree(&root, &[]));
+    assert!(
+        state.tree_state.selected().is_empty(),
+        "an empty tree has no cursor"
+    );
     assert_eq!(
         crate::agent_tree::open_set::read_selected_source(&worktree).unwrap(),
-        Some(commit_id(1))
+        ChangeSource::Commit { id: commit_id(1) }
+    );
+}
+
+/// The whole branch is published with the fork point the tree compares
+/// against, so the diff pane never resolves a branch of its own.
+#[test]
+fn the_whole_branch_is_published_with_its_fork_point() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (worktree, _) = crate::worktree_admin::tests::make_linked_worktree(dir.path(), "task");
+    let root = PathBuf::from(&worktree);
+    let mut tree = build_tree(&root, &[]);
+    let mut state = browse_state();
+    state.adopt_commit_list(listed(&[1]));
+
+    adopt_selected_source(&root, &mut tree, &mut state);
+
+    assert_eq!(
+        crate::agent_tree::open_set::read_selected_source(&worktree).unwrap(),
+        ChangeSource::Branch {
+            fork_point: Some(FORK.to_string())
+        }
     );
 }
 
@@ -349,6 +436,7 @@ fn pressing_each_key_of_each_commits_row_records_the_rows_action() {
             let mut rig = KeyRig::with_commits(&three_node_changes(), commits(&[2, 1]));
             rig.state.focus = Focus::Commits;
             // On a commit that is not selected, so select_source takes effect.
+            rig.press(KeyCode::Char('j'));
             rig.press(KeyCode::Char('j'));
             rig.state.usage.clear();
             if *key == "gg" {
@@ -420,17 +508,21 @@ fn the_commits_section_sits_below_the_tree() {
 
     let tree_row = line_index(&out, "a.rs");
     let header = line_index(&out, "Commits (Tab, s: agents)");
-    let unstaged = line_index(&out, "unstaged work");
-    assert!(tree_row < header && header < unstaged, "{out}");
+    let branch = line_index(&out, "whole branch");
+    assert!(tree_row < header && header < branch, "{out}");
 }
 
-/// "unstaged work" is always the top row, so the section is never empty.
+/// "whole branch" and "unstaged work" are always the top two rows, so the
+/// section is never empty.
 #[test]
-fn the_commits_section_shows_unstaged_work_with_no_commits() {
+fn the_commits_section_shows_the_whole_branch_then_unstaged_work_with_no_commits() {
     let tree = build_tree(&root(), &[]);
     let mut state = browse_state();
     let out = buffer_to_string(&render_pane_buffer(&mut state, &tree, 16));
-    assert!(out.contains("unstaged work"), "{out}");
+    assert!(
+        line_index(&out, "whole branch") < line_index(&out, "unstaged work"),
+        "{out}"
+    );
 }
 
 /// Each commit row reads `<short id> <subject>`, newest first beneath
@@ -439,7 +531,7 @@ fn the_commits_section_shows_unstaged_work_with_no_commits() {
 fn a_commit_row_reads_its_short_id_then_its_subject_newest_first() {
     let tree = build_tree(&root(), &[]);
     let mut state = browse_state();
-    state.adopt_commit_list(Ok(commits(&[2, 1])));
+    state.adopt_commit_list(listed(&[2, 1]));
 
     let out = buffer_to_string(&render_pane_buffer(&mut state, &tree, 20));
 
@@ -453,19 +545,20 @@ fn a_commit_row_reads_its_short_id_then_its_subject_newest_first() {
     assert!(id_at < subject_at, "{row}");
 }
 
-/// As tall as its rows — "unstaged work" plus one per commit — capped at
-/// config.agent_tree_commits_max_rows.
+/// As tall as its rows — the two fixed rows plus one per commit — capped
+/// at config.agent_tree_commits_max_rows.
 #[test]
 fn the_commits_section_grows_with_its_commits_up_to_its_cap() {
-    for (listed, rows) in [(0u32, 1usize), (1, 2), (10, COMMITS_MAX_ROWS)] {
+    for (count, rows) in [(0u32, 2usize), (1, 3), (10, COMMITS_MAX_ROWS)] {
         let tree = build_tree(&root(), &[]);
         let mut state = browse_state();
-        if listed > 0 {
-            state.adopt_commit_list(Ok((1..=listed).rev().map(commit).collect()));
+        if count > 0 {
+            let ns: Vec<u32> = (1..=count).rev().collect();
+            state.adopt_commit_list(listed(&ns));
         }
         let out = buffer_to_string(&render_pane_buffer(&mut state, &tree, 30));
         let header = line_index(&out, "Commits (Tab, s: agents)");
-        assert_eq!(30 - header - 2, rows, "{listed} commits:\n{out}");
+        assert_eq!(30 - header - 2, rows, "{count} commits:\n{out}");
     }
 }
 
@@ -474,7 +567,8 @@ fn the_commits_section_grows_with_its_commits_up_to_its_cap() {
 fn the_commits_section_scrolls_to_keep_its_cursor_in_view() {
     let tree = build_tree(&root(), &[]);
     let mut state = browse_state();
-    state.adopt_commit_list(Ok((1..=10).rev().map(commit).collect()));
+    let ns: Vec<u32> = (1..=10).rev().collect();
+    state.adopt_commit_list(listed(&ns));
     state.focus = Focus::Commits;
     render_pane_buffer(&mut state, &tree, 30);
     handle_key(
@@ -495,37 +589,50 @@ fn the_commits_section_scrolls_to_keep_its_cursor_in_view() {
 #[test]
 fn the_selected_source_is_marked_whatever_has_focus() {
     let tree = build_tree(&root(), &[]);
-    let draw = |selected: Option<String>| {
+    let draw = |selected: Source| {
         let mut state = browse_state();
-        state.adopt_commit_list(Ok(commits(&[1])));
-        state.selected_commit = selected;
+        state.adopt_commit_list(listed(&[1]));
+        state.source = selected;
         let buffer = render_pane_buffer(&mut state, &tree, 20);
-        (
+        [
+            row_cells(&buffer, row_of(&buffer, "whole branch")),
             row_cells(&buffer, row_of(&buffer, "unstaged work")),
             row_cells(&buffer, row_of(&buffer, "commit 1")),
-        )
+        ]
     };
-    let (unstaged_selected, commit_unselected) = draw(None);
-    let (unstaged_unselected, commit_selected) = draw(Some(commit_id(1)));
+    let on_branch = draw(Source::Branch);
+    let on_unstaged = draw(Source::Unstaged);
+    let on_commit_1 = draw(on_commit(1));
 
-    assert_ne!(unstaged_selected, unstaged_unselected, "unstaged work row");
-    assert_ne!(commit_selected, commit_unselected, "commit row");
+    assert_ne!(on_branch[0], on_unstaged[0], "whole branch row");
+    assert_ne!(on_unstaged[1], on_branch[1], "unstaged work row");
+    assert_ne!(on_commit_1[2], on_branch[2], "commit row");
 }
 
-/// TreeTitleNamesItsSource: the root alone for unstaged work, the selected
-/// commit's short id beside it for a commit.
+/// TreeTitleNamesItsSource: the root alone for the whole branch, the word
+/// "unstaged" beside it for unstaged work, the selected commit's short id
+/// beside it for a commit.
 #[test]
-fn the_tree_title_names_the_selected_commit() {
+fn the_tree_title_names_its_source() {
     let tree = build_tree(&root(), &[modified("a.rs")]);
     let short = &commit_id(1)[..7];
 
     let mut state = browse_state();
     let out = buffer_to_string(&render_pane_buffer(&mut state, &tree, 16));
     let title = out.lines().next().expect("title row");
-    assert!(title.contains("wt") && !title.contains(short), "{title}");
+    assert!(
+        title.contains("wt") && !title.contains(short) && !title.contains("unstaged"),
+        "{title}"
+    );
 
     let mut state = browse_state();
-    state.selected_commit = Some(commit_id(1));
+    state.source = Source::Unstaged;
+    let out = buffer_to_string(&render_pane_buffer(&mut state, &tree, 16));
+    let title = out.lines().next().expect("title row");
+    assert!(title.contains("wt unstaged"), "{title}");
+
+    let mut state = browse_state();
+    state.source = on_commit(1);
     let out = buffer_to_string(&render_pane_buffer(&mut state, &tree, 16));
     let title = out.lines().next().expect("title row");
     assert!(title.contains("wt") && title.contains(short), "{title}");
@@ -586,9 +693,10 @@ mod property_tests {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
         /// Whatever the user presses and whatever git reads back, the
-        /// selection is unstaged work or a commit the section lists.
+        /// selection is the whole branch, unstaged work or a commit the
+        /// section lists.
         #[test]
-        fn the_selection_is_always_unstaged_work_or_a_listed_commit(
+        fn the_selection_is_always_a_fixed_row_or_a_listed_commit(
             ops in proptest::collection::vec(op(), 1..24)
         ) {
             let pool = commits(&[5, 4, 3, 2, 1]);
@@ -597,13 +705,16 @@ mod property_tests {
             for op in ops {
                 match op {
                     Op::Read(mask) => {
-                        let listed = pool
+                        let kept = pool
                             .iter()
                             .zip(&mask)
                             .filter(|(_, keep)| **keep)
                             .map(|(c, _)| c.clone())
                             .collect();
-                        rig.state.adopt_commit_list(Ok(listed));
+                        rig.state.adopt_commit_list(Ok(BranchRead {
+                            fork_point: FORK.to_string(),
+                            commits: kept,
+                        }));
                     }
                     Op::FailedRead => rig.state.adopt_commit_list(Err("git failed".into())),
                     Op::Down => {
@@ -624,14 +735,14 @@ mod property_tests {
                     }
                 }
                 let listed = rig.state.commits.commits();
-                let holds = match &rig.state.selected_commit {
-                    None => true,
-                    Some(id) => listed.iter().any(|c| &c.id == id),
+                let holds = match &rig.state.source {
+                    Source::Branch | Source::Unstaged => true,
+                    Source::Commit(id) => listed.iter().any(|c| &c.id == id),
                 };
                 prop_assert!(
                     holds,
                     "selected {:?} not in {:?}",
-                    rig.state.selected_commit,
+                    rig.state.source,
                     listed
                 );
             }

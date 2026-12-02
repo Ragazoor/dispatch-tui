@@ -1,6 +1,7 @@
 //! The commits section of the agent-tree pane: the band beneath the file tree
 //! and above the agents section that lists the agent's own commits since the
-//! fork point, under a fixed "unstaged work" row, and selects which change the
+//! fork point, under the fixed "whole branch" and "unstaged work" rows, and
+//! selects which change the
 //! tree and the diff pane show (see `docs/specs/agent-tree.allium`'s
 //! `RefreshAgentTreeCommitList` and `SelectAgentTreeSource` rules, and the
 //! `TwoViewsShareThePane`, `CommitRowShowsShortIdAndSubject`
@@ -18,11 +19,18 @@ use ratatui::Frame;
 
 use crate::agent_tree::list_cursor::ListCursor;
 use crate::agent_tree::render::agents::border_style;
+use crate::agent_tree::state::Source;
 use crate::palette::YELLOW;
 
-/// The most rows the section takes from the pane, "unstaged work" included —
-/// the spec's `config.agent_tree_commits_max_rows`.
-pub(crate) const MAX_ROWS: usize = 6;
+/// The most rows the section takes from the pane, the two fixed rows
+/// included — the spec's `config.agent_tree_commits_max_rows`.
+pub(crate) const MAX_ROWS: usize = 7;
+
+/// The fixed rows above the commits, in order.
+const FIXED_ROWS: [(Source, &str); 2] = [
+    (Source::Branch, "whole branch"),
+    (Source::Unstaged, "unstaged work"),
+];
 
 /// One of the agent's own commits, as the section lists it — the spec's
 /// `AgentCommit`.
@@ -48,8 +56,8 @@ pub(crate) fn short_id(id: &str) -> &str {
     id.get(..SHORT_ID_LEN).unwrap_or(id)
 }
 
-/// The section's commits and its own cursor. Row 0 is the fixed "unstaged
-/// work" row; row `n` is `commits[n - 1]`.
+/// The section's commits and its own cursor. Rows 0 and 1 are the fixed
+/// [`FIXED_ROWS`]; row `n` after them is `commits[n - 2]`.
 #[derive(Debug, Default)]
 pub struct CommitsSection {
     commits: Vec<AgentCommit>,
@@ -73,23 +81,32 @@ impl CommitsSection {
     /// Adopt a fresh read. The cursor follows the commit it was on by id, and
     /// clamps to the last row when that commit has gone.
     pub fn set_commits(&mut self, commits: Vec<AgentCommit>) {
-        let on = self.cursor_commit().map(|c| c.id.clone());
+        let on = match self.cursor_source() {
+            Source::Commit(id) => Some(id),
+            _ => None,
+        };
         self.commits = commits;
         self.cursor = on
             .and_then(|id| self.commits.iter().position(|c| c.id == id))
-            .map_or(self.cursor, |index| index + 1)
+            .map_or(self.cursor, |index| index + FIXED_ROWS.len())
             .min(self.last());
     }
 
-    /// The commit under the cursor, or `None` on the "unstaged work" row.
-    pub fn cursor_commit(&self) -> Option<&AgentCommit> {
-        self.cursor.checked_sub(1).and_then(|i| self.commits.get(i))
+    /// The source the row under the cursor selects.
+    pub fn cursor_source(&self) -> Source {
+        match FIXED_ROWS.get(self.cursor) {
+            Some((source, _)) => source.clone(),
+            None => self
+                .commits
+                .get(self.cursor - FIXED_ROWS.len())
+                .map_or(Source::Branch, |c| Source::Commit(c.id.clone())),
+        }
     }
 
-    /// Rows the section wants, borders included: "unstaged work" plus one per
+    /// Rows the section wants, borders included: the fixed rows plus one per
     /// commit, capped at [`MAX_ROWS`].
     pub fn height(&self) -> u16 {
-        let rows = (self.commits.len() + 1).min(MAX_ROWS);
+        let rows = (self.commits.len() + FIXED_ROWS.len()).min(MAX_ROWS);
         u16::try_from(rows + 2).unwrap_or(u16::MAX)
     }
 }
@@ -99,9 +116,8 @@ impl ListCursor for CommitsSection {
         &mut self.cursor
     }
 
-    /// The last row's index: "unstaged work" is always row 0.
     fn last(&self) -> usize {
-        self.commits.len()
+        self.commits.len() + FIXED_ROWS.len() - 1
     }
 
     fn viewport_rows(&self) -> usize {
@@ -120,8 +136,8 @@ pub(crate) fn commits_title(table: &'static [crate::keybindings::KeyBinding]) ->
     )
 }
 
-/// Draw the section into `area`. `selected` is the pane's selected source
-/// (`None` for unstaged work), marked in every state; `focused` decides the
+/// Draw the section into `area`. `selected` is the pane's selected source,
+/// marked in every state; `focused` decides the
 /// border colour and the cursor highlight; `alert` reddens the border. The
 /// title's keys come from `table`, the pane's loaded table.
 pub fn render_commits(
@@ -129,7 +145,7 @@ pub fn render_commits(
     area: Rect,
     table: &'static [crate::keybindings::KeyBinding],
     section: &mut CommitsSection,
-    selected: Option<&str>,
+    selected: &Source,
     focused: bool,
     alert: bool,
 ) {
@@ -146,20 +162,22 @@ pub fn render_commits(
         .border_style(border_style(focused, alert))
         .title(commits_title(table));
 
-    let unstaged = std::iter::once((None, "unstaged work".to_string()));
+    let fixed = FIXED_ROWS
+        .iter()
+        .map(|(source, label)| (source.clone(), (*label).to_string()));
     let commits = section.commits.iter().map(|commit| {
         (
-            Some(commit.id.as_str()),
+            Source::Commit(commit.id.clone()),
             format!("{} {}", short_id(&commit.id), commit.subject),
         )
     });
-    let lines: Vec<Line> = unstaged
+    let lines: Vec<Line> = fixed
         .chain(commits)
         .enumerate()
         .skip(section.offset)
         .take(visible)
         .map(|(index, (id, label))| {
-            let marker = if id == selected {
+            let marker = if &id == selected {
                 SELECTED_MARKER
             } else {
                 UNSELECTED_MARKER

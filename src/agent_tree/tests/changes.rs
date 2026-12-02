@@ -2,7 +2,7 @@
 
 use super::*;
 
-// ---- git_changes: unstaged work (AgentTreeShowsUnstagedWorkOnly) ------
+// ---- git_changes: unstaged work (AgentTreeDefaultsToTheWholeBranch) ------
 
 /// Fork point of HEAD with the LOCAL base branch, in the commit-list rigs.
 const LOCAL_FORK: &str = "1111111111111111111111111111111111111111";
@@ -21,7 +21,7 @@ fn sha(commit: &str) -> Result<std::process::Output> {
 #[test]
 fn unstaged_work_diffs_the_working_tree_against_the_index_and_resolves_no_branch() {
     let runner = git_rig(&["M", "src/a.rs"], &[]);
-    let changes = git_changes(Path::new("/wt"), None, &runner).expect("ok");
+    let changes = git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner).expect("ok");
 
     assert_eq!(changes, vec![modified("src/a.rs")]);
     assert_eq!(
@@ -45,7 +45,7 @@ fn git_changes_counts_lines_against_the_same_baseline_as_the_badges() {
         &[],
     ));
 
-    let changes = git_changes(Path::new("/wt"), None, &runner).expect("ok");
+    let changes = git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner).expect("ok");
 
     assert_eq!(
         changes[0].counts,
@@ -63,7 +63,7 @@ fn git_changes_counts_lines_against_the_same_baseline_as_the_badges() {
 fn an_untracked_path_comes_back_with_no_line_counts() {
     let runner = MockProcessRunner::new(unstaged_out_counted(&[], &[], &["brand_new.rs"]));
 
-    let changes = git_changes(Path::new("/wt"), None, &runner).expect("ok");
+    let changes = git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner).expect("ok");
 
     assert_eq!(changes, vec![added("brand_new.rs")]);
     assert_eq!(changes[0].counts, None);
@@ -76,7 +76,7 @@ fn an_untracked_path_comes_back_with_no_line_counts() {
 #[test]
 fn every_unstaged_query_asks_for_nul_delimited_output() {
     let runner = git_rig(&[], &[]);
-    git_changes(Path::new("/wt"), None, &runner).expect("ok");
+    git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner).expect("ok");
     for call in runner.flattened_calls() {
         assert!(
             call.split(' ').any(|arg| arg == "-z"),
@@ -90,7 +90,7 @@ fn every_unstaged_query_asks_for_nul_delimited_output() {
 #[test]
 fn a_non_ascii_path_survives_parsing_and_tree_building() {
     let runner = git_rig(&["M", "src/é.rs"], &["docs/naïve.md"]);
-    let changes = git_changes(Path::new("/wt"), None, &runner).expect("ok");
+    let changes = git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner).expect("ok");
     assert_eq!(changes, vec![modified("src/é.rs"), added("docs/naïve.md")]);
 
     let tree = build_tree(&root(), &changes);
@@ -110,14 +110,14 @@ fn a_non_ascii_path_survives_parsing_and_tree_building() {
 #[test]
 fn every_unstaged_query_is_bounded_by_a_timeout() {
     let runner = git_rig(&[], &[]);
-    git_changes(Path::new("/wt"), None, &runner).expect("ok");
+    git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner).expect("ok");
     assert_eq!(runner.recorded_timeouts(), vec![Some(GIT_TIMEOUT); 3]);
 }
 
 #[test]
 fn git_changes_reports_untracked_files_as_added() {
     let runner = git_rig(&["M", "a.rs"], &["new.rs", "docs/draft.md"]);
-    let changes = git_changes(Path::new("/wt"), None, &runner).expect("ok");
+    let changes = git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner).expect("ok");
     assert_eq!(
         changes,
         vec![modified("a.rs"), added("new.rs"), added("docs/draft.md")]
@@ -127,16 +127,18 @@ fn git_changes_reports_untracked_files_as_added() {
 #[test]
 fn git_changes_reports_deletions() {
     let runner = git_rig(&["D", "src/old.rs"], &[]);
-    let changes = git_changes(Path::new("/wt"), None, &runner).expect("ok");
+    let changes = git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner).expect("ok");
     assert_eq!(changes, vec![deleted("src/old.rs")]);
 }
 
 #[test]
 fn git_changes_on_a_clean_worktree_reports_nothing() {
     let runner = git_rig(&[], &[]);
-    assert!(git_changes(Path::new("/wt"), None, &runner)
-        .expect("ok")
-        .is_empty());
+    assert!(
+        git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner)
+            .expect("ok")
+            .is_empty()
+    );
 }
 
 /// A failing git surfaces its own first stderr line, because that line is
@@ -144,7 +146,7 @@ fn git_changes_on_a_clean_worktree_reports_nothing() {
 #[test]
 fn git_changes_fails_with_gits_own_message() {
     let runner = failing_git_rig("fatal: unable to read index.lock\n");
-    let err = git_changes(Path::new("/wt"), None, &runner)
+    let err = git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner)
         .expect_err("must fail")
         .to_string();
     assert!(err.contains("index.lock"), "got {err}");
@@ -155,7 +157,7 @@ fn git_changes_fails_with_gits_own_message() {
 #[test]
 fn a_failing_diff_does_not_run_the_untracked_listing() {
     let runner = failing_git_rig("fatal: unable to read index.lock\n");
-    let _ = git_changes(Path::new("/wt"), None, &runner);
+    let _ = git_changes(Path::new("/wt"), &ChangeSource::Unstaged, &runner);
     assert_eq!(runner.recorded_calls().len(), 1);
 }
 
@@ -168,7 +170,7 @@ fn a_failing_diff_does_not_run_the_untracked_listing() {
 #[test]
 fn a_selected_commit_is_diffed_in_two_nul_delimited_rename_free_queries() {
     let runner = commit_rig(&["M", "a.rs"], &["3\t1\ta.rs"]);
-    git_changes(Path::new("/wt"), Some(COMMIT), &runner).expect("ok");
+    git_changes(Path::new("/wt"), &on_commit_source(), &runner).expect("ok");
 
     let calls = runner.flattened_calls();
     assert_eq!(calls.len(), 2, "two steps, no untracked listing: {calls:?}");
@@ -192,7 +194,7 @@ fn a_selected_commits_files_all_carry_counts() {
         &["M", "a.rs", "A", "new.rs"],
         &["3\t1\ta.rs", "5\t0\tnew.rs"],
     );
-    let changes = git_changes(Path::new("/wt"), Some(COMMIT), &runner).expect("ok");
+    let changes = git_changes(Path::new("/wt"), &on_commit_source(), &runner).expect("ok");
     assert_eq!(
         changes,
         vec![
@@ -205,7 +207,7 @@ fn a_selected_commits_files_all_carry_counts() {
 #[test]
 fn every_commit_query_is_bounded_by_a_timeout() {
     let runner = commit_rig(&[], &[]);
-    git_changes(Path::new("/wt"), Some(COMMIT), &runner).expect("ok");
+    git_changes(Path::new("/wt"), &on_commit_source(), &runner).expect("ok");
     assert_eq!(runner.recorded_timeouts(), vec![Some(GIT_TIMEOUT); 2]);
 }
 
@@ -217,27 +219,92 @@ fn a_commit_git_cannot_read_fails_the_query() {
     let runner = MockProcessRunner::new(vec![MockProcessRunner::fail(
         "fatal: bad object 3333333333333333333333333333333333333333\n",
     )]);
-    let err = git_changes(Path::new("/wt"), Some(COMMIT), &runner)
+    let err = git_changes(Path::new("/wt"), &on_commit_source(), &runner)
         .expect_err("must fail")
         .to_string();
     assert!(err.contains("bad object"), "got {err}");
 }
 
+// ---- git_changes: the whole branch (AgentTreeDefaultsToTheWholeBranch) ----
+
+/// A fork point the whole-branch rigs compare against.
+const BRANCH_FORK: &str = "5555555555555555555555555555555555555555";
+
+fn branch_source() -> ChangeSource {
+    ChangeSource::Branch {
+        fork_point: Some(BRANCH_FORK.to_string()),
+    }
+}
+
+/// The whole branch is the WORKING TREE against the fork point the commits
+/// read resolved: two NUL-delimited, rename-free diffs naming that commit,
+/// then the untracked listing. The query itself resolves no branch.
+#[test]
+fn the_whole_branch_diffs_the_working_tree_against_the_fork_point() {
+    let runner = MockProcessRunner::new(unstaged_out_counted(
+        &["M", "src/a.rs"],
+        &["3\t1\tsrc/a.rs"],
+        &["new.rs"],
+    ));
+
+    let changes = git_changes(Path::new("/wt"), &branch_source(), &runner).expect("ok");
+
+    assert_eq!(
+        changes,
+        vec![
+            counted("src/a.rs", FileChange::Modified, 3, 1),
+            added("new.rs")
+        ]
+    );
+    assert_eq!(
+        runner.flattened_calls(),
+        vec![
+            format!("git -C /wt diff --name-status --no-renames -z {BRANCH_FORK}"),
+            format!("git -C /wt diff --numstat --no-renames -z {BRANCH_FORK}"),
+            "git -C /wt ls-files --others --exclude-standard -z".to_string(),
+        ]
+    );
+    assert_eq!(runner.recorded_timeouts(), vec![Some(GIT_TIMEOUT); 3]);
+}
+
+/// Before the first commits read there is no fork point to compare
+/// against: the tree asks git nothing and stays empty.
+#[test]
+fn the_whole_branch_with_no_fork_point_yet_runs_no_git_and_is_empty() {
+    let runner = MockProcessRunner::new(vec![]);
+
+    let changes = git_changes(
+        Path::new("/wt"),
+        &ChangeSource::Branch { fork_point: None },
+        &runner,
+    )
+    .expect("ok");
+
+    assert!(changes.is_empty());
+    assert!(runner.flattened_calls().is_empty());
+}
+
 // ---- git_changes against a real repository ------------------------------
 
-fn real_changes(repo: &TestRepo, commit: Option<&str>) -> Vec<GitFileChange> {
-    git_changes(repo.root(), commit, &RealProcessRunner::default()).expect("git_changes")
+fn real_changes(repo: &TestRepo, source: &ChangeSource) -> Vec<GitFileChange> {
+    git_changes(repo.root(), source, &RealProcessRunner::default()).expect("git_changes")
+}
+
+fn on_commit_source() -> ChangeSource {
+    ChangeSource::Commit {
+        id: COMMIT.to_string(),
+    }
 }
 
 /// Staged changes are not shown: a file staged and not changed again is
-/// absent (AgentTreeShowsUnstagedWorkOnly).
+/// absent from unstaged work (AgentTreeDefaultsToTheWholeBranch).
 #[test]
 fn a_staged_change_is_not_shown() {
     let repo = TestRepo::new();
     repo.write("seed.txt", "seed\nstaged\n");
     repo.git(&["add", "seed.txt"]);
 
-    assert_eq!(real_changes(&repo, None), vec![]);
+    assert_eq!(real_changes(&repo, &ChangeSource::Unstaged), vec![]);
 }
 
 /// Against the index, a row counts only the UNSTAGED part of a file.
@@ -249,7 +316,7 @@ fn only_the_unstaged_part_of_a_file_is_counted() {
     repo.append("seed.txt", "unstaged 1\nunstaged 2\n");
 
     assert_eq!(
-        real_changes(&repo, None),
+        real_changes(&repo, &ChangeSource::Unstaged),
         vec![counted("seed.txt", FileChange::Modified, 2, 0)]
     );
 }
@@ -262,7 +329,7 @@ fn committed_work_leaves_the_default_view() {
     repo.write("src/a.rs", "fn a() {}\n");
     repo.commit_all("add a");
 
-    assert_eq!(real_changes(&repo, None), vec![]);
+    assert_eq!(real_changes(&repo, &ChangeSource::Unstaged), vec![]);
 }
 
 #[test]
@@ -270,7 +337,10 @@ fn an_untracked_file_is_shown_as_added_with_no_counts() {
     let repo = TestRepo::new();
     repo.write("new.rs", "one\ntwo\n");
 
-    assert_eq!(real_changes(&repo, None), vec![added("new.rs")]);
+    assert_eq!(
+        real_changes(&repo, &ChangeSource::Unstaged),
+        vec![added("new.rs")]
+    );
 }
 
 /// `git rm --cached` takes a file out of the index and leaves it on disk:
@@ -282,7 +352,10 @@ fn a_file_taken_out_of_the_index_is_untracked_not_deleted() {
     let repo = TestRepo::new();
     repo.git(&["rm", "-q", "--cached", "seed.txt"]);
 
-    assert_eq!(real_changes(&repo, None), vec![added("seed.txt")]);
+    assert_eq!(
+        real_changes(&repo, &ChangeSource::Unstaged),
+        vec![added("seed.txt")]
+    );
 }
 
 /// A new file staged and then edited again is badged modified, not added:
@@ -295,7 +368,7 @@ fn a_new_file_staged_then_edited_again_is_modified() {
     repo.append("n.rs", "two\n");
 
     assert_eq!(
-        real_changes(&repo, None),
+        real_changes(&repo, &ChangeSource::Unstaged),
         vec![counted("n.rs", FileChange::Modified, 1, 0)]
     );
 }
@@ -307,12 +380,12 @@ fn a_deletion_is_shown_until_it_is_staged() {
     let repo = TestRepo::new();
     std::fs::remove_file(repo.root().join("seed.txt")).expect("rm");
     assert_eq!(
-        real_changes(&repo, None),
+        real_changes(&repo, &ChangeSource::Unstaged),
         vec![counted("seed.txt", FileChange::Deleted, 0, 1)]
     );
 
     repo.git(&["rm", "-q", "seed.txt"]);
-    assert_eq!(real_changes(&repo, None), vec![]);
+    assert_eq!(real_changes(&repo, &ChangeSource::Unstaged), vec![]);
 }
 
 /// A selected commit shows exactly that commit against its parent, with
@@ -332,7 +405,7 @@ fn a_selected_commit_shows_exactly_that_commit_against_its_parent() {
     let status_before = repo.git(&["status", "--porcelain"]);
 
     assert_eq!(
-        real_changes(&repo, Some(&second)),
+        real_changes(&repo, &ChangeSource::Commit { id: second.clone() }),
         vec![
             counted("a.rs", FileChange::Modified, 1, 0),
             counted("b.rs", FileChange::Added, 1, 0),
@@ -351,7 +424,12 @@ fn a_root_commit_is_diffed_against_the_empty_tree() {
     let root_commit = repo.git(&["rev-list", "--max-parents=0", "HEAD"]);
 
     assert_eq!(
-        real_changes(&repo, Some(root_commit.trim())),
+        real_changes(
+            &repo,
+            &ChangeSource::Commit {
+                id: root_commit.trim().to_string()
+            }
+        ),
         vec![counted("seed.txt", FileChange::Added, 1, 0)]
     );
 }
@@ -368,7 +446,7 @@ fn a_merge_commit_is_shown_against_its_first_parent() {
     let merge = repo.head();
 
     assert_eq!(
-        real_changes(&repo, Some(&merge)),
+        real_changes(&repo, &ChangeSource::Commit { id: merge.clone() }),
         vec![counted("from_main.txt", FileChange::Added, 1, 0)]
     );
 }
@@ -385,9 +463,13 @@ fn the_commit_list_resolves_the_fork_point_from_both_base_refs() {
         sha(LOCAL_FORK),
         MockProcessRunner::ok_with_stdout(b""),
     ]);
-    let commits = git_branch_commits(Path::new("/wt"), "main", &runner).expect("ok");
+    let read = git_branch_commits(Path::new("/wt"), "main", &runner).expect("ok");
 
-    assert!(commits.is_empty());
+    assert!(read.commits.is_empty());
+    assert_eq!(
+        read.fork_point, LOCAL_FORK,
+        "the read reports the fork point it listed from"
+    );
     let calls = runner.flattened_calls();
     assert_eq!(
         &calls[..2],
@@ -553,7 +635,9 @@ fn a_failed_listing_fails_the_commit_list() {
 }
 
 fn real_commits(repo: &TestRepo) -> Vec<AgentCommit> {
-    git_branch_commits(repo.root(), "main", &RealProcessRunner::default()).expect("commits")
+    git_branch_commits(repo.root(), "main", &RealProcessRunner::default())
+        .expect("commits")
+        .commits
 }
 
 fn agent_commit(id: &str, subject: &str) -> AgentCommit {
@@ -648,4 +732,43 @@ fn a_remote_base_ahead_of_a_stale_local_one_moves_the_fork_point() {
     let mine = repo.commit_all("my work");
 
     assert_eq!(real_commits(&repo), vec![agent_commit(&mine, "my work")]);
+}
+
+/// The real fork point of a TestRepo's task branch from `main`.
+fn real_fork_point(repo: &TestRepo) -> String {
+    git_branch_commits(repo.root(), "main", &RealProcessRunner::default())
+        .expect("commits")
+        .fork_point
+}
+
+/// The whole branch shows everything the branch would bring to its base:
+/// committed, staged and unstaged work and untracked files, each once, and
+/// none of the base branch's own later work.
+#[test]
+fn the_whole_branch_shows_committed_staged_unstaged_and_untracked_work() {
+    let repo = TestRepo::new();
+    repo.commit_on_main("upstream.txt", "upstream work");
+    repo.write("committed.rs", "one\n");
+    repo.commit_all("my commit");
+    repo.write("staged.rs", "two\n");
+    repo.git(&["add", "staged.rs"]);
+    repo.write("committed.rs", "one\nmore\n");
+    repo.write("untracked.rs", "three\n");
+
+    let fork = real_fork_point(&repo);
+    let changes = real_changes(
+        &repo,
+        &ChangeSource::Branch {
+            fork_point: Some(fork),
+        },
+    );
+
+    assert_eq!(
+        changes,
+        vec![
+            counted("committed.rs", FileChange::Added, 2, 0),
+            counted("staged.rs", FileChange::Added, 1, 0),
+            added("untracked.rs"),
+        ]
+    );
 }

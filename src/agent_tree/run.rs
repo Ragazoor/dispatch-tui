@@ -15,12 +15,11 @@ use crossterm::event::{self, Event, KeyEventKind};
 use ratatui::backend::Backend;
 use ratatui::Terminal;
 
-use crate::agent_tree::changes::{git_branch_commits, git_changes};
+use crate::agent_tree::changes::{git_branch_commits, git_changes, BranchRead, ChangeSource};
 use crate::agent_tree::keys::{handle_key, KeyAction};
 use crate::agent_tree::model::{build_tree, TreeNode};
 use crate::agent_tree::pane::RefreshSchedule;
 use crate::agent_tree::render::agents::{AgentList, AgentRow};
-use crate::agent_tree::render::commits::AgentCommit;
 use crate::agent_tree::render::render_pane;
 use crate::agent_tree::state::{Notice, RenderState};
 use crate::models::{TaskId, TmuxWindow};
@@ -225,11 +224,17 @@ impl Drop for DiffPaneTeardown<'_> {
 /// reads it (`SelectAgentTreeSource`, `AgentTreeSourceIsOneSelection`).
 pub(crate) fn adopt_selected_source(root: &Path, tree: &mut TreeNode, state: &mut RenderState) {
     *tree = build_tree(root, &[]);
-    // The diff pane reads the selection from beside the open set. A failure
-    // is the direct answer to a keypress, like a failed diff-pane split.
+    state.keep_cursor_on_a_row(tree);
+    publish_selected_source(root, state);
+}
+
+/// Record the selection, resolved to its baseline, where the diff pane reads
+/// it. A failure is the direct answer to a keypress, like a failed diff-pane
+/// split.
+fn publish_selected_source(root: &Path, state: &mut RenderState) {
     if let Err(e) = crate::agent_tree::open_set::write_selected_source(
         &root.to_string_lossy(),
-        state.selected_commit.as_deref(),
+        &state.change_source(),
     ) {
         tracing::warn!(root = %root.display(), error = %format!("{e:#}"), "failed to record the selected source");
         state.notice = Some(Notice::diff(format!("{e:#}")));
@@ -252,6 +257,7 @@ pub(super) fn adopt_tree(rebuilt: TreeNode, tree: &mut TreeNode, state: &mut Ren
     }
     *tree = rebuilt;
     state.sync_expansion(tree);
+    state.keep_cursor_on_a_row(tree);
 }
 
 /// Reads of the board's task list for the agents section, one per
@@ -334,28 +340,33 @@ pub(crate) fn spawn_resume_worker(
 /// Reads of the agent's commits for the commits section, one per
 /// `COMMITS_REFRESH_INTERVAL`, produced off the render loop: resolving the fork
 /// point runs up to four git commands, which must never delay a keypress.
-type CommitReads = std::sync::mpsc::Receiver<Result<Vec<AgentCommit>, String>>;
+pub(crate) type CommitReads = std::sync::mpsc::Receiver<Result<BranchRead, String>>;
 
 /// Take every read that has arrived since the last pass, each in turn so a
-/// failure followed by a recovery leaves no stale notice behind. When a read
-/// moved the selection (the selected commit left the branch) the tree switches
-/// to unstaged work and the new selection is published, exactly as for a
-/// keypress.
-fn drain_commit_reads(
+/// failure followed by a recovery leaves no stale notice behind. Returns
+/// whether the comparison the tree shows moved, so the loop re-queries now:
+/// when the selected commit left the branch the tree switches to the whole
+/// branch exactly as for a keypress, and when the whole branch's fork point
+/// moved the new one is published.
+pub(crate) fn drain_commit_reads(
     commit_reads: &CommitReads,
     root: &Path,
     tree: &mut TreeNode,
     state: &mut RenderState,
 ) -> bool {
-    let before = state.selected_commit.clone();
+    let (source, compared) = (state.source.clone(), state.change_source());
     while let Ok(read) = commit_reads.try_recv() {
         state.adopt_commit_list(read);
     }
-    let moved = state.selected_commit != before;
-    if moved {
+    if state.source != source {
         adopt_selected_source(root, tree, state);
+        return true;
     }
-    moved
+    if state.change_source() != compared {
+        publish_selected_source(root, state);
+        return true;
+    }
+    false
 }
 
 /// Read the agent's commits on their own timer from a worker thread and send
@@ -365,12 +376,12 @@ fn spawn_commit_list_poller(root: PathBuf, base_branch: String) -> CommitReads {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let runner = RealProcessRunner::default();
-        let mut last_sent: Option<Vec<AgentCommit>> = None;
+        let mut last_sent: Option<BranchRead> = None;
         loop {
             let read =
                 git_branch_commits(&root, &base_branch, &runner).map_err(|e| format!("{e:#}"));
             let news = match &read {
-                Ok(commits) => last_sent.as_ref() != Some(commits),
+                Ok(branch) => last_sent.as_ref() != Some(branch),
                 Err(_) => true,
             };
             if news {
@@ -489,9 +500,7 @@ pub(super) fn refresh(
     tree: &mut TreeNode,
     state: &mut RenderState,
 ) {
-    // The source is the selection: unstaged work, or one commit
-    // (AgentTreeSourceIsOneSelection).
-    match git_changes(root, state.selected_commit.as_deref(), runner) {
+    match git_changes(root, &state.change_source(), runner) {
         Ok(fresh) => {
             state.clear_git_notice();
             // Compared as TREES, not as change lists. The tree is what the user
@@ -507,7 +516,7 @@ pub(super) fn refresh(
             // so WARN here wrote one line a second for as long as it stayed open.
             tracing::debug!(
                 root = %root.display(),
-                selected_commit = state.selected_commit.as_deref(),
+                source = ?state.source,
                 // `{e:#}` so the log carries the cause (timeout, spawn failure), not
                 // just the outermost context.
                 error = format_args!("{e:#}"),
@@ -554,11 +563,13 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
             // the manual expansions, and a set left behind by a killed renderer
             // describes nothing — see the AgentTreeCompanionPane surface's guidance.
             let _ = crate::agent_tree::open_set::clear_open_set(&root.to_string_lossy());
-            // The selection starts on unstaged work like everything else, so
-            // one a killed renderer left behind must not point the diff pane
-            // at a commit this renderer is not showing.
-            let _ =
-                crate::agent_tree::open_set::write_selected_source(&root.to_string_lossy(), None);
+            // The selection starts on the whole branch like everything else,
+            // so one a killed renderer left behind must not point the diff
+            // pane at a source this renderer is not showing.
+            let _ = crate::agent_tree::open_set::write_selected_source(
+                &root.to_string_lossy(),
+                &ChangeSource::Branch { fork_point: None },
+            );
             let commit_reads = spawn_commit_list_poller(root.clone(), base_branch);
             run_loop(
                 terminal,

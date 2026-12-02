@@ -19,7 +19,7 @@ use tui_tree_widget::{Tree, TreeItem};
 use crate::agent_tree::model::{FileChange, TreeNode, TreeNodeKind};
 use crate::agent_tree::render::agents::{border_style, render_agents};
 use crate::agent_tree::render::commits::{render_commits, short_id};
-use crate::agent_tree::state::{Focus, RenderState};
+use crate::agent_tree::state::{Focus, RenderState, Source};
 use crate::palette::{FG, GREEN, MUTED, RED, YELLOW};
 
 /// The `+N -M` half of a row, or nothing when the node has no counts.
@@ -320,9 +320,7 @@ pub fn render_epic_pane(frame: &mut Frame, area: Rect, state: &mut RenderState) 
 /// per entry up to its cap while the tree keeps the rest; the agents view gives
 /// the whole pane to the agents section.
 ///
-/// The tree's title names its source (`TreeTitleNamesItsSource`): the pane
-/// root alone for unstaged work, the selected commit's short id beside it for a
-/// commit.
+/// The tree's title names its source (`TreeTitleNamesItsSource`).
 pub fn render_pane(
     frame: &mut Frame,
     area: Rect,
@@ -355,9 +353,10 @@ pub fn render_pane(
         height: commits_height,
         ..area
     };
-    let tree_title = match &state.selected_commit {
-        Some(id) => format!("{title} {}", short_id(id)),
-        None => title.to_string(),
+    let tree_title = match &state.source {
+        Source::Branch => title.to_string(),
+        Source::Unstaged => format!("{title} unstaged"),
+        Source::Commit(id) => format!("{title} {}", short_id(id)),
     };
     render(frame, tree_area, root, state, &tree_title);
     render_commits(
@@ -365,7 +364,7 @@ pub fn render_pane(
         commits_area,
         table,
         &mut state.commits,
-        state.selected_commit.as_deref(),
+        &state.source,
         state.focus == Focus::Commits,
         alert,
     );

@@ -334,7 +334,8 @@ contract KeybindingDriftGate {
 --     navigate_half_page_down, navigate_half_page_up — the same
 --     keys as in agent_tree.tree
 --     select_source              Space, Enter   selects the row under the
---                                               cursor ("unstaged work" or a
+--                                               cursor ("whole branch",
+--                                               "unstaged work" or a
 --                                               commit) as what the tree and
 --                                               diff pane show
 --                                               (agent-tree.allium:

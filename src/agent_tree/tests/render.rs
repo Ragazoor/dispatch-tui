@@ -86,7 +86,6 @@ fn a_collapsed_directory_shows_its_full_sum_however_deep() {
         counted("src/main.rs", FileChange::Modified, 12, 0),
         counted("src/cli/a.rs", FileChange::Modified, 40, 10),
     ]);
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["src".to_string()]);
     rig.press(KeyCode::Char('h'));
 
@@ -273,9 +272,9 @@ fn down_and_j_both_move_the_cursor_down() {
     for code in [KeyCode::Down, KeyCode::Char('j')] {
         let mut rig = KeyRig::new(&three_node_changes());
         assert_eq!(rig.press(code), KeyAction::Continue);
-        assert_eq!(rig.selected(), vec!["a.rs".to_string()], "{code:?}");
-        rig.press(code);
         assert_eq!(rig.selected(), vec!["z.rs".to_string()], "{code:?}");
+        rig.press(code);
+        assert_eq!(rig.selected(), vec!["src".to_string()], "{code:?}");
     }
 }
 
@@ -283,7 +282,6 @@ fn down_and_j_both_move_the_cursor_down() {
 fn up_and_k_both_move_the_cursor_up() {
     for code in [KeyCode::Up, KeyCode::Char('k')] {
         let mut rig = KeyRig::new(&three_node_changes());
-        rig.press(KeyCode::Down);
         rig.press(KeyCode::Down);
         assert_eq!(rig.selected(), vec!["z.rs".to_string()], "{code:?}");
         assert_eq!(rig.press(code), KeyAction::Continue);
@@ -296,8 +294,7 @@ fn right_and_l_both_expand_the_selected_directory() {
     for code in [KeyCode::Right, KeyCode::Char('l')] {
         let mut rig = KeyRig::new(&three_node_changes());
         // "src" auto-expanded on first sync; collapse it so expanding is
-        // an observable change. Three rows down: a.rs, z.rs, src.
-        rig.press(KeyCode::Down);
+        // an observable change. Two rows below a.rs: z.rs, src.
         rig.press(KeyCode::Down);
         rig.press(KeyCode::Down);
         assert_eq!(rig.selected(), vec!["src".to_string()], "{code:?}");
@@ -314,7 +311,6 @@ fn right_and_l_both_expand_the_selected_directory() {
 fn left_and_h_both_collapse_the_selected_directory() {
     for code in [KeyCode::Left, KeyCode::Char('h')] {
         let mut rig = KeyRig::new(&three_node_changes());
-        rig.press(KeyCode::Down);
         rig.press(KeyCode::Down);
         rig.press(KeyCode::Down);
         assert_eq!(rig.selected(), vec!["src".to_string()], "{code:?}");
@@ -349,7 +345,6 @@ fn space_and_enter_both_toggle_the_selected_directory() {
         let mut rig = KeyRig::new(&three_node_changes());
         rig.press(KeyCode::Char('j'));
         rig.press(KeyCode::Char('j'));
-        rig.press(KeyCode::Char('j'));
         assert_eq!(rig.selected(), vec!["src".to_string()], "{code:?}");
 
         assert_eq!(rig.press(code), KeyAction::Continue);
@@ -382,7 +377,6 @@ fn no_key_expands_a_file_in_the_open_set() {
         KeyCode::Right,
     ] {
         let mut rig = KeyRig::new(&three_node_changes());
-        rig.press(KeyCode::Char('j'));
         assert_eq!(rig.selected(), vec!["a.rs".to_string()], "{code:?}");
         let before = rig.state.tree_state.opened().clone();
 
@@ -417,7 +411,6 @@ fn h_after_space_on_a_file_steps_out_to_the_parent_in_one_press() {
 fn space_and_enter_on_a_file_open_its_diff() {
     for code in [KeyCode::Char(' '), KeyCode::Enter] {
         let mut rig = KeyRig::new(&three_node_changes());
-        rig.press(KeyCode::Char('j'));
         assert_eq!(rig.selected(), vec!["a.rs".to_string()], "{code:?}");
 
         assert_eq!(rig.press(code), KeyAction::DiffSetChanged, "{code:?}");
@@ -431,7 +424,6 @@ fn space_and_enter_on_a_file_open_its_diff() {
 fn space_and_enter_on_an_open_file_close_its_diff() {
     for code in [KeyCode::Char(' '), KeyCode::Enter] {
         let mut rig = KeyRig::new(&three_node_changes());
-        rig.press(KeyCode::Char('j'));
         rig.press(code);
         assert!(rig.state.is_diff_open(Path::new("a.rs")), "{code:?}");
 
@@ -443,7 +435,6 @@ fn space_and_enter_on_an_open_file_close_its_diff() {
 #[test]
 fn opening_a_nested_file_records_its_whole_relative_path() {
     let mut rig = KeyRig::new(&three_node_changes());
-    rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('j'));
@@ -465,7 +456,6 @@ fn opening_a_nested_file_records_its_whole_relative_path() {
 fn space_and_enter_on_a_deleted_file_open_its_diff_too() {
     for code in [KeyCode::Char(' '), KeyCode::Enter] {
         let mut rig = KeyRig::new(&[deleted("gone.rs")]);
-        rig.press(KeyCode::Char('j'));
         assert_eq!(rig.selected(), vec!["gone.rs".to_string()], "{code:?}");
 
         assert_eq!(rig.press(code), KeyAction::DiffSetChanged, "{code:?}");
@@ -480,7 +470,6 @@ fn space_and_enter_on_a_deleted_file_open_its_diff_too() {
 fn every_badge_opens_a_diff() {
     for change in [FileChange::Added, FileChange::Modified, FileChange::Deleted] {
         let mut rig = KeyRig::new(&[changed("a.rs", change)]);
-        rig.press(KeyCode::Char('j'));
         assert_eq!(
             rig.press(KeyCode::Enter),
             KeyAction::DiffSetChanged,
@@ -498,7 +487,6 @@ fn space_on_a_directory_toggles_expansion_and_opens_no_diff() {
     let mut rig = KeyRig::new(&three_node_changes());
     rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('j'));
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["src".to_string()]);
 
     assert_eq!(rig.press(KeyCode::Char(' ')), KeyAction::Continue);
@@ -507,8 +495,8 @@ fn space_on_a_directory_toggles_expansion_and_opens_no_diff() {
 }
 
 #[test]
-fn space_with_nothing_selected_does_nothing() {
-    let mut rig = KeyRig::new(&three_node_changes());
+fn space_on_an_empty_tree_does_nothing() {
+    let mut rig = KeyRig::new(&[]);
     assert!(rig.selected().is_empty());
     assert_eq!(rig.press(KeyCode::Char(' ')), KeyAction::Continue);
     assert!(rig.state.open_diffs().is_empty());
@@ -526,7 +514,6 @@ fn render_rig(rig: &mut KeyRig) -> String {
 #[test]
 fn an_open_files_row_carries_the_open_marker() {
     let mut rig = KeyRig::new(&three_node_changes());
-    rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char(' '));
 
     let out = render_rig(&mut rig);
@@ -551,7 +538,6 @@ fn a_closed_files_row_carries_no_marker() {
 #[test]
 fn closing_a_diff_removes_its_marker() {
     let mut rig = KeyRig::new(&three_node_changes());
-    rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char(' '));
     rig.press(KeyCode::Char(' '));
 
@@ -703,7 +689,6 @@ fn deeply_nested_changed_file_is_visible_without_manual_expansion() {
 #[test]
 fn manual_collapse_survives_a_refresh_that_unmerges_the_chain() {
     let mut rig = KeyRig::new(&[modified("a/b/c.rs"), modified("a/b/d.rs")]);
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["a/b".to_string()]);
     rig.press(KeyCode::Char('h'));
     assert!(!rig.is_open(&["a/b"]), "precondition: the row is collapsed");
@@ -731,7 +716,6 @@ fn manual_collapse_survives_a_refresh_that_merges_the_chain() {
     // Rows under `a` are its own file first, then the subfolder.
     rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('j'));
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["a".to_string(), "b".to_string()]);
     rig.press(KeyCode::Char('h'));
     assert!(!rig.is_open(&["a", "b"]), "precondition: b is collapsed");
@@ -753,7 +737,6 @@ fn manual_collapse_survives_a_refresh_that_merges_the_chain() {
 #[test]
 fn manual_collapse_survives_the_row_being_absorbed_into_a_merged_one() {
     let mut rig = KeyRig::new(&[modified("a/x.rs"), modified("a/b/c.rs")]);
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["a".to_string()]);
     rig.press(KeyCode::Char('h'));
     assert!(!rig.is_open(&["a"]), "precondition: a is collapsed");
@@ -775,13 +758,12 @@ fn manual_collapse_survives_the_row_being_absorbed_into_a_merged_one() {
 #[test]
 fn opening_a_merged_row_clears_the_collapse_it_inherited() {
     let mut rig = KeyRig::new(&[modified("a/x.rs"), modified("a/b/c.rs")]);
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["a".to_string()]);
     rig.press(KeyCode::Char('h'));
 
-    // The chain merges; the row inherits the collapse (the test above).
+    // The chain merges; the row inherits the collapse (the test above). The
+    // renamed row is a new row, so the cursor lands on the first row: it.
     rig.refresh(&[modified("a/b/c.rs")]);
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["a/b".to_string()]);
     assert!(!rig.is_open(&["a/b"]), "precondition: inherited collapse");
 
@@ -834,11 +816,74 @@ fn manually_collapsed_nested_directory_stays_collapsed_on_refresh() {
     let mut rig = KeyRig::new(&changes);
     rig.press(KeyCode::Char('j'));
     rig.press(KeyCode::Char('j'));
-    rig.press(KeyCode::Char('j'));
     assert_eq!(rig.selected(), vec!["a".to_string(), "b".to_string()]);
     rig.press(KeyCode::Char('h'));
     assert!(!rig.is_open(&["a", "b"]));
 
     rig.refresh(&changes);
     assert!(!rig.is_open(&["a", "b"]));
+}
+
+// ---- TreeCursorIsAlwaysOnARow ---------------------------------------------
+
+/// A fresh tree's cursor is on its first row, never above the tree.
+#[test]
+fn a_fresh_tree_puts_the_cursor_on_its_first_row() {
+    let rig = KeyRig::new(&three_node_changes());
+    assert_eq!(rig.selected(), vec!["a.rs".to_string()]);
+}
+
+/// The first row of a merged chain is the whole route the row stands for.
+#[test]
+fn a_merged_first_row_is_selected_by_its_whole_route() {
+    let rig = KeyRig::new(&[modified("a/b/c.rs")]);
+    assert_eq!(rig.selected(), vec!["a/b".to_string()]);
+}
+
+#[test]
+fn an_empty_tree_has_no_cursor() {
+    let rig = KeyRig::new(&[]);
+    assert!(rig.selected().is_empty());
+}
+
+/// The cursor's row going away moves the cursor to the first row.
+#[test]
+fn the_cursor_moves_to_the_first_row_when_its_row_disappears() {
+    let mut rig = KeyRig::new(&three_node_changes());
+    rig.press(KeyCode::Char('G'));
+    assert_eq!(
+        rig.selected(),
+        vec!["src".to_string(), "lib.rs".to_string()]
+    );
+
+    rig.refresh(&[added("a.rs"), modified("z.rs")]);
+
+    assert_eq!(rig.selected(), vec!["a.rs".to_string()]);
+}
+
+/// A refresh that keeps the cursor's row leaves the cursor where it is.
+#[test]
+fn a_refresh_that_keeps_the_cursors_row_leaves_the_cursor_there() {
+    let mut rig = KeyRig::new(&three_node_changes());
+    rig.press(KeyCode::Char('j'));
+    assert_eq!(rig.selected(), vec!["z.rs".to_string()]);
+
+    let mut more = three_node_changes();
+    more.push(added("b.rs"));
+    rig.refresh(&more);
+
+    assert_eq!(rig.selected(), vec!["z.rs".to_string()]);
+}
+
+/// A tree that empties loses its cursor; the next rows to arrive get one.
+#[test]
+fn a_tree_that_empties_and_fills_again_gets_its_cursor_back_on_the_first_row() {
+    let mut rig = KeyRig::new(&three_node_changes());
+    rig.press(KeyCode::Char('j'));
+
+    rig.refresh(&[]);
+    assert!(rig.selected().is_empty());
+
+    rig.refresh(&three_node_changes());
+    assert_eq!(rig.selected(), vec!["a.rs".to_string()]);
 }

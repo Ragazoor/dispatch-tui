@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use crate::agent_tree::changes::ChangeSource;
 use crate::worktree_admin::worktree_admin_dir;
 
 /// Basename of the open-set file inside the worktree's git admin directory.
@@ -131,40 +132,45 @@ pub fn clear_open_set(worktree_path: &str) -> Result<()> {
     write_open_set(worktree_path, &[])
 }
 
-/// Record which source the tree is showing — `None` for unstaged work, or the
-/// selected commit's full id — where the diff pane can read it
-/// (docs/specs/agent-tree.allium: `AgentTreeSourceIsOneSelection`,
-/// `OpenSetIsNotWorktreeState`). Written by the tree only, like the open set.
-pub fn write_selected_source(worktree_path: &str, commit: Option<&str>) -> Result<()> {
+/// Record which source the tree is showing, resolved to the commit it compares
+/// against, where the diff pane can read it (docs/specs/agent-tree.allium:
+/// `AgentTreeSourceIsOneSelection`, `OpenSetIsNotWorktreeState`). Written by
+/// the tree only, like the open set.
+pub fn write_selected_source(worktree_path: &str, source: &ChangeSource) -> Result<()> {
     let path = selected_source_path(worktree_path)
         .with_context(|| format!("{worktree_path} is not a linked worktree"))?;
 
-    let body = serde_json::to_vec(&commit).context("could not encode the selected source")?;
+    let body = serde_json::to_vec(source).context("could not encode the selected source")?;
 
     // Temp file and rename, for the reason `write_open_set` gives: the diff
     // pane reads this on its own timer.
     write_atomic(&path, &body)
 }
 
-/// Read the selected source: `None` (unstaged work) when nothing is recorded.
-/// A file that does not parse, or a commit that is not a hex object id, is an
-/// error: the id reaches git's argument list, so a leading `-` most of all is
-/// never handed on.
-pub fn read_selected_source(worktree_path: &str) -> Result<Option<String>> {
+/// Read the selected source: the whole branch with no fork point yet when
+/// nothing is recorded. A file that does not parse, or a commit or fork point
+/// that is not a hex object id, is an error: the id reaches git's argument
+/// list, so a leading `-` most of all is never handed on.
+pub fn read_selected_source(worktree_path: &str) -> Result<ChangeSource> {
     let Some((path, body)) = read_recorded(selected_source_path(worktree_path))? else {
-        return Ok(None);
+        return Ok(ChangeSource::Branch { fork_point: None });
     };
-    let commit = serde_json::from_slice::<Option<String>>(&body).with_context(|| {
+    let source = serde_json::from_slice::<ChangeSource>(&body).with_context(|| {
         format!(
             "the agent tree's selected source {} is unreadable",
             path.display()
         )
     })?;
-    match commit {
+    let id = match &source {
+        ChangeSource::Branch { fork_point } => fork_point.as_deref(),
+        ChangeSource::Unstaged => None,
+        ChangeSource::Commit { id } => Some(id.as_str()),
+    };
+    match id {
         Some(id) if id.is_empty() || !id.bytes().all(|b| b.is_ascii_hexdigit()) => {
             anyhow::bail!("the agent tree's selected source {id:?} is not a commit id")
         }
-        commit => Ok(commit),
+        _ => Ok(source),
     }
 }
 

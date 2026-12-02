@@ -113,14 +113,19 @@ pane across the bottom of the window. One file is open at a time: opening anothe
 replaces what that pane shows, the editor included (unsaved edits in it are lost), and
 moves focus to it. Space on the file whose diff is open closes it.
 
-By default the tree and the diff pane show only your agent's **unstaged** work: the
-working tree against the index, plus untracked files (shown as added, without counts).
-Staged and committed work is not shown there. The **Commits** section lists the
-agent's own commits since its fork point from the base branch (newest 50), under an
-`unstaged work` row; Space or Enter on a row selects it as what the tree and the diff
-pane show, and the selected row carries a `●` marker. A selected commit is shown
-against its first parent, and the tree's title names it. If the branch drops the
-selected commit, the pane falls back to unstaged work.
+By default the tree and the diff pane show your agent's **whole branch**: the working
+tree against the fork point from the base branch, so committed, staged and unstaged
+work together, plus untracked files (shown as added, without counts). The **Commits**
+section lists two fixed rows, `whole branch` and `unstaged work`, and under them the
+agent's own commits since that fork point (newest 50). Space or Enter on a row selects
+it as what the tree and the diff pane show, and the selected row carries a `●` marker.
+`unstaged work` is the working tree against the index; a selected commit is shown
+against its first parent. The tree's title adds `unstaged` or the commit's short id. If
+the branch drops the selected commit, the pane falls back to the whole branch. The
+whole branch stays empty until the first commits read has found the fork point.
+
+The tree's cursor is always on a row: it starts on the first one, and moves back there
+when its row goes away.
 
 The **Agents** section lists every task with an agent, grouped by epic, as
 `<dot> <agent name> <title>`: `●` for an agent with a live window, `○` for a detached

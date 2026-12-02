@@ -1684,7 +1684,7 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         &["gg"],
         None,
         "navigate_row_first",
-        "Jump to the first row (unstaged work); the chord never times out",
+        "Jump to the first row (whole branch); the chord never times out",
         None,
     ),
     row(
@@ -1716,7 +1716,7 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         &["Space", "Enter"],
         None,
         "select_source",
-        "Show the row under the cursor, unstaged work or one commit, in the tree and the diff pane. Does nothing on the row already shown",
+        "Show the row under the cursor, the whole branch, unstaged work or one commit, in the tree and the diff pane. Does nothing on the row already shown",
         None,
     ),
     row(

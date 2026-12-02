@@ -9,9 +9,10 @@ use std::path::PathBuf;
 use anyhow::Result;
 use tui_tree_widget::TreeState;
 
+use crate::agent_tree::changes::{BranchRead, ChangeSource};
 use crate::agent_tree::model::{TreeNode, TreeNodeKind};
 use crate::agent_tree::render::agents::{AgentRow, AgentsSection};
-use crate::agent_tree::render::commits::{AgentCommit, CommitsSection};
+use crate::agent_tree::render::commits::CommitsSection;
 use crate::agent_tree::render::epic::EpicSection;
 
 /// A one-line failure notice, tagged with which of its writers set it.
@@ -98,6 +99,18 @@ pub enum Focus {
     Epic,
 }
 
+/// Which change the tree and the diff pane show — the spec's
+/// `AgentTreeSource`, chosen in the commits section.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Source {
+    /// Everything since the fork point, the working tree included.
+    #[default]
+    Branch,
+    Unstaged,
+    /// One listed commit, by its full id.
+    Commit(String),
+}
+
 /// Tree-widget navigation/expansion state, plus the set of directories the
 /// user has collapsed by hand.
 ///
@@ -172,9 +185,11 @@ pub struct RenderState {
     /// An orchestrator's pane's Epic view, with its own cursor. Empty and
     /// never shown in a task's pane.
     pub epic: EpicSection,
-    /// Which change the tree and the diff pane show: `None` for unstaged work,
-    /// or the id of one listed commit — the spec's `pane.selected_commit`.
-    pub selected_commit: Option<String>,
+    /// Which change the tree and the diff pane show.
+    pub source: Source,
+    /// The fork point the last working commits read resolved, the whole
+    /// branch's baseline; `None` until one has.
+    pub fork_point: Option<String>,
     /// Keypress usage events for presses that took effect, waiting for the
     /// loop to write them through the pane's store connection.
     pub usage: Vec<crate::models::UsageEvent>,
@@ -210,7 +225,8 @@ impl RenderState {
             agents: AgentsSection::new(),
             commits: CommitsSection::new(),
             epic: EpicSection::default(),
-            selected_commit: None,
+            source: Source::Branch,
+            fork_point: None,
             usage: Vec::new(),
             pending_jump: None,
             pending_jump_reads: 0,
@@ -386,17 +402,21 @@ impl RenderState {
 
     /// Take one read of the agent's commits — the spec's
     /// `RefreshAgentTreeCommitList` and `AgentTreeCommitListFailureKeepsLastList`.
-    pub fn adopt_commit_list(&mut self, read: Result<Vec<AgentCommit>, String>) {
+    pub fn adopt_commit_list(&mut self, read: Result<BranchRead, String>) {
         match read {
-            Ok(commits) => {
+            Ok(BranchRead {
+                fork_point,
+                commits,
+            }) => {
                 // Kept by id: a new commit above the selection leaves it on
                 // the same commit, and one the branch no longer holds falls
-                // back to unstaged work, silently.
-                if let Some(id) = &self.selected_commit {
+                // back to the whole branch, silently.
+                if let Source::Commit(id) = &self.source {
                     if !commits.iter().any(|c| &c.id == id) {
-                        self.selected_commit = None;
+                        self.source = Source::Branch;
                     }
                 }
+                self.fork_point = Some(fork_point);
                 self.commits.set_commits(commits);
                 if matches!(self.notice, Some(Notice::CommitList(_))) {
                     self.notice = None;
@@ -404,6 +424,36 @@ impl RenderState {
             }
             Err(reason) => self.notice = Some(Notice::CommitList(reason)),
         }
+    }
+
+    /// The selection resolved to the comparison git is asked for, and the
+    /// form the tree publishes to the diff pane.
+    pub fn change_source(&self) -> ChangeSource {
+        match &self.source {
+            Source::Branch => ChangeSource::Branch {
+                fork_point: self.fork_point.clone(),
+            },
+            Source::Unstaged => ChangeSource::Unstaged,
+            Source::Commit(id) => ChangeSource::Commit { id: id.clone() },
+        }
+    }
+
+    /// `TreeCursorIsAlwaysOnARow`: a cursor that is not on a row the user can
+    /// see moves to the first row, and an empty tree has none.
+    pub fn keep_cursor_on_a_row(&mut self, root: &TreeNode) {
+        let selected = self.tree_state.selected();
+        let opened = self.tree_state.opened();
+        let visible = !selected.is_empty()
+            && root.node_at(selected).is_some()
+            && (1..selected.len()).all(|depth| opened.contains(&selected[..depth].to_vec()));
+        if visible {
+            return;
+        }
+        let first = crate::agent_tree::render::build_tree_items(root, &self.open_diffs, opened)
+            .first()
+            .map(|item| vec![item.identifier().clone()])
+            .unwrap_or_default();
+        self.tree_state.select(first);
     }
 
     /// Open every directory holding a change, except the ones the user has
