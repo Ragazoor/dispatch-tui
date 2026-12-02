@@ -35,6 +35,10 @@ and the checklist.
 4. **Describe every argument.** Say what it means and how it changes the call.
    Use unambiguous names (`epic_id`, not `epic`). A shared argument uses the one
    shared wording. Enforced by `every_argument_carries_a_description`.
+   A new value word (a state, a section) must not already name something else
+   the operator sees: grep `docs/specs/core.allium`'s enums and the board's
+   labels, not prose. `parked` was nearly an MCP agent state while it already
+   named a board review section.
 5. **Let the schema carry constraints.** Use `enum` for closed sets, `required`
    for mandatory fields, and prefer required arguments over silent fallbacks.
    An argument the server could infer from the caller (`task_create`'s
