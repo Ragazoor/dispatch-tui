@@ -40,6 +40,17 @@ enum SessionFailure {
     Fault,
 }
 
+impl SessionFailure {
+    fn of(e: &dispatch::FinishError) -> Self {
+        match e {
+            dispatch::FinishError::RebaseConflict { .. } => Self::Conflict,
+            dispatch::FinishError::DirtyPrimaryWorktree { .. }
+            | dispatch::FinishError::NotOnDefaultBranch { .. } => Self::Refusal,
+            dispatch::FinishError::Other(_) => Self::Fault,
+        }
+    }
+}
+
 /// How serving one row ended.
 #[derive(Debug)]
 pub enum SessionOutcome {
@@ -209,34 +220,25 @@ impl TaskService {
     /// Run `finish_task` for a claimed wrap_up row and report it.
     async fn serve_rebase(&self, request: &SessionRequest) -> ServedSession {
         if self.session_deadline_passed(request) {
-            return self
-                .report_session_failure(request, DEADLINE_PASSED, SessionFailure::Fault)
-                .await;
+            return self.report_session_fault(request, DEADLINE_PASSED).await;
         }
         let task = match crate::service::read_task(&*self.db, request.task_id).await {
             Ok(task) => task,
             Err(e) => {
                 let reason = crate::service::unreadable_task_reason(e);
-                return self
-                    .report_session_failure(request, &reason, SessionFailure::Fault)
-                    .await;
+                return self.report_session_fault(request, &reason).await;
             }
         };
         let Some(worktree) = task.worktree.clone() else {
             return self
-                .report_session_failure(
-                    request,
-                    "the task has no worktree to rebase",
-                    SessionFailure::Fault,
-                )
+                .report_session_fault(request, "the task has no worktree to rebase")
                 .await;
         };
         let Some(branch) = dispatch::branch_from_worktree(&worktree) else {
             return self
-                .report_session_failure(
+                .report_session_fault(
                     request,
                     &format!("Cannot derive branch from worktree: {worktree}"),
-                    SessionFailure::Fault,
                 )
                 .await;
         };
@@ -271,20 +273,11 @@ impl TaskService {
 
         match joined {
             Err(e) => {
-                self.report_session_failure(
-                    request,
-                    &format!("wrap_up worker died: {e}"),
-                    SessionFailure::Fault,
-                )
-                .await
+                self.report_session_fault(request, &format!("wrap_up worker died: {e}"))
+                    .await
             }
             Ok(Err(e)) => {
-                let kind = match e {
-                    dispatch::FinishError::RebaseConflict { .. } => SessionFailure::Conflict,
-                    dispatch::FinishError::DirtyPrimaryWorktree { .. }
-                    | dispatch::FinishError::NotOnDefaultBranch { .. } => SessionFailure::Refusal,
-                    dispatch::FinishError::Other(_) => SessionFailure::Fault,
-                };
+                let kind = SessionFailure::of(&e);
                 let reason =
                     if kind == SessionFailure::Fault && self.session_deadline_passed(request) {
                         DEADLINE_PASSED.to_string()
@@ -341,11 +334,7 @@ impl TaskService {
             None if request.kind == SessionRequestKind::Close => None,
             None => {
                 return self
-                    .report_session_failure(
-                        request,
-                        "the row names no window to tear down",
-                        SessionFailure::Fault,
-                    )
+                    .report_session_fault(request, "the row names no window to tear down")
                     .await
             }
         };
@@ -356,10 +345,7 @@ impl TaskService {
 
         match failure {
             None => self.report_session_done(request).await,
-            Some(reason) => {
-                self.report_session_failure(request, &reason, SessionFailure::Fault)
-                    .await
-            }
+            Some(reason) => self.report_session_fault(request, &reason).await,
         }
     }
 
@@ -444,6 +430,11 @@ impl TaskService {
         ServedSession::plain(SessionOutcome::Done)
     }
 
+    async fn report_session_fault(&self, request: &SessionRequest, reason: &str) -> ServedSession {
+        self.report_session_failure(request, reason, SessionFailure::Fault)
+            .await
+    }
+
     /// Report `reason` and answer with the reason the row ends up recording —
     /// the module's own when the row had already failed under this host.
     async fn report_session_failure(
@@ -453,7 +444,6 @@ impl TaskService {
         kind: SessionFailure,
     ) -> ServedSession {
         let id = request.id;
-        let conflict = kind == SessionFailure::Conflict;
         if kind != SessionFailure::Fault {
             tracing::info!(
                 request = id.0,
@@ -469,7 +459,7 @@ impl TaskService {
         }
         let recorded = match self
             .db
-            .report_session_request_failed(id, reason, conflict)
+            .report_session_request_failed(id, reason, kind == SessionFailure::Conflict)
             .await
         {
             Ok(true) => reason.to_string(),
