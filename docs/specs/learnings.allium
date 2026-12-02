@@ -274,6 +274,11 @@ rule RecordLearningViaMcp {
         -- they are not retrievals for this task, so learning_rate would
         -- refuse. Nothing else deduplicates.
         --
+        -- When those learnings cannot be listed, the entry stays recorded
+        -- and the call answers an internal error (-32603) naming the new
+        -- id, the failure and that the entry must not be recorded again:
+        -- an empty list would read as "no duplicate".
+        --
         -- references_internal_code(text) rejects summary or detail containing:
         -- allow-phantom-symbol: describes the citation shape itself, not a real reference
         --   - a `path.rs::symbol` citation (a Rust file path plus a `::`-qualified

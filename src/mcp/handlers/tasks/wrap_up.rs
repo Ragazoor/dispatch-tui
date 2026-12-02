@@ -273,9 +273,14 @@ pub(crate) async fn handle_exit_session(
             "action is required — pass the same action used in session_wrap-up",
         );
     };
-    // A token that is not a row id names no row; the module refuses it in its
-    // own words (id 0 is never a real row).
-    let token = SessionRequestId(token_text.trim().parse().unwrap_or(0));
+    let Ok(token) = token_text.trim().parse() else {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            format!("invalid exit token: {token_text} is not the number session_wrap-up returned"),
+        );
+    };
+    let token = SessionRequestId(token);
 
     match state
         .task_svc

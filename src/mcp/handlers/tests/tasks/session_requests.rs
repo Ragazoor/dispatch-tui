@@ -456,6 +456,27 @@ async fn exit_session_without_a_token_or_an_action_is_refused_in_the_tool() {
     assert_eq!(db.get_task(task).await.unwrap().status, TaskStatus::Running);
 }
 
+/// mcp-task-tools.allium: ExitSessionViaMcp. A token that is not a whole
+/// number is refused in the tool, naming it, before the module is asked.
+#[tokio::test]
+async fn exit_session_with_a_token_that_is_not_a_number_is_refused_in_the_tool() {
+    let (state, db) = state_with_wait_cap(Duration::ZERO, 1);
+    let task = wrappable_task(&db).await;
+    for token in ["abc", "", "99999999999999999999999"] {
+        let resp = call(
+            &state,
+            "tools/call",
+            Some(json!({"name": "session_exit", "arguments": {"task_id": task.0, "token": token, "action": "done"}})),
+        )
+        .await;
+        assert_error(
+            &resp,
+            &format!("invalid exit token: {token} is not the number session_wrap-up returned"),
+        );
+    }
+    assert_eq!(db.get_task(task).await.unwrap().status, TaskStatus::Running);
+}
+
 /// The module's refusals reach the agent in the module's words, change
 /// nothing, and leave the token valid for a retry.
 #[tokio::test]

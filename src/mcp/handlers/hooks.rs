@@ -124,15 +124,14 @@ pub async fn handle_pane_view(
     State(state): State<Arc<McpState>>,
     Json(request): Json<PaneViewRequest>,
 ) -> Result<Json<PaneView>, (StatusCode, String)> {
-    let task = state
-        .task_svc
-        .get_task(request.task_id)
-        .await
-        .ok()
-        .map(|task| PaneTask {
+    let task = match state.task_svc.get_task(request.task_id).await {
+        Ok(task) => Some(PaneTask {
             worktree: task.worktree,
             base_branch: task.base_branch,
-        });
+        }),
+        Err(ServiceError::NotFound(_) | ServiceError::Undecodable(_)) => None,
+        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+    };
     Ok(Json(PaneView {
         task,
         ..agents_view(&state).await
@@ -295,8 +294,13 @@ pub async fn handle_pane_resume(
     Json(request): Json<PaneResumeRequest>,
 ) -> Json<PaneResumeAnswer> {
     let refused = |reason: String| Json(PaneResumeAnswer::Refused { reason });
-    let Ok(task) = state.task_svc.get_task(request.task_id).await else {
-        return refused("that task is not on the board".to_string());
+    let task = match state.task_svc.get_task(request.task_id).await {
+        Ok(task) => task,
+        Err(ServiceError::NotFound(_)) => {
+            return refused("that task is not on the board".to_string())
+        }
+        Err(ServiceError::Undecodable(reason)) => return refused(reason),
+        Err(e) => return refused(format!("the board could not read that task: {e}")),
     };
     if let Some(why) = super::tasks::unresumable(&task, &state.host_id).await {
         return refused(super::tasks::pane_refusal_text(&task.label(), &why));
@@ -456,7 +460,7 @@ async fn undelivered(
         .await?;
     append_peer_message_trajectory(state, task_id, target, body, false);
     Ok(match resolved {
-        Some(target_id) => undelivered_hint(state, target, target_id).await,
+        Some(target_id) => undelivered_hint(state, target, target_id).await?,
         None => None,
     })
 }
@@ -465,11 +469,19 @@ async fn undelivered(
 /// having resolved to task `target_id`. `None` when the task is gone. Never
 /// suggests a fresh dispatch: a new agent has none of the old conversation,
 /// so starting one is the operator's call.
-async fn undelivered_hint(state: &McpState, to: &str, target_id: TaskId) -> Option<String> {
+async fn undelivered_hint(
+    state: &McpState,
+    to: &str,
+    target_id: TaskId,
+) -> Result<Option<String>, ServiceError> {
     use super::tasks::Unresumable;
     use crate::service::{parse_peer_message_target_name, peer_message_target_name};
 
-    let task = state.task_svc.get_task(target_id).await.ok()?;
+    let task = match state.task_svc.get_task(target_id).await {
+        Ok(task) => task,
+        Err(ServiceError::NotFound(_) | ServiceError::Undecodable(_)) => return Ok(None),
+        Err(e) => return Err(e),
+    };
     let n = target_id.0;
     let task_ref = task.reference();
     let window = crate::models::TmuxWindow::for_task(target_id).to_string();
@@ -496,12 +508,12 @@ async fn undelivered_hint(state: &McpState, to: &str, target_id: TaskId) -> Opti
             } else {
                 String::new()
             };
-            return Some(format!(
+            return Ok(Some(format!(
                 "{not_running} It is the agent of {task_ref}.{ended} To wake it with your \
                  message, call the dispatch MCP tool task_resume(task_id: {n}, message: <your \
                  message>): the message becomes the agent's first input when its session \
                  restarts.{moves}"
-            ));
+            )));
         }
         Some(Unresumable::Attached) => {
             // A session started before agents had names still answers to
@@ -511,12 +523,12 @@ async fn undelivered_hint(state: &McpState, to: &str, target_id: TaskId) -> Opti
             } else {
                 format!(" A session started before agents had names answers to {window}; try that name first.")
             };
-            return Some(format!(
+            return Ok(Some(format!(
                 "{to} did not answer, so your message was not delivered, but the board still \
                  shows the window of {task_ref} open: the session in it has exited or is not \
                  responding.{try_window} task_resume refuses a task whose window is open. If \
                  the send still fails, tell your operator so they can check the window."
-            ));
+            )));
         }
         Some(Unresumable::NeverRan(status)) => {
             format!("it is {status} and no agent has run on it yet")
@@ -531,10 +543,10 @@ async fn undelivered_hint(state: &McpState, to: &str, target_id: TaskId) -> Opti
             format!("its worktree {worktree} is no longer on disk")
         }
     };
-    Some(format!(
+    Ok(Some(format!(
         "{not_running} It is {task_ref}, which cannot be resumed: {reason}. Starting a new \
          agent on it is your operator's decision; tell your user if the message matters."
-    ))
+    )))
 }
 
 /// The `SendMessage` trajectory entry, appended off the response path the way

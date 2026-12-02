@@ -182,14 +182,15 @@ pub(super) async fn handle_work_package_search(
             for view in &views {
                 for i in &view.items {
                     if let WorkPackageItem::Task(task_id) = i.item {
-                        if let Some(name) = state
-                            .task_svc
-                            .get_task(task_id)
-                            .await
-                            .ok()
-                            .and_then(|t| t.agent_name)
-                            .filter(|n| !n.is_empty())
-                        {
+                        let task = match state.task_svc.get_task(task_id).await {
+                            Ok(task) => task,
+                            Err(
+                                crate::service::ServiceError::NotFound(_)
+                                | crate::service::ServiceError::Undecodable(_),
+                            ) => continue,
+                            Err(e) => return service_err_to_response(id, e),
+                        };
+                        if let Some(name) = task.agent_name.filter(|n| !n.is_empty()) {
                             names.insert(task_id, name);
                         }
                     }

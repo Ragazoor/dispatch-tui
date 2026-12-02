@@ -263,7 +263,8 @@ impl MemoryReducerCaller {
     /// `report_dispatch_provisioned`, `report_dispatch_failed`,
     /// `claim_session_request`, `report_session_request_done`,
     /// `report_session_request_failed`, `request_exit_session`,
-    /// `report_pr_status`, `report_pr_unreadable`); queue it twice
+    /// `report_pr_status`, `report_pr_unreadable`), and the reads
+    /// `check_deletable` and `read_archived_task`; queue it twice
     /// to fail two calls.
     pub fn fail_next(&self, reducer: &'static str, fault: InjectedFault) {
         self.faults
@@ -816,6 +817,16 @@ impl ReducerCaller for MemoryReducerCaller {
     }
 
     async fn read_archived_task(&self, id: TaskId) -> Result<Option<bindings::ArchivedTask>> {
+        let fault = {
+            let mut faults = self.faults.lock().unwrap_or_else(|e| e.into_inner());
+            faults
+                .iter()
+                .position(|(r, _)| *r == "read_archived_task")
+                .map(|i| faults.remove(i).1)
+        };
+        if fault.is_some() {
+            anyhow::bail!("injected transport failure: read_archived_task was never sent");
+        }
         Ok(self.apply_read_archived_task(id))
     }
 

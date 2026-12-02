@@ -28,14 +28,19 @@ pub async fn extract_caller_identity(
     mut req: Request<Body>,
     next: Next,
 ) -> Response {
-    let task_id = headers.get(HEADER_TASK_ID).and_then(|v| v.to_str().ok());
-    let kind = headers.get(HEADER_KIND).and_then(|v| v.to_str().ok());
-    let orchestrator = headers
-        .get(HEADER_ORCHESTRATOR)
-        .and_then(|v| v.to_str().ok());
-
-    let result: Result<CallerIdentity, IdentityError> =
-        CallerIdentity::from_headers(task_id, kind, orchestrator);
+    let read = |name: &'static str| {
+        headers
+            .get(name)
+            .map(|v| v.to_str().map_err(|_| IdentityError::Unreadable(name)))
+            .transpose()
+    };
+    let result: Result<CallerIdentity, IdentityError> = (|| {
+        CallerIdentity::from_headers(
+            read(HEADER_TASK_ID)?,
+            read(HEADER_KIND)?,
+            read(HEADER_ORCHESTRATOR)?,
+        )
+    })();
     req.extensions_mut().insert(result);
     next.run(req).await
 }
@@ -146,6 +151,30 @@ mod tests {
     async fn body_of(resp: Response) -> String {
         let bytes = to_bytes(resp.into_body(), 4096).await.unwrap();
         String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    /// A garbled identity header is refused, not read as absent: read as
+    /// absent, the kind header beside it would stand alone and win.
+    #[tokio::test]
+    async fn a_garbled_identity_header_is_refused_not_read_as_absent() {
+        let resp = app()
+            .oneshot(
+                Request::post("/mcp")
+                    .header(
+                        HEADER_TASK_ID,
+                        axum::http::HeaderValue::from_bytes(b"\xff").unwrap(),
+                    )
+                    .header(HEADER_KIND, "session")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body = body_of(resp).await;
+        assert!(
+            body.contains(&format!("Err(Unreadable({HEADER_TASK_ID:?}))")),
+            "got {body}"
+        );
     }
 
     #[tokio::test]

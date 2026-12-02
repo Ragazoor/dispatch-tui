@@ -1,0 +1,257 @@
+//! observability.allium: ReadByIdReportsAnUndecodableTask — not found and
+//! undecodable are the only read failures that stand for an absent task;
+//! every other failure reaches the caller.
+
+use super::*;
+use crate::hooks::wire::{
+    Answer, HookRequest, HookResponse, PaneResumeAnswer, PaneResumeRequest, PaneViewRequest,
+    Question,
+};
+use crate::models::TaskId;
+use crate::service::ServiceError;
+
+const UNREACHABLE: &str = "the shared store is unreachable";
+
+fn unreachable() -> ServiceError {
+    ServiceError::Internal(anyhow::anyhow!(UNREACHABLE))
+}
+
+/// A task service whose every read of a task fails as an unreachable store
+/// would. A send to `ghost` resolves to task 5 first, so the hint for it has
+/// a task to read.
+#[derive(Default)]
+struct UnreachableTaskService;
+
+#[async_trait::async_trait]
+impl crate::service::TaskServiceApiStub for UnreachableTaskService {
+    async fn get_task(&self, _task_id: TaskId) -> Result<crate::models::Task, ServiceError> {
+        Err(unreachable())
+    }
+
+    async fn record_peer_message_undelivered(
+        &self,
+        _sender_id: TaskId,
+        _target_name: &str,
+    ) -> Result<Option<TaskId>, ServiceError> {
+        Ok(Some(TaskId(5)))
+    }
+}
+
+crate::task_service_api!(service_api_stub_bridge, UnreachableTaskService);
+
+/// A state over `db` whose task service cannot read a task.
+fn unreachable_state(db: Arc<dyn store::TaskStore>) -> Arc<McpState> {
+    state_over(
+        db,
+        Arc::new(MockProcessRunner::new(vec![])),
+        None,
+        Some(Arc::new(UnreachableTaskService)),
+        None,
+    )
+    .0
+}
+
+#[tokio::test]
+async fn the_pane_view_fails_when_its_task_cannot_be_read() {
+    let state = unreachable_state(Arc::new(Store::open_in_memory().unwrap()));
+    let answer = crate::mcp::handlers::handle_pane_view(
+        axum::extract::State(state),
+        axum::Json(PaneViewRequest { task_id: TaskId(5) }),
+    )
+    .await;
+    let Err((status, message)) = answer else {
+        panic!("a view with no task answered a failed read");
+    };
+    assert_eq!(status, axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(message.contains(UNREACHABLE), "{message}");
+}
+
+#[tokio::test]
+async fn the_pane_view_of_a_missing_task_has_no_task() {
+    let state = test_state().await;
+    let axum::Json(view) = crate::mcp::handlers::handle_pane_view(
+        axum::extract::State(state),
+        axum::Json(PaneViewRequest {
+            task_id: TaskId(999),
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(view.task.is_none());
+}
+
+#[tokio::test]
+async fn the_pane_resume_names_a_failed_read() {
+    let state = unreachable_state(Arc::new(Store::open_in_memory().unwrap()));
+    let axum::Json(answer) = crate::mcp::handlers::handle_pane_resume(
+        axum::extract::State(state),
+        axum::Json(PaneResumeRequest { task_id: TaskId(5) }),
+    )
+    .await;
+    let PaneResumeAnswer::Refused { reason } = answer else {
+        panic!("accepted a resume of a task it could not read");
+    };
+    assert!(reason.contains(UNREACHABLE), "{reason}");
+    assert!(!reason.contains("not on the board"), "{reason}");
+}
+
+#[tokio::test]
+async fn the_pane_resume_names_an_undecodable_task() {
+    let db = Store::open_in_memory().unwrap();
+    db.plant_undecodable_task(42);
+    let (state, _db) = state_over(
+        Arc::new(db),
+        Arc::new(MockProcessRunner::new(vec![])),
+        None,
+        None,
+        None,
+    );
+    let axum::Json(answer) = crate::mcp::handlers::handle_pane_resume(
+        axum::extract::State(state),
+        axum::Json(PaneResumeRequest {
+            task_id: TaskId(42),
+        }),
+    )
+    .await;
+    let PaneResumeAnswer::Refused { reason } = answer else {
+        panic!("accepted a resume of an undecodable task");
+    };
+    assert!(reason.contains("cannot decode"), "{reason}");
+}
+
+#[tokio::test]
+async fn an_undelivered_message_hint_fails_when_its_target_cannot_be_read() {
+    let state = unreachable_state(Arc::new(Store::open_in_memory().unwrap()));
+    let axum::Json(response) = crate::mcp::handlers::handle_hook(
+        axum::extract::State(state),
+        axum::Json(HookRequest::Ask(Question::UndeliveredPeerMessage {
+            task_id: TaskId(1),
+            target: "ghost".to_string(),
+            body: "hello".to_string(),
+        })),
+    )
+    .await;
+    match response {
+        HookResponse::Answer(Answer::Failed { reason }) => {
+            assert!(reason.contains(UNREACHABLE), "{reason}")
+        }
+        other => panic!("a failed read answered {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_task_reference_names_a_failed_read() {
+    let state = unreachable_state(Arc::new(Store::open_in_memory().unwrap()));
+    let reference = crate::mcp::handlers::types::task_ref(&state, TaskId(5)).await;
+    assert!(reference.starts_with("Task 5 "), "{reference}");
+    assert!(reference.contains(UNREACHABLE), "{reference}");
+}
+
+#[tokio::test]
+async fn a_missing_task_is_referenced_by_its_bare_id() {
+    let state = test_state().await;
+    let reference = crate::mcp::handlers::types::task_ref(&state, TaskId(5)).await;
+    assert_eq!(reference, "Task 5");
+}
+
+#[tokio::test]
+async fn work_package_search_fails_when_an_item_task_cannot_be_read() {
+    let (seeding, db) =
+        test_state_with_overrides(Arc::new(MockProcessRunner::new(vec![])), None, None).await;
+    let task = seeding
+        .db_write()
+        .create_task(
+            store::CreateTaskRequest::fixture("item", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let created = call(
+        &seeding,
+        "tools/call",
+        Some(json!({"name": "work-package_create", "arguments": {"title": "W", "link_task_ids": [task.0]}})),
+    )
+    .await;
+    assert!(created.error.is_none(), "{:?}", created.error);
+
+    let state = unreachable_state(db);
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({"name": "work-package_search", "arguments": {}})),
+    )
+    .await;
+    assert_error(&resp, UNREACHABLE);
+}
+
+#[tokio::test]
+async fn an_unreadable_archive_fails_the_write_instead_of_reading_as_not_found() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let (state, _db) = state_over(
+        db.clone(),
+        Arc::new(MockProcessRunner::new(vec![])),
+        None,
+        None,
+        None,
+    );
+    db.fail_next_archived_read();
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({"name": "task_resume", "arguments": {"task_id": 999}})),
+    )
+    .await;
+    assert_error(&resp, "injected");
+}
+
+/// A learning service that records an entry but cannot list any.
+struct UnlistableLearningService;
+
+#[async_trait::async_trait]
+impl crate::service::LearningServiceApiStub for UnlistableLearningService {
+    async fn create_learning(
+        &self,
+        _params: crate::service::CreateLearningParams,
+    ) -> Result<crate::models::LearningId, ServiceError> {
+        Ok(crate::models::LearningId(77))
+    }
+
+    async fn list_learnings(
+        &self,
+        _filter: crate::store::LearningFilter,
+    ) -> Result<Vec<crate::models::Learning>, ServiceError> {
+        Err(unreachable())
+    }
+}
+
+crate::learning_service_api!(service_api_stub_bridge, UnlistableLearningService);
+
+/// learnings.allium: RecordLearningViaMcp. An empty similar list would read
+/// as "no duplicate", so a failed lookup is an error naming the recorded id.
+#[tokio::test]
+async fn a_failed_similar_lookup_is_an_error_naming_the_recorded_learning() {
+    let state = test_state().await;
+    let task = state
+        .db_write()
+        .create_task(
+            store::CreateTaskRequest::fixture("t", "/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let mut state = Arc::into_inner(state).expect("the only handle");
+    state.learning_svc = Arc::new(UnlistableLearningService);
+    let state = Arc::new(state);
+
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({"name": "learning_record", "arguments": {
+            "task_id": task.0, "kind": "pitfall", "summary": "s", "scope": "repo"
+        }})),
+    )
+    .await;
+    let message = error_message(&resp);
+    assert!(message.contains("Learning 77 was recorded"), "{message}");
+    assert!(message.contains(UNREACHABLE), "{message}");
+}

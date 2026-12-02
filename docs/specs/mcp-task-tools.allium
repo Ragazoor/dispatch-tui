@@ -812,7 +812,10 @@ rule CreateTaskViaMcp {
     --     directory before it launches it (orchestrators.allium:
     --     StartOrchestratorSession). It is read where the other two are,
     --     with the same rules: one identity header per request, and a
-    --     request with two is refused as conflicting. An orchestrator is
+    --     request with two is refused as conflicting. A present identity
+    --     header whose value is not plain text (bytes outside visible
+    --     ASCII) is refused as unreadable, naming the header; it never
+    --     reads as absent, which would let another header stand alone. An orchestrator is
     --     no task's agent, so wherever a tool reads its caller's task it
     --     reads an orchestrator as it reads a Session, except where a rule
     --     says otherwise (UpdateTaskViaMcp's ready mark, which refuses a
@@ -1233,6 +1236,11 @@ rule ArchivedTaskIsReadOnly {
     ensures: McpRefused(code: not_found, reason: task_archived, task_id: task_id)
 
     @guidance
+        -- When the archived record cannot be read, the call fails with an
+        -- internal error naming the failure, rather than answering the
+        -- plain not-found (observability.allium:
+        -- ReadByIdReportsAnUndecodableTask).
+        --
         -- An archived task cannot be resumed, dispatched, edited or moved:
         -- there is no live row to act on, and nothing turns a record back
         -- into a task (tasks.allium: ArchiveDeletedTask). The refusal keeps
@@ -1910,7 +1918,9 @@ rule ExitSessionViaMcp {
         -- Validation, in order (all mutate nothing on failure; every refusal
         -- is an INVALID_PARAMS error):
         --   • in the tool: a missing token → "no exit token — call session_wrap-up
-        --     first"; a missing action → "action is required — pass the same
+        --     first"; a token that is not a whole number → "invalid exit
+        --     token: <token> is not the number session_wrap-up returned"; a
+        --     missing action → "action is required — pass the same
         --     action used in session_wrap-up".
         --   • in the module (RequestExitSession), carrying its words: no
         --     unconsumed done wrap_up row for the task (whatever the token

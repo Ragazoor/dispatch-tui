@@ -363,6 +363,10 @@ contract BoardPaneView {
         -- another machine, is attached, or its worktree is gone from disk).
         -- It also refuses a task it does not hold, and refuses when it has no
         -- way to hand the resume on (no board attached, or shutting down).
+        -- A task the board holds but cannot decode is refused with the
+        -- decode reason, and a read that fails some other way with the
+        -- failure, never as a task it does not hold
+        -- (observability.allium: ReadByIdReportsAnUndecodableTask).
         -- A refusal changes nothing. An accepted request only means the
         -- launch was handed to the board: the launch can still fail, and
         -- says so in the board's status line, as it does for task_resume.

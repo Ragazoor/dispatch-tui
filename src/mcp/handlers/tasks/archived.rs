@@ -131,8 +131,7 @@ pub(super) async fn list_archived(
 }
 
 /// `ArchivedTaskIsReadOnly`: the refusal for an id with no live task but an
-/// archived record the caller may see, or `None`. A store that cannot be
-/// asked yields `None`, so the caller falls through to its usual not-found.
+/// archived record the caller may see, or `None`.
 pub(super) async fn archived_refusal(
     state: &McpState,
     id: &Option<Value>,
@@ -149,9 +148,13 @@ pub(super) async fn archived_refusal(
             format!("task {} is archived and cannot be {verb}", task_id.0),
         )),
         Ok(None) => None,
-        Err(e) => {
-            tracing::warn!(task_id = task_id.0, error = %e, "archived task read failed");
-            None
-        }
+        Err(e) => Some(JsonRpcResponse::err(
+            id.clone(),
+            INTERNAL_ERROR,
+            format!(
+                "could not read whether task {} is archived: {e:#}",
+                task_id.0
+            ),
+        )),
     }
 }

@@ -1705,6 +1705,19 @@ impl Store {
             );
     }
 
+    /// Make the next archived-task read fail as a lost connection would.
+    #[cfg(test)]
+    #[allow(clippy::expect_used)]
+    pub(crate) fn fail_next_archived_read(&self) {
+        self.memory_caller
+            .as_ref()
+            .expect("an in-memory handle")
+            .fail_next(
+                "read_archived_task",
+                crate::sync::memory_caller::InjectedFault::Unsent,
+            );
+    }
+
     /// Create an epic in the store, and plant the same row in this handle's
     /// own rows. For [`Self::open_with_lagging_board`].
     #[cfg(test)]

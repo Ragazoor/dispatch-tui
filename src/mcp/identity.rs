@@ -60,6 +60,8 @@ pub enum IdentityError {
     UnknownKind(String),
     InvalidTaskId(String),
     InvalidOrchestrator(String),
+    /// A present header whose value is not visible ASCII.
+    Unreadable(&'static str),
 }
 
 impl std::fmt::Display for IdentityError {
@@ -73,6 +75,9 @@ impl std::fmt::Display for IdentityError {
             IdentityError::InvalidTaskId(s) => write!(f, "invalid X-Caller-Task-Id: {s}"),
             IdentityError::InvalidOrchestrator(s) => {
                 write!(f, "invalid X-Caller-Orchestrator: {s:?}")
+            }
+            IdentityError::Unreadable(header) => {
+                write!(f, "unreadable {header}: its value is not visible ASCII")
             }
         }
     }

@@ -10,7 +10,7 @@ use crate::store::LearningFilter;
 
 use super::types::{
     deserialize_flexible_id, deserialize_optional_flexible_i64, parse_args,
-    service_err_to_response, JsonRpcResponse, INVALID_PARAMS,
+    service_err_to_response, JsonRpcResponse, INTERNAL_ERROR, INVALID_PARAMS,
 };
 
 // ---------------------------------------------------------------------------
@@ -216,27 +216,21 @@ async fn similar_learnings(
     scope: LearningScope,
     scope_ref: Option<String>,
     new_id: LearningId,
-) -> Vec<crate::models::Learning> {
-    match state
-        .db
+) -> Result<Vec<crate::models::Learning>, crate::service::ServiceError> {
+    let entries = state
+        .learning_svc
         .list_learnings(LearningFilter {
             status: Some(LearningStatus::Approved),
             scope: Some(scope),
             scope_ref,
             ..Default::default()
         })
-        .await
-    {
-        Ok(entries) => entries
-            .into_iter()
-            .filter(|l| l.kind == kind && l.id != new_id)
-            .take(5)
-            .collect(),
-        Err(e) => {
-            tracing::warn!("learning_record: failed to query similar entries: {e}");
-            vec![]
-        }
-    }
+        .await?;
+    Ok(entries
+        .into_iter()
+        .filter(|l| l.kind == kind && l.id != new_id)
+        .take(5)
+        .collect())
 }
 
 pub(super) async fn handle_record_learning(
@@ -297,8 +291,27 @@ pub(super) async fn handle_record_learning(
         Err(e) => return service_err_to_response(id, e),
     };
 
-    let similar =
-        similar_learnings(state, parsed.kind, parsed.scope, scope_filter, learning_id).await;
+    let similar = match similar_learnings(
+        state,
+        parsed.kind,
+        parsed.scope,
+        scope_filter,
+        learning_id,
+    )
+    .await
+    {
+        Ok(similar) => similar,
+        Err(e) => {
+            return JsonRpcResponse::err(
+                id,
+                INTERNAL_ERROR,
+                format!(
+                    "Learning {learning_id} was recorded, but the check for similar \
+                         learnings failed: {e}. Do not record it again; learning_search finds it."
+                ),
+            )
+        }
+    };
     let text = recorded_text(learning_id, parsed.kind, parsed.scope, &similar);
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }

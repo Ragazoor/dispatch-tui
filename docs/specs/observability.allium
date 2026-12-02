@@ -563,6 +563,21 @@ rule ReadByIdReportsAnUndecodableTask {
         -- does the search for a switch along an epic's ancestors: an epic on
         -- that path that the board cannot decode is an error, not the end of
         -- the path.
+        --
+        -- Not found and undecodable are the only failures of such a read
+        -- that may stand for an absent task or epic. Any other failure goes
+        -- back to the caller as an error, never as absent or empty:
+        -- the companion pane's view (agent-tree.allium: BoardPaneView)
+        -- answers an error rather than a view with no task, its resume a
+        -- refusal naming the failure, an undelivered-message hint
+        -- (agent-health.allium: UndeliveredPeerMessage) a failed answer,
+        -- work-package_search an error rather than a package with its task
+        -- names dropped, and the archived check before a write
+        -- (mcp-task-tools.allium: ArchivedTaskIsReadOnly) an error rather
+        -- than the plain not-found. A reply that names a task or epic after
+        -- it has already acted shows the bare id for the two absent kinds,
+        -- and for any other failure the id with that failure, so the reply
+        -- still says what was done.
 }
 
 ------------------------------------------------------------
