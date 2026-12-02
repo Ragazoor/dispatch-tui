@@ -37,6 +37,19 @@ use "./store-split.allium" as split
 -- DispatchRequest); these are the host's side of them. Demanded by
 -- DispatchProvisioning.
 contract DispatchRequestServing {
+    @invariant SetupRefusalsLogBelowWarn
+        -- == The log level of a failed provisioning ==
+        -- Every failure this host reports is logged with its reason. A
+        -- refusal that only the operator's own task setup can clear logs at
+        -- info: ProvisioningNeedsARepoPath, StoredWorktreeOutsideItsScopeIsRefused,
+        -- a repo_path that is not a directory, a base branch the repository
+        -- has neither on origin nor locally, and a PR review whose head branch
+        -- origin does not have. The operator is told already, by the error
+        -- popup (DispatchingFeedback: FailedRequestReported); a warning would
+        -- only repeat it. Every other failure (git, tmux, the worker, the
+        -- deadline, a report the module refused or never answered) logs at
+        -- warn, because nothing the operator can edit on the task explains it.
+
     @invariant SubagentStateIsReset
         -- == Subagent state reset ==
         -- A fresh dispatch clears every core/SubagentEntry left over from a
