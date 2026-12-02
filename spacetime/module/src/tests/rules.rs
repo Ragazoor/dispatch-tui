@@ -387,9 +387,10 @@ fn retiring_a_task_scoped_learning_archives_and_re_scopes_it_to_its_repo() {
     assert_eq!(retired.status, "archived");
     assert_eq!(retired.scope, "repo");
     assert_eq!(retired.scope_ref.as_deref(), Some("/repo/a"));
-    // The recording task is gone: the row still parses as a repo scope.
+    // The recording task is gone: the original text stays, never the blank
+    // that would read as every repo.
     let orphan = retired_task_scoped_learning(&row, None).unwrap();
-    assert_eq!(orphan.scope_ref.as_deref(), Some(""));
+    assert_eq!(orphan.scope_ref.as_deref(), Some("7"));
 }
 
 #[test]

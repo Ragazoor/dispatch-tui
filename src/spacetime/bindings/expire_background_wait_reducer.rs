@@ -8,15 +8,11 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct ExpireBackgroundWaitArgs {
     pub id: i64,
-    pub now: String,
 }
 
 impl From<ExpireBackgroundWaitArgs> for super::Reducer {
     fn from(args: ExpireBackgroundWaitArgs) -> Self {
-        Self::ExpireBackgroundWait {
-            id: args.id,
-            now: args.now,
-        }
+        Self::ExpireBackgroundWait { id: args.id }
     }
 }
 
@@ -35,8 +31,8 @@ pub trait expire_background_wait {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`expire_background_wait:expire_background_wait_then`] to run a callback after the reducer completes.
-    fn expire_background_wait(&self, id: i64, now: String) -> __sdk::Result<()> {
-        self.expire_background_wait_then(id, now, |_, _| {})
+    fn expire_background_wait(&self, id: i64) -> __sdk::Result<()> {
+        self.expire_background_wait_then(id, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `expire_background_wait` to run as soon as possible,
@@ -48,7 +44,6 @@ pub trait expire_background_wait {
     fn expire_background_wait_then(
         &self,
         id: i64,
-        now: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -60,13 +55,12 @@ impl expire_background_wait for super::RemoteReducers {
     fn expire_background_wait_then(
         &self,
         id: i64,
-        now: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(ExpireBackgroundWaitArgs { id, now }, callback)
+            .invoke_reducer_with_callback(ExpireBackgroundWaitArgs { id }, callback)
     }
 }

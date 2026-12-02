@@ -162,14 +162,9 @@ fn session_timeout_secs(kind: &str) -> i64 {
 }
 
 /// `SessionRequest.deadline`, in the store's timestamp spelling. An
-/// unparseable `requested_at` gives `""`, the module's absent.
-pub fn session_request_deadline(kind: &str, requested_at: &str) -> String {
-    match chrono::NaiveDateTime::parse_from_str(requested_at, SQLITE_TIMESTAMP) {
-        Ok(at) => format_timestamp_micros(
-            at.and_utc().timestamp_micros() + session_timeout_secs(kind) * MICROS_PER_SEC,
-        ),
-        Err(_) => String::new(),
-    }
+/// unparseable `requested_at` is refused.
+pub fn session_request_deadline(kind: &str, requested_at: &str) -> Result<String, String> {
+    request_deadline(requested_at, session_timeout_secs(kind))
 }
 
 /// When the backstop timer is due: deadline + grace, from the request's
@@ -257,7 +252,12 @@ pub fn validate_no_open_session_request(
 /// `RequestWrapUp`'s `SessionRequest.created(...)`. A rebase row is requested,
 /// for its host to claim; done and pr need no host work, so the row is written
 /// already done, with no deadline and no timer (W2).
-pub fn new_wrap_up_request(task_id: i64, host: &str, action: &str, now: &str) -> SessionRequest {
+pub fn new_wrap_up_request(
+    task_id: i64,
+    host: &str,
+    action: &str,
+    now: &str,
+) -> Result<SessionRequest, String> {
     let row = SessionRequest {
         task_id,
         kind: SESSION_KIND_WRAP_UP.into(),
@@ -266,10 +266,10 @@ pub fn new_wrap_up_request(task_id: i64, host: &str, action: &str, now: &str) ->
         requested_at: now.into(),
         ..blank_session_request()
     };
-    if action == ACTION_REBASE {
+    Ok(if action == ACTION_REBASE {
         SessionRequest {
             state: SESSION_REQUESTED.into(),
-            deadline: session_request_deadline(SESSION_KIND_WRAP_UP, now),
+            deadline: session_request_deadline(SESSION_KIND_WRAP_UP, now)?,
             ..row
         }
     } else {
@@ -278,7 +278,7 @@ pub fn new_wrap_up_request(task_id: i64, host: &str, action: &str, now: &str) ->
             finished_at: now.into(),
             ..row
         }
-    }
+    })
 }
 
 /// `HostClaimsSessionRequest`'s `requires`. The host enforces the deadline
@@ -543,8 +543,8 @@ pub fn new_exit_session_request(
     action: &str,
     pr_url: &str,
     now: &str,
-) -> SessionRequest {
-    SessionRequest {
+) -> Result<SessionRequest, String> {
+    Ok(SessionRequest {
         task_id: task.id,
         kind: SESSION_KIND_EXIT_SESSION.into(),
         action: action.into(),
@@ -558,9 +558,9 @@ pub fn new_exit_session_request(
         },
         wrap_up_request: token_id,
         tmux_window: window.into(),
-        deadline: session_request_deadline(SESSION_KIND_EXIT_SESSION, now),
+        deadline: session_request_deadline(SESSION_KIND_EXIT_SESSION, now)?,
         ..blank_session_request()
-    }
+    })
 }
 
 /// `RequestCloseTask`'s terminal write: ExitSession's fields for action done,
@@ -603,8 +603,8 @@ pub fn new_close_request(
     window: &str,
     caller_host: &str,
     now: &str,
-) -> SessionRequest {
-    SessionRequest {
+) -> Result<SessionRequest, String> {
+    Ok(SessionRequest {
         task_id: task.id,
         kind: SESSION_KIND_CLOSE.into(),
         action: ACTION_DONE.into(),
@@ -616,9 +616,9 @@ pub fn new_close_request(
         state: SESSION_REQUESTED.into(),
         requested_at: now.into(),
         tmux_window: window.into(),
-        deadline: session_request_deadline(SESSION_KIND_CLOSE, now),
+        deadline: session_request_deadline(SESSION_KIND_CLOSE, now)?,
         ..blank_session_request()
-    }
+    })
 }
 
 /// `patch_task`'s transition rule that is not the patch's own fields
@@ -798,10 +798,10 @@ pub fn request_wrap_up(
     };
     validate_wrap_up_request(&task, &host, task_has_open_session_request(ctx, task_id))?;
 
-    prune_terminal_requests(ctx);
+    prune_terminal_requests(ctx)?;
     let row = ctx.db.session_requests().insert(SessionRequest {
         requested_by: caller_identity(ctx),
-        ..new_wrap_up_request(task_id, &host, &action, &now(ctx))
+        ..new_wrap_up_request(task_id, &host, &action, &now(ctx))?
     });
     if session_request_has_host_work(&row) {
         schedule_session_request_timer(ctx, &row);
@@ -946,7 +946,7 @@ pub fn request_exit_session(
             &action,
             &pr_url,
             &stamp,
-        )
+        )?
     });
     schedule_session_request_timer(ctx, &row);
     Ok(())
@@ -982,12 +982,11 @@ pub fn close_task(
     }
     write_task(ctx, closed, &actor)?;
     // store-split.allium: CloseFailsOpenRequests, for dispatch requests too.
-    fail_open_dispatch_requests_of(ctx, task_id, DISPATCH_REASON_TASK_CLOSED);
+    fail_open_dispatch_requests_of(ctx, task_id, DISPATCH_REASON_TASK_CLOSED)?;
     close_agent_session(&mut AgentTables(ctx), task_id);
     recalculate_epic_chain(ctx, epic_id);
 
-    request_close_teardown(ctx, &task, &window, &host, &stamp);
-    Ok(())
+    request_close_teardown(ctx, &task, &window, &host, &stamp)
 }
 
 /// A close's host work, as a `close` row with its backstop timer: written only
@@ -1004,8 +1003,8 @@ pub(crate) fn request_close_teardown(
     window: &str,
     host: &str,
     stamp: &str,
-) {
-    let row = new_close_request(task, window, host, stamp);
+) -> Result<(), String> {
+    let row = new_close_request(task, window, host, stamp)?;
     if close_has_host_work(task, window) && require_acting_for(ctx, &row.host).is_ok() {
         fail_open_session_requests_for_close(ctx, task.id);
         let row = ctx.db.session_requests().insert(SessionRequest {
@@ -1014,6 +1013,7 @@ pub(crate) fn request_close_teardown(
         });
         schedule_session_request_timer(ctx, &row);
     }
+    Ok(())
 }
 
 /// `HostRestartFailsInterruptedSessionRequests`: a starting board fails its own

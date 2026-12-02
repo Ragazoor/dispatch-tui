@@ -148,7 +148,7 @@ impl MemoryReducerCaller {
         feed_epic_id: Option<i64>,
         item: &module::FeedTaskUpsertItem,
         created_by: &str,
-    ) {
+    ) -> Result<(), String> {
         let existing = tables
             .tasks
             .values()
@@ -158,7 +158,7 @@ impl MemoryReducerCaller {
         if existing.is_none() {
             if let Some(feed_epic_id) = feed_epic_id {
                 if Self::is_retired(tables, feed_epic_id, &item.external_id) {
-                    return;
+                    return Ok(());
                 }
             }
         }
@@ -168,7 +168,7 @@ impl MemoryReducerCaller {
             // exactly as the real store skips it.
             Some(existing) => match module::refreshed_feed_task(&existing, item, self.now()) {
                 Some(row) => row,
-                None => return,
+                None => return Ok(()),
             },
             None => module::Task {
                 id: 0,
@@ -193,7 +193,8 @@ impl MemoryReducerCaller {
                 ..module::blank_task()
             },
         };
-        let _ = self.write_task(tables, row, &module::system_actor(module::SYSTEM_FEED));
+        self.write_task(tables, row, &module::system_actor(module::SYSTEM_FEED))
+            .map_err(|why| format!("feed item {}: {why}", item.external_id))
     }
 
     pub(super) fn delete_stale_feed_tasks_in_epic(
@@ -202,15 +203,16 @@ impl MemoryReducerCaller {
         epic_id: i64,
         keep: &std::collections::HashSet<&str>,
         ingest_host: &str,
-    ) {
+    ) -> Result<(), String> {
         for task in Self::feed_tasks_in_epic(tables, epic_id, keep) {
             // KeepWorkedOnFeedTask, as the module: only an untouched task goes.
             if module::left_feed_is_deleted(&task) {
-                self.delete_feed_task(tables, task, ingest_host);
+                self.delete_feed_task(tables, task, ingest_host)?;
             } else {
-                self.keep_left_feed_task(tables, task, ingest_host);
+                self.keep_left_feed_task(tables, task, ingest_host)?;
             }
         }
+        Ok(())
     }
 
     /// Mirrors the module's `delete_all_feed_tasks_in_epic`
@@ -220,11 +222,12 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         epic_id: i64,
         ingest_host: &str,
-    ) {
+    ) -> Result<(), String> {
         let none = std::collections::HashSet::new();
         for task in Self::feed_tasks_in_epic(tables, epic_id, &none) {
-            self.delete_feed_task(tables, task, ingest_host);
+            self.delete_feed_task(tables, task, ingest_host)?;
         }
+        Ok(())
     }
 
     /// Mirrors the module's `feed_tasks_in_epic`.
@@ -245,20 +248,31 @@ impl MemoryReducerCaller {
             .collect()
     }
 
-    fn delete_feed_task(&self, tables: &mut Tables, task: module::Task, ingest_host: &str) {
+    fn delete_feed_task(
+        &self,
+        tables: &mut Tables,
+        task: module::Task,
+        ingest_host: &str,
+    ) -> Result<(), String> {
         let window = module::session_window(&self.agent_store(tables), task.id);
         self.delete_task_row(tables, task.id);
-        self.delete_task_side_effects(tables, task.id);
+        self.delete_task_side_effects(tables, task.id)?;
         // Not archived, so the learning links go, as the module.
         self.detach_learnings_from_task(tables, task.id);
         // StaleDeleteRequestsTeardownOnTheHoldingHost, as the module.
         self.write_teardown_request_if_owed(tables, &task, &window, ingest_host);
+        Ok(())
     }
 
     /// Mirrors the module's `keep_left_feed_task` (`KeepWorkedOnFeedTask`).
-    fn keep_left_feed_task(&self, tables: &mut Tables, task: module::Task, ingest_host: &str) {
+    fn keep_left_feed_task(
+        &self,
+        tables: &mut Tables,
+        task: module::Task,
+        ingest_host: &str,
+    ) -> Result<(), String> {
         let Some(finishing) = module::left_feed_moves_to_done(&task) else {
-            return;
+            return Ok(());
         };
         if finishing {
             let moved = self.patch_task_row_in(
@@ -269,20 +283,25 @@ impl MemoryReducerCaller {
                 Some(ingest_host),
                 &module::system_actor(module::SYSTEM_FEED),
             );
-            if !matches!(moved, Ok(ReducerOutcome::Applied(_))) {
-                return;
+            match moved {
+                Ok(ReducerOutcome::Refused(why)) => return Err(why),
+                Err(e) => return Err(e.to_string()),
+                Ok(_) => {}
             }
         }
-        if let Some(row) = tables.tasks.get(&task.id).cloned() {
-            let _ = self.write_task(
-                tables,
-                module::Task {
-                    left_feed: true,
-                    ..row
-                },
-                &module::system_actor(module::SYSTEM_FEED),
-            );
-        }
+        let row = tables
+            .tasks
+            .get(&task.id)
+            .cloned()
+            .ok_or_else(|| format!("task {} not found", task.id))?;
+        self.write_task(
+            tables,
+            module::Task {
+                left_feed: true,
+                ..row
+            },
+            &module::system_actor(module::SYSTEM_FEED),
+        )
     }
 
     pub(super) fn upsert_feed_tasks_inner(
@@ -301,12 +320,19 @@ impl MemoryReducerCaller {
         }
         let feed_epic_id = Self::nearest_feed_epic(tables, epic_id);
         for item in &items {
-            self.upsert_feed_item(tables, epic_id, feed_epic_id, item, created_by);
+            if let Err(why) = self.upsert_feed_item(tables, epic_id, feed_epic_id, item, created_by)
+            {
+                return ReducerOutcome::Refused(why);
+            }
         }
         if delete_absent {
             let keep: std::collections::HashSet<&str> =
                 items.iter().map(|i| i.external_id.as_str()).collect();
-            self.delete_stale_feed_tasks_in_epic(tables, epic_id, &keep, ingest_host);
+            if let Err(why) =
+                self.delete_stale_feed_tasks_in_epic(tables, epic_id, &keep, ingest_host)
+            {
+                return ReducerOutcome::Refused(why);
+            }
         }
         ReducerOutcome::Applied(vec![])
     }
@@ -339,6 +365,18 @@ impl MemoryReducerCaller {
         if let Err(why) = module::check_ingest_claim(claim.as_deref(), &host, epic_id.0) {
             return Ok(ReducerOutcome::Refused(why));
         }
+        let dry_run = self.dry_run();
+        let mut copy = tables.clone();
+        let mut trial = TablesIngest {
+            caller: &dry_run,
+            tables: &mut copy,
+            host: host.clone(),
+        };
+        if let Err(why) =
+            module::ingest_into(&mut trial, epic_id.0, items.clone(), additive, &created_by)
+        {
+            return Ok(ReducerOutcome::Refused(why));
+        }
         let mut store = TablesIngest {
             caller: self,
             tables: &mut tables,
@@ -360,32 +398,36 @@ impl MemoryReducerCaller {
         cve_interval_secs: i64,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if !reviews_command.is_empty() {
-            let parent = self.ensure_role_epic(
-                &mut tables,
-                module::ROLE_REVIEWS_PARENT,
-                0,
-                Some((&reviews_command, reviews_interval_secs)),
-            );
-            for role in [
-                module::ROLE_MY_REVIEWS,
-                module::ROLE_TEAM_REVIEWS,
-                module::ROLE_BOTS,
-            ] {
-                if parent != 0 {
-                    self.ensure_role_epic(&mut tables, role, parent, None);
+        let ensured = (|| -> Result<(), String> {
+            if !reviews_command.is_empty() {
+                let parent = self.ensure_role_epic(
+                    &mut tables,
+                    module::ROLE_REVIEWS_PARENT,
+                    0,
+                    Some((&reviews_command, reviews_interval_secs)),
+                )?;
+                for role in [
+                    module::ROLE_MY_REVIEWS,
+                    module::ROLE_TEAM_REVIEWS,
+                    module::ROLE_BOTS,
+                ] {
+                    self.ensure_role_epic(&mut tables, role, parent, None)?;
                 }
             }
-        }
-        if !cve_command.is_empty() {
-            self.ensure_role_epic(
-                &mut tables,
-                module::ROLE_CVE,
-                0,
-                Some((&cve_command, cve_interval_secs)),
-            );
-        }
-        Ok(ReducerOutcome::Applied(vec![]))
+            if !cve_command.is_empty() {
+                self.ensure_role_epic(
+                    &mut tables,
+                    module::ROLE_CVE,
+                    0,
+                    Some((&cve_command, cve_interval_secs)),
+                )?;
+            }
+            Ok(())
+        })();
+        Ok(match ensured {
+            Ok(()) => ReducerOutcome::Applied(vec![]),
+            Err(why) => ReducerOutcome::Refused(why),
+        })
     }
 
     /// Mirrors the module's `ensure_role_epic`: found by `(role, parent)` and
@@ -397,7 +439,7 @@ impl MemoryReducerCaller {
         role: &str,
         parent_epic_id: i64,
         command: Option<(&str, i64)>,
-    ) -> i64 {
+    ) -> Result<i64, String> {
         let existing = tables
             .epics
             .values()
@@ -414,7 +456,7 @@ impl MemoryReducerCaller {
                 epic.feed_command != cmd || epic.feed_interval_secs != interval
             });
             if !retarget {
-                return epic.id;
+                return Ok(epic.id);
             }
             let id = epic.id;
             let mut row = module::Epic {
@@ -429,15 +471,16 @@ impl MemoryReducerCaller {
                 row.feed_interval_secs = interval;
             }
             self.write_epic(tables, row);
-            return id;
+            return Ok(id);
         }
         let (feed_command, feed_interval_secs) =
             command.map(|(c, i)| (c.to_string(), i)).unwrap_or_default();
         let now = self.now();
-        self.write_epic(
+        let title = module::managed_role_title(role)?.to_string();
+        Ok(self.write_epic(
             tables,
             module::Epic {
-                title: managed_role_title(role).to_string(),
+                title,
                 parent_epic_id,
                 feed_role: role.to_string(),
                 feed_command_set_by: if feed_command.is_empty() {
@@ -452,20 +495,7 @@ impl MemoryReducerCaller {
                 updated_at: now,
                 ..module::blank_epic()
             },
-        )
-    }
-}
-
-/// The module's `managed_role_title` (private there): the default title of a
-/// freshly created managed epic.
-fn managed_role_title(role: &str) -> &'static str {
-    match role {
-        module::ROLE_REVIEWS_PARENT => "PR Reviews",
-        module::ROLE_MY_REVIEWS => "My Reviews",
-        module::ROLE_TEAM_REVIEWS => "Team Reviews",
-        module::ROLE_BOTS => "Bots",
-        module::ROLE_CVE => "CVE",
-        _ => "Reviews",
+        ))
     }
 }
 
@@ -581,14 +611,18 @@ impl module::IngestStore for TablesIngest<'_> {
         }
     }
 
-    fn delete_stale_feed_tasks_in_epic(&mut self, epic_id: i64, keep: &HashSet<&str>) {
+    fn delete_stale_feed_tasks_in_epic(
+        &mut self,
+        epic_id: i64,
+        keep: &HashSet<&str>,
+    ) -> Result<(), String> {
         self.caller
-            .delete_stale_feed_tasks_in_epic(self.tables, epic_id, keep, &self.host);
+            .delete_stale_feed_tasks_in_epic(self.tables, epic_id, keep, &self.host)
     }
 
-    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) {
+    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {
         self.caller
-            .delete_all_feed_tasks_in_epic(self.tables, epic_id, &self.host);
+            .delete_all_feed_tasks_in_epic(self.tables, epic_id, &self.host)
     }
 
     fn recalculate_epic_chain(&mut self, epic_id: i64) {

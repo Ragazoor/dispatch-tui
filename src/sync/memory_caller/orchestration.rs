@@ -157,9 +157,10 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         epic_id: i64,
         new_parent: i64,
-    ) {
-        for id in module::switches_off_on_reparent(&*tables, epic_id, new_parent) {
+    ) -> Result<(), String> {
+        for id in module::switches_off_on_reparent(&*tables, epic_id, new_parent)? {
             self.delete_orchestration(tables, id);
         }
+        Ok(())
     }
 }

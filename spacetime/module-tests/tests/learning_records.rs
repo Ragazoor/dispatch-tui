@@ -176,6 +176,24 @@ fn an_embedding_only_patch_leaves_updated_at_and_a_summary_patch_moves_it() {
     assert_ne!(revised.updated_at, stamp);
 }
 
+#[test]
+fn patching_a_missing_learning_is_refused() {
+    let store = world();
+    let why = store
+        .call("alice", |ctx| {
+            patch_learning(
+                ctx,
+                404,
+                LearningPatch {
+                    summary: Some("revised".into()),
+                    ..LearningPatch::default()
+                },
+            )
+        })
+        .expect_err("a missing id is refused");
+    assert!(why.contains("learning 404 not found"), "{why}");
+}
+
 /// A grouped root, its repo-group sub-epic holding one done task,
 /// and a learning scoped to the sub-epic. Returns (root, sub, learning).
 fn grouped_with_learning(store: &Store) -> (i64, i64, i64) {
@@ -290,6 +308,33 @@ fn deleting_a_root_epic_archives_its_learnings_and_its_sub_epics() {
     assert_eq!(status_of(&store, on_root.id), "archived");
     assert_eq!(status_of(&store, on_sub.id), "archived");
     assert_eq!(status_of(&store, elsewhere.id), "approved");
+}
+
+#[test]
+fn a_rejected_learning_of_a_deleted_root_epic_cannot_be_approved_again() {
+    let store = world();
+    let root = epic_in(&store, "alice");
+    let l = record(
+        &store,
+        "alice",
+        Learning {
+            status: "rejected".into(),
+            ..row("epic", Some(root.to_string()), None)
+        },
+    )
+    .expect("record");
+    store
+        .call("alice", |ctx| delete_epic(ctx, root))
+        .expect("delete");
+    let approve = LearningPatch {
+        status: Some("approved".into()),
+        ..LearningPatch::default()
+    };
+    let why = store
+        .call("alice", |ctx| patch_learning(ctx, l.id, approve))
+        .expect_err("its epic is gone");
+    assert!(why.contains("does not exist"), "{why}");
+    assert_eq!(status_of(&store, l.id), "rejected");
 }
 
 #[test]

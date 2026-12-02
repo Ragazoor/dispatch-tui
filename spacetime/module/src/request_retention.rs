@@ -50,13 +50,24 @@ fn finished_or_requested<'a>(finished_at: &'a str, requested_at: &'a str) -> &'a
 ///   wrap_up (pruned alone, it would make the token valid again);
 /// - a `dispatched` row newer than a live token is what voids it, and stays.
 ///
-/// Open rows are never selected.
+/// Open rows are never selected. A session row of a kind this module does
+/// not know is refused.
 pub fn prunable_requests(
     cutoff: &str,
     dispatches: &[DispatchRequest],
     sessions: &[SessionRequest],
-) -> PrunableRequests {
+) -> Result<PrunableRequests, String> {
     use std::collections::{HashMap, HashSet};
+
+    if let Some(r) = sessions.iter().find(|r| {
+        ![SESSION_KIND_WRAP_UP, SESSION_KIND_EXIT_SESSION, SESSION_KIND_CLOSE]
+            .contains(&r.kind.as_str())
+    }) {
+        return Err(format!(
+            "session request {} has unknown kind {:?}",
+            r.id, r.kind
+        ));
+    }
 
     let consumed: HashSet<i64> = sessions
         .iter()
@@ -100,7 +111,8 @@ pub fn prunable_requests(
                 pruned_wrap_ups.contains(&r.wrap_up_request)
                     || !session_ids.contains(&r.wrap_up_request)
             }
-            _ => true,
+            SESSION_KIND_CLOSE => true,
+            _ => false,
         })
         .map(|r| r.id)
         .collect();
@@ -120,20 +132,21 @@ pub fn prunable_requests(
         .map(|d| d.id)
         .collect();
 
-    PrunableRequests {
+    Ok(PrunableRequests {
         dispatch_ids,
         session_ids: session_ids_out,
-    }
+    })
 }
 
 /// Delete the terminal request rows [`prunable_requests`] selects. Called by
 /// the reducers that write a request, before they write theirs.
-pub(crate) fn prune_terminal_requests(ctx: &ReducerContext) {
+pub(crate) fn prune_terminal_requests(ctx: &ReducerContext) -> Result<(), String> {
     let cutoff = request_retention_cutoff(ctx.timestamp.to_micros_since_unix_epoch());
     let dispatches: Vec<DispatchRequest> = ctx.db.dispatch_requests().iter().collect();
     let sessions: Vec<SessionRequest> = ctx.db.session_requests().iter().collect();
-    let prunable = prunable_requests(&cutoff, &dispatches, &sessions);
+    let prunable = prunable_requests(&cutoff, &dispatches, &sessions)?;
     delete_request_ids(ctx, &prunable.dispatch_ids, &prunable.session_ids);
+    Ok(())
 }
 
 fn delete_request_ids(ctx: &ReducerContext, dispatch_ids: &[i64], session_ids: &[i64]) {

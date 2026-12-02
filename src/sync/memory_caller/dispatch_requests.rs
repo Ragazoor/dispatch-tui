@@ -124,13 +124,13 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         task_id: i64,
         reason: &str,
-    ) {
-        let _ = self.fail_dispatch_requests_of(
+    ) -> Result<(), String> {
+        self.fail_dispatch_requests_of(
             tables,
             task_id,
             |r| module::dispatch_request_is_open(&r.state),
             reason,
-        );
+        )
     }
 
     /// Mirrors the module's `fail_waiting_dispatch_requests_of`
@@ -173,13 +173,13 @@ impl MemoryReducerCaller {
 
     /// Mirrors the module's `prune_terminal_requests`
     /// (`RequestRowsArePruned`): called by the requests that grow the tables.
-    pub(super) fn prune_terminal_requests(&self, tables: &mut Tables) {
+    pub(super) fn prune_terminal_requests(&self, tables: &mut Tables) -> Result<(), String> {
         let cutoff = module::request_retention_cutoff(self.clock.now().timestamp_micros());
         let dispatches: Vec<module::DispatchRequest> =
             tables.dispatch_requests.values().cloned().collect();
         let sessions: Vec<module::SessionRequest> =
             tables.session_requests.values().cloned().collect();
-        let prunable = module::prunable_requests(&cutoff, &dispatches, &sessions);
+        let prunable = module::prunable_requests(&cutoff, &dispatches, &sessions)?;
         for id in prunable.dispatch_ids {
             tables.dispatch_requests.remove(&id);
             self.rows.remove_dispatch_request(id);
@@ -188,6 +188,7 @@ impl MemoryReducerCaller {
             tables.session_requests.remove(&id);
             self.rows.remove_session_request(id);
         }
+        Ok(())
     }
 
     pub(super) fn apply_request_dispatch(
@@ -251,7 +252,7 @@ impl MemoryReducerCaller {
         origin: &str,
         actor: &str,
     ) -> Result<i64, String> {
-        self.prune_terminal_requests(tables);
+        self.prune_terminal_requests(tables)?;
         let stamp = self.now();
         let task_id = task.id;
         let epic_id = task.epic_id;
@@ -270,7 +271,7 @@ impl MemoryReducerCaller {
             tables,
             module::DispatchRequest {
                 requested_by: self.sender.clone(),
-                ..module::new_dispatch_request(task_id, requester, mode, origin, &stamp)
+                ..module::new_dispatch_request(task_id, requester, mode, origin, &stamp)?
             },
         ))
     }

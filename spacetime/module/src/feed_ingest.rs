@@ -73,8 +73,12 @@ pub trait IngestStore {
         created_by: &str,
         delete_absent: bool,
     ) -> Result<(), String>;
-    fn delete_stale_feed_tasks_in_epic(&mut self, epic_id: i64, keep: &HashSet<&str>);
-    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64);
+    fn delete_stale_feed_tasks_in_epic(
+        &mut self,
+        epic_id: i64,
+        keep: &HashSet<&str>,
+    ) -> Result<(), String>;
+    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String>;
     fn recalculate_epic_chain(&mut self, epic_id: i64);
     /// Mark `task_id` unseen for every known person, as a
     /// signalled create does (`mcp-task-tools.allium:
@@ -140,10 +144,14 @@ impl IngestStore for ReducerStore<'_> {
     ) -> Result<(), String> {
         upsert_feed_tasks_inner(self.0, epic_id, items, created_by, delete_absent, &self.1)
     }
-    fn delete_stale_feed_tasks_in_epic(&mut self, epic_id: i64, keep: &HashSet<&str>) {
+    fn delete_stale_feed_tasks_in_epic(
+        &mut self,
+        epic_id: i64,
+        keep: &HashSet<&str>,
+    ) -> Result<(), String> {
         delete_stale_feed_tasks_in_epic(self.0, epic_id, keep, &self.1)
     }
-    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) {
+    fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {
         delete_all_feed_tasks_in_epic(self.0, epic_id, &self.1)
     }
     fn recalculate_epic_chain(&mut self, epic_id: i64) {
@@ -375,10 +383,15 @@ fn retired_without_task<'a>(
 
 /// Delete stale feed tasks in every direct child epic of `parent`, keeping
 /// only `keep`. Manual tasks (`external_id` empty) are always preserved.
-fn delete_stale_in_children(store: &mut impl IngestStore, parent: i64, keep: &HashSet<&str>) {
+fn delete_stale_in_children(
+    store: &mut impl IngestStore,
+    parent: i64,
+    keep: &HashSet<&str>,
+) -> Result<(), String> {
     for child in store.child_epics(parent) {
-        store.delete_stale_feed_tasks_in_epic(child.id, keep);
+        store.delete_stale_feed_tasks_in_epic(child.id, keep)?;
     }
+    Ok(())
 }
 
 /// The role sub-epic of `parent` carrying `role`, created when absent.
@@ -672,14 +685,14 @@ fn ingest_role_routed(
     }
     if !additive {
         let keep: HashSet<&str> = all_external_ids.iter().map(String::as_str).collect();
-        delete_stale_in_children(store, parent.id, &keep);
+        delete_stale_in_children(store, parent.id, &keep)?;
         for &sub in &roles {
-            delete_stale_in_children(store, sub, &keep);
+            delete_stale_in_children(store, sub, &keep)?;
         }
         // A reviews parent holds no feed task directly: whatever is left on it
         // is a merged stray or a duplicate of a routed copy, removed whatever
         // its status.
-        store.delete_all_feed_tasks_in_epic(parent.id);
+        store.delete_all_feed_tasks_in_epic(parent.id)?;
     }
 
     let repo_groups: HashSet<i64> = repo_group_cache

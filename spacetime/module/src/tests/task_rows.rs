@@ -514,6 +514,27 @@ fn a_repeated_status_keeps_the_sub_status() {
     assert_eq!(row.sub_status, "needs_input");
 }
 
+#[test]
+fn an_unknown_managed_role_has_no_title() {
+    assert_eq!(managed_role_title(ROLE_CVE), Ok("CVE"));
+    assert!(managed_role_title("nope").is_err());
+}
+
+/// `feeds.allium: UpsertFeedTasks`' stale split: only a backlog task never
+/// kept goes; a kept card moved back to backlog stays.
+#[test]
+fn only_an_untouched_backlog_task_is_deleted_when_its_item_leaves() {
+    let task = |status: &str, left_feed: bool| Task {
+        status: status.into(),
+        left_feed,
+        ..blank_task()
+    };
+    assert!(left_feed_is_deleted(&task("backlog", false)));
+    assert!(!left_feed_is_deleted(&task("backlog", true)), "kept, then moved back");
+    assert!(!left_feed_is_deleted(&task("review", false)));
+    assert!(!left_feed_is_deleted(&task("done", true)));
+}
+
 /// `feeds.allium: KeepWorkedOnFeedTask`'s decision, all four cases.
 #[test]
 fn a_task_that_left_its_feed_moves_to_done_only_from_running_or_review() {

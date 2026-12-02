@@ -132,7 +132,7 @@ pub(crate) fn upsert_feed_item(
     feed_epic_id: Option<i64>,
     item: &FeedTaskUpsertItem,
     created_by: &str,
-) {
+) -> Result<(), String> {
     let existing = ctx
         .db
         .tasks()
@@ -143,7 +143,7 @@ pub(crate) fn upsert_feed_item(
     if existing.is_none() {
         if let Some(feed_epic_id) = feed_epic_id {
             if is_retired(ctx, feed_epic_id, &item.external_id) {
-                return;
+                return Ok(());
             }
         }
     }
@@ -151,7 +151,7 @@ pub(crate) fn upsert_feed_item(
     let row = match existing {
         Some(existing) => match refreshed_feed_task(&existing, item, now(ctx)) {
             Some(row) => row,
-            None => return,
+            None => return Ok(()),
         },
         None => Task {
             id: 0,
@@ -186,7 +186,8 @@ pub(crate) fn upsert_feed_item(
     // write_task's stamp-on-Done-insert logic covers the INSERT branch; on
     // the UPDATE branch `status`/`completed_at` are carried over unchanged
     // from `existing`, so the condition cannot fire there.
-    let _ = write_task(ctx, row, &system_actor(SYSTEM_FEED));
+    write_task(ctx, row, &system_actor(SYSTEM_FEED))
+        .map_err(|why| format!("feed item {}: {why}", item.external_id))
 }
 
 /// `UpsertFeedTasks`' coming-back clause: a task kept in done when its item
@@ -245,23 +246,29 @@ pub(crate) fn delete_stale_feed_tasks_in_epic(
     epic_id: i64,
     keep: &std::collections::HashSet<&str>,
     ingest_host: &str,
-) {
+) -> Result<(), String> {
     for task in feed_tasks_in_epic(ctx, epic_id, keep) {
         if left_feed_is_deleted(&task) {
-            delete_feed_task(ctx, task, ingest_host);
+            delete_feed_task(ctx, task, ingest_host)?;
         } else {
-            keep_left_feed_task(ctx, task, ingest_host);
+            keep_left_feed_task(ctx, task, ingest_host)?;
         }
     }
+    Ok(())
 }
 
 /// `RoleRoutedFeedSync`'s parent sweep: every feed task on `epic_id` goes,
 /// whatever its status. A task left on a reviews parent is a stray or a
 /// duplicate of a routed copy, not a record of work.
-pub(crate) fn delete_all_feed_tasks_in_epic(ctx: &ReducerContext, epic_id: i64, ingest_host: &str) {
+pub(crate) fn delete_all_feed_tasks_in_epic(
+    ctx: &ReducerContext,
+    epic_id: i64,
+    ingest_host: &str,
+) -> Result<(), String> {
     for task in feed_tasks_in_epic(ctx, epic_id, &std::collections::HashSet::new()) {
-        delete_feed_task(ctx, task, ingest_host);
+        delete_feed_task(ctx, task, ingest_host)?;
     }
+    Ok(())
 }
 
 fn feed_tasks_in_epic(
@@ -280,12 +287,12 @@ fn feed_tasks_in_epic(
 /// Remove a feed task the feed no longer emits. Owes the row
 /// [`delete_task_side_effects`] the same as any other task removal — see that
 /// function's doc comment.
-fn delete_feed_task(ctx: &ReducerContext, task: Task, ingest_host: &str) {
+fn delete_feed_task(ctx: &ReducerContext, task: Task, ingest_host: &str) -> Result<(), String> {
     // The window lives on the current agent row, which the side effects
     // delete: read it first.
     let window = session_window(&AgentTables(ctx), task.id);
     ctx.db.tasks().id().delete(task.id);
-    delete_task_side_effects(ctx, task.id);
+    delete_task_side_effects(ctx, task.id)?;
     // Not archived (`core.allium: ArchivedTask`), so nothing keeps the
     // learning links: detach them as a delete always did.
     detach_learnings_from_task(ctx, task.id);
@@ -293,13 +300,14 @@ fn delete_feed_task(ctx: &ReducerContext, task: Task, ingest_host: &str) {
     // StaleDeleteRequestsTeardownOnTheHoldingHost. After the side effects,
     // so the new row is not swept with the task's own request rows.
     write_teardown_request_if_owed(ctx, &task, &window, ingest_host);
+    Ok(())
 }
 
-/// The stale pass's split (`UpsertFeedTasks`): a task still in backlog is
-/// untouched and is deleted when its item leaves; any other is kept
-/// (`KeepWorkedOnFeedTask`). Shared with the board's in-memory caller.
+/// The stale pass's split (`UpsertFeedTasks`): a task still in backlog and
+/// never kept is untouched and is deleted when its item leaves; any other is
+/// kept (`KeepWorkedOnFeedTask`). Shared with the board's in-memory caller.
 pub fn left_feed_is_deleted(task: &Task) -> bool {
-    task.status == BACKLOG
+    task.status == BACKLOG && !task.left_feed
 }
 
 /// `feeds.allium: KeepWorkedOnFeedTask`'s decision for a feed task whose
@@ -331,33 +339,38 @@ pub fn left_feed_done_patch() -> TaskPatch {
 
 /// `feeds.allium: KeepWorkedOnFeedTask`: move a running or review task into
 /// done, then mark it as having left its feed.
-pub(crate) fn keep_left_feed_task(ctx: &ReducerContext, task: Task, ingest_host: &str) {
+pub(crate) fn keep_left_feed_task(
+    ctx: &ReducerContext,
+    task: Task,
+    ingest_host: &str,
+) -> Result<(), String> {
     let Some(finishing) = left_feed_moves_to_done(&task) else {
-        return;
+        return Ok(());
     };
-    if finishing
-        && patch_task_row(
+    if finishing {
+        patch_task_row(
             ctx,
             task.id,
             left_feed_done_patch(),
             true,
             Some(ingest_host),
             &system_actor(SYSTEM_FEED),
-        )
-        .is_err()
-    {
-        return;
+        )?;
     }
-    if let Some(row) = ctx.db.tasks().id().find(task.id) {
-        let _ = write_task(
-            ctx,
-            Task {
-                left_feed: true,
-                ..row
-            },
-            &system_actor(SYSTEM_FEED),
-        );
-    }
+    let row = ctx
+        .db
+        .tasks()
+        .id()
+        .find(task.id)
+        .ok_or_else(|| format!("task {} not found", task.id))?;
+    write_task(
+        ctx,
+        Task {
+            left_feed: true,
+            ..row
+        },
+        &system_actor(SYSTEM_FEED),
+    )
 }
 
 /// The upsert body `ingest_feed` runs for each feed epic.
@@ -379,12 +392,12 @@ pub(crate) fn upsert_feed_tasks_inner(
     // single `nearest_feed_epic` query.
     let feed_epic_id = nearest_feed_epic(ctx, epic_id);
     for item in &items {
-        upsert_feed_item(ctx, epic_id, feed_epic_id, item, created_by);
+        upsert_feed_item(ctx, epic_id, feed_epic_id, item, created_by)?;
     }
     if delete_absent {
         let keep: std::collections::HashSet<&str> =
             items.iter().map(|i| i.external_id.as_str()).collect();
-        delete_stale_feed_tasks_in_epic(ctx, epic_id, &keep, ingest_host);
+        delete_stale_feed_tasks_in_epic(ctx, epic_id, &keep, ingest_host)?;
     }
     Ok(())
 }
@@ -501,11 +514,9 @@ pub fn ensure_managed_epics(
             0,
             Some((&reviews_command, reviews_interval_secs)),
             &identity,
-        );
+        )?;
         for role in [ROLE_MY_REVIEWS, ROLE_TEAM_REVIEWS, ROLE_BOTS] {
-            if parent != 0 {
-                ensure_role_epic(ctx, role, parent, None, &identity);
-            }
+            ensure_role_epic(ctx, role, parent, None, &identity)?;
         }
     }
     if !cve_command.is_empty() {
@@ -515,21 +526,23 @@ pub fn ensure_managed_epics(
             0,
             Some((&cve_command, cve_interval_secs)),
             &identity,
-        );
+        )?;
     }
     Ok(())
 }
 
 /// Default display title of a freshly created managed epic, consulted only on
 /// creation. Agrees with `ensure_role_sub_epic`'s titles in `feed_ingest.rs`.
-fn managed_role_title(role: &str) -> &'static str {
+/// A role this module does not know is refused. Shared with the board's
+/// in-memory caller.
+pub fn managed_role_title(role: &str) -> Result<&'static str, String> {
     match role {
-        ROLE_REVIEWS_PARENT => "PR Reviews",
-        ROLE_MY_REVIEWS => "My Reviews",
-        ROLE_TEAM_REVIEWS => "Team Reviews",
-        ROLE_BOTS => "Bots",
-        ROLE_CVE => "CVE",
-        _ => "Reviews",
+        ROLE_REVIEWS_PARENT => Ok("PR Reviews"),
+        ROLE_MY_REVIEWS => Ok("My Reviews"),
+        ROLE_TEAM_REVIEWS => Ok("Team Reviews"),
+        ROLE_BOTS => Ok("Bots"),
+        ROLE_CVE => Ok("CVE"),
+        other => Err(format!("unknown managed epic role {other:?}")),
     }
 }
 
@@ -541,7 +554,7 @@ fn ensure_role_epic(
     parent_epic_id: i64,
     command: Option<(&str, i64)>,
     created_by: &str,
-) -> i64 {
+) -> Result<i64, String> {
     let existing = ctx
         .db
         .epics()
@@ -558,7 +571,7 @@ fn ensure_role_epic(
             epic.feed_command != cmd || epic.feed_interval_secs != interval
         });
         if !retarget {
-            return epic.id;
+            return Ok(epic.id);
         }
         let id = epic.id;
         let mut row = Epic {
@@ -573,12 +586,12 @@ fn ensure_role_epic(
             row.feed_interval_secs = interval;
         }
         ctx.db.epics().id().update(row);
-        return id;
+        return Ok(id);
     }
     let (feed_command, feed_interval_secs) =
         command.map(|(c, i)| (c.to_string(), i)).unwrap_or_default();
     let row = Epic {
-        title: managed_role_title(role).to_string(),
+        title: managed_role_title(role)?.to_string(),
         parent_epic_id,
         feed_role: role.to_string(),
         feed_command_set_by: if feed_command.is_empty() {
@@ -593,5 +606,5 @@ fn ensure_role_epic(
         updated_at: now(ctx),
         ..blank_epic()
     };
-    ctx.db.epics().insert(row).id
+    Ok(ctx.db.epics().insert(row).id)
 }

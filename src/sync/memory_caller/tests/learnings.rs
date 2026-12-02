@@ -144,7 +144,7 @@ async fn patch_learning_updates_fields() {
 }
 
 #[tokio::test]
-async fn patch_learning_is_a_silent_no_op_for_a_missing_id() {
+async fn patch_learning_refuses_a_missing_id() {
     let (caller, _rows) = caller();
     let outcome = caller
         .patch_learning(
@@ -157,11 +157,9 @@ async fn patch_learning_is_a_silent_no_op_for_a_missing_id() {
         )
         .await
         .unwrap();
-    assert!(outcome.won());
+    assert!(!outcome.won());
 }
 
-/// Unlike `patch_learning`/`delete_task`, a missing id is refused rather
-/// than a silent no-op — mirrors the module's own `delete_learning`.
 #[tokio::test]
 async fn delete_learning_refuses_a_missing_id() {
     let (caller, _rows) = caller();
@@ -187,40 +185,6 @@ async fn delete_learning_cascades_its_retrievals() {
     assert!(outcome.won());
     assert!(rows.learning(learning_id).is_none());
     assert!(rows.retrievals_for_task(task_id).is_empty());
-}
-
-#[tokio::test]
-async fn rescope_epic_learnings_moves_matching_epic_scoped_rows() {
-    let (caller, rows) = caller();
-    let from = caller.create_epic(blank_epic()).await.unwrap();
-    let to = caller.create_epic(blank_epic()).await.unwrap();
-    let moved = caller
-        .create_learning(bindings::Learning {
-            scope: "epic".into(),
-            scope_ref: Some(from.to_string()),
-            ..blank_learning()
-        })
-        .await
-        .unwrap();
-    let untouched = caller
-        .create_learning(bindings::Learning {
-            scope: "epic".into(),
-            scope_ref: Some(to.to_string()),
-            ..blank_learning()
-        })
-        .await
-        .unwrap();
-
-    caller.rescope_epic_learnings(from, to).await.unwrap();
-
-    assert_eq!(
-        rows.learning(moved).unwrap().scope_ref,
-        Some(to.to_string())
-    );
-    assert_eq!(
-        rows.learning(untouched).unwrap().scope_ref,
-        Some(to.to_string())
-    );
 }
 
 #[tokio::test]

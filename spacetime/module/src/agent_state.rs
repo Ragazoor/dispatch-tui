@@ -475,10 +475,10 @@ pub fn try_record_stop(
     let Some(row) = ctx.db.tasks().id().find(id) else {
         return Err(format!("task {id} not found"));
     };
+    require_acting_for_task_host(ctx, &row)?;
     if row.status != RUNNING {
         return Err(format!("task {id} is not running"));
     }
-    require_acting_for_task_host(ctx, &row)?;
     // No current agent holds no subagents and no background work: the Stop
     // flips at once (A15).
     let Some(agent) = current_agent(&AgentTables(ctx), id) else {
@@ -556,17 +556,9 @@ pub fn background_wait_cutoff(now: &str) -> Result<String, String> {
 /// tick asks; this write decides, against committed state, so a wake-up
 /// prompt that voided the Stop in between leaves nothing to apply. A row that
 /// does not qualify is a silent no-op. The clock is the store's own
-/// (`ctx.timestamp`); the `now` argument stays only so the reducer's signature, and
-/// the generated client bindings with it, do not change. The module owns the
-/// cap and subtracts it itself.
+/// (`ctx.timestamp`). The module owns the cap and subtracts it itself.
 #[spacetimedb::reducer]
-pub fn expire_background_wait(
-    ctx: &ReducerContext,
-    id: i64,
-    now: String,
-) -> Result<(), String> {
-    // Not the argument: see above.
-    let _ = now;
+pub fn expire_background_wait(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     let cutoff = background_wait_cutoff(&crate::support::now(ctx))?;
     let Some(row) = hook_task(ctx, id)? else {
         return Ok(());

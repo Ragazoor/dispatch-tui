@@ -855,7 +855,6 @@ fn provision_worktree_pr_head_missing_from_origin_aborts_rather_than_using_local
         err.to_string().contains("feature-x"),
         "error should name the missing branch, got: {err}"
     );
-    assert!(crate::dispatch::is_setup_refusal(&err), "{err:#}");
 
     let calls = mock.recorded_calls();
     assert!(

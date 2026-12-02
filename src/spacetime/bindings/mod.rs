@@ -129,7 +129,6 @@ pub mod request_dispatch_reducer;
 pub mod request_exit_session_reducer;
 pub mod request_feed_refresh_reducer;
 pub mod request_wrap_up_reducer;
-pub mod rescope_epic_learnings_reducer;
 pub mod resolve_waiting_item_reducer;
 pub mod restart_orchestrator_reducer;
 pub mod retired_feed_item_type;
@@ -353,7 +352,6 @@ pub use request_dispatch_reducer::request_dispatch;
 pub use request_exit_session_reducer::request_exit_session;
 pub use request_feed_refresh_reducer::request_feed_refresh;
 pub use request_wrap_up_reducer::request_wrap_up;
-pub use rescope_epic_learnings_reducer::rescope_epic_learnings;
 pub use resolve_waiting_item_reducer::resolve_waiting_item;
 pub use restart_orchestrator_reducer::restart_orchestrator;
 pub use retired_feed_item_type::RetiredFeedItem;
@@ -582,7 +580,6 @@ pub enum Reducer {
     },
     ExpireBackgroundWait {
         id: i64,
-        now: String,
     },
     FailInterruptedDispatchRequests {
         host: String,
@@ -709,7 +706,6 @@ pub enum Reducer {
     },
     RecordUsageEvent {
         row: UsageEvent,
-        cap: i64,
     },
     RecordUserPromptSubmit {
         id: i64,
@@ -792,10 +788,6 @@ pub enum Reducer {
         task_id: i64,
         host: String,
         action: String,
-    },
-    RescopeEpicLearnings {
-        from: i64,
-        to: i64,
     },
     ResolveWaitingItem {
         id: i64,
@@ -1079,7 +1071,6 @@ impl __sdk::Reducer for Reducer {
             Reducer::RequestExitSession { .. } => "request_exit_session",
             Reducer::RequestFeedRefresh { .. } => "request_feed_refresh",
             Reducer::RequestWrapUp { .. } => "request_wrap_up",
-            Reducer::RescopeEpicLearnings { .. } => "rescope_epic_learnings",
             Reducer::ResolveWaitingItem { .. } => "resolve_waiting_item",
             Reducer::RestartOrchestrator { .. } => "restart_orchestrator",
             Reducer::SaveRepoPath { .. } => "save_repo_path",
@@ -1348,10 +1339,8 @@ Reducer::ClearReadyMark{
 }),
             Reducer::ExpireBackgroundWait{
                 id,
-                now,
 }             => __sats::bsatn::to_vec(&expire_background_wait_reducer::ExpireBackgroundWaitArgs {
                 id: id.clone(),
-                now: now.clone(),
 }),
             Reducer::FailInterruptedDispatchRequests{
                 host,
@@ -1575,10 +1564,8 @@ Reducer::RaiseOrchestratorDownItem{
 }),
             Reducer::RecordUsageEvent{
                 row,
-                cap,
 }             => __sats::bsatn::to_vec(&record_usage_event_reducer::RecordUsageEventArgs {
                 row: row.clone(),
-                cap: cap.clone(),
 }),
             Reducer::RecordUserPromptSubmit{
                 id,
@@ -1727,13 +1714,6 @@ Reducer::RaiseOrchestratorDownItem{
                 task_id: task_id.clone(),
                 host: host.clone(),
                 action: action.clone(),
-}),
-            Reducer::RescopeEpicLearnings{
-                from,
-                to,
-}             => __sats::bsatn::to_vec(&rescope_epic_learnings_reducer::RescopeEpicLearningsArgs {
-                from: from.clone(),
-                to: to.clone(),
 }),
             Reducer::ResolveWaitingItem{
                 id,

@@ -38,7 +38,7 @@ fn the_request_timeout_is_sixty_seconds_and_the_backstop_grace_ten() {
 fn the_deadline_is_requested_at_plus_the_timeout() {
     assert_eq!(
         dispatch_request_deadline("2026-09-19 12:34:56.789"),
-        "2026-09-19 12:35:56.789"
+        Ok("2026-09-19 12:35:56.789".to_string())
     );
 }
 
@@ -68,7 +68,7 @@ fn requested_and_provisioning_are_open_and_the_finished_states_are_not() {
 /// and every result column absent.
 #[test]
 fn a_new_request_is_requested_on_the_requesting_host() {
-    let row = new_dispatch_request(1, HOST_A, "research", "mcp", NOW);
+    let row = new_dispatch_request(1, HOST_A, "research", "mcp", NOW).unwrap();
     assert_eq!(row.task_id, 1);
     assert_eq!(row.kind, "dispatch");
     assert_eq!(row.host, HOST_A);
@@ -88,15 +88,16 @@ fn a_new_request_is_requested_on_the_requesting_host() {
 /// it from a copy of the config (D4).
 #[test]
 fn a_new_request_stores_its_deadline() {
-    let row = new_dispatch_request(1, HOST_A, "dispatch", "user", NOW);
+    let row = new_dispatch_request(1, HOST_A, "dispatch", "user", NOW).unwrap();
     assert_eq!(row.deadline, "2026-10-10 12:01:00.000");
-    assert_eq!(row.deadline, dispatch_request_deadline(&row.requested_at));
+    assert_eq!(Ok(row.deadline), dispatch_request_deadline(&row.requested_at));
 }
 
 #[test]
-fn an_unparseable_requested_at_has_no_deadline() {
-    assert_eq!(dispatch_request_deadline(""), "");
-    assert_eq!(dispatch_request_deadline("yesterday"), "");
+fn an_unparseable_requested_at_is_refused() {
+    assert!(dispatch_request_deadline("").is_err());
+    assert!(dispatch_request_deadline("yesterday").is_err());
+    assert!(new_dispatch_request(1, HOST_A, "dispatch", "user", "yesterday").is_err());
 }
 
 #[test]
@@ -337,7 +338,7 @@ fn a_dispatched_report_records_whether_the_worktree_was_reused() {
 #[test]
 fn a_dispatched_report_past_the_deadline_is_refused() {
     let row = DispatchRequest {
-        deadline: dispatch_request_deadline(NOW),
+        deadline: dispatch_request_deadline(NOW).unwrap(),
         ..request("provisioning", HOST_A)
     };
     assert!(validate_dispatched_report_in_time(&row, LATER).is_ok());

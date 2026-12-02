@@ -378,7 +378,9 @@ rule ToggleNotifications {
 -- clear its needs_input, nor count, drain or void its subagents and deferred
 -- Stop. A task no host holds has no agent to protect and is answered by any
 -- board, as the board's own is_locally_owned reads it. The store refuses a
--- foreign caller's write in every case (spacetime/module/src/agent_state.rs::require_acting_for_task_host).
+-- foreign caller's write in every case (spacetime/module/src/agent_state.rs::require_acting_for_task_host),
+-- and checks the host before the task's status, so a foreign caller learns
+-- nothing of a task's state from the refusal.
 -- What the hook command then reports differs. Stop and UserPromptSubmit
 -- read any refusal as a no-op, the same as a task that is not running, so
 -- the hook exits 0. The others report it as RejectedEventIsDroppedToo says:
@@ -592,8 +594,8 @@ rule ExpireBackgroundWait {
         -- The tick only asks; a row that no longer qualifies is a silent
         -- no-op. The module owns config.background_wait_cap and the clock it
         -- is counted on: it subtracts the cap from its own transaction time,
-        -- and whatever `now` a board sends is ignored, so no value a board
-        -- sends can shorten a wait. The caller must also act for the task's
+        -- and a board sends no time, so nothing a board sends can shorten a
+        -- wait. The caller must also act for the task's
         -- host (a task no host holds is answered by any board): another
         -- viewer can neither expire a person's wait nor hold their task
         -- running by deferring its Stop. The board reads the same

@@ -243,7 +243,10 @@ config {
 -- orchestration_of(epic) is the core/EpicOrchestration of epic, or null.
 -- covering(epic) is the orchestration of epic or of its nearest ancestor that
 -- has one, or null. covering(task) is covering(task.epic), null for a task
--- with no epic. By OneOrchestratorOnAPath there is never a choice.
+-- with no epic. By OneOrchestratorOnAPath there is never a choice. A parent
+-- chain that names a missing epic, or runs deeper than
+-- core/config.max_epic_depth, has no answer: every rule that reads covering
+-- on it is refused, never read as null.
 --
 -- has_open_work(epic): some task in the epic's subtree is not done.
 -- running_here(epic, host): the tasks in the epic's subtree with status =

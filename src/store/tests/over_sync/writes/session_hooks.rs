@@ -370,20 +370,13 @@ async fn subagent_clear_and_void_pending_stop_is_a_plain_applied_call() {
     );
 }
 
-/// `ExpireBackgroundWait`: the board's `now` reaches the store, in the
-/// fixed-width format `stop_pending_at` and `last_pre_tool_use_at` are
-/// written in; the module subtracts its own cap.
+/// `ExpireBackgroundWait`: the board sends only the task; the module counts
+/// its own cap on its own clock.
 #[tokio::test]
-async fn expire_background_wait_sends_the_boards_now_in_the_store_format() {
+async fn expire_background_wait_sends_only_the_task() {
     let (writer, caller) = writer_with(RecordingCaller::returning(&[]));
 
-    writer
-        .expire_background_wait(TaskId(1), call_at())
-        .await
-        .unwrap();
+    writer.expire_background_wait(TaskId(1)).await.unwrap();
 
-    assert_eq!(
-        caller.sent(),
-        vec![Sent::ExpireBackgroundWait(1, CALL_AT_STORED.to_string())]
-    );
+    assert_eq!(caller.sent(), vec![Sent::ExpireBackgroundWait(1)]);
 }

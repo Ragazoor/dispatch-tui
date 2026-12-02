@@ -72,13 +72,14 @@ fn patching_a_task_to_done_stamps_completion_from_the_stores_clock() {
 }
 
 #[test]
-fn patching_a_missing_task_is_a_silent_no_op() {
+fn patching_a_missing_task_is_refused() {
     let store = Store::new();
-    store
+    let why = store
         .call("alice", |ctx| {
             patch_task(ctx, 404, status_patch("done"), "operator".to_string())
         })
-        .expect("a missing id is not an error");
+        .expect_err("a missing id is refused");
+    assert!(why.contains("task 404 not found"), "{why}");
 }
 
 #[test]
@@ -300,29 +301,12 @@ fn deleting_a_learning_cascades_its_retrievals_and_refuses_when_missing() {
 }
 
 #[test]
-fn a_caller_cannot_lower_the_usage_retention_cap() {
-    let store = Store::new();
-    for i in 1..=5 {
-        store
-            .call("alice", |ctx| {
-                record_usage_event(ctx, usage_event(&format!("action_{i}")), 1)
-            })
-            .expect("record_usage_event");
-    }
-    assert_eq!(
-        store.db().usage_events().iter().count(),
-        5,
-        "a cap of 1 from a caller prunes nothing"
-    );
-}
-
-#[test]
 fn pruning_drops_the_oldest_rows_beyond_the_cap() {
     let store = Store::new();
     for i in 1..=5 {
         store
             .call("alice", |ctx| {
-                record_usage_event(ctx, usage_event(&format!("action_{i}")), 3)
+                record_usage_event(ctx, usage_event(&format!("action_{i}")))
             })
             .expect("record_usage_event");
     }

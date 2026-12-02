@@ -145,38 +145,3 @@ async fn the_store_reaches_the_settings_tables() {
         Some("gh pr list")
     );
 }
-
-/// `rescope_epic_learnings` writes the *learnings* table. Both `learnings`
-/// and `epics` are shared tables as of Phase 10 (task #4914), so this is an
-/// ordinary store operation now — no longer a local write reached
-/// through epic-shaped arguments, which was the anomaly this test used to
-/// document (see `docs/conventions.md`'s store-seam section).
-#[tokio::test]
-async fn rescoping_epic_learnings_is_a_shared_operation() {
-    let db = in_memory_db().await;
-    let shared: &dyn TaskStore = &db;
-
-    let from = shared.create_epic("From", "", None).await.unwrap();
-    let to = shared.create_epic("To", "", None).await.unwrap();
-    let learning = shared
-        .create_learning(CreateLearningRow {
-            kind: crate::models::LearningKind::Convention,
-            summary: "Scoped to an epic",
-            detail: None,
-            scope: crate::models::LearningScope::Epic,
-            scope_ref: Some(&from.id.0.to_string()),
-            tags: &[],
-            source_task_id: None,
-            embedding: None,
-        })
-        .await
-        .unwrap();
-
-    shared.rescope_epic_learnings(from.id, to.id).await.unwrap();
-
-    let moved = shared.get_learning(learning).await.unwrap().unwrap();
-    assert_eq!(
-        moved.scope_ref.as_deref(),
-        Some(to.id.0.to_string().as_str())
-    );
-}

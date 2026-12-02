@@ -10,36 +10,43 @@ const PR_URL_TYPE: &str = "pr";
 
 /// The task written by a PR status report, or `None` when the report changes
 /// nothing: the task is no longer in review, carries no pr-typed url, or
-/// already shows what the report derives. Assumes the strings passed
-/// [`validate_pr_status_report`].
-pub fn apply_pr_status(task: Task, state: &str, review_decision: &str, now: &str) -> Option<Task> {
+/// already shows what the report derives. Strings
+/// [`validate_pr_status_report`] does not know are refused.
+pub fn apply_pr_status(
+    task: Task,
+    state: &str,
+    review_decision: &str,
+    now: &str,
+) -> Result<Option<Task>, String> {
+    validate_pr_status_report(state, review_decision)?;
     if task.status != REVIEW || task.url_type != PR_URL_TYPE {
-        return None;
+        return Ok(None);
     }
     let sub_status = match state.to_uppercase().as_str() {
         "MERGED" => {
-            return Some(Task {
+            return Ok(Some(Task {
                 status: DONE.into(),
                 sub_status: default_sub_status(DONE).into(),
                 completed_at: now.into(),
                 updated_at: now.into(),
                 ..task
-            });
+            }));
         }
         "CLOSED" => "pr_closed",
         // An open PR never overwrites a conflict the user has to resolve.
-        _ if task.sub_status == "conflict" => return None,
+        _ if task.sub_status == "conflict" => return Ok(None),
         _ => match review_decision.to_uppercase().as_str() {
             "APPROVED" => "approved",
             "CHANGES_REQUESTED" => "changes_requested",
-            _ => "awaiting_review",
+            "" | "REVIEW_REQUIRED" => "awaiting_review",
+            other => return Err(format!("unknown PR review decision {other:?}")),
         },
     };
-    (task.sub_status != sub_status).then(|| Task {
+    Ok((task.sub_status != sub_status).then(|| Task {
         sub_status: sub_status.into(),
         updated_at: now.into(),
         ..task
-    })
+    }))
 }
 
 /// Whether the raw strings `gh` printed are ones the module knows. The review
@@ -92,7 +99,7 @@ pub fn report_pr_status(
     let prior_status = task.status.clone();
     let epic_id = task.epic_id;
     let stamp = now(ctx);
-    let Some(mut next) = apply_pr_status(task, &state, &review_decision, &stamp) else {
+    let Some(mut next) = apply_pr_status(task, &state, &review_decision, &stamp)? else {
         return Ok(());
     };
     if should_respawn_phoenix(&prior_status, &next)

@@ -108,13 +108,11 @@ fn current(store: &Store, task: i64) -> Agent {
 }
 
 fn expire(store: &Store, task: i64) {
-    try_expire_as(store, "alice", task, "").expect("expire_background_wait");
+    try_expire_as(store, "alice", task).expect("expire_background_wait");
 }
 
-/// The `now` argument is the client's claim, which the module ignores: the
-/// store's own clock decides.
-fn try_expire_as(store: &Store, who: &str, task: i64, now: &str) -> Result<(), String> {
-    store.call(who, |ctx| expire_background_wait(ctx, task, now.into()))
+fn try_expire_as(store: &Store, who: &str, task: i64) -> Result<(), String> {
+    store.call(who, |ctx| expire_background_wait(ctx, task))
 }
 
 /// `HookStop`: a Stop whose list holds background work defers like one with
@@ -329,20 +327,6 @@ fn mark_pr_learnings_gate_shown_wins_exactly_once() {
     assert!(second.is_err(), "a second call must be refused");
 }
 
-/// The module owns the cap and the clock: no `now` a client sends, however
-/// far ahead or unreadable, shortens the wait.
-#[test]
-fn expire_background_wait_ignores_the_clients_now() {
-    let (store, id) = running_task();
-    try_stop_with(&store, id, "2026-10-10 12:00:00.000", shells(1)).expect("stop");
-    store.advance_secs(60);
-
-    try_expire_as(&store, "alice", id, "2099-01-01 00:00:00.000").expect("a far-future now");
-    try_expire_as(&store, "alice", id, "yesterday").expect("an unreadable now");
-
-    assert_eq!(store.task(id).status, "running");
-}
-
 /// An agent's hooks reach the store through its own host's board: another
 /// person cannot end its wait, nor hold it by deferring its Stop.
 #[test]
@@ -351,7 +335,7 @@ fn the_hook_reducers_require_the_caller_to_act_for_the_tasks_host() {
     try_stop_with(&store, id, "2026-10-10 12:00:00.000", shells(1)).expect("stop");
     store.advance_secs(2 * 60 * 60);
 
-    assert!(try_expire_as(&store, "bob", id, "").is_err());
+    assert!(try_expire_as(&store, "bob", id).is_err());
     assert_eq!(store.task(id).status, "running");
 
     let deferred = store.call("bob", |ctx| {
@@ -359,6 +343,22 @@ fn the_hook_reducers_require_the_caller_to_act_for_the_tasks_host() {
     });
     assert!(deferred.is_err());
     assert_eq!(current(&store, id).stop_pending_at, "2026-10-10 12:00:00.000");
+}
+
+/// The host check comes before the status check, so a viewer learns nothing
+/// about the state of a task whose host they do not own.
+#[test]
+fn a_stop_from_a_viewer_is_refused_for_the_host_before_the_status() {
+    let (store, id) = running_epic_task();
+    try_stop(&store, id, "2026-10-10 12:00:00.000").expect("stop flips");
+    assert_eq!(store.task(id).status, "review");
+
+    let refused = store
+        .call("bob", |ctx| {
+            try_record_stop(ctx, id, "2026-10-10 12:01:00.000".into(), shells(0))
+        })
+        .expect_err("bob may not stop alice's task");
+    assert!(refused.contains("host"), "{refused}");
 }
 
 /// Every hook write carries the same host check as Stop: a viewer who is not

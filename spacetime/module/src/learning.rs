@@ -3,8 +3,8 @@
 use super::*;
 
 /// `source_task_id` is not indexed — nothing else ever looks a learning up by
-/// it, and a full scan on a task delete is the same cost class `rescope_epic_learnings`
-/// already accepts for `scope_ref`.
+/// it, and a full scan on a task delete is the same cost class
+/// `rescope_learnings_of_deleted_epics` already accepts for `scope_ref`.
 pub(crate) fn detach_learnings_from_task(ctx: &ReducerContext, task_id: i64) {
     update_matching_learnings(
         ctx,
@@ -34,8 +34,7 @@ pub(crate) fn detach_learnings_from_task(ctx: &ReducerContext, task_id: i64) {
 
 /// Collect every learning matching `pred`, apply `f`, and write each back.
 /// Shared by every reducer that scans the whole table for a bulk update —
-/// `detach_learnings_from_task`, `rescope_epic_learnings` and
-/// `archive_stale_learnings` all had this collect-then-loop shape separately.
+/// `detach_learnings_from_task` and `archive_stale_learnings` both had this collect-then-loop shape separately.
 pub(crate) fn update_matching_learnings(
     ctx: &ReducerContext,
     pred: impl Fn(&Learning) -> bool,
@@ -172,8 +171,9 @@ pub fn validate_learning_scope(scope: &str, scope_ref: &Option<String>) -> Resul
 
 /// What the one-time retire step makes of a learning recorded under the removed
 /// task scope: archived, so no retrieval returns it, and re-scoped to repo
-/// (the recording task's repo, `""` when that task is gone) so the row stays a
-/// scope every reader parses. `None` for any other row.
+/// (the recording task's repo; the original `scope_ref` text when that task is
+/// gone, so the row names no repo it was not about) so the row stays a scope
+/// every reader parses. `None` for any other row.
 /// Pure, so the tests can pin it.
 pub fn retired_task_scoped_learning(
     row: &Learning,
@@ -181,7 +181,7 @@ pub fn retired_task_scoped_learning(
 ) -> Option<Learning> {
     (row.scope == "task").then(|| Learning {
         scope: "repo".to_string(),
-        scope_ref: Some(source_repo.unwrap_or_default()),
+        scope_ref: source_repo.or_else(|| row.scope_ref.clone()),
         status: "archived".to_string(),
         ..row.clone()
     })
@@ -222,17 +222,37 @@ pub fn retire_task_scoped_learning(ctx: &ReducerContext, row: &Learning) -> Opti
     retired_task_scoped_learning(row, repo)
 }
 
-/// Change some fields of a learning. A missing learning is a silent no-op,
-/// the same bargain [`patch_task`] makes.
+/// Change some fields of a learning.
+/// `store-split.allium: APatchOnAMissingRowIsRefused`.
 #[spacetimedb::reducer]
 pub fn patch_learning(ctx: &ReducerContext, id: i64, patch: LearningPatch) -> Result<(), String> {
     let Some(mut row) = ctx.db.learnings().id().find(id) else {
-        return Ok(());
+        return Err(format!("learning {id} not found"));
     };
+    let was_approved = row.status == "approved";
     if apply_learning_patch(&mut row, patch) {
         row.updated_at = now(ctx);
     }
+    check_approval_reaches_an_epic(ctx, was_approved, &row)?;
     ctx.db.learnings().id().update(row);
+    Ok(())
+}
+
+/// `learnings.allium: ReScopeLearningsOnEpicDelete`: a move into approved of an
+/// epic-scoped learning whose epic is gone is refused. Shared with the board's
+/// in-memory caller.
+pub fn check_approval_reaches_an_epic(
+    r: &impl StoreReads,
+    was_approved: bool,
+    row: &Learning,
+) -> Result<(), String> {
+    if !was_approved && row.status == "approved" && !epic_scope_ref_names_an_epic(r, row) {
+        return Err(format!(
+            "learning {}: epic {} does not exist",
+            row.id,
+            row.scope_ref.as_deref().unwrap_or("")
+        ));
+    }
     Ok(())
 }
 
@@ -310,19 +330,26 @@ pub(crate) fn rescope_learnings_of_deleted_epics(
 
 /// The nearest epic at or above `parent` that `doomed` leaves standing, or
 /// `0` when there is none (`learnings.allium: ReScopeLearningsOnEpicDelete`).
-pub(crate) fn surviving_ancestor(
-    ctx: &ReducerContext,
+/// A doomed epic that is missing, or a chain deeper than [`MAX_EPIC_DEPTH`],
+/// is refused.
+pub fn surviving_ancestor(
+    r: &impl StoreReads,
     parent: i64,
     doomed: &std::collections::HashSet<i64>,
-) -> i64 {
+) -> Result<i64, String> {
     let mut next = parent;
     for _ in 0..MAX_EPIC_DEPTH {
         if next == 0 || !doomed.contains(&next) {
-            return next;
+            return Ok(next);
         }
-        next = ctx.db.epics().id().find(next).map_or(0, |e| e.parent_epic_id);
+        next = r
+            .epic(next)
+            .ok_or_else(|| format!("epic {next} in the delete does not exist"))?
+            .parent_epic_id;
     }
-    0
+    Err(format!(
+        "epic {parent}'s parent chain runs deeper than {MAX_EPIC_DEPTH} epics"
+    ))
 }
 
 /// `learnings.allium: ReScopeLearningsOnEpicDelete`: archive every approved
@@ -361,33 +388,6 @@ pub fn archived_if_orphaned(ctx: &ReducerContext, row: &Learning) -> Option<Lear
         updated_at: now(ctx),
         ..row.clone()
     })
-}
-
-/// Re-scope every epic-scoped learning pointing at `from` to `to` instead.
-///
-/// Epic-shaped arguments, a `learnings` write — see `docs/conventions.md`'s
-/// store seam section for why this sits here rather than being folded into
-/// an epic reducer, and `ReScopeLearningsOnEpicDelete` in
-/// `docs/specs/learnings.allium` for the rule this implements. `scope_ref` is
-/// not an embedding input, so no row's `embedding` is touched.
-#[spacetimedb::reducer]
-pub fn rescope_epic_learnings(ctx: &ReducerContext, from: i64, to: i64) -> Result<(), String> {
-    rescope_learnings(ctx, from, to);
-    Ok(())
-}
-
-/// [`rescope_epic_learnings`]'s body.
-pub(crate) fn rescope_learnings(ctx: &ReducerContext, from: i64, to: i64) {
-    let from_ref = from.to_string();
-    let to_ref = to.to_string();
-    update_matching_learnings(
-        ctx,
-        |l| l.scope == "epic" && l.scope_ref.as_deref() == Some(from_ref.as_str()),
-        |row| Learning {
-            scope_ref: Some(to_ref.clone()),
-            ..row
-        },
-    );
 }
 
 /// Record that `learning_id` was surfaced to `task_id` via `source`.

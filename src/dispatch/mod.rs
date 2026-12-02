@@ -109,9 +109,8 @@ pub use orchestrator::{
 pub(crate) use prompts::RESEARCH_AGENT_INTRO;
 pub use prompts::{effective_review_command, EpicContext};
 pub use request_host::{
-    is_setup_refusal, DeadlineRunner, DispatchRequestObserver, SessionRequestObserver, SessionWork,
-    SetupRefusal, DEADLINE_PASSED, EXIT_SESSION_TEARDOWN_TIMEOUT, MOVED_BACK_TO_BACKLOG,
-    MOVED_TO_DONE, WRAP_UP_REBASE_TIMEOUT,
+    DeadlineRunner, DispatchRequestObserver, SessionRequestObserver, SessionWork, DEADLINE_PASSED,
+    EXIT_SESSION_TEARDOWN_TIMEOUT, MOVED_BACK_TO_BACKLOG, MOVED_TO_DONE, WRAP_UP_REBASE_TIMEOUT,
 };
 pub use split_panes::{
     join_task_window_into_pane, kill_task_window, kill_task_window_if_present, respawn_pinned_pane,

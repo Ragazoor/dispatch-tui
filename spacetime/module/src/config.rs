@@ -784,9 +784,8 @@ pub fn epics_losing_coverage(
 // -- Usage events (Phase 11, task #4915) -------------------------------------
 
 /// How many usage events the store keeps, across everyone. The store owns this
-/// rule: a caller's `cap` can only raise it (task #99229), because the oldest
-/// rows go for every recorder, and a cap of 1 would wipe the telemetry the
-/// keybinding analysis reads as "unused".
+/// rule, because the oldest rows go for every recorder, and a caller's low cap
+/// would wipe the telemetry the keybinding analysis reads as "unused".
 pub const USAGE_EVENT_CAP: i64 = 100_000;
 
 /// How far past the cap the table may grow before a prune runs. A prune scans
@@ -795,9 +794,6 @@ pub const USAGE_EVENT_CAP: i64 = 100_000;
 pub const USAGE_PRUNE_SLACK: u64 = 1_000;
 
 /// Record one usage event, then drop the oldest rows beyond the retention cap.
-///
-/// `cap` is a hint that can only raise the cap above [`USAGE_EVENT_CAP`]; a
-/// non-positive one is still refused.
 ///
 /// The prune is the store's half of the cap the SQLite path enforced with a
 /// `DELETE ... WHERE id <= MAX(id) - cap` in the same transaction as the
@@ -808,10 +804,7 @@ pub const USAGE_PRUNE_SLACK: u64 = 1_000;
 /// No caller needs the new row's id — recording returns nothing — so there is
 /// no read-back and nothing for an own-creations read-back to cover.
 #[spacetimedb::reducer]
-pub fn record_usage_event(ctx: &ReducerContext, row: UsageEvent, cap: i64) -> Result<(), String> {
-    if cap <= 0 {
-        return Err(format!("usage cap must be positive, got {cap}"));
-    }
+pub fn record_usage_event(ctx: &ReducerContext, row: UsageEvent) -> Result<(), String> {
     // The inserted row's own id IS the highest id, because `#[auto_inc]`
     // never hands out anything but the next value — no need to scan the
     // table for a max that insert already told us.
@@ -821,9 +814,8 @@ pub fn record_usage_event(ctx: &ReducerContext, row: UsageEvent, cap: i64) -> Re
         recorded_by: caller_identity(ctx),
         ..row
     });
-    let cap = cap.max(USAGE_EVENT_CAP);
-    if ctx.db.usage_events().count() > cap as u64 + USAGE_PRUNE_SLACK {
-        prune_usage_events(ctx, inserted.id, cap);
+    if ctx.db.usage_events().count() > USAGE_EVENT_CAP as u64 + USAGE_PRUNE_SLACK {
+        prune_usage_events(ctx, inserted.id, USAGE_EVENT_CAP);
     }
     Ok(())
 }

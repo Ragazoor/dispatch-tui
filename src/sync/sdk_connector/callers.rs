@@ -45,16 +45,15 @@ use crate::spacetime::bindings::{
     report_feed_request_failed as _, report_pr_status as _, report_pr_unreadable as _,
     report_session_request_done as _, report_session_request_failed as _, request_dispatch as _,
     request_exit_session as _, request_feed_refresh as _, request_wrap_up as _,
-    rescope_epic_learnings as _, resolve_waiting_item as _, restart_orchestrator as _,
-    save_repo_path as _, save_setting as _, set_bookmark as _, set_default_wrap_up_mode as _,
-    set_display_name as _, set_epic_group_by_repo as _, set_managed_feed_settings as _,
-    set_task_epic as _, set_verify_command as _, start_orchestrator_session as _,
-    subagent_clear as _, subagent_clear_and_void_pending_stop as _, subagent_start as _,
-    subagent_stop as _, subscribe_to_epic as _, switch_orchestrator_off as _,
-    switch_orchestrator_on as _, try_record_stop as _, unlink_work_package_item as _,
-    unsubscribe_from_epic as _, update_epic as _, update_task as _,
-    update_work_package_with_links as _, write_epic_note as _, DbConnection,
-    OwnEpicsTableAccess as _, OwnPackagesTableAccess as _, OwnTasksTableAccess as _,
+    resolve_waiting_item as _, restart_orchestrator as _, save_repo_path as _, save_setting as _,
+    set_bookmark as _, set_default_wrap_up_mode as _, set_display_name as _,
+    set_epic_group_by_repo as _, set_managed_feed_settings as _, set_task_epic as _,
+    set_verify_command as _, start_orchestrator_session as _, subagent_clear as _,
+    subagent_clear_and_void_pending_stop as _, subagent_start as _, subagent_stop as _,
+    subscribe_to_epic as _, switch_orchestrator_off as _, switch_orchestrator_on as _,
+    try_record_stop as _, unlink_work_package_item as _, unsubscribe_from_epic as _,
+    update_epic as _, update_task as _, update_work_package_with_links as _, write_epic_note as _,
+    DbConnection, OwnEpicsTableAccess as _, OwnPackagesTableAccess as _, OwnTasksTableAccess as _,
     VisibleDispatchRequestsTableAccess as _, VisibleEpicNotesTableAccess as _,
     VisibleLearningsTableAccess as _, VisibleSessionRequestsTableAccess as _,
     VisibleWaitingItemsTableAccess as _,
@@ -826,18 +825,6 @@ impl ReducerCaller for SdkReducerCaller {
         answered_call!(self, "the learning deletion", delete_learning_then(id.0))
     }
 
-    async fn rescope_epic_learnings(
-        &self,
-        from: EpicId,
-        to: EpicId,
-    ) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(
-            self,
-            "the learning re-scope",
-            rescope_epic_learnings_then(from.0, to.0)
-        )
-    }
-
     async fn record_learning_retrieval(
         &self,
         task_id: TaskId,
@@ -887,9 +874,8 @@ impl ReducerCaller for SdkReducerCaller {
     async fn record_usage_event(
         &self,
         row: bindings::UsageEvent,
-        cap: i64,
     ) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(self, "the usage event", record_usage_event_then(row, cap))
+        answered_call!(self, "the usage event", record_usage_event_then(row))
     }
 
     async fn own_usage_summary(
@@ -1116,15 +1102,11 @@ impl ReducerCaller for SdkReducerCaller {
         .await
     }
 
-    async fn expire_background_wait(
-        &self,
-        id: TaskId,
-        now: DateTime<Utc>,
-    ) -> anyhow::Result<ReducerOutcome> {
+    async fn expire_background_wait(&self, id: TaskId) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the background wait",
-            expire_background_wait_then(id.0, encode::stamp(now))
+            expire_background_wait_then(id.0)
         )
     }
 

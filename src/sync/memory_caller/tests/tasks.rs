@@ -81,13 +81,16 @@ async fn create_task_refuses_an_epicless_task_with_no_owner() {
 }
 
 #[tokio::test]
-async fn patch_task_on_a_missing_id_is_a_silent_no_op() {
+async fn patch_task_on_a_missing_id_is_refused() {
     let (caller, _rows) = caller();
     let outcome = caller
         .patch_task(TaskId(999), blank_task_patch(), "operator".to_string())
         .await
         .unwrap();
-    assert!(matches!(outcome, ReducerOutcome::Applied(_)));
+    assert!(
+        matches!(&outcome, ReducerOutcome::Refused(why) if why == "task 999 not found"),
+        "{outcome:?}"
+    );
 }
 
 #[tokio::test]

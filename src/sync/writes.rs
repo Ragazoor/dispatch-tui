@@ -417,7 +417,6 @@ pub trait ReducerCaller: Send + Sync {
         patch: bindings::LearningPatch,
     ) -> Result<ReducerOutcome>;
     async fn delete_learning(&self, id: LearningId) -> Result<ReducerOutcome>;
-    async fn rescope_epic_learnings(&self, from: EpicId, to: EpicId) -> Result<ReducerOutcome>;
     async fn record_learning_retrieval(
         &self,
         task_id: TaskId,
@@ -437,11 +436,7 @@ pub trait ReducerCaller: Send + Sync {
     // No id readback: recording an event returns nothing to the caller, so
     // there is no content-matched create like `create_task`/`create_learning`
     // need.
-    async fn record_usage_event(
-        &self,
-        row: bindings::UsageEvent,
-        cap: i64,
-    ) -> Result<ReducerOutcome>;
+    async fn record_usage_event(&self, row: bindings::UsageEvent) -> Result<ReducerOutcome>;
     /// The caller's usage events, grouped by the store (`own_usage_summary`).
     ///
     /// A read, not a write, and not a reducer: usage is served on demand
@@ -519,14 +514,10 @@ pub trait ReducerCaller: Send + Sync {
         stop_pending_at: DateTime<Utc>,
         background: crate::models::BackgroundWork,
     ) -> Result<Option<bool>>;
-    /// `ExpireBackgroundWait`: the module subtracts its own cap from `now` and
-    /// applies the deferred Stop if the wait still qualifies, and is a silent
-    /// no-op otherwise.
-    async fn expire_background_wait(
-        &self,
-        id: TaskId,
-        now: DateTime<Utc>,
-    ) -> Result<ReducerOutcome>;
+    /// `ExpireBackgroundWait`: the module subtracts its own cap from its own
+    /// clock and applies the deferred Stop if the wait still qualifies, and is
+    /// a silent no-op otherwise.
+    async fn expire_background_wait(&self, id: TaskId) -> Result<ReducerOutcome>;
     async fn record_pre_tool_use(
         &self,
         id: TaskId,

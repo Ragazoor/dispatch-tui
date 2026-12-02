@@ -40,7 +40,7 @@ fn a_restored_task_scoped_learning_lands_retired() {
         .expect("seed_learnings");
     let row = store.db().learnings().id().find(1).expect("row");
     assert_eq!(row.scope, "repo");
-    assert_eq!(row.scope_ref.as_deref(), Some(""));
+    assert_eq!(row.scope_ref.as_deref(), Some("404"));
     assert_eq!(row.status, "archived");
 }
 

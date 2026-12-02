@@ -424,8 +424,19 @@ use super::*;
 /// the new `set_default_wrap_up_mode`. A board on an older build mirrors a
 /// create without it.
 ///
+/// Bumped: reducers refuse a write their rules cannot apply instead of
+/// skipping it: a patch of a missing task or learning, a broken or too-deep
+/// epic chain, an unreadable request deadline, an unknown session kind or PR
+/// review state, a feed item the task rules refuse (which refuses the whole
+/// ingest), and the approval of a learning whose epic is gone
+/// (`store-split.allium: APatchOnAMissingRowIsRefused`, `feeds.allium`,
+/// `learnings.allium`). A kept feed card moved back to backlog is no longer
+/// deleted by the next ingest. `rescope_epic_learnings` is gone,
+/// `record_usage_event` takes no cap and `expire_background_wait` no `now`.
+/// A board on an older build calls reducers whose signatures changed.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 79;
+pub const RULES_VERSION: i64 = 80;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

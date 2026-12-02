@@ -86,7 +86,7 @@ fn covered_task(r: &impl StoreReads, o: &Orchestrator, task_id: i64) -> Result<T
     let task = r
         .task(task_id)
         .ok_or_else(|| format!("task {task_id} not found"))?;
-    match covering_orchestration(r, task.epic_id) {
+    match covering_orchestration(r, task.epic_id)? {
         Some(on) if on.epic_id == o.epic_id => Ok(task),
         _ => Err(format!(
             "task {task_id} is not in epic {}, which {} orchestrates",
@@ -263,12 +263,24 @@ pub fn check_orchestrator_trouble(
 
 /// `TaskEnteringReviewIsLogged`: the entry for a write from `prior` to
 /// `next`, or `None` when it is no move into review of a covered task.
-pub fn review_entry(r: &impl StoreReads, prior: &Task, next: &Task) -> Option<OrchestratorLogEntry> {
+pub fn review_entry(
+    r: &impl StoreReads,
+    prior: &Task,
+    next: &Task,
+) -> Result<Option<OrchestratorLogEntry>, String> {
     if prior.status == REVIEW || next.status != REVIEW {
-        return None;
+        return Ok(None);
     }
-    let on = covering_orchestration(r, next.epic_id)?;
-    Some(entry_of(on.epic_id, &next.host, LOG_REVIEW, next.id, REVIEW_ENTERED))
+    let Some(on) = covering_orchestration(r, next.epic_id)? else {
+        return Ok(None);
+    };
+    Ok(Some(entry_of(
+        on.epic_id,
+        &next.host,
+        LOG_REVIEW,
+        next.id,
+        REVIEW_ENTERED,
+    )))
 }
 
 /// `OrchestratorPassesOnToTheOperator`: the item and its `passed_on` entry,
@@ -462,10 +474,15 @@ pub(crate) fn resolve_items_on_finish(ctx: &ReducerContext, prior: &Task, next: 
 }
 
 /// Called by every task write that can move a status.
-pub(crate) fn log_entering_review(ctx: &ReducerContext, prior: &Task, next: &Task) {
-    if let Some(entry) = review_entry(ctx, prior, next) {
+pub(crate) fn log_entering_review(
+    ctx: &ReducerContext,
+    prior: &Task,
+    next: &Task,
+) -> Result<(), String> {
+    if let Some(entry) = review_entry(ctx, prior, next)? {
         insert_log_entry(ctx, entry);
     }
+    Ok(())
 }
 
 /// Called with every delete of a task row.

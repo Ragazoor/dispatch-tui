@@ -380,12 +380,8 @@ impl TaskCrud for Store {
         )
     }
 
-    async fn expire_background_wait(
-        &self,
-        id: TaskId,
-        now: chrono::DateTime<chrono::Utc>,
-    ) -> Result<()> {
-        self.caller.expire_background_wait(id, now).await?.applied()
+    async fn expire_background_wait(&self, id: TaskId) -> Result<()> {
+        self.caller.expire_background_wait(id).await?.applied()
     }
 
     async fn record_pre_tool_use(

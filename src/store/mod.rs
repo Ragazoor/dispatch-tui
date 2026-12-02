@@ -311,11 +311,7 @@ pub trait TaskCrud: TaskRead {
     /// the Stop and from the latest tool call. The module owns the cap and
     /// decides against committed state; a row that does not qualify is left
     /// alone.
-    async fn expire_background_wait(
-        &self,
-        id: TaskId,
-        now: chrono::DateTime<chrono::Utc>,
-    ) -> Result<()>;
+    async fn expire_background_wait(&self, id: TaskId) -> Result<()>;
     /// Apply a `PreToolUse`/`PostToolUse` hook to `id`: stamp
     /// `last_pre_tool_use_at` and set `sub_status`, only while the task is
     /// still running.
@@ -1200,16 +1196,6 @@ pub trait LearningStore: Send + Sync {
     /// Sets status = archived and updated_at = now. Returns the number of rows
     /// affected. See docs/specs/learnings.allium: ArchiveStaleLearning.
     async fn archive_stale_learnings(&self, cutoff: chrono::DateTime<chrono::Utc>) -> Result<u64>;
-
-    /// Re-scope all epic-scoped learnings whose scope_ref = `from` to `to`.
-    /// Used when a repo-group sub-epic is deleted, so its learnings are not
-    /// left pointing at a deleted epic id. scope_ref is not an embedding
-    /// input, so no re-embed obligation.
-    ///
-    /// Epic-shaped arguments, local-table write. It sat on [`EpicCrud`] until
-    /// the store seam was drawn, which would have obliged a shared-table
-    /// backend to implement a write against a table it does not hold.
-    async fn rescope_epic_learnings(&self, from: EpicId, to: EpicId) -> Result<()>;
 }
 
 // ---------------------------------------------------------------------------

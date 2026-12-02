@@ -409,10 +409,7 @@ mod unconnected {
         );
         refused(
             "expire_background_wait",
-            caller
-                .expire_background_wait(TaskId(1), Utc::now())
-                .await
-                .unwrap_err(),
+            caller.expire_background_wait(TaskId(1)).await.unwrap_err(),
         );
         refused(
             "ensure_managed_epics",

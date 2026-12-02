@@ -735,3 +735,48 @@ fn an_orchestrators_name_skips_one_another_orchestrator_holds() {
     assert_eq!(held.name, AGENT_NAMES[0]);
     assert_eq!(row.name, AGENT_NAMES[1]);
 }
+
+/// An epic 2 whose parent, epic 9, does not exist.
+fn broken_chain() -> Store {
+    Store {
+        epics: vec![epic(2, 9, "alice")],
+        tasks: vec![task(5, 2, "alice", "")],
+        ..Store::default()
+    }
+}
+
+#[test]
+fn a_chain_naming_a_missing_epic_is_refused_not_read_as_uncovered() {
+    let store = broken_chain();
+    let why = covering_orchestration(&store, 2).unwrap_err();
+    assert!(why.contains("epic 9"), "{why}");
+    assert!(check_start_limit(&store, &store.tasks[0], "h1").is_err());
+}
+
+#[test]
+fn a_chain_that_loops_is_refused() {
+    let store = Store {
+        epics: vec![epic(1, 2, "alice"), epic(2, 1, "alice")],
+        ..Store::default()
+    };
+    let why = covering_orchestration(&store, 1).unwrap_err();
+    assert!(why.contains("deeper than"), "{why}");
+}
+
+#[test]
+fn switching_on_under_a_broken_chain_is_refused() {
+    let store = Store {
+        epics: vec![epic(2, 9, "alice"), epic(3, 2, "alice")],
+        ..Store::default()
+    };
+    assert!(check_switch_orchestrator_on(&store, 3, None, None).is_err());
+}
+
+#[test]
+fn a_whole_chain_with_no_switch_is_uncovered() {
+    let store = Store {
+        epics: vec![epic(1, 0, "alice"), epic(2, 1, "alice")],
+        ..Store::default()
+    };
+    assert_eq!(covering_orchestration(&store, 2), Ok(None));
+}

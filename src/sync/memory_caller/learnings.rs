@@ -5,12 +5,12 @@ use chrono::{DateTime, Utc};
 
 use dispatch_spacetime_module as module;
 
-use crate::models::{EpicId, LearningId, LearningVerdict, RetrievalSource, TaskId};
+use crate::models::{LearningId, LearningVerdict, RetrievalSource, TaskId};
 use crate::spacetime::bindings;
 
 use super::super::encode;
 use super::super::writes::{ReducerOutcome, StoreRefusal};
-use super::{MemoryReducerCaller, Tables, MAX_EPIC_DEPTH};
+use super::{MemoryReducerCaller, Tables};
 
 impl MemoryReducerCaller {
     /// `source_task_id` is not indexed here either — mirrors the module's own
@@ -37,8 +37,7 @@ impl MemoryReducerCaller {
 
     /// Collect every learning matching `pred`, apply `f`, and write each
     /// back — mirrors the module's own `update_matching_learnings`. Shared by
-    /// `detach_learnings_from_task`, `rescope_epic_learnings` and
-    /// `archive_stale_learnings`.
+    /// `detach_learnings_from_task` and `archive_stale_learnings`.
     pub(super) fn update_matching_learnings(
         &self,
         tables: &mut Tables,
@@ -132,12 +131,16 @@ impl MemoryReducerCaller {
         let id = id.0;
         let mut tables = self.lock();
         let Some(mut row) = tables.learnings.get(&id).cloned() else {
-            return Ok(ReducerOutcome::Applied(vec![]));
+            return Ok(ReducerOutcome::Refused(format!("learning {id} not found")));
         };
         let patch = module::LearningPatch::from(patch);
+        let was_approved = row.status == "approved";
         // The module's `patch_learning`: an embedding alone is not content.
         if module::apply_learning_patch(&mut row, patch) {
             row.updated_at = self.now();
+        }
+        if let Err(why) = module::check_approval_reaches_an_epic(&*tables, was_approved, &row) {
+            return Ok(ReducerOutcome::Refused(why));
         }
         tables.learnings.insert(id, row.clone());
         self.rows.upsert_learning(&row.into());
@@ -228,46 +231,6 @@ impl MemoryReducerCaller {
                 }
             },
         );
-    }
-
-    /// Mirrors the module's `surviving_ancestor`.
-    pub(super) fn surviving_ancestor(
-        tables: &Tables,
-        parent: i64,
-        doomed: &std::collections::HashSet<i64>,
-    ) -> i64 {
-        let mut next = parent;
-        for _ in 0..MAX_EPIC_DEPTH {
-            if next == 0 || !doomed.contains(&next) {
-                return next;
-            }
-            next = tables.epics.get(&next).map_or(0, |e| e.parent_epic_id);
-        }
-        0
-    }
-
-    /// Mirrors the module's `rescope_learnings`.
-    pub(super) fn rescope_learnings(&self, tables: &mut Tables, from: i64, to: i64) {
-        let from_ref = from.to_string();
-        let to_ref = to.to_string();
-        self.update_matching_learnings(
-            tables,
-            |l| l.scope == "epic" && l.scope_ref.as_deref() == Some(from_ref.as_str()),
-            |row| module::Learning {
-                scope_ref: Some(to_ref.clone()),
-                ..row
-            },
-        );
-    }
-
-    pub(super) fn apply_rescope_epic_learnings(
-        &self,
-        from: EpicId,
-        to: EpicId,
-    ) -> Result<ReducerOutcome> {
-        let mut tables = self.lock();
-        self.rescope_learnings(&mut tables, from.0, to.0);
-        Ok(ReducerOutcome::Applied(vec![]))
     }
 
     pub(super) fn apply_record_learning_retrieval(

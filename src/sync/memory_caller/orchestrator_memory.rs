@@ -333,10 +333,11 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         prior: &module::Task,
         next: &module::Task,
-    ) {
-        if let Some(entry) = module::review_entry(&*tables, prior, next) {
+    ) -> Result<(), String> {
+        if let Some(entry) = module::review_entry(&*tables, prior, next)? {
             self.insert_log_entry(tables, entry);
         }
+        Ok(())
     }
 
     /// Mirrors the module's `resolve_items_of_deleted_task`.

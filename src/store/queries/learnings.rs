@@ -5,7 +5,7 @@
 use anyhow::Result;
 
 use crate::models::{
-    EpicId, Learning, LearningId, LearningRetrieval, LearningVerdict, RetrievalSource, TaskId,
+    Learning, LearningId, LearningRetrieval, LearningVerdict, RetrievalSource, TaskId,
 };
 use crate::sync::encode;
 
@@ -74,13 +74,6 @@ impl super::super::LearningStore for Store {
             .await?
             .applied()?;
         Ok(0)
-    }
-
-    async fn rescope_epic_learnings(&self, from: EpicId, to: EpicId) -> Result<()> {
-        self.caller
-            .rescope_epic_learnings(from, to)
-            .await?
-            .applied()
     }
 }
 

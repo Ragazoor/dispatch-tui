@@ -120,30 +120,12 @@ fn dispatch_agent_fails_fast_with_empty_repo_path() {
     let mut task = make_task("/some/repo");
     task.repo_path = "".to_string();
     let result = dispatch_agent(&task, "atlas", &mock, &mock, None);
-    let err = result.expect_err("an empty repo path is refused");
-    let msg = err.to_string();
+    assert!(result.is_err());
+    let msg = result.unwrap_err().to_string();
     assert!(
         msg.contains("Repository path"),
         "error should mention 'Repository path', got: {msg}"
     );
-    assert!(crate::dispatch::is_setup_refusal(&err), "{err:#}");
-}
-
-/// `SetupRefusalsLogBelowWarn` (docs/specs/dispatch.allium): the operator
-/// clears this by editing the task, so it is a setup refusal.
-#[test]
-fn dispatch_agent_into_a_missing_directory_is_a_setup_refusal() {
-    let mock = MockProcessRunner::new(vec![]);
-    let task = make_task("/nonexistent/dispatch-test-repo");
-
-    let err = dispatch_agent(&task, "atlas", &mock, &mock, None)
-        .expect_err("a missing repo directory is refused");
-
-    assert!(
-        format!("{err:#}").contains("Directory does not exist"),
-        "{err:#}"
-    );
-    assert!(crate::dispatch::is_setup_refusal(&err), "{err:#}");
 }
 
 // --- check_pr_status tests ---

@@ -89,22 +89,22 @@ impl MemoryReducerCaller {
         None
     }
 
-    fn delete_if_empty_repo_group(&self, tables: &mut Tables, epic_id: i64) {
+    fn delete_if_empty_repo_group(&self, tables: &mut Tables, epic_id: i64) -> Result<(), String> {
         let Some(epic) = tables.epics.get(&epic_id).cloned() else {
-            return;
+            return Ok(());
         };
         if epic.origin != module::REPO_GROUP_ORIGIN {
-            return;
+            return Ok(());
         }
         let has_tasks = tables.tasks.values().any(|t| t.epic_id == epic_id);
         let has_children = tables.epics.values().any(|e| e.parent_epic_id == epic_id);
         if has_tasks || has_children {
             self.recalculate_epic_chain(tables, epic_id);
-            return;
+            return Ok(());
         }
         let doomed = Self::collect_epic_subtree_ids(tables, epic_id);
         self.rescope_learnings_of_deleted_epics(tables, &doomed, epic.parent_epic_id);
-        self.delete_epic_subtree_with_feed_cleanup(tables, epic_id, &doomed);
+        self.delete_epic_subtree_with_feed_cleanup(tables, epic_id, &doomed)
     }
 
     /// Mirrors the module's `relink_task`: the write, no recalculation.
@@ -145,7 +145,7 @@ impl MemoryReducerCaller {
         }
         self.relink_task(tables, task, target)?;
         if current != root {
-            self.delete_if_empty_repo_group(tables, current);
+            self.delete_if_empty_repo_group(tables, current)?;
         }
         self.recalculate_epic_chain(tables, target);
         Ok(())
@@ -285,7 +285,7 @@ impl MemoryReducerCaller {
             for task in tasks {
                 self.relink_task(tables, task, root)?;
             }
-            self.delete_if_empty_repo_group(tables, sub);
+            self.delete_if_empty_repo_group(tables, sub)?;
         }
         self.recalculate_epic_chain(tables, root);
         Ok(())

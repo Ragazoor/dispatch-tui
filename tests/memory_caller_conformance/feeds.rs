@@ -854,3 +854,189 @@ fn ingest_keeps_a_worked_on_feed_task_like_the_real_module() {
         wait_for!(statuses(&rows_real) == want);
     });
 }
+
+/// `feeds.allium: KeepWorkedOnFeedTask` and `UpsertFeedTasks`: a kept card a
+/// person moved back to backlog is not deleted by the next absent cycle, and an
+/// item the store's task rules refuse refuses the whole ingest, on both sides.
+#[test]
+fn memory_caller_keeps_a_kept_card_moved_to_backlog_and_refuses_a_bad_item() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+
+    let instance = Instance::start("memory-caller-kept-backlog");
+    let published = instance.publish(&module_path(), None);
+    assert!(published.status.success(), "{}", describe(&published));
+
+    let rows_real = Arc::new(SharedRows::new());
+    let rows_mem = Arc::new(SharedRows::new());
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    runtime.block_on(async move {
+        let connector = Arc::new(SpacetimeSdkConnector::new(
+            instance.database(),
+            rows_real.clone(),
+        ));
+        let accepted = connector
+            .connect(&instance.host(), None)
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        let mem = MemoryReducerCaller::new(rows_mem.clone(), clock)
+            .with_sender(accepted.identity.clone())
+            .with_identity_rules();
+        connector
+            .subscribe(&SubscriptionRequest::new(
+                accepted.identity.clone(),
+                "host-a",
+            ))
+            .await
+            .unwrap_or_else(|e| panic!("subscribe: {e}"));
+        let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
+        register_profiles(&real, &mem, &accepted.identity).await;
+        let identity = accepted.identity.clone();
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            caller
+                .register_host("host-a".into(), String::new(), identity.clone())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+
+        let mut woken = rows_real.changed();
+        macro_rules! wait_for {
+            ($cond:expr) => {
+                tokio::time::timeout(Duration::from_secs(10), async {
+                    while !$cond {
+                        woken.changed().await.expect("subscription must deliver");
+                    }
+                })
+                .await
+                .unwrap_or_else(|_| panic!("real store never reached the expected state"))
+            };
+        }
+
+        let flat = bindings::Epic {
+            title: "Feed".into(),
+            feed_command: "gh-feed".into(),
+            feed_interval_secs: 60,
+            created_by: identity.clone(),
+            ..blank_epic()
+        };
+        let root = real.create_epic(flat.clone()).await.unwrap().0;
+        wait_for!(rows_real.epic(EpicId(root)).is_some());
+        mem.align_next_epic_id(root);
+        assert_eq!(mem.create_epic(flat).await.unwrap().0, root);
+
+        let ingest = |items: Vec<bindings::FeedIngestItem>| {
+            let real = &real;
+            let mem = &mem;
+            let identity = identity.clone();
+            async move {
+                let r = real
+                    .ingest_feed(
+                        EpicId(root),
+                        items.clone(),
+                        false,
+                        identity.clone(),
+                        "host-a".into(),
+                    )
+                    .await
+                    .unwrap();
+                let m = mem
+                    .ingest_feed(EpicId(root), items, false, identity, "host-a".into())
+                    .await
+                    .unwrap();
+                (r, m)
+            }
+        };
+        let task_of = |rows: &SharedRows, ext: &str| {
+            rows.tasks()
+                .into_iter()
+                .find(|t| t.external_id.as_deref() == Some(ext))
+        };
+        let move_to = |status: &str, sub_status: &str| bindings::TaskPatch {
+            status: Some(status.into()),
+            sub_status: Some(sub_status.into()),
+            ..blank_task_patch()
+        };
+
+        let (r, m) = ingest(vec![ingest_item("k-1", "", &[])]).await;
+        r.applied().unwrap();
+        m.applied().unwrap();
+        wait_for!(task_of(&rows_real, "k-1").is_some());
+        let id_real = task_of(&rows_real, "k-1").unwrap().id;
+        let id_mem = task_of(&rows_mem, "k-1").unwrap().id;
+        for (caller, id) in [
+            (&real as &dyn ReducerCaller, id_real),
+            (&mem as &dyn ReducerCaller, id_mem),
+        ] {
+            caller
+                .patch_task(id, move_to("review", "awaiting_review"), "operator".into())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        wait_for!(task_of(&rows_real, "k-1").is_some_and(|t| t.status == TaskStatus::Review));
+
+        // The item leaves: the worked-on card is kept, in done.
+        let (r, m) = ingest(vec![]).await;
+        r.applied().unwrap();
+        m.applied().unwrap();
+        wait_for!(task_of(&rows_real, "k-1").is_some_and(|t| t.status == TaskStatus::Done));
+        assert_eq!(
+            task_of(&rows_mem, "k-1").map(|t| t.status),
+            Some(TaskStatus::Done)
+        );
+
+        // A person moves it back to backlog; the next absent cycle keeps it.
+        for (caller, id) in [
+            (&real as &dyn ReducerCaller, id_real),
+            (&mem as &dyn ReducerCaller, id_mem),
+        ] {
+            caller
+                .patch_task(id, move_to("backlog", "none"), "operator".into())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        wait_for!(task_of(&rows_real, "k-1").is_some_and(|t| t.status == TaskStatus::Backlog));
+        let (r, m) = ingest(vec![]).await;
+        r.applied().unwrap();
+        m.applied().unwrap();
+        // A refused write below syncs after this ingest, so the real side has
+        // delivered whatever this cycle wrote by then.
+        assert!(
+            task_of(&rows_mem, "k-1").is_some(),
+            "memory deleted the kept card"
+        );
+
+        // An item whose sub_status its status does not allow refuses the ingest.
+        // The item before it writes nothing either.
+        let title_before = task_of(&rows_mem, "k-1").map(|t| t.title);
+        let mut renamed = ingest_item("k-1", "", &[]);
+        renamed.item.title = "renamed by the refused ingest".into();
+        let mut bad = ingest_item("bad-1", "", &[]);
+        bad.item.sub_status = "conflict".into();
+        let (r, m) = ingest(vec![renamed, bad]).await;
+        assert!(
+            matches!(&r, ReducerOutcome::Refused(why) if why.contains("bad-1")),
+            "{r:?}"
+        );
+        assert!(
+            matches!(&m, ReducerOutcome::Refused(why) if why.contains("bad-1")),
+            "{m:?}"
+        );
+        assert!(
+            task_of(&rows_real, "k-1").is_some(),
+            "real deleted the kept card"
+        );
+        assert_eq!(task_of(&rows_real, "k-1").map(|t| t.title), title_before);
+        assert_eq!(task_of(&rows_mem, "k-1").map(|t| t.title), title_before);
+        assert!(task_of(&rows_real, "bad-1").is_none());
+        assert!(task_of(&rows_mem, "bad-1").is_none());
+    });
+}

@@ -50,7 +50,6 @@ fn assert_refused(repo_path: &str, stored: &str) {
         format!("{err:#}").contains(stored),
         "names the stored path: {err:#}"
     );
-    assert!(crate::dispatch::is_setup_refusal(&err), "{err:#}");
     assert!(calls.is_empty(), "nothing is touched: {calls:?}");
 }
 

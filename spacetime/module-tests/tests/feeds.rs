@@ -119,6 +119,60 @@ fn task_exists(store: &Store, id: i64) -> bool {
     store.db().tasks().id().find(id).is_some()
 }
 
+/// `feeds.allium: UpsertFeedTasks`, "A REFUSED WRITE REFUSES THE INGEST": an
+/// item whose sub_status its status does not allow refuses the whole call.
+#[test]
+fn an_item_the_task_rules_refuse_refuses_the_whole_ingest() {
+    let store = Store::new();
+    let epic = feed_epic(&store, "feed", 0);
+    store.register_host_for(HOST_A, "alice");
+    ingest(&store, epic, vec![feed_item("old-1", "absent next", "backlog")], CREATOR);
+    let old = by_external_id(&store, "old-1")[0].id;
+    let mut bad = feed_item("bad-1", "bad", "backlog");
+    bad.sub_status = "conflict".into();
+    let items = vec![feed_item("ok-1", "fine", "backlog"), bad]
+        .into_iter()
+        .map(|item| FeedIngestItem {
+            item,
+            signals: vec![],
+        })
+        .collect();
+    let refused = store
+        .call("alice", |ctx| {
+            ingest_feed(ctx, epic, items, false, CREATOR.into(), HOST_A.into())
+        })
+        .expect_err("a refused item refuses the ingest");
+    assert!(refused.contains("bad-1"), "the refusal names its item: {refused}");
+    assert!(task_exists(&store, old), "a refused cycle removes no card");
+    assert!(by_external_id(&store, "ok-1").is_empty(), "nothing of the cycle lands");
+    assert!(by_external_id(&store, "bad-1").is_empty());
+}
+
+/// `feeds.allium: KeepWorkedOnFeedTask`: a kept card someone moved back to
+/// backlog is not deleted by a later absent cycle.
+#[test]
+fn a_kept_card_moved_back_to_backlog_survives_the_next_absent_cycle() {
+    let store = Store::new();
+    let epic = feed_epic(&store, "feed", 0);
+    ingest(&store, epic, vec![feed_item("k-1", "kept", "backlog")], CREATOR);
+    let id = by_external_id(&store, "k-1")[0].id;
+    store
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("review"), "operator".to_string())
+        })
+        .expect("to review");
+    ingest(&store, epic, vec![], CREATOR);
+    assert_eq!(store.task(id).status, "done");
+    assert!(store.task(id).left_feed);
+    store
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("backlog"), "operator".to_string())
+        })
+        .expect("back to backlog");
+    ingest(&store, epic, vec![], CREATOR);
+    assert!(task_exists(&store, id), "the kept card stays");
+}
+
 /// The two-part contract of a re-poll: fields the feed owns move, fields the
 /// user or the store own do not.
 #[test]

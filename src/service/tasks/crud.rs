@@ -755,7 +755,7 @@ impl TaskService {
     /// counted from the Stop and from the latest tool call. The store
     /// re-checks both against committed state.
     pub async fn expire_background_wait(&self, id: TaskId) -> Result<(), ServiceError> {
-        self.db.expire_background_wait(id, self.clock.now()).await?;
+        self.db.expire_background_wait(id).await?;
         Ok(())
     }
 
@@ -784,26 +784,18 @@ impl TaskService {
     ) -> Result<(), ServiceError> {
         let now = self.stamp_peer_message_sender(sender_id).await?;
         if let Some(target_id) = self.resolve_peer_message_target(target_name).await {
-            // No existence pre-check: patch_task itself is the only
-            // authoritative answer to "does this row still exist", and
-            // checking first would leave a race (the target could be
-            // deleted between the check and the write) that this direct
-            // attempt does not have. A failure here — an unresolvable
-            // target is already handled above; this is specifically "it
-            // resolved but the row is gone by the time we got here" — is
-            // not this call's concern either: the sender's own stamp above
-            // already landed, and a missed *target* stamp is a missed TUI
-            // flash, not a lost message (the message itself travels over
-            // Claude Code's own native delivery, not through this call).
-            if let Err(e) = self
+            let stamped = self
                 .db
                 .patch_task(
                     target_id,
                     &TaskPatch::new().last_peer_message_received_at(Some(now)),
                     &ChangeActor::System(SystemComponent::Hooks),
                 )
-                .await
-            {
+                .await;
+            if let Err(e) = stamped {
+                if self.db.task_exists(target_id).await {
+                    return Err(e.into());
+                }
                 tracing::debug!(
                     target_id = target_id.0,
                     "peer-message target vanished before its stamp landed: {e}"

@@ -510,19 +510,12 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `record_usage_event` + `prune_usage_events`: the
-    /// prune runs in the same call as the insert. `cap` can only raise the
-    /// module's `USAGE_EVENT_CAP`.
+    /// prune runs in the same call as the insert.
     pub(super) fn apply_record_usage_event(
         &self,
         row: bindings::UsageEvent,
-        cap: i64,
     ) -> Result<ReducerOutcome> {
-        if cap <= 0 {
-            return Ok(ReducerOutcome::Refused(format!(
-                "usage cap must be positive, got {cap}"
-            )));
-        }
-        let cap = cap.max(module::USAGE_EVENT_CAP);
+        let cap = module::USAGE_EVENT_CAP;
         let mut tables = self.lock();
         let id = Self::assign_id(0, &mut tables.next_usage_event_id);
         let row = module::UsageEvent {

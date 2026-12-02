@@ -39,7 +39,7 @@ impl MemoryReducerCaller {
             let prior_status = row.status.clone();
             let epic_id = row.epic_id;
             let stamp = self.now();
-            let Some(mut next) = module::apply_pr_status(row, &state, &review_decision, &stamp)
+            let Some(mut next) = module::apply_pr_status(row, &state, &review_decision, &stamp)?
             else {
                 return Ok(());
             };

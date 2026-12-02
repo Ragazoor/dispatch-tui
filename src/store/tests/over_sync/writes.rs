@@ -95,7 +95,7 @@ enum Sent {
     SubagentClear(i64),
     SubagentClearAndVoidPendingStop(i64),
     TryRecordStop(i64, String),
-    ExpireBackgroundWait(i64, String),
+    ExpireBackgroundWait(i64),
     RecordPreToolUse(i64, String, String),
     RecordNotification(i64, String, String),
     RecordUserPromptSubmit(i64, String, String),
@@ -131,11 +131,10 @@ enum Sent {
     PatchLearning(i64, Box<bindings::LearningPatch>),
     DeleteLearning(i64),
     MarkLearningsSorted(Vec<i64>),
-    RescopeEpicLearnings(i64, i64),
     RecordLearningRetrieval(i64, i64, String),
     ApplyLearningVerdicts(usize),
     ArchiveStaleLearnings(String),
-    RecordUsageEvent(Box<bindings::UsageEvent>, i64),
+    RecordUsageEvent(Box<bindings::UsageEvent>),
     OwnUsageSummary(Option<String>, Option<String>, Option<String>, i64),
     CreateWorkPackage(Box<bindings::WorkPackage>),
     CreateWorkPackageWithLinks(Box<bindings::WorkPackage>, Vec<(String, i64)>),
@@ -697,16 +696,6 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::DeleteLearning(id))
     }
 
-    async fn rescope_epic_learnings(
-        &self,
-        from: EpicId,
-        to: EpicId,
-    ) -> anyhow::Result<ReducerOutcome> {
-        let from = from.0;
-        let to = to.0;
-        self.answer(Sent::RescopeEpicLearnings(from, to))
-    }
-
     async fn record_learning_retrieval(
         &self,
         task_id: TaskId,
@@ -747,9 +736,8 @@ impl ReducerCaller for RecordingCaller {
     async fn record_usage_event(
         &self,
         row: bindings::UsageEvent,
-        cap: i64,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::RecordUsageEvent(Box::new(row), cap))
+        self.answer(Sent::RecordUsageEvent(Box::new(row)))
     }
 
     async fn own_usage_summary(
@@ -863,12 +851,8 @@ impl ReducerCaller for RecordingCaller {
         Ok(Some(self.stop_flag))
     }
 
-    async fn expire_background_wait(
-        &self,
-        id: TaskId,
-        now: DateTime<Utc>,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ExpireBackgroundWait(id.0, encode::stamp(now)))
+    async fn expire_background_wait(&self, id: TaskId) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::ExpireBackgroundWait(id.0))
     }
 
     async fn record_pre_tool_use(

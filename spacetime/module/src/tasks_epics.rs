@@ -77,7 +77,7 @@ fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Ta
         end_marks_on_finish(ctx, prior, &row);
         drop_ready_mark_on_leaving_backlog(ctx, prior, &row);
         resolve_items_on_finish(ctx, prior, &row);
-        log_entering_review(ctx, prior, &row);
+        log_entering_review(ctx, prior, &row)?;
     }
     if prior.is_some() {
         let row = ctx.db.tasks().id().update(row);
@@ -471,11 +471,7 @@ pub fn create_task_signalled(ctx: &ReducerContext, row: Task, actor: String) -> 
 }
 
 /// Change some fields of a task, and recalculate whatever epics it touched.
-///
-/// A missing task is a silent no-op rather than an error. The realistic
-/// producer is a hook or a watcher firing against a task somebody deleted
-/// meanwhile, and that is a race rather than a mistake — the same bargain the
-/// SQLite side already makes.
+/// `store-split.allium: APatchOnAMissingRowIsRefused`.
 #[spacetimedb::reducer]
 pub fn patch_task(
     ctx: &ReducerContext,
@@ -503,7 +499,7 @@ pub(crate) fn patch_task_row(
     actor: &str,
 ) -> Result<(), String> {
     let Some(mut row) = ctx.db.tasks().id().find(id) else {
-        return Ok(());
+        return Err(format!("task {id} not found"));
     };
     // Before anything is applied: a refused patch leaves the row untouched.
     check_task_patch(&row, &patch)?;
@@ -583,9 +579,9 @@ pub(crate) fn patch_task_row(
     // patch is one the board's copy lacked, so it sent no kill. Its close row
     // also runs `ClosePrOnDone`, so it stands in for the windowless one below.
     let released_window =
-        given_up.is_some() && release_unseen_window(ctx, id, close_host);
+        given_up.is_some() && release_unseen_window(ctx, id, close_host)?;
     if let (Some(task), Some(host), false) = (closed_task, close_host, released_window) {
-        request_close_teardown(ctx, &task, "", host, &now(ctx));
+        request_close_teardown(ctx, &task, "", host, &now(ctx))?;
     }
     // `GivingUpTheLaunchCancelsTheDispatch`, after the status write.
     if let Some(reason) = given_up {
@@ -635,7 +631,7 @@ pub fn delete_task(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     retire_task_if_feed_backed(ctx, epic_id, &row.external_id);
     archive_task_row(ctx, &row);
     ctx.db.tasks().id().delete(id);
-    delete_task_side_effects(ctx, id);
+    delete_task_side_effects(ctx, id)?;
     recalculate_epic_chain(ctx, epic_id);
     Ok(())
 }
@@ -652,7 +648,7 @@ pub fn delete_task(ctx: &ReducerContext, id: i64) -> Result<(), String> {
 /// `delete_epic_subtree`, and `feed.rs`'s `delete_feed_task`. A second, hand-copied version of this
 /// list is exactly how the latter two DRIFTED from `delete_task` and shipped
 /// without it (task #4971's design doc flagged the gap).
-pub(crate) fn delete_task_side_effects(ctx: &ReducerContext, task_id: i64) {
+pub(crate) fn delete_task_side_effects(ctx: &ReducerContext, task_id: i64) -> Result<(), String> {
     delete_agent_state_for(ctx, task_id);
     clear_task_marks(ctx, task_id);
     delete_ready_mark(ctx, task_id);
@@ -662,12 +658,13 @@ pub(crate) fn delete_task_side_effects(ctx: &ReducerContext, task_id: i64) {
     delete_agents_of(&mut AgentTables(ctx), task_id);
     delete_work_package_links_to(ctx, WORK_PACKAGE_ITEM_TASK, task_id);
     // store-split.allium: DeletingATaskFailsItsOpenRequest (D8).
-    fail_open_dispatch_requests_of(ctx, task_id, DISPATCH_REASON_TASK_DELETED);
+    fail_open_dispatch_requests_of(ctx, task_id, DISPATCH_REASON_TASK_DELETED)?;
     // store-split.allium: DeletingATaskFailsItsOpenSessionRequest (W9).
     fail_open_session_requests_of(ctx, task_id);
     // store-split.allium: DeletingATaskDeletesItsRequestRows. After the two
     // above, which cancel the open rows' timers.
     delete_request_rows_of(ctx, task_id);
+    Ok(())
 }
 
 /// Move a task into an epic, out of one, or between two.
@@ -969,7 +966,7 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     let child_of = row.parent_epic_id;
     ctx.db.epics().id().update(row);
     if was_child_of != child_of {
-        switch_off_on_reparent(ctx, id, child_of);
+        switch_off_on_reparent(ctx, id, child_of)?;
     }
     if command_changed {
         // Only the setter's own host may run the command now.
@@ -1020,7 +1017,7 @@ pub fn delete_epic(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     let parent = row.parent_epic_id;
     let doomed = validate_epic_deletable(ctx, id)?;
     rescope_learnings_of_deleted_epics(ctx, &doomed, parent);
-    delete_epic_subtree_with_feed_cleanup(ctx, id, &doomed);
+    delete_epic_subtree_with_feed_cleanup(ctx, id, &doomed)?;
     recalculate_epic_chain(ctx, parent);
     Ok(())
 }
@@ -1033,10 +1030,11 @@ pub(crate) fn delete_epic_subtree_with_feed_cleanup(
     ctx: &ReducerContext,
     id: i64,
     doomed: &std::collections::HashSet<i64>,
-) {
+) -> Result<(), String> {
     retire_feed_tasks_before_epic_delete(ctx, doomed);
-    delete_epic_subtree(ctx, id, 0);
+    delete_epic_subtree(ctx, id, 0)?;
     drop_retired_feed_items_for_epics(ctx, doomed);
+    Ok(())
 }
 
 /// `tasks.allium: BatchDelete`'s atomic server-side counterpart to looping
@@ -1112,9 +1110,9 @@ pub fn batch_delete(
             continue;
         };
         recalc.insert(row.parent_epic_id);
-        let target = surviving_ancestor(ctx, row.parent_epic_id, &batch_doomed);
+        let target = surviving_ancestor(ctx, row.parent_epic_id, &batch_doomed)?;
         rescope_learnings_of_deleted_epics(ctx, doomed, target);
-        delete_epic_subtree_with_feed_cleanup(ctx, *id, doomed);
+        delete_epic_subtree_with_feed_cleanup(ctx, *id, doomed)?;
     }
     for &id in &task_ids {
         let Some(row) = ctx.db.tasks().id().find(id) else {
@@ -1125,7 +1123,7 @@ pub fn batch_delete(
         retire_task_if_feed_backed(ctx, epic_id, &row.external_id);
         archive_task_row(ctx, &row);
         ctx.db.tasks().id().delete(id);
-        delete_task_side_effects(ctx, id);
+        delete_task_side_effects(ctx, id)?;
         recalc.insert(epic_id);
     }
     for epic_id in recalc {
@@ -1224,15 +1222,17 @@ pub(crate) const MAX_EPIC_DEPTH: usize = 64;
 ///
 /// The depth guard below is a backstop: [`validate_epic_deletable`] already
 /// refuses a subtree deeper than [`MAX_EPIC_DEPTH`], so it never fires on a
-/// validated delete.
+/// validated delete. When it fires, the refusal rolls the whole delete back.
 ///
 /// Each removed task owes [`delete_task_side_effects`] the same as any other
 /// task removal — see that function's doc comment — and is archived first
 /// (`tasks.allium: ArchiveDeletedTask`): every caller is a person's delete,
 /// or the empty repo-group cleanup, whose subtree holds no task.
-pub(crate) fn delete_epic_subtree(ctx: &ReducerContext, id: i64, depth: usize) {
+pub(crate) fn delete_epic_subtree(ctx: &ReducerContext, id: i64, depth: usize) -> Result<(), String> {
     if depth > MAX_EPIC_DEPTH {
-        return;
+        return Err(format!(
+            "epic {id}: cannot delete a subtree nested more than {MAX_EPIC_DEPTH} levels deep"
+        ));
     }
     for child in ctx
         .db
@@ -1241,18 +1241,19 @@ pub(crate) fn delete_epic_subtree(ctx: &ReducerContext, id: i64, depth: usize) {
         .filter(&id)
         .collect::<Vec<_>>()
     {
-        delete_epic_subtree(ctx, child.id, depth + 1);
+        delete_epic_subtree(ctx, child.id, depth + 1)?;
     }
     for task in ctx.db.tasks().epic_id().filter(&id).collect::<Vec<_>>() {
         // Before the row, its agents and (above us) its epic chain go.
         archive_task_row(ctx, &task);
         ctx.db.tasks().id().delete(task.id);
-        delete_task_side_effects(ctx, task.id);
+        delete_task_side_effects(ctx, task.id)?;
     }
     ctx.db.epics().id().delete(id);
     delete_orchestration(ctx, id);
     delete_orchestrator_memory(ctx, id);
     delete_work_package_links_to(ctx, WORK_PACKAGE_ITEM_EPIC, id);
+    Ok(())
 }
 
 /// Recalculate an epic's status and every ancestor's, from the WHOLE child set.
@@ -1405,21 +1406,25 @@ pub(crate) fn is_bare_claim(task: &Task) -> bool {
 /// window and write a `close` row naming it, so the host kills it. Nothing
 /// when the agent holds none, or when no host the caller acts for is known (the
 /// window then stays on the task, with its own machine).
-fn release_unseen_window(ctx: &ReducerContext, id: i64, call_host: Option<&str>) -> bool {
+fn release_unseen_window(
+    ctx: &ReducerContext,
+    id: i64,
+    call_host: Option<&str>,
+) -> Result<bool, String> {
     let window = session_window(&AgentTables(ctx), id);
     if window.is_empty() {
-        return false;
+        return Ok(false);
     }
     let Some(task) = ctx.db.tasks().id().find(id) else {
-        return false;
+        return Ok(false);
     };
     let Some(host) = window_release_host(&task.host, call_host) else {
-        return false;
+        return Ok(false);
     };
     if require_acting_for(ctx, host).is_err() {
-        return false;
+        return Ok(false);
     }
     close_agent_session(&mut AgentTables(ctx), id);
-    request_close_teardown(ctx, &task, &window, host, &now(ctx));
-    true
+    request_close_teardown(ctx, &task, &window, host, &now(ctx))?;
+    Ok(true)
 }

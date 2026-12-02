@@ -1022,7 +1022,7 @@ fn moving_back_to_backlog_fails_a_request_still_waiting_for_its_host() {
 #[test]
 fn moving_back_to_backlog_keeps_a_provisioning_request_open() {
     let store = Store::new();
-    let (id, req) = provisioning(&store);
+    let (id, _) = provisioning(&store);
     patch(&store, id, status_patch("backlog"));
 
     assert_eq!(only_request(&store).state, DISPATCH_PROVISIONING);

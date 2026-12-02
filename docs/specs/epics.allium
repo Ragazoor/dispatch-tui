@@ -498,7 +498,9 @@ rule DeleteEpic {
         -- <id>: cannot delete a subtree nested more than 64 levels deep",
         -- before deleting anything. The pre-check measures it too, because it
         -- is the store's own check_deletable answer, so such a refusal comes
-        -- before any teardown.
+        -- before any teardown. A walk that still meets a deeper level (a path
+        -- the pre-check did not cover) refuses the whole delete; it never
+        -- deletes the shallow part and reports success.
         --
         -- DELETE FIRST, TEAR DOWN AFTER. The subtree's teardown — every
         -- worktree, tmux window and branch — runs client-side, but only once
@@ -1651,7 +1653,7 @@ rule ProvisionManagedEpics {
         -- a freshly-created sub-epic (e.g. my_reviews -> "My Reviews",
         -- team_reviews -> "Team Reviews", bots -> "Bots"). It is consulted
         -- only on creation; once an epic exists its title is owned by the
-        -- user.
+        -- user. A role it does not know refuses the write.
 }
 
 ------------------------------------------------------------

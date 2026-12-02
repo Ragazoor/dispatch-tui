@@ -91,12 +91,12 @@ fn grouping_root_of(ctx: &ReducerContext, epic_id: i64) -> Option<i64> {
 /// children; otherwise recalculate it. Epic-scoped learnings are re-scoped to
 /// the parent first, so none is left with a dangling `scope_ref`
 /// (`learnings.allium: ReScopeLearningsOnEpicDelete`).
-fn delete_if_empty_repo_group(ctx: &ReducerContext, epic_id: i64) {
+fn delete_if_empty_repo_group(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
     let Some(epic) = ctx.db.epics().id().find(epic_id) else {
-        return;
+        return Ok(());
     };
     if epic.origin != REPO_GROUP_ORIGIN {
-        return;
+        return Ok(());
     }
     let has_tasks = ctx.db.tasks().epic_id().filter(&epic_id).next().is_some();
     let has_children = ctx
@@ -108,7 +108,7 @@ fn delete_if_empty_repo_group(ctx: &ReducerContext, epic_id: i64) {
         .is_some();
     if has_tasks || has_children {
         recalculate_epic_chain(ctx, epic_id);
-        return;
+        return Ok(());
     }
     // The one the delete reducer runs, over a subtree of just this epic. The
     // guards above leave no tasks and no children, so the subtree is this one
@@ -116,7 +116,7 @@ fn delete_if_empty_repo_group(ctx: &ReducerContext, epic_id: i64) {
     // nothing to refuse.
     let doomed = collect_epic_subtree_ids(ctx, epic_id);
     rescope_learnings_of_deleted_epics(ctx, &doomed, epic.parent_epic_id);
-    delete_epic_subtree_with_feed_cleanup(ctx, epic_id, &doomed);
+    delete_epic_subtree_with_feed_cleanup(ctx, epic_id, &doomed)
 }
 
 /// Write `task` into `target`, with no recalculation: the callers move many
@@ -159,7 +159,7 @@ pub(crate) fn reroute_on_repo_change(ctx: &ReducerContext, task_id: i64) -> Resu
     relink_task(ctx, task, target)?;
     if current != root {
         // Deletes it when empty, else recalculates it.
-        delete_if_empty_repo_group(ctx, current);
+        delete_if_empty_repo_group(ctx, current)?;
     }
     // `target` is a sub-epic of `root`, so this chain covers the root too.
     recalculate_epic_chain(ctx, target);
@@ -233,7 +233,7 @@ pub(crate) fn flatten_epic_rows(ctx: &ReducerContext, root_id: i64) -> Result<()
             // `delete_if_empty_repo_group`.
             relink_task(ctx, task, root_id)?;
         }
-        delete_if_empty_repo_group(ctx, sub.id);
+        delete_if_empty_repo_group(ctx, sub.id)?;
     }
     recalculate_epic_chain(ctx, root_id);
     Ok(())

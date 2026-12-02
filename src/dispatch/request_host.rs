@@ -32,25 +32,6 @@ use crate::process::{AgentBinaries, ProcessRunner};
 
 /// `ProvisioningStopsAtTheDeadline`'s reason, as the row records it.
 pub const DEADLINE_PASSED: &str = "deadline passed";
-
-/// A provisioning failure only the operator's own task setup can clear
-/// (`SetupRefusalsLogBelowWarn` in docs/specs/dispatch.allium). Its message is
-/// the reason the row records.
-#[derive(Debug)]
-pub struct SetupRefusal(pub String);
-
-impl std::fmt::Display for SetupRefusal {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for SetupRefusal {}
-
-/// Whether `e`, or an error it wraps, is a [`SetupRefusal`].
-pub fn is_setup_refusal(e: &anyhow::Error) -> bool {
-    e.chain().any(|cause| cause.is::<SetupRefusal>())
-}
 /// The reason a dispatch given up by a move back to backlog records, the
 /// module's `DISPATCH_REASON_MOVED_TO_BACKLOG`
 /// (`store-split.allium: GivingUpTheLaunchCancelsTheDispatch`).

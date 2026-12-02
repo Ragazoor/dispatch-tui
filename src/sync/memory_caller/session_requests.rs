@@ -101,12 +101,12 @@ impl MemoryReducerCaller {
             host,
             task_has_open_session_request(&tables, task_id),
         )?;
-        self.prune_terminal_requests(&mut tables);
+        self.prune_terminal_requests(&mut tables)?;
         let id = self.write_session_request(
             &mut tables,
             module::SessionRequest {
                 requested_by: self.sender.clone(),
-                ..module::new_wrap_up_request(task_id, host, action, &self.now())
+                ..module::new_wrap_up_request(task_id, host, action, &self.now())?
             },
         );
         Ok(vec![id])
@@ -274,7 +274,7 @@ impl MemoryReducerCaller {
                     action,
                     pr_url,
                     &stamp,
-                )
+                )?
             },
         );
         Ok(vec![id])
@@ -323,11 +323,11 @@ impl MemoryReducerCaller {
             closed.phoenix = false;
         }
         self.write_task(tables, closed, actor)?;
-        self.fail_open_dispatch_requests_of(tables, task_id, module::DISPATCH_REASON_TASK_CLOSED);
+        self.fail_open_dispatch_requests_of(tables, task_id, module::DISPATCH_REASON_TASK_CLOSED)?;
         module::close_agent_session(&mut self.agent_store(tables), task_id);
         self.recalculate_epic_chain(tables, epic_id);
 
-        self.request_close_teardown(tables, &task, &window, host, &stamp);
+        self.request_close_teardown(tables, &task, &window, host, &stamp)?;
         Ok(vec![])
     }
 
@@ -355,8 +355,8 @@ impl MemoryReducerCaller {
         window: &str,
         host: &str,
         stamp: &str,
-    ) {
-        let row = module::new_close_request(task, window, host, stamp);
+    ) -> Result<(), String> {
+        let row = module::new_close_request(task, window, host, stamp)?;
         if module::close_has_host_work(task, window) && self.acting_for(tables, &row.host).is_ok() {
             self.fail_open_session_requests_for_close(tables, task.id);
             self.write_session_request(
@@ -367,6 +367,7 @@ impl MemoryReducerCaller {
                 },
             );
         }
+        Ok(())
     }
 
     /// Mirrors the module's `release_unseen_window`
@@ -376,23 +377,23 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         task_id: i64,
         call_host: Option<&str>,
-    ) -> bool {
+    ) -> Result<bool, String> {
         let window = module::session_window(&self.agent_store(tables), task_id);
         if window.is_empty() {
-            return false;
+            return Ok(false);
         }
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
-            return false;
+            return Ok(false);
         };
         let Some(host) = module::window_release_host(&task.host, call_host) else {
-            return false;
+            return Ok(false);
         };
         if self.acting_for(tables, host).is_err() {
-            return false;
+            return Ok(false);
         }
         module::close_agent_session(&mut self.agent_store(tables), task_id);
-        self.request_close_teardown(tables, &task, &window, host, &self.now());
-        true
+        self.request_close_teardown(tables, &task, &window, host, &self.now())?;
+        Ok(true)
     }
 
     /// Mirrors the module's `respawn_phoenix_successor_of`: the successor row,

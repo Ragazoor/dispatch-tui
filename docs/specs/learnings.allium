@@ -101,7 +101,9 @@ value LearningCaller {
 -- scope=task and points the agent to repo or epic (RecordLearningViaMcp).
 -- A store stamped below rules version 48 archives each task-scoped row
 -- once on connect and re-scopes it to its task's repo
--- (spacetime/module/src/learning.rs::retire_task_scoped_learnings).
+-- (spacetime/module/src/learning.rs::retire_task_scoped_learnings). When that
+-- task is gone, scope_ref keeps its original text, so the row never reads as
+-- a repo scope it was not recorded for.
 --
 -- When learning_record omits scope_ref, the scope supplies it:
 --   scope=user    → null
@@ -469,6 +471,8 @@ rule ReScopeLearningsOnEpicDelete {
 
     -- The nearest epic above the deleted one that the same delete leaves
     -- standing; null at a root, or when the delete takes every epic above.
+    -- A chain that names a missing epic, or runs deeper than
+    -- core/config.max_epic_depth, refuses the delete.
     let target = surviving_ancestor(epic)
 
     ensures:
@@ -497,6 +501,11 @@ rule ReScopeLearningsOnEpicDelete {
         -- store transaction as the delete, so the two land together or not
         -- at all. scope_ref is not an embedding input, so nothing is
         -- re-embedded; a moved learning's updated_at is left alone.
+        --
+        -- A non-approved learning with nowhere to go keeps its dead
+        -- scope_ref. It cannot come back into use: a patch that moves an
+        -- epic-scoped learning into approved while its epic does not exist is
+        -- refused (spacetime/module/src/learning.rs::check_approval_reaches_an_epic).
         --
         -- A store stamped below rules version 72 archives once, on connect,
         -- every approved epic-scoped learning whose epic no longer exists,

@@ -430,16 +430,16 @@ contract StoreWriteChecks {
         -- than its own, and every created_by names someone a card can show
         -- (people.allium: CreatorIsShownByName).
 
-    @invariant APatchOnAMissingTaskChangesNothing
-        -- patch_task on an id with no task returns success and writes
-        -- nothing. Its callers include hooks and watchers that race a delete,
-        -- and that race is not a mistake. So patch_task can never tell its
-        -- caller the task is gone. A write that owes an operator or agent a
-        -- "task not found" goes through a reducer that refuses a missing task
-        -- (update_task, set_task_epic; tasks.allium:
-        -- UpdateTaskIsOneTransaction), whose refusal the service maps to
-        -- not found, or reads the task first. A test of that answer runs
-        -- against the store-backed handle.
+    @invariant APatchOnAMissingRowIsRefused
+        -- patch_task on an id with no task, and patch_learning on an id with
+        -- no learning, are refused ("task <id> not found", "learning <id>
+        -- not found") and write nothing. A caller that races a delete learns
+        -- the row is gone. The hook reducers keep their designed no-op on a
+        -- gone task through their own entry points (agent-health.allium);
+        -- batch_patch_sub_status skips a missing entry
+        -- (BatchSubStatusPatchSkipsIllegalEntries). A caller for which a gone
+        -- row is no concern, such as the peer-message target stamp, checks
+        -- that the row is gone before it lets the refusal pass.
 }
 
 ------------------------------------------------------------
@@ -534,7 +534,8 @@ entity DispatchRequest {
     -- time to provision. Not a second timer from claimed_at. Exposed on the
     -- row because the HOST enforces it (dispatch.allium:
     -- ProvisioningStopsAtTheDeadline); the module's own timer
-    -- (DispatchRequestTimesOut) is the backstop.
+    -- (DispatchRequestTimesOut) is the backstop. A requested_at the module
+    -- cannot parse has no deadline: the write that would store it is refused.
     deadline: requested_at + config.dispatch_request_timeout
 }
 
@@ -604,7 +605,8 @@ entity SessionRequest {
     -- WrapUpRebase, ExitSessionTeardown); the module's own timer
     -- (SessionRequestTimesOut) is the backstop. Stored "" on a row with no
     -- host work, which is never open and has no timer. A close row is a
-    -- teardown and takes the teardown's budget (X1).
+    -- teardown and takes the teardown's budget (X1). A requested_at the
+    -- module cannot parse refuses the write, as for DispatchRequest.
     deadline:
         if kind = wrap_up: requested_at + config.wrap_up_rebase_timeout
         else: requested_at + config.exit_session_teardown_timeout
@@ -1697,6 +1699,10 @@ rule RequestRowsArePruned {
         --
         -- OPEN ROWS ARE NEVER PRUNED, whatever their age; their timers finish
         -- them first.
+        --
+        -- A session row of a kind the module does not know refuses the prune,
+        -- and with it the request write that runs it; it is never pruned or
+        -- kept by guess.
         --
         -- THE PRUNE NEVER CHANGES A TOKEN'S VALIDITY. Every row
         -- SessionRequest.is_valid_token reads for a live token is kept: the

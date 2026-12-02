@@ -413,25 +413,9 @@ async fn usage_counts(caller: &MemoryReducerCaller) -> Vec<i64> {
 async fn a_usage_event_is_stamped_with_its_recorder_and_served_only_to_them() {
     let (caller, _rows) = caller();
     let alice = caller.with_sender("alice");
-    alice.record_usage_event(usage_event(), 10).await.unwrap();
+    alice.record_usage_event(usage_event()).await.unwrap();
     assert_eq!(usage_counts(&alice).await, [1]);
     assert!(usage_counts(&alice.with_sender("bob")).await.is_empty());
-}
-
-#[tokio::test]
-async fn a_caller_cannot_lower_the_usage_retention_cap() {
-    let (caller, _rows) = caller();
-    for _ in 0..5 {
-        caller.record_usage_event(usage_event(), 1).await.unwrap();
-    }
-    assert_eq!(usage_counts(&caller).await.iter().sum::<i64>(), 5);
-}
-
-#[tokio::test]
-async fn record_usage_event_refuses_a_non_positive_cap() {
-    let (caller, _rows) = caller();
-    let outcome = caller.record_usage_event(usage_event(), 0).await.unwrap();
-    assert!(!outcome.won());
 }
 
 // -- Settings -----------------------------------------------------------------

@@ -10,15 +10,11 @@ use super::usage_event_type::UsageEvent;
 #[sats(crate = __lib)]
 pub(super) struct RecordUsageEventArgs {
     pub row: UsageEvent,
-    pub cap: i64,
 }
 
 impl From<RecordUsageEventArgs> for super::Reducer {
     fn from(args: RecordUsageEventArgs) -> Self {
-        Self::RecordUsageEvent {
-            row: args.row,
-            cap: args.cap,
-        }
+        Self::RecordUsageEvent { row: args.row }
     }
 }
 
@@ -37,8 +33,8 @@ pub trait record_usage_event {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`record_usage_event:record_usage_event_then`] to run a callback after the reducer completes.
-    fn record_usage_event(&self, row: UsageEvent, cap: i64) -> __sdk::Result<()> {
-        self.record_usage_event_then(row, cap, |_, _| {})
+    fn record_usage_event(&self, row: UsageEvent) -> __sdk::Result<()> {
+        self.record_usage_event_then(row, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `record_usage_event` to run as soon as possible,
@@ -50,7 +46,6 @@ pub trait record_usage_event {
     fn record_usage_event_then(
         &self,
         row: UsageEvent,
-        cap: i64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -62,13 +57,12 @@ impl record_usage_event for super::RemoteReducers {
     fn record_usage_event_then(
         &self,
         row: UsageEvent,
-        cap: i64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(RecordUsageEventArgs { row, cap }, callback)
+            .invoke_reducer_with_callback(RecordUsageEventArgs { row }, callback)
     }
 }

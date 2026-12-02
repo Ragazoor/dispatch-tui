@@ -894,9 +894,6 @@ fn memory_caller_matches_the_real_reducers() {
         };
 
         // -- usage events (usage) ---------------------------------------------------
-        // A caller's cap is only a hint: the store keeps its own retention, so
-        // a cap of 1 prunes nothing (task #99229).
-        let cap = 1i64;
         let usage_event = |actor: &str| bindings::UsageEvent {
             id: 0,
             recorded_at: "2026-01-01 00:00:00.000".into(),
@@ -907,12 +904,12 @@ fn memory_caller_matches_the_real_reducers() {
             recorded_by: String::new(),
         };
         for _ in 0..5 {
-            real.record_usage_event(usage_event("conformance"), cap)
+            real.record_usage_event(usage_event("conformance"))
                 .await
                 .unwrap();
         }
         for _ in 0..5 {
-            mem.record_usage_event(usage_event("conformance"), cap)
+            mem.record_usage_event(usage_event("conformance"))
                 .await
                 .unwrap();
         }
@@ -922,17 +919,8 @@ fn memory_caller_matches_the_real_reducers() {
             |rows: Vec<bindings::UsageSummaryRow>| rows.iter().map(|s| s.count).sum::<i64>();
         let usage_real = real.own_usage_summary(None, None, None, 50).await.unwrap();
         let usage_mem = mem.own_usage_summary(None, None, None, 50).await.unwrap();
-        assert_eq!(usage_total(usage_real), 5, "a caller's cap prunes nothing");
-        assert_eq!(usage_total(usage_mem), 5, "usage_events after a low cap");
-        let refused_real = real
-            .record_usage_event(usage_event("conformance"), 0)
-            .await
-            .unwrap();
-        let refused_mem = mem
-            .record_usage_event(usage_event("conformance"), 0)
-            .await
-            .unwrap();
-        assert_eq!(refused_real.won(), refused_mem.won(), "non-positive cap");
+        assert_eq!(usage_total(usage_real), 5, "usage_events on the store");
+        assert_eq!(usage_total(usage_mem), 5, "usage_events on the twin");
 
         // -- learnings, retrievals and verdicts (learnings, task #5003) -------------
         let helped_real = real.create_learning(blank_learning()).await.unwrap();
@@ -1078,36 +1066,6 @@ fn memory_caller_matches_the_real_reducers() {
         // (An unknown verdict string is unrepresentable through the typed
         // `LearningVerdict`; the module's own tests cover that refusal.)
 
-        // -- rescope_epic_learnings ---------------------------------------------------
-        let epic_scoped_real = real
-            .create_learning(bindings::Learning {
-                scope: "epic".into(),
-                scope_ref: Some(epic_id_real.to_string()),
-                ..blank_learning()
-            })
-            .await
-            .unwrap();
-        wait_for!(rows_real.learning(epic_scoped_real).is_some());
-        mem.align_next_learning_id(epic_scoped_real.0);
-        mem
-            .create_learning(bindings::Learning {
-                scope: "epic".into(),
-                scope_ref: Some(epic_id_mem.to_string()),
-                ..blank_learning()
-            })
-            .await
-            .unwrap();
-        real.rescope_epic_learnings(EpicId(epic_id_real), EpicId(epic2_id_real))
-            .await
-            .unwrap();
-        wait_for!(rows_real
-            .learning(epic_scoped_real)
-            .is_some_and(|l| l.scope_ref == Some(epic2_id_real.to_string())));
-        mem.rescope_epic_learnings(EpicId(epic_id_mem), EpicId(epic2_id_mem))
-            .await
-            .unwrap();
-        compare_learning(epic_scoped_real);
-
         // -- archive_stale_learnings --------------------------------------------------
         // `blank_learning`'s fixed, already-stale `created_at`/`updated_at`
         // makes this deterministic rather than waiting on wall-clock time.
@@ -1132,10 +1090,20 @@ fn memory_caller_matches_the_real_reducers() {
         mem.delete_learning(wrong_mem).await.unwrap();
         assert!(rows_mem.learning(wrong_mem).is_none());
 
-        // A missing id is REFUSED, unlike most reducers' silent no-op.
+        // A missing id is refused, for a delete and for a patch.
         let missing_real = real.delete_learning(wrong_real).await.unwrap();
         let missing_mem = mem.delete_learning(wrong_mem).await.unwrap();
+        assert!(!missing_real.won(), "double delete");
         assert_eq!(missing_real.won(), missing_mem.won(), "double delete");
+        let revise = || bindings::LearningPatch {
+            status: None,
+            summary: Some("revised".into()),
+            embedding: None,
+        };
+        let missing_real = real.patch_learning(wrong_real, revise()).await.unwrap();
+        let missing_mem = mem.patch_learning(wrong_mem, revise()).await.unwrap();
+        assert!(!missing_real.won(), "patching a missing learning is refused");
+        assert_eq!(missing_real.won(), missing_mem.won(), "patch of a missing learning");
 
         // -- agent session state: subagents + hooks (agent_state) -------------------
         let run = || bindings::TaskPatch {
@@ -1152,10 +1120,7 @@ fn memory_caller_matches_the_real_reducers() {
         compare_task(task_id_real.0);
         let missing_real = real.patch_task(TaskId(999_999), run(), "operator".to_string()).await.unwrap();
         let missing_mem = mem.patch_task(TaskId(999_999), run(), "operator".to_string()).await.unwrap();
-        assert!(
-            missing_real.won(),
-            "patching a missing task is a no-op, not a refusal"
-        );
+        assert!(!missing_real.won(), "patching a missing task is refused");
         assert_eq!(missing_real.won(), missing_mem.won(), "patch of a missing task");
         // The hook facts are the current agent's (agents A4), and an agent
         // comes from the backfill: a worktree and none.
@@ -1436,26 +1401,13 @@ fn memory_caller_matches_the_real_reducers() {
         .unwrap();
         compare_task(task_id_real.0);
 
-        // Inside the module's cap (the Stop was at 00:00:05.600): nothing
-        // applies.
-        real.expire_background_wait(task_id_real, ts("2026-01-01 00:29:00.000"))
-            .await
-            .unwrap();
-        mem.expire_background_wait(task_id_mem, ts("2026-01-01 00:29:00.000"))
-            .await
-            .unwrap();
-        compare_task(task_id_real.0);
-
-        // Past it: the Stop applies.
-        real.expire_background_wait(task_id_real, ts("2026-01-01 01:00:00.000"))
-            .await
-            .unwrap();
+        // The Stop (at 00:00:05.600) is past the module's cap on both
+        // stores' own clocks: it applies.
+        real.expire_background_wait(task_id_real).await.unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.status == dispatch_tui::models::TaskStatus::Review));
-        mem.expire_background_wait(task_id_mem, ts("2026-01-01 01:00:00.000"))
-            .await
-            .unwrap();
+        mem.expire_background_wait(task_id_mem).await.unwrap();
         compare_task(task_id_real.0);
 
         // Every hook write requires the caller to act for the task's host

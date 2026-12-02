@@ -32,19 +32,28 @@ fn check_max_parallel(max_parallel: i64) -> Result<(), String> {
 }
 
 /// `orchestrators.allium`'s `covering(epic)`: the switch on `epic_id` or on
-/// its nearest ancestor that has one. `0` (no epic) has none.
-pub fn covering_orchestration(r: &impl StoreReads, epic_id: i64) -> Option<EpicOrchestration> {
+/// its nearest ancestor that has one. `0` (no epic) has none. A chain that
+/// names a missing epic, or runs deeper than [`MAX_EPIC_DEPTH`], is refused.
+pub fn covering_orchestration(
+    r: &impl StoreReads,
+    epic_id: i64,
+) -> Result<Option<EpicOrchestration>, String> {
     let mut next = epic_id;
     for _ in 0..MAX_EPIC_DEPTH {
         if next == 0 {
-            return None;
+            return Ok(None);
         }
         if let Some(found) = r.orchestration_of(next) {
-            return Some(found);
+            return Ok(Some(found));
         }
-        next = r.epic(next)?.parent_epic_id;
+        next = r
+            .epic(next)
+            .ok_or_else(|| format!("epic {next} above epic {epic_id} does not exist"))?
+            .parent_epic_id;
     }
-    None
+    Err(format!(
+        "epic {epic_id}'s parent chain runs deeper than {MAX_EPIC_DEPTH} epics"
+    ))
 }
 
 /// `core.allium: EpicOrchestration.limit`.
@@ -77,7 +86,7 @@ pub fn running_here_count(r: &impl StoreReads, epic_id: i64, host: &str) -> i64 
 /// `host` is refused while the epic that covers it already runs its limit
 /// there.
 pub fn check_start_limit(r: &impl StoreReads, task: &Task, host: &str) -> Result<(), String> {
-    let Some(orchestration) = covering_orchestration(r, task.epic_id) else {
+    let Some(orchestration) = covering_orchestration(r, task.epic_id)? else {
         return Ok(());
     };
     let limit = orchestration_limit(&orchestration);
@@ -129,7 +138,7 @@ pub fn check_switch_orchestrator_on(
     if let Some(n) = max_parallel {
         check_max_parallel(n)?;
     }
-    if let Some(above) = covering_orchestration(r, epic.parent_epic_id) {
+    if let Some(above) = covering_orchestration(r, epic.parent_epic_id)? {
         return Err(format!(
             "{} above this one has an orchestrator",
             named(r, above.epic_id)
@@ -187,14 +196,18 @@ pub fn check_switch_orchestrator_off(r: &impl StoreReads, epic_id: i64) -> Resul
 /// `epics.allium: ReparentingKeepsOneOrchestratorOnAPath`: the switches in
 /// `epic_id`'s subtree, itself included, that go off when it lands under
 /// `new_parent`.
-pub fn switches_off_on_reparent(r: &impl StoreReads, epic_id: i64, new_parent: i64) -> Vec<i64> {
-    if covering_orchestration(r, new_parent).is_none() {
-        return Vec::new();
+pub fn switches_off_on_reparent(
+    r: &impl StoreReads,
+    epic_id: i64,
+    new_parent: i64,
+) -> Result<Vec<i64>, String> {
+    if covering_orchestration(r, new_parent)?.is_none() {
+        return Ok(Vec::new());
     }
-    std::iter::once(epic_id)
+    Ok(std::iter::once(epic_id)
         .chain(descendant_epic_ids(r, epic_id))
         .filter(|id| r.orchestration_of(*id).is_some())
-        .collect()
+        .collect())
 }
 
 /// `tasks.allium: MarkTaskReady`: the mark to write, or `None` when the task
@@ -344,10 +357,15 @@ pub(crate) fn drop_ready_mark_on_leaving_backlog(ctx: &ReducerContext, prior: &T
 }
 
 /// Called after an epic's parent changed.
-pub(crate) fn switch_off_on_reparent(ctx: &ReducerContext, epic_id: i64, new_parent: i64) {
-    for id in switches_off_on_reparent(ctx, epic_id, new_parent) {
+pub(crate) fn switch_off_on_reparent(
+    ctx: &ReducerContext,
+    epic_id: i64,
+    new_parent: i64,
+) -> Result<(), String> {
+    for id in switches_off_on_reparent(ctx, epic_id, new_parent)? {
         delete_orchestration(ctx, id);
     }
+    Ok(())
 }
 
 pub fn orchestrations_of_held(r: &impl StoreReads, who: &str) -> Vec<EpicOrchestration> {

@@ -113,7 +113,7 @@ use super::encode::stamp;
 /// column would hand out. Ids start at 1, matching SpacetimeDB's own
 /// convention that 0 means "generate one" (see the module's header, "Absence
 /// is a sentinel, not a null").
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Tables {
     tasks: BTreeMap<i64, module::Task>,
     epics: BTreeMap<i64, module::Epic>,
@@ -391,6 +391,21 @@ impl MemoryReducerCaller {
     /// As [`Self::align_next_epic_id`], for learnings.
     pub fn align_next_learning_id(&self, id: i64) {
         self.lock().next_learning_id = id;
+    }
+
+    /// A caller like this one whose writes reach no board. A reducer body
+    /// that can refuse after its first write runs on it, over a copy of the
+    /// tables, before it runs for real: the module's rollback leaves nothing
+    /// of a refused call behind, and this double has none.
+    fn dry_run(&self) -> Self {
+        Self {
+            tables: Arc::new(Mutex::new(Tables::new())),
+            rows: Arc::new(SharedRows::new()),
+            clock: self.clock.clone(),
+            sender: self.sender.clone(),
+            identity_rules: self.identity_rules,
+            faults: Mutex::new(Vec::new()),
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Tables> {
@@ -763,10 +778,6 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_delete_learning(id)
     }
 
-    async fn rescope_epic_learnings(&self, from: EpicId, to: EpicId) -> Result<ReducerOutcome> {
-        self.apply_rescope_epic_learnings(from, to)
-    }
-
     async fn record_learning_retrieval(
         &self,
         task_id: TaskId,
@@ -792,12 +803,8 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_mark_learnings_sorted(ids)
     }
 
-    async fn record_usage_event(
-        &self,
-        row: bindings::UsageEvent,
-        cap: i64,
-    ) -> Result<ReducerOutcome> {
-        self.apply_record_usage_event(row, cap)
+    async fn record_usage_event(&self, row: bindings::UsageEvent) -> Result<ReducerOutcome> {
+        self.apply_record_usage_event(row)
     }
 
     async fn own_usage_summary(
@@ -875,12 +882,8 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_try_record_stop(id, stop_pending_at, background)
     }
 
-    async fn expire_background_wait(
-        &self,
-        id: TaskId,
-        now: DateTime<Utc>,
-    ) -> Result<ReducerOutcome> {
-        self.apply_expire_background_wait(id, now)
+    async fn expire_background_wait(&self, id: TaskId) -> Result<ReducerOutcome> {
+        self.apply_expire_background_wait(id)
     }
 
     async fn record_pre_tool_use(

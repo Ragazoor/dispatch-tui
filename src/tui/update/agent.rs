@@ -734,12 +734,6 @@ impl App {
             self.status.set(format!("{label} is already being resumed"));
             return vec![];
         }
-        if self.is_dispatching(id) {
-            let label = self.board.task_label(id);
-            self.status
-                .set(format!("Cannot resume: {label} is being dispatched"));
-            return vec![];
-        }
         self.resuming.insert(id, (go_to, actor));
         let worktree = self.board.find_task(id).and_then(|t| t.worktree.clone());
         vec![Command::Task(crate::tui::commands::TaskCommand::Resume {

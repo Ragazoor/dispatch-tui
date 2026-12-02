@@ -1906,12 +1906,20 @@ rule UpsertFeedTasks {
     -- updated_at on a feed task therefore means "last time the feed changed
     -- it", which is what the card's age shows.
     --
+    -- A REFUSED WRITE REFUSES THE INGEST. An insert or refresh the store's
+    -- task rules refuse (an illegal sub_status for the status, say), or a
+    -- KeepWorkedOnFeedTask write they refuse, refuses the whole ingest_feed
+    -- call: nothing of the cycle lands, so it removes no card either. The
+    -- refusal names the item by its external_id and fails the cycle as
+    -- FeedCommandFailure describes: a manual or requested run shows it on
+    -- the board, the auto-poll logs it. It is never skipped silently.
+    --
     -- Tasks present locally that are NOT in the latest emission have left
     -- the feed. The dispatch runtime treats the feed as the source of truth
     -- for untouched work: a feed-managed task (external_id IS NOT NULL) still
-    -- in backlog that does not appear in the current emission is removed
-    -- from the epic. A worked-on one (any other status) is kept, in done
-    -- (KeepWorkedOnFeedTask). Non-feed tasks (external_id = null) in the same epic are never
+    -- in backlog, and never kept (left_feed not set), that does not appear in
+    -- the current emission is removed from the epic. A worked-on one (any
+    -- other status) is kept, in done (KeepWorkedOnFeedTask). Non-feed tasks (external_id = null) in the same epic are never
     -- touched by this rule.
     --
     -- That source-of-truth reading holds only for an emission dispatch
@@ -2043,7 +2051,7 @@ rule UpsertFeedTasks {
         if not additive:
             for task in core/Tasks where task.epic = epic and task.external_id != null:
                 if not items.any(i => i.external_id = task.external_id):
-                    if task.status = backlog:
+                    if task.status = backlog and not task.left_feed:
                         not exists task
                         tasks/TaskRowDeleted(task: task)
                         FeedTaskRemovedAsStale(task: task, ingest_host: host)
@@ -2160,10 +2168,12 @@ rule KeepWorkedOnFeedTask {
     -- updated_at bump, no second close row. That holds for a kept task
     -- someone resumed by hand (running or review again, left_feed still set):
     -- it is never moved back to done or closed under its agent. A kept task
-    -- someone moved back to backlog is untouched work again, so the next
-    -- absence removes it (the stale pass's split comes first). Only the first
-    -- absence acts; the item's return clears left_feed
-    -- (UpsertFeedTasks' match arm), so a later absence counts as new.
+    -- someone moved back to backlog is still a card a person touched, so the
+    -- feed never removes it: the stale pass deletes only a backlog task
+    -- whose left_feed is not set, and this rule's requires stops it here.
+    -- It stays until the user deletes it. Only the first absence acts; the
+    -- item's return clears left_feed (UpsertFeedTasks' match arm), so a
+    -- later absence counts as new.
     --
     -- NEVER CLOSES THE PR. The close row is the one a hand move to done
     -- writes (store-split.allium: HandMoveReleasesAWindowTheBoardDidNotSee),
@@ -2231,9 +2241,9 @@ rule KeepWorkedOnFeedTask {
         -- then sets left_feed; mirrored in src/sync/memory_caller/feed.rs.
         -- The pure decision is
         -- spacetime/module/src/feed.rs::left_feed_moves_to_done, shared by both.
-        -- left_feed is set only once the move into done has landed, so a
-        -- move the status write refuses leaves the task unmarked and the next
-        -- trusted cycle tries again.
+        -- left_feed is set only once the move into done has landed. A move
+        -- or a mark the store refuses refuses the whole ingest
+        -- (UpsertFeedTasks, "A REFUSED WRITE REFUSES THE INGEST").
 }
 
 rule GroupedFeedUpsert {
@@ -2707,7 +2717,7 @@ rule RoleRoutedFeedSync {
                 -- "Left the feed" is judged against `kept`, the FILTERED
                 -- set, so an approved PR (ExcludeFromReviews) counts as left.
                 if not kept.any(i => i.external_id = task.external_id):
-                    if task.status = backlog:
+                    if task.status = backlog and not task.left_feed:
                         not exists task
                         tasks/TaskRowDeleted(task: task)
                         FeedTaskRemovedAsStale(task: task, ingest_host: host)

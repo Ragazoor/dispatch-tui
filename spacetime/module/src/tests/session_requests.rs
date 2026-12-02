@@ -79,13 +79,14 @@ fn the_session_timeouts_are_120_and_30_seconds_with_a_ten_second_grace() {
 fn the_deadline_is_requested_at_plus_the_timeout_of_the_kind() {
     assert_eq!(
         session_request_deadline("wrap_up", "2026-09-19 12:34:56.789"),
-        "2026-09-19 12:36:56.789"
+        Ok("2026-09-19 12:36:56.789".to_string())
     );
     assert_eq!(
         session_request_deadline("exit_session", "2026-09-19 12:34:56.789"),
-        "2026-09-19 12:35:26.789"
+        Ok("2026-09-19 12:35:26.789".to_string())
     );
-    assert_eq!(session_request_deadline("wrap_up", "yesterday"), "");
+    assert!(session_request_deadline("wrap_up", "yesterday").is_err());
+    assert!(new_wrap_up_request(1, HOST_A, "rebase", "yesterday").is_err());
 }
 
 /// `SessionRequestTimesOut` fires at deadline + grace, not at the
@@ -214,7 +215,7 @@ fn a_task_with_an_open_session_request_is_refused() {
 /// wrap-up deadline.
 #[test]
 fn a_rebase_wrap_up_row_is_requested_with_a_deadline() {
-    let row = new_wrap_up_request(1, HOST_A, "rebase", NOW);
+    let row = new_wrap_up_request(1, HOST_A, "rebase", NOW).unwrap();
     assert_eq!(row.task_id, 1);
     assert_eq!(row.kind, "wrap_up");
     assert_eq!(row.action, "rebase");
@@ -235,7 +236,7 @@ fn a_rebase_wrap_up_row_is_requested_with_a_deadline() {
 #[test]
 fn a_done_or_pr_wrap_up_row_is_written_already_done() {
     for action in ["done", "pr"] {
-        let row = new_wrap_up_request(1, HOST_A, action, NOW);
+        let row = new_wrap_up_request(1, HOST_A, action, NOW).unwrap();
         assert_eq!(row.state, "done", "{action}");
         assert_eq!(row.finished_at, NOW, "{action}");
         assert_eq!(row.claimed_at, "", "{action}");
@@ -249,7 +250,7 @@ fn a_done_or_pr_wrap_up_row_is_written_already_done() {
 #[test]
 fn the_rows_own_host_claims_a_requested_row() {
     let row = SessionRequest {
-        deadline: session_request_deadline("wrap_up", NOW),
+        deadline: session_request_deadline("wrap_up", NOW).unwrap(),
         ..session(7, "wrap_up", "rebase", "requested")
     };
     assert!(validate_session_request_claim(&row, HOST_A, LATER).is_ok());
@@ -282,12 +283,12 @@ fn a_row_that_is_not_requested_cannot_be_claimed() {
 #[test]
 fn a_row_at_or_past_its_deadline_cannot_be_claimed() {
     let rebase = SessionRequest {
-        deadline: session_request_deadline("wrap_up", NOW),
+        deadline: session_request_deadline("wrap_up", NOW).unwrap(),
         ..session(7, "wrap_up", "rebase", "requested")
     };
     assert!(validate_session_request_claim(&rebase, HOST_A, PAST_REBASE_DEADLINE).is_err());
     let teardown = SessionRequest {
-        deadline: session_request_deadline("exit_session", NOW),
+        deadline: session_request_deadline("exit_session", NOW).unwrap(),
         ..session(8, "exit_session", "rebase", "requested")
     };
     assert!(validate_session_request_claim(&teardown, HOST_A, "2026-10-10 12:00:29.999").is_ok());
@@ -363,14 +364,14 @@ fn a_report_on_a_row_that_is_not_running_is_refused() {
 #[test]
 fn a_rebase_done_report_past_the_deadline_is_refused_but_a_teardown_is_not() {
     let rebase = SessionRequest {
-        deadline: session_request_deadline("wrap_up", NOW),
+        deadline: session_request_deadline("wrap_up", NOW).unwrap(),
         ..session(7, "wrap_up", "rebase", "running")
     };
     assert!(validate_session_done_in_time(&rebase, LATER).is_ok());
     assert!(validate_session_done_in_time(&rebase, PAST_REBASE_DEADLINE).is_err());
 
     let teardown = SessionRequest {
-        deadline: session_request_deadline("exit_session", NOW),
+        deadline: session_request_deadline("exit_session", NOW).unwrap(),
         ..session(8, "exit_session", "rebase", "running")
     };
     assert!(validate_session_done_in_time(&teardown, PAST_REBASE_DEADLINE).is_ok());
@@ -733,7 +734,7 @@ fn a_done_close_ignores_a_pr_url() {
 
 #[test]
 fn an_exit_session_row_names_the_token_window_and_host() {
-    let row = new_exit_session_request(&running_task(), WINDOW, 10, "pr", "https://x/pull/1", NOW);
+    let row = new_exit_session_request(&running_task(), WINDOW, 10, "pr", "https://x/pull/1", NOW).unwrap();
     assert_eq!(row.task_id, 1);
     assert_eq!(row.kind, "exit_session");
     assert_eq!(row.action, "pr");
@@ -753,7 +754,7 @@ fn an_exit_session_row_names_the_token_window_and_host() {
 /// pr_url is recorded only for action pr.
 #[test]
 fn an_exit_session_row_records_the_pr_url_only_for_pr() {
-    let row = new_exit_session_request(&running_task(), WINDOW, 10, "done", "https://x/pull/1", NOW);
+    let row = new_exit_session_request(&running_task(), WINDOW, 10, "done", "https://x/pull/1", NOW).unwrap();
     assert_eq!(row.pr_url, "");
 }
 
@@ -881,7 +882,7 @@ fn pr_task(sub_status: &str) -> Task {
 
 #[test]
 fn a_merged_pr_takes_the_task_to_done() {
-    let done = apply_pr_status(pr_task("approved"), "MERGED", "APPROVED", LATER).unwrap();
+    let done = apply_pr_status(pr_task("approved"), "MERGED", "APPROVED", LATER).unwrap().unwrap();
     assert_eq!(done.status, "done");
     assert_eq!(done.sub_status, "none");
     assert_eq!(done.completed_at, LATER);
@@ -894,6 +895,7 @@ fn gh_letter_case_does_not_matter() {
     assert_eq!(
         apply_pr_status(pr_task("approved"), "merged", "", LATER)
             .unwrap()
+            .unwrap()
             .status,
         "done"
     );
@@ -902,12 +904,12 @@ fn gh_letter_case_does_not_matter() {
 #[test]
 fn a_closed_pr_marks_pr_closed_and_overrides_conflict() {
     for from in ["awaiting_review", "conflict"] {
-        let closed = apply_pr_status(pr_task(from), "CLOSED", "", LATER).unwrap();
+        let closed = apply_pr_status(pr_task(from), "CLOSED", "", LATER).unwrap().unwrap();
         assert_eq!(closed.status, "review", "{from}");
         assert_eq!(closed.sub_status, "pr_closed", "{from}");
         assert_eq!(closed.updated_at, LATER);
     }
-    assert!(apply_pr_status(pr_task("pr_closed"), "CLOSED", "", LATER).is_none());
+    assert!(apply_pr_status(pr_task("pr_closed"), "CLOSED", "", LATER).unwrap().is_none());
 }
 
 #[test]
@@ -918,15 +920,15 @@ fn an_open_pr_follows_the_review_decision() {
         ("REVIEW_REQUIRED", "awaiting_review"),
         ("", "awaiting_review"),
     ] {
-        let got = apply_pr_status(pr_task("pr_unreachable"), "OPEN", decision, LATER).unwrap();
+        let got = apply_pr_status(pr_task("pr_unreachable"), "OPEN", decision, LATER).unwrap().unwrap();
         assert_eq!(got.sub_status, expected, "{decision:?}");
     }
-    assert!(apply_pr_status(pr_task("approved"), "OPEN", "APPROVED", LATER).is_none());
+    assert!(apply_pr_status(pr_task("approved"), "OPEN", "APPROVED", LATER).unwrap().is_none());
 }
 
 #[test]
 fn an_open_pr_never_overwrites_conflict() {
-    assert!(apply_pr_status(pr_task("conflict"), "OPEN", "APPROVED", LATER).is_none());
+    assert!(apply_pr_status(pr_task("conflict"), "OPEN", "APPROVED", LATER).unwrap().is_none());
 }
 
 #[test]
@@ -936,12 +938,12 @@ fn a_report_for_a_task_outside_review_or_without_a_pr_changes_nothing() {
         sub_status: "active".into(),
         ..pr_task("")
     };
-    assert!(apply_pr_status(running, "MERGED", "", LATER).is_none());
+    assert!(apply_pr_status(running, "MERGED", "", LATER).unwrap().is_none());
     let issue = Task {
         url_type: "issue".into(),
         ..pr_task("awaiting_review")
     };
-    assert!(apply_pr_status(issue, "MERGED", "", LATER).is_none());
+    assert!(apply_pr_status(issue, "MERGED", "", LATER).unwrap().is_none());
 }
 
 #[test]
@@ -950,6 +952,7 @@ fn unknown_raw_strings_are_refused() {
     assert!(validate_pr_status_report("", "").is_err());
     assert!(validate_pr_status_report("OPEN", "MAYBE").is_err());
     assert!(validate_pr_status_report("OPEN", "").is_ok());
+    assert!(apply_pr_status(pr_task("awaiting_review"), "OPEN", "MAYBE", LATER).is_err());
 }
 
 #[test]
@@ -978,7 +981,7 @@ fn a_close_row_has_host_work_like_an_exit_session_row() {
     )));
     assert_eq!(
         session_request_deadline("close", "2026-09-19 12:34:56.789"),
-        "2026-09-19 12:35:26.789"
+        Ok("2026-09-19 12:35:26.789".to_string())
     );
     assert_eq!(
         session_request_backstop_due_micros("close", 1_000_000),
@@ -1037,7 +1040,7 @@ fn a_close_needs_a_teardown_only_for_a_window_or_a_pr_url() {
 
 #[test]
 fn a_close_row_carries_the_window_read_and_no_token_chain_or_pr_url() {
-    let row = new_close_request(&running_task(), WINDOW, HOST_B, NOW);
+    let row = new_close_request(&running_task(), WINDOW, HOST_B, NOW).unwrap();
     assert_eq!(row.kind, "close");
     assert_eq!(row.action, "done");
     assert_eq!(row.host, HOST_A, "the task's own host wins");
@@ -1047,7 +1050,7 @@ fn a_close_row_carries_the_window_read_and_no_token_chain_or_pr_url() {
     assert_eq!(row.chained_task, 0);
     assert_eq!(row.pr_url, "");
     assert_eq!(row.requested_at, NOW);
-    assert_eq!(row.deadline, session_request_deadline("close", NOW));
+    assert_eq!(row.deadline, session_request_deadline("close", NOW).unwrap());
 }
 
 #[test]
@@ -1058,7 +1061,7 @@ fn a_close_row_falls_back_to_the_callers_host_when_the_task_has_none() {
         url_type: "pr".into(),
         ..running_task()
     };
-    let row = new_close_request(&hostless, "", HOST_B, NOW);
+    let row = new_close_request(&hostless, "", HOST_B, NOW).unwrap();
     assert_eq!(row.host, HOST_B);
     assert_eq!(row.tmux_window, "");
 }
@@ -1132,7 +1135,7 @@ fn an_old_terminal_dispatch_row_is_pruned_and_a_recent_or_open_one_is_not() {
         requested_at: OLD.into(),
         ..old_failed_dispatch(3, 1)
     };
-    let prunable = prunable_requests(CUTOFF, &[old_failed_dispatch(1, 1), recent, open], &[]);
+    let prunable = prunable_requests(CUTOFF, &[old_failed_dispatch(1, 1), recent, open], &[]).unwrap();
     assert_eq!(prunable.dispatch_ids, vec![1]);
 }
 
@@ -1141,14 +1144,21 @@ fn an_old_terminal_session_row_other_than_a_live_token_is_pruned() {
     let failed = old(session(1, "wrap_up", "rebase", "failed"));
     let close = old(session(2, "close", "done", "done"));
     let running = session(3, "wrap_up", "rebase", "running");
-    let prunable = prunable_requests(CUTOFF, &[], &[failed, close, running]);
+    let prunable = prunable_requests(CUTOFF, &[], &[failed, close, running]).unwrap();
     assert_eq!(prunable.session_ids, vec![1, 2]);
+}
+
+#[test]
+fn a_session_row_of_an_unknown_kind_refuses_the_prune() {
+    let odd = old(session(1, "teleport", "done", "done"));
+    let why = prunable_requests(CUTOFF, &[], &[odd]).unwrap_err();
+    assert!(why.contains("teleport"), "{why}");
 }
 
 #[test]
 fn a_done_wrap_up_nobody_consumed_is_a_live_token_and_stays() {
     let token = old(done_wrap_up(1, "rebase", OLD));
-    let prunable = prunable_requests(CUTOFF, &[], &[token]);
+    let prunable = prunable_requests(CUTOFF, &[], &[token]).unwrap();
     assert!(prunable.session_ids.is_empty());
 }
 
@@ -1159,7 +1169,7 @@ fn a_consumed_wrap_up_and_its_exit_row_go_together() {
         state: "done".into(),
         ..consumed(2, 1)
     });
-    let prunable = prunable_requests(CUTOFF, &[], &[token, exit]);
+    let prunable = prunable_requests(CUTOFF, &[], &[token, exit]).unwrap();
     assert_eq!(prunable.session_ids, vec![1, 2]);
 }
 
@@ -1172,7 +1182,7 @@ fn an_exit_row_stays_while_its_wrap_up_stays() {
         state: "done".into(),
         ..consumed(2, 1)
     });
-    let prunable = prunable_requests(CUTOFF, &[], &[token, exit]);
+    let prunable = prunable_requests(CUTOFF, &[], &[token, exit]).unwrap();
     assert!(prunable.session_ids.is_empty());
 }
 
@@ -1184,7 +1194,7 @@ fn a_dispatch_row_that_voids_a_live_token_stays() {
         finished_at: OLD.into(),
         ..old_failed_dispatch(1, 1)
     };
-    let prunable = prunable_requests(CUTOFF, &[voiding], &[token]);
+    let prunable = prunable_requests(CUTOFF, &[voiding], &[token]).unwrap();
     assert!(prunable.dispatch_ids.is_empty());
 }
 
@@ -1195,7 +1205,7 @@ fn a_superseded_done_wrap_up_is_no_token_and_is_pruned() {
         ..old(done_wrap_up(1, "rebase", OLD))
     };
     let newest = old(done_wrap_up(2, "rebase", OLD));
-    let prunable = prunable_requests(CUTOFF, &[], &[superseded, newest]);
+    let prunable = prunable_requests(CUTOFF, &[], &[superseded, newest]).unwrap();
     assert_eq!(
         prunable.session_ids,
         vec![1],

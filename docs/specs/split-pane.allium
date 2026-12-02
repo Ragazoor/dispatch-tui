@@ -1014,14 +1014,7 @@ rule ActivateTask {
             DispatchTask(task)
         else:
             -- Running, Review or Done: every remaining TaskStatus.
-            if task.worktree != null and dispatch/dispatching(task):
-                -- The worktree is one a backlog task kept from an earlier
-                -- session, and this board's dispatch of it is still
-                -- provisioning: resuming it now would race that dispatch
-                -- (dispatch.allium: ResumeTask, "Not while a dispatch is in
-                -- flight").
-                UserInformed(about: dispatch_in_progress, task: task)
-            else if task.sub_status in {stale, crashed}
+            if task.sub_status in {stale, crashed}
                or (task.status = running and task.is_unprovisioned
                    and not dispatch_in_flight(task)):
                 -- Windowless Stale/Crashed, or an unprovisioned Running task

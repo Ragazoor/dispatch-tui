@@ -25,7 +25,11 @@ impl MemoryReducerCaller {
     /// `delete_epic_subtree`, `delete_feed_task`), on the same
     /// reasoning its own doc comment gives for keeping this in one place
     /// rather than four hand-copied ones.
-    pub(super) fn delete_task_side_effects(&self, tables: &mut Tables, task_id: i64) {
+    pub(super) fn delete_task_side_effects(
+        &self,
+        tables: &mut Tables,
+        task_id: i64,
+    ) -> Result<(), String> {
         tables.task_subagents.retain(|s| s.task_id != task_id);
         self.clear_task_marks(tables, task_id);
         self.delete_ready_mark(tables, task_id);
@@ -35,11 +39,12 @@ impl MemoryReducerCaller {
         module::delete_agents_of(&mut self.agent_store(tables), task_id);
         self.delete_work_package_links_to(tables, module::WORK_PACKAGE_ITEM_TASK, task_id);
         // store-split.allium: DeletingATaskFailsItsOpenRequest (D8).
-        self.fail_open_dispatch_requests_of(tables, task_id, module::DISPATCH_REASON_TASK_DELETED);
+        self.fail_open_dispatch_requests_of(tables, task_id, module::DISPATCH_REASON_TASK_DELETED)?;
         // store-split.allium: DeletingATaskFailsItsOpenSessionRequest (W9).
         self.fail_open_session_requests_of(tables, task_id);
         // store-split.allium: DeletingATaskDeletesItsRequestRows.
         self.delete_request_rows_of(tables, task_id);
+        Ok(())
     }
 
     /// Recompute `live_subagents` from `task_subagents` and write it on the
@@ -296,12 +301,12 @@ impl MemoryReducerCaller {
         let Some(row) = tables.tasks.get(&id).cloned() else {
             return Ok(None);
         };
-        if row.status != RUNNING {
-            return Ok(None);
-        }
         // The live store reads every refusal as `None`
         // (`sdk_connector::outcome::flag_or_refused`), the host check's too.
         if self.acting_for_task_host(&tables, &row).is_err() {
+            return Ok(None);
+        }
+        if row.status != RUNNING {
             return Ok(None);
         }
         let background = module::BackgroundWork::from(background);
@@ -346,14 +351,9 @@ impl MemoryReducerCaller {
     /// Mirrors the module's `expire_background_wait`: the same predicate,
     /// `module::background_wait_expired`, and the same flip.
     ///
-    /// The clock is the store's own, as the module's `ctx.timestamp`; the
-    /// caller's `_client_now` is ignored, and the caller must act for the
-    /// task's host.
-    pub(super) fn apply_expire_background_wait(
-        &self,
-        id: TaskId,
-        _client_now: DateTime<Utc>,
-    ) -> Result<ReducerOutcome> {
+    /// The clock is the store's own, as the module's `ctx.timestamp`, and the
+    /// caller must act for the task's host.
+    pub(super) fn apply_expire_background_wait(&self, id: TaskId) -> Result<ReducerOutcome> {
         let id = id.0;
         let cutoff = match module::background_wait_cutoff(&self.now()) {
             Ok(cutoff) => cutoff,

@@ -45,26 +45,20 @@ fn a_board_sees_the_usage_events_it_recorded_and_no_one_elses() {
 
         let elsewhere = instance.call(
             "record_usage_event",
-            &[
-                &usage_event_json("keybinding", "somebody_elses", Some("x"), "human").to_string(),
-                "100",
-            ],
+            &[&usage_event_json("keybinding", "somebody_elses", Some("x"), "human").to_string()],
         );
         assert!(elsewhere.status.success(), "{}", describe(&elsewhere));
 
         caller
-            .record_usage_event(
-                bindings::UsageEvent {
-                    id: 0,
-                    recorded_at: "2026-09-26 10:00:00".into(),
-                    category: "keybinding".into(),
-                    action: "task_dispatch".into(),
-                    detail: Some("d".into()),
-                    actor: "human".into(),
-                    recorded_by: String::new(),
-                },
-                100,
-            )
+            .record_usage_event(bindings::UsageEvent {
+                id: 0,
+                recorded_at: "2026-09-26 10:00:00".into(),
+                category: "keybinding".into(),
+                action: "task_dispatch".into(),
+                detail: Some("d".into()),
+                actor: "human".into(),
+                recorded_by: String::new(),
+            })
             .await
             .unwrap_or_else(|e| panic!("record_usage_event: {e}"))
             .applied()

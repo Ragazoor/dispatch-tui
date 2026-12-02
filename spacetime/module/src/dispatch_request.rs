@@ -163,15 +163,18 @@ pub fn check_dispatch_request(
 }
 
 /// `DispatchRequest.deadline`, in the store's timestamp spelling. An
-/// unparseable `requested_at` gives `""`, the module's absent, rather than a
-/// panic inside a reducer; a module-clock stamp always parses.
-pub fn dispatch_request_deadline(requested_at: &str) -> String {
-    match chrono::NaiveDateTime::parse_from_str(requested_at, SQLITE_TIMESTAMP) {
-        Ok(at) => format_timestamp_micros(
-            at.and_utc().timestamp_micros() + DISPATCH_REQUEST_TIMEOUT_SECS * MICROS_PER_SEC,
-        ),
-        Err(_) => String::new(),
-    }
+/// unparseable `requested_at` is refused.
+pub fn dispatch_request_deadline(requested_at: &str) -> Result<String, String> {
+    request_deadline(requested_at, DISPATCH_REQUEST_TIMEOUT_SECS)
+}
+
+/// `timeout_secs` after `requested_at`, in the store's timestamp format.
+pub(crate) fn request_deadline(requested_at: &str, timeout_secs: i64) -> Result<String, String> {
+    let at = chrono::NaiveDateTime::parse_from_str(requested_at, SQLITE_TIMESTAMP)
+        .map_err(|e| format!("not a store timestamp: {requested_at:?} ({e})"))?;
+    Ok(format_timestamp_micros(
+        at.and_utc().timestamp_micros() + timeout_secs * MICROS_PER_SEC,
+    ))
 }
 
 /// When the backstop timer is due: deadline + grace, from the request's
@@ -188,8 +191,8 @@ pub fn new_dispatch_request(
     mode: &str,
     origin: &str,
     now: &str,
-) -> DispatchRequest {
-    DispatchRequest {
+) -> Result<DispatchRequest, String> {
+    Ok(DispatchRequest {
         task_id,
         kind: DISPATCH_REQUEST_KIND.into(),
         host: host.into(),
@@ -197,9 +200,9 @@ pub fn new_dispatch_request(
         origin: origin.into(),
         state: DISPATCH_REQUESTED.into(),
         requested_at: now.into(),
-        deadline: dispatch_request_deadline(now),
+        deadline: dispatch_request_deadline(now)?,
         ..blank_dispatch_request()
-    }
+    })
 }
 
 /// Refuse an origin that is not one of the launch paths (D9).
@@ -645,10 +648,12 @@ fn fail_dispatch_requests_of(
 /// task row, after the row is gone, so the release finds no task.
 /// `CloseFailsOpenRequests`: called by `close_task` after the Done write, so
 /// the release finds a task that is no longer a bare claim and leaves it alone.
-pub(crate) fn fail_open_dispatch_requests_of(ctx: &ReducerContext, task_id: i64, reason: &str) {
-    // The task row is already deleted or Done, so the release (the only
-    // fallible write) has nothing to write.
-    let _ = fail_dispatch_requests_of(ctx, task_id, |r| dispatch_request_is_open(&r.state), reason);
+pub(crate) fn fail_open_dispatch_requests_of(
+    ctx: &ReducerContext,
+    task_id: i64,
+    reason: &str,
+) -> Result<(), String> {
+    fail_dispatch_requests_of(ctx, task_id, |r| dispatch_request_is_open(&r.state), reason)
 }
 
 /// `GivingUpTheLaunchCancelsTheDispatch`: fail the task's requests still
@@ -708,7 +713,7 @@ fn create_dispatch_request(
     origin: &str,
     actor: &str,
 ) -> Result<(), String> {
-    prune_terminal_requests(ctx);
+    prune_terminal_requests(ctx)?;
     let stamp = now(ctx);
     let task_id = task.id;
     let epic_id = task.epic_id;
@@ -723,7 +728,7 @@ fn create_dispatch_request(
 
     let row = ctx.db.dispatch_requests().insert(DispatchRequest {
         requested_by: caller_identity(ctx),
-        ..new_dispatch_request(task_id, requester, mode, origin, &stamp)
+        ..new_dispatch_request(task_id, requester, mode, origin, &stamp)?
     });
     let due = dispatch_request_backstop_due_micros(ctx.timestamp.to_micros_since_unix_epoch());
     ctx.db

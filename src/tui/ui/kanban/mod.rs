@@ -654,10 +654,8 @@ pub(in crate::tui) fn action_hints(
                     let (context, action) = space_row(C::TaskWithWindow, "jump_to_tmux");
                     bar.push(context, action, "Space", "session");
                 } else if task.worktree.is_some() {
-                    if space != Some(C::TaskDispatching) {
-                        let (context, action) = space_row(C::TaskWithWorktree, "resume_task");
-                        bar.push(context, action, "Space", "resume");
-                    }
+                    let (context, action) = space_row(C::TaskWithWorktree, "resume_task");
+                    bar.push(context, action, "Space", "resume");
                 } else if !dispatch_in_flight {
                     // Unprovisioned: nothing to jump to or resume, but Space
                     // opens the kill-and-retry dialog. See RetryReachableInPlace
