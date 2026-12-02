@@ -72,4 +72,7 @@ pub enum StartupAbort {
         pinned: String,
         found: String,
     },
+    /// The pin exists and could not be read.
+    /// `AbortWhenTheStorePinCannotBeRead`.
+    StorePinUnreadable { path: String, reason: String },
 }

@@ -167,6 +167,13 @@ fn cli_wording(err: anyhow::Error) -> anyhow::Error {
              by mistake, unset DISPATCH_SPACETIME_SERVER. If you mean to move to this \
              database, run `dispatch tui --accept-store-switch` once."
         ),
+        Ok(crate::startup_abort::StartupAbort::StorePinUnreadable { path, reason }) => {
+            anyhow::anyhow!(
+                "Could not read {path}, the record of which store database this install last \
+                 used: {reason}; this command wrote nothing. Repair the file, or remove it so \
+                 the next `dispatch tui` pins the store it reaches."
+            )
+        }
         Ok(other) => anyhow::Error::new(other),
         Err(err) => err,
     }
@@ -211,6 +218,7 @@ pub(crate) async fn check_store_identity(
         Ok(joined) => joined?,
         Err(_elapsed) => (None, crate::startup::pinned_store_identity(data_dir)),
     };
+    let pinned = pinned?;
     if found.is_none() {
         tracing::warn!(
             server,

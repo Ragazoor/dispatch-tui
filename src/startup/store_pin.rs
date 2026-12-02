@@ -34,10 +34,18 @@ fn normalize_identity(identity: &str) -> Option<String> {
 }
 
 /// The identity the last board on `data_dir` pinned, else `None`. Blank is
-/// `None`. `StoreIdentityPin.pinned_store_identity`.
-pub fn pinned_store_identity(data_dir: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(store_pin_path(data_dir)).ok()?;
-    normalize_identity(&text)
+/// `None`. `StoreIdentityPin.pinned_store_identity` and
+/// `store_pin_readable`.
+pub fn pinned_store_identity(data_dir: &Path) -> Result<Option<String>, StartupAbort> {
+    let path = store_pin_path(data_dir);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(normalize_identity(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(StartupAbort::StorePinUnreadable {
+            path: path.display().to_string(),
+            reason: e.to_string(),
+        }),
+    }
 }
 
 /// Pin `identity` beside `data_dir`, replacing whatever was there. True when

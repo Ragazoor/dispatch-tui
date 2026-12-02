@@ -811,7 +811,9 @@ mod bootstrap {
                 .expect("a first launch has nothing pinned and must start");
 
         assert_eq!(
-            crate::startup::pinned_store_identity(&data_dir).as_deref(),
+            crate::startup::pinned_store_identity(&data_dir)
+                .unwrap()
+                .as_deref(),
             Some(PINNED_DB)
         );
     }
@@ -844,7 +846,9 @@ mod bootstrap {
             ),
         }
         assert_eq!(
-            crate::startup::pinned_store_identity(&data_dir).as_deref(),
+            crate::startup::pinned_store_identity(&data_dir)
+                .unwrap()
+                .as_deref(),
             Some(PINNED_DB)
         );
     }
@@ -870,7 +874,9 @@ mod bootstrap {
             result.err()
         );
         assert_eq!(
-            crate::startup::pinned_store_identity(&data_dir).as_deref(),
+            crate::startup::pinned_store_identity(&data_dir)
+                .unwrap()
+                .as_deref(),
             Some(OTHER_DB)
         );
     }

@@ -49,6 +49,10 @@ fn every_startup_abort_message_reads_as_prose() {
         StoreUnavailable {
             reason: "connection refused".to_string(),
         },
+        StorePinUnreadable {
+            path: "/data/store-identity".to_string(),
+            reason: "stream did not contain valid UTF-8".to_string(),
+        },
     ] {
         let msg = abort.message();
         assert!(

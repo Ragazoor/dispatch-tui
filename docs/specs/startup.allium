@@ -650,6 +650,12 @@ contract StoreIdentityPin {
     -- whose record was removed). A blank record is null too.
     pinned_store_identity: () -> String?
 
+    -- False when the record exists but cannot be read: its permissions, or
+    -- bytes that are not text. That is not "nothing pinned", and the launch
+    -- aborts on it (AbortWhenTheStorePinCannotBeRead). True when there is no
+    -- record at all.
+    store_pin_readable: () -> Boolean
+
     -- Record `identity` beside the data directory, replacing whatever was
     -- there. True when the record was kept.
     pin_store_identity: (identity: String) -> Boolean
@@ -794,6 +800,7 @@ enum StartupAbortReason {
     | managed_database_not_owned  -- the `spacetime` CLI is logged in as someone other than the identity that owns the managed database, so it could not publish
     | store_unavailable           -- the first connection to the store failed: unreachable, refused, timed out, not subscribable, or it identified this install as somebody else
     | store_switched              -- the store holds a different database from the one this install's boards last used, and the operator did not pass --accept-store-switch
+    | store_pin_unreadable        -- the record of which store database this install last used exists and could not be read
 }
 
 -- Why the board exited. Every exit is one BoardExited, whatever caused it
@@ -1934,6 +1941,7 @@ rule ConnectWhenTheStoreIsTheOneThisInstallUses {
     when: StoreChosenAtStartup(operator)
     let found = store_database_identity()
     let pinned = pinned_store_identity()
+    requires: store_pin_readable()
     requires:
         found = null or pinned = null or found = pinned
             or store_switch_accepted()
@@ -1964,6 +1972,7 @@ rule AbortWhenTheStoreIsNotTheOneThisInstallUses {
     let found = store_database_identity()
     let pinned = pinned_store_identity()
     requires:
+        store_pin_readable()
         found != null
         pinned != null
         found != pinned
@@ -1988,6 +1997,25 @@ rule AbortWhenTheStoreIsNotTheOneThisInstallUses {
         -- A store this launch started or adopted is stopped with it
         -- (StopTheManagedStoreWhenStartupAborts). Nothing was connected to,
         -- so nothing was written to the store.
+}
+
+rule AbortWhenTheStorePinCannotBeRead {
+    when: StoreChosenAtStartup(operator)
+    requires: not store_pin_readable()
+
+    ensures: StartupAborted(reason: store_pin_unreadable)
+
+    @guidance
+        -- An unreadable record is not an empty one. Read as "nothing pinned",
+        -- it would let the board connect to whatever store answers, write
+        -- there, and then PinTheStoreOnceItAnswers would pin that store over
+        -- the record nobody could read: the check this record exists for
+        -- would be off without a word. The message names the file and the
+        -- error; the operator repairs the file or removes it, and a removed
+        -- record is the first-launch case.
+        --
+        -- Like store_switched, it comes before the first connection, so
+        -- nothing was written to the store.
 }
 
 rule PinTheStoreOnceItAnswers {
@@ -2411,7 +2439,8 @@ rule AbortWhenTheAgentPortIsTaken {
 -- is the port; host_identity_unavailable and host_unnamed are the identity and
 -- its name. Every other value is the store: store_unavailable is the store —
 -- named or managed — refusing the first connection; store_switched is a store
--- holding a different database from the one this install last used; and the
+-- holding a different database from the one this install last used;
+-- store_pin_unreadable is the record of that database not readable; and the
 -- rest are the managed store failing to come up in a state the board can
 -- use, for the reasons given beside StartupAbortReason.
 --

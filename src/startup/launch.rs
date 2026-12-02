@@ -341,6 +341,13 @@ impl StartupAbort {
                  say -- unset it and run `dispatch tui` again. If you mean to move to this \
                  database, run `dispatch tui --accept-store-switch` once."
             ),
+            Self::StorePinUnreadable { path, reason } => format!(
+                "Could not read {path}, the record of which store database this install last \
+                 used: {reason}. Without it dispatch cannot tell whether the store it reaches is \
+                 the right one, so the board has not started and nothing was written to the \
+                 store. Repair the file, or remove it so the next launch pins the store it \
+                 reaches, then run `dispatch tui` again."
+            ),
             Self::StoreUnavailable { reason } => format!(
                 "Could not connect to the shared store: {reason}. The board draws only what \
                  the store holds, so it has not started. Check that the server is running \

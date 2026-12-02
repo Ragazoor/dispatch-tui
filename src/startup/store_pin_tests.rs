@@ -91,7 +91,23 @@ fn the_store_switched_message_names_both_databases_the_address_and_the_flag() {
 #[test]
 fn nothing_is_pinned_on_a_fresh_data_directory() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(pinned_store_identity(&db_in(&dir)), None);
+    assert_eq!(pinned_store_identity(&db_in(&dir)).unwrap(), None);
+}
+
+/// startup.allium: `AbortWhenTheStorePinCannotBeRead`. A pin that exists but
+/// cannot be read is not "nothing pinned".
+#[test]
+fn a_pin_that_cannot_be_read_aborts_naming_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let pin = dir.path().join(super::STORE_PIN_FILE);
+    std::fs::write(&pin, [0xff, 0xfe, 0x00]).unwrap();
+    let abort = pinned_store_identity(&db_in(&dir)).unwrap_err();
+    assert!(
+        matches!(abort, StartupAbort::StorePinUnreadable { .. }),
+        "{abort:?}"
+    );
+    let msg = abort.message();
+    assert!(msg.contains(&pin.display().to_string()), "{msg}");
 }
 
 #[test]
@@ -99,7 +115,10 @@ fn a_pin_reads_back_and_lives_in_the_data_directory() {
     let dir = tempfile::tempdir().unwrap();
     let db = db_in(&dir);
     assert!(pin_store_identity(&db, MANAGED));
-    assert_eq!(pinned_store_identity(&db).as_deref(), Some(MANAGED));
+    assert_eq!(
+        pinned_store_identity(&db).unwrap().as_deref(),
+        Some(MANAGED)
+    );
     assert!(dir.path().join(super::STORE_PIN_FILE).exists());
 }
 
@@ -109,14 +128,14 @@ fn a_new_pin_replaces_the_old_one() {
     let db = db_in(&dir);
     assert!(pin_store_identity(&db, MANAGED));
     assert!(pin_store_identity(&db, OLD));
-    assert_eq!(pinned_store_identity(&db).as_deref(), Some(OLD));
+    assert_eq!(pinned_store_identity(&db).unwrap().as_deref(), Some(OLD));
 }
 
 #[test]
 fn a_blank_pin_is_none() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join(super::STORE_PIN_FILE), "  \n").unwrap();
-    assert_eq!(pinned_store_identity(&db_in(&dir)), None);
+    assert_eq!(pinned_store_identity(&db_in(&dir)).unwrap(), None);
 }
 
 #[test]

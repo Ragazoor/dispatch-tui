@@ -361,6 +361,10 @@ rule CliCommandsRefuseAStoreThisInstallDoesNotUse {
         -- `store import` is exempt. It chooses its target and is the one
         -- command meant to reach a store other than the pinned one.
         --
+        -- A pin that exists but cannot be read ends the command with failure
+        -- too, before any connection, naming the file and saying the command
+        -- wrote nothing (startup.allium: AbortWhenTheStorePinCannotBeRead).
+        --
         -- == Black boxes ==
         -- store_switched_message(address, found, pinned) is the line
         -- described above.

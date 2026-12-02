@@ -88,6 +88,31 @@ async fn a_cli_store_whose_database_is_not_the_pinned_one_is_refused_before_conn
     assert!(!err.contains("dispatch tui` again"), "{err}");
 }
 
+/// startup.allium: `AbortWhenTheStorePinCannotBeRead`, worded for a command.
+#[tokio::test]
+async fn a_cli_store_with_an_unreadable_pin_is_refused_before_connecting() {
+    let dir = pinned_data_dir();
+    let pin = dir.path().join(crate::startup::STORE_PIN_FILE);
+    std::fs::write(&pin, [0xff, 0xfe, 0x00]).unwrap();
+
+    let result = super::open_cli_store_checked(
+        dir.path(),
+        Some("http://127.0.0.1:1".to_string()),
+        super::StorePin::Checked,
+        |_| Some(PINNED_DB.to_string()),
+    )
+    .await;
+
+    let err = match result {
+        Ok(_) => panic!("an unreadable pin must be refused"),
+        Err(e) => format!("{e:#}"),
+    };
+    assert!(err.contains(&pin.display().to_string()), "{err}");
+    assert!(err.contains("this command wrote nothing"), "{err}");
+    assert!(!err.contains("board has not started"), "{err}");
+    assert!(!err.contains("Could not connect"), "{err}");
+}
+
 /// The same store, but the command is exempt (`store import`): it goes on to
 /// connect, and fails only because nothing answers.
 #[tokio::test]
@@ -134,5 +159,8 @@ async fn a_cli_store_check_does_not_write_the_pin() {
     )
     .await;
 
-    assert_eq!(crate::startup::pinned_store_identity(dir.path()), None);
+    assert_eq!(
+        crate::startup::pinned_store_identity(dir.path()).unwrap(),
+        None
+    );
 }
