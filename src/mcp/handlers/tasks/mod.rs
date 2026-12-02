@@ -565,10 +565,11 @@ impl<'de> Deserialize<'de> for AgentStateFilter {
 const PAUSED_AGENTS_NAMED: usize = 10;
 
 /// `GetEpicViaMcp`'s paused agents line, with its leading newline: the paused
-/// display agents of the epic's tasks and its sub-epics' tasks. Empty when
-/// there are none.
+/// display agents of the running and review tasks of the epic and its
+/// sub-epics. Empty when there are none.
 pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String {
     let filter = crate::service::ListTasksFilter {
+        statuses: Some(vec![TaskStatus::Running, TaskStatus::Review]),
         epic_id: Some(epic),
         recursive: true,
         ..Default::default()
@@ -597,7 +598,8 @@ pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String
     let mut line = format!("\nPaused agents (with sub-epics): {}", named.join(", "));
     if paused.len() > PAUSED_AGENTS_NAMED {
         line.push_str(&format!(
-            ", +{} more: task_search epic_id={} recursive=true agent_state=paused",
+            ", +{} more: task_search epic_id={} recursive=true agent_state=paused \
+             status=[running, review]",
             paused.len() - PAUSED_AGENTS_NAMED,
             epic.0
         ));

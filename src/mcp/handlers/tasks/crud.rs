@@ -732,7 +732,7 @@ async fn sub_epic_hint(state: &McpState, epic: EpicId) -> String {
             .iter()
             .filter(|e| e.parent_epic_id == Some(epic))
             .count(),
-        Err(_) => 0,
+        Err(e) => return format!("\nCould not count the sub-epics of epic {epic}: {e}"),
     };
     match children {
         0 => String::new(),

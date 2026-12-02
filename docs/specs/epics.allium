@@ -679,19 +679,21 @@ rule GetEpicViaMcp {
         -- the direct subtasks are counted. Without the shared rollup a
         -- group_by_repo epic whose tasks all live in per-repo sub-epics
         -- reports 0/0 here while epic_search shows the real totals.
-        -- After the Subtasks line, when any task of the epic or of any epic
-        -- below it has a paused display agent (mcp-task-tools.allium:
-        -- ListTasksViaMcp, "agent_state"), a line names them:
+        -- After the Subtasks line, when any running or review task of the
+        -- epic or of any epic below it has a paused display agent
+        -- (mcp-task-tools.allium: ListTasksViaMcp, "agent_state"), a line
+        -- names them:
         --   "Paused agents (with sub-epics): <agent> (#<id>), ..."
-        -- in ascending task id, by the same reading as task_search's
-        -- agent_state=paused (a done task whose worktree remains included).
-        -- It names at most 10; past that it ends
+        -- in ascending task id. It names at most 10; past that it ends
         -- ", +<n> more: task_search epic_id=<id> recursive=true
-        -- agent_state=paused". An epic with none has no such line. The scope
-        -- is the whole subtree, unlike the Subtasks count, because that is
-        -- what an orchestrator of the epic covers (orchestrators.allium: O4)
-        -- and where an operator who paused agents of the epic looks for
-        -- them again.
+        -- agent_state=paused status=[running, review]". An epic with none has
+        -- no such line. Done tasks are left out: a done task keeps its agent,
+        -- which reads paused, until its worktree goes (agents.allium:
+        -- EndAgentWhenWorktreeGoes), and on a busy epic they outnumber the
+        -- agents still at work. The scope is the whole subtree, unlike the
+        -- Subtasks count, because that is what an orchestrator of the epic
+        -- covers (orchestrators.allium: O4) and where an operator who paused
+        -- agents of the epic looks for them again.
         -- An unknown epic_id returns ServiceError::NotFound, surfaced as
         -- the -32001 not-found code (distinct from -32602, which means
         -- invalid params).

@@ -1609,9 +1609,48 @@ async fn get_epic_names_ten_paused_agents_and_points_at_task_search_for_the_rest
         .map(|(id, name)| format!("{name} (#{id})"))
         .collect();
     let want = format!(
-        "Paused agents (with sub-epics): {}, +2 more: task_search epic_id={} recursive=true agent_state=paused",
+        "Paused agents (with sub-epics): {}, +2 more: task_search epic_id={} recursive=true agent_state=paused status=[running, review]",
         named.join(", "),
         epic.0
+    );
+    assert!(text.lines().any(|l| l == want), "want {want}\nin {text}");
+}
+
+#[tokio::test]
+async fn get_epic_leaves_done_tasks_out_of_the_paused_line() {
+    let state = test_state().await;
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    let done = create_running_task_with_window_in(&state, "/repo", Some(epic)).await;
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({
+            "name": "task_update",
+            "arguments": { "task_ids": [done.0], "status": "done" }
+        })),
+    )
+    .await;
+    assert!(resp.error.is_none(), "{:?}", resp.error);
+    let review = paused_in(&state, epic).await;
+    state
+        .db_write()
+        .patch_task(
+            crate::models::TaskId(review.0),
+            &crate::store::TaskPatch::new().status(TaskStatus::Review),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+    let text = epic_text(&state, epic).await;
+    let want = format!(
+        "Paused agents (with sub-epics): {} (#{})",
+        review.1, review.0
     );
     assert!(text.lines().any(|l| l == want), "want {want}\nin {text}");
 }

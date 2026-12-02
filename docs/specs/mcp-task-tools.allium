@@ -1362,9 +1362,11 @@ rule ListTasksViaMcp {
         -- filters)". The archived list says "No archived tasks match ...".
         -- When epic_id is set, recursive is not, and that epic has sub-epics,
         -- a second line says how to widen it:
-        --   "Epic <id> has <n> sub-epic(s); pass recursive=true to include
+        --   "Epic <id> has <n> sub-epics; pass recursive=true to include
         --    their tasks."
-        -- where n counts the epic's direct children. An orchestrator covers
+        -- where n counts the epic's direct children; with one child it reads
+        -- "Epic <id> has 1 sub-epic; pass recursive=true to include its
+        -- tasks." An orchestrator covers
         -- its epic's whole subtree (orchestrators.allium: O4), so a task it
         -- orchestrates may sit in a sub-epic; this is how a caller that left
         -- recursive off learns why the reply is empty. epic_id itself stays

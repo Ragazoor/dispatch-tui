@@ -270,6 +270,32 @@ async fn an_empty_reply_for_an_epic_with_sub_epics_points_at_recursive() {
 }
 
 #[tokio::test]
+async fn an_empty_reply_for_an_epic_with_one_sub_epic_says_its_tasks() {
+    let state = test_state().await;
+    let root = state
+        .db_write()
+        .create_epic("Root", "", None)
+        .await
+        .unwrap()
+        .id;
+    state
+        .db_write()
+        .create_epic("Only", "", Some(root))
+        .await
+        .unwrap();
+
+    let resp = tool(&state, json!({ "epic_id": root.0 })).await;
+    assert_eq!(
+        extract_response_text(&resp),
+        format!(
+            "No tasks match epic_id={0}\n\
+             Epic {0} has 1 sub-epic; pass recursive=true to include its tasks.",
+            root.0
+        )
+    );
+}
+
+#[tokio::test]
 async fn an_empty_reply_without_sub_epics_or_with_recursive_has_no_hint() {
     let state = test_state().await;
     let leaf = state
