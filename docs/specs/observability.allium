@@ -232,7 +232,10 @@ rule AlreadyDoneTeardownIsNotAFailure {
     -- A best-effort teardown whose target has already gone did not fail: it
     -- found the state it was asking for. Killing a tmux window that has already
     -- closed, or clearing tracking entries for a task that has already been
-    -- deleted, both land here.
+    -- deleted, both land here. So does the board's own tmux teardown on exit
+    -- (unbinding its prefix keys, putting its window's name back) when the
+    -- tmux server is no longer running: the server took its key bindings and
+    -- window names with it.
     --
     -- Reported at debug rather than warn. The distinction is not cosmetic: a
     -- teardown warning that fires on the normal case trains the reader to skip
@@ -253,7 +256,11 @@ rule AlreadyDoneTeardownIsNotAFailure {
         -- not-found error from the service layer, while the tmux kill has only
         -- the resolver's own message. Matching on that message is sound because
         -- dispatch produces it itself and a test pins the wording — it would not
-        -- be sound for an external tool's output.
+        -- be sound for an external tool's output. The one exception is a tmux
+        -- server that is not running: that is read through the single
+        -- classifier the tmux listings already use to read "no server" as "no
+        -- windows", so the board and its listings agree on when the server is
+        -- gone.
 }
 
 rule TeardownFailureIsWarned {

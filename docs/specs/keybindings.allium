@@ -1970,7 +1970,10 @@ surface TmuxPrefixKeys {
         -- On quit, and when signalled, the board unbinds the keys it bound
         -- when it started, not the keys the file names by then. Only keys
         -- tmux accepted count as bound: a key it refused may hold the
-        -- user's own binding, which the board leaves alone.
+        -- user's own binding, which the board leaves alone. When the tmux
+        -- server is no longer running, its bindings went with it, so there is
+        -- nothing left to unbind (observability.allium:
+        -- AlreadyDoneTeardownIsNotAFailure).
 
     @guarantee NoStalePrefixKeySurvivesAStart
         -- A board that was killed leaves its keys bound. Before it binds,

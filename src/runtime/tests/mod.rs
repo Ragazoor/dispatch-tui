@@ -176,6 +176,77 @@ async fn a_board_signalled_before_binding_unbinds_nothing() {
     assert!(mock.recorded_calls().is_empty());
 }
 
+const NO_SERVER: &str = "no server running on /tmp/tmux-1000/default";
+
+// observability.allium: AlreadyDoneTeardownIsNotAFailure — a tmux server that
+// is gone took the board's key bindings and window name with it.
+#[tokio::test]
+async fn teardown_after_the_tmux_server_is_gone_does_not_warn() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::fail(NO_SERVER), // unbind_key (space)
+        MockProcessRunner::fail(NO_SERVER), // unbind_key (agent-tree toggle)
+        MockProcessRunner::fail(NO_SERVER), // rename_window: duplicate check
+        MockProcessRunner::fail(NO_SERVER), // rename_window
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_tmux_for_tui(
+            "work",
+            Some(&test_pane_id("%7")),
+            Some(&test_tmux_window("my-shell")),
+            &all_bound(&PrefixKeys::default()),
+            &mock,
+        );
+    })
+    .await;
+    assert!(!log.contains("WARN"), "{log}");
+    assert!(log.contains("DEBUG"), "the skip is still noted: {log}");
+}
+
+// observability.allium: TeardownFailureIsWarned — with the server still there,
+// a refused unbind or rename is a real failure.
+#[tokio::test]
+async fn teardown_refused_by_a_live_tmux_server_warns() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::fail("unknown key: Space"), // unbind_key (space)
+        MockProcessRunner::ok(),                       // unbind_key (agent-tree toggle)
+        MockProcessRunner::ok(),                       // rename_window: duplicate check
+        MockProcessRunner::fail("can't find window: %7"), // rename_window
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_tmux_for_tui(
+            "work",
+            Some(&test_pane_id("%7")),
+            Some(&test_tmux_window("my-shell")),
+            &all_bound(&PrefixKeys::default()),
+            &mock,
+        );
+    })
+    .await;
+    assert!(
+        log.contains("WARN") && log.contains("could not unbind prefix key Space"),
+        "{log}"
+    );
+    assert!(
+        log.contains("could not restore this window's name my-shell"),
+        "{log}"
+    );
+}
+
+#[tokio::test]
+async fn a_signalled_board_after_the_tmux_server_is_gone_does_not_warn() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::fail(NO_SERVER),
+        MockProcessRunner::fail(NO_SERVER),
+    ]);
+    let bound = OnceLock::new();
+    bound.set(all_bound(&moved_keys())).unwrap();
+    let log = crate::test_log::logged_during(|| async {
+        unbind_keys_on_termination(&bound, &mock);
+    })
+    .await;
+    assert!(!log.contains("WARN"), "{log}");
+}
+
 #[tokio::test]
 async fn teardown_tmux_for_tui_skips_rename_when_no_original_name() {
     let mock = MockProcessRunner::new(vec![

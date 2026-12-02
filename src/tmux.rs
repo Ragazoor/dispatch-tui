@@ -415,6 +415,12 @@ fn list_all(args: &[&str], runner: &dyn ProcessRunner) -> Result<Vec<String>> {
     Ok(lines)
 }
 
+/// Whether a checked tmux call failed because no server was running: the
+/// error [`checked_error`] builds carries tmux's stderr.
+pub fn is_no_server_error(err: &anyhow::Error) -> bool {
+    is_no_server(&format!("{err:#}"))
+}
+
 /// Whether tmux's stderr says there is no server to talk to.
 ///
 /// `error connecting to <socket> (…)` counts only when the socket is missing or

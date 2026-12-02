@@ -192,14 +192,19 @@ fn bind_row(
 }
 
 /// Unbind the keys [`bind_prefix_keys`] bound (`TheBoardUnbindsWhatItBound`).
-/// The board is gone or going, so a failure is logged.
+/// The board is gone or going, so a failure is logged
+/// (observability.allium: `AlreadyDoneTeardownIsNotAFailure`).
 pub fn unbind_prefix_keys(keys: &BoundPrefixKeys, runner: &dyn ProcessRunner) {
     for key in [&keys.jump_back, &keys.agent_tree_toggle]
         .into_iter()
         .flatten()
     {
-        if let Err(e) = tmux::unbind_key(key, runner) {
-            tracing::warn!("could not unbind prefix key {key}: {e:#}");
+        match tmux::unbind_key(key, runner) {
+            Ok(()) => {}
+            Err(e) if tmux::is_no_server_error(&e) => {
+                tracing::debug!("prefix key {key} went with the tmux server: {e:#}");
+            }
+            Err(e) => tracing::warn!("could not unbind prefix key {key}: {e:#}"),
         }
     }
 }

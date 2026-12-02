@@ -194,8 +194,12 @@ fn teardown_tmux_for_tui(
             tracing::warn!("no $TMUX_PANE: not restoring this window's name");
             return;
         };
-        if let Err(e) = tmux::rename_window_in_session(session, pane.as_str(), name, runner) {
-            tracing::warn!("could not restore this window's name {name}: {e:#}");
+        match tmux::rename_window_in_session(session, pane.as_str(), name, runner) {
+            Ok(()) => {}
+            Err(e) if tmux::is_no_server_error(&e) => {
+                tracing::debug!("this window's name {name} went with the tmux server: {e:#}");
+            }
+            Err(e) => tracing::warn!("could not restore this window's name {name}: {e:#}"),
         }
     }
 }
