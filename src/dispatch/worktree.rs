@@ -309,15 +309,15 @@ fn ensure_local_base_resolves(
     // absence anyway.
     .unwrap_or(true);
 
-    if !resolves {
-        return Err(super::SetupRefusal(format!(
+    anyhow::ensure!(
+        resolves,
+        super::SetupRefusal(format!(
             "Cannot base a worktree on {base}: this repository has neither \
              origin/{base} nor a local {base}. Set the task's base branch to one \
              the repository actually has (`git -C {repo_path} branch -a`), then \
              dispatch again."
         ))
-        .into());
-    }
+    );
     Ok(())
 }
 
@@ -362,15 +362,14 @@ fn worktree_paths(task: &Task) -> Result<WorktreePaths> {
                 .and_then(|n| n.to_str())
                 .filter(|n| n.starts_with(&id_prefix) && stored.parent() == Some(root.as_path()));
             let Some(name) = name else {
-                return Err(super::SetupRefusal(format!(
+                anyhow::bail!(super::SetupRefusal(format!(
                     "refusing to dispatch task {}: its stored worktree {} is not one of \
                      its worktrees under {}. Set the repo path back to the repo that \
                      holds it",
                     task.id,
                     stored.display(),
                     root.display()
-                ))
-                .into());
+                )));
             };
             (name.to_string(), stored)
         }
@@ -452,11 +451,10 @@ fn resolve_start_point(
             // origin doesn't have it, there is nothing safe to base the
             // review on, so abort rather than silently reviewing the
             // wrong code.
-            BaseRef::PrHead(b) => Err(super::SetupRefusal(format!(
+            BaseRef::PrHead(b) => anyhow::bail!(super::SetupRefusal(format!(
                 "origin has no branch {b}; refusing to base a PR review on a local branch \
                  of the same name"
-            ))
-            .into()),
+            ))),
         },
         // Reuse path only. Nothing is being created from this ref, so the
         // choice only sets the preamble's rebase target.
