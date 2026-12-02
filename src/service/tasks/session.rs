@@ -28,6 +28,18 @@ use crate::store::SessionRequestAnswer;
 
 use super::crud::TaskService;
 
+/// What kind of failure the host reports, which decides the module's
+/// Conflict sub_status and the host's log level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SessionFailure {
+    /// A textual rebase conflict; the module sets the Conflict sub_status.
+    Conflict,
+    /// The repo root refused the rebase before it started (dirty, or on
+    /// another branch).
+    Refusal,
+    Fault,
+}
+
 /// How serving one row ended.
 #[derive(Debug)]
 pub enum SessionOutcome {
@@ -198,19 +210,25 @@ impl TaskService {
     async fn serve_rebase(&self, request: &SessionRequest) -> ServedSession {
         if self.session_deadline_passed(request) {
             return self
-                .report_session_failure(request, DEADLINE_PASSED, false)
+                .report_session_failure(request, DEADLINE_PASSED, SessionFailure::Fault)
                 .await;
         }
         let task = match crate::service::read_task(&*self.db, request.task_id).await {
             Ok(task) => task,
             Err(e) => {
                 let reason = crate::service::unreadable_task_reason(e);
-                return self.report_session_failure(request, &reason, false).await;
+                return self
+                    .report_session_failure(request, &reason, SessionFailure::Fault)
+                    .await;
             }
         };
         let Some(worktree) = task.worktree.clone() else {
             return self
-                .report_session_failure(request, "the task has no worktree to rebase", false)
+                .report_session_failure(
+                    request,
+                    "the task has no worktree to rebase",
+                    SessionFailure::Fault,
+                )
                 .await;
         };
         let Some(branch) = dispatch::branch_from_worktree(&worktree) else {
@@ -218,7 +236,7 @@ impl TaskService {
                 .report_session_failure(
                     request,
                     &format!("Cannot derive branch from worktree: {worktree}"),
-                    false,
+                    SessionFailure::Fault,
                 )
                 .await;
         };
@@ -253,20 +271,27 @@ impl TaskService {
 
         match joined {
             Err(e) => {
-                self.report_session_failure(request, &format!("wrap_up worker died: {e}"), false)
-                    .await
+                self.report_session_failure(
+                    request,
+                    &format!("wrap_up worker died: {e}"),
+                    SessionFailure::Fault,
+                )
+                .await
             }
             Ok(Err(e)) => {
-                // `conflict` is true only for a genuine textual rebase
-                // conflict; the module then sets the Conflict sub_status.
-                let conflict = matches!(e, dispatch::FinishError::RebaseConflict { .. });
-                let reason = if !conflict && self.session_deadline_passed(request) {
-                    DEADLINE_PASSED.to_string()
-                } else {
-                    e.to_string()
+                let kind = match e {
+                    dispatch::FinishError::RebaseConflict { .. } => SessionFailure::Conflict,
+                    dispatch::FinishError::DirtyPrimaryWorktree { .. }
+                    | dispatch::FinishError::NotOnDefaultBranch { .. } => SessionFailure::Refusal,
+                    dispatch::FinishError::Other(_) => SessionFailure::Fault,
                 };
-                self.report_session_failure(request, &reason, conflict)
-                    .await
+                let reason =
+                    if kind == SessionFailure::Fault && self.session_deadline_passed(request) {
+                        DEADLINE_PASSED.to_string()
+                    } else {
+                        e.to_string()
+                    };
+                self.report_session_failure(request, &reason, kind).await
             }
             Ok(Ok(())) => self.report_rebase_done(request).await,
         }
@@ -297,7 +322,8 @@ impl TaskService {
             Ok(false) => "the done report was refused".to_string(),
             Err(e) => format!("could not report the rebase: {e:#}"),
         };
-        self.report_session_failure(request, &reason, false).await
+        self.report_session_failure(request, &reason, SessionFailure::Fault)
+            .await
     }
 
     // -- ExitSessionTeardown ----------------------------------------------------
@@ -315,7 +341,11 @@ impl TaskService {
             None if request.kind == SessionRequestKind::Close => None,
             None => {
                 return self
-                    .report_session_failure(request, "the row names no window to tear down", false)
+                    .report_session_failure(
+                        request,
+                        "the row names no window to tear down",
+                        SessionFailure::Fault,
+                    )
                     .await
             }
         };
@@ -326,7 +356,10 @@ impl TaskService {
 
         match failure {
             None => self.report_session_done(request).await,
-            Some(reason) => self.report_session_failure(request, &reason, false).await,
+            Some(reason) => {
+                self.report_session_failure(request, &reason, SessionFailure::Fault)
+                    .await
+            }
         }
     }
 
@@ -417,12 +450,11 @@ impl TaskService {
         &self,
         request: &SessionRequest,
         reason: &str,
-        conflict: bool,
+        kind: SessionFailure,
     ) -> ServedSession {
         let id = request.id;
-        // A rebase conflict is an expected outcome: it reaches the agent and
-        // the card's Conflict sub_status. Only other failures are warnings.
-        if conflict {
+        let conflict = kind == SessionFailure::Conflict;
+        if kind != SessionFailure::Fault {
             tracing::info!(
                 request = id.0,
                 task_id = request.task_id.0,

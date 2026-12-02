@@ -530,6 +530,67 @@ async fn serve_reports_a_non_conflict_failure_without_flagging_the_task() {
     );
 }
 
+/// The rebase's own refusals — a conflict, a dirty repo root, a repo root on
+/// another branch — reach the agent through the row and need its or the
+/// operator's hand, not a fix in dispatch, so the host logs them at INFO.
+#[tokio::test]
+async fn a_rebase_refusal_is_logged_at_info_not_warn() {
+    let scripts = [
+        DispatchScript::finish()
+            .no_remote()
+            .rebase_conflicts_in_stderr(&["foo.rs"]),
+        DispatchScript::finish().dirty_primary(&["unrelated.rs"]),
+        DispatchScript::finish().head_branch("feature"),
+    ];
+    for script in scripts {
+        let fx = fx();
+        let task = fx.running_task().await;
+        let svc = fx.svc(script.shared_runner());
+        let id = asked(svc.request_wrap_up(task, WrapUpMode::Rebase).await.unwrap());
+        let row = fx.row(id).await;
+
+        let log = crate::test_log::logged_during(|| async {
+            let served = svc.serve_session_request(row).await;
+            assert!(
+                matches!(served.outcome, SessionOutcome::Failed(_)),
+                "{served:?}"
+            );
+        })
+        .await;
+
+        assert!(
+            log.contains("INFO") && log.contains("session request failed"),
+            "{log}"
+        );
+        assert!(!log.contains("WARN"), "{log}");
+    }
+}
+
+/// A failure that is not one of the rebase's refusals stays a WARN.
+#[tokio::test]
+async fn a_rebase_failure_that_is_no_refusal_is_logged_at_warn() {
+    let fx = fx();
+    let task = fx.running_task().await;
+    let svc = fx.svc(
+        DispatchScript::finish()
+            .current_branch_cannot_run()
+            .shared_runner(),
+    );
+    let id = asked(svc.request_wrap_up(task, WrapUpMode::Rebase).await.unwrap());
+    let row = fx.row(id).await;
+
+    let log = crate::test_log::logged_during(|| async {
+        svc.serve_session_request(row).await;
+    })
+    .await;
+
+    assert!(
+        log.lines()
+            .any(|l| l.contains("WARN") && l.contains("session request failed")),
+        "{log}"
+    );
+}
+
 /// A row already conflicted is cleared by the CLAIM (module-side), so the card
 /// stops showing the conflict while the rebase runs.
 #[tokio::test]

@@ -785,6 +785,14 @@ rule WrapUpRebase {
         -- fails for any other reason, and the rule already reports the
         -- underlying conflict rather than the abort's fate.
         --
+        -- LOG LEVEL OF A FAILED REBASE. A conflict, a dirty repo root
+        -- (DirtyPrimaryWorktree) and a repo root on another branch
+        -- (NotOnDefaultBranch) are refusals: they reach the agent through
+        -- the row and need its or the operator's hand, not a fix in
+        -- dispatch, so the host logs them at INFO. Every other failure
+        -- (a git step that failed or timed out, the deadline, a dead
+        -- worker) is logged at WARN.
+        --
         -- The worktree is preserved after a successful rebase (removed
         -- only on delete; once the task is Done its build output is cleared,
         -- tasks.allium: ClearBuildOutputOfDoneTask). finish_task performs no session teardown at
