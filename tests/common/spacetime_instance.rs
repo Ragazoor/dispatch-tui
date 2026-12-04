@@ -380,9 +380,21 @@ impl Instance {
     /// A publish that fails with a transport error (a reset or refused
     /// connection) is retried once. A real failure is returned as it is.
     pub fn publish(&self, module_path: &Path, target_dir: Option<&Path>) -> std::process::Output {
-        let first = self.publish_once(module_path, target_dir);
-        if !first.status.success() && is_transport_error(&String::from_utf8_lossy(&first.stderr)) {
-            let second = self.publish_once(module_path, target_dir);
+        self.retry_once(is_transport_error, || {
+            self.publish_once(module_path, target_dir)
+        })
+    }
+
+    /// Run `once`; when it fails with stderr `retryable` accepts, run it
+    /// again and return that second result.
+    fn retry_once(
+        &self,
+        retryable: fn(&str) -> bool,
+        once: impl Fn() -> std::process::Output,
+    ) -> std::process::Output {
+        let first = once();
+        if !first.status.success() && retryable(&String::from_utf8_lossy(&first.stderr)) {
+            let second = once();
             self.report_a_lost_server(&second);
             return second;
         }
@@ -529,15 +541,7 @@ impl Instance {
     /// on the reducer request itself is returned as it is, since the store may
     /// have applied it.
     pub fn call(&self, reducer: &str, args: &[&str]) -> std::process::Output {
-        let first = self.call_once(reducer, args);
-        if !first.status.success()
-            && call_failed_before_send(&String::from_utf8_lossy(&first.stderr))
-        {
-            let second = self.call_once(reducer, args);
-            self.report_a_lost_server(&second);
-            return second;
-        }
-        first
+        self.retry_once(call_failed_before_send, || self.call_once(reducer, args))
     }
 
     fn call_once(&self, reducer: &str, args: &[&str]) -> std::process::Output {
@@ -559,16 +563,7 @@ impl Instance {
     /// Like [`Instance::publish`], a transport error is retried once. A SQL
     /// error is never retried: it fails the test as it is.
     pub fn sql(&self, query: &str) -> String {
-        let first = self.sql_once(query);
-        let out = if !first.status.success()
-            && is_transport_error(&String::from_utf8_lossy(&first.stderr))
-        {
-            let second = self.sql_once(query);
-            self.report_a_lost_server(&second);
-            second
-        } else {
-            first
-        };
+        let out = self.retry_once(is_transport_error, || self.sql_once(query));
         assert!(out.status.success(), "{}", describe(&out));
         String::from_utf8_lossy(&out.stdout).into_owned()
     }

@@ -14,12 +14,12 @@
 # (the self-test does this).
 set -euo pipefail
 
+doc_status=0
 if [[ $# -gt 0 ]]; then
     LOG="$1"
 else
     LOG="$(mktemp)"
     trap 'rm -f "$LOG"' EXIT
-    doc_status=0
     cargo doc --no-deps --document-private-items >"$LOG" 2>&1 || doc_status=$?
 fi
 
@@ -29,7 +29,7 @@ found="$(awk '
     want && /-->/ { if ($2 !~ /^src\/spacetime\/bindings\//) print $2 "\t" msg; want = 0 }
 ' "$LOG")"
 
-if [[ -z "$found" && "${doc_status:-0}" != 0 ]]; then
+if [[ -z "$found" && "$doc_status" != 0 ]]; then
     echo "check-rustdoc-links: cargo doc failed (exit $doc_status) with no unresolved link to report:" >&2
     tail -20 "$LOG" >&2
     exit 1

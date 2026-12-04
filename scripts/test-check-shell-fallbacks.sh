@@ -15,7 +15,7 @@ printf '# header\n' >"$allow"
 printf 'set -e\nls\n# a comment || true is not a step\n' >"$tmp/scripts/a.sh"
 passes "a clean tree"
 
-for line in 'x=$(grep foo f || true)' 'cmd 2>/dev/null' 'cmd 2> /dev/null'; do
+for line in 'x=$(grep foo f || true)' 'cmd 2>/dev/null' 'cmd 2> /dev/null' 'cmd || :' 'cmd &>/dev/null'; do
     printf '%s\n' "$line" >"$tmp/scripts/b.sh"
     fails "'$line' in a gate script"
 done

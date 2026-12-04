@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fail on a new `|| true` or `2>/dev/null` in the repo's own shell scripts.
+# Fail on a new `|| true` (or `|| :`) or `2>/dev/null` (or `&>/dev/null`) in the
+# repo's own shell scripts.
 #
 # Each one turns a failing step into a silent pass: a gate that cannot read
 # its input reports success, a feed that cannot parse its listing reports
@@ -40,7 +41,7 @@ fi
 # One line per fallback: path<TAB>line<TAB>text.
 hits="$(awk '
     /^[ \t]*#/ { next }
-    /\|\|[ \t]*true([^A-Za-z0-9_]|$)|2>[ \t]*\/dev\/null/ {
+    /\|\|[ \t]*(true|:)([^A-Za-z0-9_]|$)|(2|&)>[ \t]*\/dev\/null/ {
         text = $0
         gsub(/^[ \t]+|[ \t]+$/, "", text)
         print FILENAME "\t" FNR "\t" text

@@ -75,8 +75,12 @@ for f in "${files[@]}"; do
             my $rest = substr($code, $at);
             my ($stmt) = $rest =~ /^([^;]*)/;
             next if $stmt =~ /expect_err|is_err\(\)|unwrap_err/;
-            my $before = substr($_, 0, $at);
-            my ($lead) = $before =~ /([^;{}]*)\z/;
+            my $from = 0;
+            for my $c (";", "{", "}") {
+                my $i = rindex($_, $c, $at - 1);
+                $from = $i + 1 if $i + 1 > $from;
+            }
+            my $lead = substr($_, $from, $at - $from);
             my ($whole) = substr($_, $at) =~ /^([^;]*)/;
             my $allowed = ($lead . $whole) =~ /allow-unaligned-create:/;
             my $w = $waiting{$k} // "";

@@ -130,6 +130,17 @@ case "$EVENT" in
         # read at all sends a Stop marked --counts-unknown, which the board
         # records as one with nothing listed and warns about ("Unreadable
         # counts" under HookStop).
+        # A Stop with flags; a binary that rejects them (exit 2) gets the plain
+        # stop, any other failure is the hook's.
+        send_stop() {
+            local rc=0
+            dispatch hook "$ID" stop "$@" || rc=$?
+            if [ "$rc" -eq 2 ]; then
+                dispatch hook "$ID" stop
+            elif [ "$rc" -ne 0 ]; then
+                exit "$rc"
+            fi
+        }
         if ! COUNTS=$(echo "$INPUT" | jq -r '[.background_tasks // [] | .[] | .type?] as $t
             | [($t | map(select(. == "shell")) | length),
                ($t | map(select(. == "workflow")) | length),
@@ -137,25 +148,13 @@ case "$EVENT" in
                ($t | map(select(. == "MCP task")) | length)]
             | @tsv'); then
             echo "task-status-hook: background_tasks unreadable; Stop sent with counts unknown" >&2
-            RC=0
-            dispatch hook "$ID" stop --counts-unknown || RC=$?
-            if [ "$RC" -eq 2 ]; then
-                dispatch hook "$ID" stop
-            elif [ "$RC" -ne 0 ]; then
-                exit "$RC"
-            fi
+            send_stop --counts-unknown
             exit 0
         fi
         read -r SHELLS WORKFLOWS MONITORS MCP_TASKS <<< "$COUNTS"
         if [ $((SHELLS + WORKFLOWS + MONITORS + MCP_TASKS)) -gt 0 ]; then
-            RC=0
-            dispatch hook "$ID" stop --shells "$SHELLS" --workflows "$WORKFLOWS" \
-                --monitors "$MONITORS" --mcp-tasks "$MCP_TASKS" || RC=$?
-            if [ "$RC" -eq 2 ]; then
-                dispatch hook "$ID" stop
-            elif [ "$RC" -ne 0 ]; then
-                exit "$RC"
-            fi
+            send_stop --shells "$SHELLS" --workflows "$WORKFLOWS" \
+                --monitors "$MONITORS" --mcp-tasks "$MCP_TASKS"
         else
             dispatch hook "$ID" stop
         fi
