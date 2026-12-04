@@ -1,12 +1,7 @@
 //! A throwaway, standalone SpacetimeDB server for integration tests, shared
 //! by the tests of one binary, with a database and a CLI identity per test.
 //!
-//! Shared by `tests/spacetime_module.rs` and `tests/memory_caller_conformance.rs`
-//! — both stand up a real instance, publish the module into it, and talk to it
-//! over the `spacetime` CLI. This used to be two independent, hand-copied
-//! implementations; the second copy is what motivated pulling this out, since
-//! any future change to how the throwaway instance is started otherwise has to
-//! be made twice.
+//! Used by `tests/spacetime_module.rs` and `tests/memory_caller_conformance.rs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -75,9 +70,9 @@ struct Server {
     child: Child,
     port: u16,
     dir: tempfile::TempDir,
-    /// Whether an upload of the working-tree module has finished, so the
-    /// server holds its compile.
-    compiled: std::sync::Mutex<bool>,
+    /// The first upload of the working-tree module, after which the server
+    /// holds its compile.
+    first_upload: std::sync::Once,
 }
 
 /// The server the live tests of this binary share. Each [`Instance`] holds a
@@ -161,7 +156,7 @@ impl Server {
             child,
             port,
             dir,
-            compiled: std::sync::Mutex::new(false),
+            first_upload: std::sync::Once::new(),
         };
         if !server.await_ready() {
             return None;
@@ -301,18 +296,13 @@ impl Instance {
     /// upload compiles the wasm before any of them is cached.
     pub fn published(label: &str) -> Self {
         let instance = Self::start(label);
-        let mut compiled = instance
-            .server
-            .compiled
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if *compiled {
-            drop(compiled);
+        let mut uploaded = false;
+        instance.server.first_upload.call_once(|| {
             instance.upload_module();
-        } else {
+            uploaded = true;
+        });
+        if !uploaded {
             instance.upload_module();
-            *compiled = true;
-            drop(compiled);
         }
         instance
     }
@@ -328,12 +318,14 @@ impl Instance {
         });
         let (answer, retried) =
             upload.unwrap_or_else(|e| panic!("uploading the module to {}: {e}", self.database()));
+        let op = serde_json::from_str::<serde_json::Value>(&answer)
+            .unwrap_or_else(|e| panic!("upload answer {answer}: {e}"))["Success"]["op"]
+            .clone();
         // `created`, not `updated`: an update would mean another test
         // already holds this database. A retry may find the database its
         // lost first attempt created.
         assert!(
-            answer.contains(r#""op":"created""#)
-                || (retried && answer.contains(r#""op":"updated""#)),
+            op == "created" || (retried && op == "updated"),
             "the upload did not create a new database: {answer}"
         );
     }
@@ -406,8 +398,7 @@ impl Instance {
     /// the module stamps (`ctx.sender().to_hex()`) — what a `Host.owner` must
     /// hold for this instance's calls to act for that host
     /// (`store-split.allium`, D11). Read off `spacetime login show`, which
-    /// names the CLI's current identity; valid once anything has been
-    /// published or called, since that is when the CLI logs in.
+    /// names the CLI's current identity.
     pub fn identity(&self) -> String {
         self.identity_with(&self.config_arg())
     }
@@ -560,7 +551,7 @@ static NEXT_DATABASE_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::Atomi
 /// whether the retry ran.
 fn retry_transport<T>(call: impl Fn() -> Result<T, ureq::Error>) -> Result<(T, bool), ureq::Error> {
     match call() {
-        Err(ureq::Error::StatusCode(code)) => Err(ureq::Error::StatusCode(code)),
+        Err(e @ ureq::Error::StatusCode(_)) => Err(e),
         Err(_) => call().map(|answer| (answer, true)),
         Ok(answer) => Ok((answer, false)),
     }

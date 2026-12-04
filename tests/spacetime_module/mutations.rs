@@ -18,7 +18,7 @@ fn a_board_sees_the_usage_events_it_recorded_and_no_one_elses() {
     use dispatch_tui::spacetime::bindings;
     use dispatch_tui::sync::{ReducerCaller, SdkReducerCaller, SettledIdentity};
 
-    let instance = Instance::published("module-test");
+    let instance = published_instance();
 
     let rows = Arc::new(SharedRows::new());
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");

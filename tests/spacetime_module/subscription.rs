@@ -24,7 +24,7 @@ fn a_cold_start_reaches_a_live_subscription_promptly() {
     if !spacetime_available_or_skip() {
         return;
     }
-    let instance = Instance::published("module-test");
+    let instance = published_instance();
 
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (connect, subscribe, identity) = runtime.block_on(async {
@@ -80,7 +80,7 @@ fn a_released_connection_is_acknowledged_and_stays_down() {
     if !spacetime_available_or_skip() {
         return;
     }
-    let instance = Instance::published("module-test");
+    let instance = published_instance();
 
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     runtime.block_on(async {
@@ -126,7 +126,7 @@ fn a_row_written_elsewhere_arrives_through_the_subscription() {
     if !spacetime_available_or_skip() {
         return;
     }
-    let instance = Instance::published("module-test");
+    let instance = published_instance();
 
     let rows = Arc::new(SharedRows::new());
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
@@ -180,7 +180,7 @@ fn subscribe_returns_with_every_initial_row_in_shared_rows() {
         return;
     }
     const TASKS: i64 = 2000;
-    let instance = Instance::published("module-test");
+    let instance = published_instance();
 
     let rows = Arc::new(SharedRows::new());
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
@@ -237,7 +237,7 @@ fn a_followed_epics_whole_sub_epic_tree_arrives_live() {
     if !spacetime_available_or_skip() {
         return;
     }
-    let instance = Instance::published("module-test");
+    let instance = published_instance();
 
     let rows = Arc::new(SharedRows::new());
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
@@ -318,7 +318,7 @@ fn unfollowing_one_epic_keeps_the_deep_rows_of_another() {
     use dispatch_tui::models::EpicId;
     use dispatch_tui::sync::{ReducerCaller, SdkReducerCaller, SettledIdentity};
 
-    let instance = Instance::published("module-test");
+    let instance = published_instance();
 
     let rows = Arc::new(SharedRows::new());
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
@@ -425,7 +425,7 @@ fn a_learning_recorded_elsewhere_is_retrievable_and_rag_ranked_from_here() {
     use dispatch_tui::embeddings::{rag_rank_learnings, serialize_embedding, RagRankParams};
     use dispatch_tui::store::LearningFilter;
 
-    let instance = Instance::published("module-test");
+    let instance = published_instance();
 
     // The query direction, and two candidate embeddings: one nearly parallel
     // to the query (high cosine) and one mostly orthogonal (low cosine) — the
