@@ -47,7 +47,7 @@ The sandbox has a second, less legible failure mode: a plain `grep`/`cargo` invo
 Pick that redirect target with care under the sandbox: bare `/tmp` is **not** writable, and neither `$TMPDIR` nor the session scratchpad path is reliably expanded in a sandboxed shell (both fail as `Permission denied` / `No such file or directory` *before* the suite runs, which looks nothing like a sandbox problem). `mkdir -p /tmp/claude-1000/<something>` first and redirect there, or disable the sandbox for the run.
 
 **Warm, `cargo test --no-fail-fast` takes ~60s — run it in the foreground.** The
-lib target is ~5s (5,926 tests) and `tests/spacetime_module.rs` ~45s. In a fresh
+lib target is ~5s (5,926 tests) and `tests/spacetime_module.rs` ~20s (2026-12-04). In a fresh
 worktree the first run, compile included, took ~6 minutes, which passes Claude
 Code's default 120s Bash timeout. (Measured 2026-10-15: 22 cores, other agents
 building, warm `sccache`, `spacetime` on `PATH`; without `spacetime` the
@@ -430,7 +430,9 @@ The pre-push hook (`.githooks/pre-push`) calls `scripts/gates.sh --fix`, and the
 Two root-level tests watch the module from outside:
 
 - `src/spacetime/tests/module_schema.rs` reads the module's tables from its source; the snapshot fixtures take their column lists from it.
-- `tests/spacetime_module.rs` publishes the module into a throwaway instance when `spacetime` is on `PATH`.
+- `tests/spacetime_module.rs` publishes the module into a throwaway server when `spacetime` is on `PATH`.
+
+**The live-store tests of one binary share one server, with a database and a CLI identity per test** (`tests/common/spacetime_instance.rs`). `Instance::published` builds the working-tree module once per binary and uploads it over HTTP. The `spacetime publish` CLI costs about 10 CPU-seconds per call even for a built wasm, and a server's first compile of a wasm costs about 7 more, so a publish per test on a server per test made these binaries CPU-bound (2026-12-04: about 900 CPU-seconds, 80s wall under load). Tests about publishing or migration call `Instance::publish`, the real CLI path.
 
 **The board embeds a committed prebuilt `src/spacetime/module.wasm`.** After any module change, run `./scripts/build-managed-module.sh`. The hook, CI and `cargo test` check a source-hash stamp beside the wasm, not the wasm bytes, which differ per machine. The stamp hashes every file under `spacetime/module/src`, test files included, so a test-only change there needs a restamp too.
 

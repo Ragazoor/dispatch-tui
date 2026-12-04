@@ -17,9 +17,7 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-rules");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-rules");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());

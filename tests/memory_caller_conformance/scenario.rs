@@ -13,9 +13,7 @@ fn memory_caller_matches_the_real_reducers() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-conformance");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-conformance");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());

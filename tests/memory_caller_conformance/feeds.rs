@@ -58,9 +58,7 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-ingest");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-ingest");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());
@@ -491,9 +489,7 @@ fn grouped_ingest_moves_a_task_between_present_sub_epics() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-grouped-move");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-grouped-move");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());
@@ -653,9 +649,7 @@ fn ingest_keeps_a_worked_on_feed_task_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-keep-left-feed");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-keep-left-feed");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());
@@ -864,9 +858,7 @@ fn memory_caller_keeps_a_kept_card_moved_to_backlog_and_refuses_a_bad_item() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-kept-backlog");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-kept-backlog");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());

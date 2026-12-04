@@ -20,9 +20,7 @@ fn learning_scope_refs_and_package_links_match_the_module() {
     if !spacetime_available_or_skip() {
         return;
     }
-    let instance = Instance::start("memory-caller-learning-scope-refs");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-learning-scope-refs");
 
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     runtime.block_on(async move {

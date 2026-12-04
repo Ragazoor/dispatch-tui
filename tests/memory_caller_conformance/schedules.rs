@@ -24,9 +24,7 @@ fn memory_caller_keeps_schedules_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-schedules");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-schedules");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());

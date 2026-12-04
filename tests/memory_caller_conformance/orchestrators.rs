@@ -22,9 +22,7 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-orchestrators");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-orchestrators");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());
@@ -293,9 +291,7 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-orchestrator-sessions");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-orchestrator-sessions");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());
@@ -484,9 +480,7 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-start-limit");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-start-limit");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());
@@ -689,9 +683,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-orchestrator-memory");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-orchestrator-memory");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());

@@ -11,9 +11,7 @@ use super::*;
 /// stamped with the caller, and the twin must hold the same task.
 #[test]
 fn memory_caller_stamps_the_caller_and_guards_unsubscribe() {
-    let instance = Instance::start("memory-caller-identity-stamping");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-identity-stamping");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());

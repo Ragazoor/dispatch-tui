@@ -258,10 +258,7 @@ async fn wait_for(
 }
 
 fn published_instance() -> Instance {
-    let instance = Instance::start("module-test");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
-    instance
+    Instance::published("module-test")
 }
 
 /// A task row owned by `host`, in `epic`, at `status`.

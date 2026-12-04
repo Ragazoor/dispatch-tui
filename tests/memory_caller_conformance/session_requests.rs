@@ -18,9 +18,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-session-requests");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-session-requests");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());

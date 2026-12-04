@@ -424,9 +424,7 @@ fn every_task_move_path_meets_the_same_rules_on_both_stores() {
     if !spacetime_available_or_skip() {
         return;
     }
-    let instance = Instance::start("memory-caller-move-paths");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-move-paths");
 
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     runtime.block_on(async move {

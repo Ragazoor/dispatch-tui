@@ -5,9 +5,7 @@ use super::*;
 /// flatten ends the unseen mark of every task it relinks.
 #[test]
 fn memory_caller_keeps_the_repo_group_origin_and_clears_marks_on_relink() {
-    let instance = Instance::start("memory-caller-repo-group-origin");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-repo-group-origin");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());

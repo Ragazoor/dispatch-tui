@@ -47,9 +47,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, NaiveDateTime, Utc};
-use common::spacetime_instance::{
-    column, describe, module_path, spacetime_available_or_skip, Instance,
-};
+use common::spacetime_instance::{column, describe, spacetime_available_or_skip, Instance};
 use dispatch_tui::clock::{Clock, SystemClock};
 use dispatch_tui::models::{
     EpicId, LearningId, LearningVerdict, NotificationWrite, PollScopeId, RetrievalSource,

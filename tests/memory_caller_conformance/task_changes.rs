@@ -25,9 +25,7 @@ fn memory_caller_records_task_changes_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-task-changes");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-task-changes");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());

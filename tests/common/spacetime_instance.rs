@@ -1,4 +1,5 @@
-//! A throwaway, standalone SpacetimeDB instance for integration tests.
+//! A throwaway, standalone SpacetimeDB server for integration tests, shared
+//! by the tests of one binary, with a database and a CLI identity per test.
 //!
 //! Shared by `tests/spacetime_module.rs` and `tests/memory_caller_conformance.rs`
 //! — both stand up a real instance, publish the module into it, and talk to it
@@ -60,43 +61,75 @@ fn free_port() -> u16 {
     listener.local_addr().expect("read the bound port").port()
 }
 
-/// A standalone instance of its own, on its own port, with its own data and CLI
-/// config.
+/// The test binary's one standalone server, with its own port, data and JWT
+/// key pair.
 ///
 /// Isolated through `--data-dir`, `--config-path` and its own JWT key pair
 /// rather than `--root-dir`:
 /// that flag also relocates where the CLI looks for its own binary, so passing
 /// a temp directory makes every later invocation fail with "exec failed".
-pub struct Instance {
+///
+/// Its first publish of a module compiles the wasm, and later databases with
+/// the same wasm reuse that compile. That is why the tests share it.
+struct Server {
     child: Child,
     port: u16,
     dir: tempfile::TempDir,
-    database: String,
+    /// Whether an upload of the working-tree module has finished, so the
+    /// server holds its compile.
+    compiled: std::sync::Mutex<bool>,
 }
 
-impl Instance {
-    /// `label` distinguishes this instance's databases from another test
-    /// file's, purely for readability in `spacetime` CLI output — collisions
-    /// are already ruled out by [`Self::database`]'s per-instance counter.
-    pub fn start(label: &str) -> Self {
-        // `free_port` can hand two concurrently starting tests the same port;
-        // the loser's server then exits during startup. Retry on a fresh port
-        // (and a fresh directory) rather than failing the test.
+/// The server the live tests of this binary share. Each [`Instance`] holds a
+/// strong reference, so the server stops when the last one drops, rather
+/// than outliving the test process the way a `static` would.
+static SERVER: std::sync::Mutex<std::sync::Weak<Server>> =
+    std::sync::Mutex::new(std::sync::Weak::new());
+
+/// The working-tree module, built once per test binary by [`Instance::published`].
+static MODULE_WASM: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+
+/// One test's view of the shared server: a database and a CLI identity of its
+/// own, so two tests never share rows or a `cli.toml`.
+pub struct Instance {
+    server: std::sync::Arc<Server>,
+    dir: tempfile::TempDir,
+    database: String,
+    token: String,
+}
+
+impl Server {
+    /// The binary's running server, or a new one.
+    fn shared() -> std::sync::Arc<Self> {
+        let mut slot = SERVER.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(server) = slot.upgrade() {
+            return server;
+        }
+        let server = std::sync::Arc::new(Self::start());
+        *slot = std::sync::Arc::downgrade(&server);
+        server
+    }
+
+    fn start() -> Self {
+        // `free_port` can hand two concurrently starting servers (another test
+        // binary, another worktree) the same port; the loser's server then
+        // exits during startup. Retry on a fresh port and a fresh directory
+        // rather than failing the test.
         const ATTEMPTS: usize = 5;
         for _ in 0..ATTEMPTS {
-            if let Some(instance) = Self::try_start(label) {
-                return instance;
+            if let Some(server) = Self::try_start() {
+                return server;
             }
         }
         panic!(
-            "this test's spacetime instance exited during startup on each of \
+            "the test spacetime server exited during startup on each of \
              {ATTEMPTS} attempts — another process keeps taking its port"
         );
     }
 
-    /// One start attempt. `None` when the instance's own process exited during
+    /// One start attempt. `None` when the server's own process exited during
     /// startup, which means it lost a race for its port.
-    fn try_start(label: &str) -> Option<Self> {
+    fn try_start() -> Option<Self> {
         let dir = tempfile::tempdir().expect("temp dir");
         let port = free_port();
         let child = spacetime_command(
@@ -124,57 +157,33 @@ impl Instance {
         .spawn()
         .expect("spawn spacetime start");
 
-        let database = format!(
-            "dispatch-{label}-{}",
-            NEXT_DATABASE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        );
-        let mut instance = Instance {
+        let mut server = Server {
             child,
             port,
             dir,
-            database,
+            compiled: std::sync::Mutex::new(false),
         };
-        if !instance.await_ready() {
+        if !server.await_ready() {
             return None;
         }
 
         // Ours, not somebody else's. `await_ready` only proves that SOMETHING
         // answers on the port, and a port collision means the thing answering
-        // belongs to another test. Left undetected that is not a failure, it is
-        // two tests quietly sharing a server — which is how a publish of an
-        // unchanged module came to be refused for removing a column.
-        let alive = instance
+        // belongs to another process. Left undetected that is not a failure,
+        // it is two runs quietly sharing a server.
+        let alive = server
             .child
             .try_wait()
-            .expect("poll the instance process")
+            .expect("poll the server process")
             .is_none();
-        alive.then_some(instance)
+        alive.then_some(server)
     }
 
-    /// Where this instance's JWT signing key pair lives.
-    pub fn keys_dir(&self) -> std::path::PathBuf {
-        self.dir.path().join("keys")
+    fn host(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
     }
 
-    pub fn database(&self) -> &str {
-        &self.database
-    }
-
-    /// Point this instance at a specific database name instead of the one
-    /// [`Self::start`] generated — for the one test that needs the board's
-    /// own fixed `SHARED_DATABASE_NAME` rather than a throwaway one.
-    pub fn set_database(&mut self, name: impl Into<String>) {
-        self.database = name.into();
-    }
-
-    /// The CLI config file path this instance's every invocation uses —
-    /// for a caller that needs to point ANOTHER tool (not the `spacetime`
-    /// CLI) at the same config, e.g. `SpacetimeCliStore::with_config_path`.
-    pub fn config_path(&self) -> String {
-        self.dir.path().join("cli.toml").display().to_string()
-    }
-
-    /// Block until the instance SERVES. Returns `false` if its own process
+    /// Block until the server SERVES. Returns `false` if its own process
     /// exits first, and panics on the deadline.
     ///
     /// A poll against a real condition, not a fixed wait: the common path costs
@@ -193,7 +202,7 @@ impl Instance {
             if self
                 .child
                 .try_wait()
-                .expect("poll the instance process")
+                .expect("poll the server process")
                 .is_some()
             {
                 return false;
@@ -203,7 +212,7 @@ impl Instance {
             }
             assert!(
                 Instant::now() < deadline,
-                "the test instance never served HTTP on port {}",
+                "the test server never served HTTP on port {}",
                 self.port
             );
             // Backs off between attempts; only the failure path waits.
@@ -236,9 +245,115 @@ impl Instance {
         // an error or an empty read, both of which are "not yet".
         matches!(stream.read_to_end(&mut answer), Ok(n) if n > 0) && answer.starts_with(b"HTTP/")
     }
+}
+
+impl Instance {
+    /// A database name and a CLI identity of this test's own, on the binary's
+    /// shared server. Nothing is published yet.
+    ///
+    /// `label` distinguishes this test's databases from another test file's,
+    /// purely for readability in `spacetime` CLI output — collisions are
+    /// already ruled out by [`NEXT_DATABASE_ID`].
+    pub fn start(label: &str) -> Self {
+        let server = Server::shared();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let issued: serde_json::Value = ureq::post(format!("{}/v1/identity", server.host()))
+            .send_empty()
+            .unwrap_or_else(|e| panic!("POST /v1/identity: {e}"))
+            .body_mut()
+            .read_json()
+            .unwrap_or_else(|e| panic!("POST /v1/identity answer: {e}"));
+        let token = issued["token"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no token in {issued}"))
+            .to_string();
+        let database = format!(
+            "dispatch-{label}-{}",
+            NEXT_DATABASE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        let instance = Instance {
+            server,
+            dir,
+            database,
+            token,
+        };
+        let login = run(
+            None,
+            &[&instance.config_arg(), "login", "--token", &instance.token],
+        );
+        assert!(login.status.success(), "{}", describe(&login));
+        instance
+    }
+
+    /// [`Self::start`] with the working-tree module published into the
+    /// database, the fixture every test that is not about publishing uses.
+    ///
+    /// Uploads over HTTP the wasm [`module_wasm`] built, as this test's
+    /// identity. The `spacetime publish` CLI spends about 10 CPU-seconds per
+    /// call even on a built wasm; the upload costs next to none.
+    ///
+    /// The first upload to a server goes alone: started together, every
+    /// upload compiles the wasm before any of them is cached.
+    pub fn published(label: &str) -> Self {
+        let instance = Self::start(label);
+        let mut compiled = instance
+            .server
+            .compiled
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if *compiled {
+            drop(compiled);
+            instance.upload_module();
+        } else {
+            instance.upload_module();
+            *compiled = true;
+            drop(compiled);
+        }
+        instance
+    }
+
+    fn upload_module(&self) {
+        let answer = ureq::put(format!("{}/v1/database/{}", self.host(), self.database()))
+            .header("Authorization", &format!("Bearer {}", self.token))
+            .header("Content-Type", "application/wasm")
+            .send(module_wasm())
+            .unwrap_or_else(|e| panic!("uploading the module to {}: {e}", self.database()))
+            .body_mut()
+            .read_to_string()
+            .unwrap_or_else(|e| panic!("reading the upload answer: {e}"));
+        // `created`, not `updated`: an update would mean another test
+        // already holds this database.
+        assert!(
+            answer.contains(r#""op":"created""#),
+            "the upload did not create a new database: {answer}"
+        );
+    }
+
+    /// Where the server's JWT signing key pair lives.
+    pub fn keys_dir(&self) -> std::path::PathBuf {
+        self.server.dir.path().join("keys")
+    }
+
+    pub fn database(&self) -> &str {
+        &self.database
+    }
+
+    /// Point this instance at a specific database name instead of the one
+    /// [`Self::start`] generated — for the one test that needs the board's
+    /// own fixed `SHARED_DATABASE_NAME` rather than a throwaway one.
+    pub fn set_database(&mut self, name: impl Into<String>) {
+        self.database = name.into();
+    }
+
+    /// The CLI config file path this instance's every invocation uses —
+    /// for a caller that needs to point ANOTHER tool (not the `spacetime`
+    /// CLI) at the same config, e.g. `SpacetimeCliStore::with_config_path`.
+    pub fn config_path(&self) -> String {
+        self.dir.path().join("cli.toml").display().to_string()
+    }
 
     pub fn host(&self) -> String {
-        format!("http://127.0.0.1:{}", self.port)
+        self.server.host()
     }
 
     pub fn config_arg(&self) -> String {
@@ -361,9 +476,9 @@ impl Instance {
     /// Subscribe as `who` (`None` is this instance's own identity) to
     /// `queries` and return the initial update the store sends, printed.
     ///
-    /// The CLI keeps listening for LATER updates until its `--timeout`, and
-    /// then exits with a timeout error, so a caller reads the stdout and must
-    /// not require success. It is a bound the CLI enforces, not a test sleep.
+    /// `-n 0` makes the CLI exit once the initial update is printed. The
+    /// `--timeout` bounds a store that never sends one; the CLI enforces it,
+    /// so it is not a test sleep. A caller reads the stdout.
     pub fn subscribe_as(&self, who: Option<&str>, queries: &[String]) -> std::process::Output {
         let config = match who {
             Some(who) => self.other_config_arg(who),
@@ -376,6 +491,8 @@ impl Instance {
             self.host(),
             "-y".into(),
             "--print-initial-update".into(),
+            "-n".into(),
+            "0".into(),
             "-t".into(),
             "5".into(),
             self.database().to_string(),
@@ -432,24 +549,33 @@ impl Instance {
     }
 }
 
-/// Distinguishes the databases of two instances alive at once, across every
-/// caller of [`Instance::start`] regardless of file.
-///
-/// **One shared name across parallel tests was a real, silent corruption.**
-/// `free_port` binds an ephemeral port and closes it before `spacetime start`
-/// takes it, so two tests racing can be handed the SAME port; the loser's
-/// server dies, `await_ready` still succeeds because the winner's is answering,
-/// and both tests then publish into one database. What that looked like was a
-/// publish of the unchanged module being refused for "removing a column" — a
-/// message about a migration neither test performed.
-///
-/// A per-instance name means that even where two tests end up sharing a server,
-/// they do not share a database. [`Instance::start`] separately refuses to
-/// return an instance whose own server has died, so the port collision itself
-/// is loud rather than inferred from a confusing migration error.
+/// Distinguishes the databases of the tests that share one server, across
+/// every caller of [`Instance::start`] regardless of file.
 static NEXT_DATABASE_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-impl Drop for Instance {
+/// The working-tree module as `spacetime build` compiles it, built on first
+/// use and kept for the rest of the test binary.
+///
+/// Built here, never read from an earlier build or the committed
+/// `module.wasm`: these tests are about the module this tree has.
+fn module_wasm() -> &'static [u8] {
+    MODULE_WASM.get_or_init(|| {
+        let target = module_path().join("target");
+        let module = module_path().display().to_string();
+        let built = spacetime_command(Some(&target), &["build", "-p", &module])
+            .output()
+            .unwrap_or_else(|e| panic!("running `spacetime build`: {e}"));
+        assert!(
+            built.status.success(),
+            "building the module: {}",
+            describe(&built)
+        );
+        let wasm = target.join("wasm32-unknown-unknown/release/dispatch_spacetime_module.wasm");
+        std::fs::read(&wasm).unwrap_or_else(|e| panic!("reading {}: {e}", wasm.display()))
+    })
+}
+
+impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();

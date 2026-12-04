@@ -63,9 +63,7 @@ fn every_delete_path_archives_the_same_record_for_every_reader() {
     if !spacetime_available_or_skip() {
         return;
     }
-    let instance = Instance::start("memory-caller-archive-records");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-archive-records");
 
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     runtime.block_on(async move {

@@ -12,9 +12,7 @@ fn memory_caller_derives_pr_state_like_the_real_module() {
         return;
     }
 
-    let instance = Instance::start("memory-caller-pr-state");
-    let published = instance.publish(&module_path(), None);
-    assert!(published.status.success(), "{}", describe(&published));
+    let instance = Instance::published("memory-caller-pr-state");
 
     let rows_real = Arc::new(SharedRows::new());
     let rows_mem = Arc::new(SharedRows::new());
