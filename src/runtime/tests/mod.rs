@@ -234,7 +234,7 @@ async fn teardown_refused_by_a_live_tmux_server_warns() {
 }
 
 // observability.allium: AlreadyDoneTeardownIsNotAFailure — the board's own
-// pane is gone (its window was closed), so there is nothing left to name.
+// pane is no longer listed, so there is no pane to rename the window through.
 #[tokio::test]
 async fn teardown_after_the_boards_pane_is_gone_does_not_warn() {
     let mock = MockProcessRunner::new(vec![

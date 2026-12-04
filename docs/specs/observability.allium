@@ -238,10 +238,11 @@ rule AlreadyDoneTeardownIsNotAFailure {
     -- (unbinding its prefix keys, putting its window's name back) when the
     -- tmux server is no longer running: the server took its key bindings and
     -- window names with it. And so does putting the window's name back when
-    -- the board's own pane is gone: its window was closed (a later launch
-    -- retiring it, or the operator closing it), and the board is exiting
-    -- because of it. There is no pane left to name the window through, and
-    -- nothing would retry the rename.
+    -- the board's own pane is no longer listed: there is no pane left to name
+    -- the window through, and nothing would retry the rename. Usually the
+    -- window went with the pane. Where it survives because an agent is
+    -- pinned into it, the next launch's retire gives that window back to the
+    -- agent (startup.allium: RetiringReturnsPinnedAgentsFirst).
     --
     -- Reported at debug rather than warn. The distinction is not cosmetic: a
     -- teardown warning that fires on the normal case trains the reader to skip
