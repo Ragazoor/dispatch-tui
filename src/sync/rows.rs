@@ -176,6 +176,9 @@ struct Rows {
     /// in a second one keyed the same way: two maps that must always agree on
     /// which ids exist is the kind of invariant a single map holds for free.
     learnings: BTreeMap<i64, (Learning, Option<Vec<u8>>)>,
+    /// The raw rows behind `learnings`, for `retire_learning`: the decode
+    /// drops `workspace_id`.
+    raw_learnings: BTreeMap<i64, bindings::Learning>,
     learning_retrievals: BTreeMap<i64, LearningRetrieval>,
     /// The raw rows behind `learning_retrievals`, for `retire_learning_retrieval`.
     raw_learning_retrievals: BTreeMap<i64, bindings::LearningRetrieval>,
@@ -435,6 +438,7 @@ impl Rows {
             && self.hosts.is_empty()
             && self.poll_owners.is_empty()
             && self.learnings.is_empty()
+            && self.raw_learnings.is_empty()
             && self.learning_retrievals.is_empty()
             && self.raw_learning_retrievals.is_empty()
             && self.subscriptions.is_empty()
@@ -736,6 +740,7 @@ impl SharedRows {
                 let embedding = row.embedding.clone();
                 self.write(|rows| {
                     rows.unmark_unreadable(row_kind::LEARNING, learning.id.0);
+                    rows.raw_learnings.insert(learning.id.0, row.clone());
                     rows.learnings.insert(learning.id.0, (learning, embedding));
                     true
                 })
@@ -744,6 +749,7 @@ impl SharedRows {
                 // As `upsert_task`: a row that stops decoding leaves the
                 // board rather than lingering in its old form.
                 self.write(|rows| {
+                    rows.raw_learnings.remove(&row.id);
                     let removed = rows.learnings.remove(&row.id).is_some();
                     rows.mark_unreadable(row_kind::LEARNING, row.id, &e, row) || removed
                 });
@@ -754,6 +760,7 @@ impl SharedRows {
     pub fn remove_learning(&self, id: LearningId) {
         self.write(|rows| {
             let unmarked = rows.unmark_unreadable(row_kind::LEARNING, id.0);
+            rows.raw_learnings.remove(&id.0);
             rows.learnings.remove(&id.0).is_some() || unmarked
         });
     }
@@ -1374,20 +1381,11 @@ impl SharedRows {
     }
 
     pub fn retire_learning(&self, old: &bindings::Learning) {
-        let Ok(decoded) = decode::learning(old) else {
+        if decode::learning(old).is_err() {
             self.write(|rows| rows.retire_unreadable(row_kind::LEARNING, old.id, old));
             return;
-        };
-        self.write(|rows| {
-            let held = rows
-                .learnings
-                .get(&decoded.id.0)
-                .is_some_and(|(l, embedding)| *l == decoded && *embedding == old.embedding);
-            if held {
-                rows.learnings.remove(&decoded.id.0);
-            }
-            held
-        });
+        }
+        self.write(|rows| retire_raw(&mut rows.raw_learnings, &mut rows.learnings, &old.id, old));
     }
 
     pub fn retire_learning_retrieval(&self, old: &bindings::LearningRetrieval) {

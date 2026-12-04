@@ -568,6 +568,26 @@ fn a_learning_that_stops_decoding_is_removed() {
     assert!(rows.learning(crate::models::LearningId(7)).is_none());
 }
 
+/// An update that changes only a column the decode drops is still an update:
+/// its late DELETE(old) must not erase the learning
+/// (`sync.allium: AViewUpdateNeverErasesTheRow`).
+#[test]
+fn a_learning_update_in_a_dropped_column_is_not_erased_by_its_delete() {
+    let rows = SharedRows::new();
+    let old = learning("fine");
+    rows.upsert_learning(&old);
+    let new = bindings::Learning {
+        workspace_id: old.workspace_id + 1,
+        ..old.clone()
+    };
+    rows.upsert_learning(&new);
+    rows.retire_learning(&old);
+    assert!(rows.learning(crate::models::LearningId(7)).is_some());
+
+    rows.retire_learning(&new);
+    assert!(rows.learning(crate::models::LearningId(7)).is_none());
+}
+
 #[test]
 fn a_learning_retrieval_that_stops_decoding_is_removed() {
     let rows = SharedRows::new();
