@@ -26,12 +26,19 @@
 # Run from the repo root. Exits 1 and lists each offending line.
 set -euo pipefail
 
-files=(tests/memory_caller_conformance.rs)
-while IFS= read -r f; do files+=("$f"); done < <(find tests/memory_caller_conformance -name '*.rs' 2>/dev/null | sort)
+DIR=tests/memory_caller_conformance
+[ -d "$DIR" ] || { echo "check-conformance-ids: no $DIR/; run from the repo root" >&2; exit 1; }
+files=()
+[[ -f "$DIR.rs" ]] && files+=("$DIR.rs")
+found_files=$(find "$DIR" -name '*.rs' | sort)
+[ -n "$found_files" ] && mapfile -t -O "${#files[@]}" files <<<"$found_files"
+if [ "${#files[@]}" -eq 0 ]; then
+    echo "check-conformance-ids: no conformance file under $DIR/; nothing was scanned" >&2
+    exit 1
+fi
 
 found=0
 for f in "${files[@]}"; do
-    [[ -f "$f" ]] || continue
     hits="$(perl -0777 -ne '
         while (/(assert_(?:eq|ne)!\s*\((?:[^;]*?))(;)/sg) {
             my ($stmt, $start) = ($1, $-[1]);

@@ -96,7 +96,7 @@ else
     # Every one of those reads as a phantom symbol here, and none of them is
     # editable — the files say so in their own headers.
     mapfile -t -O "${#TARGETS[@]}" TARGETS < <(
-        find src -name '*.rs' -not -path 'src/spacetime/bindings/*' 2>/dev/null
+        find src -name '*.rs' -not -path 'src/spacetime/bindings/*'
     )
 fi
 
@@ -150,6 +150,11 @@ MARKER='allow-phantom-symbol:'
 # Held in an associative array so a lookup costs nothing. Grepping a temp file
 # per candidate token spawned tens of thousands of processes and took ~44s,
 # which is far too slow for a pre-push hook.
+# The index is read through a process substitution, whose failure set -e
+# cannot see, so the directories it must read are checked here.
+for dir in src docs/specs; do
+    [ -d "$dir" ] || { echo "check-doc-symbols: no $dir/ directory; run from the repo root" >&2; exit 1; }
+done
 declare -A KNOWN=()
 while IFS= read -r word; do
     KNOWN["$word"]=1
@@ -168,14 +173,14 @@ done < <({
         [ -d "$dir" ] && CODE_DIRS+=("$dir")
     done
     [ ${#CODE_DIRS[@]} -gt 0 ] &&
-        find "${CODE_DIRS[@]}" -name '*.rs' -print0 2>/dev/null |
+        find "${CODE_DIRS[@]}" -name '*.rs' -print0 |
         xargs -0 --no-run-if-empty cat |
         sed 's|//.*||'
 
     # Allium spec bodies: specs declare their own namespace (enum variants,
     # entity fields, spec-level pseudocode). `--` comments stripped, so a name
     # that only ever appears in a spec comment is still a phantom.
-    find docs/specs -name '*.allium' -print0 2>/dev/null |
+    find docs/specs -name '*.allium' -print0 |
         xargs -0 --no-run-if-empty sed 's/--.*//'
 } | grep -ohE '[A-Za-z_][A-Za-z0-9_]*' | sort -u)
 

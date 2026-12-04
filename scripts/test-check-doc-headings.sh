@@ -374,6 +374,14 @@ if ! grep -q 'scratch.allium:3' <<<"$out"; then
     failures=$((failures + 1))
 fi
 
+# --- The default scan fails when it cannot read src/. ---
+mv "$WORKDIR/src" "$WORKDIR/src.bak"
+if (cd "$WORKDIR" && bash "$CHECKER"  >/dev/null 2>&1); then
+    echo "FAIL: a default scan without src/ passed" >&2
+    failures=$((failures + 1))
+fi
+mv "$WORKDIR/src.bak" "$WORKDIR/src"
+
 if ((failures > 0)); then
     echo "test-check-doc-headings: $failures assertion(s) failed" >&2
     exit 1

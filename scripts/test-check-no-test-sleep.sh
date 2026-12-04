@@ -217,6 +217,24 @@ expect 0 src/prod.rs 'fn f() -> u32 {
     1
 }' 'a file with no wall-clock use passes'
 
+# --- A scan that cannot read its directories fails rather than passing. ---
+for missing in src tests; do
+    rm -rf "${WORKDIR:?}/src" "${WORKDIR:?}/tests"
+    mkdir -p "$WORKDIR/src" "$WORKDIR/tests"
+    printf 'fn a() {}\n' >"$WORKDIR/src/a.rs"
+    rm -rf "${WORKDIR:?}/$missing"
+    if (cd "$WORKDIR" && bash "$CHECKER"  >/dev/null 2>&1); then
+        echo "FAIL: a tree without $missing/ passed" >&2
+        failures=$((failures + 1))
+    fi
+done
+rm -rf "${WORKDIR:?}/src" "${WORKDIR:?}/tests"
+mkdir -p "$WORKDIR/src" "$WORKDIR/tests"
+if (cd "$WORKDIR" && bash "$CHECKER"  >/dev/null 2>&1); then
+    echo "FAIL: a tree with no .rs file passed" >&2
+    failures=$((failures + 1))
+fi
+
 if ((failures > 0)); then
     echo "test-check-no-test-sleep: $failures assertion(s) failed" >&2
     exit 1

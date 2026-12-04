@@ -25,8 +25,22 @@ expect_caught "a skill citing M6" "$tmp/plugin/skills/x/SKILL.md"
 printf 'see M5\n' >"$tmp/README.md"
 expect_caught "the README citing M5" "$tmp/README.md"
 
+mkdir -p "$tmp/docs/adr" "$tmp/docs/guide/sub"
+printf 'Decided in M3.\n' >"$tmp/docs/adr/0001-x.md"
+expect_caught "an ADR citing M3" "$tmp/docs/adr/0001-x.md"
+printf 'Run step M7.\n' >"$tmp/docs/guide/sub/page.md"
+expect_caught "a guide page citing M7" "$tmp/docs/guide/sub/page.md"
+
 printf 'M4 is the old name. allow-retired-id: history table\n' >"$tmp/docs/mcp.md"
 printf 'M3 then\n' >"$tmp/docs/plans/old.md"
 printf 'M3 then\n' >"$tmp/docs/superpowers/old.md"
 check || { echo "FAIL: marker or an unscanned directory rejected" >&2; exit 1; }
+chmod 000 "$tmp/docs/mcp.md"
+if [ ! -r "$tmp/docs/mcp.md" ]; then
+    if check; then echo "FAIL: an unreadable doc not caught" >&2; exit 1; fi
+fi
+chmod 644 "$tmp/docs/mcp.md"
+mv "$tmp/docs" "$tmp/docs.bak"
+if check; then echo "FAIL: a tree with no docs/ not caught" >&2; exit 1; fi
+mv "$tmp/docs.bak" "$tmp/docs"
 echo "ok"

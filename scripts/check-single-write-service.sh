@@ -48,8 +48,16 @@ set -euo pipefail
 ALLOW=${SINGLE_WRITE_ALLOW:-scripts/single-write-service.allow}
 READS=" check_deletable dispatch_request session_request clone "
 
+[ -f "$ALLOW" ] || { echo "check-single-write-service: no $ALLOW; run from the repo root" >&2; exit 1; }
+[ -d src/service ] || { echo "check-single-write-service: no src/service/; run from the repo root" >&2; exit 1; }
+service_files=$(find src/service -name '*.rs' -type f | sort)
+if [ -z "$service_files" ]; then
+    echo "check-single-write-service: no .rs file under src/service/; nothing was scanned" >&2
+    exit 1
+fi
+
 hits=$(
-    find src/service -name '*.rs' -type f 2>/dev/null | sort | while IFS= read -r f; do
+    printf '%s\n' "$service_files" | while IFS= read -r f; do
         # Test files and inline test modules are not service code.
         case "$f" in */tests.rs | */tests/* | */fixtures.rs) continue ;; esac
         awk -v reads="$READS" '
@@ -269,7 +277,7 @@ hits=$(
     done
 )
 
-allowed=$(sed -e 's/#.*//' "$ALLOW" 2>/dev/null | awk 'NF { print $1 " " $2 }' | sort -u || true)
+allowed=$(sed -e 's/#.*//' "$ALLOW" | awk 'NF { print $1 " " $2 }' | sort -u)
 bad=""
 while IFS= read -r row; do
     [ -z "$row" ] && continue

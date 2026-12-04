@@ -58,6 +58,22 @@ mem.align_next_task_id(task.0);
 assert_eq!(task, mem.create_task(row).await.unwrap());' \
     "a twin create after an align passes"
 
+# A scan that reads nothing fails rather than passing.
+rm -rf "${WORKDIR:?}/tests"
+mkdir -p "$WORKDIR/tests"
+
+if (cd "$WORKDIR" && bash "$CHECKER"  >/dev/null 2>&1); then
+    echo "FAIL: a tree without tests/memory_caller_conformance/ passed" >&2
+    failures=$((failures + 1))
+fi
+
+mkdir -p "$WORKDIR/tests/memory_caller_conformance"
+
+if (cd "$WORKDIR" && bash "$CHECKER"  >/dev/null 2>&1); then
+    echo "FAIL: an empty conformance directory passed" >&2
+    failures=$((failures + 1))
+fi
+
 if [[ "$failures" != 0 ]]; then
     echo "$failures case(s) failed" >&2
     exit 1

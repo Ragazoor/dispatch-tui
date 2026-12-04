@@ -390,6 +390,28 @@ expect 1 'impl S {
     }
 }' '' 'a self.db.as_ref() alias is followed'
 
+# A scan that reads nothing fails rather than passing.
+rm -rf "${WORKDIR:?}/src" "${WORKDIR:?}/scripts"
+mkdir -p "$WORKDIR/scripts"
+printf '\n' >"$WORKDIR/scripts/single-write-service.allow"
+if (cd "$WORKDIR" && bash "$CHECKER"  >/dev/null 2>&1); then
+    echo "FAIL: a tree without src/service/ passed" >&2
+    failures=$((failures + 1))
+fi
+
+mkdir -p "$WORKDIR/src/service"
+if (cd "$WORKDIR" && bash "$CHECKER"  >/dev/null 2>&1); then
+    echo "FAIL: a src/service/ with no .rs file passed" >&2
+    failures=$((failures + 1))
+fi
+
+printf 'fn a() {}\n' >"$WORKDIR/src/service/thing.rs"
+rm "$WORKDIR/scripts/single-write-service.allow"
+if (cd "$WORKDIR" && bash "$CHECKER"  >/dev/null 2>&1); then
+    echo "FAIL: a missing allow-list passed" >&2
+    failures=$((failures + 1))
+fi
+
 if [[ "$failures" != 0 ]]; then
     echo "$failures check-single-write-service case(s) failed" >&2
     exit 1

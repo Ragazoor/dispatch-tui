@@ -113,7 +113,11 @@ else
     # `tests/` as well as `src/`: the integration targets carry doc comments
     # that cite specs, and a sibling gate was found indexing tests/ without
     # scanning it, which hid a stale citation there indefinitely.
-    mapfile -t -O "${#TARGETS[@]}" TARGETS < <(find src tests -name '*.rs' 2>/dev/null)
+    [ -d src ] || { echo "check-doc-headings: no src/ directory; run from the repo root" >&2; exit 1; }
+    code_dirs=(src)
+    [ -d tests ] && code_dirs+=(tests)
+    code_files=$(find "${code_dirs[@]}" -name '*.rs')
+    [ -n "$code_files" ] && mapfile -t -O "${#TARGETS[@]}" TARGETS <<<"$code_files"
 fi
 
 MARKER='allow-phantom-heading:'

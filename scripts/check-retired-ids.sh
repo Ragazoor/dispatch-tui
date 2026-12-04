@@ -7,8 +7,8 @@
 # agent reading "see M4" finds nothing to follow. The old step table survives
 # only in docs/superpowers/specs/2026-10-10-tui-store-split-design.md.
 #
-# Scanned: CLAUDE.md, README.md, docs/*.md, docs/specs/*.allium and
-# plugin/skills/**/*.md. Not scanned: docs/plans/, docs/superpowers/ and
+# Scanned: CLAUDE.md, README.md, docs/*.md, docs/specs/*.allium,
+# docs/adr/**/*.md, docs/guide/**/*.md and plugin/skills/**/*.md. Not scanned: docs/plans/, docs/superpowers/ and
 # docs/research/ (dated snapshots), and src/ (its "M2" ids are review finding
 # ids, a different scheme).
 #
@@ -22,21 +22,33 @@ cd "$root"
 
 RETIRED='(^|[^[:alnum:]_])M[2-7]([^[:alnum:]_]|$)'
 
-files=()
-while IFS= read -r f; do
-    files+=("$f")
-done < <(
+for dir in docs docs/specs; do
+    [ -d "$dir" ] || { echo "check-retired-ids: no $dir/ directory; run from the repo root" >&2; exit 1; }
+done
+listed=$(
     for f in CLAUDE.md README.md; do [ -f "$f" ] && echo "$f"; done
-    find docs -maxdepth 1 -name '*.md' -type f 2>/dev/null
-    find docs/specs -maxdepth 1 -name '*.allium' -type f 2>/dev/null
-    find plugin/skills -name '*.md' -type f 2>/dev/null
+    find docs -maxdepth 1 -name '*.md' -type f
+    find docs/specs -maxdepth 1 -name '*.allium' -type f
+    for dir in docs/adr docs/guide plugin/skills; do
+        [ -d "$dir" ] && find "$dir" -name '*.md' -type f
+    done
+    true
 )
+files=()
+[ -n "$listed" ] && mapfile -t files <<<"$listed"
 if [ "${#files[@]}" -eq 0 ]; then
     echo "check-retired-ids: nothing to scan; run from the repo root" >&2
     exit 1
 fi
 
-hits=$(grep -nHE -- "$RETIRED" "${files[@]}" | grep -v 'allow-retired-id:' || true)
+# grep exits 1 for no match, which is the pass; 2 is an unreadable file.
+status=0
+matched=$(grep -nHE -- "$RETIRED" "${files[@]}") || status=$?
+if [ "$status" -gt 1 ]; then
+    echo "check-retired-ids: grep failed (exit $status); see above" >&2
+    exit 1
+fi
+hits=$(printf '%s\n' "$matched" | grep -v -e 'allow-retired-id:' -e '^$') || true
 if [ -n "$hits" ]; then
     echo "check-retired-ids: docs cite the retired store-split step ids M2-M7:" >&2
     echo "$hits" >&2

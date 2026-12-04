@@ -51,6 +51,27 @@ error: unresolved link to `foo`
    --> src/git.rs:211:8
 LOG
 
+# Without a log it runs cargo doc; a fake cargo on PATH stands in for it.
+# A failed doc build has no "unresolved link" line, so it must fail on the
+# build's own exit status.
+fake_cargo() {
+    mkdir -p "$WORKDIR/bin"
+    printf '#!/bin/sh\nprintf %%s\\n "%s"\nexit %s\n' "$1" "$2" >"$WORKDIR/bin/cargo"
+    chmod +x "$WORKDIR/bin/cargo"
+}
+run_built() {
+    local want="$1" label="$2" got=0
+    (cd "$WORKDIR" && PATH="$WORKDIR/bin:$PATH" "$CHECKER") >/dev/null 2>&1 || got=$?
+    if [[ "$got" != "$want" ]]; then
+        echo "FAIL: $label (want exit $want, got $got)" >&2
+        fail=1
+    fi
+}
+fake_cargo 'error[E0425]: cannot find value x in this scope' 101
+run_built 1 'a doc build that fails to compile fails'
+fake_cargo 'Finished dev profile' 0
+run_built 0 'a clean doc build passes'
+
 if ((fail)); then
     exit 1
 fi

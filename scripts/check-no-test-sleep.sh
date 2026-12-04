@@ -50,8 +50,15 @@ set -euo pipefail
 # `wall` hits only.
 # `-exec … +` runs nothing at all when no file matches, so no emptiness guard is
 # needed; if the arg list is long enough to split, FNR == 1 resets per-file state.
+for dir in src tests; do
+    [ -d "$dir" ] || { echo "check-no-test-sleep: no $dir/ directory; run from the repo root" >&2; exit 1; }
+done
+if [ -z "$(find src tests -name '*.rs' -type f -print -quit)" ]; then
+    echo "check-no-test-sleep: no .rs file under src/ or tests/; nothing was scanned" >&2
+    exit 1
+fi
 test_hits=$(
-    find src tests -name '*.rs' -type f 2>/dev/null -exec awk '
+    find src tests -name '*.rs' -type f -exec awk '
         FNR == 1 {
             in_mod = 0
             pending = 0

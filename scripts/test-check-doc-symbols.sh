@@ -367,6 +367,16 @@ if [[ "$(grep -c 'GhostTrigger' <<<"$out")" != 1 ]]; then
     failures=$((failures + 1))
 fi
 
+# --- The scan fails when it cannot read src/ or docs/specs/. ---
+for dir in src docs/specs; do
+    mv "$WORKDIR/$dir" "$WORKDIR/moved"
+    if (cd "$WORKDIR" && bash "$CHECKER" docs/scratch.md >/dev/null 2>&1); then
+        echo "FAIL: a scan without $dir/ passed" >&2
+        failures=$((failures + 1))
+    fi
+    mv "$WORKDIR/moved" "$WORKDIR/$dir"
+done
+
 if ((failures > 0)); then
     echo "test-check-doc-symbols: $failures assertion(s) failed" >&2
     exit 1

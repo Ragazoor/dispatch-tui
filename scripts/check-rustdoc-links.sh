@@ -19,7 +19,8 @@ if [[ $# -gt 0 ]]; then
 else
     LOG="$(mktemp)"
     trap 'rm -f "$LOG"' EXIT
-    cargo doc --no-deps --document-private-items >"$LOG" 2>&1 || true
+    doc_status=0
+    cargo doc --no-deps --document-private-items >"$LOG" 2>&1 || doc_status=$?
 fi
 
 # `unresolved link` is the finding; its location is the next `-->` line.
@@ -27,6 +28,12 @@ found="$(awk '
     /^(warning|error): unresolved link/ { msg = $0; want = 1; next }
     want && /-->/ { print $2 "\t" msg; want = 0 }
 ' "$LOG" | grep -v '^src/spacetime/bindings/' || true)"
+
+if [[ -z "$found" && "${doc_status:-0}" != 0 ]]; then
+    echo "check-rustdoc-links: cargo doc failed (exit $doc_status) with no unresolved link to report:" >&2
+    tail -20 "$LOG" >&2
+    exit 1
+fi
 
 if [[ -n "$found" ]]; then
     echo "check-rustdoc-links: unresolved rustdoc link(s):" >&2
