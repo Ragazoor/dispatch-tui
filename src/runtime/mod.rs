@@ -577,7 +577,14 @@ pub async fn run_tui(
     let mut terminal = enter_tui_terminal()?;
     let tmux_runner = runtime.runner.clone();
     let (prefix_keys, key_problems) = PrefixKeys::from_table(app.key_table());
-    let mut tmux_wiring = wire_tmux_for_tui(&server, port, data_dir, &prefix_keys, &*tmux_runner);
+    let mut tmux_wiring = wire_tmux_for_tui(
+        &server,
+        port,
+        data_dir,
+        &prefix_keys,
+        tmux::self_pane_id(),
+        &*tmux_runner,
+    );
     let _ = tmux_wired.set(tmux_wiring.teardown.clone());
     if exit_claim.get().is_some() {
         // `OneExitPerBoard`: a signal caught while the board started owns
@@ -703,22 +710,32 @@ fn wire_tmux_for_tui(
     port: u16,
     data_dir: &Path,
     keys: &PrefixKeys,
+    self_pane: Option<PaneId>,
     tmux_runner: &dyn ProcessRunner,
 ) -> TmuxWiring {
     // One probe for the session and the window name together, rather than one
     // each: they are read for the same purpose and a window renamed between two
     // calls would be described by neither answer. See
     // `tmux::current_window_context`.
-    let self_pane = tmux::self_pane_id();
-    let here = tmux::current_window_context(self_pane.as_ref(), tmux_runner).ok();
+    let here = tmux::current_window_context(self_pane.as_ref(), tmux_runner);
     let original_window_name = here
         .as_ref()
+        .ok()
         .and_then(|c| TmuxWindow::parse(&c.window_name));
     let session = here
         .as_ref()
         .map_or(String::new(), |c| c.session_name.clone());
-    let (prefix_keys, setup_errors) =
-        setup_tmux_for_tui(&session, self_pane.as_ref(), keys, tmux_runner);
+    // A rename scoped to an unknown session has nothing to scope it.
+    let rename_pane = here.as_ref().ok().and(self_pane.as_ref());
+    let (prefix_keys, mut setup_errors) =
+        setup_tmux_for_tui(&session, rename_pane, keys, tmux_runner);
+    if let Err(e) = &here {
+        setup_errors.push(format!(
+            "tmux would not say which session the board is in, so this window was not renamed and \
+             the store address, board port and data directory were not published to it; companion \
+             panes and dispatch commands started there use the default store and port: {e:#}"
+        ));
+    }
     publish_store_server(&session, server, tmux_runner);
     publish_board_port(&session, port, tmux_runner);
     publish_board_data_dir(&session, data_dir, tmux_runner);

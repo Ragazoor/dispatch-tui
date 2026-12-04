@@ -126,6 +126,37 @@ async fn setup_tmux_for_tui_binds_keys_but_renames_nothing_without_a_self_pane()
     );
 }
 
+/// A board that cannot learn its session publishes nothing to it, so its
+/// companion panes would reach the default port and store: the setup errors
+/// say so.
+#[tokio::test]
+async fn wire_tmux_for_tui_reports_a_session_it_could_not_read() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::fail("no server running"), // display-message
+        MockProcessRunner::ok(),                      // list-keys
+        MockProcessRunner::ok(),                      // bind_key (space)
+        MockProcessRunner::ok(),                      // bind_key (agent-tree toggle)
+    ])
+    .with_queued_window_lookup();
+    let wiring = wire_tmux_for_tui(
+        "http://127.0.0.1:3000",
+        8899,
+        std::path::Path::new("/data"),
+        &PrefixKeys::default(),
+        Some(test_pane_id("%7")),
+        &mock,
+    );
+    let errors = wiring.setup_errors.join(" ");
+    assert!(errors.contains("no server running"), "{errors}");
+    assert!(errors.contains("default"), "{errors}");
+    assert!(
+        !mock.recorded_calls().iter().any(|(_, args)| args
+            .first()
+            .is_some_and(|a| a == "set-environment" || a == "rename-window")),
+        "nothing is published to, or renamed in, a session that is not known"
+    );
+}
+
 #[tokio::test]
 async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
     let mock = MockProcessRunner::new(vec![

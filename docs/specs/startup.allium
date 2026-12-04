@@ -2342,6 +2342,12 @@ rule PublishTheBoardsStoreOnItsSession {
         -- address, so a value an earlier named board left on the session is
         -- overwritten rather than trusted by the commands run there.
         --
+        -- A SESSION TMUX WILL NOT NAME GETS NOTHING. When tmux will not say
+        -- which session the board's own pane is in, nothing is published and
+        -- the window is not renamed, and the board shows a setup error saying
+        -- that the panes and commands started there use the default store
+        -- and port, with tmux's error.
+        --
         -- THE PORT GOES BESIDE IT. The board also publishes the port it
         -- serves agents on, as DISPATCH_PORT, so the companion panes split in
         -- its agent windows reach it on a non-default port (cli.allium:
