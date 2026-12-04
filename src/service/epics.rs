@@ -30,7 +30,6 @@ pub struct UpdateEpicParams {
     pub feed_append_only: Option<bool>,
     /// Triple-state: None = no change, Some(Some(id)) = reparent, Some(None) = make root.
     pub parent_epic_id: Option<Option<EpicId>>,
-    /// Triple-state, as `parent_epic_id`: `Some(None)` clears it.
     pub orchestrator_model: Option<Option<crate::models::TaskModel>>,
 }
 

@@ -1383,6 +1383,18 @@ fn an_emptied_orchestrator_model_clears_and_a_new_one_sets() {
 }
 
 #[test]
+fn a_missing_orchestrator_model_section_keeps_the_model() {
+    let mut epic = make_epic("T", "D");
+    epic.orchestrator_model = Some(crate::models::TaskModel::Haiku);
+    let fields = parse_epic_editor_output("--- TITLE ---\nT\n");
+    assert!(fields.errors.is_empty(), "{:?}", fields.errors);
+    assert_eq!(
+        apply_epic_editor_fields(&epic, fields).orchestrator_model,
+        Some(crate::models::TaskModel::Haiku)
+    );
+}
+
+#[test]
 fn an_unparseable_orchestrator_model_is_a_parse_error_and_keeps_the_model() {
     let mut epic = make_epic("T", "D");
     epic.orchestrator_model = Some(crate::models::TaskModel::Fable);

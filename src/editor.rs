@@ -117,8 +117,7 @@ pub struct EpicEditorFields {
     pub max_parallel: Option<Option<i64>>,
     /// GROUP_BY_REPO: on or off; `None` when empty, missing or unparseable.
     pub group_by_repo: Option<bool>,
-    /// ORCHESTRATOR_MODEL: `Some(None)` when empty (clear), `Some(Some(m))`
-    /// for a model, `None` when unparseable (keep the epic's).
+    /// ORCHESTRATOR_MODEL: `Some(None)` clears, `None` keeps the epic's.
     pub orchestrator_model: Option<Option<crate::models::TaskModel>>,
     pub errors: Vec<EditorParseError>,
 }
@@ -374,11 +373,10 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
         )
         .map(Some)
     };
-    let model = single_line(s.remove("ORCHESTRATOR_MODEL"));
-    let orchestrator_model = if model.is_empty() {
-        Some(None)
-    } else {
-        parse_section(
+    let orchestrator_model = match s.remove("ORCHESTRATOR_MODEL").map(|v| v.trim().to_string()) {
+        None => None,
+        Some(model) if model.is_empty() => Some(None),
+        Some(model) => parse_section(
             model,
             "ORCHESTRATOR_MODEL",
             crate::models::TaskModel::parse,
@@ -388,7 +386,7 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
             },
             &mut errors,
         )
-        .map(Some)
+        .map(Some),
     };
     EpicEditorFields {
         title: single_line(s.remove("TITLE")),

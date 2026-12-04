@@ -47,9 +47,7 @@ pub struct Epic {
     /// FeedCommandRunsOnSettersHost`). `None` when nobody is on record, which
     /// no host's owner matches.
     pub feed_setter: Option<String>,
-    /// The model this epic's own orchestrator session launches on; `None`
-    /// passes no `--model` (`orchestrators.allium:
-    /// OrchestratorLaunchesOnItsEpicsModel`).
+    /// `orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel`.
     pub orchestrator_model: Option<crate::models::TaskModel>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,

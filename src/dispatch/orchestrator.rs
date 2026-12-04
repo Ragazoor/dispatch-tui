@@ -50,7 +50,6 @@ pub struct OrchestratorLaunch<'a> {
     /// directory: decided by the caller before the start is recorded
     /// ([`holds_a_conversation`]), so the start's log entry says which it was.
     pub resume: bool,
-    /// The epic's `orchestrator_model`; `None` passes no `--model`.
     pub model: Option<TaskModel>,
 }
 

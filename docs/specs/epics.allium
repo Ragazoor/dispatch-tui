@@ -133,7 +133,8 @@ rule EditEpic {
     -- ORCHESTRATOR_MODEL opens with the epic's orchestrator_model, empty
     -- when it is null, whether the switch is on or off. It takes a
     -- core/TaskModel alias, as a task's MODEL section does (tasks.allium:
-    -- EditTask), and an empty section clears it. It is one of the fields
+    -- EditTask), and an empty section clears it. A missing section leaves
+    -- it as it was, as GROUP_BY_REPO's does. It is one of the fields
     -- above: sent with them in the one update, only when it differs from
     -- the opened value, and refused with them. An unparseable value is a
     -- parse error, reported with the others, and leaves the model as it
@@ -196,8 +197,9 @@ rule EditEpic {
             epic.feed_command = feed_command
         if accepted and interval != opened.feed_interval_secs:
             epic.feed_interval_secs = interval
-        -- ORCHESTRATOR_MODEL: an empty section clears; edited_model is the
-        -- parsed alias, or the opened value when the section is unparseable.
+        -- ORCHESTRATOR_MODEL: edited.orchestrator_model is the parsed alias,
+        -- null for an empty section, and the opened value when the section
+        -- is missing or unparseable.
         let model = edited.orchestrator_model
         if accepted and model != opened.orchestrator_model:
             epic.orchestrator_model = model
