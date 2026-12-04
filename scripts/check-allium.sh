@@ -116,7 +116,7 @@ while IFS=$'\t' read -r severity file line code message; do
             ;;
         warning)
             warnings=$((warnings + 1))
-            if printf '%s\n' "$baseline" | grep -qxF -- "$key"; then
+            if grep -qxF -- "$key" <<<"$baseline"; then
                 seen="${seen}${key}"$'\n'
             else
                 unlisted="${unlisted}  ${file}:${line}  ${code}  ${message}"$'\n'
@@ -158,7 +158,7 @@ fi
 stale=""
 while IFS= read -r entry; do
     [ -z "$entry" ] && continue
-    if ! printf '%s' "$seen" | grep -qxF -- "$entry"; then
+    if ! grep -qxF -- "$entry" <<<"$seen"; then
         stale="${stale}  ${entry}"$'\n'
     fi
 done <<EOF

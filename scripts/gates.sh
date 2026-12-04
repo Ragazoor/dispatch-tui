@@ -21,6 +21,9 @@
 # `check-commit-msg.sh` takes a message file, so it is not run here; the
 # commit-msg hook runs it and its self-test runs below.
 #
+# The checks that need no cargo run in the background beside clippy (see
+# bg_check); test-gates.sh pins that a failing one still fails the run.
+#
 # Run from the repo root.
 set -e
 
@@ -64,6 +67,64 @@ else
     cargo fmt --check
 fi
 
+# Started after fmt, which rewrites the files these checks read under --fix.
+checks_dir="$(mktemp -d)"
+bg_n=0
+
+stop_checks() {
+    for pid_file in "$checks_dir"/*.pid; do
+        [ -f "$pid_file" ] && kill "$(cat "$pid_file")" 2>/dev/null || true
+    done
+    rm -rf "$checks_dir"
+}
+trap stop_checks EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+bg_check() {
+    bg_n=$((bg_n + 1))
+    for script in "$@"; do :; done
+    basename "$script" >"$checks_dir/$bg_n.name"
+    "$@" >"$checks_dir/$bg_n.out" 2>&1 </dev/null &
+    echo $! >"$checks_dir/$bg_n.pid"
+}
+
+echo "shell checks: started in the background, output follows clippy..."
+bg_check ./scripts/check-doc-paths.sh
+bg_check bash ./scripts/test-check-doc-paths.sh
+bg_check ./scripts/check-doc-symbols.sh
+bg_check bash ./scripts/test-check-doc-symbols.sh
+bg_check ./scripts/check-doc-headings.sh
+bg_check bash ./scripts/test-check-doc-headings.sh
+bg_check bash ./scripts/test-check-rustdoc-links.sh
+bg_check ./scripts/check-no-test-sleep.sh
+bg_check bash ./scripts/test-check-no-test-sleep.sh
+bg_check ./scripts/check-conformance-ids.sh
+bg_check bash ./scripts/test-check-conformance-ids.sh
+bg_check ./scripts/check-single-write-service.sh
+bg_check bash ./scripts/test-check-single-write-service.sh
+bg_check ./scripts/check-task-window-kills.sh
+bg_check bash ./scripts/test-check-task-window-kills.sh
+bg_check ./scripts/check-retired-ids.sh
+bg_check bash ./scripts/test-check-retired-ids.sh
+bg_check ./scripts/check-home-lookups.sh
+bg_check bash ./scripts/test-check-home-lookups.sh
+bg_check ./scripts/check-shell-fallbacks.sh
+bg_check bash ./scripts/test-check-shell-fallbacks.sh
+bg_check bash ./scripts/test-check-commit-msg.sh
+bg_check bash ./scripts/test-verify-level.sh
+bg_check bash ./scripts/test-verify-slot.sh
+bg_check bash ./scripts/test-gates.sh
+bg_check bash ./scripts/test-fetch-reviews.sh
+bg_check bash ./scripts/test-fetch-cve.sh
+bg_check bash ./scripts/test-bots-conf.sh
+# The Allium specs: errors fail, and so does a warning not in
+# scripts/allium-check.baseline. Needs `allium` (cargo install allium-cli).
+bg_check ./scripts/check-allium.sh
+bg_check bash ./scripts/test-check-allium.sh
+bg_check ./scripts/check-spec-style.sh
+bg_check bash ./scripts/test-check-spec-style.sh
+
 # The build a release ships: `test-support` off. Clippy rather than check, so a
 # helper that only feature-gated code calls fails here as dead code; the
 # all-targets run below has the default feature on and cannot see it.
@@ -73,103 +134,31 @@ cargo clippy --no-default-features --lib --bins -- -D warnings
 echo "clippy..."
 cargo clippy --all-targets -- -D warnings
 
-echo "doc-paths..."
-./scripts/check-doc-paths.sh
-
-echo "doc-paths self-test..."
-bash ./scripts/test-check-doc-paths.sh
-
-echo "doc-symbols..."
-./scripts/check-doc-symbols.sh
-
-echo "doc-symbols self-test..."
-bash ./scripts/test-check-doc-symbols.sh
-
-echo "doc-headings..."
-./scripts/check-doc-headings.sh
-
-echo "doc-headings self-test..."
-bash ./scripts/test-check-doc-headings.sh
-
-echo "rustdoc-links self-test..."
-bash ./scripts/test-check-rustdoc-links.sh
-
+# Runs `cargo doc`, which waits on the build-directory lock clippy holds, so it
+# stays out of the background set.
 echo "rustdoc-links..."
 ./scripts/check-rustdoc-links.sh
 
-echo "no-test-sleep..."
-./scripts/check-no-test-sleep.sh
-
-echo "no-test-sleep self-test..."
-bash ./scripts/test-check-no-test-sleep.sh
-
-echo "conformance-ids..."
-./scripts/check-conformance-ids.sh
-
-echo "conformance-ids self-test..."
-bash ./scripts/test-check-conformance-ids.sh
-
-echo "single-write-service..."
-./scripts/check-single-write-service.sh
-
-echo "single-write-service self-test..."
-bash ./scripts/test-check-single-write-service.sh
-
-echo "task-window-kills..."
-./scripts/check-task-window-kills.sh
-
-echo "task-window-kills self-test..."
-bash ./scripts/test-check-task-window-kills.sh
-
-echo "retired-ids..."
-./scripts/check-retired-ids.sh
-
-echo "retired-ids self-test..."
-bash ./scripts/test-check-retired-ids.sh
-
-echo "home-lookups..."
-./scripts/check-home-lookups.sh
-
-echo "home-lookups self-test..."
-bash ./scripts/test-check-home-lookups.sh
-
-echo "shell-fallbacks..."
-./scripts/check-shell-fallbacks.sh
-
-echo "shell-fallbacks self-test..."
-bash ./scripts/test-check-shell-fallbacks.sh
-
-echo "commit-msg self-test..."
-bash ./scripts/test-check-commit-msg.sh
-
-echo "verify-level self-test..."
-bash ./scripts/test-verify-level.sh
-
-echo "verify-slot self-test..."
-bash ./scripts/test-verify-slot.sh
-
-echo "fetch-reviews..."
-bash ./scripts/test-fetch-reviews.sh
-
-echo "fetch-cve..."
-bash ./scripts/test-fetch-cve.sh
-
-echo "bots.conf validation..."
-bash ./scripts/test-bots-conf.sh
-
-# The Allium specs: errors fail, and so does a warning not in
-# scripts/allium-check.baseline. Needs `allium` (cargo install allium-cli).
-echo "allium check..."
-./scripts/check-allium.sh
-
-echo "allium check self-test..."
-bash ./scripts/test-check-allium.sh
-
-echo "spec-style..."
-./scripts/check-spec-style.sh
-
-echo "spec-style self-test..."
-bash ./scripts/test-check-spec-style.sh
+failed=""
+i=1
+while [ "$i" -le "$bg_n" ]; do
+    name="$(cat "$checks_dir/$i.name")"
+    status=0
+    wait "$(cat "$checks_dir/$i.pid")" || status=$?
+    rm -f "$checks_dir/$i.pid"
+    echo "$name..."
+    cat "$checks_dir/$i.out"
+    if [ "$status" -ne 0 ]; then
+        echo "$name: failed (exit $status)"
+        failed="$failed
+  $name"
+    fi
+    i=$((i + 1))
+done
+if [ -n "$failed" ]; then
+    echo "gates: these shell checks failed:$failed" >&2
+    exit 1
+fi
 
 # The module the board embeds and publishes must match spacetime/module's
 # source. Cheap (hashes files, builds nothing), so it runs before the slow one.

@@ -40,7 +40,7 @@ expect() {
         echo "FAIL: $label — expected exit $want, got $got; output:"
         echo "$out"
         failures=$((failures + 1))
-    elif ! printf '%s' "$out" | grep -qF -- "$needle"; then
+    elif ! grep -qF -- "$needle" <<<"$out"; then
         echo "FAIL: $label — output lacks \"$needle\"; output:"
         echo "$out"
         failures=$((failures + 1))

@@ -158,6 +158,7 @@ fn pre_push_hook_runs_full_check_sequence() {
         "scripts/check-home-lookups.sh",
         "scripts/test-check-home-lookups.sh",
         "scripts/test-check-commit-msg.sh",
+        "scripts/test-gates.sh",
         "scripts/test-verify-slot.sh",
         "scripts/test-fetch-reviews.sh",
         "scripts/test-bots-conf.sh",

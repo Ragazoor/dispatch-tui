@@ -2967,6 +2967,12 @@ surface McpTaskTools {
         -- ends, however it ends; a process the run leaves behind (the sccache
         -- server) never holds it. The none level takes no slot.
         --
+        -- The gates' checks that need no cargo run beside clippy rather than
+        -- after it. Each one's output is printed whole, in a fixed order, once
+        -- clippy is done, so a failure reads as it would in a serial run. Any
+        -- one of them failing fails the gates, before the module check, and
+        -- the last line names every one that failed.
+        --
         -- When the verify command fails for a reason the agent did not
         -- cause, including a broken base branch, no fixed procedure is
         -- specified. The repository's CLAUDE.md tells agents to coordinate

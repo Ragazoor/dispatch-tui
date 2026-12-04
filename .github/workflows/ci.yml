@@ -488,6 +488,9 @@ jobs:
       - name: Self-test verify's change-level choice
         run: bash ./scripts/test-verify-level.sh
 
+      - name: Self-test the gates script's background checks
+        run: bash ./scripts/test-gates.sh
+
       # verify.sh holds one of a few host-wide slots while it runs, so
       # concurrent runs on one machine do not oversubscribe its cores.
       - name: Self-test verify's run limit

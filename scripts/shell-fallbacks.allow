@@ -1,6 +1,7 @@
 # Shell lines that may hide a step's failure: path<TAB>line, trimmed<TAB>why.
 # See scripts/check-shell-fallbacks.sh. Each entry covers one line.
 scripts/changed-paths.sh	mb="$(git merge-base HEAD "$base" 2>/dev/null)" || exit 3	exit 3 is its documented answer for a base with no merge-base; verify-level.sh reports it
+scripts/gates.sh	[ -f "$pid_file" ] && kill "$(cat "$pid_file")" 2>/dev/null || true	a job that already exited has no pid to kill; the trap goes on to stop the rest and remove the temp dir
 scripts/check-allium.sh	version="$(allium --version 2>/dev/null | awk '{print $2}')"	the next line fails the gate when no version was read, and prints what it got
 scripts/check-allium.sh	if ! docs="$(printf '%s' "$out" | jq -s 'length' 2>/dev/null)"; then	the if reports the unparseable output and fails the gate
 scripts/check-doc-headings.sh	hits="$(citation_free "$cited" | grep -icF -- "$quote" || true)"	grep -c exits 1 on a count of 0; it reads a pipe, so it has no file to fail to read

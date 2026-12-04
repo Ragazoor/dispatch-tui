@@ -49,7 +49,7 @@ fi
 # missing one is reported rather than skipped: skipping would mean the one check
 # that exercises the real publish target passes silently on any machine that
 # never installed it, which is the failure mode this whole script is about.
-if ! rustc --print target-list | grep -qx wasm32-unknown-unknown; then
+if ! grep -qx wasm32-unknown-unknown <<<"$(rustc --print target-list)"; then
   echo "error: this rustc does not know the wasm32-unknown-unknown target" >&2
   exit 1
 fi
