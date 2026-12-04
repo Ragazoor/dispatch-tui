@@ -249,7 +249,11 @@ contract SessionLauncher {
     -- when it was set.
     publish_board_store: (address: String) -> Boolean
 
-    -- Whether a session of this name exists right now.
+    -- Whether a session of this name exists right now. A tmux that cannot be
+    -- asked (it does not run, or does not answer in time) gives no answer:
+    -- the launch from outside tmux aborts with launch_rejected, and a retire
+    -- reports board_window_survived, as for any lookup that cannot say the
+    -- board is gone. Neither reads it as "no session".
     session_exists: (session: String) -> Boolean
 
     -- Whether the launching process is a shell sharing the board's window with

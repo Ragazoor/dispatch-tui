@@ -734,7 +734,7 @@ fn select_window_fails_on_nonzero_exit() {
 #[test]
 fn session_exists_targets_the_name_exactly() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok()]);
-    assert!(session_exists("dispatch", &mock));
+    assert!(session_exists("dispatch", &mock).unwrap());
     assert_eq!(
         mock.recorded_calls()[0].1,
         vec!["has-session", "-t", "=dispatch"],
@@ -745,7 +745,14 @@ fn session_exists_targets_the_name_exactly() {
 #[test]
 fn session_exists_is_false_when_tmux_says_no() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::fail("no such session")]);
-    assert!(!session_exists("dispatch", &mock));
+    assert!(!session_exists("dispatch", &mock).unwrap());
+}
+
+#[test]
+fn session_exists_is_an_error_when_tmux_cannot_be_asked() {
+    let mock = MockProcessRunner::new(vec![Err(anyhow::anyhow!("timed out"))]);
+    let err = session_exists("dispatch", &mock).unwrap_err();
+    assert!(format!("{err:#}").contains("timed out"), "{err:#}");
 }
 
 #[test]

@@ -55,13 +55,7 @@ pub(super) fn retire_board_window_with(
         // Nothing to close, and this lookup just answered the question the
         // read-back would ask again — so only the session's own existence is
         // still open.
-        Ok(None) => {
-            return if tmux::session_exists(session, runner) {
-                RetireOutcome::SessionReady
-            } else {
-                RetireOutcome::SessionDiscarded
-            }
-        }
+        Ok(None) => return session_outcome(session, runner),
         Ok(Some(pane)) => match return_pinned_agents(&pane, runner) {
             Ok(Some(board_pane)) => {
                 // Read before the kill: tmux forgets the pane with the window.
@@ -184,6 +178,20 @@ pub(super) fn pane_process_alive(pid: u32) -> bool {
     })
 }
 
+/// Whether the session is still there. A tmux that cannot say stops the launch
+/// like a window that would not close: taking the session as discarded would
+/// send the launch down the create path past a board that may still run.
+fn session_outcome(session: &str, runner: &dyn ProcessRunner) -> RetireOutcome {
+    match tmux::session_exists(session, runner) {
+        Ok(true) => RetireOutcome::SessionReady,
+        Ok(false) => RetireOutcome::SessionDiscarded,
+        Err(e) => {
+            tracing::warn!("{e:#}");
+            RetireOutcome::BoardWindowSurvived
+        }
+    }
+}
+
 /// Which [`RetireOutcome`] the session is in now.
 ///
 /// Read back from tmux rather than inferred from whether the close reported
@@ -199,8 +207,9 @@ fn session_state_after_retire(
     if let Some((pane, pid)) = killed_pane {
         await_pane_gone(pane, *pid, runner, alive);
     }
-    if !tmux::session_exists(session, runner) {
-        return RetireOutcome::SessionDiscarded;
+    match session_outcome(session, runner) {
+        RetireOutcome::SessionReady => {}
+        other => return other,
     }
     match tmux::pane_id_of_window_in_session(session, &BOARD_WINDOW_NAME, runner) {
         Ok(None) => RetireOutcome::SessionReady,

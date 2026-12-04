@@ -518,15 +518,15 @@ pub fn pane_pid(pane: &PaneId, runner: &dyn ProcessRunner) -> Option<u32> {
 /// operator named `dispatch-notes` would send the launch down the restart path
 /// against somebody else's windows.
 ///
-/// A query that cannot run at all — no server, no tmux — reads as "no", which
-/// is the same answer a running server with no such session gives, and leads
-/// the launch to the create path where a real tmux problem surfaces properly.
-pub fn session_exists(session: &str, runner: &dyn ProcessRunner) -> bool {
+/// Any non-zero exit is "no": tmux exits 1 both for no such session and for no
+/// server at all. A query that cannot run or does not answer in time is an
+/// error.
+pub fn session_exists(session: &str, runner: &dyn ProcessRunner) -> anyhow::Result<bool> {
     let target = format!("={session}");
-    runner
+    let output = runner
         .run_with_timeout("tmux", &["has-session", "-t", &target], SUBPROCESS_TIMEOUT)
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+        .with_context(|| format!("could not ask tmux whether session {session} exists"))?;
+    Ok(output.status.success())
 }
 
 /// The pane ID of `window`'s active pane **within `session`**, or `None` when

@@ -61,6 +61,17 @@ fn a_launch_without_its_own_pane_id_is_refused_without_asking_tmux() {
     assert!(msg.contains("$TMUX_PANE"), "{msg}");
 }
 
+/// A tmux that cannot say whether dispatch's session exists stops the launch
+/// rather than reading as "no session".
+#[test]
+fn a_launch_outside_tmux_that_cannot_ask_tmux_is_refused() {
+    let runner = MockProcessRunner::new(vec![Err(anyhow::anyhow!("timed out"))]);
+    assert_eq!(
+        plan_launch(launch_context_outside(&runner), argv()),
+        LaunchPlan::Refuse(StartupAbort::LaunchRejected)
+    );
+}
+
 #[test]
 fn plan_launch_inside_tmux_continues_in_this_process() {
     let plan = plan_launch(inside("work", BoardWindowRole::NotTheBoard), argv());
@@ -437,6 +448,25 @@ fn retire_board_window_reports_the_session_gone_when_the_board_was_its_last_wind
         retire_board_window_with("dispatch", &mock, &|_| false),
         RetireOutcome::SessionDiscarded,
         "tmux discards a session with no windows, and the launch path must notice"
+    );
+}
+
+#[test]
+fn retire_board_window_stops_the_launch_when_tmux_cannot_say_the_session_is_gone() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n"), // list-panes -s
+        MockProcessRunner::ok_with_stdout(b"%0\t\t\n"), // list-panes: the board pane alone, nothing pinned
+        MockProcessRunner::ok_with_stdout(b"4242\n"),   // pane_pid
+        MockProcessRunner::ok(),                        // kill-window
+        MockProcessRunner::ok_with_stdout(b""),         // pane_exists: gone
+        Err(anyhow::anyhow!("timed out")),              // has-session
+    ])
+    .with_queued_window_lookup();
+
+    assert_eq!(
+        retire_board_window_with("dispatch", &mock, &|_| false),
+        RetireOutcome::BoardWindowSurvived,
+        "a session tmux cannot account for is not taken as discarded"
     );
 }
 

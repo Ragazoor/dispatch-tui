@@ -74,6 +74,8 @@ pub enum LaunchContext {
         /// Whether a session named [`SESSION_NAME`] exists.
         session_exists: bool,
     },
+    /// Not inside tmux, and tmux could not say whether that session exists.
+    OutsideUnanswered,
     /// Inside a session. Which session it is, and what this process's own
     /// window is to the board.
     Inside {
@@ -426,6 +428,7 @@ pub fn plan_launch(ctx: LaunchContext, argv: Vec<String>) -> LaunchPlan {
             session: SESSION_NAME.to_string(),
             argv,
         },
+        LaunchContext::OutsideUnanswered => LaunchPlan::Refuse(StartupAbort::LaunchRejected),
         LaunchContext::Outside { .. } => LaunchPlan::EnterSession {
             session: SESSION_NAME.to_string(),
             argv,
@@ -439,15 +442,24 @@ pub fn plan_launch(ctx: LaunchContext, argv: Vec<String>) -> LaunchPlan {
 /// decision itself stays a pure function of what was read.
 pub fn read_launch_context(runner: &dyn ProcessRunner) -> LaunchContext {
     if !inside_tmux_session() {
-        return LaunchContext::Outside {
-            session_exists: tmux::session_exists(SESSION_NAME, runner),
-        };
+        return launch_context_outside(runner);
     }
     // `$TMUX_PANE` is the only answer that is about this process: an untargeted
     // `display-message` reports the session's *active* window, so a launch from
     // a sibling window would read the board's window as its own and conclude it
     // is the board. See `tmux::self_pane_id`.
     launch_context_inside(tmux::self_pane_id().as_ref(), runner)
+}
+
+/// [`read_launch_context`]'s outside-tmux half.
+pub(crate) fn launch_context_outside(runner: &dyn ProcessRunner) -> LaunchContext {
+    match tmux::session_exists(SESSION_NAME, runner) {
+        Ok(session_exists) => LaunchContext::Outside { session_exists },
+        Err(e) => {
+            tracing::error!("{e:#}");
+            LaunchContext::OutsideUnanswered
+        }
+    }
 }
 
 /// [`read_launch_context`]'s inside-tmux half, with the environment read
