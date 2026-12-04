@@ -105,8 +105,12 @@ impl App {
         let (eligible, skipped) =
             self.selected_tasks_where(|t| t.status != crate::models::TaskStatus::Done);
         if eligible.is_empty() {
-            self.status
-                .set("A done task cannot be bookmarked".to_string());
+            let why = if self.select.tasks.is_empty() {
+                "Only a task can be bookmarked"
+            } else {
+                "A done task cannot be bookmarked"
+            };
+            self.status.set(why.to_string());
             return vec![];
         }
         let marks = &mut self.board.bookmarked_tasks;

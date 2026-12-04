@@ -1445,7 +1445,8 @@ rule BatchToggleBookmark {
         -- skipped the same way.
         --
         -- With every selected task Done nothing is set and the selection
-        -- stays; the status bar says a done task cannot be bookmarked.
+        -- stays; the status bar says a done task cannot be bookmarked. With
+        -- only epics selected it says only a task can be bookmarked.
 }
 
 -- == Reorder ==
@@ -1755,9 +1756,9 @@ rule UnseenMarkEndsWithTheTaskLeavingItsEpic {
 rule ToggleBookmarkFromBoard {
     when: ToggleBookmarkKeyPressed(viewer, task)
 
-    -- `b` on a task card (keybindings: board.normal toggle_bookmark, "on a
-    -- task card"). On an epic or work package card the row does not apply,
-    -- so the key does nothing (keybindings: KeyWithoutARowCannotAct).
+    -- `b` on a task card with nothing selected (keybindings: board.normal
+    -- toggle_bookmark, which has no context). On any other card the key
+    -- finds no task and does nothing.
     ensures: BookmarkSet(subscriber: viewer, task: task,
                          bookmarked: not exists core/Bookmark{subscriber: viewer, task: task})
 

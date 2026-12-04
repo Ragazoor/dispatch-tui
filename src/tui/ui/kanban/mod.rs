@@ -644,7 +644,7 @@ pub(in crate::tui) fn action_hints(
                 // first, not what the user is doing by pressing Space.
                 let (context, action) = space_row(C::BacklogTask, "dispatch_task");
                 bar.push(context, action, "Space", "dispatch");
-                bar.push(Some(C::OnTaskCard), "toggle_ready", "R", "ready");
+                bar.push(None, "toggle_ready", "R", "ready");
                 bar.push(None, "edit_task", "e", "edit");
                 bar.push(off_epic, "move_task_forward", "L", "move");
                 bar.push(None, "delete_task", "x", "done");

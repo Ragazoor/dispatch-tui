@@ -240,6 +240,28 @@ fn b_on_a_selection_of_done_tasks_changes_nothing_and_keeps_it() {
     assert!(app.has_selection());
 }
 
+#[test]
+fn b_on_an_epics_only_selection_leaves_the_card_under_the_cursor_alone() {
+    let mut app = App::new(vec![make_task(1, TaskStatus::Backlog)]);
+    app.board.epics = vec![make_epic(10)];
+    app.update(Message::Epic(
+        crate::tui::messages::EpicMessage::ToggleSelect(EpicId(10)),
+    ));
+    app.selection_mut().set_column(1);
+    app.selection_mut().set_row(1, 0);
+
+    let cmds = key(&mut app, 'b');
+
+    assert!(bookmark_writes(&cmds).is_empty(), "{cmds:?}");
+    assert!(app.board.bookmarked_tasks.is_empty());
+    assert!(app.has_selection());
+    assert!(
+        status_text(&app).contains("Only a task"),
+        "{}",
+        status_text(&app)
+    );
+}
+
 // ---- T on a selection ----
 
 fn two_review_tasks_selected() -> App {

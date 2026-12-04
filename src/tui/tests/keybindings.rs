@@ -249,6 +249,7 @@ fn app_for(binding: &KeyBinding) -> App {
             // These record only when they act: give each a card to move or a
             // group to fold.
             "toggle_epic_fold" => app_for(&in_context(C::OnFoldedEpicGroup)),
+            "toggle_ready" => app_for(&in_context(C::OnUnflattenedTaskCard)),
             "reorder_task_down" | "reorder_task_up" => {
                 let mut app = make_app();
                 app.selection_mut().set_column(1);

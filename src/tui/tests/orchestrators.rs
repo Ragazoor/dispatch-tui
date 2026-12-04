@@ -134,7 +134,8 @@ fn the_ready_key_marks_a_backlog_task_and_clears_it_again() {
     assert!(app.board.orchestration.ready_mark(TaskId(1)).is_none());
 }
 
-/// keybindings.allium: on_task_card, R: toggle_ready. Y is no longer bound.
+/// keybindings.allium: R: toggle_ready, on the task card under the cursor.
+/// Y is no longer bound.
 #[test]
 fn r_marks_a_backlog_card_ready_and_y_does_nothing() {
     let mut app = covered_app(on_ten(false));
