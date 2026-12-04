@@ -36,6 +36,9 @@ pub async fn test_router_with_data_dir(
             data_dir: data_dir.to_path_buf(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(data_dir),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
+            usage_limit_snapshot: std::path::PathBuf::from(
+                "/nonexistent-test-home/rate-limits.json",
+            ),
         },
         None,
     );
@@ -64,6 +67,9 @@ pub async fn test_router_with_bg_done(
             data_dir: data_dir.to_path_buf(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(data_dir),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
+            usage_limit_snapshot: std::path::PathBuf::from(
+                "/nonexistent-test-home/rate-limits.json",
+            ),
         },
         None,
         Some(tx),
@@ -185,6 +191,9 @@ pub async fn spawn_board() -> Board {
             data_dir: dir.path().to_path_buf(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(dir.path()),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
+            usage_limit_snapshot: std::path::PathBuf::from(
+                "/nonexistent-test-home/rate-limits.json",
+            ),
         },
         None,
         Some(bg_tx),

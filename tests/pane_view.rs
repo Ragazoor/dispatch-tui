@@ -155,6 +155,9 @@ async fn asking_pushes_no_refresh_to_the_board() {
             data_dir: std::env::temp_dir(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
+            usage_limit_snapshot: std::path::PathBuf::from(
+                "/nonexistent-test-home/rate-limits.json",
+            ),
         },
         Some(notify_tx),
     );
