@@ -390,7 +390,7 @@ async fn update_task_pr_finalisation_reports_an_unreadable_reflection_setting() 
     let state = test_state().await;
     state
         .db
-        .set_setting_string("learning_reflection_enabled", "true")
+        .set_setting_string(crate::models::LEARNING_REFLECTION_KEY, "true")
         .await
         .unwrap();
     let task_id = state
@@ -438,7 +438,7 @@ async fn an_unreadable_reflection_setting_still_writes_the_ready_mark() {
     let state = test_state().await;
     state
         .db
-        .set_setting_string("learning_reflection_enabled", "true")
+        .set_setting_string(crate::models::LEARNING_REFLECTION_KEY, "true")
         .await
         .unwrap();
     let task_id = state

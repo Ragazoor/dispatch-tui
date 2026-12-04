@@ -118,7 +118,6 @@ pub async fn clear_verify(
     Ok(())
 }
 
-/// `dispatch repo list`.
 /// `dispatch learning-reflection <on|off>` (`cli.allium`: `SetLearningReflectionViaCli`).
 pub async fn set_learning_reflection(
     database: &Store,
@@ -136,6 +135,7 @@ pub async fn set_learning_reflection(
     Ok(())
 }
 
+/// `dispatch repo list`.
 pub async fn list_repos(database: &Store, out: &mut dyn Write) -> Result<()> {
     let paths = database.list_repo_paths().await;
     if paths.is_empty() {

@@ -696,9 +696,7 @@ impl Snapshot {
     /// `tasks` every archived task's id too, since an archived task keeps the
     /// id its row had and that id must never be handed out again.
     pub fn burn_ceiling(&self, table: SharedTable) -> i64 {
-        std::iter::once(table)
-            .chain(table.shares_ids_with())
-            .filter_map(|t| self.extract(t))
+        self.id_sharing_extracts(table)
             .map(|e| e.max_of("id"))
             .max()
             .unwrap_or(0)
@@ -707,21 +705,21 @@ impl Snapshot {
     /// The rows of `table`, and of the tables sharing its ids, whose id is
     /// absent or not an integer: [`Self::burn_ceiling`] cannot count them.
     pub fn rows_without_an_integer_id(&self, table: SharedTable) -> usize {
-        std::iter::once(table)
-            .chain(table.shares_ids_with())
-            .filter_map(|t| self.extract(t))
+        self.id_sharing_extracts(table)
             .flat_map(|e| &e.rows)
             .filter(|row| row.get("id").and_then(serde_json::Value::as_i64).is_none())
             .count()
     }
 
-    /// The rows that claim [`Self::burn_ceiling`]'s ids.
-    pub fn rows_claiming_ids(&self, table: SharedTable) -> usize {
+    fn id_sharing_extracts(&self, table: SharedTable) -> impl Iterator<Item = &TableExtract> {
         std::iter::once(table)
             .chain(table.shares_ids_with())
             .filter_map(|t| self.extract(t))
-            .map(|e| e.rows.len())
-            .sum()
+    }
+
+    /// The rows that claim [`Self::burn_ceiling`]'s ids.
+    pub fn rows_claiming_ids(&self, table: SharedTable) -> usize {
+        self.id_sharing_extracts(table).map(|e| e.rows.len()).sum()
     }
 
     /// Rows in a deterministic order, for comparing two snapshots. A dump does

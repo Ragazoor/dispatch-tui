@@ -1506,7 +1506,7 @@ fn a_hook_does_not_need_a_home_directory() {
 async fn dispatch_learning_reflection_writes_a_readable_flag_over_a_broken_one() {
     use dispatch_tui::store::SettingsStore;
     let (_tmp, db) = in_memory_store().await;
-    db.set_setting_string("learning_reflection_enabled", "true")
+    db.set_setting_string(dispatch_tui::models::LEARNING_REFLECTION_KEY, "true")
         .await
         .unwrap();
     assert!(db
