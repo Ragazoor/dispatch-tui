@@ -965,8 +965,9 @@ in effect. To change it, call review-command_set.",
 counts every Claude Code session on the account, including headless runs that dispatch did not \
 start. Use it before starting work that spends many tokens, such as batches of eval runs or many \
 agents at once. It is not feature-use counts: those are usage_read. Takes no arguments and \
-changes nothing. The reply says how old the reading is, and says so when there is no reading \
-at all.",
+changes nothing. The numbers come from the status line of Claude Code sessions dispatch \
+started, as of their latest Claude reply, so they can lag behind; the reply says when they were \
+last recorded, and says so when there is no reading at all.",
         {
             "type": "object",
             "properties": {}

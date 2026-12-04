@@ -60,7 +60,7 @@ fn each_window_shows_its_percentage_reset_time_and_time_left() {
 fn a_fresh_reading_does_not_call_itself_stale() {
     let snap = snapshot(window(5.0, NOW + HOUR), None, NOW - 3 * MINUTE);
     let text = render_usage_limit(Some(&snap), NOW);
-    assert!(!text.contains("not counted"), "got: {text}");
+    assert!(!text.contains("older than"), "got: {text}");
 }
 
 #[test]
@@ -113,7 +113,7 @@ fn a_stale_reading_still_gives_numbers_and_says_use_since_is_not_counted() {
     let text = render_usage_limit(Some(&snap), NOW);
     assert!(text.contains("64% used"), "got: {text}");
     assert!(text.contains("25m ago"), "got: {text}");
-    assert!(text.contains("not counted"), "got: {text}");
+    assert!(text.contains("older than 10m"), "got: {text}");
 }
 
 fn state_reading(path: std::path::PathBuf) -> Arc<McpState> {
@@ -158,6 +158,23 @@ async fn the_tool_answers_from_the_snapshot_file() {
     let text = extract_response_text(&resp);
     assert!(text.contains("5-hour window: 37% used"), "got: {text}");
     assert!(text.contains("7-day window: 8% used"), "got: {text}");
+}
+
+#[tokio::test]
+async fn an_unreadable_snapshot_is_a_successful_unknown_reply() {
+    let dir = std::env::temp_dir().join(format!(
+        "dispatch-usage-limit-bad-test-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("rate-limits.json");
+    std::fs::write(&path, "{not json").unwrap();
+
+    let resp = read(&state_reading(path)).await;
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    assert!(resp.error.is_none(), "{:?}", resp.error);
+    assert!(extract_response_text(&resp).contains("No Claude usage-limit reading"));
 }
 
 #[tokio::test]

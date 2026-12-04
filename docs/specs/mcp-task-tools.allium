@@ -2171,7 +2171,12 @@ rule ReadUsageLimitViaMcp {
         --   - a window the snapshot lacks: named as not reported;
         --   - a window whose reset time is at or before now: says the window
         --     has reset since the reading, never a negative time left;
-        --   - how old the reading is; past core/config.budget_stale_after it
+        --   - when the snapshot was last written, and that its numbers are as
+        --     of the writing session's latest Claude reply, which can be
+        --     earlier: captured_at is the write time, and an idle session's
+        --     status line can rewrite older numbers (observability.allium:
+        --     StatusLineDecorator, last writer wins);
+        --   - past core/config.budget_stale_after it
         --     also says that use since then is not counted. The numbers are
         --     still given: an old reading is more use than none.
         -- The description names the Claude subscription's 5-hour and 7-day

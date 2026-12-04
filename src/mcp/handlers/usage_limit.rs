@@ -41,7 +41,9 @@ cloud-provider logins report none. This does not mean 0% used."
     };
     let age = now.saturating_sub(snap.captured_at).max(0);
     let mut lines = vec![format!(
-        "Claude subscription usage limits, account-wide, read {} ago:",
+        "Claude subscription usage limits, account-wide, last recorded {} ago by the status line \
+of a session dispatch started. The numbers are as of that session's latest Claude reply, which \
+can be earlier, so use since then is not counted:",
         span(age)
     )];
     lines.push(window_line("5-hour window", snap.five_hour.as_ref(), now));
