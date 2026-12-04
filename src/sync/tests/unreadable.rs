@@ -5,6 +5,7 @@
 
 use crate::models::{EpicId, LearningId, TaskId};
 use crate::spacetime::bindings;
+use crate::sync::memory_caller::Mirror;
 use crate::sync::SharedRows;
 
 fn kinds_and_keys(rows: &SharedRows) -> Vec<(&'static str, String)> {
@@ -20,7 +21,7 @@ fn blank_epic() -> bindings::Epic {
         title: "Blank".into(),
         created_at: "2026-09-18 10:00:00".into(),
         updated_at: "2026-09-18 10:00:00".into(),
-        ..dispatch_spacetime_module::blank_epic().into()
+        ..dispatch_spacetime_module::blank_epic().mirror()
     }
 }
 
@@ -62,7 +63,7 @@ fn an_undecodable_epic_is_listed_until_a_good_copy_or_a_removal() {
 #[test]
 fn an_undecodable_task_is_listed() {
     let rows = SharedRows::new();
-    let mut task: bindings::Task = dispatch_spacetime_module::blank_task().into();
+    let mut task: bindings::Task = dispatch_spacetime_module::blank_task().mirror();
     task.id = 12;
     task.status = "teleported".into();
     rows.upsert_task(&task);

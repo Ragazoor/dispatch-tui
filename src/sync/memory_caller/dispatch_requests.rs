@@ -9,6 +9,7 @@
 //! [`MemoryReducerCaller::expire_dispatch_request`] is its stand-in, an
 //! inherent method a test calls where the module's timer would fire.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -46,7 +47,7 @@ impl MemoryReducerCaller {
         let id = Self::assign_id(row.id, &mut tables.next_dispatch_request_id);
         row.id = id;
         tables.dispatch_requests.insert(id, row.clone());
-        self.rows.upsert_dispatch_request(&row.into());
+        self.rows.upsert_dispatch_request(&row.mirror());
         id
     }
 

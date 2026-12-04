@@ -18,7 +18,9 @@
 //!
 //! # The generated bindings
 //!
-//! [`bindings`] is the SDK's view of `spacetime/module/`, produced by
+//! [`bindings`] is the SDK's view of `spacetime/module/`, kept in a crate of
+//! its own (`spacetime/bindings/`) so the main crate's builds do not recompile
+//! it. It is produced by
 //! `scripts/regenerate-spacetime-bindings.sh` and committed rather than built.
 //! Committing them keeps `cargo build` working with nothing but cargo —
 //! generating them needs the `spacetime` CLI, and CI never runs that script
@@ -32,8 +34,7 @@
 //! [`snapshot_target::SnapshotTarget::advance_id_sequence_past`] and, for why it cannot be
 //! skipped, `tests::sequence_burn`.
 
-#[rustfmt::skip]
-pub mod bindings;
+pub use dispatch_spacetime_bindings as bindings;
 mod cli_store;
 mod import;
 pub mod managed_store;

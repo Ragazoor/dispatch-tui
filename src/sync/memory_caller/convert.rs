@@ -8,24 +8,32 @@ use crate::spacetime::bindings;
 // module <-> bindings conversions
 // ---------------------------------------------------------------------------
 //
-// `spacetime/module`'s table/patch structs and `src/spacetime/bindings`'s
+// `spacetime/module`'s table/patch structs and `spacetime/bindings`'s
 // generated ones are structurally identical (bindings are generated FROM the
-// module's schema) but are two distinct Rust types in two distinct crates.
-// `mirror!` writes both `From` impls from one field list; a field the module
-// adds and this list omits is a compile error in the generated `Self { .. }`
-// literal (neither struct derives `Default`), which is what keeps this honest
-// as the module's schema grows.
+// module's schema) but are two distinct Rust types in two crates other than
+// this one, so the orphan rule forbids a `From` impl between them; `Mirror`
+// is the local trait that stands in for it. `mirror!` writes both directions
+// from one field list; a field the module adds and this list omits is a
+// compile error in the generated struct literal (neither struct derives
+// `Default`), which is what keeps this honest as the module's schema grows.
+
+pub(crate) trait Mirror {
+    type Other;
+    fn mirror(self) -> Self::Other;
+}
 
 macro_rules! mirror {
-    ($module:ty, $bindings:ty { $($field:ident),+ $(,)? }) => {
-        impl From<$bindings> for $module {
-            fn from(v: $bindings) -> Self {
-                Self { $($field: v.$field),+ }
+    ($module:path, $bindings:path { $($field:ident),+ $(,)? }) => {
+        impl Mirror for $bindings {
+            type Other = $module;
+            fn mirror(self) -> $module {
+                $module { $($field: self.$field),+ }
             }
         }
-        impl From<$module> for $bindings {
-            fn from(v: $module) -> Self {
-                Self { $($field: v.$field),+ }
+        impl Mirror for $module {
+            type Other = $bindings;
+            fn mirror(self) -> $bindings {
+                $bindings { $($field: self.$field),+ }
             }
         }
     };
@@ -432,20 +440,22 @@ mirror!(
     }
 );
 
-impl From<bindings::FeedIngestItem> for module::FeedIngestItem {
-    fn from(v: bindings::FeedIngestItem) -> Self {
-        Self {
-            item: v.item.into(),
-            signals: v.signals,
+impl Mirror for bindings::FeedIngestItem {
+    type Other = module::FeedIngestItem;
+    fn mirror(self) -> module::FeedIngestItem {
+        module::FeedIngestItem {
+            item: self.item.mirror(),
+            signals: self.signals,
         }
     }
 }
 
-impl From<module::FeedIngestItem> for bindings::FeedIngestItem {
-    fn from(v: module::FeedIngestItem) -> Self {
-        Self {
-            item: v.item.into(),
-            signals: v.signals,
+impl Mirror for module::FeedIngestItem {
+    type Other = bindings::FeedIngestItem;
+    fn mirror(self) -> bindings::FeedIngestItem {
+        bindings::FeedIngestItem {
+            item: self.item.mirror(),
+            signals: self.signals,
         }
     }
 }

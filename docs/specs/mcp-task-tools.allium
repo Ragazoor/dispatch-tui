@@ -2960,6 +2960,12 @@ surface McpTaskTools {
         -- Only the verify command skips: the pre-push hook and CI run the
         -- module check on every push.
         --
+        -- It skips the lint of the generated bindings crate the same way,
+        -- when no changed path lies under spacetime/bindings/ and none is
+        -- the root Cargo.lock, rust-toolchain.toml, clippy.toml, a root
+        -- .cargo/ file or the lint's own script (GeneratedBindingsAreACrateOfTheirOwn
+        -- in dispatch.allium).
+        --
         -- At the gates and full levels it first takes one of a fixed number
         -- of slots shared by every worktree of the host, and holds it until
         -- it ends, so only that many runs build at once. The number is

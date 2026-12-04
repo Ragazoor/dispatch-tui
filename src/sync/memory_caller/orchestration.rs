@@ -1,6 +1,7 @@
 //! The orchestrator switch and the ready mark. Mirrors the module's
 //! `orchestration.rs`, whose checks it calls.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -115,12 +116,12 @@ impl MemoryReducerCaller {
 
     fn write_orchestration(&self, tables: &mut Tables, row: module::EpicOrchestration) {
         tables.epic_orchestrations.insert(row.epic_id, row.clone());
-        self.rows.upsert_epic_orchestration(&row.into());
+        self.rows.upsert_epic_orchestration(&row.mirror());
     }
 
     fn write_ready_mark(&self, tables: &mut Tables, row: module::ReadyMark) {
         tables.ready_marks.insert(row.task_id, row.clone());
-        self.rows.upsert_ready_mark(&row.into());
+        self.rows.upsert_ready_mark(&row.mirror());
     }
 
     pub(super) fn delete_orchestration(&self, tables: &mut Tables, epic_id: i64) {

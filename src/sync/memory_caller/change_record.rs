@@ -2,6 +2,7 @@
 //! changes with the actor that made them (`tasks.allium:
 //! TaskWriteRecordsItsChange`, `TaskChangesGoWithTheTask`).
 
+use super::convert::Mirror;
 use dispatch_spacetime_module as module;
 
 use super::{MemoryReducerCaller, Tables};
@@ -33,7 +34,7 @@ impl MemoryReducerCaller {
     fn insert_task_change(&self, tables: &mut Tables, mut row: module::TaskChange) {
         row.id = Self::assign_id(0, &mut tables.next_task_change_id);
         tables.task_changes.insert(row.id, row.clone());
-        self.rows.upsert_task_change(&row.into());
+        self.rows.upsert_task_change(&row.mirror());
     }
 
     pub(super) fn delete_task_changes(&self, tables: &mut Tables, task_id: i64) {

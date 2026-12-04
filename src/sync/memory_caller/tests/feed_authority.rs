@@ -3,6 +3,7 @@
 //! rules follow the setter, and a managed PR Reviews root is its creator's own
 //! (`docs/plans/2026-11-23-remove-workspaces.md`, R6, R7).
 
+use crate::sync::memory_caller::Mirror;
 use dispatch_spacetime_module as module;
 
 use super::*;
@@ -271,7 +272,7 @@ fn another_persons_root_is_not_reused_or_rewritten() {
 // -- M2: a claim needs an existing scope, and a feed epic its setter ----------
 
 fn blank_bindings_epic() -> bindings::Epic {
-    module::blank_epic().into()
+    module::blank_epic().mirror()
 }
 
 async fn claim_for(

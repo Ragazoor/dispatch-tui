@@ -1,5 +1,6 @@
 //! The new-task signal's rows. Mirrors the module's `unseen.rs`.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -44,7 +45,7 @@ impl MemoryReducerCaller {
                     subscriber,
                 };
                 entry.insert(row.clone());
-                self.rows.upsert_unseen_task(&row.into());
+                self.rows.upsert_unseen_task(&row.mirror());
             }
         }
     }

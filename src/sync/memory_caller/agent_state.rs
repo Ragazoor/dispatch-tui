@@ -1,6 +1,7 @@
 //! Agent session state, poll ownership, host registry and the
 //! task/epic-delete side effects that reach them.
 
+use super::convert::Mirror;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 
@@ -182,7 +183,7 @@ impl MemoryReducerCaller {
                     ..row
                 };
                 tables.poll_owners.insert(updated.id, updated.clone());
-                self.rows.upsert_poll_owner(&updated.into());
+                self.rows.upsert_poll_owner(&updated.mirror());
             }
             Some(_) => {}
             None => {
@@ -195,7 +196,7 @@ impl MemoryReducerCaller {
                     claimed_at: self.now(),
                 };
                 tables.poll_owners.insert(id, row.clone());
-                self.rows.upsert_poll_owner(&row.into());
+                self.rows.upsert_poll_owner(&row.mirror());
             }
         }
     }
@@ -618,7 +619,7 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         let stamp = self.now();
         for update in updates {
-            let update = module::SubStatusUpdate::from(update);
+            let update = update.mirror();
             let Some(row) = tables.tasks.get(&update.task_id).cloned() else {
                 continue;
             };
@@ -661,7 +662,7 @@ impl MemoryReducerCaller {
             owner,
         };
         tables.hosts.insert(id, row.clone());
-        self.rows.upsert_host(&row.into());
+        self.rows.upsert_host(&row.mirror());
         Ok(ReducerOutcome::Applied(vec![]))
     }
 }

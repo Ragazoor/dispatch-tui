@@ -1,6 +1,7 @@
 //! Tasks and epics: row storage, the epic status chain, and the reducers that
 //! create, patch, move and delete them.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -60,7 +61,7 @@ impl MemoryReducerCaller {
         if prior.is_some() || created {
             self.record_task_changes(tables, prior.as_ref(), &row, actor);
         }
-        self.rows.upsert_task(&row.into());
+        self.rows.upsert_task(&row.mirror());
         Ok(())
     }
 
@@ -107,7 +108,7 @@ impl MemoryReducerCaller {
         let id = Self::assign_id(row.id, &mut tables.next_epic_id);
         row.id = id;
         tables.epics.insert(id, row.clone());
-        self.rows.upsert_epic(&row.into());
+        self.rows.upsert_epic(&row.mirror());
         id
     }
 
@@ -164,7 +165,7 @@ impl MemoryReducerCaller {
                 ..epic.clone()
             };
             tables.epics.insert(updated.id, updated.clone());
-            self.rows.upsert_epic(&updated.into());
+            self.rows.upsert_epic(&updated.mirror());
         }
     }
 
@@ -303,7 +304,7 @@ impl MemoryReducerCaller {
         module::validate_actor(&actor).map_err(StoreRefusal)?;
         let scope = self.scope();
         let mut tables = self.lock();
-        let row = module::Task::from(row);
+        let row = row.mirror();
         // The module's `stamp_new_task`: the caller's identity, whatever the
         // row says. A task in an epic has no owner to stamp.
         let owner = if row.epic_id == 0 {
@@ -370,7 +371,7 @@ impl MemoryReducerCaller {
         self.patch_task_row_in(
             &mut tables,
             id,
-            module::TaskPatch::from(patch),
+            patch.mirror(),
             store_owns_completion,
             close_host,
             actor,
@@ -539,7 +540,7 @@ impl MemoryReducerCaller {
                     return Ok(ReducerOutcome::Refused(why));
                 }
             }
-            let patch = module::TaskPatch::from(patch.clone());
+            let patch = patch.clone().mirror();
             let after = match self.check_patch_would_apply(&mut tables, id, row, patch) {
                 Ok(after) => after,
                 Err(why) => return Ok(ReducerOutcome::Refused(why)),
@@ -723,7 +724,7 @@ impl MemoryReducerCaller {
         // insert; the double mirrors that placement.
         module::validate_status("epic", row.id, &row.status).map_err(anyhow::Error::msg)?;
         let row = tables
-            .settle_new_epic(&scope, module::Epic::from(row))
+            .settle_new_epic(&scope, row.mirror())
             .map_err(StoreRefusal)?;
         let parent = row.parent_epic_id;
         let row = module::Epic { id: 0, ..row };
@@ -768,7 +769,7 @@ impl MemoryReducerCaller {
         let Some(mut row) = tables.epics.get(&id).cloned() else {
             return Ok(ReducerOutcome::Applied(vec![]));
         };
-        let patch = module::EpicPatch::from(patch);
+        let patch = patch.mirror();
         if let Some(parent) = patch.parent_epic_id.filter(|&p| p != 0) {
             if let Err(why) = tables.require_epic(parent) {
                 return Ok(ReducerOutcome::Refused(why));
@@ -894,7 +895,7 @@ impl MemoryReducerCaller {
     pub(super) fn apply_read_archived_task(&self, id: TaskId) -> Option<bindings::ArchivedTask> {
         use module::StoreReads;
         let tables = self.lock();
-        tables.archived_task(id.0).map(Into::into)
+        tables.archived_task(id.0).map(Mirror::mirror)
     }
 
     /// Mirrors the module's `list_archived_tasks` procedure, through the
@@ -907,7 +908,7 @@ impl MemoryReducerCaller {
         let tables = self.lock();
         module::archived_tasks_for(&*tables, epic_id.map_or(0, |e| e.0), &repo_paths)
             .into_iter()
-            .map(Into::into)
+            .map(Mirror::mirror)
             .collect()
     }
 

@@ -1938,6 +1938,34 @@ surface AgentLaunchCommand {
         -- The gates' `--no-default-features` clippy run is the release
         -- feature set and keeps catching a helper only test-support code calls.
 
+    @guarantee GeneratedBindingsAreACrateOfTheirOwn
+        -- The generated SpacetimeDB client bindings are the
+        -- `dispatch-spacetime-bindings` crate in `spacetime/bindings/`, a
+        -- path dependency of the main crate and, like `spacetime/module`,
+        -- excluded from the workspace. The dev profile sets
+        -- `incremental = false` for that package.
+        --
+        -- Why: the bindings are ~23k generated lines that change only when
+        -- the module does. Inside the main crate they were compiled again in
+        -- every pass over it (lib, lib test, both clippy runs, rustdoc). As a
+        -- crate of their own cargo builds them once per worktree and change.
+        -- With incremental off, sccache caches that compile, so a rebuild in
+        -- the same worktree (after a `cargo clean`, say) is a hit; it adds no
+        -- incremental cache to the target dir. Another worktree misses even
+        -- with SCCACHE_BASEDIRS set (measured 2026-12-04): the dependency
+        -- files it builds against (serde, chrono, the spacetimedb crates, a
+        -- proc-macro) differed byte for byte between the two paths, and
+        -- sccache hashes them into the key. Why they differ (build scripts,
+        -- uncached proc-macros, embedded paths) is inferred, not measured.
+        -- Excluded rather than a member: `cargo fmt` would reformat generated
+        -- code, and clippy would lint it through clippy-driver, whose output
+        -- sccache does not cache. Out of the workspace, the root clippy no
+        -- longer lints it, so `scripts/check-spacetime-bindings.sh` does, to
+        -- the root's bar (warnings and unwrap_used/expect_used fail). The
+        -- pre-push hook and CI always run it; the verify command skips it
+        -- only when `scripts/spacetime-bindings-changed.sh` finds none of its
+        -- inputs changed, as it does the module check.
+
     @guarantee PromptIsSeparatedFromTheLaunchFlags
         -- A launch that passes the prompt as a positional argument puts a bare
         -- `--` between the flags and the prompt. The prompt is then the

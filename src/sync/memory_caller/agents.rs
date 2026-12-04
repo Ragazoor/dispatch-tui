@@ -5,6 +5,7 @@
 //! write is pushed into `SharedRows`, as a real agent row would arrive over
 //! the subscription (`sync.allium: SubscribeToAgents`).
 
+use super::convert::Mirror;
 use dispatch_spacetime_module as module;
 
 use crate::models::AgentId;
@@ -33,11 +34,11 @@ impl module::AgentStore for MemAgentStore<'_> {
         let id = MemoryReducerCaller::assign_id(0, &mut self.tables.next_agent_id);
         let row = module::Agent { id, ..row };
         self.tables.agents.insert(id, row.clone());
-        self.caller.rows.upsert_agent(&row.into());
+        self.caller.rows.upsert_agent(&row.mirror());
     }
     fn update_agent(&mut self, row: module::Agent) {
         self.tables.agents.insert(row.id, row.clone());
-        self.caller.rows.upsert_agent(&row.into());
+        self.caller.rows.upsert_agent(&row.mirror());
     }
     fn delete_agent(&mut self, id: i64) {
         if self.tables.agents.remove(&id).is_some() {
@@ -61,7 +62,7 @@ impl module::AgentStore for MemAgentStore<'_> {
         if let Some(task) = self.tables.tasks.get(&task_id).cloned() {
             let task = module::without_session_facts(task);
             self.tables.tasks.insert(task_id, task.clone());
-            self.caller.rows.upsert_task(&task.into());
+            self.caller.rows.upsert_task(&task.mirror());
         }
     }
     fn now(&self) -> String {

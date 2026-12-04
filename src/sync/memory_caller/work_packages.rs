@@ -1,6 +1,7 @@
 //! Work packages (`docs/specs/work-packages.allium`): this store's
 //! reimplementation of `spacetime/module/src/packages.rs`.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -20,7 +21,7 @@ impl MemoryReducerCaller {
             .map_err(|why| anyhow::anyhow!("the shared store refused: {why}"))?;
         let scope = self.scope();
         let mut tables = self.lock();
-        let row = tables.settle_new_package(&scope, module::WorkPackage::from(row));
+        let row = tables.settle_new_package(&scope, row.mirror());
         let id = Self::assign_id(0, &mut tables.next_work_package_id);
         let row = module::WorkPackage {
             id,
@@ -28,7 +29,7 @@ impl MemoryReducerCaller {
             ..row
         };
         tables.work_packages.insert(id, row.clone());
-        self.rows.upsert_work_package(&row.into());
+        self.rows.upsert_work_package(&row.mirror());
         Ok(WorkPackageId(id))
     }
 
@@ -43,7 +44,7 @@ impl MemoryReducerCaller {
         module::validate_work_package_title(&row.title).map_err(StoreRefusal)?;
         let scope = self.scope();
         let mut tables = self.lock();
-        let candidate = tables.settle_new_package(&scope, module::WorkPackage::from(row));
+        let candidate = tables.settle_new_package(&scope, row.mirror());
         for item in &links {
             Self::require_item(&tables, *item).map_err(StoreRefusal)?;
         }
@@ -54,7 +55,7 @@ impl MemoryReducerCaller {
             ..candidate
         };
         tables.work_packages.insert(id, row.clone());
-        self.rows.upsert_work_package(&row.into());
+        self.rows.upsert_work_package(&row.mirror());
         for item in links {
             self.insert_link_if_absent(&mut tables, WorkPackageId(id), item);
         }
@@ -71,7 +72,7 @@ impl MemoryReducerCaller {
         unlink: Vec<WorkPackageItem>,
         link: Vec<WorkPackageItem>,
     ) -> Result<ReducerOutcome> {
-        let patch = module::WorkPackagePatch::from(patch);
+        let patch = patch.mirror();
         let mut tables = self.lock();
         let Some(mut row) = tables.work_packages.get(&id.0).cloned() else {
             return Ok(ReducerOutcome::Refused(format!("no work package {id}")));
@@ -94,7 +95,7 @@ impl MemoryReducerCaller {
             }
             row.updated_at = self.now();
             tables.work_packages.insert(id.0, row.clone());
-            self.rows.upsert_work_package(&row.into());
+            self.rows.upsert_work_package(&row.mirror());
         }
         let unlink_ids = unlink
             .iter()
@@ -112,7 +113,7 @@ impl MemoryReducerCaller {
         id: WorkPackageId,
         patch: bindings::WorkPackagePatch,
     ) -> Result<ReducerOutcome> {
-        let patch = module::WorkPackagePatch::from(patch);
+        let patch = patch.mirror();
         let mut tables = self.lock();
         let Some(mut row) = tables.work_packages.get(&id.0).cloned() else {
             return Ok(ReducerOutcome::Refused(format!("no work package {id}")));
@@ -122,7 +123,7 @@ impl MemoryReducerCaller {
         }
         row.updated_at = self.now();
         tables.work_packages.insert(id.0, row.clone());
-        self.rows.upsert_work_package(&row.into());
+        self.rows.upsert_work_package(&row.mirror());
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
@@ -194,7 +195,7 @@ impl MemoryReducerCaller {
                 created_at,
             };
             slot.insert(row.clone());
-            self.rows.upsert_work_package_link(&row.into());
+            self.rows.upsert_work_package_link(&row.mirror());
         }
     }
 

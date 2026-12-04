@@ -77,6 +77,10 @@ run ""
 ((STATUS == 0)) || fail "all stubs pass, gates exited $STATUS" "$OUT"
 assert_all_printed "all pass"
 grep -q '^ran check-spacetime-module.sh$' <<<"$OUT" || fail "all pass: the module check did not run" "$OUT"
+grep -q '^ran check-spacetime-bindings.sh$' <<<"$OUT" || fail "all pass: the bindings lint did not run" "$OUT"
+
+run "check-spacetime-bindings.sh"
+((STATUS != 0)) || fail "the bindings lint fails, gates exited 0" "$OUT"
 
 MIDDLE="$(basename "${BG[${#BG[@]} / 2]}")"
 for culprits in "$MIDDLE" "$FIRST $LAST"; do

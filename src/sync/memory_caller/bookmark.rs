@@ -1,5 +1,6 @@
 //! Task bookmarks. Mirrors the module's `bookmark.rs`.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -114,7 +115,7 @@ impl MemoryReducerCaller {
                 subscriber,
             };
             entry.insert(row.clone());
-            self.rows.upsert_bookmark(&row.into());
+            self.rows.upsert_bookmark(&row.mirror());
         }
     }
 }

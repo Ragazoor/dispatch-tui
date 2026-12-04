@@ -1,5 +1,6 @@
 //! Learnings, retrievals and verdicts.
 
+use super::convert::Mirror;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 
@@ -53,7 +54,7 @@ impl MemoryReducerCaller {
         for row in matching {
             let updated = f(row);
             tables.learnings.insert(updated.id, updated.clone());
-            self.rows.upsert_learning(&updated.into());
+            self.rows.upsert_learning(&updated.mirror());
         }
     }
 
@@ -98,7 +99,7 @@ impl MemoryReducerCaller {
     }
 
     pub(super) fn apply_create_learning(&self, row: bindings::Learning) -> Result<LearningId> {
-        let row = module::Learning::from(row);
+        let row = row.mirror();
         module::validate_learning_scope(&row.scope, &row.scope_ref)
             // The type `SdkReducerCaller`'s real refusal path surfaces, so a
             // caller cannot tell the two backends apart, by wording or by the
@@ -119,7 +120,7 @@ impl MemoryReducerCaller {
         let id = Self::assign_id(0, &mut tables.next_learning_id);
         let row = module::Learning { id, ..row };
         tables.learnings.insert(id, row.clone());
-        self.rows.upsert_learning(&row.into());
+        self.rows.upsert_learning(&row.mirror());
         Ok(LearningId(id))
     }
 
@@ -133,7 +134,7 @@ impl MemoryReducerCaller {
         let Some(mut row) = tables.learnings.get(&id).cloned() else {
             return Ok(ReducerOutcome::Refused(format!("learning {id} not found")));
         };
-        let patch = module::LearningPatch::from(patch);
+        let patch = patch.mirror();
         let was_approved = row.status == "approved";
         // The module's `patch_learning`: an embedding alone is not content.
         if module::apply_learning_patch(&mut row, patch) {
@@ -143,7 +144,7 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(why));
         }
         tables.learnings.insert(id, row.clone());
-        self.rows.upsert_learning(&row.into());
+        self.rows.upsert_learning(&row.mirror());
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
@@ -167,7 +168,7 @@ impl MemoryReducerCaller {
                     ..row
                 };
                 tables.learnings.insert(id, row.clone());
-                self.rows.upsert_learning(&row.into());
+                self.rows.upsert_learning(&row.mirror());
             }
         }
         Ok(ReducerOutcome::Applied(vec![]))
@@ -257,7 +258,7 @@ impl MemoryReducerCaller {
             retrieved_at: self.now(),
         };
         tables.learning_retrievals.insert(id, row.clone());
-        self.rows.upsert_learning_retrieval(&row.into());
+        self.rows.upsert_learning_retrieval(&row.mirror());
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
@@ -371,7 +372,7 @@ impl MemoryReducerCaller {
         for learning_id in touched {
             if let Some(updated) = learnings.get(&learning_id).cloned() {
                 tables.learnings.insert(learning_id, updated.clone());
-                self.rows.upsert_learning(&updated.into());
+                self.rows.upsert_learning(&updated.mirror());
             }
         }
         Ok(ReducerOutcome::Applied(vec![]))

@@ -10,6 +10,7 @@
 
 use crate::spacetime::bindings;
 use crate::sync::decode;
+use crate::sync::memory_caller::Mirror;
 
 // ---------------------------------------------------------------------------
 // The comparison
@@ -189,7 +190,7 @@ fn blank_task() -> bindings::Task {
         updated_at: "2026-09-18 10:00:00".into(),
         labels: String::new(),
         owner: String::new(),
-        ..dispatch_spacetime_module::blank_task().into()
+        ..dispatch_spacetime_module::blank_task().mirror()
     }
 }
 
@@ -199,7 +200,7 @@ fn blank_epic() -> bindings::Epic {
         title: "Blank".into(),
         created_at: "2026-09-18 10:00:00".into(),
         updated_at: "2026-09-18 10:00:00".into(),
-        ..dispatch_spacetime_module::blank_epic().into()
+        ..dispatch_spacetime_module::blank_epic().mirror()
     }
 }
 
@@ -247,7 +248,7 @@ fn a_dead_visibility_or_workspace_column_never_fails_the_row() {
         workspace_id: 9,
         created_at: "2026-09-18 10:00:00".into(),
         updated_at: "2026-09-18 10:00:00".into(),
-        ..dispatch_spacetime_module::blank_work_package().into()
+        ..dispatch_spacetime_module::blank_work_package().mirror()
     };
     assert!(decode::work_package(&package).is_ok());
 }

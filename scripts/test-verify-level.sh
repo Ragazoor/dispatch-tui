@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-verify-level.sh — behavioural test for scripts/verify-level.sh,
-# scripts/spacetime-module-changed.sh and the diff rule they share,
+# scripts/spacetime-module-changed.sh, scripts/spacetime-bindings-changed.sh
+# and the diff rule they share,
 # scripts/changed-paths.sh.
 #
 # verify.sh runs only as much as the branch changed (mcp-task-tools.allium:
@@ -13,6 +14,7 @@
 # spacetime-module-changed.sh decides whether the gates may skip the module
 # check, by the same diff rule: "changed" when a path the check reads changed,
 # or when there is no merge-base; "unchanged" otherwise.
+# spacetime-bindings-changed.sh decides the same for the bindings lint.
 # Uncommitted and untracked files count, because verify runs before the commit.
 #
 # Hermetic: every case runs in a temp git repository.
@@ -27,6 +29,7 @@ unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LEVEL="$SCRIPT_DIR/verify-level.sh"
 MODULE="$SCRIPT_DIR/spacetime-module-changed.sh"
+BINDINGS="$SCRIPT_DIR/spacetime-bindings-changed.sh"
 
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -40,7 +43,8 @@ fail() {
 # from it. Built once; each case starts from a copy.
 template() {
     mkdir -p "$WORKDIR/template/docs/project" "$WORKDIR/template/docs/specs" "$WORKDIR/template/docs/guide" "$WORKDIR/template/docs/plans" "$WORKDIR/template/src" \
-        "$WORKDIR/template/spacetime/module/src" "$WORKDIR/template/spacetime/module-tests/tests" "$WORKDIR/template/scripts"
+        "$WORKDIR/template/spacetime/module/src" "$WORKDIR/template/spacetime/module-tests/tests" "$WORKDIR/template/scripts" \
+        "$WORKDIR/template/spacetime/bindings/src"
     cd "$WORKDIR/template"
     git init -q -b main
     git config user.email test@example.com
@@ -58,6 +62,10 @@ template() {
     echo a >spacetime/module-tests/tests/reducers.rs
     echo a >rust-toolchain.toml
     echo a >scripts/check-spacetime-module.sh
+    echo a >spacetime/bindings/src/mod.rs
+    echo a >Cargo.lock
+    echo a >clippy.toml
+    echo a >scripts/check-spacetime-bindings.sh
     git add -A
     git commit -q -m init
     git checkout -q -b work
@@ -294,5 +302,46 @@ expect_module changed "base passed as an argument" other
 
 fresh
 expect_module changed "unknown base: no merge-base" no-such-branch
+
+expect_bindings() {
+    local want="$1" label="$2"
+    shift 2
+    local got
+    got="$("$BINDINGS" "$@")" || fail "bindings: $label: spacetime-bindings-changed.sh exited non-zero"
+    [ "$got" = "$want" ] || fail "bindings: $label: want '$want', got '$got'"
+}
+
+fresh
+expect_bindings unchanged "no change"
+
+fresh
+echo b >>src/lib.rs
+echo b >>spacetime/module/src/lib.rs
+commit_all
+expect_bindings unchanged "code and the module outside the bindings"
+
+fresh
+echo b >>spacetime/bindings/src/mod.rs
+commit_all
+expect_bindings changed "committed bindings source"
+
+fresh
+echo b >spacetime/bindings/src/new_table.rs
+expect_bindings changed "untracked bindings file"
+
+for input in Cargo.lock rust-toolchain.toml clippy.toml scripts/check-spacetime-bindings.sh; do
+    fresh
+    echo b >>"$input"
+    commit_all
+    expect_bindings changed "$input"
+done
+
+fresh
+mkdir -p .cargo
+echo b >.cargo/config.toml
+expect_bindings changed "a root cargo config"
+
+fresh
+expect_bindings changed "unknown base: no merge-base" no-such-branch
 
 echo "verify-level self-test: ok"

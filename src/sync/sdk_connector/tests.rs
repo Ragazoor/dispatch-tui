@@ -1,6 +1,7 @@
 use super::answer::{answer_once, awaiting_answer, fire};
 use super::outcome::*;
 use crate::spacetime::bindings;
+use crate::sync::memory_caller::Mirror;
 use crate::sync::writes::ReducerOutcome;
 use spacetimedb_sdk::__codegen::InternalError;
 use tokio::sync::oneshot;
@@ -17,7 +18,7 @@ fn task(title: &str) -> bindings::Task {
         repo_path: "/repo".into(),
         created_at: "2026-10-05 10:00:00".into(),
         created_by: "alice".into(),
-        ..dispatch_spacetime_module::blank_task().into()
+        ..dispatch_spacetime_module::blank_task().mirror()
     }
 }
 
@@ -26,7 +27,7 @@ fn epic(title: &str) -> bindings::Epic {
         title: title.into(),
         created_at: "2026-10-05 10:00:00".into(),
         created_by: "alice".into(),
-        ..dispatch_spacetime_module::blank_epic().into()
+        ..dispatch_spacetime_module::blank_epic().mirror()
     }
 }
 

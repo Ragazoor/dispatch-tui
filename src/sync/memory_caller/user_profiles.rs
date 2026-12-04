@@ -1,5 +1,6 @@
 //! People and display names. Mirrors the module's `user_profile.rs`.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -25,7 +26,7 @@ impl MemoryReducerCaller {
             created_at: self.now(),
         };
         tables.user_profiles.insert(identity, row.clone());
-        self.rows.upsert_user_profile(&row.into());
+        self.rows.upsert_user_profile(&row.mirror());
     }
 
     /// Record `setter` as the person who set `epic_id`'s feed command, as that
@@ -35,7 +36,7 @@ impl MemoryReducerCaller {
         let mut tables = self.lock();
         if let Some(row) = tables.epics.get_mut(&epic_id) {
             row.feed_command_set_by = setter.to_string();
-            self.rows.upsert_epic(&row.clone().into());
+            self.rows.upsert_epic(&row.clone().mirror());
         }
     }
 
@@ -56,7 +57,7 @@ impl MemoryReducerCaller {
         tables
             .user_profiles
             .insert(identity.to_string(), row.clone());
-        self.rows.upsert_user_profile(&row.into());
+        self.rows.upsert_user_profile(&row.mirror());
     }
 
     pub(super) fn apply_set_display_name(&self, name: String) -> Result<ReducerOutcome> {
@@ -72,7 +73,7 @@ impl MemoryReducerCaller {
         };
         profile.display_name = name;
         let row = profile.clone();
-        self.rows.upsert_user_profile(&row.into());
+        self.rows.upsert_user_profile(&row.mirror());
         Ok(ReducerOutcome::Applied(vec![]))
     }
 }

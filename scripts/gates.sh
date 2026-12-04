@@ -10,9 +10,10 @@
 # Usage:  ./scripts/gates.sh [--check | --fix] [--module-base <base>]
 #   --check (default)  `cargo fmt --check`: fail on unformatted code.
 #   --fix              `cargo fmt`: reformat in place. The pre-push hook uses it.
-#   --module-base      skip the spacetime module check when nothing it reads
-#                      changed against <base> (spacetime-module-changed.sh).
-#                      Only verify.sh passes it; the hook and CI always run it.
+#   --module-base      skip the spacetime module check and the bindings lint
+#                      when nothing each reads changed against <base>
+#                      (spacetime-module-changed.sh, spacetime-bindings-changed.sh).
+#                      Only verify.sh passes it; the hook and CI always run both.
 #
 # The toolchain check is a hard failure, not a skip: a distro cargo without
 # rustup ignores rust-toolchain.toml, and its clippy disagrees with CI. See
@@ -164,6 +165,17 @@ fi
 # source. Cheap (hashes files, builds nothing), so it runs before the slow one.
 echo "embedded module stamp..."
 bash ./scripts/build-managed-module.sh --check
+
+# The generated bindings are outside the workspace, so clippy above does not
+# lint them.
+if [ -n "$module_base" ] &&
+    [ "$(./scripts/spacetime-bindings-changed.sh "$module_base")" = unchanged ]; then
+    echo "spacetime bindings: skipped, none of their inputs changed against $module_base" \
+        "(scripts/spacetime-bindings-changed.sh lists them)"
+else
+    echo "spacetime bindings..."
+    bash ./scripts/check-spacetime-bindings.sh
+fi
 
 # Last: it builds a second crate for a second target, so it is the slowest step
 # and the one most worth reaching only after the cheap checks have spoken.

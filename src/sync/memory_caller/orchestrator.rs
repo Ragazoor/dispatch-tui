@@ -1,6 +1,7 @@
 //! An orchestrated epic's orchestrator on one machine. Mirrors the module's
 //! `orchestrator.rs`, whose checks it calls.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -123,7 +124,7 @@ impl MemoryReducerCaller {
 
     fn write_orchestrator(&self, tables: &mut Tables, row: module::Orchestrator) {
         tables.orchestrators.insert(row.id, row.clone());
-        self.rows.upsert_orchestrator(&row.into());
+        self.rows.upsert_orchestrator(&row.mirror());
     }
 
     /// Mirrors the module's `delete_orchestrators_of`, called with the

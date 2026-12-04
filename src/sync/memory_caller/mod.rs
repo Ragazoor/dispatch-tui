@@ -31,6 +31,7 @@
 //! store: nothing downstream of `SharedRows` can tell the difference between a
 //! row that arrived over a subscription and one this caller just wrote.
 
+pub(crate) use convert::Mirror;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -332,7 +333,7 @@ impl MemoryReducerCaller {
             owner: owner.into(),
         };
         self.lock().hosts.insert(id, row.clone());
-        self.rows.upsert_host(&row.into());
+        self.rows.upsert_host(&row.mirror());
         self
     }
 

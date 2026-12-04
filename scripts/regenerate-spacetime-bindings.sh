@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Regenerate the SpacetimeDB client bindings in `src/spacetime/bindings/`.
+# Regenerate the SpacetimeDB client bindings in `spacetime/bindings/src/`, the
+# source of the `dispatch-spacetime-bindings` crate (its Cargo.toml sits one
+# directory up, outside what this script deletes).
 #
 # The bindings are the SDK's view of `spacetime/module/` — one Rust module per
 # table and per reducer — and they are GENERATED, not written. Editing them by
@@ -17,7 +19,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-out="$root/src/spacetime/bindings"
+out="$root/spacetime/bindings/src"
 
 if ! command -v spacetime >/dev/null 2>&1; then
     echo "regenerate-spacetime-bindings: \`spacetime\` is not on PATH." >&2
@@ -32,4 +34,4 @@ rm -rf "$out"
 mkdir -p "$out"
 spacetime generate --lang rust --module-path "$root/spacetime/module" --out-dir "$out"
 
-echo "regenerate-spacetime-bindings: wrote $(find "$out" -name '*.rs' | wc -l) files to src/spacetime/bindings"
+echo "regenerate-spacetime-bindings: wrote $(find "$out" -name '*.rs' | wc -l) files to spacetime/bindings/src"

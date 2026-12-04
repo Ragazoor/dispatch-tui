@@ -4,6 +4,7 @@
 //! reimplemented here is only the row storage and the order the module's
 //! reducers apply them in.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -34,7 +35,7 @@ impl MemoryReducerCaller {
         let id = Self::assign_id(row.id, &mut tables.next_feed_request_id);
         row.id = id;
         tables.feed_requests.insert(id, row.clone());
-        self.rows.upsert_feed_request(&row.into());
+        self.rows.upsert_feed_request(&row.mirror());
         id
     }
 

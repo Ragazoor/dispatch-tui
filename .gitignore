@@ -4,6 +4,9 @@
 # its build output.
 /spacetime/module/target
 /spacetime/module-tests/target
+# check-spacetime-bindings.sh copies the root lock here for its run.
+/spacetime/bindings/Cargo.lock
+/spacetime/bindings/target
 /.worktrees
 # Saved stores the upgrade smoke test starts from (src/runtime/tests/store_cache.rs).
 /.test-stores

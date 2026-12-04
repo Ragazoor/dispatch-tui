@@ -16,7 +16,7 @@ categories = ["command-line-utilities", "development-tools"]
 # (`--no-default-features`) links none of it — only `test-support` does, to reuse
 # its pure helpers in `MemoryReducerCaller`. See spacetime/module/README.md.
 [workspace]
-exclude = ["spacetime/module"]
+exclude = ["spacetime/module", "spacetime/bindings"]
 
 [dependencies]
 shlex = "1.3"
@@ -70,6 +70,10 @@ fastembed = { version = "5", default-features = false, features = [
     "hf-hub-rustls-tls",
 ] }
 spacetimedb-sdk = "2.12"
+# The generated client bindings, a crate of their own so a change to the main
+# crate does not recompile them. Excluded from the workspace above, like
+# spacetime/module, so cargo fmt and clippy-driver leave the generated code alone.
+dispatch-spacetime-bindings = { path = "spacetime/bindings" }
 # `MemoryReducerCaller` (src/sync/memory_caller.rs) reuses this crate's pure,
 # ctx-free helpers (derive_epic_status, apply_task_patch, stamps_completion,
 # validate_task_ownership) rather than re-deriving their logic natively — see
@@ -105,6 +109,12 @@ test-support = ["dep:dispatch-spacetime-module"]
 # See `DevBuildsKeepLineTablesNotFullDebugInfo` in docs/specs/dispatch.allium.
 [profile.dev]
 debug = "line-tables-only"
+
+# sccache refuses incremental compiles; off, the generated bindings can be
+# cached. See `GeneratedBindingsAreACrateOfTheirOwn` in
+# docs/specs/dispatch.allium.
+[profile.dev.package.dispatch-spacetime-bindings]
+incremental = false
 
 [lints.clippy]
 # Added by task #602 (2026-05-07): surfaces accidental panics in production paths

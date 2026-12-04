@@ -5,6 +5,7 @@
 
 use crate::models::{AgentState, TaskId};
 use crate::spacetime::bindings;
+use crate::sync::memory_caller::Mirror;
 use crate::sync::rows::SharedRows;
 
 fn task() -> bindings::Task {
@@ -16,7 +17,7 @@ fn task() -> bindings::Task {
         updated_at: "2026-09-18 10:00:00".into(),
         labels: String::new(),
         owner: String::new(),
-        ..dispatch_spacetime_module::blank_task().into()
+        ..dispatch_spacetime_module::blank_task().mirror()
     }
 }
 
@@ -26,7 +27,7 @@ fn assigned(id: i64, name: &str) -> bindings::Agent {
         task_id: 9,
         name: name.into(),
         state: "assigned".into(),
-        ..dispatch_spacetime_module::blank_agent().into()
+        ..dispatch_spacetime_module::blank_agent().mirror()
     }
 }
 
@@ -41,7 +42,7 @@ fn ended(id: i64, name: &str, ended_at: &str) -> bindings::Agent {
         started_at: "2026-10-16 09:00:00.000".into(),
         ended_at: ended_at.into(),
         end_reason: "worktree_gone".into(),
-        ..dispatch_spacetime_module::blank_agent().into()
+        ..dispatch_spacetime_module::blank_agent().mirror()
     }
 }
 

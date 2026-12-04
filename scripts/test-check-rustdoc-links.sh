@@ -34,21 +34,9 @@ warning: unresolved link to `render`
    --> src/agent_tree/state.rs:141:45
 LOG
 
-expect 0 'an unresolved link in generated bindings is ignored' <<'LOG'
-error: unresolved link to `create_task:create_task_then`
-  --> src/spacetime/bindings/create_task_reducer.rs:35:19
-LOG
-
 expect 0 'a private-item link warning is not a broken link' <<'LOG'
 warning: public documentation for `handle_key` links to private item `dispatch_key`
   --> src/agent_tree/keys.rs:67:13
-LOG
-
-expect 1 'a real finding survives next to ignored bindings ones' <<'LOG'
-error: unresolved link to `create_task:create_task_then`
-  --> src/spacetime/bindings/create_task_reducer.rs:35:19
-error: unresolved link to `foo`
-   --> src/git.rs:211:8
 LOG
 
 # Without a log it runs cargo doc; a fake cargo on PATH stands in for it.

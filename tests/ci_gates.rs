@@ -125,9 +125,9 @@ fn ci_coverage_job_excludes_generated_bindings() {
         .find(|l| l.trim_start().starts_with("run: cargo tarpaulin"))
         .expect("the coverage job must run `cargo tarpaulin`");
     assert!(
-        run.contains("--exclude-files 'src/spacetime/bindings/*'"),
+        run.contains("--exclude-files 'spacetime/bindings/*'"),
         "generated bindings are ~7% covered and would drag the gated figure down; \
-         pass `--exclude-files 'src/spacetime/bindings/*'` to tarpaulin"
+         pass `--exclude-files 'spacetime/bindings/*'` to tarpaulin"
     );
 }
 

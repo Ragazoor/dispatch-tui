@@ -1,6 +1,7 @@
 //! An orchestrated epic's memory: its log, its notes and its waiting items.
 //! Mirrors the module's `orchestrator_memory.rs`, whose checks it calls.
 
+use super::convert::Mirror;
 use anyhow::Result;
 
 use dispatch_spacetime_module as module;
@@ -270,7 +271,7 @@ impl MemoryReducerCaller {
         let id = Self::assign_id(0, &mut tables.next_log_entry_id);
         let row = module::OrchestratorLogEntry { id, at, ..entry };
         tables.orchestrator_log.insert(id, row.clone());
-        self.rows.upsert_orchestrator_log_entry(&row.into());
+        self.rows.upsert_orchestrator_log_entry(&row.mirror());
     }
 
     fn insert_raised(
@@ -293,12 +294,12 @@ impl MemoryReducerCaller {
 
     fn write_waiting_item(&self, tables: &mut Tables, row: module::WaitingItem) {
         tables.waiting_items.insert(row.id, row.clone());
-        self.rows.upsert_waiting_item(&row.into());
+        self.rows.upsert_waiting_item(&row.mirror());
     }
 
     fn write_epic_note_row(&self, tables: &mut Tables, row: module::EpicNote) {
         tables.epic_notes.insert(row.id, row.clone());
-        self.rows.upsert_epic_note(&row.into());
+        self.rows.upsert_epic_note(&row.mirror());
     }
 
     fn resolve_all(&self, tables: &mut Tables, items: Vec<module::WaitingItem>) {

@@ -1,5 +1,6 @@
 //! Feed ingestion and retired feed items.
 
+use super::convert::Mirror;
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -348,10 +349,7 @@ impl MemoryReducerCaller {
         created_by: String,
         host: String,
     ) -> Result<ReducerOutcome> {
-        let items: Vec<module::FeedIngestItem> = items
-            .into_iter()
-            .map(module::FeedIngestItem::from)
-            .collect();
+        let items: Vec<module::FeedIngestItem> = items.into_iter().map(Mirror::mirror).collect();
         let mut tables = self.lock();
         if let Err(why) = self.acting_for(&tables, &host) {
             return Ok(ReducerOutcome::Refused(why));
@@ -568,7 +566,7 @@ impl module::IngestStore for TablesIngest<'_> {
         let actor = module::system_actor(module::SYSTEM_FEED);
         self.caller
             .record_task_changes(self.tables, Some(&prior), &row, &actor);
-        self.caller.rows.upsert_task(&row.into());
+        self.caller.rows.upsert_task(&row.mirror());
     }
 
     fn find_or_create_repo_group(&mut self, root: i64, title: &str, created_by: String) -> i64 {

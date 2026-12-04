@@ -16,6 +16,7 @@
 use super::*;
 use crate::models::{DispatchMode, DispatchOrigin, DispatchRequestId, DispatchRequestState};
 use crate::store::{DispatchRequestRead, RequestDispatchAnswer};
+use crate::sync::memory_caller::Mirror;
 use crate::sync::{
     MemoryReducerCaller, ReducerCaller, ReducerOutcome, SettledIdentity, SharedRows,
 };
@@ -699,7 +700,7 @@ mod bootstrap {
             updated_at: "2026-10-11 12:00:00.000".into(),
             owner: "c0ffee".into(),
             created_by: "c0ffee".into(),
-            ..dispatch_spacetime_module::blank_task().into()
+            ..dispatch_spacetime_module::blank_task().mirror()
         }
     }
 

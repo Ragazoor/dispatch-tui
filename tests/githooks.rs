@@ -93,6 +93,10 @@ fn only_verify_lets_the_gates_skip_an_unchanged_module() {
         gates.contains("scripts/spacetime-module-changed.sh"),
         "gates.sh must decide the skip with scripts/spacetime-module-changed.sh; body:\n{gates}"
     );
+    assert!(
+        gates.contains("scripts/spacetime-bindings-changed.sh"),
+        "gates.sh must decide the bindings skip with scripts/spacetime-bindings-changed.sh; body:\n{gates}"
+    );
 }
 
 /// Every argument-less `scripts/check-*.sh` must be in the shared gate.
@@ -166,6 +170,7 @@ fn pre_push_hook_runs_full_check_sequence() {
         "scripts/test-check-allium.sh",
         "scripts/build-managed-module.sh",
         "scripts/check-spacetime-module.sh",
+        "scripts/check-spacetime-bindings.sh",
     ] {
         assert!(
             body.contains(needle),

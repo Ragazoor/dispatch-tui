@@ -6,10 +6,6 @@
 # Private items are documented too (--document-private-items): most of the
 # repo's links point at private helpers, and a stale one is just as stale.
 #
-# src/spacetime/bindings/ is generated (scripts/regenerate-spacetime-bindings.sh)
-# and its doc comments carry links the compiler cannot resolve. They are not
-# editable, so their findings are dropped, as check-doc-symbols.sh does.
-#
 # Run from the repo root. Pass a log file to check it instead of running rustdoc
 # (the self-test does this).
 set -euo pipefail
@@ -26,7 +22,7 @@ fi
 # `unresolved link` is the finding; its location is the next `-->` line.
 found="$(awk '
     /^(warning|error): unresolved link/ { msg = $0; want = 1; next }
-    want && /-->/ { if ($2 !~ /^src\/spacetime\/bindings\//) print $2 "\t" msg; want = 0 }
+    want && /-->/ { print $2 "\t" msg; want = 0 }
 ' "$LOG")"
 
 if [[ -z "$found" && "$doc_status" != 0 ]]; then

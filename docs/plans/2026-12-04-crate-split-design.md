@@ -3,6 +3,17 @@
 Task: adel (#99720), epic #69734. Research and design only; no code changed.
 Background: `docs/plans/2026-12-02-verify-speed-research.md` (tarik, #99709).
 
+> **Correction (atsuko, #99782, 2026-12-04).** Item 1's cross-worktree claim
+> does not hold for the real bindings crate: with `SCCACHE_BASEDIRS` set, a
+> second worktree path still missed the cache (13s), while the same path hit
+> (0.6s). The measurement and its cause are in
+> `GeneratedBindingsAreACrateOfTheirOwn` (docs/specs/dispatch.allium). The
+> split landed without `SCCACHE_BASEDIRS`. Item 1's "no edge to cut" missed
+> one: `src/sync/memory_caller/convert.rs` had `From` impls between module
+> and bindings types, which the orphan rule forbids once both are foreign
+> crates; a local `Mirror` trait replaced them. Any further split meets the
+> same rule wherever a `From` impl joins two types that end up in other crates.
+
 ## Recommendation
 
 1. **Extract only the generated `src/spacetime/bindings` into its own crate.**

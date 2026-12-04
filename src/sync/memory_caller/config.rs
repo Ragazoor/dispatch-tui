@@ -1,5 +1,6 @@
 //! Repo configuration, subscriptions, settings and usage events.
 
+use super::convert::Mirror;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 
@@ -44,7 +45,7 @@ impl MemoryReducerCaller {
         let id = Self::assign_id(row.id, &mut tables.next_repo_path_id);
         row.id = id;
         tables.repo_paths.insert(id, row.clone());
-        self.rows.upsert_repo_path(&row.into());
+        self.rows.upsert_repo_path(&row.mirror());
         id
     }
 
@@ -56,7 +57,7 @@ impl MemoryReducerCaller {
         let id = Self::assign_id(row.id, &mut tables.next_repo_base_branch_id);
         row.id = id;
         tables.repo_base_branches.insert(id, row.clone());
-        self.rows.upsert_repo_base_branch(&row.into());
+        self.rows.upsert_repo_base_branch(&row.mirror());
         id
     }
 
@@ -334,7 +335,7 @@ impl MemoryReducerCaller {
                 epic_id,
             };
             entry.insert(row.clone());
-            self.rows.upsert_subscription(&row.into());
+            self.rows.upsert_subscription(&row.mirror());
         }
         Ok(ReducerOutcome::Applied(vec![]))
     }
@@ -413,7 +414,7 @@ impl MemoryReducerCaller {
             value,
         };
         tables.settings.insert(id, row.clone());
-        self.rows.upsert_setting(&row.into());
+        self.rows.upsert_setting(&row.mirror());
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
@@ -468,7 +469,7 @@ impl MemoryReducerCaller {
                         value,
                     };
                     tables.settings.insert(id, row.clone());
-                    self.rows.upsert_setting(&row.into());
+                    self.rows.upsert_setting(&row.mirror());
                 }
                 None => {
                     if tables.settings.remove(&id).is_some() {
@@ -521,7 +522,7 @@ impl MemoryReducerCaller {
         let row = module::UsageEvent {
             id,
             recorded_by: self.sender.clone(),
-            ..module::UsageEvent::from(row)
+            ..row.mirror()
         };
         tables.usage_events.insert(id, row);
         let threshold = id - cap;

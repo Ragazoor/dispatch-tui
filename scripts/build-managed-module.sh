@@ -12,7 +12,7 @@
 # (`docs/specs/startup.allium`: PublishTheEmbeddedModuleWhenTheStoreDiffers).
 # Building it needs the `spacetime` CLI and the wasm32 target, which a plain
 # `cargo build` must not require -- the same reason the client bindings in
-# `src/spacetime/bindings/` are committed.
+# `spacetime/bindings/` are committed.
 #
 # WHY THE GATE IS A SOURCE STAMP, NOT A REBUILD-AND-COMPARE
 #

@@ -8,6 +8,7 @@
 
 use crate::models::{EpicId, TaskId};
 use crate::spacetime::bindings;
+use crate::sync::memory_caller::Mirror;
 use crate::sync::rows::SharedRows;
 
 fn task(title: &str) -> bindings::Task {
@@ -19,7 +20,7 @@ fn task(title: &str) -> bindings::Task {
         updated_at: "2026-09-18 10:00:00".into(),
         labels: String::new(),
         owner: String::new(),
-        ..dispatch_spacetime_module::blank_task().into()
+        ..dispatch_spacetime_module::blank_task().mirror()
     }
 }
 
@@ -29,7 +30,7 @@ fn epic(title: &str) -> bindings::Epic {
         title: title.into(),
         created_at: "2026-09-18 10:00:00".into(),
         updated_at: "2026-09-18 10:00:00".into(),
-        ..dispatch_spacetime_module::blank_epic().into()
+        ..dispatch_spacetime_module::blank_epic().mirror()
     }
 }
 
@@ -265,7 +266,7 @@ pins_view_updates!(
         title: tag.into(),
         created_at: "2026-09-18 10:00:00".into(),
         updated_at: "2026-09-18 10:00:00".into(),
-        ..dispatch_spacetime_module::blank_work_package().into()
+        ..dispatch_spacetime_module::blank_work_package().mirror()
     },
     |rows: &SharedRows| rows.work_packages().first().map(|p| p.title.clone())
 );
@@ -285,7 +286,7 @@ pins_view_updates!(
         requested_at: "2026-10-11 12:00:00.000".into(),
         deadline: "2026-10-11 12:01:00.000".into(),
         requested_by: tag.into(),
-        ..dispatch_spacetime_module::blank_dispatch_request().into()
+        ..dispatch_spacetime_module::blank_dispatch_request().mirror()
     },
     |rows: &SharedRows| rows
         .dispatch_requests()
@@ -307,7 +308,7 @@ pins_view_updates!(
         state: "requested".into(),
         requested_at: "2026-10-12 12:00:00.000".into(),
         deadline: "2026-10-12 12:02:00.000".into(),
-        ..dispatch_spacetime_module::blank_session_request().into()
+        ..dispatch_spacetime_module::blank_session_request().mirror()
     },
     |rows: &SharedRows| rows
         .session_requests()
@@ -329,7 +330,7 @@ pins_view_updates!(
         started_at: "2026-10-16 10:00:00.000".into(),
         ended_at: "2026-10-16 11:00:00.000".into(),
         end_reason: "worktree_gone".into(),
-        ..dispatch_spacetime_module::blank_agent().into()
+        ..dispatch_spacetime_module::blank_agent().mirror()
     },
     |rows: &SharedRows| rows.agents().first().map(|a| a.name.clone())
 );
@@ -404,7 +405,7 @@ fn an_agent_update_in_an_ignored_column_keeps_the_new_row() {
         state: "current".into(),
         started_at: "2026-10-16 10:00:00.000".into(),
         stop_pending_at: stop_pending_at.into(),
-        ..dispatch_spacetime_module::blank_agent().into()
+        ..dispatch_spacetime_module::blank_agent().mirror()
     };
     let (old, new) = (agent(""), agent("2026-11-03 10:00:00.000"));
     let rows = SharedRows::new();
@@ -514,7 +515,7 @@ fn package(created_at: &str) -> bindings::WorkPackage {
         title: "pkg".into(),
         created_at: created_at.into(),
         updated_at: "2026-09-18 10:00:00".into(),
-        ..dispatch_spacetime_module::blank_work_package().into()
+        ..dispatch_spacetime_module::blank_work_package().mirror()
     }
 }
 
@@ -525,7 +526,7 @@ fn feed_request_row() -> bindings::FeedRequest {
         host: "host-a".into(),
         state: "requested".into(),
         requested_at: "2026-10-12 12:00:00.000".into(),
-        ..dispatch_spacetime_module::blank_feed_request().into()
+        ..dispatch_spacetime_module::blank_feed_request().mirror()
     }
 }
 
@@ -647,7 +648,7 @@ const IGNORED_COLUMN_CASES: &[(&str, fn())] = &[
             state: "current".into(),
             started_at: "2026-10-16 10:00:00.000".into(),
             stop_pending_at: stop_pending_at.into(),
-            ..dispatch_spacetime_module::blank_agent().into()
+            ..dispatch_spacetime_module::blank_agent().mirror()
         };
         survives_in_either_order(
             "agent",
@@ -749,7 +750,7 @@ const IGNORED_COLUMN_CASES: &[(&str, fn())] = &[
             requested_at: "2026-10-11 12:00:00.000".into(),
             deadline: "2026-10-11 12:01:00.000".into(),
             tmux_window: tmux_window.into(),
-            ..dispatch_spacetime_module::blank_dispatch_request().into()
+            ..dispatch_spacetime_module::blank_dispatch_request().mirror()
         };
         survives_in_either_order(
             "dispatch_request",
@@ -771,7 +772,7 @@ const IGNORED_COLUMN_CASES: &[(&str, fn())] = &[
             requested_at: "2026-10-12 12:00:00.000".into(),
             deadline: "2026-10-12 12:02:00.000".into(),
             tmux_window: tmux_window.into(),
-            ..dispatch_spacetime_module::blank_session_request().into()
+            ..dispatch_spacetime_module::blank_session_request().mirror()
         };
         survives_in_either_order(
             "session_request",

@@ -1,5 +1,6 @@
 //! Pins `DevBuildsKeepLineTablesNotFullDebugInfo` and
-//! `TestSupportIsADefaultFeatureReleasesTurnOff` (docs/specs/dispatch.allium).
+//! `TestSupportIsADefaultFeatureReleasesTurnOff` and
+//! `GeneratedBindingsAreACrateOfTheirOwn` (docs/specs/dispatch.allium).
 //! Nothing else notices if either setting is dropped.
 #![allow(clippy::disallowed_methods)] // tests: a hung child fails the run, not a board
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -18,8 +19,7 @@ fn dev_profile_keeps_line_tables_only() {
         .next()
         .unwrap();
     assert!(
-        dev.lines()
-            .any(|l| l.trim().replace(' ', "") == "debug=\"line-tables-only\""),
+        sets(dev, "debug=\"line-tables-only\""),
         "[profile.dev] must set debug = \"line-tables-only\"; got:\n{dev}"
     );
 }
@@ -27,6 +27,12 @@ fn dev_profile_keeps_line_tables_only() {
 fn repo_file(rel: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
+}
+
+fn sets(section: &str, setting: &str) -> bool {
+    section
+        .lines()
+        .any(|l| l.trim().replace(' ', "") == setting)
 }
 
 fn section<'a>(body: &'a str, header: &str) -> &'a str {
@@ -39,13 +45,33 @@ fn section<'a>(body: &'a str, header: &str) -> &'a str {
 }
 
 #[test]
+fn the_bindings_crate_builds_without_incremental() {
+    let body = repo_file("Cargo.toml");
+    let profile = section(&body, "[profile.dev.package.dispatch-spacetime-bindings]");
+    assert!(
+        sets(profile, "incremental=false"),
+        "[profile.dev.package.dispatch-spacetime-bindings] must set incremental = false, \
+         or sccache refuses to cache it; got:\n{profile}"
+    );
+}
+
+#[test]
+fn the_bindings_crate_is_outside_the_workspace() {
+    let body = repo_file("Cargo.toml");
+    let workspace = section(&body, "[workspace]");
+    assert!(
+        workspace.contains("\"spacetime/bindings\""),
+        "[workspace] must exclude spacetime/bindings, so cargo fmt and clippy-driver \
+         leave the generated code alone; got:\n{workspace}"
+    );
+}
+
+#[test]
 fn test_support_is_a_default_feature() {
     let body = repo_file("Cargo.toml");
     let features = section(&body, "[features]");
     assert!(
-        features
-            .lines()
-            .any(|l| l.trim().replace(' ', "") == "default=[\"test-support\"]"),
+        sets(features, "default=[\"test-support\"]"),
         "[features] must set default = [\"test-support\"]; got:\n{features}"
     );
 }

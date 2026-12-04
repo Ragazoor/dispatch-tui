@@ -3,6 +3,7 @@
 use super::*;
 use crate::clock::FixedClock;
 use crate::models::EpicId;
+use crate::sync::memory_caller::Mirror;
 use chrono::{TimeZone, Utc};
 
 /// A valid `created_at`/`updated_at` for fixtures — `required_timestamp`
@@ -50,7 +51,7 @@ fn blank_task() -> bindings::Task {
         updated_at: TEST_STAMP.into(),
         owner: "tester".into(),
         created_by: "tester".into(),
-        ..module::blank_task().into()
+        ..module::blank_task().mirror()
     }
 }
 
@@ -60,7 +61,7 @@ fn blank_epic() -> bindings::Epic {
         created_at: TEST_STAMP.into(),
         updated_at: TEST_STAMP.into(),
         created_by: "tester".into(),
-        ..module::blank_epic().into()
+        ..module::blank_epic().mirror()
     }
 }
 

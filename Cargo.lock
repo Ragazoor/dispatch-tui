@@ -840,6 +840,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dispatch-spacetime-bindings"
+version = "0.1.0"
+dependencies = [
+ "spacetimedb-sdk",
+]
+
+[[package]]
 name = "dispatch-spacetime-module"
 version = "0.1.0"
 dependencies = [
@@ -857,6 +864,7 @@ dependencies = [
  "chrono",
  "clap",
  "crossterm",
+ "dispatch-spacetime-bindings",
  "dispatch-spacetime-module",
  "fastembed",
  "hmac-sha256",
