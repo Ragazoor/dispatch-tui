@@ -202,6 +202,12 @@ END {
               + "id, so the feed never recreates it. An agent cannot delete a task.\n"
               + "When a card needs archiving, give your verdict and its evidence\n"
               + "and ask the operator to delete it from the TUI.\n"
+              + "\nDo not ask for the delete when only the cause is gone: a later\n"
+              + "commit fixed it, but the head is still in the code and logs other\n"
+              + "failures. Deleting retires the id of that head, so a later real\n"
+              + "failure there would make no card. Give your evidence and then\n"
+              + "wrap up as done instead. Archive only a stale card (head removed\n"
+              + "or demoted) or a REAL BUT TRANSIENT one.\n"
               + "\nSample lines:\n"
               + ($f.samples | split("\u001f") | join("\n"))
             ),

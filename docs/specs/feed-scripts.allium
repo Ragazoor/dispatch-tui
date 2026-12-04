@@ -527,6 +527,8 @@ contract FetchReviews {
 -- bug fixed, a wrong log line demoted, a transient record deleted) and the
 -- first two are a small change to the repo the log came from, with no
 -- upstream to open a PR against and no third party to review a level change.
+-- A fourth outcome lands nothing: a cause a later commit already fixed,
+-- under a head still live in the code, wraps up as done.
 --
 -- WHY THIS IS A TEMPLATE AND NOT A RUNTIME FEATURE. Both halves are policy:
 -- which log file, and what counts as one problem. The runtime knows only
@@ -586,6 +588,15 @@ contract FetchLogWarnings {
         -- external id (tasks.allium: RetiredFeedItem). No MCP tool deletes a
         -- task, so the instructions tell a dispatched agent to give its
         -- verdict and evidence and ask the operator to delete the card.
+
+    @invariant AFixedCauseUnderALiveHeadIsNotDeleted
+        -- Deleting retires the head's id for good, so a later real failure at
+        -- that line would make no card. When only the cause behind a card is
+        -- gone (a later commit fixed it) and the head still logs other
+        -- failures, the instructions tell the agent to wrap up as done
+        -- without asking for the delete. The delete stays the outcome for a
+        -- stale card (head removed or demoted) and for a real but transient
+        -- cause.
 
     @invariant RebaseOnInsert
         -- Every item sets wrap_up_mode rebase, applied on insert only
