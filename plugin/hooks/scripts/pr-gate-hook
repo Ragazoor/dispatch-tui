@@ -54,7 +54,12 @@ if [ -z "$ID" ]; then
     done
 fi
 fi
-[ -z "$ID" ] && exit 0
+if [ -z "$ID" ]; then
+    # Exit 0: exit 2 would block the agent's command
+    # (AHookThatResolvesNoTaskSaysSo in docs/specs/agent-health.allium).
+    echo "pr-gate-hook: no task id from DISPATCH_TASK_ID, the branch or the cwd; PR gate skipped" >&2
+    exit 0
+fi
 
 # Delegate to the gate. `exec` propagates its exit code (2 = block, 0 = allow)
 # and its stderr (the reminder) straight to Claude Code.

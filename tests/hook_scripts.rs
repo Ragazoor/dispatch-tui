@@ -72,13 +72,26 @@ fn run_script(
     repo: &Path,
     dir: &Path,
 ) -> (Option<i32>, String) {
+    let (code, calls, _) = run_script_with_stderr(name, input, task_id, dispatch_exit, repo, dir);
+    (code, calls)
+}
+
+/// [`run_script`], also returning what the script wrote to stderr.
+fn run_script_with_stderr(
+    name: &str,
+    input: &str,
+    task_id: Option<&str>,
+    dispatch_exit: i32,
+    repo: &Path,
+    dir: &Path,
+) -> (Option<i32>, String, String) {
     let (bin, log) = fake_dispatch(dir, dispatch_exit);
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let mut cmd = script_command::plugin_script_command(&script(name), &path);
     cmd.current_dir(repo)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     if let Some(id) = task_id {
         cmd.env("DISPATCH_TASK_ID", id);
     }
@@ -89,9 +102,13 @@ fn run_script(
         .unwrap()
         .write_all(input.as_bytes())
         .unwrap();
-    let status = child.wait().unwrap();
+    let out = child.wait_with_output().unwrap();
     let calls = std::fs::read_to_string(&log).unwrap_or_default();
-    (status.code(), calls)
+    (
+        out.status.code(),
+        calls,
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
 }
 
 fn payload(cwd: &Path, event: &str, extra: &str) -> String {
@@ -218,6 +235,54 @@ fn stop_does_not_fall_back_to_a_plain_stop_on_other_failures() {
         calls.lines().collect::<Vec<_>>(),
         ["hook 42 stop --shells 1 --workflows 0 --monitors 0 --mcp-tasks 0"]
     );
+}
+
+/// `agent-health.allium: HookStop`, "Unreadable counts": a list jq cannot
+/// read sends a Stop marked counts-unknown, not a plain one that hides it.
+#[test]
+fn stop_with_an_unreadable_background_list_is_marked_counts_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-hotfix");
+    let input = payload(&repo, "Stop", r#","background_tasks":5"#);
+    let (code, calls, stderr) =
+        run_script_with_stderr("task-status-hook", &input, Some("42"), 0, &repo, dir.path());
+    assert_eq!(code, Some(0));
+    assert_eq!(calls.trim(), "hook 42 stop --counts-unknown");
+    assert!(stderr.contains("counts unknown"), "stderr: {stderr}");
+}
+
+/// A binary that predates `--counts-unknown` rejects it (exit 2); the script
+/// then sends the plain stop, so the Stop is not lost.
+#[test]
+fn stop_with_unknown_counts_falls_back_to_a_plain_stop_on_an_old_binary() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-hotfix");
+    let input = payload(&repo, "Stop", r#","background_tasks":5"#);
+    let (_, calls) = run_script("task-status-hook", &input, Some("42"), 2, &repo, dir.path());
+    assert_eq!(
+        calls.lines().collect::<Vec<_>>(),
+        ["hook 42 stop --counts-unknown", "hook 42 stop"]
+    );
+}
+
+/// `agent-health.allium: AHookThatResolvesNoTaskSaysSo`.
+#[test]
+fn a_hook_that_resolves_no_task_exits_cleanly_and_says_so() {
+    let cmd = ["gh pr", "create"].join(" ");
+    let gate = format!(r#","tool_name":"Bash","tool_input":{{"command":"{cmd}"}}"#);
+    for (name, event, extra) in [
+        ("task-status-hook", "Stop", String::new()),
+        ("pr-gate-hook", "PreToolUse", gate),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = repo_on_branch(dir.path(), "no-id-here");
+        let input = payload(&repo, event, &extra);
+        let (code, calls, stderr) =
+            run_script_with_stderr(name, &input, None, 0, &repo, dir.path());
+        assert_eq!(code, Some(0), "{name}");
+        assert_eq!(calls, "", "{name} delivered nothing");
+        assert!(stderr.contains("no task id"), "{name} stderr: {stderr}");
+    }
 }
 
 #[test]

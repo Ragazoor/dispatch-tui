@@ -62,6 +62,11 @@ pub enum ObservedEvent {
         /// with nothing listed.
         #[serde(default, skip_serializing_if = "BackgroundWork::is_none")]
         background: BackgroundWork,
+        /// The hook script could not read the Stop's background list
+        /// (`--counts-unknown`; `agent-health.allium: HookStop`). Left off the
+        /// wire when false, like `background`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        counts_unknown: bool,
     },
     /// `dispatch hook-subagent <id> start|stop`.
     ///

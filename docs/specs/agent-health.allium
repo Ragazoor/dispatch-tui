@@ -452,7 +452,7 @@ rule HookPreToolUse {
 }
 
 rule HookStop {
-    when: Stop(task, background)
+    when: Stop(task, background, counts_unknown)
     let agent = current_agent(task)
 
     requires: task.status = running
@@ -519,6 +519,18 @@ rule HookStop {
         -- a plain stop, identical to what every build accepts), and when a
         -- binary that predates the count flags rejects them it sends the
         -- plain stop instead, so the Stop is never lost.
+        --
+        -- == Unreadable counts ==
+        -- A payload whose background_tasks the script cannot read (jq fails
+        -- on it) arrives with counts_unknown set and zero of every kind, so
+        -- this rule acts on it as on a Stop with nothing listed. The board
+        -- writes a warn-level record naming the task, which the log-warning
+        -- feed turns into a card: a task that flips to review while it still
+        -- waits on background work then leaves a trace. Deferring instead
+        -- would hold the task in running with no later event to release it,
+        -- since no Stop ever reports the unknown work as finished. A binary
+        -- that predates the flag rejects it, and the script sends the plain
+        -- stop, as it does for the count flags.
         --
         -- An agent whose turn ends with a shell, workflow, monitor or MCP
         -- task still in flight is not waiting for the operator. Claude Code
@@ -1264,7 +1276,9 @@ surface HookDelivery {
         -- `background` is the payload's background_tasks list counted by
         -- kind; zero of every kind on Claude Code versions that predate the
         -- list, and from a hook script that sends no counts (HookStop).
-        Stop(task: core/Task, background: core/BackgroundWork)
+        -- `counts_unknown` is true when the script could not read that
+        -- list at all; `background` is then zero of every kind.
+        Stop(task: core/Task, background: core/BackgroundWork, counts_unknown: Boolean)
         SubagentStart(task: core/Task, agent_id: String, session_id: String)
         SubagentStop(task: core/Task, agent_id: String, session_id: String)
         SessionStart(task: core/Task)
@@ -1286,6 +1300,14 @@ surface HookDelivery {
         -- task either: HookPreToolUse is gated to tasks already running.
         -- Among hook events, Review -> Running happens only through
         -- HookUserPromptSubmit, when the human sends a new prompt.
+
+    @guarantee AHookThatResolvesNoTaskSaysSo
+        -- A task hook resolves its task from DISPATCH_TASK_ID, else the
+        -- branch's leading id, else a cwd path segment that starts with an
+        -- id. When none gives one, the hook delivers nothing, exits 0 (a
+        -- non-zero exit would block the agent's Stop or tool call) and
+        -- writes one line to stderr saying no task id resolved, so an agent
+        -- that stops reporting leaves a trace.
 
     @guarantee HooksWriteThroughTheBoard
         -- A hook delivers its event to the running board and never to the

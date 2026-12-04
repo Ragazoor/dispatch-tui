@@ -384,8 +384,19 @@ async fn apply(
         ObservedEvent::Event {
             kind: HookEventKind::Stop,
             background,
+            counts_unknown,
             ..
-        } => state.task_svc.record_stop(task_id, background).await,
+        } => {
+            if counts_unknown {
+                tracing::warn!(
+                    task_id = task_id.0,
+                    "Stop with its background counts unknown: the hook could not read \
+                     the payload's background_tasks, so it is recorded as one with \
+                     nothing listed"
+                );
+            }
+            state.task_svc.record_stop(task_id, background).await
+        }
         ObservedEvent::Event { kind, .. } => state.task_svc.record_hook_event(task_id, kind).await,
         ObservedEvent::Subagent {
             agent_id,

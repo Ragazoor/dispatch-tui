@@ -206,6 +206,7 @@ pub async fn run_event(
     kind: &str,
     notification_kind: Option<&str>,
     background: BackgroundWork,
+    counts_unknown: bool,
 ) -> Result<()> {
     // The notification subtype (from `--kind`) is only meaningful for the
     // `notification` event; build it directly instead of parsing then
@@ -227,6 +228,7 @@ pub async fn run_event(
             kind: parsed,
             // Only a Stop reads them; the board ignores them on any other kind.
             background,
+            counts_unknown,
         },
     )
     .await
@@ -438,6 +440,7 @@ mod tests {
             task_id: TaskId(7),
             kind: HookEventKind::Notification(Some(NotificationKind::AuthSuccess)),
             background: crate::models::BackgroundWork::default(),
+            counts_unknown: false,
         });
         let json = serde_json::to_string(&request).unwrap();
         assert_eq!(
@@ -460,6 +463,7 @@ mod tests {
                 shells: 2,
                 ..BackgroundWork::default()
             },
+            counts_unknown: false,
         });
         let json = serde_json::to_string(&with).unwrap();
         assert_eq!(serde_json::from_str::<HookRequest>(&json).unwrap(), with);
@@ -468,10 +472,35 @@ mod tests {
             task_id: TaskId(7),
             kind: HookEventKind::Stop,
             background: BackgroundWork::default(),
+            counts_unknown: false,
         });
         let json = serde_json::to_string(&without).unwrap();
         assert!(!json.contains("background"), "json was: {json}");
         assert_eq!(serde_json::from_str::<HookRequest>(&json).unwrap(), without);
+    }
+
+    /// A Stop marked counts-unknown keeps its mark across the wire, and an
+    /// unmarked one leaves the field off, so an older board still accepts it.
+    #[test]
+    fn a_stops_counts_unknown_mark_is_on_the_wire_only_when_set() {
+        let marked = HookRequest::Observe(ObservedEvent::Event {
+            task_id: TaskId(7),
+            kind: HookEventKind::Stop,
+            background: BackgroundWork::default(),
+            counts_unknown: true,
+        });
+        let json = serde_json::to_string(&marked).unwrap();
+        assert_eq!(serde_json::from_str::<HookRequest>(&json).unwrap(), marked);
+
+        let plain = HookRequest::Observe(ObservedEvent::Event {
+            task_id: TaskId(7),
+            kind: HookEventKind::Stop,
+            background: BackgroundWork::default(),
+            counts_unknown: false,
+        });
+        let json = serde_json::to_string(&plain).unwrap();
+        assert!(!json.contains("counts_unknown"), "json was: {json}");
+        assert_eq!(serde_json::from_str::<HookRequest>(&json).unwrap(), plain);
     }
 
     /// Counts below zero read as zero.

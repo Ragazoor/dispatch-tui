@@ -22,6 +22,7 @@ async fn assert_pushes_task_changed(kind: HookEventKind) {
         task_id,
         kind,
         background: crate::models::BackgroundWork::default(),
+        counts_unknown: false,
     });
     let _ = handle_hook(State(state), Json(request)).await;
 
@@ -60,6 +61,7 @@ async fn missing_task_does_not_push_task_changed() {
         task_id: TaskId(999_999),
         kind: HookEventKind::PreToolUse,
         background: crate::models::BackgroundWork::default(),
+        counts_unknown: false,
     });
     let _ = handle_hook(State(state), Json(request)).await;
 
@@ -93,6 +95,7 @@ async fn a_pre_tool_use_for_an_undecodable_task_is_still_applied() {
         task_id: TaskId(42),
         kind: HookEventKind::PreToolUse,
         background: crate::models::BackgroundWork::default(),
+        counts_unknown: false,
     });
     let Json(resp) = handle_hook(State(state), Json(request)).await;
     assert!(
@@ -293,4 +296,54 @@ async fn a_stop_for_an_unknown_orchestrator_succeeds() {
     let Json(answer) = handle_hook(State(state), Json(request)).await;
 
     assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
+}
+
+/// A buffer a test's tracing subscriber writes into.
+#[derive(Clone, Default)]
+struct LogBuffer(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for LogBuffer {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// agent-health.allium: HookStop, "Unreadable counts": the Stop is applied as
+/// one with nothing listed, and the board warns, naming the task.
+#[tokio::test]
+async fn a_stop_with_unknown_counts_is_applied_and_warned() {
+    use crate::hooks::wire::{HookResponse, ObserveOutcome};
+    let (state, _db) =
+        test_state_with_overrides(Arc::new(MockProcessRunner::new(vec![])), None, None).await;
+    let task_id = create_task_fixture(&state).await;
+    let log = LogBuffer::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let request = HookRequest::Observe(ObservedEvent::Event {
+        task_id,
+        kind: HookEventKind::Stop,
+        background: crate::models::BackgroundWork::default(),
+        counts_unknown: true,
+    });
+    let Json(resp) = handle_hook(State(state), Json(request)).await;
+
+    assert!(
+        matches!(resp, HookResponse::Observed(ObserveOutcome::Applied)),
+        "{resp:?}"
+    );
+    let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        logged.contains("WARN") && logged.contains("background counts unknown"),
+        "log: {logged}"
+    );
+    assert!(logged.contains(&task_id.0.to_string()), "log: {logged}");
 }

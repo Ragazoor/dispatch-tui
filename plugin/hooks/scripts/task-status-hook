@@ -52,7 +52,12 @@ if [ -z "$ID" ]; then
     done
 fi
 fi
-[ -z "$ID" ] && exit 0
+if [ -z "$ID" ]; then
+    # Exit 0: a non-zero exit would block the agent's Stop or tool call
+    # (AHookThatResolvesNoTaskSaysSo in docs/specs/agent-health.allium).
+    echo "task-status-hook: no task id from DISPATCH_TASK_ID, the branch or the cwd; $EVENT not reported" >&2
+    exit 0
+fi
 
 case "$EVENT" in
     PreToolUse|PostToolUse)
@@ -121,15 +126,27 @@ case "$EVENT" in
         # and the binary on PATH predates the count flags, it rejects them;
         # fall back to the plain stop (only on that usage error, exit 2) rather
         # than lose the Stop, which would leave the task running. A payload
-        # entry that is not an object (`.type?`), or a jq failure, must not
-        # abort the script before the Stop is recorded.
-        COUNTS=$(echo "$INPUT" | jq -r '[.background_tasks // [] | .[] | .type?] as $t
+        # entry that is not an object (`.type?`) is skipped. A list jq cannot
+        # read at all sends a Stop marked --counts-unknown, which the board
+        # records as one with nothing listed and warns about ("Unreadable
+        # counts" under HookStop).
+        if ! COUNTS=$(echo "$INPUT" | jq -r '[.background_tasks // [] | .[] | .type?] as $t
             | [($t | map(select(. == "shell")) | length),
                ($t | map(select(. == "workflow")) | length),
                ($t | map(select(. == "monitor")) | length),
                ($t | map(select(. == "MCP task")) | length)]
-            | @tsv' 2>/dev/null) || COUNTS=""
-        read -r SHELLS WORKFLOWS MONITORS MCP_TASKS <<< "${COUNTS:-0 0 0 0}"
+            | @tsv'); then
+            echo "task-status-hook: background_tasks unreadable; Stop sent with counts unknown" >&2
+            RC=0
+            dispatch hook "$ID" stop --counts-unknown || RC=$?
+            if [ "$RC" -eq 2 ]; then
+                dispatch hook "$ID" stop
+            elif [ "$RC" -ne 0 ]; then
+                exit "$RC"
+            fi
+            exit 0
+        fi
+        read -r SHELLS WORKFLOWS MONITORS MCP_TASKS <<< "$COUNTS"
         if [ $((SHELLS + WORKFLOWS + MONITORS + MCP_TASKS)) -gt 0 ]; then
             RC=0
             dispatch hook "$ID" stop --shells "$SHELLS" --workflows "$WORKFLOWS" \

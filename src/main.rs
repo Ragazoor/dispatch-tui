@@ -101,6 +101,12 @@ enum Commands {
         /// the task running (`agent-health.allium: HookStop`).
         #[command(flatten)]
         background: hooks::BackgroundArgs,
+        /// The hook script could not read the Stop payload's
+        /// `background_tasks` list. Only meaningful for the `stop` event: the
+        /// board records a Stop with nothing listed and warns
+        /// (`agent-health.allium: HookStop`).
+        #[arg(long = "counts-unknown")]
+        counts_unknown: bool,
         #[command(flatten)]
         board: hooks::BoardAddress,
     },
@@ -1033,6 +1039,7 @@ async fn run_async(
             kind,
             notification_kind,
             background,
+            counts_unknown,
             board,
         } => {
             hooks::run_event(
@@ -1041,6 +1048,7 @@ async fn run_async(
                 &kind,
                 notification_kind.as_deref(),
                 background.into(),
+                counts_unknown,
             )
             .await?
         }
@@ -1159,6 +1167,19 @@ mod tests {
                     }
                 );
             }
+            _ => panic!("expected the hook command"),
+        }
+    }
+
+    /// The hook script's Stop on a list it could not read parses its mark.
+    #[test]
+    fn hook_stop_takes_counts_unknown() {
+        match parse(&["hook", "1", "stop", "--counts-unknown"]).command {
+            Commands::Hook { counts_unknown, .. } => assert!(counts_unknown),
+            _ => panic!("expected the hook command"),
+        }
+        match parse(&["hook", "1", "stop"]).command {
+            Commands::Hook { counts_unknown, .. } => assert!(!counts_unknown),
             _ => panic!("expected the hook command"),
         }
     }
