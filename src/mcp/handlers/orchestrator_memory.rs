@@ -95,13 +95,19 @@ pub(crate) async fn epic_memory_lines(state: &McpState, epic: &Epic) -> String {
                 .is_some_and(|e| e == epic.id || subtree.contains(&e))
         })
         .collect();
+    // Only this machine's hide-list is known here, so only its own
+    // orchestrator can read paused.
+    let hidden_here = super::hidden::HiddenHere::load(state)
+        .await
+        .hides_epic(epic.id)
+        .is_some();
     let mut out = String::new();
     for o in orchestrators.iter().filter(|o| o.epic_id == epic.id) {
         out.push_str(&format!(
             "\nOrchestrator {} on {}: {}",
             o.name,
             o.host,
-            orchestrator_state(o, &subtree_tasks)
+            orchestrator_state(o, &subtree_tasks, hidden_here && o.host == state.host_id)
         ));
     }
     let open = open_items(&items, epic.id);
@@ -640,9 +646,31 @@ mod tests {
         let running_there = task(TaskStatus::Running, Some("host-b"));
         let done = task(TaskStatus::Done, None);
 
-        assert_eq!(orchestrator_state(&row(true), &[&running_here]), "working");
-        assert_eq!(orchestrator_state(&row(true), &[&running_there]), "idle");
-        assert_eq!(orchestrator_state(&row(false), &[&done]), "resting");
-        assert_eq!(orchestrator_state(&row(false), &[&running_there]), "down");
+        assert_eq!(
+            orchestrator_state(&row(true), &[&running_here], false),
+            "working"
+        );
+        assert_eq!(
+            orchestrator_state(&row(true), &[&running_there], false),
+            "idle"
+        );
+        assert_eq!(orchestrator_state(&row(false), &[&done], false), "resting");
+        assert_eq!(
+            orchestrator_state(&row(false), &[&running_there], false),
+            "down"
+        );
+    }
+
+    /// orchestrators.allium: orchestrator_state, paused.
+    #[test]
+    fn a_hidden_epics_orchestrator_with_open_work_reads_paused_not_down() {
+        let running_there = task(TaskStatus::Running, Some("host-b"));
+        let done = task(TaskStatus::Done, None);
+
+        assert_eq!(
+            orchestrator_state(&row(false), &[&running_there], true),
+            "paused"
+        );
+        assert_eq!(orchestrator_state(&row(false), &[&done], true), "resting");
     }
 }

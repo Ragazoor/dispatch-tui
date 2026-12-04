@@ -85,6 +85,10 @@ pub(crate) async fn handle_dispatch_task(
     }
 
     let row = wait_for_request(state, request, &mut changes).await;
+    // mcp-task-tools.allium: DispatchTaskViaMcp, "Starting hidden work warns".
+    let warning = super::super::hidden::HiddenHere::load(state)
+        .await
+        .start_warning(&task, &super::super::types::task_ref(state, task_id).await);
     match row {
         Some(row) if row.state == DispatchRequestState::Dispatched => {
             // Read after the launch: the agent that runs the task is named.
@@ -102,6 +106,7 @@ pub(crate) async fn handle_dispatch_task(
                 ),
                 _ => format!("dispatched {task_ref} (request #{})", request.0),
             };
+            let text = format!("{text}{warning}");
             JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
         }
         Some(row) if row.state == DispatchRequestState::Failed => {
@@ -112,7 +117,7 @@ pub(crate) async fn handle_dispatch_task(
             JsonRpcResponse::err(
                 id,
                 INTERNAL_ERROR,
-                format!("dispatch failed for {task_ref}: {reason}"),
+                format!("dispatch failed for {task_ref}: {reason}{warning}"),
             )
         }
         // Still open when the wait ended: NOT an error. The dispatch carries
@@ -131,6 +136,7 @@ pub(crate) async fn handle_dispatch_task(
                 task.reference(),
                 task_id.0
             );
+            let text = format!("{text}{warning}");
             JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
         }
     }

@@ -882,10 +882,11 @@ async fn list_tasks(
         "most recently updated first",
         "epic_id, status, query or the time filters",
     );
-    let (epic_titles, plan_goals, ready) = tokio::join!(
+    let (epic_titles, plan_goals, ready, hidden) = tokio::join!(
         super::build_epic_titles(state),
         build_plan_goal_cache(&filtered),
-        state.db.ready_task_ids()
+        state.db.ready_task_ids(),
+        super::super::hidden::HiddenHere::load(state)
     );
     let mut lines: Vec<String> = filtered
         .iter()
@@ -898,6 +899,7 @@ async fn list_tasks(
                 t,
                 bookmarks.contains(&t.id),
                 ready.contains(&t.id),
+                hidden.task_is_hidden(t),
                 current_agents.get(&t.id).copied(),
                 &epic_titles,
                 &super::goal_line(&goal),

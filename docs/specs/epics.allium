@@ -744,6 +744,16 @@ rule GetEpicViaMcp {
         -- being omitted: a set-but-unresolvable reference must never
         -- read the same as no parent at all.
         --
+        -- An epic this machine's board hides, on its own or through an
+        -- ancestor on the saved epic hide-list, has a "Hidden: yes — epic
+        -- <id> (<title>) is hidden on this machine's board; leave its work
+        -- alone unless the operator asks" line after the Subtasks and Paused
+        -- agents lines and before the Orchestrator line, naming the epic on
+        -- the list. The mark is this machine's, as
+        -- task_search's (mcp-task-tools.allium: ListTasksViaMcp, "Hidden
+        -- work is marked"). Its orchestrator on this machine then reads
+        -- paused (orchestrators.allium: orchestrator_state).
+        --
         -- The orchestrator (orchestrators.allium: EpicReadsShowTheOrchestrator)
         -- renders after the Subtasks line, from what the store holds of the
         -- switch. An epic whose own switch is on reads "Orchestrator: on,
@@ -821,6 +831,10 @@ rule ListEpicsViaMcp {
         -- description. A blank query is the same as none. This is the same
         -- rule as task_search (ListTasksViaMcp in mcp-task-tools.allium). The
         -- progress counts of a matching epic are unchanged.
+        -- == hidden epics are marked ==
+        -- A row for an epic this machine's board hides (GetEpicViaMcp's
+        -- Hidden line) carries " [hidden]" after its progress counts. It is
+        -- a mark, not a filter: hidden epics are listed like any other.
         -- == limit defaults to 50 ==
         -- limit is optional; without it the first 50 rows are returned after
         -- the scope, query and time filters are applied (the trajectory logs

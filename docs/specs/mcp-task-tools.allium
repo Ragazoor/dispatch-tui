@@ -1066,11 +1066,16 @@ rule GetTaskViaMcp {
         --   [Tmux window], [Dispatch request], [Sort order], [Verify command],
         --   [Wrap-up mode], Model, [Wrap-up: refused — <reason>], [Phoenix],
         --   [Schedule], [Schedule error],
-        --   [Bookmarked], [Ready], [Orchestrated by], [Orchestrator log],
+        --   [Bookmarked], [Hidden], [Ready], [Orchestrated by], [Orchestrator log],
         --   [Changes], Created, Updated.
         -- [Bookmarked] renders "Bookmarked: yes" only when the board's person
         -- (see UpdateTaskViaMcp's `bookmarked`) has a core/Bookmark on the
         -- task. It is that one person's bookmark, never anyone else's.
+        -- [Hidden] renders only for a task under an epic this machine's board
+        -- hides ("Hidden work is marked" in ListTasksViaMcp): "Hidden: yes —
+        -- epic <id> (<title>) is hidden on this machine's board; leave this
+        -- task alone unless the operator asks", naming the epic on the list
+        -- (the task's own epic or the ancestor that hides it).
         -- [Ready] renders for a backlog task only (orchestrators.allium:
         -- TaskReadsShowTheMark): "Ready: yes (marked by agent <name>)",
         -- "Ready: yes (marked by the operator)", or "Ready: no". An unmarked
@@ -1405,6 +1410,17 @@ rule ListTasksViaMcp {
         -- == a ready task's row says so ==
         -- A task with a core/ReadyMark carries " ready" after its title (after
         -- " bookmarked" when both apply). There is no ready filter.
+        -- == Hidden work is marked ==
+        -- A task under an epic this machine's board hides (orch/hidden_here:
+        -- the epic or an ancestor is on the saved epic hide-list) carries
+        -- " hidden" after its title, after " ready" when both apply. The mark
+        -- is this machine's: the hide-list is a per-host setting, read from
+        -- the saved settings, so it changes once the operator closes the
+        -- filter overlay. It is a mark, not a filter: hidden tasks are listed
+        -- like any other, so an agent can still find them, and there is no
+        -- hidden filter. It tells an agent the operator wants that work left
+        -- alone (orchestrators.allium: HiddenWorkIsLeftAlone). The repo
+        -- filter marks nothing.
         -- == each row names the display agent ==
         -- A row for a task with an agent carries " agent:<name> (<state>)"
         -- after the title, with the same states as the detail form's Agent
@@ -1530,6 +1546,15 @@ rule DispatchTaskViaMcp {
         -- on this machine, is refused with that reason instead. An
         -- orchestrator starts its epic's tasks with this tool, held to the
         -- same limit (orchestrators.allium: OrchestratorStartsATask).
+        --
+        -- == Starting hidden work warns ==
+        -- When the task is hidden on this machine's board ("Hidden work is
+        -- marked" in ListTasksViaMcp), the start is taken as any other, and
+        -- every answer that follows a taken request (dispatched, failed,
+        -- still open) carries one more line: "Warning: <task ref> is in epic
+        -- <id> (<title>), which the operator hid on this board; start hidden
+        -- work only when the operator asks." A refused request has no
+        -- warning: nothing started.
         --
         -- reason is the orchestrator's one line on why this task, now. From an
         -- orchestrator caller it is required, and the store writes it as the
@@ -1795,6 +1820,13 @@ rule ResumeTaskViaMcp {
         -- name means nothing is launched and the message is dropped, and the
         -- board's status line reports "already running: the message was not
         -- delivered" (dispatch.allium: ResumeTask).
+        --
+        -- == Resuming hidden work warns ==
+        -- A resume of a task hidden on this machine's board is taken as any
+        -- other, and its answer carries the same warning line as
+        -- DispatchTaskViaMcp's ("Starting hidden work warns"). Hiding an epic
+        -- detaches its agents (board-layout.allium: DetachNewlyHiddenAgents),
+        -- so a resume is how an agent would undo that.
         --
         -- == Not for crashed worktrees ==
         -- A task whose worktree is gone cannot resume; it is re-dispatched

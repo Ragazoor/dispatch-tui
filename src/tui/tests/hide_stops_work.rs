@@ -1,0 +1,227 @@
+//! Hiding an epic stops its work on this machine (`board-layout.allium`,
+//! "Hiding stops the hidden work on this machine"; AskToDetachNewlyHiddenAgents,
+//! DetachNewlyHiddenAgents).
+
+use super::*;
+use crate::models::{EpicOrchestration, OrchestrationBoard, Orchestrator, StartRule, TmuxWindow};
+use crate::tui::commands::TaskCommand;
+use crate::tui::messages::{BoardFilterMessage, EpicMessage};
+
+const HERE: &str = "here";
+
+fn live_task(id: i64, epic: i64, status: TaskStatus, host: Option<&str>) -> Task {
+    Task {
+        tmux_window: Some(TmuxWindow::parse(&format!("task-{id}")).unwrap()),
+        host: host.map(str::to_string),
+        ..epic_task(id, epic, status)
+    }
+}
+
+fn orchestrated(epics: &[(i64, bool)]) -> OrchestrationBoard {
+    OrchestrationBoard {
+        orchestrations: epics
+            .iter()
+            .map(|&(e, _)| EpicOrchestration {
+                epic_id: EpicId(e),
+                start_rule: StartRule::MarkedOnly,
+                max_parallel: None,
+                switched_on_at: chrono::Utc::now(),
+            })
+            .collect(),
+        orchestrators: epics
+            .iter()
+            .map(|&(e, live)| Orchestrator {
+                id: e * 100,
+                epic_id: EpicId(e),
+                host: HERE.to_string(),
+                name: format!("orch{e}"),
+                tmux_window: live.then(|| TmuxWindow::for_orchestrator(EpicId(e))),
+                started_at: None,
+                restarted_once: false,
+                session_died: false,
+                last_turn_at: None,
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// Root epic 1 → sub-epic 2, root epic 3. Live agents: 10 (running, under
+/// 1), 20 (review, under 2), 21 (running, under 2, another machine's), 30
+/// (running, under 3); 11 under 1 is a backlog task with no window.
+fn app() -> App {
+    let mut app = App::new(vec![
+        live_task(10, 1, TaskStatus::Running, None),
+        epic_task(11, 1, TaskStatus::Backlog),
+        live_task(20, 2, TaskStatus::Review, Some(HERE)),
+        live_task(21, 2, TaskStatus::Running, Some("elsewhere")),
+        live_task(30, 3, TaskStatus::Running, None),
+    ]);
+    app.board.epics = vec![
+        make_epic(1),
+        Epic {
+            parent_epic_id: Some(EpicId(1)),
+            ..make_epic(2)
+        },
+        make_epic(3),
+    ];
+    app.set_local_host_id(HERE.to_string());
+    app
+}
+
+fn filter(app: &mut App, message: BoardFilterMessage) -> Vec<Command> {
+    app.update(Message::BoardFilter(message))
+}
+
+fn hide_and_close(app: &mut App, epics: &[i64]) -> Vec<Command> {
+    filter(app, BoardFilterMessage::Start);
+    for &e in epics {
+        filter(app, BoardFilterMessage::ToggleEpic(EpicId(e)));
+    }
+    filter(app, BoardFilterMessage::Close)
+}
+
+fn status(app: &App) -> String {
+    app.status.message.clone().unwrap_or_default()
+}
+
+fn killed_windows(cmds: &[Command]) -> Vec<String> {
+    let mut out: Vec<String> = cmds
+        .iter()
+        .filter_map(|c| match c {
+            Command::Task(TaskCommand::KillTmuxWindow { window }) => {
+                Some(window.as_str().to_string())
+            }
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn closing_with_a_new_hide_asks_to_detach_this_machines_agents_under_it() {
+    let mut app = app();
+
+    hide_and_close(&mut app, &[1]);
+
+    let InputMode::ConfirmDetachTmux(ids) = &app.input.mode else {
+        panic!("expected the hide prompt, got {:?}", app.input.mode);
+    };
+    let mut ids = ids.clone();
+    ids.sort();
+    assert_eq!(
+        ids,
+        vec![TaskId(10), TaskId(20)],
+        "every status, the sub-epic's too, never another machine's"
+    );
+    assert!(
+        status(&app).starts_with("Hiding detaches 2 agents"),
+        "{}",
+        status(&app)
+    );
+}
+
+#[test]
+fn the_hide_is_saved_before_the_prompt_answers() {
+    let mut app = app();
+
+    let cmds = hide_and_close(&mut app, &[1]);
+
+    assert!(
+        cmds.iter()
+            .any(|c| format!("{c:?}").contains(crate::tui::HIDDEN_EPICS_KEY)),
+        "{cmds:?}"
+    );
+    assert!(app.filter.hidden_epics.contains(&EpicId(1)));
+}
+
+#[test]
+fn yes_detaches_the_newly_hidden_agents() {
+    let mut app = app();
+    hide_and_close(&mut app, &[1]);
+
+    let cmds = app.handle_key_confirm_detach_tmux("y", true);
+
+    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20"]);
+    assert_eq!(app.input.mode, InputMode::Normal);
+    assert!(app
+        .board
+        .find_task(TaskId(30))
+        .unwrap()
+        .tmux_window
+        .is_some());
+}
+
+#[test]
+fn no_keeps_the_hide_and_the_agents() {
+    let mut app = app();
+    hide_and_close(&mut app, &[1]);
+
+    let cmds = app.handle_key_confirm_detach_tmux("n", false);
+
+    assert!(killed_windows(&cmds).is_empty(), "{cmds:?}");
+    assert!(app.filter.hidden_epics.contains(&EpicId(1)));
+    assert!(app
+        .board
+        .find_task(TaskId(10))
+        .unwrap()
+        .tmux_window
+        .is_some());
+}
+
+#[test]
+fn an_epic_already_hidden_when_the_overlay_opened_detaches_nothing() {
+    let mut app = app();
+    app.filter.hidden_epics.insert(EpicId(1));
+
+    hide_and_close(&mut app, &[3]);
+
+    let InputMode::ConfirmDetachTmux(ids) = &app.input.mode else {
+        panic!("expected the hide prompt, got {:?}", app.input.mode);
+    };
+    assert_eq!(ids, &vec![TaskId(30)]);
+}
+
+#[test]
+fn closing_with_nothing_newly_hidden_asks_nothing() {
+    let mut app = app();
+    app.filter.hidden_epics.insert(EpicId(1));
+
+    hide_and_close(&mut app, &[]);
+
+    assert_eq!(app.input.mode, InputMode::Normal);
+}
+
+#[test]
+fn the_prompt_counts_the_live_orchestrators_the_hide_pauses() {
+    let mut app = app();
+    app.update(Message::Epic(EpicMessage::OrchestrationRefreshed(
+        Box::new(orchestrated(&[(1, true), (3, true)])),
+    )));
+
+    hide_and_close(&mut app, &[1]);
+
+    assert_eq!(
+        status(&app),
+        format!(
+            "Hiding detaches 2 agents and pauses 1 orchestrator. {}",
+            app.yes_no(crate::keybindings::KeyNamespace::BoardConfirmDetachTmux)
+        )
+    );
+}
+
+#[test]
+fn a_hide_with_no_agent_but_a_live_orchestrator_says_it_paused_it() {
+    let mut app = App::new(vec![epic_task(11, 1, TaskStatus::Backlog)]);
+    app.board.epics = vec![make_epic(1)];
+    app.set_local_host_id(HERE.to_string());
+    app.update(Message::Epic(EpicMessage::OrchestrationRefreshed(
+        Box::new(orchestrated(&[(1, true)])),
+    )));
+
+    hide_and_close(&mut app, &[1]);
+
+    assert_eq!(app.input.mode, InputMode::Normal);
+    assert_eq!(status(&app), "Paused 1 orchestrator");
+}

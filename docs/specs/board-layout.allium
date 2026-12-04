@@ -29,6 +29,7 @@
 use "./core.allium" as core
 use "./work-packages.allium" as wp
 use "./settings.allium" as settings
+use "./split-pane.allium" as split_pane
 
 -- The board's one view: what the operator is looking at, and the lens and
 -- hide-lists that narrow it. See "Board View".
@@ -1015,9 +1016,40 @@ given {
 --     counts, e.g. `[hidden: 2 epics, 1 package]`, so a forgotten hide does
 --     not read as missing work. Nothing hidden, no badge.
 --
--- No MCP tool reads or sets the hide-lists: they are the operator's view of
--- their own board, and no agent sees that board. The saved settings are
--- per-host rows like the repo filter's, not shared data about the work.
+-- No MCP tool sets the hide-lists: they are the operator's view of their own
+-- board. The saved settings are per-host rows like the repo filter's, not
+-- shared data about the work. This machine's MCP reads do show them, as a
+-- mark on the work they hide (mcp-task-tools.allium: "Hidden work is marked"),
+-- so an agent on this machine can find hidden work and judge for itself that
+-- it should leave it alone.
+--
+-- == Hiding stops the hidden work on this machine ==
+--
+-- Hiding an epic says the operator wants that work out of the way, not only
+-- out of sight. So a hide also stops the work on this machine:
+--   - Its orchestrator pauses. While the epic, or an ancestor, is on the
+--     saved hide-list, this board runs no session for it and closes the one
+--     it ran (orchestrators.allium: wanted). The switch stays on, with its
+--     start rule and limit, and other machines are untouched. Showing the
+--     epic again makes the session wanted again, so the next tick starts it.
+--     The pause follows the saved list, so it needs no prompt and no answer:
+--     an epic moved or created under a hidden epic pauses its orchestrator
+--     too, and a board that starts with epics already hidden runs none of
+--     them.
+--   - Its agents are detached, once, when the hide is made. Closing the
+--     overlay with epics hidden that were not hidden when it opened asks
+--     first (AskToDetachNewlyHiddenAgents), and a yes detaches every agent
+--     window this machine holds under them (DetachNewlyHiddenAgents), in
+--     every status. A no keeps the hide and leaves the agents running.
+--     Agents that start later under a hidden epic keep running: the board
+--     does not keep closing windows someone opened on purpose. Showing the
+--     epic again resumes nothing; Space resumes each agent, as for any
+--     detached one.
+-- An orchestrator of a SHOWN epic above a hidden sub-epic keeps running. It
+-- sees the hidden work marked and leaves it alone by its own judgement
+-- (orchestrators.allium: OrchestratorPrompt, HiddenWorkIsLeftAlone).
+-- Only the epic hide-list does any of this: the repo filter, the package
+-- hide-list, the search and the lens pause and detach nothing.
 --
 -- The one other reader is the operator's own view beside an agent: the
 -- agent-tree pane's agents section lists only the agents this filter shows
@@ -1670,6 +1702,8 @@ entity BoardLens {
 entity BoardHides {
     hidden_epics: Set<core/Epic>
     hidden_packages: Set<wp/WorkPackage>
+    -- The epic hide-list as it stood when the [f] overlay last opened.
+    hidden_epics_at_open: Set<core/Epic>
 
     -- An epic is hidden when it or any ancestor is on the list.
     epic_is_hidden(epic):
@@ -1688,6 +1722,16 @@ entity BoardHides {
         and hidden_epics.any(h => h in epic.subtree_epics)
 
     package_is_hidden(package): package in hidden_packages
+
+    -- Hidden now, and not hidden when the overlay opened: hidden by this
+    -- visit to the overlay.
+    epic_is_newly_hidden(epic):
+        epic_is_hidden(epic)
+        and not (epic in hidden_epics_at_open
+                 or hidden_epics_at_open.any(h => epic in h.subtree_epics))
+
+    task_is_newly_hidden(task):
+        task.epic != null and epic_is_newly_hidden(task.epic)
 
     -- The epic hide-list has emptied the package: it links at least one item
     -- and every linked item is hidden ("Hidden Epics and Work Packages").
@@ -1776,6 +1820,48 @@ rule ToggleHiddenWorkPackage {
         -- Space on a package row in the overlay's Work packages tab.
 }
 
+rule RememberHidesAtOpen {
+    when: OpenBoardFilter()
+    ensures: board_view.hides.hidden_epics_at_open = board_view.hides.hidden_epics
+}
+
+rule AskToDetachNewlyHiddenAgents {
+    when: CloseBoardFilter()
+
+    let detachable = filter(core/Tasks, t =>
+        board_view.hides.task_is_newly_hidden(t)
+        and t.current_window != null
+        and (t.host = null or t.host.owner = core/caller()))
+
+    requires: detachable.count > 0
+
+    ensures: HideDetachAsked(tasks: detachable)
+
+    @guidance
+        -- The same filter as split-pane.allium: BatchDetachTmux, applied to
+        -- the work this visit hid. The prompt says how many agents it
+        -- detaches and how many of this machine's live orchestrators the
+        -- hide pauses, e.g. "Hiding detaches 3 agents and pauses 1
+        -- orchestrator. [y/n]"; the orchestrator part is left out at zero.
+        -- It uses the detach prompt's own keys (keybindings.allium:
+        -- board.confirm.detach_tmux), so Esc and n answer no.
+        -- The filter is saved before the prompt (SaveBoardFilterOnClose), so
+        -- the hide and the pause stand whatever the answer. With no agent
+        -- to detach there is no prompt; a hide that pauses orchestrators
+        -- then says so on the status line ("Paused 1 orchestrator").
+}
+
+rule DetachNewlyHiddenAgents {
+    when: ConfirmHideDetach(tasks)
+    ensures:
+        for task in tasks:
+            split_pane/ConfirmDetachTmux(task)
+
+    @guidance
+        -- y on the prompt AskToDetachNewlyHiddenAgents raised. Each detach
+        -- is split-pane.allium's DetachTmux, unchanged.
+}
+
 rule SaveBoardFilterOnClose {
     when: CloseBoardFilter()
     ensures:
@@ -1825,6 +1911,10 @@ surface BoardFilterOverlay {
             board_view.hides.package_is_emptied(package)
 
     provides:
+        -- f on the board (RememberHidesAtOpen).
+        OpenBoardFilter()
+        -- y on the hide prompt (DetachNewlyHiddenAgents).
+        ConfirmHideDetach(tasks)
         -- Space on an epic row in the Epics tab (ToggleHiddenEpic).
         ToggleHiddenEpic(epic)
         -- Space on a package row in the Work packages tab

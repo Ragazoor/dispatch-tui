@@ -105,7 +105,9 @@ fn epics_with_open_work(epics: &[Epic], tasks: &[Task]) -> HashSet<EpicId> {
 /// window counts as lost. `seen_here` is the epics of the rows this board
 /// saw on this host at its last tick, so the window of one that has gone is
 /// closed (`SwitchOrchestratorOff`); a window this board never saw a row for
-/// is not its to close.
+/// is not its to close. `hidden` is this machine's hidden-epic closure: an
+/// epic in it has no session wanted here (`wanted`).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn plan_orchestrators(
     host: &str,
     epics: &[Epic],
@@ -114,6 +116,7 @@ pub(super) fn plan_orchestrators(
     orchestrators: &[Orchestrator],
     windows: Option<&HashSet<String>>,
     seen_here: &BTreeMap<EpicId, Option<TmuxWindow>>,
+    hidden: &HashSet<EpicId>,
 ) -> Vec<OrchestratorAction> {
     let open = epics_with_open_work(epics, tasks);
     let mut actions = Vec::new();
@@ -135,7 +138,7 @@ pub(super) fn plan_orchestrators(
         if lost {
             actions.push(OrchestratorAction::WindowLost(o.clone()));
         }
-        let wanted = open.contains(&o.epic_id);
+        let wanted = open.contains(&o.epic_id) && !hidden.contains(&o.epic_id);
         if wanted && !live {
             if o.restarted_once && died {
                 actions.push(OrchestratorAction::GiveUp(o.clone()));
@@ -368,6 +371,8 @@ impl OrchestratorHost {
                 None
             }
         };
+        let filter = crate::store::load_saved_board_filter(db.as_ref()).await;
+        let hidden = crate::models::hidden_epic_closure(&filter.hidden_epics, &epics);
         let actions = plan_orchestrators(
             &host,
             &epics,
@@ -376,6 +381,7 @@ impl OrchestratorHost {
             &orchestrators,
             windows.as_ref(),
             &seen_here,
+            &hidden,
         );
         let now = chrono::Utc::now();
         let mut acted_on = HashSet::new();
@@ -788,6 +794,8 @@ impl OrchestratorHost {
             .filter(|t| t.epic_id.is_some_and(|e| ids.contains(&e)))
             .collect();
         mine.sort_by_key(|t| (t.sort_order.unwrap_or(i64::MAX), t.id.0));
+        let filter = crate::store::load_saved_board_filter(self.database.as_ref()).await;
+        let hidden = crate::models::hidden_epic_closure(&filter.hidden_epics, epics);
         let mut listed = Vec::with_capacity(mine.len());
         for t in mine {
             let ready = match self.database.ready_mark(t.id).await {
@@ -804,6 +812,7 @@ impl OrchestratorHost {
                 sub_status: t.sub_status,
                 ready,
                 agent: t.agent_name.clone(),
+                hidden: crate::models::task_hidden_by_epics(&hidden, t),
             });
         }
         let memory = self.memory(epic).await;
@@ -878,7 +887,110 @@ mod tests {
         rows: &[Orchestrator],
         names: Option<&HashSet<String>>,
     ) -> Vec<OrchestratorAction> {
-        plan_orchestrators(HOST, epics, switches, tasks, rows, names, &BTreeMap::new())
+        plan_hiding(epics, switches, tasks, rows, names, &[])
+    }
+
+    fn plan_hiding(
+        epics: &[Epic],
+        switches: &[EpicOrchestration],
+        tasks: &[Task],
+        rows: &[Orchestrator],
+        names: Option<&HashSet<String>>,
+        hidden: &[i64],
+    ) -> Vec<OrchestratorAction> {
+        let hidden: HashSet<EpicId> = hidden.iter().map(|&e| EpicId(e)).collect();
+        plan_orchestrators(
+            HOST,
+            epics,
+            switches,
+            tasks,
+            rows,
+            names,
+            &BTreeMap::new(),
+            &crate::models::hidden_epic_closure(&hidden, epics),
+        )
+    }
+
+    /// board-layout.allium: "Hiding stops the hidden work on this machine".
+    #[test]
+    fn a_hidden_epics_live_session_is_ended() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Running)];
+        let rows = [live(row(5, 1, HOST))];
+
+        let actions = plan_hiding(
+            &epics,
+            &[switch(1)],
+            &tasks,
+            &rows,
+            Some(&windows(&["epic-1"])),
+            &[1],
+        );
+
+        assert_eq!(actions, vec![End(rows[0].clone())]);
+    }
+
+    #[test]
+    fn a_hidden_epic_starts_no_session_and_never_gives_up() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Backlog)];
+        let mut down = row(5, 1, HOST);
+        down.restarted_once = true;
+        down.session_died = true;
+
+        for rows in [vec![row(5, 1, HOST)], vec![down]] {
+            let actions = plan_hiding(
+                &epics,
+                &[switch(1)],
+                &tasks,
+                &rows,
+                Some(&windows(&[])),
+                &[1],
+            );
+            assert!(actions.is_empty(), "{actions:?}");
+        }
+    }
+
+    #[test]
+    fn an_ancestor_on_the_hide_list_pauses_a_sub_epics_orchestrator() {
+        let epics = [
+            EpicBuilder::new(1).build(),
+            EpicBuilder::new(2).parent(Some(1)).build(),
+        ];
+        let tasks = [task(10, 2, TaskStatus::Backlog)];
+        let rows = [row(5, 2, HOST)];
+
+        let actions = plan_hiding(
+            &epics,
+            &[switch(2)],
+            &tasks,
+            &rows,
+            Some(&windows(&[])),
+            &[1],
+        );
+
+        assert!(actions.is_empty(), "{actions:?}");
+    }
+
+    #[test]
+    fn a_hidden_sub_epic_leaves_its_parents_orchestrator_running() {
+        let epics = [
+            EpicBuilder::new(1).build(),
+            EpicBuilder::new(2).parent(Some(1)).build(),
+        ];
+        let tasks = [task(10, 2, TaskStatus::Backlog)];
+        let rows = [row(5, 1, HOST)];
+
+        let actions = plan_hiding(
+            &epics,
+            &[switch(1)],
+            &tasks,
+            &rows,
+            Some(&windows(&[])),
+            &[2],
+        );
+
+        assert_eq!(actions, vec![Start(rows[0].clone())]);
     }
 
     #[test]
@@ -1037,6 +1149,7 @@ mod tests {
             &rows,
             Some(&names),
             &seen,
+            &HashSet::new(),
         );
 
         assert_eq!(
@@ -1052,7 +1165,16 @@ mod tests {
         let names = windows(&["orch-7"]);
         let seen = BTreeMap::from([(EpicId(7), Some(test_tmux_window("orch-7")))]);
 
-        let actions = plan_orchestrators(HOST, &[], &[], &[], &[], Some(&names), &seen);
+        let actions = plan_orchestrators(
+            HOST,
+            &[],
+            &[],
+            &[],
+            &[],
+            Some(&names),
+            &seen,
+            &HashSet::new(),
+        );
 
         assert_eq!(actions, vec![CloseGone(test_tmux_window("orch-7"))]);
     }

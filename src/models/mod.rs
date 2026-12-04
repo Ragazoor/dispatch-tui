@@ -89,7 +89,7 @@ pub use agent_events::*;
 
 pub mod board_filter;
 pub use board_filter::{
-    epic_subtree_closure, hidden_epic_closure, repo_filter_admits, task_admitted,
+    epic_subtree_closure, hidden_epic_closure, hiding_epic, repo_filter_admits, task_admitted,
     task_hidden_by_epics, RepoFilterMode, SavedBoardFilter, HIDDEN_EPICS_KEY, HIDDEN_PACKAGES_KEY,
     REPO_FILTER_KEY, REPO_FILTER_MODE_KEY,
 };

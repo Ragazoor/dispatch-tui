@@ -173,6 +173,11 @@ async fn get_epic(state: &McpState, id: Option<Value>, epic_id: EpicId) -> JsonR
     ));
     text.push_str(&format!("\nSubtasks: {done_count}/{total} done"));
     text.push_str(&super::tasks::paused_agents_line(state, epic.id).await);
+    text.push_str(
+        &super::hidden::HiddenHere::load(state)
+            .await
+            .epic_line(epic.id),
+    );
     text.push_str(&super::orchestration::epic_line(state, &epic).await);
     // An unreadable switch is reported by `epic_line` above.
     if matches!(state.db.epic_orchestration(epic.id).await, Ok(Some(_))) {
@@ -273,6 +278,7 @@ pub(super) async fn handle_epic_search(
             }
         }
     }
+    let hidden = super::hidden::HiddenHere::load(state).await;
     let mut lines: Vec<String> = epics
         .iter()
         .map(|(e, done, total)| {
@@ -280,7 +286,7 @@ pub(super) async fn handle_epic_search(
                 .parent_epic_id
                 .and_then(|p| parent_titles.get(&p))
                 .map(String::as_str);
-            format_epic_list_line(e, *done, *total, parent_title)
+            format_epic_list_line(e, *done, *total, parent_title, hidden.epic_is_hidden(e.id))
         })
         .collect();
     lines.extend(cut_hint);
@@ -340,7 +346,10 @@ fn format_epic_list_line(
     done: usize,
     total: usize,
     parent_title: Option<&str>,
+    hidden: bool,
 ) -> String {
+    // epics.allium: ListEpicsViaMcp, "hidden epics are marked".
+    let hidden_indicator = if hidden { " [hidden]" } else { "" };
     let plan_indicator = if e.plan_path.is_some() { " [plan]" } else { "" };
     let status_indicator = if e.status != TaskStatus::Backlog {
         format!(" [{}]", e.status.as_str())
@@ -355,11 +364,12 @@ fn format_epic_list_line(
         None => String::new(),
     };
     format!(
-        "- [{}] {} ({}/{} done){}{}{} | Updated: {} | Completed: {}: {}",
+        "- [{}] {} ({}/{} done){}{}{}{} | Updated: {} | Completed: {}: {}",
         e.id,
         e.title,
         done,
         total,
+        hidden_indicator,
         plan_indicator,
         status_indicator,
         parent_indicator,

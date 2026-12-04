@@ -89,6 +89,27 @@ pub fn task_admitted(
     repo_filter_admits(repos, mode, &task.repo_path) && !task_hidden_by_epics(hidden, task)
 }
 
+/// The epic on the hide-list `listed` that hides `epic`: `epic` itself or its
+/// nearest ancestor on the list. `None` when the epic is shown. A parent chain
+/// that loops or names a missing epic ends the walk.
+pub fn hiding_epic(listed: &HashSet<EpicId>, epics: &[Epic], epic: EpicId) -> Option<EpicId> {
+    let mut next = Some(epic);
+    let mut seen = HashSet::new();
+    while let Some(id) = next {
+        if listed.contains(&id) {
+            return Some(id);
+        }
+        if !seen.insert(id) {
+            return None;
+        }
+        next = epics
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| e.parent_epic_id);
+    }
+    None
+}
+
 /// Whether `task` sits under an epic in `hidden` (a [`hidden_epic_closure`]).
 pub fn task_hidden_by_epics(hidden: &HashSet<EpicId>, task: &Task) -> bool {
     task.epic_id.is_some_and(|e| hidden.contains(&e))

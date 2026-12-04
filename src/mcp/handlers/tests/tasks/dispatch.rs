@@ -821,6 +821,44 @@ fn dispatch_task_success_text_names_a_created_worktree() {
     );
 }
 
+/// DispatchTaskViaMcp, "Starting hidden work warns".
+#[tokio::test]
+async fn dispatch_task_warns_when_the_task_is_hidden_on_this_board() {
+    let fx = CloseFixture::with_runner(dispatch_runner_script()).await;
+    let epic = fx.epic().await;
+    let task_id = fx.backlog_subtask(Some(epic), "Hidden Task", None).await;
+    fx.state
+        .db
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.0))
+        .await
+        .unwrap();
+
+    let resp = call_dispatch_task(&fx.state, task_id).await;
+
+    let text = extract_response_text(&resp);
+    assert!(text.contains("dispatched"), "the start is taken: {text}");
+    assert!(
+        text.contains(&format!(
+            "Warning: {} is in epic {} (Epic), which the operator hid on this board; start hidden work only when the operator asks.",
+            task_ref_of(&fx.state, task_id).await,
+            epic.0
+        )),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn dispatch_task_does_not_warn_for_shown_work() {
+    let fx = CloseFixture::with_runner(dispatch_runner_script()).await;
+    let epic = fx.epic().await;
+    let task_id = fx.backlog_subtask(Some(epic), "Shown Task", None).await;
+
+    let resp = call_dispatch_task(&fx.state, task_id).await;
+
+    let text = extract_response_text(&resp);
+    assert!(!text.contains("Warning:"), "{text}");
+}
+
 #[tokio::test]
 async fn dispatch_task_returns_error_for_non_backlog_task() {
     let state = test_state().await;

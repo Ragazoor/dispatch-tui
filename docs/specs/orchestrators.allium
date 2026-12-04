@@ -260,7 +260,13 @@ config {
 -- reported seconds later.
 -- counts_as_ready(task): the task has a core/ReadyMark, or covering(task) has
 -- start_rule = everything.
--- wanted(orchestrator): its epic has open work.
+-- wanted(orchestrator): its epic has open work, and this machine's board
+-- does not hide it: neither the epic nor an ancestor is on the saved epic
+-- hide-list of orchestrator.host (board-layout.allium: "Hiding stops the
+-- hidden work on this machine"). The hide-list is a per-host setting, so a
+-- hide pauses this machine's orchestrator only.
+-- hidden_here(task): the task's epic, or an ancestor, is on this machine's
+-- saved epic hide-list (board-layout.allium: BoardHides.task_is_hidden).
 -- already_retried(task, trouble): the log holds an acted_on_trouble entry for
 -- this task and this trouble that is newer than every resolved WaitingItem of
 -- the task, and since which the trouble has not ended by itself (the agent
@@ -291,6 +297,9 @@ config {
 --            running_here counts it: a detached agent does not count.
 --   idle:    its session is live and none does.
 --   resting: the epic has no open work, so no session is wanted.
+--   paused:  the epic has open work, but this machine's board hides it, so
+--            no session is wanted. Not an alarm: showing the epic again
+--            makes it wanted.
 --   down:    a session is wanted and none is live.
 
 ------------------------------------------------------------
@@ -648,9 +657,12 @@ rule EndOrchestratorSession {
             EpicFinishedNotified(orchestrator.epic)
 
     @guidance
-        -- No open work is the one condition (O12): a finished epic, and an
-        -- epic that is not done but has nothing open, such as a feed with
-        -- nothing to handle. The board closes the window. A task that
+        -- Two conditions make a session unwanted: no open work (O12), a
+        -- finished epic and an epic that is not done but has nothing open,
+        -- such as a feed with nothing to handle; and a hide of the epic on
+        -- this machine's board (wanted), which pauses it. A paused session
+        -- ends as any other: "session ended", and not a death, so showing the
+        -- epic again starts it with its restart budget whole. The board closes the window. A task that
         -- reopens or arrives makes the session wanted again on the next
         -- check. The board ends the session only once the window is closed
         -- or gone: a close that fails, or a window check that cannot tell
@@ -763,7 +775,9 @@ rule OrchestratorStartsATask {
     let orchestration = orchestrator.orchestration
 
     -- Its own discipline, from its prompt: it starts ready tasks of its epic
-    -- only. The mark is a signal to it and a condition on nobody else (O5).
+    -- only, and leaves hidden work alone (OrchestratorPrompt:
+    -- HiddenWorkIsLeftAlone). The mark is a signal to it and a condition on
+    -- nobody else (O5). So is the hide: the store never checks it.
     requires: covering(task) = orchestration
     requires: task.status = backlog
     requires: counts_as_ready(task)
@@ -818,6 +832,13 @@ rule OrchestratorStartsATask {
         -- OrchestratorWakeEvents) and a slot is
         -- free. A task that is not ready is never started; the orchestrator
         -- may tell the operator that one looks unblocked.
+        --
+        -- A start of hidden work (hidden_here(task) on this machine) is taken
+        -- like any other, and its answer carries a warning line saying the
+        -- task sits in an epic the operator hid on this board
+        -- (mcp-task-tools.allium: DispatchTaskViaMcp). The orchestrator can
+        -- have started it on the operator's word; the warning tells it when
+        -- it did not.
         --
         -- The reason is one line on why this task, now. The log entry is
         -- written in the store write that takes the request, so a refused
@@ -1450,6 +1471,15 @@ surface OrchestratorPrompt {
         -- Each task of the subtree with its id, title, status, sub-status,
         -- ready mark and agent name; every note; every open item; and the
         -- newest log entries. The rest of the log is read through MCP.
+
+    @guarantee HiddenWorkIsLeftAlone
+        -- The prompt says that work marked hidden sits under an epic the
+        -- operator hid on this machine's board, and that the orchestrator
+        -- starts and resumes none of it unless the operator asks. The task
+        -- list in the prompt marks each hidden task, and task_search marks it
+        -- in every later read (mcp-task-tools.allium: "Hidden work is
+        -- marked"), since a hide made after the session started is not in
+        -- the prompt.
 
     @guarantee FirstTurnChecksTheBoard
         -- On a start it looks for what happened while no session ran: agents

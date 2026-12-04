@@ -457,8 +457,9 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
         ),
         (Err(e), _) | (_, Err(e)) => format!("\nOrchestration: {e:#}"),
     };
+    let hidden_line = super::hidden::HiddenHere::load(state).await.task_line(task);
     let orchestration_lines = format!(
-        "{orchestration}{}{}",
+        "{hidden_line}{orchestration}{}{}",
         super::orchestrator_memory::task_log_lines(&log, task),
         super::orchestrator_memory::task_change_lines(&changes)
     );
@@ -765,6 +766,7 @@ fn format_task_line(
     t: &Task,
     bookmarked: bool,
     ready: bool,
+    hidden: bool,
     agent: Option<&Agent>,
     epic_titles: &HashMap<EpicId, String>,
     goal: &str,
@@ -801,12 +803,15 @@ fn format_task_line(
     // person's bookmarks".
     let bookmark_indicator = if bookmarked { " bookmarked" } else { "" };
     let ready_indicator = if ready { " ready" } else { "" };
+    // mcp-task-tools.allium: ListTasksViaMcp, "Hidden work is marked".
+    let hidden_indicator = if hidden { " hidden" } else { "" };
     format!(
-        "- [{}] {}{}{}{} ({}/{}){}{} | Base: {} | Updated: {} | Completed: {}{}{}",
+        "- [{}] {}{}{}{}{} ({}/{}){}{} | Base: {} | Updated: {} | Completed: {}{}{}",
         t.id,
         collapse_whitespace(&t.title),
         bookmark_indicator,
         ready_indicator,
+        hidden_indicator,
         agent_indicator,
         t.status.as_str(),
         t.sub_status.as_str(),
@@ -959,6 +964,7 @@ mod tests {
         let agent = make_agent(Some("task-1"));
         let line = super::format_task_line(
             &make_task("main"),
+            false,
             false,
             false,
             Some(&agent),

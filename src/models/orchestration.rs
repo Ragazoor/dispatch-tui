@@ -246,8 +246,13 @@ pub fn orchestrator_column(
     }
 }
 
-/// `orchestrators.allium: orchestrator_state`.
-pub fn orchestrator_state(o: &Orchestrator, subtree_tasks: &[&super::Task]) -> &'static str {
+/// `orchestrators.allium: orchestrator_state`. `hidden_here`: the orchestrator's
+/// own machine hides its epic (`wanted`), so a missing session is a pause.
+pub fn orchestrator_state(
+    o: &Orchestrator,
+    subtree_tasks: &[&super::Task],
+    hidden_here: bool,
+) -> &'static str {
     let open = subtree_tasks
         .iter()
         .any(|t| t.status != super::TaskStatus::Done);
@@ -256,6 +261,7 @@ pub fn orchestrator_state(o: &Orchestrator, subtree_tasks: &[&super::Task]) -> &
         (true, _, true) => "working",
         (true, _, false) => "idle",
         (false, false, _) => "resting",
+        (false, true, _) if hidden_here => "paused",
         (false, true, _) => "down",
     }
 }

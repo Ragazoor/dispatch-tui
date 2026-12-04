@@ -65,6 +65,39 @@ async fn resume_task_hands_a_detached_task_to_the_board() {
     }
 }
 
+/// ResumeTaskViaMcp, "Resuming hidden work warns".
+#[tokio::test]
+async fn resume_task_warns_when_the_task_is_hidden_on_this_board() {
+    let (state, _rx) = test_state_with_notify().await;
+    let epic = state
+        .db_write()
+        .create_epic("Hidden", "", None)
+        .await
+        .unwrap()
+        .id;
+    let dir = tempfile::tempdir().unwrap();
+    let id = detached_in(&state, dir.path().to_str().unwrap(), Some(epic)).await;
+    let worktree = state.task_svc.get_task(id).await.unwrap().worktree.unwrap();
+    std::fs::create_dir_all(&worktree).unwrap();
+    state
+        .db
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.0))
+        .await
+        .unwrap();
+
+    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+
+    let text = extract_response_text(&resp);
+    assert!(
+        text.contains(&format!(
+            "Warning: {} is in epic {} (Hidden), which the operator hid on this board; start hidden work only when the operator asks.",
+            task_ref_of(&state, id).await,
+            epic.0
+        )),
+        "{text}"
+    );
+}
+
 #[tokio::test]
 async fn resume_task_carries_the_message_to_the_board() {
     let (state, mut rx) = test_state_with_notify().await;

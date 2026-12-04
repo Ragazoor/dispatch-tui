@@ -58,6 +58,11 @@ pub(crate) async fn handle_resume_task(
         task_ref = task.reference(),
         window = crate::models::TmuxWindow::for_task(task_id),
     );
+    // ResumeTaskViaMcp, "Resuming hidden work warns".
+    let warning = super::super::hidden::HiddenHere::load(state)
+        .await
+        .start_warning(&task, &task.reference());
+    let text = format!("{text}{warning}");
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }
 

@@ -246,7 +246,9 @@ contract KeybindingDriftGate {
 --   board_confirm_delete_epic             board.confirm.delete_epic
 --   board_confirm_done                    board.confirm.done
 --   board_confirm_retry                   board.confirm.retry
---   board_confirm_detach_tmux             board.confirm.detach_tmux
+--   board_confirm_detach_tmux             board.confirm.detach_tmux  (also the prompt a hide raises:
+--                                                                  board-layout.allium:
+--                                                                  AskToDetachNewlyHiddenAgents)
 --   board_confirm_override_feed_owner     board.confirm.override_feed_owner
 --   board_confirm_move_to_epic            board.confirm.move_to_epic
 --   board_confirm_reparent_epic           board.confirm.reparent_epic

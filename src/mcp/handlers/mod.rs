@@ -6,6 +6,7 @@ mod args;
 mod context;
 mod dispatch;
 mod epics;
+mod hidden;
 mod hooks;
 mod keybindings;
 mod learnings;

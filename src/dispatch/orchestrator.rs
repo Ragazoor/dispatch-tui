@@ -154,6 +154,9 @@ pub struct OrchestratorPromptTask {
     pub sub_status: SubStatus,
     pub ready: Option<ReadyMarker>,
     pub agent: Option<String>,
+    /// This machine's board hides the task's epic
+    /// (`orchestrators.allium: HiddenWorkIsLeftAlone`).
+    pub hidden: bool,
 }
 
 /// The orchestrator's memory of its epic, as its prompt shows it
@@ -242,7 +245,9 @@ pub fn build_orchestrator_prompt(
         StartRule::Everything => "every backlog task",
     };
     p.push_str(&format!(
-        "\nYou start {rule}. At most {limit} task agents of this epic run at once on this machine.\n",
+        "\nYou start {rule}. At most {limit} task agents of this epic run at once on this machine. \
+         Work marked hidden sits under an epic the operator hid on this machine's board: \
+         start or resume none of it unless the operator asks.\n",
         limit = orchestration.limit(),
     ));
     p.push_str(
@@ -279,8 +284,9 @@ pub fn build_orchestrator_prompt(
             Some(a) => format!("{a} (#{})", t.id.0),
             None => format!("#{}", t.id.0),
         };
+        let hidden = if t.hidden { ", hidden" } else { "" };
         p.push_str(&format!(
-            "- {name} {} — {}/{}{ready}\n",
+            "- {name} {} — {}/{}{ready}{hidden}\n",
             t.title,
             t.status.as_str(),
             t.sub_status.as_str()
@@ -386,7 +392,52 @@ mod tests {
             sub_status: SubStatus::None,
             ready,
             agent: agent.map(str::to_string),
+            hidden: false,
         }
+    }
+
+    /// orchestrators.allium: OrchestratorPrompt, HiddenWorkIsLeftAlone.
+    #[test]
+    fn the_prompt_marks_hidden_work_and_says_to_leave_it_alone() {
+        let epic = EpicBuilder::new(7).title("E").build();
+        let tasks = [
+            OrchestratorPromptTask {
+                hidden: true,
+                ..listed(
+                    1,
+                    TaskStatus::Backlog,
+                    Some(ReadyMarker::Operator),
+                    Some("ada"),
+                )
+            },
+            listed(
+                2,
+                TaskStatus::Backlog,
+                Some(ReadyMarker::Operator),
+                Some("linus"),
+            ),
+        ];
+
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &tasks,
+            &OrchestratorMemory::default(),
+        );
+
+        assert!(
+            p.contains("- ada (#1) T1 — backlog/none, ready, hidden\n"),
+            "{p}"
+        );
+        assert!(p.contains("- linus (#2) T2 — backlog/none, ready\n"), "{p}");
+        assert!(
+            p.contains(
+                "Work marked hidden sits under an epic the operator hid on this machine's board: \
+                 start or resume none of it unless the operator asks."
+            ),
+            "{p}"
+        );
     }
 
     /// dispatch-prompt.allium: OrchestratorSessionPrompt, ThePromptsParts.
