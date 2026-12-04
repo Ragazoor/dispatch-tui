@@ -2,14 +2,18 @@
 
 use crate::sync::SharedRows;
 
+fn seeded(rows: &SharedRows) -> bool {
+    rows.orchestrator_tick("").seeded
+}
+
 #[test]
 fn rows_are_seeded_only_between_an_applied_subscription_and_the_next_clear() {
     let rows = SharedRows::new();
-    assert!(!rows.seeded(), "nothing applied yet");
+    assert!(!seeded(&rows), "nothing applied yet");
 
     rows.mark_seeded();
-    assert!(rows.seeded());
+    assert!(seeded(&rows));
 
     rows.clear();
-    assert!(!rows.seeded(), "a lost connection takes the rows with it");
+    assert!(!seeded(&rows), "a lost connection takes the rows with it");
 }

@@ -318,9 +318,6 @@ impl OrchestratorHost {
             .rotate();
         let db = &self.database;
         let host = db.host_id().to_string();
-        // A held tick returns before `seen_here` is replaced, so the rows seen
-        // at the last full tick are still the ones a later real removal is
-        // judged against.
         let rows = match db.orchestrator_tick_reads().await {
             store::OrchestratorTickReads::Ready(rows) => rows,
             store::OrchestratorTickReads::Incomplete => {

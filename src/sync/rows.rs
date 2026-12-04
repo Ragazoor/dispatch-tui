@@ -1483,12 +1483,6 @@ impl SharedRows {
 
     // -- Reading -----------------------------------------------------------
 
-    /// Whether the rows are a whole applied subscription: false before the
-    /// first one is applied and from a lost connection until the next.
-    pub fn seeded(&self) -> bool {
-        self.read(|rows| rows.seeded)
-    }
-
     /// What the orchestrator tick reads, taken under one lock so no row can
     /// change between its parts.
     pub fn orchestrator_tick(&self, settings_key: &str) -> OrchestratorTickRows {

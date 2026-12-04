@@ -106,6 +106,35 @@ fn a_released_connection_is_acknowledged_and_stays_down() {
     });
 }
 
+/// `sync.allium: board_rows_complete()`, against a real server: the rows are
+/// complete once the subscription is applied, and not after a disconnect.
+#[test]
+fn an_applied_subscription_completes_the_rows_and_a_disconnect_undoes_it() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+    let instance = published_instance();
+
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    runtime.block_on(async {
+        let rows = Arc::new(SharedRows::new());
+        let connector = SpacetimeSdkConnector::new(instance.database(), rows.clone());
+        let accepted = connector
+            .connect(&instance.host(), None)
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        assert!(!rows.orchestrator_tick("").seeded, "connected, not applied");
+        connector
+            .subscribe(&SubscriptionRequest::new(accepted.identity, "host-seeded"))
+            .await
+            .unwrap_or_else(|e| panic!("subscribe: {e}"));
+        assert!(rows.orchestrator_tick("").seeded);
+
+        connector.disconnect().await;
+        assert!(!rows.orchestrator_tick("").seeded);
+    });
+}
+
 /// The loose ceiling for the cold-start measurement above.
 ///
 /// Set well above anything a healthy run produces, because the failure worth
