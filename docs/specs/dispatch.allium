@@ -2534,7 +2534,9 @@ surface TokenBudgetIndicator {
     @guarantee HiddenWhenNoSnapshot
         -- no snapshot, unreadable snapshot, or neither window present => nothing
         -- is rendered. Never imply 0% used: API-key and cloud-provider auth
-        -- never emit rate_limits at all.
+        -- never emit rate_limits at all. An unreadable snapshot is also shown
+        -- in the error popup, naming the file and its error, once per distinct
+        -- error: the poll that reads it again says nothing new.
     @guarantee PerWindowOmission
         -- one window present and the other absent renders only the present one
     @guarantee DimmedWhenStale

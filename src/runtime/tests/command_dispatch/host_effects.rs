@@ -233,7 +233,7 @@ async fn dispatch_budget_refresh_reads_the_snapshot_file_off_the_event_loop() {
     .await;
 
     match h.next_msg().await {
-        Message::Budget(crate::tui::messages::BudgetMessage::Updated(Some(snapshot))) => {
+        Message::Budget(crate::tui::messages::BudgetMessage::Updated(Ok(Some(snapshot)))) => {
             assert_eq!(snapshot.captured_at, 900);
             assert_eq!(
                 snapshot.five_hour.map(|w| w.used_percentage),

@@ -297,6 +297,9 @@ pub struct App {
     /// when absent or unreadable — the steady state for non-subscription auth.
     /// Derived live, never persisted (dispatch.allium: TokenBudgetIndicator).
     pub(in crate::tui) budget: Option<crate::models::budget::BudgetSnapshot>,
+    /// The snapshot read's error last shown, so a broken file is reported once
+    /// rather than on every poll.
+    pub(in crate::tui) budget_error: Option<String>,
     /// The address of the store this board is connected to, drawn on the top
     /// row in every state (sync.allium: ConnectionIndicator,
     /// `TheStoreIsAlwaysNamed`). `None` only before bootstrap sets it.
@@ -432,6 +435,7 @@ impl App {
             schedule_fired: HashMap::new(),
             spinner_tick: 0,
             budget: None,
+            budget_error: None,
             store_server: None,
             store_connection: None,
             unreadable_rows: 0,

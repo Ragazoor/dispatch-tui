@@ -14,7 +14,7 @@ impl super::TuiRuntime {
         let tx = self.msg_tx.clone();
         let path = self.budget_snapshot_path.clone();
         tokio::task::spawn_blocking(move || {
-            let snapshot = BudgetSnapshot::load(&path).ok().flatten();
+            let snapshot = BudgetSnapshot::load(&path).map_err(|e| format!("{e:#}"));
             let _ = tx.send(Message::Budget(
                 crate::tui::messages::BudgetMessage::Updated(snapshot),
             ));

@@ -40,7 +40,7 @@ fn tick_emits_refresh_on_the_nth_tick() {
 fn changed_snapshot_marks_dirty() {
     let mut app = make_app();
     app.dirty = false;
-    app.handle_budget_updated(Some(snapshot(10.0)));
+    app.handle_budget_updated(Ok(Some(snapshot(10.0))));
     assert!(app.dirty, "a changed snapshot must force a redraw");
 }
 
@@ -49,28 +49,49 @@ fn unchanged_snapshot_does_not_mark_dirty() {
     // This state is invisible to the discriminant-based dirty detector in
     // handle_key, so the handler marks dirty itself — but only on change.
     let mut app = make_app();
-    app.handle_budget_updated(Some(snapshot(10.0)));
+    app.handle_budget_updated(Ok(Some(snapshot(10.0))));
     app.dirty = false;
-    app.handle_budget_updated(Some(snapshot(10.0)));
+    app.handle_budget_updated(Ok(Some(snapshot(10.0))));
     assert!(!app.dirty, "an identical refresh must not force a redraw");
 }
 
 #[test]
 fn disappearing_snapshot_marks_dirty() {
     let mut app = make_app();
-    app.handle_budget_updated(Some(snapshot(10.0)));
+    app.handle_budget_updated(Ok(Some(snapshot(10.0))));
     app.dirty = false;
-    app.handle_budget_updated(None);
+    app.handle_budget_updated(Ok(None));
     assert!(app.dirty);
 }
 
 #[test]
 fn repeated_absent_snapshot_does_not_mark_dirty() {
     let mut app = make_app();
-    app.handle_budget_updated(None);
+    app.handle_budget_updated(Ok(None));
     app.dirty = false;
-    app.handle_budget_updated(None);
+    app.handle_budget_updated(Ok(None));
     assert!(!app.dirty);
+}
+
+#[test]
+fn an_unreadable_snapshot_hides_the_indicator_and_is_shown_once() {
+    let mut app = make_app();
+    app.handle_budget_updated(Ok(Some(snapshot(10.0))));
+    app.handle_budget_updated(Err("parsing rate-limits.json: bad".to_string()));
+    assert!(app.budget.is_none());
+    let shown = app.error_popup().unwrap_or_default().to_string();
+    assert!(shown.contains("parsing rate-limits.json: bad"), "{shown}");
+
+    app.status.error_popup = None;
+    app.handle_budget_updated(Err("parsing rate-limits.json: bad".to_string()));
+    assert_eq!(app.error_popup(), None, "the same error is shown once");
+
+    app.handle_budget_updated(Ok(None));
+    app.handle_budget_updated(Err("parsing rate-limits.json: bad".to_string()));
+    assert!(
+        app.error_popup().is_some(),
+        "an error that comes back is shown again"
+    );
 }
 
 /// The render *glue* in `render_top_indicators` (`src/tui/ui/shared.rs`) —
