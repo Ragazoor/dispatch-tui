@@ -755,24 +755,63 @@ fn epic_id_write_sites(body: &str) -> Vec<(usize, String)> {
         }
     }
     // A whole-row replacement (`*task = other;`) rewrites `epic_id` too, with
-    // no field named (G10). Only a deref of a task-named binding counts: `*n =
-    // 3` is not a task.
+    // no field named (G10). It counts when the binding is a task: declared
+    // with a `Task` type in its function, task-named, or replaced by a
+    // `Task { .. }` literal or another such binding (G15). `*n = 3` is not.
+    let fn_span = |at: usize| {
+        let start = headers
+            .iter()
+            .rev()
+            .find(|(start, _)| *start <= at)
+            .map_or(0, |(start, _)| *start);
+        let end = headers
+            .iter()
+            .find(|(start, _)| *start > at)
+            .map_or(body.len(), |(start, _)| *start);
+        &body[start..end]
+    };
     for (at, _) in body.match_indices('*') {
         let rest = &body[at + 1..];
         let name: String = rest.chars().take_while(|c| is_ident_char(*c)).collect();
-        if name.is_empty() || !is_task_binding(&name) {
-            continue;
-        }
-        if body[..at].chars().next_back().is_some_and(is_ident_char) {
+        if name.is_empty() || body[..at].chars().next_back().is_some_and(is_ident_char) {
             continue;
         }
         let after = rest[name.len()..].trim_start();
-        if after.starts_with('=') && !after.starts_with("==") && !after.starts_with("=>") {
+        if !(after.starts_with('=') && !after.starts_with("==") && !after.starts_with("=>")) {
+            continue;
+        }
+        let scope = fn_span(at);
+        let value = after[1..].split(';').next().unwrap_or_default().trim();
+        let value_name: String = value.chars().take_while(|c| is_ident_char(*c)).collect();
+        let is_task = |n: &str| is_task_binding(n) || declared_as_task(scope, n);
+        if is_task(&name)
+            || value.starts_with("Task {")
+            || (value_name.len() == value.len() && !value_name.is_empty() && is_task(&value_name))
+        {
             sites.push((at, owner(at)));
         }
     }
     sites.sort();
     sites
+}
+
+/// Whether `scope` declares `name` with a type that names `Task` (`name: &mut
+/// Task`, `name: bindings::Task`, `name: Option<Task>`), not `TaskPatch` or
+/// `TaskId`.
+fn declared_as_task(scope: &str, name: &str) -> bool {
+    scope.match_indices(name).any(|(at, _)| {
+        let before_ok = !scope[..at].chars().next_back().is_some_and(is_ident_char);
+        let rest = scope[at + name.len()..].trim_start();
+        if !before_ok || !rest.starts_with(':') || rest.starts_with("::") {
+            return false;
+        }
+        let ty = rest[1..]
+            .split(|c| matches!(c, ',' | ')' | '=' | ';' | '{'))
+            .next()
+            .unwrap_or_default();
+        ty.split(|c: char| !is_ident_char(c))
+            .any(|word| word == "Task")
+    })
 }
 
 /// A binding whose name says it holds a task row: `task`, `row`, `t`, or a
@@ -985,6 +1024,34 @@ fn the_epic_id_scan_does_not_read_a_return_type_as_a_literal() {
         epic_id_write_count("g.rs", body),
         vec![("g.rs::make".to_string(), 1)]
     );
+}
+
+/// G15: a whole-row replacement is a write when the binding is a task by its
+/// type or by what replaces it, whatever it is named.
+#[test]
+fn the_epic_id_scan_reads_a_deref_replacement_by_type_not_name() {
+    for body in [
+        "fn mv(existing: &mut Task, other: Task) {\n    *existing = other;\n}",
+        "fn mv(existing: &mut bindings::Task, other: bindings::Task) {\n    *existing = other;\n}",
+        "fn mv(slot: &mut Option<Task>) {\n    let existing = slot.as_mut().unwrap();\n    *existing = Task { ..blank() };\n}",
+        "fn mv(existing: &mut X, other_task: X) {\n    *existing = other_task;\n}",
+    ] {
+        assert_eq!(
+            epic_id_writers("g.rs", body),
+            vec!["g.rs::mv".to_string()],
+            "{body}"
+        );
+    }
+    for body in [
+        "fn parse(set: &mut Vec<u8>, text: &str) {\n    *set = text.bytes().collect();\n}",
+        "fn mv(existing: &mut TaskPatch, other: TaskPatch) {\n    *existing = other;\n}",
+    ] {
+        assert_eq!(
+            epic_id_writers("g.rs", body),
+            Vec::<String>::new(),
+            "{body}"
+        );
+    }
 }
 
 /// G8: a second write in one function is counted, not folded into the first.
