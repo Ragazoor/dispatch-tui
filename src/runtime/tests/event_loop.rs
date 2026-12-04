@@ -630,7 +630,7 @@ mod host_reactor {
             handle.await.unwrap();
         }
 
-        let row = rt.database.dispatch_request(id).await.unwrap();
+        let row = rt.database.dispatch_request(id).await.unwrap().unwrap();
         assert_eq!(row.state, models::DispatchRequestState::Failed);
         assert!(
             row.reason

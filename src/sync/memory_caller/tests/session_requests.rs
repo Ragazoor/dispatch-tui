@@ -158,6 +158,7 @@ async fn a_rebase_wrap_up_writes_a_requested_row_and_leaves_the_task_alone() {
 
     let row = rows
         .session_request(id)
+        .unwrap()
         .expect("the row reaches SharedRows");
     assert_eq!(row.task_id, task);
     assert_eq!(row.kind, SessionRequestKind::WrapUp);
@@ -185,7 +186,7 @@ async fn a_done_or_pr_wrap_up_is_written_already_done() {
 
         let id = applied_id(wrap_up(&caller, task, action).await);
 
-        let row = rows.session_request(id).unwrap();
+        let row = rows.session_request(id).unwrap().unwrap();
         assert_eq!(row.state, SessionRequestState::Done, "{action}");
         assert_eq!(row.action.as_str(), action);
         assert!(row.finished_at.is_some());
@@ -311,7 +312,7 @@ async fn claim_session_request_is_the_hosts_and_happens_once() {
         .await
         .unwrap()
         .won());
-    let row = rows.session_request(id).unwrap();
+    let row = rows.session_request(id).unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Running);
     assert!(row.claimed_at.is_some());
 
@@ -375,7 +376,7 @@ async fn a_claim_at_or_past_the_deadline_is_refused() {
 
     assert!(refusal(late).contains("deadline"));
     assert_eq!(
-        rows.session_request(id).unwrap().state,
+        rows.session_request(id).unwrap().unwrap().state,
         SessionRequestState::Requested
     );
 }
@@ -407,7 +408,7 @@ async fn a_done_report_finishes_the_row() {
         .unwrap()
         .won());
 
-    let row = rows.session_request(id).unwrap();
+    let row = rows.session_request(id).unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Done);
     assert!(row.finished_at.is_some());
     assert!(!row.is_open());
@@ -430,7 +431,7 @@ async fn a_done_report_past_the_deadline_is_refused() {
 
     assert!(refusal(late).contains("deadline"));
     assert_eq!(
-        rows.session_request(id).unwrap().state,
+        rows.session_request(id).unwrap().unwrap().state,
         SessionRequestState::Running
     );
 }
@@ -448,7 +449,7 @@ async fn a_repeated_done_report_is_accepted_and_changes_nothing() {
         .report_session_request_done(id, HOST.into())
         .await
         .unwrap();
-    let row = rows.session_request(id).unwrap();
+    let row = rows.session_request(id).unwrap().unwrap();
 
     clock.advance(chrono::Duration::seconds(600));
     let again = caller
@@ -456,7 +457,7 @@ async fn a_repeated_done_report_is_accepted_and_changes_nothing() {
         .await
         .unwrap();
     assert!(again.won(), "{again:?}");
-    assert_eq!(rows.session_request(id).unwrap(), row);
+    assert_eq!(rows.session_request(id).unwrap().unwrap(), row);
 
     let other = dispatched_task(&caller).await;
     let failed = applied_id(wrap_up(&caller, other, "rebase").await);
@@ -492,7 +493,7 @@ async fn a_failure_report_records_the_reason_and_leaves_the_task() {
         .unwrap()
         .won());
 
-    let row = rows.session_request(id).unwrap();
+    let row = rows.session_request(id).unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("deadline passed"));
     assert!(row.finished_at.is_some());
@@ -563,7 +564,7 @@ async fn a_conflict_cannot_be_reported_on_an_exit_session_or_by_another_host() {
         .unwrap()
         .won());
     assert_eq!(
-        rows.session_request(close).unwrap().state,
+        rows.session_request(close).unwrap().unwrap().state,
         SessionRequestState::Running
     );
 }
@@ -587,7 +588,7 @@ async fn an_exit_session_applies_the_close_and_writes_the_teardown_row() {
     assert!(t.tmux_window.is_none(), "the close clears the window");
     assert!(t.completed_at.is_some());
 
-    let row = rows.session_request(close).unwrap();
+    let row = rows.session_request(close).unwrap().unwrap();
     assert_eq!(row.kind, SessionRequestKind::ExitSession);
     assert_eq!(row.action, WrapUpMode::Rebase);
     assert_eq!(row.host, HOST);
@@ -624,7 +625,11 @@ async fn a_pr_exit_session_takes_the_task_to_review_with_the_url() {
     assert!(t.url.as_ref().unwrap().is_pr());
     assert!(t.completed_at.is_none());
     assert_eq!(
-        rows.session_request(close).unwrap().pr_url.as_deref(),
+        rows.session_request(close)
+            .unwrap()
+            .unwrap()
+            .pr_url
+            .as_deref(),
         Some("https://github.com/o/r/pull/9")
     );
 }
@@ -762,7 +767,7 @@ async fn a_later_dispatch_voids_the_exit_token() {
         .unwrap()
         .won());
     assert_eq!(
-        rows.dispatch_request(dispatch).unwrap().state,
+        rows.dispatch_request(dispatch).unwrap().unwrap().state,
         DispatchRequestState::Dispatched
     );
 
@@ -875,7 +880,7 @@ async fn the_backstop_fails_an_open_row_and_leaves_the_task() {
 
     assert!(caller.expire_session_request(id).won());
 
-    let row = rows.session_request(id).unwrap();
+    let row = rows.session_request(id).unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("timed out"));
     assert_eq!(rows.task(task).unwrap(), before);
@@ -884,13 +889,13 @@ async fn the_backstop_fails_an_open_row_and_leaves_the_task() {
         .await
         .unwrap()
         .won());
-    let finished = rows.session_request(id).unwrap();
+    let finished = rows.session_request(id).unwrap().unwrap();
     assert!(
         caller.expire_session_request(id).won(),
         "the module's expiry answers Ok on a finished row, so the double does too"
     );
     assert_eq!(
-        rows.session_request(id).unwrap(),
+        rows.session_request(id).unwrap().unwrap(),
         finished,
         "a finished row is not failed again"
     );
@@ -918,11 +923,11 @@ async fn a_restart_fails_only_this_hosts_running_rows() {
         .unwrap()
         .won());
 
-    let row = rows.session_request(running).unwrap();
+    let row = rows.session_request(running).unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("host restarted"));
     assert_eq!(
-        rows.session_request(waiting).unwrap().state,
+        rows.session_request(waiting).unwrap().unwrap().state,
         SessionRequestState::Requested
     );
     assert!(caller
@@ -931,7 +936,7 @@ async fn a_restart_fails_only_this_hosts_running_rows() {
         .unwrap()
         .won());
     assert_eq!(
-        rows.session_request(waiting).unwrap().state,
+        rows.session_request(waiting).unwrap().unwrap().state,
         SessionRequestState::Requested
     );
 }
@@ -966,9 +971,12 @@ async fn deleting_a_task_removes_its_session_rows() {
     assert!(caller.delete_task(task).await.unwrap().won());
     assert!(caller.delete_task(finished_task).await.unwrap().won());
 
-    assert!(rows.session_request(id).is_none(), "the open row goes too");
     assert!(
-        rows.session_request(finished).is_none(),
+        rows.session_request(id).unwrap().is_none(),
+        "the open row goes too"
+    );
+    assert!(
+        rows.session_request(finished).unwrap().is_none(),
         "a finished row goes with its task"
     );
     assert!(rows.session_requests().is_empty());
@@ -989,8 +997,14 @@ async fn a_new_wrap_up_prunes_old_finished_rows_but_keeps_a_live_token() {
     let next_task = dispatched_task(&caller).await;
     applied_id(wrap_up(&caller, next_task, "rebase").await);
 
-    assert!(rows.session_request(failed).is_none(), "old and failed");
-    assert!(rows.session_request(token).is_some(), "a live exit token");
+    assert!(
+        rows.session_request(failed).unwrap().is_none(),
+        "old and failed"
+    );
+    assert!(
+        rows.session_request(token).unwrap().is_some(),
+        "a live exit token"
+    );
 }
 
 // -- D11 ---------------------------------------------------------------------------------
@@ -1037,7 +1051,7 @@ async fn a_teammate_may_not_act_for_my_hosts_session_requests() {
         .won());
     assert_eq!(rows.task(task).unwrap().status, TaskStatus::Running);
     assert_eq!(
-        rows.session_request(running).unwrap().state,
+        rows.session_request(running).unwrap().unwrap().state,
         SessionRequestState::Running
     );
 }
@@ -1069,14 +1083,14 @@ async fn an_injected_fault_on_a_session_reducer_is_honoured() {
     caller.fail_next("claim_session_request", InjectedFault::Unsent);
     assert!(caller.claim_session_request(id, HOST.into()).await.is_err());
     assert_eq!(
-        rows.session_request(id).unwrap().state,
+        rows.session_request(id).unwrap().unwrap().state,
         SessionRequestState::Requested
     );
 
     caller.fail_next("claim_session_request", InjectedFault::ReplyLost);
     assert!(caller.claim_session_request(id, HOST.into()).await.is_err());
     assert_eq!(
-        rows.session_request(id).unwrap().state,
+        rows.session_request(id).unwrap().unwrap().state,
         SessionRequestState::Running,
         "applied, but the reply never came back"
     );
@@ -1218,7 +1232,7 @@ async fn a_released_window_fails_the_open_session_request() {
 
     update_status(&caller, task, "backlog").await;
 
-    let stuck = rows.session_request(stuck).unwrap();
+    let stuck = rows.session_request(stuck).unwrap().unwrap();
     assert_eq!(stuck.state, SessionRequestState::Failed);
     assert_eq!(stuck.reason.as_deref(), Some("task closed"));
     let row = assert_released_window_row(&rows, task);
@@ -1321,7 +1335,7 @@ async fn close_task_fails_an_open_session_request_instead_of_refusing() {
 
     assert!(close(&caller, task).await.won());
 
-    let stuck = rows.session_request(stuck).unwrap();
+    let stuck = rows.session_request(stuck).unwrap().unwrap();
     assert_eq!(stuck.state, SessionRequestState::Failed);
     assert_eq!(stuck.reason.as_deref(), Some("task closed"));
     let open: Vec<_> = rows

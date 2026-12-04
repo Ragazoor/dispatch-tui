@@ -39,7 +39,7 @@ fn requested(outcome: ReducerOutcome, task: TaskId, what: &str) -> Result<Sessio
 
 #[async_trait::async_trait]
 impl SessionRequestRead for Store {
-    async fn session_request(&self, id: SessionRequestId) -> Option<SessionRequest> {
+    async fn session_request(&self, id: SessionRequestId) -> Result<Option<SessionRequest>> {
         self.rows.session_request(id)
     }
 

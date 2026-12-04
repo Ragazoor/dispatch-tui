@@ -609,7 +609,7 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
 
         // A failed request gives the slot back.
         let (r_req, m_req) = (DispatchRequestId(r_ids[0]), DispatchRequestId(m_ids[0]));
-        wait_for!(rows_real.dispatch_request(r_req).is_some());
+        wait_for!(rows_real.dispatch_request(r_req).unwrap().is_some());
         for (caller, req) in [
             (&real as &dyn ReducerCaller, r_req),
             (&mem as &dyn ReducerCaller, m_req),
@@ -629,6 +629,7 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
         }
         wait_for!(rows_real
             .dispatch_request(r_req)
+            .unwrap()
             .is_some_and(|r| !r.is_open()));
         both!(request_dispatch(
             second,

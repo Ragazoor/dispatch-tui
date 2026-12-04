@@ -31,7 +31,7 @@ fn won_logged(outcome: ReducerOutcome, what: &str, id: DispatchRequestId) -> boo
 
 #[async_trait::async_trait]
 impl DispatchRequestRead for Store {
-    async fn dispatch_request(&self, id: DispatchRequestId) -> Option<DispatchRequest> {
+    async fn dispatch_request(&self, id: DispatchRequestId) -> Result<Option<DispatchRequest>> {
         self.rows.dispatch_request(id)
     }
 
@@ -39,7 +39,10 @@ impl DispatchRequestRead for Store {
         self.rows.dispatch_requests()
     }
 
-    async fn latest_dispatch_request_for_task(&self, task: TaskId) -> Option<DispatchRequest> {
+    async fn latest_dispatch_request_for_task(
+        &self,
+        task: TaskId,
+    ) -> Result<Option<DispatchRequest>> {
         self.rows.latest_dispatch_request_for_task(task)
     }
 

@@ -73,8 +73,12 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
             assert_eq!(
                 rows_real
                     .session_request(real_id)
+                    .unwrap()
                     .map(|r| session_shape(&r)),
-                rows_mem.session_request(mem_id).map(|r| session_shape(&r)),
+                rows_mem
+                    .session_request(mem_id)
+                    .unwrap()
+                    .map(|r| session_shape(&r)),
                 "session request real {real_id:?} / memory {mem_id:?}"
             );
         };
@@ -223,7 +227,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
                 .await
                 .unwrap(),
         );
-        wait_for!(rows_real.session_request(r_wrap).is_some());
+        wait_for!(rows_real.session_request(r_wrap).unwrap().is_some());
         same_session(r_wrap, m_wrap);
         same_task(task);
         both_refuse(
@@ -252,6 +256,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
             .won());
         wait_for!(rows_real
             .session_request(r_wrap)
+            .unwrap()
             .is_some_and(|r| r.claimed_at.is_some()));
         same_session(r_wrap, m_wrap);
         assert!(!real
@@ -335,6 +340,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
             .won());
         wait_for!(rows_real
             .session_request(r_wrap)
+            .unwrap()
             .is_some_and(|r| r.finished_at.is_some()));
         same_session(r_wrap, m_wrap);
 
@@ -407,7 +413,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         wait_for!(rows_real
             .task(task)
             .is_some_and(|t| t.status == TaskStatus::Done));
-        wait_for!(rows_real.session_request(r_exit).is_some());
+        wait_for!(rows_real.session_request(r_exit).unwrap().is_some());
         same_session(r_exit, m_exit);
         same_task(task);
         same_task(next);
@@ -474,6 +480,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
             .won());
         wait_for!(rows_real
             .session_request(r_exit)
+            .unwrap()
             .is_some_and(|r| r.reason.is_some()));
         same_session(r_exit, m_exit);
         same_task(task);
@@ -492,7 +499,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
                 .await
                 .unwrap(),
         );
-        wait_for!(rows_real.session_request(r_pr).is_some());
+        wait_for!(rows_real.session_request(r_pr).unwrap().is_some());
         same_session(r_pr, m_pr);
         let url = "https://github.com/o/r/pull/9";
         both_refuse(
@@ -540,7 +547,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         wait_for!(rows_real
             .task(pr_task)
             .is_some_and(|t| t.status == TaskStatus::Review));
-        wait_for!(rows_real.session_request(r_close).is_some());
+        wait_for!(rows_real.session_request(r_close).unwrap().is_some());
         same_session(r_close, m_close);
         same_task(pr_task);
 
@@ -576,10 +583,16 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
             .unwrap();
         wait_for!(rows_real
             .session_request(r_run)
+            .unwrap()
             .is_some_and(|r| r.reason.is_some()));
         same_session(r_run, m_run);
         assert_eq!(
-            rows_mem.session_request(m_run).unwrap().reason.as_deref(),
+            rows_mem
+                .session_request(m_run)
+                .unwrap()
+                .unwrap()
+                .reason
+                .as_deref(),
             Some("host restarted")
         );
 
@@ -617,7 +630,7 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
         real.delete_task(doomed).await.unwrap().applied().unwrap();
         mem.delete_task(doomed).await.unwrap().applied().unwrap();
         // Failed in the same call, then gone with the task.
-        wait_for!(rows_real.session_request(r_doom).is_none());
-        assert!(rows_mem.session_request(m_doom).is_none());
+        wait_for!(rows_real.session_request(r_doom).unwrap().is_none());
+        assert!(rows_mem.session_request(m_doom).unwrap().is_none());
     });
 }

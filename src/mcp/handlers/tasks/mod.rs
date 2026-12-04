@@ -458,8 +458,12 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
         (Err(e), _) | (_, Err(e)) => format!("\nOrchestration: {e:#}"),
     };
     let hidden_line = super::hidden::HiddenHere::load(state).await.task_line(task);
+    let (dispatch_request, unreadable_request) = match dispatch_request {
+        Ok(row) => (row, String::new()),
+        Err(e) => (None, format!("\nDispatch request: {e:#}")),
+    };
     let orchestration_lines = format!(
-        "{hidden_line}{orchestration}{}{}",
+        "{unreadable_request}{hidden_line}{orchestration}{}{}",
         super::orchestrator_memory::task_log_lines(&log, task),
         super::orchestrator_memory::task_change_lines(&changes)
     );

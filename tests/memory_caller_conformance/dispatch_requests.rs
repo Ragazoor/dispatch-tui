@@ -105,8 +105,12 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             assert_eq!(
                 rows_real
                     .dispatch_request(real_id)
+                    .unwrap()
                     .map(|r| request_shape(&r)),
-                rows_mem.dispatch_request(mem_id).map(|r| request_shape(&r)),
+                rows_mem
+                    .dispatch_request(mem_id)
+                    .unwrap()
+                    .map(|r| request_shape(&r)),
                 "request real {real_id:?} / memory {mem_id:?}"
             );
         };
@@ -218,14 +222,14 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             .await
             .unwrap(),
         );
-        wait_for!(rows_real.dispatch_request(r_req).is_some());
+        wait_for!(rows_real.dispatch_request(r_req).unwrap().is_some());
         wait_for!(rows_real
             .task(research)
             .is_some_and(|t| t.status == TaskStatus::Running));
         same_request(r_req, m_req);
         same_task(research);
         assert_eq!(
-            rows_mem.dispatch_request(m_req).unwrap().mode,
+            rows_mem.dispatch_request(m_req).unwrap().unwrap().mode,
             dispatch_tui::models::DispatchMode::Research
         );
 
@@ -295,6 +299,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             .won());
         wait_for!(rows_real
             .dispatch_request(r_req)
+            .unwrap()
             .is_some_and(|r| r.claimed_at.is_some()));
         same_request(r_req, m_req);
         both_refuse(
@@ -358,7 +363,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             .await
             .unwrap(),
         );
-        wait_for!(rows_real.dispatch_request(r_fail).is_some());
+        wait_for!(rows_real.dispatch_request(r_fail).unwrap().is_some());
         real.claim_dispatch_request(r_fail, "host-a".into())
             .await
             .unwrap();
@@ -417,7 +422,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
                 .await
                 .unwrap(),
             );
-            wait_for!(rows_real.dispatch_request(r).is_some());
+            wait_for!(rows_real.dispatch_request(r).unwrap().is_some());
             moved.push((r, m));
         }
         real.claim_dispatch_request(moved[1].0, "host-a".into())
@@ -440,6 +445,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         }
         wait_for!(rows_real
             .dispatch_request(moved[0].0)
+            .unwrap()
             .is_some_and(|r| r.reason.is_some()));
         wait_for!(rows_real
             .task(claimed)
@@ -472,6 +478,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             .won());
         wait_for!(rows_real
             .dispatch_request(moved[1].0)
+            .unwrap()
             .is_some_and(|r| r.reason.is_some()));
         same_request(moved[1].0, moved[1].1);
         same_task(claimed);
@@ -504,7 +511,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
                 .await
                 .unwrap(),
             );
-            wait_for!(rows_real.dispatch_request(r).is_some());
+            wait_for!(rows_real.dispatch_request(r).unwrap().is_some());
             pairs.push((r, m));
         }
         real.claim_dispatch_request(pairs[0].0, "host-a".into())
@@ -557,7 +564,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         mem.delete_task(waiting).await.unwrap().applied().unwrap();
         // `DeletingATaskDeletesItsRequestRows`: failed in the same call, then
         // gone with the task.
-        wait_for!(rows_real.dispatch_request(pairs[1].0).is_none());
-        assert!(rows_mem.dispatch_request(pairs[1].1).is_none());
+        wait_for!(rows_real.dispatch_request(pairs[1].0).unwrap().is_none());
+        assert!(rows_mem.dispatch_request(pairs[1].1).unwrap().is_none());
     });
 }

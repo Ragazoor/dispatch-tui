@@ -84,7 +84,16 @@ pub(crate) async fn handle_dispatch_task(
         state.notify_epic_changed(eid);
     }
 
-    let row = wait_for_request(state, request, &mut changes).await;
+    let row = match wait_for_request(state, request, &mut changes).await {
+        Ok(row) => row,
+        Err(e) => {
+            return JsonRpcResponse::err(
+                id,
+                INTERNAL_ERROR,
+                format!("dispatch request #{}: {e:#}", request.0),
+            )
+        }
+    };
     // Read after the launch: the agent that runs the task is named.
     let task_ref = super::super::types::task_ref(state, task_id).await;
     // mcp-task-tools.allium: DispatchTaskViaMcp, "Starting hidden work warns".
@@ -143,23 +152,24 @@ pub(crate) async fn handle_dispatch_task(
 
 /// Wait for `request` to finish, for at most the state's wait cap
 /// (`config.dispatch_task_wait_cap`). Wakes on the subscription's change
-/// signal, never on a timer of its own. Returns the row as last seen.
+/// signal, never on a timer of its own. Returns the row as last seen, or the
+/// error of a row this board cannot decode, at once.
 async fn wait_for_request(
     state: &McpState,
     request: DispatchRequestId,
     changes: &mut tokio::sync::watch::Receiver<u64>,
-) -> Option<DispatchRequest> {
+) -> anyhow::Result<Option<DispatchRequest>> {
     let until = tokio::time::Instant::now() + state.dispatch_task_wait_cap;
     loop {
-        let row = state.db.dispatch_request(request).await;
+        let row = state.db.dispatch_request(request).await?;
         if row.as_ref().is_some_and(|r| !r.is_open()) {
-            return row;
+            return Ok(row);
         }
         match tokio::time::timeout_at(until, changes.changed()).await {
             Ok(Ok(())) => continue,
             // The cap passed, or the rows' sender is gone (the board is going
             // away): answer with what is known.
-            Ok(Err(_)) | Err(_) => return row,
+            Ok(Err(_)) | Err(_) => return Ok(row),
         }
     }
 }

@@ -181,6 +181,7 @@ impl Fx {
         self.db
             .session_request(id)
             .await
+            .unwrap()
             .expect("the session row is in this host's subscription")
     }
 
@@ -467,7 +468,7 @@ async fn a_row_whose_task_is_gone_is_removed_and_its_claim_refused() {
         matches!(served.outcome, SessionOutcome::ClaimRefused(_)),
         "the module removed the row with the task: {served:?}"
     );
-    assert!(fx.db.session_request(id).await.is_none());
+    assert!(fx.db.session_request(id).await.unwrap().is_none());
 }
 
 /// A rebase conflict is reported failed with conflict = true and the reason

@@ -90,23 +90,24 @@ fn wrap_up_complete(
 
 /// Wait for `request` to finish, for at most the state's wait cap
 /// ([`crate::mcp::WRAP_UP_WAIT_CAP`]). Wakes on the subscription's change
-/// signal, never on a timer of its own. Returns the row as last seen.
+/// signal, never on a timer of its own. Returns the row as last seen, or the
+/// error of a row this board cannot decode, at once.
 async fn wait_for_session_request(
     state: &McpState,
     request: SessionRequestId,
     changes: &mut tokio::sync::watch::Receiver<u64>,
-) -> Option<SessionRequest> {
+) -> anyhow::Result<Option<SessionRequest>> {
     let until = tokio::time::Instant::now() + state.wrap_up_wait_cap;
     loop {
-        let row = state.db.session_request(request).await;
+        let row = state.db.session_request(request).await?;
         if row.as_ref().is_some_and(|r| !r.is_open()) {
-            return row;
+            return Ok(row);
         }
         match tokio::time::timeout_at(until, changes.changed()).await {
             Ok(Ok(())) => continue,
             // The cap passed, or the rows' sender is gone (the board is going
             // away): answer with what is known.
-            Ok(Err(_)) | Err(_) => return row,
+            Ok(Err(_)) | Err(_) => return Ok(row),
         }
     }
 }
@@ -126,6 +127,16 @@ async fn answer_rebase(
     // The module sets the Conflict flag with a failed report, and the host's
     // refresh follows the row; nudge the board to re-read the task now.
     state.notify_task_changed(task_id);
+    let row = match row {
+        Ok(row) => row,
+        Err(e) => {
+            return JsonRpcResponse::err(
+                id,
+                INTERNAL_ERROR,
+                format!("wrap_up request #{}: {e:#}", request.0),
+            )
+        }
+    };
     match row {
         Some(row) if row.state == SessionRequestState::Done => {
             let task_ref = super::super::types::task_ref(state, task_id).await;

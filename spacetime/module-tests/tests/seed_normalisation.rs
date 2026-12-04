@@ -130,3 +130,32 @@ fn a_restored_task_with_an_unfit_sub_status_is_reset() {
     let row = store.db().tasks().id().find(3).expect("row");
     assert_eq!(row.sub_status, default_sub_status("backlog"));
 }
+
+/// A restore refuses a saved path whose default wrap-up mode is not a
+/// wrap-up action, as `set_default_wrap_up_mode` refuses it
+/// (core.allium, "Storage Boundary Validation").
+#[test]
+fn a_restored_repo_path_with_an_unknown_default_wrap_up_mode_is_refused() {
+    let store = Store::bare();
+    let path = |mode: &str| RepoPath {
+        id: 3,
+        path: "/repo".into(),
+        last_used: "2026-09-19 10:00:00".into(),
+        verify_command: String::new(),
+        host: "host-a".into(),
+        github_path: String::new(),
+        default_wrap_up_mode: mode.into(),
+    };
+    let error = store
+        .call_as_scheduler(|ctx| seed_repo_paths(ctx, vec![path("teleported")]))
+        .expect_err("an unknown mode is refused");
+    assert!(error.contains("teleported"), "{error}");
+    assert!(store.db().repo_paths().id().find(3).is_none());
+
+    store
+        .call_as_scheduler(|ctx| seed_repo_paths(ctx, vec![path("rebase")]))
+        .expect("a wrap-up action seeds");
+    store
+        .call_as_scheduler(|ctx| seed_repo_paths(ctx, vec![path("")]))
+        .expect("no default seeds");
+}

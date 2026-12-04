@@ -54,7 +54,7 @@ async fn request_written_for(
 ) -> crate::models::DispatchRequest {
     tokio::time::timeout(SIGNAL_TIMEOUT, async {
         loop {
-            if let Some(row) = db.latest_dispatch_request_for_task(task).await {
+            if let Some(row) = db.latest_dispatch_request_for_task(task).await.unwrap() {
                 return row;
             }
             tokio::task::yield_now().await;
@@ -119,6 +119,7 @@ async fn dispatch_task_requests_with_origin_mcp_and_lets_the_module_pick_the_mod
     let row = db
         .latest_dispatch_request_for_task(task)
         .await
+        .unwrap()
         .expect("task_dispatch writes a request");
     assert_eq!(row.origin, DispatchOrigin::Mcp);
     assert_eq!(row.mode, DispatchMode::Research);
@@ -196,7 +197,11 @@ async fn dispatch_task_answers_with_the_pending_request_when_the_wait_ends_first
         resp.error
     );
     let text = extract_response_text(&resp);
-    let row = db.latest_dispatch_request_for_task(task).await.unwrap();
+    let row = db
+        .latest_dispatch_request_for_task(task)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         row.state,
         DispatchRequestState::Requested,
@@ -270,7 +275,11 @@ async fn dispatch_task_reports_a_foreign_owned_task_with_the_modules_reason() {
     .await;
 
     assert_error(&resp, "another-machine");
-    assert!(db.latest_dispatch_request_for_task(task).await.is_none());
+    assert!(db
+        .latest_dispatch_request_for_task(task)
+        .await
+        .unwrap()
+        .is_none());
 }
 
 // -- GetTaskViaMcp's [Dispatch request] line ------------------------------------

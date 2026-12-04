@@ -1586,6 +1586,9 @@ rule DispatchTaskViaMcp {
         --     says that task_search shows how the request ends
         --     (GetTaskViaMcp's [Dispatch request] line). The dispatch carries
         --     on; nothing is cancelled when the wait ends.
+        --   - a row this board holds but cannot decode: an INTERNAL_ERROR
+        --     naming the request and the decode reason, at once
+        --     (observability.allium: ReadByIdReportsAnUnreadableRequestRow).
         -- Because a request always names the host that made it, and the MCP
         -- endpoint runs in this board, the request this call writes is always
         -- provisioned by this same board; there is no "another machine"
@@ -1960,6 +1963,9 @@ rule WrapUpViaMcp {
         --     store unreachable): an INTERNAL_ERROR naming the request id
         --     and saying no token was issued and to call session_wrap-up again; a
         --     second request is refused while the first is still open.
+        --     A row this board cannot decode: an INTERNAL_ERROR naming the
+        --     request and the decode reason, at once, not "call again"
+        --     (observability.allium: ReadByIdReportsAnUnreadableRequestRow).
         -- The first success line is `session_wrap-up complete (<task ref>, action:
         -- <action>).`, and an unfinished-request error names `<task ref>` the
         -- same way.

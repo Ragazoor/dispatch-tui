@@ -562,6 +562,7 @@ async fn exec_dispatch_failure_fails_the_request_and_releases_the_claim() {
     let row = db
         .latest_dispatch_request_for_task(task.id)
         .await
+        .unwrap()
         .expect("the arm wrote a request");
     assert_eq!(row.state, models::DispatchRequestState::Failed);
     assert!(row.reason.is_some(), "the failure carries its reason");
@@ -1564,6 +1565,7 @@ async fn exec_quick_dispatch_failure_leaves_the_created_task_in_backlog() {
     let row = db
         .latest_dispatch_request_for_task(created_id)
         .await
+        .unwrap()
         .expect("quick dispatch requests its task");
     assert_eq!(row.mode, models::DispatchMode::Quick);
     assert_eq!(row.state, models::DispatchRequestState::Failed);

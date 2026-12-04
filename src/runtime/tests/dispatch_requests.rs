@@ -88,6 +88,7 @@ impl Rig {
         self.db
             .latest_dispatch_request_for_task(task)
             .await
+            .unwrap()
             .unwrap_or_else(|| panic!("no dispatch request was written for {task:?}"))
     }
 
@@ -224,7 +225,7 @@ async fn moving_a_dispatched_task_back_before_its_host_claims_cancels_it() {
         r.dispatch(cmd).await;
     }
 
-    let row = r.db.dispatch_request(request).await.unwrap();
+    let row = r.db.dispatch_request(request).await.unwrap().unwrap();
     assert_eq!(row.state, DispatchRequestState::Failed);
     assert_eq!(
         row.reason.as_deref(),
@@ -445,7 +446,7 @@ async fn the_host_serves_its_own_requested_rows_and_ignores_others() {
         handle.await.unwrap();
     }
 
-    let mine_row = r.db.dispatch_request(my_req).await.unwrap();
+    let mine_row = r.db.dispatch_request(my_req).await.unwrap().unwrap();
     assert_eq!(mine_row.state, DispatchRequestState::Dispatched);
     let stored = r.db.get_task(mine.id).await.unwrap();
     assert!(
@@ -453,7 +454,11 @@ async fn the_host_serves_its_own_requested_rows_and_ignores_others() {
         "the module recorded the worktree"
     );
     assert_eq!(
-        r.db.dispatch_request(their_req).await.unwrap().state,
+        r.db.dispatch_request(their_req)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
         DispatchRequestState::Requested,
         "another host's row is not this board's to claim"
     );
@@ -508,7 +513,7 @@ async fn a_claim_that_could_not_be_sent_is_retried_on_the_next_reload() {
         handle.await.unwrap();
     }
     assert_eq!(
-        r.db.dispatch_request(id).await.unwrap().state,
+        r.db.dispatch_request(id).await.unwrap().unwrap().state,
         DispatchRequestState::Requested,
         "the claim never reached the module"
     );
@@ -517,7 +522,7 @@ async fn a_claim_that_could_not_be_sent_is_retried_on_the_next_reload() {
         handle.await.unwrap();
     }
     assert_eq!(
-        r.db.dispatch_request(id).await.unwrap().state,
+        r.db.dispatch_request(id).await.unwrap().unwrap().state,
         DispatchRequestState::Dispatched,
         "the next reload serves the row again"
     );
@@ -568,6 +573,7 @@ async fn the_host_ignores_a_row_its_owner_did_not_request() {
     assert_eq!(
         r.db.dispatch_request(DispatchRequestId(99))
             .await
+            .unwrap()
             .unwrap()
             .state,
         DispatchRequestState::Requested
@@ -625,7 +631,11 @@ async fn startup_fails_interrupted_rows_then_serves_requested_ones() {
         handle.await.unwrap();
     }
 
-    let failed = r.db.dispatch_request(interrupted_req).await.unwrap();
+    let failed =
+        r.db.dispatch_request(interrupted_req)
+            .await
+            .unwrap()
+            .unwrap();
     assert_eq!(failed.state, DispatchRequestState::Failed);
     assert_eq!(failed.reason.as_deref(), Some("host restarted"));
     assert_eq!(
@@ -634,7 +644,11 @@ async fn startup_fails_interrupted_rows_then_serves_requested_ones() {
         "the interrupted claim is released at once, not left for the timer"
     );
     assert_eq!(
-        r.db.dispatch_request(waiting_req).await.unwrap().state,
+        r.db.dispatch_request(waiting_req)
+            .await
+            .unwrap()
+            .unwrap()
+            .state,
         DispatchRequestState::Dispatched,
         "a requested row from the initial rows is picked up"
     );
@@ -798,6 +812,7 @@ mod bootstrap {
             .database
             .dispatch_request(DispatchRequestId(1))
             .await
+            .unwrap()
             .expect("the row stays as history");
         assert_eq!(row.state, DispatchRequestState::Failed);
         assert_eq!(row.reason.as_deref(), Some("host restarted"));

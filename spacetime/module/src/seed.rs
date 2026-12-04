@@ -189,6 +189,8 @@ pub fn seed_repo_paths(ctx: &ReducerContext, rows: Vec<RepoPath>) -> Result<(), 
         if row.id == 0 {
             return Err("seed_repo_paths needs each row's real id".into());
         }
+        validate_default_wrap_up_mode(&row.default_wrap_up_mode)
+            .map_err(|why| format!("repo path {}: {why}", row.id))?;
         if ctx.db.repo_paths().id().find(row.id).is_some() {
             ctx.db.repo_paths().id().update(row);
         } else {

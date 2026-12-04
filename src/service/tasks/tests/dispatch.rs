@@ -67,7 +67,7 @@ mod dispatch_seam {
             .await
             .unwrap(),
         );
-        let row = svc.db.dispatch_request(id).await.unwrap();
+        let row = svc.db.dispatch_request(id).await.unwrap().unwrap();
         svc.serve_dispatch_request(row).await
     }
 
@@ -160,7 +160,11 @@ mod dispatch_seam {
             matches!(answer, RequestDispatchAnswer::Refused(_)),
             "expected a refusal, got {answer:?}"
         );
-        assert!(db.latest_dispatch_request_for_task(task.id).await.is_none());
+        assert!(db
+            .latest_dispatch_request_for_task(task.id)
+            .await
+            .unwrap()
+            .is_none());
         assert!(runner.recorded_calls().is_empty());
         let stored = svc.get_task(task.id).await.unwrap();
         assert_eq!(stored.status, TaskStatus::Backlog, "left exactly as it was");
@@ -214,7 +218,7 @@ mod dispatch_seam {
         );
         assert_eq!(db.dispatch_requests().await.len(), 1);
 
-        let row = db.dispatch_request(won[0]).await.unwrap();
+        let row = db.dispatch_request(won[0]).await.unwrap().unwrap();
         let outcome = svc.serve_dispatch_request(row).await;
         assert!(
             matches!(outcome, ServedDispatch::Dispatched(_)),

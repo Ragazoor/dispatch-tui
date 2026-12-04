@@ -77,4 +77,8 @@ async fn a_ready_mark_this_board_cannot_decode_is_an_error_not_unmarked() {
 
     let err = db.ready_mark(task).await.unwrap_err().to_string();
     assert!(err.contains("teleported"), "{err}");
+    assert!(
+        db.ready_task_ids().await.is_empty(),
+        "an unreadable mark is listed as unreadable, not as Ready"
+    );
 }

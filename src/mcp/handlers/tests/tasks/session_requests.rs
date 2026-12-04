@@ -170,6 +170,25 @@ fn token_in(text: &str) -> String {
         .collect::<String>()
 }
 
+/// A rebase whose request row this board cannot decode answers with the
+/// decode error at once, never "still requested, call wrap_up again"
+/// (observability.allium: `ReadByIdReportsAnUnreadableRequestRow`).
+#[tokio::test]
+async fn a_wrap_up_row_this_board_cannot_decode_is_an_error() {
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let db: Arc<dyn store::TaskStore> = store.clone();
+    let state = state_over_db(db.clone(), Duration::from_secs(600), 1);
+    let task = wrappable_task(&db).await;
+
+    let call = wrap_up_call(&state, task, "rebase");
+    let row = row_written_for(&db, task).await;
+    store.corrupt_session_request(row.id, task);
+
+    let resp = answer(call).await;
+    assert_error(&resp, "cannot decode");
+    assert_error(&resp, "teleporting");
+}
+
 /// `config.wrap_up_rebase_timeout` plus `config.session_request_backstop_grace`.
 #[test]
 fn wrap_up_waits_for_the_rebase_deadline_plus_the_grace() {

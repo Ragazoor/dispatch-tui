@@ -299,7 +299,11 @@ async fn a_refused_request_writes_nothing() {
         after.last_pre_tool_use_at.is_none(),
         "a refused request must not seed the activity stamp"
     );
-    assert!(db.latest_dispatch_request_for_task(id).await.is_none());
+    assert!(db
+        .latest_dispatch_request_for_task(id)
+        .await
+        .unwrap()
+        .is_none());
 }
 
 #[tokio::test]

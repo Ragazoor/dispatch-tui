@@ -658,7 +658,7 @@ async fn a_request_applies_the_full_claim_and_names_this_host() {
         claimed.worktree.is_none(),
         "the claim runs ahead of provisioning"
     );
-    let row = db.dispatch_request(request_id).await.unwrap();
+    let row = db.dispatch_request(request_id).await.unwrap().unwrap();
     assert_eq!(
         row.host, MEMORY_HOST_ID,
         "the requester is this handle's host"
@@ -680,7 +680,11 @@ async fn a_request_for_a_task_out_of_backlog_writes_nothing() {
             .is_none(),
         "a refused request writes nothing at all — one transaction, so it cannot half-apply"
     );
-    assert!(db.latest_dispatch_request_for_task(id).await.is_none());
+    assert!(db
+        .latest_dispatch_request_for_task(id)
+        .await
+        .unwrap()
+        .is_none());
 }
 
 #[tokio::test]

@@ -1721,6 +1721,14 @@ config {
 -- session is gone looks like, so the board still renders its task; dropping
 -- the row would take the agent off the board.
 --
+-- The exception stops at those rows. An orchestrator row whose tmux_window
+-- is not a window name is refused like any other undecodable row: read as
+-- windowless it would read as not live, and the board would start a second
+-- session for an epic whose orchestrator is running (orchestrators.allium:
+-- BoardRunsItsOrchestrators). A saved repo path whose default_wrap_up_mode
+-- this binary does not know is refused too, rather than read as "no default",
+-- and a restore refuses a seeded saved path carrying one.
+--
 -- Not covered at all: the stored list of folded sub-status sections
 -- (board-layout.allium: "Collapsed Sections"). It is a settings row rather than an enum column on an
 -- entity, and an unrecognised entry in it is skipped rather than dropping the

@@ -423,12 +423,18 @@ pub enum RequestDispatchAnswer {
 /// boundary.
 #[async_trait::async_trait]
 pub trait DispatchRequestRead: Send + Sync {
-    async fn dispatch_request(&self, id: DispatchRequestId) -> Option<DispatchRequest>;
+    /// An error when the board holds the row but cannot decode it
+    /// (observability.allium: `ReadByIdReportsAnUnreadableRequestRow`).
+    async fn dispatch_request(&self, id: DispatchRequestId) -> Result<Option<DispatchRequest>>;
     /// Every row this host's subscription holds, oldest first.
     async fn dispatch_requests(&self) -> Vec<DispatchRequest>;
     /// `task`'s most recent request this subscription holds, if any — the
     /// row `task_search`'s `[Dispatch request]` line shows.
-    async fn latest_dispatch_request_for_task(&self, task: TaskId) -> Option<DispatchRequest>;
+    /// An error when the newest one is held but cannot be decoded.
+    async fn latest_dispatch_request_for_task(
+        &self,
+        task: TaskId,
+    ) -> Result<Option<DispatchRequest>>;
     /// Fires whenever the subscribed rows move — a request row among them.
     /// What a caller WAITING on a request's outcome waits on (`task_dispatch`,
     /// `mcp-task-tools.allium: DispatchTaskViaMcp`), so the wait is a signal,
@@ -522,7 +528,8 @@ pub enum SessionRequestAnswer {
 /// writes are on [`SessionRequestStore`].
 #[async_trait::async_trait]
 pub trait SessionRequestRead: Send + Sync {
-    async fn session_request(&self, id: SessionRequestId) -> Option<SessionRequest>;
+    /// An error when the board holds the row but cannot decode it.
+    async fn session_request(&self, id: SessionRequestId) -> Result<Option<SessionRequest>>;
     /// Every row this host's subscription holds, oldest first.
     async fn session_requests(&self) -> Vec<SessionRequest>;
     /// Fires whenever the subscribed rows move — a session row among them. What
@@ -1617,6 +1624,21 @@ impl Store {
             row.started_at = "yesterday".into();
             self.rows.upsert_orchestrator(&row);
         }
+    }
+
+    /// Deliver session request `id` of `task` again in a state this board
+    /// does not know, as a newer binary's write would arrive.
+    #[cfg(test)]
+    pub(crate) fn corrupt_session_request(&self, id: SessionRequestId, task: TaskId) {
+        self.rows
+            .upsert_session_request(&crate::spacetime::bindings::SessionRequest {
+                id: id.0,
+                task_id: task.0,
+                kind: "wrap_up".into(),
+                action: "rebase".into(),
+                state: "teleporting".into(),
+                ..dispatch_spacetime_module::blank_session_request().into()
+            });
     }
 
     /// Drop the board's rows, as a lost connection does; the orchestrator

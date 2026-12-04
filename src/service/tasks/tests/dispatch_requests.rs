@@ -124,6 +124,7 @@ impl Fx {
         self.db
             .dispatch_request(id)
             .await
+            .unwrap()
             .expect("the request row is in this host's subscription")
     }
 }
@@ -830,7 +831,7 @@ async fn a_task_deleted_under_the_host_is_torn_down() {
         "expected Failed, got {outcome:?}"
     );
     assert!(
-        fx.db.dispatch_request(id).await.is_none(),
+        fx.db.dispatch_request(id).await.unwrap().is_none(),
         "the request row went with its task"
     );
     let calls = runner.inner.flattened_calls();

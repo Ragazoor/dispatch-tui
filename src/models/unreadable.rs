@@ -32,6 +32,7 @@ pub mod row_kind {
     pub const EPIC_NOTE: &str = "epic note";
     pub const WAITING_ITEM: &str = "waiting item";
     pub const READY_MARK: &str = "ready mark";
+    pub const REPO_PATH: &str = "repo path";
 }
 
 /// What a read that names one row says when the board holds it but cannot

@@ -16,8 +16,9 @@
 //!   [`super::parse_datetime`]. What is written here is the field
 //!   mapping and the sentinel undo — nothing that parses.
 //! - **Unknown values are refused.** Every enum column refuses a value this
-//!   build does not know; the one exception, a malformed `tmux_window`, is
-//!   dropped with a warning (`core.allium`, "Storage Boundary Validation").
+//!   build does not know; the one exception, a malformed `tmux_window` on an
+//!   agent or request row, is dropped with a warning (`core.allium`, "Storage
+//!   Boundary Validation").
 //!
 //! # Why absence is refused rather than defaulted
 //!
@@ -238,6 +239,22 @@ fn task_tag(raw: &str) -> Result<Option<TaskTag>, String> {
         .transpose()
 }
 
+/// A window name an orchestrator row must carry well-formed when it carries
+/// one: read as windowless, a live orchestrator reads as not live.
+fn strict_tmux_window(table: &str, row_id: i64, raw: &str) -> Decoded<Option<TmuxWindow>> {
+    text(raw)
+        .map(|raw| {
+            TmuxWindow::from_owned(raw.to_owned()).map_err(|raw| {
+                DecodeError::new(
+                    table,
+                    row_id,
+                    format!("tmux_window: not a window name {raw:?}"),
+                )
+            })
+        })
+        .transpose()
+}
+
 /// A malformed window name is dropped, not refused.
 ///
 /// The card is still worth drawing without it; refusing would take the whole
@@ -354,21 +371,29 @@ pub fn work_package_link(row: &bindings::WorkPackageLink) -> Decoded<WorkPackage
 // module is the only consumer of it on the read path, and a column moving off
 // `""` should mean one place to change.
 //
-// None of the three can fail: they carry no timestamp and no foreign key.
-// `repo_paths.default_wrap_up_mode` is the one enum, and the module stores
-// only a wrap-up action there, so an unknown literal reads as no default.
+// Only `repo_paths` can fail: `default_wrap_up_mode` is its one enum.
 
 /// The store's `repo_paths` row.
-pub fn repo_path(row: &bindings::RepoPath) -> RepoPathRow {
-    RepoPathRow {
+pub fn repo_path(row: &bindings::RepoPath) -> Decoded<RepoPathRow> {
+    let default_wrap_up_mode = match text(&row.default_wrap_up_mode) {
+        None => None,
+        Some(raw) => Some(WrapUpMode::parse(raw).ok_or_else(|| {
+            DecodeError::new(
+                "repo_paths",
+                row.id,
+                format!("unknown default_wrap_up_mode {raw:?}"),
+            )
+        })?),
+    };
+    Ok(RepoPathRow {
         id: row.id,
         path: row.path.clone(),
         last_used: row.last_used.clone(),
         verify_command: text(&row.verify_command).map(str::to_owned),
         host: row.host.clone(),
         github_path: row.github_path.clone(),
-        default_wrap_up_mode: text(&row.default_wrap_up_mode).and_then(WrapUpMode::parse),
-    }
+        default_wrap_up_mode,
+    })
 }
 
 /// The store's `repo_base_branches` row.
@@ -595,9 +620,7 @@ pub fn agent(row: &bindings::Agent) -> Decoded<Agent> {
         )?,
         live_subagents: row.live_subagents,
         stop_pending: row.stop_pending,
-        // Lenient: only the board's background-wait tick reads it, and a
-        // value it cannot parse just means it does not ask the store yet.
-        stop_pending_at: text(&row.stop_pending_at).and_then(|raw| super::parse_datetime(raw).ok()),
+        stop_pending_at: timestamp(T, row.id, "stop_pending_at", &row.stop_pending_at)?,
         background_work: BackgroundWork {
             shells: row.background_shells,
             workflows: row.background_workflows,
@@ -708,7 +731,7 @@ pub fn orchestrator(row: &bindings::Orchestrator) -> Decoded<crate::models::Orch
         epic_id: EpicId(row.epic_id),
         host: row.host.clone(),
         name: row.name.clone(),
-        tmux_window: tmux_window(&row.tmux_window),
+        tmux_window: strict_tmux_window(T, row.id, &row.tmux_window)?,
         started_at: timestamp(T, row.id, "started_at", &row.started_at)?,
         restarted_once: row.restarted_once,
         session_died: row.session_died,

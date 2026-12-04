@@ -303,6 +303,85 @@ fn an_agent_row_decodes_with_its_vocabulary() {
     assert!(current.is_live());
 }
 
+/// A `stop_pending_at` that does not parse fails the agent row: read as
+/// absent, the background wait it times would never expire.
+#[test]
+fn an_agent_with_an_unparseable_stop_pending_at_fails() {
+    let row = bindings::Agent {
+        stop_pending: true,
+        stop_pending_at: "soon".into(),
+        ..agent_row()
+    };
+    let error = decode::agent(&row).unwrap_err().to_string();
+    assert!(error.contains("stop_pending_at"), "{error}");
+}
+
+/// The `tmux_window` soft-fail is for agent and request rows only: an
+/// orchestrator read as windowless reads as not live, and the board would
+/// start a second session (core.allium, "Storage Boundary Validation").
+#[test]
+fn an_orchestrator_with_a_malformed_window_fails() {
+    let row = bindings::Orchestrator {
+        id: 3,
+        epic_id: 9,
+        host: "host-a".into(),
+        name: "kwame".into(),
+        tmux_window: "%3".into(),
+        started_at: "2026-10-16 10:00:00.000".into(),
+        restarted_once: false,
+        session_died: false,
+        last_turn_at: String::new(),
+    };
+    let error = decode::orchestrator(&row).unwrap_err().to_string();
+    assert!(error.contains("tmux_window"), "{error}");
+
+    let named = bindings::Orchestrator {
+        tmux_window: "orch-9".into(),
+        ..row
+    };
+    assert!(decode::orchestrator(&named).unwrap().tmux_window.is_some());
+}
+
+fn repo_path_row(default_wrap_up_mode: &str) -> bindings::RepoPath {
+    bindings::RepoPath {
+        id: 2,
+        path: "/repo".into(),
+        last_used: "2026-10-16 10:00:00".into(),
+        verify_command: String::new(),
+        host: "host-a".into(),
+        github_path: String::new(),
+        default_wrap_up_mode: default_wrap_up_mode.into(),
+    }
+}
+
+/// An unknown default wrap-up mode fails the saved path rather than reading
+/// as "no default", and the board lists it.
+#[test]
+fn a_repo_path_with_an_unknown_default_wrap_up_mode_fails() {
+    let error = decode::repo_path(&repo_path_row("teleported"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("teleported"), "{error}");
+    assert_eq!(
+        decode::repo_path(&repo_path_row(""))
+            .unwrap()
+            .default_wrap_up_mode,
+        None
+    );
+
+    let shared = crate::sync::SharedRows::new();
+    shared.upsert_repo_path(&repo_path_row("rebase"));
+    shared.upsert_repo_path(&repo_path_row("teleported"));
+    assert!(shared.repo_paths().is_empty());
+    assert!(shared
+        .unreadable_rows()
+        .iter()
+        .any(|r| r.kind == crate::models::row_kind::REPO_PATH && r.key == "2"));
+    shared.upsert_repo_path(&repo_path_row("rebase"));
+    assert_eq!(shared.repo_paths(), vec!["/repo".to_string()]);
+    assert!(shared.unreadable_rows().is_empty());
+}
+
 /// A state, start mode or end reason this binary does not know fails the row
 /// rather than being guessed.
 #[test]

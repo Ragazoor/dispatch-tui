@@ -120,7 +120,7 @@ impl SessionRig {
     }
 
     async fn state(&self, id: SessionRequestId) -> SessionRequestState {
-        self.db.session_request(id).await.unwrap().state
+        self.db.session_request(id).await.unwrap().unwrap().state
     }
 
     /// The exit_session row of a close of `task`, accepted by the module.
@@ -408,7 +408,11 @@ async fn startup_fails_interrupted_rows_kills_their_windows_then_serves_requeste
     let interrupted_close = r.close(interrupted_task).await;
     // The previous board claimed the teardown, then died before it ran.
     assert!(r.db.claim_session_request(interrupted_close).await.unwrap());
-    let interrupted_row = r.db.session_request(interrupted_close).await.unwrap();
+    let interrupted_row =
+        r.db.session_request(interrupted_close)
+            .await
+            .unwrap()
+            .unwrap();
     assert_eq!(interrupted_row.kind, SessionRequestKind::ExitSession);
 
     let waiting_task = r.running_task().await;
@@ -416,7 +420,11 @@ async fn startup_fails_interrupted_rows_kills_their_windows_then_serves_requeste
 
     join_all(r.rt.recover_session_requests().await).await;
 
-    let failed = r.db.session_request(interrupted_close).await.unwrap();
+    let failed =
+        r.db.session_request(interrupted_close)
+            .await
+            .unwrap()
+            .unwrap();
     assert_eq!(failed.state, SessionRequestState::Failed);
     assert_eq!(failed.reason.as_deref(), Some("host restarted"));
     assert_eq!(
@@ -443,7 +451,7 @@ async fn startup_does_not_resume_an_interrupted_rebase() {
 
     join_all(r.rt.recover_session_requests().await).await;
 
-    let row = r.db.session_request(id).await.unwrap();
+    let row = r.db.session_request(id).await.unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("host restarted"));
     assert!(runner.recorded_calls().is_empty());

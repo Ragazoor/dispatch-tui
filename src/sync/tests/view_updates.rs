@@ -519,6 +519,22 @@ fn package(created_at: &str) -> bindings::WorkPackage {
     }
 }
 
+/// A feed request read by id that the board cannot decode is an error, not
+/// absent (observability.allium: `ReadByIdReportsAnUnreadableRequestRow`).
+#[test]
+fn reading_an_undecodable_feed_request_by_id_is_an_error() {
+    let rows = SharedRows::new();
+    rows.upsert_feed_request(&bindings::FeedRequest {
+        state: "teleporting".into(),
+        ..feed_request_row()
+    });
+    let error = rows
+        .feed_request(crate::models::FeedRequestId(7))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("teleporting"), "{error}");
+}
+
 fn feed_request_row() -> bindings::FeedRequest {
     bindings::FeedRequest {
         id: 7,

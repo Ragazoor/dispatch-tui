@@ -51,6 +51,7 @@ fn a_requested_row_decodes_with_its_sentinels_absent() {
 
     let row = rows
         .dispatch_request(DispatchRequestId(3))
+        .unwrap()
         .expect("the delivered row is readable");
     assert_eq!(row.id, DispatchRequestId(3));
     assert_eq!(row.task_id, TaskId(7));
@@ -92,7 +93,10 @@ fn finished_rows_decode_their_outcome() {
         ..requested_row(2)
     });
 
-    let dispatched = rows.dispatch_request(DispatchRequestId(1)).unwrap();
+    let dispatched = rows
+        .dispatch_request(DispatchRequestId(1))
+        .unwrap()
+        .unwrap();
     assert_eq!(dispatched.state, DispatchRequestState::Dispatched);
     assert_eq!(dispatched.worktree.as_deref(), Some("/repo/.worktrees/7-t"));
     assert_eq!(
@@ -102,7 +106,10 @@ fn finished_rows_decode_their_outcome() {
     assert_eq!(dispatched.finished_at, Some(at("2026-10-11 12:00:09.000")));
     assert!(!dispatched.is_open());
 
-    let failed = rows.dispatch_request(DispatchRequestId(2)).unwrap();
+    let failed = rows
+        .dispatch_request(DispatchRequestId(2))
+        .unwrap()
+        .unwrap();
     assert_eq!(failed.state, DispatchRequestState::Failed);
     assert_eq!(failed.reason.as_deref(), Some("deadline passed"));
     assert!(failed.worktree.is_none());
@@ -119,8 +126,75 @@ fn an_undecodable_row_is_dropped() {
         state: "teleporting".into(),
         ..requested_row(4)
     });
-    assert!(rows.dispatch_request(DispatchRequestId(4)).is_none());
     assert!(rows.dispatch_requests().is_empty());
+}
+
+/// A read by id of a row the board holds but cannot decode is an error naming
+/// it, never "no such request" (observability.allium:
+/// `ReadByIdReportsAnUnreadableRequestRow`).
+#[test]
+fn reading_an_undecodable_row_by_id_is_an_error() {
+    let rows = SharedRows::new();
+    rows.upsert_dispatch_request(&bindings::DispatchRequest {
+        state: "teleporting".into(),
+        ..requested_row(4)
+    });
+    let error = rows
+        .dispatch_request(DispatchRequestId(4))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("teleporting"), "{error}");
+    assert!(rows
+        .dispatch_request(DispatchRequestId(5))
+        .unwrap()
+        .is_none());
+
+    rows.upsert_dispatch_request(&requested_row(4));
+    assert!(rows
+        .dispatch_request(DispatchRequestId(4))
+        .unwrap()
+        .is_some());
+}
+
+/// A task's latest request is the newest row, readable or not: an unreadable
+/// newest row is an error, not the next older one.
+#[test]
+fn the_latest_request_of_a_task_does_not_skip_an_undecodable_one() {
+    let rows = SharedRows::new();
+    rows.upsert_dispatch_request(&requested_row(3));
+    rows.upsert_dispatch_request(&bindings::DispatchRequest {
+        state: "teleporting".into(),
+        ..requested_row(4)
+    });
+    let error = rows
+        .latest_dispatch_request_for_task(TaskId(7))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("teleporting"), "{error}");
+
+    rows.upsert_dispatch_request(&requested_row(5));
+    let latest = rows.latest_dispatch_request_for_task(TaskId(7)).unwrap();
+    assert_eq!(latest.map(|r| r.id), Some(DispatchRequestId(5)));
+
+    rows.remove_dispatch_request(5);
+    rows.remove_dispatch_request(4);
+    let latest = rows.latest_dispatch_request_for_task(TaskId(7)).unwrap();
+    assert_eq!(latest.map(|r| r.id), Some(DispatchRequestId(3)));
+}
+
+/// The task an unreadable row names is forgotten when its view row leaves.
+#[test]
+fn a_retired_undecodable_row_no_longer_counts_as_the_latest() {
+    let rows = SharedRows::new();
+    rows.upsert_dispatch_request(&requested_row(3));
+    let bad = bindings::DispatchRequest {
+        state: "teleporting".into(),
+        ..requested_row(4)
+    };
+    rows.upsert_dispatch_request(&bad);
+    rows.retire_dispatch_request(&bad);
+    let latest = rows.latest_dispatch_request_for_task(TaskId(7)).unwrap();
+    assert_eq!(latest.map(|r| r.id), Some(DispatchRequestId(3)));
 }
 
 /// A delete from the subscription removes the row.
@@ -129,5 +203,8 @@ fn a_removed_row_is_gone() {
     let rows = SharedRows::new();
     rows.upsert_dispatch_request(&requested_row(5));
     rows.remove_dispatch_request(5);
-    assert!(rows.dispatch_request(DispatchRequestId(5)).is_none());
+    assert!(rows
+        .dispatch_request(DispatchRequestId(5))
+        .unwrap()
+        .is_none());
 }

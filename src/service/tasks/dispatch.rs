@@ -299,7 +299,13 @@ impl TaskService {
     }
 
     async fn row_reason(&self, id: DispatchRequestId) -> Option<String> {
-        self.db.dispatch_request(id).await.and_then(|r| r.reason)
+        match self.db.dispatch_request(id).await {
+            Ok(row) => row.and_then(|r| r.reason),
+            Err(e) => {
+                tracing::warn!(request = id.0, "could not read the recorded failure: {e:#}");
+                None
+            }
+        }
     }
 
     /// The provisioning-failure rollback, after the fact: the window this

@@ -233,6 +233,9 @@ struct Rows {
     dispatch_requests: BTreeMap<i64, DispatchRequest>,
     /// The raw rows behind `dispatch_requests`, for `retire_dispatch_request`.
     raw_dispatch_requests: BTreeMap<i64, bindings::DispatchRequest>,
+    /// `request id -> task id` of each dispatch request listed as unreadable,
+    /// so a task's latest request is not answered by an older readable one.
+    unreadable_dispatch_tasks: BTreeMap<i64, i64>,
     /// `store-split.allium: SessionRequest`. Arrive scoped to THIS host by the subscription's
     /// `WHERE host = …` (`sync.allium: SubscribeToThisHostsSessionRequests`),
     /// in every state, so nothing here filters by host or state.
@@ -289,6 +292,28 @@ impl Rows {
 
     fn unmark_unreadable(&mut self, kind: &'static str, key: impl ToString) -> bool {
         self.unreadable.remove(&(kind, key.to_string())).is_some()
+    }
+
+    /// The row `key` of `map`, or the error naming it when it is listed as
+    /// unreadable (observability.allium: `ReadByIdReportsAnUnreadableRequestRow`).
+    fn by_id<T: Clone>(
+        &self,
+        kind: &'static str,
+        key: i64,
+        map: &BTreeMap<i64, T>,
+    ) -> anyhow::Result<Option<T>> {
+        self.unreadable_error(kind, key)?;
+        Ok(map.get(&key).cloned())
+    }
+
+    fn unreadable_error(&self, kind: &'static str, key: i64) -> anyhow::Result<()> {
+        match self.unreadable.get(&(kind, key.to_string())) {
+            Some(u) => Err(anyhow::anyhow!(crate::models::cannot_decode(
+                format!("{kind} {key}"),
+                &u.reason
+            ))),
+            None => Ok(()),
+        }
     }
 
     /// Forget the listing of `kind` `key` only while it is `old`'s, as
@@ -430,6 +455,7 @@ impl Rows {
             && self.raw_work_package_links.is_empty()
             && self.dispatch_requests.is_empty()
             && self.raw_dispatch_requests.is_empty()
+            && self.unreadable_dispatch_tasks.is_empty()
             && self.session_requests.is_empty()
             && self.raw_session_requests.is_empty()
             && self.feed_requests.is_empty()
@@ -638,15 +664,24 @@ impl SharedRows {
     }
 
     pub fn upsert_repo_path(&self, row: &bindings::RepoPath) {
-        let value = decode::repo_path(row);
-        self.write(|rows| {
-            rows.repo_paths.insert(value.id, value);
-            true
-        });
+        match decode::repo_path(row) {
+            Ok(value) => self.write(|rows| {
+                rows.unmark_unreadable(row_kind::REPO_PATH, value.id);
+                rows.repo_paths.insert(value.id, value);
+                true
+            }),
+            Err(e) => self.write(|rows| {
+                let removed = rows.repo_paths.remove(&row.id).is_some();
+                rows.mark_unreadable(row_kind::REPO_PATH, row.id, &e, row) || removed
+            }),
+        }
     }
 
     pub fn remove_repo_path(&self, id: i64) {
-        self.write(|rows| rows.repo_paths.remove(&id).is_some());
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::REPO_PATH, id);
+            rows.repo_paths.remove(&id).is_some() || unmarked
+        });
     }
 
     pub fn upsert_repo_base_branch(&self, row: &bindings::RepoBaseBranch) {
@@ -835,9 +870,20 @@ impl SharedRows {
         self.read(|rows| rows.ready_marks.values().cloned().collect())
     }
 
-    /// The tasks with a ready mark (`core.allium: ReadyMark`), ascending.
+    /// The tasks with a ready mark (`core.allium: ReadyMark`) that decodes,
+    /// ascending; an unreadable mark is listed, not read as a mark.
     pub fn ready_task_ids(&self) -> Vec<TaskId> {
-        self.read(|rows| rows.ready_marks.keys().map(|id| TaskId(*id)).collect())
+        self.read(|rows| {
+            rows.ready_marks
+                .keys()
+                .filter(|id| {
+                    !rows
+                        .unreadable
+                        .contains_key(&(row_kind::READY_MARK, id.to_string()))
+                })
+                .map(|id| TaskId(*id))
+                .collect()
+        })
     }
 
     pub fn upsert_orchestrator(&self, row: &bindings::Orchestrator) {
@@ -1135,6 +1181,7 @@ impl SharedRows {
         match decode::dispatch_request(row) {
             Ok(request) => self.write(|rows| {
                 rows.unmark_unreadable(row_kind::DISPATCH_REQUEST, row.id);
+                rows.unreadable_dispatch_tasks.remove(&row.id);
                 rows.raw_dispatch_requests.insert(row.id, row.clone());
                 rows.dispatch_requests.insert(request.id.0, request);
                 true
@@ -1142,6 +1189,7 @@ impl SharedRows {
             Err(e) => {
                 self.write(|rows| {
                     rows.raw_dispatch_requests.remove(&row.id);
+                    rows.unreadable_dispatch_tasks.insert(row.id, row.task_id);
                     let removed = rows.dispatch_requests.remove(&row.id).is_some();
                     rows.mark_unreadable(row_kind::DISPATCH_REQUEST, row.id, &e, row) || removed
                 });
@@ -1152,6 +1200,7 @@ impl SharedRows {
     pub fn remove_dispatch_request(&self, id: i64) {
         self.write(|rows| {
             let unmarked = rows.unmark_unreadable(row_kind::DISPATCH_REQUEST, id);
+            rows.unreadable_dispatch_tasks.remove(&id);
             rows.raw_dispatch_requests.remove(&id);
             rows.dispatch_requests.remove(&id).is_some() || unmarked
         });
@@ -1258,9 +1307,9 @@ impl SharedRows {
         self.read(|rows| rows.feed_requests.values().cloned().collect())
     }
 
-    /// One feed request row by id.
-    pub fn feed_request(&self, id: FeedRequestId) -> Option<FeedRequest> {
-        self.read(|rows| rows.feed_requests.get(&id.0).cloned())
+    /// One feed request row by id; an error when it is unreadable.
+    pub fn feed_request(&self, id: FeedRequestId) -> anyhow::Result<Option<FeedRequest>> {
+        self.read(|rows| rows.by_id(row_kind::FEED_REQUEST, id.0, &rows.feed_requests))
     }
 
     pub fn remove_session_request(&self, id: i64) {
@@ -1419,7 +1468,13 @@ impl SharedRows {
 
     pub fn retire_dispatch_request(&self, old: &bindings::DispatchRequest) {
         if decode::dispatch_request(old).is_err() {
-            self.write(|rows| rows.retire_unreadable(row_kind::DISPATCH_REQUEST, old.id, old));
+            self.write(|rows| {
+                let held = rows.retire_unreadable(row_kind::DISPATCH_REQUEST, old.id, old);
+                if held {
+                    rows.unreadable_dispatch_tasks.remove(&old.id);
+                }
+                held
+            });
             return;
         }
         self.write(|rows| {
@@ -1708,9 +1763,12 @@ impl SharedRows {
         })
     }
 
-    /// One dispatch request row by id.
-    pub fn dispatch_request(&self, id: DispatchRequestId) -> Option<DispatchRequest> {
-        self.read(|rows| rows.dispatch_requests.get(&id.0).cloned())
+    /// One dispatch request row by id; an error when it is unreadable.
+    pub fn dispatch_request(
+        &self,
+        id: DispatchRequestId,
+    ) -> anyhow::Result<Option<DispatchRequest>> {
+        self.read(|rows| rows.by_id(row_kind::DISPATCH_REQUEST, id.0, &rows.dispatch_requests))
     }
 
     /// Every dispatch request row this subscription holds — this host's, in
@@ -1735,9 +1793,9 @@ impl SharedRows {
         })
     }
 
-    /// One session request row by id.
-    pub fn session_request(&self, id: SessionRequestId) -> Option<SessionRequest> {
-        self.read(|rows| rows.session_requests.get(&id.0).cloned())
+    /// One session request row by id; an error when it is unreadable.
+    pub fn session_request(&self, id: SessionRequestId) -> anyhow::Result<Option<SessionRequest>> {
+        self.read(|rows| rows.by_id(row_kind::SESSION_REQUEST, id.0, &rows.session_requests))
     }
 
     /// Every session request row this subscription holds — this host's, in
@@ -1747,14 +1805,30 @@ impl SharedRows {
     }
 
     /// `task`'s most recent dispatch request (the highest id), if this
-    /// subscription holds one.
-    pub fn latest_dispatch_request_for_task(&self, task: TaskId) -> Option<DispatchRequest> {
+    /// subscription holds one; an error when that one is unreadable.
+    pub fn latest_dispatch_request_for_task(
+        &self,
+        task: TaskId,
+    ) -> anyhow::Result<Option<DispatchRequest>> {
         self.read(|rows| {
-            rows.dispatch_requests
+            let readable = rows
+                .dispatch_requests
                 .values()
                 .rev()
-                .find(|r| r.task_id == task)
-                .cloned()
+                .find(|r| r.task_id == task);
+            let unreadable = rows
+                .unreadable_dispatch_tasks
+                .iter()
+                .rev()
+                .find(|(_, t)| **t == task.0)
+                .map(|(id, _)| *id);
+            match (readable, unreadable) {
+                (Some(r), Some(id)) if id < r.id.0 => Ok(Some(r.clone())),
+                (_, Some(id)) => rows
+                    .unreadable_error(row_kind::DISPATCH_REQUEST, id)
+                    .map(|()| None),
+                (r, None) => Ok(r.cloned()),
+            }
         })
     }
 

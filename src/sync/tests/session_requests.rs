@@ -51,6 +51,7 @@ fn a_requested_wrap_up_row_decodes_with_its_sentinels_absent() {
 
     let row = rows
         .session_request(SessionRequestId(3))
+        .unwrap()
         .expect("the delivered row is readable");
     assert_eq!(row.id, SessionRequestId(3));
     assert_eq!(row.task_id, TaskId(7));
@@ -88,7 +89,7 @@ fn a_done_wrap_up_with_no_host_work_has_no_deadline() {
         ..requested_row(4)
     });
 
-    let row = rows.session_request(SessionRequestId(4)).unwrap();
+    let row = rows.session_request(SessionRequestId(4)).unwrap().unwrap();
     assert_eq!(row.action, WrapUpMode::Pr);
     assert_eq!(row.state, SessionRequestState::Done);
     assert!(row.deadline.is_none());
@@ -114,7 +115,7 @@ fn an_exit_session_row_decodes_its_references() {
         ..requested_row(5)
     });
 
-    let row = rows.session_request(SessionRequestId(5)).unwrap();
+    let row = rows.session_request(SessionRequestId(5)).unwrap().unwrap();
     assert_eq!(row.kind, SessionRequestKind::ExitSession);
     assert_eq!(row.pr_url.as_deref(), Some("https://github.com/o/r/pull/9"));
     assert_eq!(row.wrap_up_request, Some(SessionRequestId(3)));
@@ -134,7 +135,7 @@ fn a_failed_row_decodes_its_reason() {
         ..requested_row(6)
     });
 
-    let row = rows.session_request(SessionRequestId(6)).unwrap();
+    let row = rows.session_request(SessionRequestId(6)).unwrap().unwrap();
     assert_eq!(row.state, SessionRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("deadline passed"));
     assert_eq!(row.claimed_at, Some(at("2026-10-12 12:00:01.000")));
@@ -158,9 +159,13 @@ fn an_undecodable_row_is_dropped() {
             action: action.into(),
             ..requested_row(8)
         });
+        let error = rows
+            .session_request(SessionRequestId(8))
+            .expect_err("an unreadable row is an error, not absent")
+            .to_string();
         assert!(
-            rows.session_request(SessionRequestId(8)).is_none(),
-            "{state}/{kind}/{action} must not be readable"
+            error.contains("cannot decode"),
+            "{state}/{kind}/{action}: {error}"
         );
     }
     assert!(rows.session_requests().is_empty());
@@ -178,7 +183,10 @@ fn a_removed_row_is_gone_and_the_rest_are_ordered_by_id() {
 
     let ids: Vec<i64> = rows.session_requests().iter().map(|r| r.id.0).collect();
     assert_eq!(ids, vec![9, 11]);
-    assert!(rows.session_request(SessionRequestId(10)).is_none());
+    assert!(rows
+        .session_request(SessionRequestId(10))
+        .unwrap()
+        .is_none());
 }
 
 /// Rows move the change signal a waiting `wrap_up` wakes on, like any other

@@ -313,7 +313,11 @@ async fn exit_session_in_an_epic_leaves_its_backlog_subtask_alone() {
     assert!(untouched.worktree.is_none());
     assert!(untouched.tmux_window.is_none());
     assert!(
-        fx.db.latest_dispatch_request_for_task(next).await.is_none(),
+        fx.db
+            .latest_dispatch_request_for_task(next)
+            .await
+            .unwrap()
+            .is_none(),
         "closing a session must not request a dispatch"
     );
 }

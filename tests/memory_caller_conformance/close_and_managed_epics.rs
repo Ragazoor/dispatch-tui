@@ -294,7 +294,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
                 .await
                 .unwrap(),
         );
-        wait_for!(rows_real.session_request(r_open).is_some());
+        wait_for!(rows_real.session_request(r_open).unwrap().is_some());
         both_applied(
             real.update_task(
                 unseen,
@@ -326,12 +326,21 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
         assert_eq!(real_rows.len(), 1, "one close row, not two");
         assert_eq!(real_rows, mem_rows);
         assert_eq!(
-            rows_real.session_request(r_open).map(|r| session_shape(&r)),
-            rows_mem.session_request(m_open).map(|r| session_shape(&r)),
+            rows_real
+                .session_request(r_open)
+                .unwrap()
+                .map(|r| session_shape(&r)),
+            rows_mem
+                .session_request(m_open)
+                .unwrap()
+                .map(|r| session_shape(&r)),
             "the open wrap_up is failed the same way"
         );
         assert_eq!(
-            rows_real.session_request(r_open).and_then(|r| r.reason),
+            rows_real
+                .session_request(r_open)
+                .unwrap()
+                .and_then(|r| r.reason),
             Some("task closed".to_string())
         );
         same_task(unseen);
@@ -375,7 +384,7 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
             ReducerOutcome::Applied(ids) => SessionRequestId(ids[0]),
             other => panic!("{other:?}"),
         };
-        wait_for!(rows_real.session_request(r_stuck).is_some());
+        wait_for!(rows_real.session_request(r_stuck).unwrap().is_some());
 
         both_applied(
             real.close_task(task, "host-a".into(), "operator".to_string())
@@ -387,13 +396,18 @@ fn memory_caller_closes_tasks_and_provisions_managed_epics_like_the_real_module(
         );
         wait_for!(rows_real
             .session_request(r_stuck)
+            .unwrap()
             .is_some_and(|r| r.reason.as_deref() == Some("task closed")));
         wait_for!(!close_shapes(task).0.is_empty());
         assert_eq!(
             rows_real
                 .session_request(r_stuck)
+                .unwrap()
                 .map(|r| session_shape(&r)),
-            rows_mem.session_request(m_stuck).map(|r| session_shape(&r)),
+            rows_mem
+                .session_request(m_stuck)
+                .unwrap()
+                .map(|r| session_shape(&r)),
             "the stuck wrap_up is failed the same way"
         );
         let (real_close, mem_close) = close_shapes(task);

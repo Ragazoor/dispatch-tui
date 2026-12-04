@@ -104,7 +104,7 @@ async fn the_owning_host_claims_and_reports_a_request() {
         .applied()
         .unwrap();
     assert_eq!(
-        rows.feed_request(id).unwrap().state,
+        rows.feed_request(id).unwrap().unwrap().state,
         FeedRequestState::Running
     );
     caller
@@ -113,7 +113,10 @@ async fn the_owning_host_claims_and_reports_a_request() {
         .unwrap()
         .applied()
         .unwrap();
-    assert_eq!(rows.feed_request(id).unwrap().state, FeedRequestState::Done);
+    assert_eq!(
+        rows.feed_request(id).unwrap().unwrap().state,
+        FeedRequestState::Done
+    );
     let missing = caller
         .claim_feed_request(FeedRequestId(99), "laptop".into())
         .await
@@ -388,7 +391,7 @@ async fn only_a_feed_write_prunes_an_old_finished_feed_request() {
         .applied()
         .unwrap();
     assert!(
-        rows.feed_request(old).is_some(),
+        rows.feed_request(old).unwrap().is_some(),
         "a dispatch request does not sweep feed_requests"
     );
 
@@ -399,7 +402,7 @@ async fn only_a_feed_write_prunes_an_old_finished_feed_request() {
         .applied()
         .unwrap();
     assert!(
-        rows.feed_request(old).is_none(),
+        rows.feed_request(old).unwrap().is_none(),
         "the next feed write sweeps the 15-day-old finished row"
     );
 }

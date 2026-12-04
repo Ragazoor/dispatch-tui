@@ -118,6 +118,7 @@ async fn request_dispatch_claims_the_task_and_writes_a_requested_row() {
 
     let row = rows
         .dispatch_request(id)
+        .unwrap()
         .expect("the row reaches SharedRows");
     assert_eq!(row.task_id, task);
     assert_eq!(row.host, HOST);
@@ -164,20 +165,23 @@ async fn request_dispatch_derives_the_mode_only_when_none_is_named() {
     let q = request_id(request(&caller, quick, HOST, "quick", "quick").await);
 
     assert_eq!(
-        rows.dispatch_request(r).unwrap().mode,
+        rows.dispatch_request(r).unwrap().unwrap().mode,
         DispatchMode::Research
     );
     assert_eq!(
-        rows.dispatch_request(p).unwrap().mode,
+        rows.dispatch_request(p).unwrap().unwrap().mode,
         DispatchMode::Dispatch
     );
-    assert_eq!(rows.dispatch_request(q).unwrap().mode, DispatchMode::Quick);
     assert_eq!(
-        rows.dispatch_request(p).unwrap().origin,
+        rows.dispatch_request(q).unwrap().unwrap().mode,
+        DispatchMode::Quick
+    );
+    assert_eq!(
+        rows.dispatch_request(p).unwrap().unwrap().origin,
         DispatchOrigin::User
     );
     assert_eq!(
-        rows.dispatch_request(q).unwrap().origin,
+        rows.dispatch_request(q).unwrap().unwrap().origin,
         DispatchOrigin::Quick
     );
 }
@@ -299,7 +303,7 @@ async fn claim_dispatch_request_is_the_hosts_and_happens_once() {
         .await
         .unwrap()
         .won());
-    let row = rows.dispatch_request(id).unwrap();
+    let row = rows.dispatch_request(id).unwrap().unwrap();
     assert_eq!(row.state, DispatchRequestState::Provisioning);
     assert!(row.claimed_at.is_some());
 
@@ -336,7 +340,7 @@ async fn report_dispatch_provisioned_records_the_result_on_the_row_and_the_task(
         .unwrap();
     assert!(outcome.won(), "{outcome:?}");
 
-    let row = rows.dispatch_request(id).unwrap();
+    let row = rows.dispatch_request(id).unwrap().unwrap();
     assert_eq!(row.state, DispatchRequestState::Dispatched);
     assert_eq!(row.worktree.as_deref(), Some("/repo/.worktrees/1-t"));
     assert_eq!(row.tmux_window.as_ref().map(|w| w.as_str()), Some("task-1"));
@@ -357,7 +361,7 @@ async fn report_dispatch_provisioned_records_whether_the_worktree_was_reused() {
     let (caller, rows) = caller();
     let (_task, id) = provisioning_request(&caller).await;
     assert!(
-        !rows.dispatch_request(id).unwrap().reused_worktree,
+        !rows.dispatch_request(id).unwrap().unwrap().reused_worktree,
         "false until reported"
     );
 
@@ -366,7 +370,7 @@ async fn report_dispatch_provisioned_records_whether_the_worktree_was_reused() {
         .await
         .unwrap();
 
-    assert!(rows.dispatch_request(id).unwrap().reused_worktree);
+    assert!(rows.dispatch_request(id).unwrap().unwrap().reused_worktree);
 }
 
 /// `HostRepeatsDispatchedReport`: a host whose report got no answer sends it
@@ -381,7 +385,7 @@ async fn a_repeated_dispatched_report_is_accepted_and_changes_nothing() {
         .await
         .unwrap()
         .won());
-    let row = rows.dispatch_request(id).unwrap();
+    let row = rows.dispatch_request(id).unwrap().unwrap();
     let stored = rows.task(task).unwrap();
 
     clock.advance(chrono::Duration::seconds(120));
@@ -390,7 +394,7 @@ async fn a_repeated_dispatched_report_is_accepted_and_changes_nothing() {
         .await
         .unwrap();
     assert!(again.won(), "{again:?}");
-    assert_eq!(rows.dispatch_request(id).unwrap(), row);
+    assert_eq!(rows.dispatch_request(id).unwrap().unwrap(), row);
     assert_eq!(rows.task(task).unwrap().updated_at, stored.updated_at);
 
     let other = caller
@@ -419,7 +423,7 @@ async fn a_dispatched_report_past_the_deadline_is_refused() {
         other => panic!("a report past the deadline must be refused, got {other:?}"),
     }
     assert_eq!(
-        rows.dispatch_request(id).unwrap().state,
+        rows.dispatch_request(id).unwrap().unwrap().state,
         DispatchRequestState::Provisioning
     );
     assert!(rows.task(task).unwrap().worktree.is_none());
@@ -485,7 +489,7 @@ async fn report_dispatch_failed_fails_the_row_and_releases_the_claim() {
         .unwrap()
         .won());
 
-    let row = rows.dispatch_request(id).unwrap();
+    let row = rows.dispatch_request(id).unwrap().unwrap();
     assert_eq!(row.state, DispatchRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("git worktree add failed"));
     assert!(row.finished_at.is_some());
@@ -528,7 +532,7 @@ async fn a_failure_does_not_release_a_task_that_moved_on() {
 
     assert_eq!(rows.task(task).unwrap().status, TaskStatus::Running);
     assert_eq!(
-        rows.dispatch_request(id).unwrap().state,
+        rows.dispatch_request(id).unwrap().unwrap().state,
         DispatchRequestState::Failed
     );
 }
@@ -544,7 +548,7 @@ async fn the_backstop_fails_an_open_row_and_a_late_report_is_refused() {
 
     assert!(caller.expire_dispatch_request(id).won());
 
-    let row = rows.dispatch_request(id).unwrap();
+    let row = rows.dispatch_request(id).unwrap().unwrap();
     assert_eq!(row.state, DispatchRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("timed out"));
     assert_eq!(rows.task(task).unwrap().status, TaskStatus::Backlog);
@@ -574,14 +578,14 @@ async fn the_backstop_leaves_a_finished_row_alone() {
         .await
         .unwrap();
 
-    let before = rows.dispatch_request(id).unwrap();
+    let before = rows.dispatch_request(id).unwrap().unwrap();
 
     assert!(
         caller.expire_dispatch_request(id).won(),
         "the module's expiry answers Ok on a finished row, so the double does too"
     );
 
-    assert_eq!(rows.dispatch_request(id).unwrap(), before);
+    assert_eq!(rows.dispatch_request(id).unwrap().unwrap(), before);
     assert_eq!(before.state, DispatchRequestState::Dispatched);
 }
 
@@ -614,7 +618,7 @@ async fn fail_interrupted_fails_only_this_hosts_provisioning_rows() {
         .unwrap()
         .won());
 
-    let row = rows.dispatch_request(interrupted).unwrap();
+    let row = rows.dispatch_request(interrupted).unwrap().unwrap();
     assert_eq!(row.state, DispatchRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("host restarted"));
     assert_eq!(
@@ -623,12 +627,12 @@ async fn fail_interrupted_fails_only_this_hosts_provisioning_rows() {
     );
 
     assert_eq!(
-        rows.dispatch_request(waiting).unwrap().state,
+        rows.dispatch_request(waiting).unwrap().unwrap().state,
         DispatchRequestState::Requested,
         "D5: a requested row is picked up, not failed"
     );
     assert_eq!(
-        rows.dispatch_request(other).unwrap().state,
+        rows.dispatch_request(other).unwrap().unwrap().state,
         DispatchRequestState::Provisioning,
         "another host's row is not this restart's to fail"
     );
@@ -677,7 +681,7 @@ async fn deleting_a_task_removes_its_request_rows() {
 
     for id in [single_req, batched_req] {
         assert!(
-            rows.dispatch_request(id).is_none(),
+            rows.dispatch_request(id).unwrap().is_none(),
             "the rows go with their task"
         );
     }
@@ -698,7 +702,7 @@ async fn close_task_fails_an_open_dispatch_request() {
         .applied()
         .unwrap();
 
-    let row = rows.dispatch_request(id).unwrap();
+    let row = rows.dispatch_request(id).unwrap().unwrap();
     assert_eq!(row.state, DispatchRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("task closed"));
     assert_eq!(rows.task(task).unwrap().status, TaskStatus::Done);
@@ -732,9 +736,15 @@ async fn a_new_request_prunes_old_finished_dispatch_rows() {
         .unwrap();
     let next = request_id(request(&caller, next_task, HOST, "user", "dispatch").await);
 
-    assert!(rows.dispatch_request(old).is_none(), "15+ days old: pruned");
-    assert!(rows.dispatch_request(recent).is_some(), "1 day old: kept");
-    assert!(rows.dispatch_request(next).is_some(), "open: kept");
+    assert!(
+        rows.dispatch_request(old).unwrap().is_none(),
+        "15+ days old: pruned"
+    );
+    assert!(
+        rows.dispatch_request(recent).unwrap().is_some(),
+        "1 day old: kept"
+    );
+    assert!(rows.dispatch_request(next).unwrap().is_some(), "open: kept");
 }
 
 /// The double's rows carry the same vocabulary the module stores, so the board
@@ -773,7 +783,7 @@ async fn a_request_records_its_caller_as_requested_by() {
 
     let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
 
-    assert_eq!(rows.dispatch_request(id).unwrap().requested_by, ME);
+    assert_eq!(rows.dispatch_request(id).unwrap().unwrap().requested_by, ME);
 }
 
 /// Naming a host somebody else owns, an ownerless host or an unregistered one
@@ -839,11 +849,11 @@ async fn claims_reports_and_the_sweep_are_refused_for_a_host_the_caller_does_not
         .unwrap()
         .won());
     assert_eq!(
-        rows.dispatch_request(waiting).unwrap().state,
+        rows.dispatch_request(waiting).unwrap().unwrap().state,
         DispatchRequestState::Requested
     );
     assert_eq!(
-        rows.dispatch_request(provisioning).unwrap().state,
+        rows.dispatch_request(provisioning).unwrap().unwrap().state,
         DispatchRequestState::Provisioning
     );
 }
@@ -875,7 +885,7 @@ async fn moving_back_to_backlog_fails_a_waiting_request() {
         .await
         .unwrap();
 
-    let row = rows.dispatch_request(id).unwrap();
+    let row = rows.dispatch_request(id).unwrap().unwrap();
     assert_eq!(row.state, DispatchRequestState::Failed);
     assert_eq!(row.reason.as_deref(), Some("task moved back to backlog"));
     assert!(
@@ -898,7 +908,7 @@ async fn moving_back_to_backlog_refuses_the_provisioning_report() {
         .await
         .unwrap();
     assert_eq!(
-        rows.dispatch_request(id).unwrap().state,
+        rows.dispatch_request(id).unwrap().unwrap().state,
         DispatchRequestState::Provisioning
     );
     assert!(matches!(
@@ -949,7 +959,7 @@ async fn moving_to_done_gives_up_the_launch() {
         .await
         .unwrap();
 
-    let row = rows.dispatch_request(waiting_id).unwrap();
+    let row = rows.dispatch_request(waiting_id).unwrap().unwrap();
     assert_eq!(row.reason.as_deref(), Some("task moved to done"));
     let report = caller
         .report_dispatch_provisioned(id, HOST.into(), "/wt/x".into(), "task-x".into(), false)
