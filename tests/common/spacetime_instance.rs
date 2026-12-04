@@ -524,7 +524,23 @@ impl Instance {
         run(None, &argv.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
+    /// Call `reducer`. A transport error on the CLI's lookups before the
+    /// reducer request (see [`call_failed_before_send`]) is retried once; one
+    /// on the reducer request itself is returned as it is, since the store may
+    /// have applied it.
     pub fn call(&self, reducer: &str, args: &[&str]) -> std::process::Output {
+        let first = self.call_once(reducer, args);
+        if !first.status.success()
+            && call_failed_before_send(&String::from_utf8_lossy(&first.stderr))
+        {
+            let second = self.call_once(reducer, args);
+            self.report_a_lost_server(&second);
+            return second;
+        }
+        first
+    }
+
+    fn call_once(&self, reducer: &str, args: &[&str]) -> std::process::Output {
         let mut argv = vec![
             self.config_arg(),
             "call".into(),
@@ -673,6 +689,21 @@ pub fn is_transport_error(stderr: &str) -> bool {
     ]
     .iter()
     .any(|needle| lower.contains(needle))
+}
+
+/// Whether a failed `spacetime call` lost its connection before it sent the
+/// reducer request.
+///
+/// The CLI first fetches the database's `/identity` and `/schema`, then posts
+/// to `/call/<reducer>`; its transport errors name the URL they were sending
+/// to.
+pub fn call_failed_before_send(stderr: &str) -> bool {
+    let Some(rest) = stderr.split("error sending request for url (").nth(1) else {
+        return false;
+    };
+    let url = rest.split(')').next().unwrap_or_default();
+    let path = url.split('?').next().unwrap_or_default();
+    is_transport_error(stderr) && (path.ends_with("/identity") || path.ends_with("/schema"))
 }
 
 pub fn describe(out: &std::process::Output) -> String {

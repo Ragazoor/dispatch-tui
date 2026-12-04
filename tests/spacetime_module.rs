@@ -31,8 +31,9 @@
 mod common;
 
 use common::spacetime_instance::{
-    column, describe, instance_tests_should_run, is_transport_error, module_path,
-    spacetime_available_or_skip, spacetime_command, Instance, Server, COVERAGE_ENV_VARS,
+    call_failed_before_send, column, describe, instance_tests_should_run, is_transport_error,
+    module_path, spacetime_available_or_skip, spacetime_command, Instance, Server,
+    COVERAGE_ENV_VARS,
 };
 use dispatch_tui::process::{ProcessRunner, RealProcessRunner};
 use dispatch_tui::sync::{SharedRows, SpacetimeSdkConnector, StoreConnector, SubscriptionRequest};
@@ -217,6 +218,33 @@ fn only_transport_errors_are_retried() {
         "Error: schema migration refused: column removed"
     ));
     assert!(!is_transport_error(""));
+}
+
+#[test]
+fn a_call_is_retried_only_when_it_failed_before_the_reducer_request() {
+    // Live CLI 2.12 output against a closed port: the identity lookup.
+    assert!(call_failed_before_send(
+        "Error: error sending request for url (http://127.0.0.1:3971/v1/database/somedb/identity)\n\
+         Caused by:\n    2: Connection refused (os error 111)"
+    ));
+    // The 2026-12-04 flake: a reset on the schema fetch.
+    assert!(call_failed_before_send(
+        "Error: error sending request for url (http://127.0.0.1:40123/v1/database/db/schema?version=9)\n\
+         Caused by: Connection reset by peer (os error 104)"
+    ));
+    // The reducer request may have been applied: never replay it.
+    assert!(!call_failed_before_send(
+        "Error: error sending request for url (http://127.0.0.1:40123/v1/database/db/call/seed_tasks)\n\
+         Caused by: Connection reset by peer (os error 104)"
+    ));
+    // A transport error that names no request cannot be placed.
+    assert!(!call_failed_before_send(
+        "Error: Connection reset by peer (os error 104)"
+    ));
+    // A refusal is an answer, not a transport error.
+    assert!(!call_failed_before_send(
+        "Error: Response text: the reducer refused: no such task"
+    ));
 }
 
 /// A blank epic row, as `seed_epics` and `create_epic` both take it.
