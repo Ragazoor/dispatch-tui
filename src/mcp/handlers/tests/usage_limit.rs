@@ -34,6 +34,7 @@ fn snapshot(
         seven_day,
         model: Some("Opus 5.5".to_string()),
         captured_at,
+        windows_captured_at: None,
     }
 }
 
@@ -116,6 +117,17 @@ fn a_stale_reading_still_gives_numbers_and_says_use_since_is_not_counted() {
     assert!(text.contains("older than 10m"), "got: {text}");
 }
 
+#[test]
+fn the_age_is_the_windows_age_not_a_later_model_only_write() {
+    let snap = BudgetSnapshot {
+        windows_captured_at: Some(NOW - 25 * MINUTE),
+        ..snapshot(window(64.0, NOW + HOUR), None, NOW)
+    };
+    let text = render_usage_limit(Some(&snap), NOW);
+    assert!(text.contains("25m ago"), "got: {text}");
+    assert!(text.contains("older than 10m"), "got: {text}");
+}
+
 fn state_reading(path: std::path::PathBuf) -> Arc<McpState> {
     let db: Arc<dyn store::TaskStore> = Arc::new(Store::open_in_memory().unwrap());
     Arc::new(McpState::new(
@@ -158,15 +170,22 @@ async fn the_tool_answers_from_the_snapshot_file() {
 }
 
 #[tokio::test]
-async fn an_unreadable_snapshot_is_a_successful_unknown_reply() {
+async fn an_unreadable_snapshot_is_a_successful_reply_naming_the_file_and_error() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("rate-limits.json");
     std::fs::write(&path, "{not json").unwrap();
 
-    let resp = read(&state_reading(path)).await;
+    let resp = read(&state_reading(path.clone())).await;
 
     assert!(resp.error.is_none(), "{:?}", resp.error);
-    assert!(extract_response_text(&resp).contains("No Claude usage-limit reading"));
+    let text = extract_response_text(&resp);
+    assert!(text.contains(&path.display().to_string()), "got: {text}");
+    assert!(text.contains("cannot be read"), "got: {text}");
+    assert!(text.contains("key must be a string"), "got: {text}");
+    assert!(
+        !text.contains("No Claude usage-limit reading"),
+        "got: {text}"
+    );
 }
 
 #[tokio::test]

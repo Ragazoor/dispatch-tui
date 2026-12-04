@@ -39,6 +39,12 @@ pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
     let Some(snapshot) = BudgetSnapshot::from_status_payload(&payload, now) else {
         return false;
     };
+    let snapshot = if snapshot.has_windows() {
+        snapshot
+    } else {
+        let previous = BudgetSnapshot::load(snapshot_path).ok().flatten();
+        snapshot.carrying_windows_from(previous.as_ref())
+    };
     let Ok(text) = serde_json::to_string(&snapshot) else {
         return false;
     };

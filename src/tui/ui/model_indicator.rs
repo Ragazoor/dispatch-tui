@@ -80,6 +80,7 @@ mod tests {
             seven_day: None,
             model: model.map(|m| m.to_string()),
             captured_at,
+            windows_captured_at: None,
         }
     }
 
@@ -151,6 +152,7 @@ mod tests {
                 }),
                 model: model.map(|m| m.to_string()),
                 captured_at: 0,
+                windows_captured_at: None,
             }
         }
 

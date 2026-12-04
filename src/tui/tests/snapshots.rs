@@ -904,6 +904,7 @@ fn snapshot_top_row_budget_indicator_fresh() {
         }),
         model: None,
         captured_at: now,
+        windows_captured_at: None,
     });
     let rendered = render_to_string(&mut app, 120, 40);
     insta::assert_snapshot!(rendered);
@@ -939,6 +940,7 @@ fn snapshot_top_row_budget_indicator_stale() {
         }),
         model: None,
         captured_at,
+        windows_captured_at: None,
     });
     let rendered = render_to_string(&mut app, 120, 40);
     insta::assert_snapshot!(rendered);

@@ -779,8 +779,18 @@ surface StatusLineDecorator {
         -- windows, a model display_name, or both. Only when both are absent
         -- is nothing written. This is why API-key and cloud-provider auth
         -- sessions — which report a model but never rate_limits — still get a
-        -- snapshot, with the model populated and the windows absent, rather
-        -- than nothing at all.
+        -- snapshot with the model populated, rather than nothing at all.
+
+    @guarantee ModelOnlyWriteKeepsTheWindows
+        -- A payload with a model and neither window does not erase a reading:
+        -- it publishes the new model together with the windows of the
+        -- snapshot already published, and their own capture time
+        -- (windows_captured_at), so the windows age and go stale from the
+        -- write that reported them, not from the model-only write. With no
+        -- published snapshot, or one that cannot be read, the windows are
+        -- absent. Without this, a session that reports no rate_limits (an
+        -- API-key or cloud-provider login, or any session before its first
+        -- reply) would turn an 85% reading into "no reading yet".
 
     @guarantee WritesNothingButTheSnapshot
         -- The decorator never connects to the shared store, and the only
@@ -801,6 +811,12 @@ surface StatusLineDecorator {
         -- reader therefore either sees no snapshot or sees one complete
         -- snapshot — windows, model, or both — written by a single session —
         -- never a blend of two writers' values, never a partially written one.
+        -- The one exception is ModelOnlyWriteKeepsTheWindows: a model-only
+        -- write republishes the windows it read, still stamped with the
+        -- capture time of the session that reported them. The read and the
+        -- publish are not one step, so a windowed write landing between them
+        -- is overwritten by the older windows it read; their capture time
+        -- stays honest, and the next windowed write replaces them.
         -- The last write wins, which is correct because both fields are
         -- account-global: every session reports the same figures and the same
         -- model. Publishing also leaves nothing behind but the snapshot

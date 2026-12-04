@@ -24,11 +24,19 @@ pub(super) async fn handle_usage_limit_read(
     }
     tracing::info!("MCP usage-limit_read");
     let path = state.usage_limit_snapshot.clone();
-    let snapshot = tokio::task::spawn_blocking(move || BudgetSnapshot::load(&path))
+    let loaded = tokio::task::spawn_blocking(move || BudgetSnapshot::load(&path))
         .await
-        .ok()
-        .flatten();
-    let text = render_usage_limit(snapshot.as_ref(), chrono::Utc::now().timestamp());
+        .map_err(anyhow::Error::from)
+        .and_then(|r| r);
+    let text = match loaded {
+        Ok(snapshot) => render_usage_limit(snapshot.as_ref(), chrono::Utc::now().timestamp()),
+        Err(e) => format!(
+            "The Claude usage-limit snapshot at {} cannot be read: {e:#}. This is not \"no reading \
+yet\": the file is there but broken. The next status-line update of a session dispatch started \
+rewrites it.",
+            state.usage_limit_snapshot.display()
+        ),
+    };
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }
 
@@ -44,11 +52,11 @@ cloud-provider logins report none. This does not mean 0% used."
         "Claude subscription usage limits, account-wide, last recorded {} ago by the status line \
 of a session dispatch started. The numbers are as of that session's latest Claude reply, which \
 can be earlier, so use since then is not counted:",
-        span(snap.age(now))
+        span(snap.windows_age(now))
     )];
     lines.push(window_line("5-hour window", snap.five_hour.as_ref(), now));
     lines.push(window_line("7-day window", snap.seven_day.as_ref(), now));
-    if snap.is_stale(now, BUDGET_STALE_AFTER) {
+    if snap.windows_stale(now, BUDGET_STALE_AFTER) {
         lines.push(format!(
             "This reading is older than {}, so use since then is not counted. It refreshes when \
 the status line of a session dispatch started updates.",

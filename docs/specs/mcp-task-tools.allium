@@ -2185,9 +2185,15 @@ rule ReadUsageLimitViaMcp {
     let snapshot = budget_snapshot()
 
     ensures:
-        if not snapshot.present or
+        if snapshot.unreadable:
+            -- A snapshot file that exists but cannot be read or parsed. A
+            -- successful reply that names the file and the error, so the
+            -- agent looks at the file rather than at its login: "no reading
+            -- yet" would send it to the wrong cause.
+            UsageLimitUnreadableShown(path: snapshot.path, error: snapshot.error)
+        else if not snapshot.present or
            (not snapshot.five_hour.present and not snapshot.seven_day.present):
-            -- No snapshot, an unreadable one, or one with neither window.
+            -- No snapshot, or one with neither window.
             -- A successful reply, never an error, and never "0% used":
             -- API-key and cloud-provider auth report no windows at all.
             UsageLimitUnknownShown()
@@ -2195,8 +2201,11 @@ rule ReadUsageLimitViaMcp {
             UsageLimitShown(
                 five_hour: snapshot.five_hour,
                 seven_day: snapshot.seven_day,
-                age: now - snapshot.captured_at,
-                stale: now - snapshot.captured_at > core/config.budget_stale_after
+                -- The windows' own capture time (observability.allium:
+                -- ModelOnlyWriteKeepsTheWindows), captured_at in a snapshot
+                -- written before that field existed.
+                age: now - snapshot.windows_captured_at,
+                stale: now - snapshot.windows_captured_at > core/config.budget_stale_after
             )
 
     @guidance
@@ -2208,7 +2217,8 @@ rule ReadUsageLimitViaMcp {
         --     has reset since the reading, never a negative time left;
         --   - when the snapshot was last written, and that its numbers are as
         --     of the writing session's latest Claude reply, which can be
-        --     earlier: captured_at is the write time, and an idle session's
+        --     earlier: windows_captured_at is the time of the write that
+        --     reported them, and an idle session's
         --     status line can rewrite older numbers (observability.allium:
         --     StatusLineDecorator, last writer wins);
         --   - past core/config.budget_stale_after it

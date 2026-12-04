@@ -47,6 +47,45 @@ fn model_only_payload_still_writes_snapshot() {
     assert!(snap.five_hour.is_none());
 }
 
+const MODEL_ONLY: &str = r#"{"model":{"display_name":"Opus"}}"#;
+
+#[test]
+fn model_only_write_after_a_windowed_one_keeps_the_windows_and_their_age() {
+    // observability.allium: StatusLineDecorator's ModelOnlyWriteKeepsTheWindows.
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rate-limits.json");
+    assert!(record_snapshot(PAYLOAD, &path, 10));
+    assert!(record_snapshot(MODEL_ONLY, &path, 30));
+    assert!(record_snapshot(MODEL_ONLY, &path, 50));
+    let snap = read_snapshot(&path);
+    assert_eq!(snap.model.as_deref(), Some("Opus"));
+    assert_eq!(snap.captured_at, 50);
+    assert_eq!(snap.five_hour.unwrap().used_percentage, 23.5);
+    assert_eq!(snap.seven_day.unwrap().used_percentage, 41.0);
+    assert_eq!(snap.windows_age(50), 40);
+}
+
+#[test]
+fn a_windowed_write_after_a_carried_one_dates_the_windows_anew() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rate-limits.json");
+    record_snapshot(PAYLOAD, &path, 10);
+    record_snapshot(MODEL_ONLY, &path, 30);
+    record_snapshot(PAYLOAD, &path, 70);
+    assert_eq!(read_snapshot(&path).windows_age(70), 0);
+}
+
+#[test]
+fn model_only_write_over_an_unreadable_snapshot_writes_the_model() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rate-limits.json");
+    std::fs::write(&path, "{not json").unwrap();
+    assert!(record_snapshot(MODEL_ONLY, &path, 5));
+    let snap = read_snapshot(&path);
+    assert_eq!(snap.model.as_deref(), Some("Opus"));
+    assert!(!snap.has_windows());
+}
+
 #[test]
 fn neither_field_writes_nothing() {
     let tmp = tempfile::tempdir().unwrap();

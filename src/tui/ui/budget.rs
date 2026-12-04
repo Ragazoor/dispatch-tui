@@ -72,9 +72,9 @@ pub(in crate::tui::ui) fn budget_spans(
         return Vec::new();
     }
 
-    let stale = snapshot.is_stale(now, stale_after);
+    let stale = snapshot.windows_stale(now, stale_after);
     let age_suffix = if stale {
-        format!(" ({}m old)", snapshot.age(now) / 60)
+        format!(" ({}m old)", snapshot.windows_age(now) / 60)
     } else {
         String::new()
     };
@@ -149,6 +149,7 @@ mod tests {
             }),
             model: None,
             captured_at,
+            windows_captured_at: None,
         }
     }
 
@@ -181,6 +182,7 @@ mod tests {
             seven_day: None,
             model: None,
             captured_at: 0,
+            windows_captured_at: None,
         };
         let text = text_of(&budget_spans(Some(&snap), 0, STALE, WIDE));
         assert!(text.contains("5h"));
@@ -207,6 +209,7 @@ mod tests {
             seven_day: None,
             model: None,
             captured_at: 100,
+            windows_captured_at: None,
         };
         let text = text_of(&budget_spans(Some(&snap), 500, STALE, WIDE));
         assert!(text.contains("now"), "got {text:?}");
@@ -229,10 +232,26 @@ mod tests {
             }),
             model: None,
             captured_at: 0,
+            windows_captured_at: None,
         };
         let text = text_of(&budget_spans(Some(&snap), 0, STALE, WIDE));
         assert!(text.contains("5h 100%"), "got {text:?}");
         assert!(text.contains("7d 0%"), "got {text:?}");
+    }
+
+    #[test]
+    fn staleness_follows_the_windows_not_a_later_model_only_write() {
+        let snap = BudgetSnapshot {
+            captured_at: 2000,
+            windows_captured_at: Some(0),
+            ..full(23.0, 41.0, 0)
+        };
+        let spans = budget_spans(Some(&snap), 2000, STALE, WIDE);
+        assert!(
+            text_of(&spans).contains("(33m old)"),
+            "got {:?}",
+            text_of(&spans)
+        );
     }
 
     #[test]

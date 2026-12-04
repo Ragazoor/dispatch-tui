@@ -2517,7 +2517,9 @@ surface TokenBudgetIndicator {
     -- those are feature-usage counters, these are subscription budget windows.
     let five_hour   = budget_window(FiveHour)
     let seven_day   = budget_window(SevenDay)
-    let stale       = snapshot_age() > core/config.budget_stale_after
+    -- The windows' own age (observability.allium:
+    -- ModelOnlyWriteKeepsTheWindows): a model-only write does not refresh it.
+    let stale       = windows_age() > core/config.budget_stale_after
     let visible     = five_hour.present or seven_day.present
 
     exposes:

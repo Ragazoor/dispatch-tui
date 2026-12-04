@@ -53,6 +53,11 @@ pub struct BudgetSnapshot {
     pub model: Option<String>,
     /// Unix epoch seconds at which this snapshot was captured.
     pub captured_at: i64,
+    /// When the windows were captured, if earlier than `captured_at`: a
+    /// model-only write carries them forward (observability.allium:
+    /// ModelOnlyWriteKeepsTheWindows). `None` means `captured_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub windows_captured_at: Option<i64>,
 }
 
 impl BudgetSnapshot {
@@ -84,6 +89,7 @@ impl BudgetSnapshot {
             seven_day,
             model,
             captured_at,
+            windows_captured_at: None,
         })
     }
 
@@ -101,17 +107,48 @@ impl BudgetSnapshot {
         now.saturating_sub(self.captured_at).max(0)
     }
 
+    /// Seconds since the windows were captured, never negative.
+    pub fn windows_age(&self, now: i64) -> i64 {
+        now.saturating_sub(self.windows_captured_at.unwrap_or(self.captured_at))
+            .max(0)
+    }
+
+    /// [`Self::is_stale`] by the windows' age.
+    pub fn windows_stale(&self, now: i64, stale_after: std::time::Duration) -> bool {
+        self.windows_age(now) as u64 > stale_after.as_secs()
+    }
+
     /// Whether it carries a rate-limit window; one without is no reading.
     pub fn has_windows(&self) -> bool {
         self.five_hour.is_some() || self.seven_day.is_some()
     }
 
-    /// The snapshot at `path`; a missing or unparsable file is no reading.
+    /// This snapshot, given `previous`'s windows and their capture time
+    /// when it has none of its own.
+    pub fn carrying_windows_from(self, previous: Option<&Self>) -> Self {
+        match previous.filter(|p| p.has_windows()) {
+            Some(p) if !self.has_windows() => Self {
+                five_hour: p.five_hour,
+                seven_day: p.seven_day,
+                windows_captured_at: Some(p.windows_captured_at.unwrap_or(p.captured_at)),
+                ..self
+            },
+            _ => self,
+        }
+    }
+
+    /// The snapshot at `path`; `None` when there is no file.
     /// Blocking: call it off the async runtime.
-    pub fn load(path: &std::path::Path) -> Option<Self> {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
+    pub fn load(path: &std::path::Path) -> anyhow::Result<Option<Self>> {
+        use anyhow::Context;
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+        };
+        serde_json::from_str(&text)
+            .map(Some)
+            .with_context(|| format!("parsing {}", path.display()))
     }
 }
 
@@ -222,6 +259,34 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_snapshot_loads_as_no_reading() {
+        let tmp = tempfile::tempdir().unwrap();
+        let loaded = BudgetSnapshot::load(&tmp.path().join("rate-limits.json")).unwrap();
+        assert!(loaded.is_none());
+    }
+
+    #[test]
+    fn a_corrupt_snapshot_is_an_error_naming_the_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("rate-limits.json");
+        std::fs::write(&path, "{not json").unwrap();
+        let err = BudgetSnapshot::load(&path).unwrap_err();
+        assert!(
+            format!("{err:#}").contains(&path.display().to_string()),
+            "got: {err:#}"
+        );
+    }
+
+    #[test]
+    fn a_snapshot_without_windows_captured_at_dates_its_windows_by_captured_at() {
+        let snap: BudgetSnapshot = serde_json::from_str(
+            r#"{"five_hour":{"used_percentage":1.0,"resets_at":9},"captured_at":100}"#,
+        )
+        .unwrap();
+        assert_eq!(snap.windows_age(160), 60);
+    }
+
+    #[test]
     fn round_trips_through_json() {
         let snap = BudgetSnapshot {
             five_hour: Some(BudgetWindow {
@@ -231,6 +296,7 @@ mod tests {
             seven_day: None,
             model: Some("Sonnet 5".to_string()),
             captured_at: 3,
+            windows_captured_at: None,
         };
         let text = serde_json::to_string(&snap).unwrap();
         let back: BudgetSnapshot = serde_json::from_str(&text).unwrap();

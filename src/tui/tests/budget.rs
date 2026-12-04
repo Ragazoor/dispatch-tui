@@ -12,6 +12,7 @@ fn snapshot(pct: f64) -> BudgetSnapshot {
         seven_day: None,
         model: None,
         captured_at: 0,
+        windows_captured_at: None,
     }
 }
 
@@ -115,6 +116,7 @@ mod render_glue {
             }),
             model: None,
             captured_at: now,
+            windows_captured_at: None,
         });
         app
     }
@@ -287,6 +289,7 @@ mod render_glue {
             }),
             model: None,
             captured_at: now,
+            windows_captured_at: None,
         });
 
         let row = top_row(&mut app, 32);
