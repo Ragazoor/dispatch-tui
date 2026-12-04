@@ -22,7 +22,7 @@ Main themes: the 2026-11-25 work packages (epic #69712, since deleted); unreadab
 
 - **A fix commit silently reverted four earlier commits (Y1, High).** `558d96f2` (D3, module refusals) put back the pre-change state of `f0e87030`, `ecda4fd4`, `c9593322` and `254b59c6`, specs and tests included. The resume-during-dispatch race is back, and setup refusals log at warn again. The suite stays green because the guarding tests went too.
 - **A store outage makes the orchestrator host kill every live orchestrator window on this host (F1, High).** A disconnect clears the row cache; the next tick sees no orchestrator rows but remembers the windows, and closes them. D1's hold only covers unreadable rows, not absent ones.
-- **The 2026-11-25 round: 31 of 54 items closed** (28 fixed, 3 moot or implemented decisions counted once), 9 partly, 14 open. Ten packages landed well; six closed with nothing landed.
+- **The 2026-11-25 round: 28 of 53 items fixed**, 10 partly, 15 open. Ten packages landed; six closed with nothing landed, and they hold all 15 open items.
 - **New features carry authority and growth gaps.** Any MCP caller, an agent included, can set a repository's default wrap-up mode to `rebase` for every later task (U1). `task_changes` grows without bound and every board subscribes to all of it (U2). pr-monitoring acts on any commenter's request (T1).
 - **The graduated gates still miss their nearest variants** (fourth run). `check-conformance-ids.sh` cannot see a rustfmt-wrapped `real.create_task`, which is how most task creates are written (Y13, mutation-confirmed).
 
@@ -86,7 +86,7 @@ Main themes: the 2026-11-25 work packages (epic #69712, since deleted); unreadab
 
 Decisions: D1, D3, D4, D5, D8 implemented; D6 implemented on the close path only (Y2); D7 open (no Stop "counts unknown", no local-trust spec line).
 
-Yield: 31 of 54 closed (28 fixed, 3 decided-and-implemented items counted with their findings). 9 partly: E8, E10, E14, O4, O5, O6, Z5, X7, G13/G16. 14 open, 13 of them in the six packages that landed nothing. Regression chains: E9 fix (558d96f2) → Y1 and Y3; O1 fix (0295c35a) → Y2; E1 fix (ad81fe72) → F1 and Y4; X3 fix (2ca95055) → Y9; E13 fix (c172fd1d) → Y8; O4 fix (f9d41144) → Y5; 64b761bb + 35aa7be0 + E4 → Y7.
+Yield: 28 of 53 fixed. 10 partly: E8, E10, E14, O4, O5, O6, Z5, X7, G13, G16. 15 open, all in the six packages that landed nothing. Regression chains: E9 fix (558d96f2) → Y1 and Y3; O1 fix (0295c35a) → Y2; E1 fix (ad81fe72) → F1 and Y4; X3 fix (2ca95055) → Y9; E13 fix (c172fd1d) → Y8; O4 fix (f9d41144) → Y5; 64b761bb + 35aa7be0 + E4 → Y7.
 
 ## 3. Findings
 
@@ -219,11 +219,11 @@ Each gate still catches the bug it was written for and misses its nearest varian
 
 **Hotspots** (`git log --since=60.days -- src spacetime/module/src`; change count, current lines, in-range diff).
 
-| File | Changes | Lines | In range |
+| File | Changes | Lines | Lines changed in range |
 |---|---|---|---|
 | src/spacetime/module.wasm.source-hash | 191 | 1 | |
 | src/spacetime/module.wasm | 176 | binary | 2.60 → 2.69 MB |
-| src/store/mod.rs | 109 | 1,876 | +179/−? (179 lines touched) |
+| src/store/mod.rs | 109 | 1,876 | 179 |
 | spacetime/module/src/rules.rs | 92 | 887 | 35 |
 | src/mcp/handlers/dispatch.rs | 86 | 1,450 | 121 |
 | src/runtime/mod.rs | 85 | 1,431 | 125 |
