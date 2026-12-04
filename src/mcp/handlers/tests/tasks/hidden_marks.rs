@@ -51,7 +51,7 @@ async fn hide(state: &Arc<McpState>, epics: &[EpicId]) {
         .unwrap();
 }
 
-fn row_of<'a>(text: &'a str, id: TaskId) -> &'a str {
+fn row_of(text: &str, id: TaskId) -> &str {
     text.lines()
         .find(|l| l.starts_with(&format!("- [{}]", id.0)))
         .unwrap_or_else(|| panic!("no row for {id:?} in {text}"))
