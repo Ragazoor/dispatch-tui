@@ -41,12 +41,39 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
         ("RepliesOnlyInThePr", "Slack"),
         ("WatchesAtALongInterval", "Monitor"),
         ("MonitoringNeverWrapsUp", "done path"),
+        ("ActsOnlyOnTrustedAuthors", "requested reviewer"),
+        ("ActsOnlyOnTrustedAuthors", "review_requested"),
+        (
+            "ActsOnlyOnTrustedAuthors",
+            "`OWNER`, `MEMBER` or `COLLABORATOR`",
+        ),
+        ("ActsOnlyOnTrustedAuthors", "a bot the operator named"),
+        (
+            "ActsOnlyOnTrustedAuthors",
+            "Tell the operator once per session",
+        ),
+        (
+            "AnswersEverythingNotMarked",
+            "A marked reply counts only when its author is the operator's login",
+        ),
+        ("WatchesAtALongInterval", "updated_at"),
+        ("WatchesAtALongInterval", "polls in a row"),
     ] {
         assert!(
             content.contains(needle),
             "pr-monitoring skill must hold {guarantee}: missing {needle:?}"
         );
     }
+}
+
+/// The watch script sums nothing with `bc`, which a minimal host may not
+/// have; a missing `bc` empties the key and the watch never fires.
+#[test]
+fn pr_monitoring_watch_script_needs_no_bc() {
+    assert!(
+        !pr_monitoring_text().contains("| bc"),
+        "pr-monitoring's watch script must not pipe into bc"
+    );
 }
 
 /// The pull-request skill keeps the rules for writing a PR and points to

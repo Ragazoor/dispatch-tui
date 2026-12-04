@@ -94,6 +94,10 @@ fn curate_knowledge_skill_text_holds_each_curation_guarantee() {
             "ANonOwnedRepoIsNoHome",
             "A fold-in in a repo the operator owns that ended on the done path does not count",
         ),
+        (
+            "ANonOwnedRepoIsNoHome",
+            "In a repo the operator owns, if a failing check",
+        ),
         ("GardenerRun", "The gardener sorts 20"),
         (
             "GardenerRun",

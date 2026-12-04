@@ -219,3 +219,33 @@ fn decompose_review_skill_writes_the_plan_before_the_task() {
         "Step 6 must write the plan (6a) before it creates the subtask (6b): {step6:?}"
     );
 }
+
+/// Every embedded file under `dir`, at any depth.
+fn embedded_files(
+    dir: &'static include_dir::Dir<'static>,
+) -> Vec<&'static include_dir::File<'static>> {
+    let mut files: Vec<_> = dir.files().collect();
+    for sub in dir.dirs() {
+        files.extend(embedded_files(sub));
+    }
+    files
+}
+
+/// A `superpowers:` skill is not installed in every harness: an agent sent to
+/// one gets "Unknown skill" and makes up the step (8cc3ab88). No shipped
+/// skill, reference or template may name one.
+#[test]
+fn no_shipped_plugin_file_names_a_superpowers_skill() {
+    let offenders: Vec<String> = embedded_files(&PLUGIN_DIR)
+        .into_iter()
+        .filter(|f| {
+            f.contents_utf8()
+                .is_some_and(|body| body.contains("superpowers:"))
+        })
+        .map(|f| f.path().display().to_string())
+        .collect();
+    assert!(
+        offenders.is_empty(),
+        "shipped plugin files must not name a superpowers: skill: {offenders:?}"
+    );
+}

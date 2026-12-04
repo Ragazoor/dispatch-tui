@@ -851,6 +851,9 @@ surface CurationSkill {
         -- could hold, a fact or an operator's decision about it, is sorted
         -- keep at that repo's scope, like an outside-system fact, and marked
         -- sorted, so no later run files the same fold-in again.
+        -- This holds at every question of SortAnEntry: a check or test that
+        -- would make the entry needless is no home either when it would
+        -- live in such a repo, so the entry is not sorted file_task there.
         -- A fold-in in a repo the operator owns that ended on the done path,
         -- such as one whose hooks the operator would not bypass, does not
         -- count: the next run sorts its entries file_task again. Decided

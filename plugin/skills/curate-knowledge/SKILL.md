@@ -71,9 +71,10 @@ done path does not count: its entries still have their home.
 
 Ask these questions in order. The first yes decides.
 
-1. **Does a check or test make it needless?** If a failing check for a
-   violation could be written from the source alone, the home is that check.
-   Sort it `file_task` to its repo, naming the check to write. If the check
+1. **Does a check or test make it needless?** In a repo the operator owns,
+   if a failing check for a violation could be written from the source
+   alone, the home is that check. Sort it `file_task` to its repo, naming
+   the check to write. In a repo they do not own, that check is no home. If the check
    already exists, sort it `delete`.
 2. **Does its repo have a home for it?** A doc, spec, skill, `CLAUDE.md` or
    a check. Sort it `file_task` and name the repo and the file. This holds
