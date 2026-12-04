@@ -119,10 +119,11 @@ fn log_warning_feed_script_defaults_wrap_up_mode_to_rebase() {
     );
 }
 
-/// feed-scripts.allium FetchLogWarnings.TriageStartsFromTheLiveTree and
-/// AnAgentAsksForTheArchive: the card's triage text checks the quoted head
-/// against the tree first, and hands the archive to the operator, since an agent
-/// has no tool that deletes a task.
+/// feed-scripts.allium FetchLogWarnings.TriageStartsFromTheLiveTree,
+/// OneCardCanMergeWarnSites and AnAgentAsksForTheArchive: the card's triage
+/// text checks the quoted head against the tree first, warns that one head can
+/// cover several warn sites, and hands the archive to the operator, since an
+/// agent has no tool that deletes a task.
 #[test]
 fn log_warning_cards_check_the_head_first_and_hand_the_archive_to_the_operator() {
     let body = feed_script_code("scripts/fetch-log-warnings.sh");
@@ -130,6 +131,7 @@ fn log_warning_cards_check_the_head_first_and_hand_the_archive_to_the_operator()
         "grep the message head",
         "git log -S",
         "ask the operator to delete it from the TUI",
+        "merge several warn sites",
     ] {
         assert!(
             body.contains(needle),

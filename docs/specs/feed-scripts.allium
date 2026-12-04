@@ -575,6 +575,12 @@ contract FetchLogWarnings {
         -- one means the bug may live on under a new head; no commit that
         -- explains the absence is a question for the operator.
 
+    @invariant OneCardCanMergeWarnSites
+        -- The head ends at the first ":" or " key=", so several warn sites in
+        -- one module that share a head land on one card, and its count and
+        -- samples mix them. The triage instructions say so and have the agent
+        -- count each site separately in the log before giving a verdict.
+
     @invariant AnAgentAsksForTheArchive
         -- Archiving a card is deleting it in the TUI, which retires its
         -- external id (tasks.allium: RetiredFeedItem). No MCP tool deletes a
