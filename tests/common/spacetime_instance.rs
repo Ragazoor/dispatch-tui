@@ -107,8 +107,8 @@ impl Server {
 
     pub fn start() -> Self {
         // `free_port` can hand two concurrently starting servers (another test
-        // binary, another worktree) the same port; the loser's server then
-        // exits during startup. Retry on a fresh port and a fresh directory
+        // binary, another worktree) the same port, and only one of them gets
+        // it. Retry on a fresh port and a fresh directory
         // rather than failing the test.
         const ATTEMPTS: usize = 5;
         for _ in 0..ATTEMPTS {
@@ -117,8 +117,8 @@ impl Server {
             }
         }
         panic!(
-            "the test spacetime server exited during startup on each of \
-             {ATTEMPTS} attempts — another process keeps taking its port"
+            "the test spacetime server lost its port to another process on each \
+             of {ATTEMPTS} attempts"
         );
     }
 
@@ -382,9 +382,26 @@ impl Instance {
     pub fn publish(&self, module_path: &Path, target_dir: Option<&Path>) -> std::process::Output {
         let first = self.publish_once(module_path, target_dir);
         if !first.status.success() && is_transport_error(&String::from_utf8_lossy(&first.stderr)) {
-            return self.publish_once(module_path, target_dir);
+            let second = self.publish_once(module_path, target_dir);
+            self.report_a_lost_server(&second);
+            return second;
         }
         first
+    }
+
+    /// After a retry that still got no answer, say on the failing test's output
+    /// whether the server it was talking to is gone.
+    fn report_a_lost_server(&self, out: &std::process::Output) {
+        if !out.status.success()
+            && is_transport_error(&String::from_utf8_lossy(&out.stderr))
+            && !self.server.signs_with_our_key()
+        {
+            eprintln!(
+                "the shared spacetime server on port {} no longer answers with \
+                 this run's key",
+                self.server.port
+            );
+        }
     }
 
     fn publish_once(&self, module_path: &Path, target_dir: Option<&Path>) -> std::process::Output {
@@ -530,7 +547,9 @@ impl Instance {
         let out = if !first.status.success()
             && is_transport_error(&String::from_utf8_lossy(&first.stderr))
         {
-            self.sql_once(query)
+            let second = self.sql_once(query);
+            self.report_a_lost_server(&second);
+            second
         } else {
             first
         };
