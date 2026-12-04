@@ -525,3 +525,45 @@ async fn an_empty_archived_result_names_the_filters_too() {
     let text = search_text(&state, json!({ "archived": true })).await;
     assert_eq!(text, "No archived tasks match (no filters)");
 }
+
+async fn make_with_plan(state: &Arc<McpState>, description: &str, plan: &str) -> TaskId {
+    state
+        .db_write()
+        .create_task(
+            CreateTaskRequest {
+                description,
+                plan: Some(plan),
+                ..CreateTaskRequest::fixture("planned", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_plan_that_cannot_be_parsed_is_named_under_the_rows() {
+    let state = test_state().await;
+    let dir = tempfile::tempdir().unwrap();
+    let plan = dir.path().join("plan.md");
+    std::fs::write(&plan, "no heading here\n").unwrap();
+    let plan = plan.to_str().unwrap();
+    make_with_plan(&state, "the description", plan).await;
+    let text = search_text(&state, json!({})).await;
+    assert!(
+        rows(&text)[0].ends_with("| Goal: the description"),
+        "{text}"
+    );
+    let note = text.lines().last().unwrap();
+    assert!(note.contains(plan), "{text}");
+    assert!(note.contains("No H1 heading"), "{text}");
+}
+
+#[tokio::test]
+async fn a_missing_plan_file_shows_the_description_with_no_note() {
+    let state = test_state().await;
+    make_with_plan(&state, "the description", "/nowhere/plan.md").await;
+    let text = search_text(&state, json!({})).await;
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(text.ends_with("| Goal: the description"), "{text}");
+}

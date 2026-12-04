@@ -1368,6 +1368,11 @@ rule ListTasksViaMcp {
         -- line breaks included, collapsed to one space, and is cut to 80
         -- characters with "..." appended when it was longer. The same holds
         -- for a title that carries a line break.
+        -- A plan file that is gone is no plan. A plan that is there but cannot
+        -- be read or parsed also gives its rows the description, and one line
+        -- after the rows names each such plan and its error:
+        --   "The plan <path> could not be read, so its rows show the
+        --    description: <error>"
         -- == an empty result names the filters ==
         -- Nothing found replies "No tasks match <filters>", where <filters>
         -- lists every argument the call applied as name=value, in the order

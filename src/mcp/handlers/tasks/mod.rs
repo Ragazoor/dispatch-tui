@@ -732,10 +732,15 @@ fn format_task_detail(
     text
 }
 
-async fn plan_goal(path: &str) -> Option<String> {
-    let content = tokio::fs::read_to_string(path).await.ok()?;
-    let description = crate::plan::parse_plan(&content).ok()?.description;
-    (!description.is_empty()).then_some(description)
+/// The plan's goal; `None` when the file is gone or states none.
+async fn plan_goal(path: &str) -> anyhow::Result<Option<String>> {
+    let content = match tokio::fs::read_to_string(path).await {
+        Ok(content) => content,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let description = crate::plan::parse_plan(&content)?.description;
+    Ok((!description.is_empty()).then_some(description))
 }
 
 /// A timestamp as the task detail views show it.

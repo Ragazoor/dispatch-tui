@@ -666,12 +666,12 @@ async fn get_task_detail(state: &McpState, id: Option<Value>, task_id: TaskId) -
 }
 
 /// Read each unique plan file once to avoid repeated I/O per task.
-async fn build_plan_goal_cache(tasks: &[Task]) -> HashMap<String, String> {
+async fn build_plan_goal_cache(tasks: &[Task]) -> HashMap<String, Result<Option<String>, String>> {
     let mut cache = HashMap::new();
     for t in tasks {
         if let Some(path) = t.plan_path.as_deref() {
             if !cache.contains_key(path) {
-                let goal = super::plan_goal(path).await.unwrap_or_default();
+                let goal = super::plan_goal(path).await.map_err(|e| format!("{e:#}"));
                 cache.insert(path.to_owned(), goal);
             }
         }
@@ -892,7 +892,7 @@ async fn list_tasks(
         .iter()
         .map(|t| {
             let goal = match t.plan_path.as_deref().and_then(|p| plan_goals.get(p)) {
-                Some(g) if !g.is_empty() => g.clone(),
+                Some(Ok(Some(g))) => g.clone(),
                 _ => t.description.clone(),
             };
             super::format_task_line(
@@ -907,6 +907,14 @@ async fn list_tasks(
         })
         .collect();
     lines.extend(cut_hint);
+    let mut unreadable: Vec<_> = plan_goals
+        .iter()
+        .filter_map(|(path, goal)| goal.as_ref().err().map(|e| (path, e)))
+        .collect();
+    unreadable.sort();
+    lines.extend(unreadable.into_iter().map(|(path, e)| {
+        format!("The plan {path} could not be read, so its rows show the description: {e}")
+    }));
     JsonRpcResponse::ok(
         id,
         json!({"content": [{"type": "text", "text": lines.join("\n")}]}),
