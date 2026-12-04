@@ -40,6 +40,7 @@ fn learning_scope_refs_and_package_links_match_the_module() {
                 ..blank_learning()
             };
             let real = p.real.create_learning(row.clone()).await;
+            // allow-unaligned-create: both must refuse, so neither makes an id
             let mem = p.mem.create_learning(row).await;
             match (real, mem) {
                 (Err(r), Err(m)) => assert_eq!(

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Reject a conformance test that asserts the real store and the in-memory twin
-# hand out the same generated id.
+# Reject a conformance test that replays a create on the in-memory twin without
+# first aligning the twin to the real store's id, or that asserts the two hand
+# out the same generated id.
 #
 # The real store's auto-inc ids jump (a fresh block of 4096 after a restart or
 # reallocation) while the twin's count 1, 2, 3, so such an assertion fails at
@@ -12,16 +13,21 @@
 # the two ids.
 #
 # What it flags, in tests/memory_caller_conformance.rs or
-# tests/memory_caller_conformance/*.rs, each an `assert_eq!` / `assert_ne!`
-# statement (up to its `;`):
-# - one whose message says `same ... id`, `generated ... id` or `hand out`;
-# - one that holds a twin create's return (`.create_*(`) with no
-#   `align_next_*_id` since the last real create (`real.create_*(`) above it.
-# An assertion that needs one anyway carries `// allow-cross-store-id: <why>`
-# inside the statement.
+# tests/memory_caller_conformance/*.rs:
+# - an `assert_eq!` / `assert_ne!` statement (up to its `;`) whose message says
+#   `same ... id`, `generated ... id` or `hand out`, unless it carries
+#   `// allow-cross-store-id: <why>`;
+# - within one fn, a task (`create_task`, `create_task_signalled`), epic or
+#   learning create that follows another of its kind with no
+#   `align_next_<kind>_id` between them, whatever the receivers are named and
+#   however the call is wrapped. Creates pair up: the first makes the real id,
+#   the align, then the twin's create. A create whose statement expects a
+#   refusal (`expect_err`, `is_err()`, `unwrap_err`) makes no id and is not
+#   counted. A twin create that keeps its own id on purpose carries
+#   `// allow-unaligned-create: <why>` in or just above its statement.
 #
-# Limits, accepted: a grep over the text, so an id comparison worded otherwise,
-# or an align that sets the wrong id, is not seen. Review catches those.
+# Limits, accepted: a scan of the text, so an align that sets the wrong id, or
+# a refusal checked some other way, is not seen. Review catches those.
 #
 # Run from the repo root. Exits 1 and lists each offending line.
 set -euo pipefail
@@ -40,25 +46,43 @@ fi
 found=0
 for f in "${files[@]}"; do
     hits="$(perl -0777 -ne '
+        sub line_at { 1 + (substr($_, 0, $_[0]) =~ tr/\n//) }
+        # By message: an assertion that says it compares generated ids.
         while (/(assert_(?:eq|ne)!\s*\((?:[^;]*?))(;)/sg) {
             my ($stmt, $start) = ($1, $-[1]);
             next if $stmt =~ /allow-cross-store-id:/;
-            my $by_message = $stmt =~ /"[^"]*(?:\bsame\b[^"]*\bid\b|\bgenerated\b[^"]*\bid\b|hand out)[^"]*"/i;
-            my $unaligned = 0;
-            if ($stmt =~ /\.create_\w+\(/) {
-                my $before = substr($_, 0, $start);
-                my ($real_at, $align_at) = (-1, -1);
-                $real_at = $-[0] while $before =~ /\breal\.create_\w+\(/g;
-                $align_at = $-[0] while $before =~ /align_next_\w+_id\(/g;
-                $unaligned = $real_at >= 0 && $align_at < $real_at;
+            next unless $stmt =~ /"[^"]*(?:\bsame\b[^"]*\bid\b|\bgenerated\b[^"]*\bid\b|hand out)[^"]*"/i;
+            print line_at($start), "\tcompares a real and a twin generated id\n";
+        }
+        # By order: per kind, each create that makes an id waits for an
+        # align_next_<kind>_id before the next one, which is its twin.
+        my %kind = (task => "task", task_signalled => "task", epic => "epic", learning => "learning");
+        my %waiting;
+        while (/(\bfn\s+\w+)|\.\s*create_(task_signalled|task|epic|learning)\s*\(|align_next_(task|epic|learning)_id\s*\(/g) {
+            my $at = $-[0];
+            if (defined $1) { %waiting = (); next; }
+            if (defined $3) { $waiting{$3} = "aligned"; next; }
+            my $k = $kind{$2};
+            my $rest = substr($_, $at);
+            my ($stmt) = $rest =~ /^([^;]*)/;
+            next if $stmt =~ /expect_err|is_err\(\)|unwrap_err/;
+            my $before = substr($_, 0, $at);
+            my ($lead) = $before =~ /([^;{}]*)\z/;
+            my $allowed = ($lead . $stmt) =~ /allow-unaligned-create:/;
+            my $w = $waiting{$k} // "";
+            if ($w eq "aligned") {
+                delete $waiting{$k};
+            } elsif ($w ne "") {
+                print line_at($at), "\ta $k create follows the one on line $w with no align_next_${k}_id between\n"
+                    unless $allowed;
+                delete $waiting{$k};
+            } else {
+                $waiting{$k} = line_at($at);
             }
-            next unless $by_message || $unaligned;
-            my $line = 1 + (substr($_, 0, $start) =~ tr/\n//);
-            print "$line\n";
         }' "$f")"
     if [[ -n "$hits" ]]; then
-        while IFS= read -r line; do
-            echo "$f:$line: compares a real and a twin generated id without aligning the twin" >&2
+        while IFS=$'\t' read -r line why; do
+            echo "$f:$line: $why" >&2
         done <<<"$hits"
         found=1
     fi

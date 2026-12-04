@@ -58,6 +58,70 @@ mem.align_next_task_id(task.0);
 assert_eq!(task, mem.create_task(row).await.unwrap());' \
     "a twin create after an align passes"
 
+# The unaligned-create rule: whatever the receiver, however rustfmt wraps it,
+# and whatever happens to the ids afterwards.
+expect 1 'let task = real
+    .create_task(row.clone(), "operator".to_string())
+    .await
+    .unwrap();
+assert_eq!(task, mem.create_task(row).await.unwrap());' \
+    "a rustfmt-wrapped real create with no align is rejected"
+expect 1 'let r = p.real.create_task(row.clone()).await.unwrap();
+let m = p.mem.create_task(row).await.unwrap();
+assert!(r == m);' \
+    "ids bound to variables and compared with assert! are rejected"
+expect 1 'let r = store_a.create_epic(x.clone()).await.unwrap();
+let m = store_b.create_epic(x).await.unwrap();' \
+    "a pair with no align is rejected whatever the receivers are named"
+expect 1 'let a = real.create_task(x.clone()).await.unwrap();
+mem.align_next_epic_id(a.0);
+let b = mem.create_task(x).await.unwrap();' \
+    "an align of another kind does not cover a create"
+expect 1 'let a = real.create_task(x.clone()).await.unwrap();
+let b = real.create_task(y.clone()).await.unwrap();
+mem.align_next_task_id(a.0);
+mem.create_task(x).await.unwrap();
+mem.create_task(y).await.unwrap();' \
+    "two creates with one align are rejected"
+expect 1 'let a = real.create_task_signalled(x.clone()).await.unwrap();
+let b = mem.create_task_signalled(x).await.unwrap();' \
+    "create_task_signalled is a task create"
+expect 1 'let a = real.create_learning(x.clone()).await.unwrap();
+let b = mem.create_learning(x).await.unwrap();' \
+    "a learning pair with no align is rejected"
+expect 0 'let a = real
+    .create_task(x.clone())
+    .await
+    .unwrap();
+mem.align_next_task_id(a.0);
+let b = mem
+    .create_task(x)
+    .await
+    .unwrap();
+let c = real.create_task(y.clone()).await.unwrap();
+mem.align_next_task_id(c.0);
+mem.create_task(y).await.unwrap();' \
+    "aligned pairs pass, wrapped or not"
+expect 0 'assert!(real.create_task(bad.clone()).await.is_err());
+let why = mem
+    .create_task(bad)
+    .await
+    .expect_err("refused")
+    .to_string();
+real.create_epic(e).await.unwrap_err();' \
+    "creates that expect a refusal make no id and pass"
+expect 0 'async fn one() {
+    let a = real.create_task(x).await.unwrap();
+}
+async fn two() {
+    let b = real.create_task(y).await.unwrap();
+}' \
+    "each function starts afresh"
+expect 0 'let a = real.create_task(x.clone()).await.unwrap();
+// allow-unaligned-create: the two ids are kept apart on purpose
+let b = mem.create_task(x).await.unwrap();' \
+    "an annotated twin create passes"
+
 # A scan that reads nothing fails rather than passing.
 rm -rf "${WORKDIR:?}/tests"
 mkdir -p "$WORKDIR/tests"

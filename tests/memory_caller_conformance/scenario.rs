@@ -630,6 +630,7 @@ fn memory_caller_matches_the_real_reducers() {
             .await
             .unwrap();
         wait_for!(rows_real.unseen_task_ids() == vec![moved_real]);
+        // allow-unaligned-create: each side keeps its own ids in this section
         let moved_mem = mem
             .create_task_signalled(own_task_in_epic(epic2_id_mem), "operator".to_string())
             .await
@@ -658,6 +659,7 @@ fn memory_caller_matches_the_real_reducers() {
             .await
             .unwrap();
         wait_for!(rows_real.unseen_task_ids() == vec![finished_real]);
+        // allow-unaligned-create: each side keeps its own ids in this section
         let finished_mem = mem
             .create_task_signalled(own_task_in_epic(epic2_id_mem), "operator".to_string())
             .await
@@ -941,6 +943,7 @@ fn memory_caller_matches_the_real_reducers() {
                 ..blank_learning()
             })
             .await;
+        // allow-unaligned-create: both refuse, which the assertion below checks
         let bad_scope_mem = mem
             .create_learning(bindings::Learning {
                 scope: "epic".into(),
