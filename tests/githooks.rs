@@ -47,6 +47,10 @@ fn hook_and_verify_share_one_gate_script() {
         verify.contains("cargo test --no-fail-fast"),
         "verify.sh does not run the suite; body:\n{verify}"
     );
+    assert!(
+        verify.contains("exec ./scripts/verify-slot.sh ./scripts/verify.sh"),
+        "verify.sh must run itself through the host-wide run limit; body:\n{verify}"
+    );
 }
 
 /// Verify checks; the hook may reformat. `cargo fmt` without `--check` in the
@@ -154,6 +158,7 @@ fn pre_push_hook_runs_full_check_sequence() {
         "scripts/check-home-lookups.sh",
         "scripts/test-check-home-lookups.sh",
         "scripts/test-check-commit-msg.sh",
+        "scripts/test-verify-slot.sh",
         "scripts/test-fetch-reviews.sh",
         "scripts/test-bots-conf.sh",
         "scripts/check-allium.sh",

@@ -138,7 +138,26 @@ together put a cold run near 9 minutes on a busy machine.
 ## Open questions
 
 - Why the same module-tests build took 3m 41s in one worktree and 12m 48s in
-  another 30 minutes earlier.
+  another 30 minutes earlier. Partly answered by abiola (#99718) on
+  2026-12-04, not proven:
+  - 3m 41s is the normal figure. Five other builds from an empty `target`
+    on 2026-12-04, with the 34 binaries, took 3m 11s to 3m 56s.
+  - Linking dominated those builds. A run in a worktree whose third-party
+    crates were already built compiled three crates and still took 2m 16s:
+    the 34 V8 links (about 630 MB each, about 1.1 GB of memory each).
+  - So the 12m 48s run most likely paid two costs at once. Its links ran
+    while swap was full (7 of 7 GB), so up to 8 parallel links paged. Its
+    third-party objects were likely not in sccache yet, or evicted, since
+    the store is full at 50 GiB; tarik's run 30 minutes later read them.
+  - sccache 0.17 keys on the worktree path, so the module crate itself
+    (a path dependency) never hits across worktrees; only registry crates
+    do (adel, #99720, `docs/plans/2026-12-04-crate-split-design.md`).
+  - What would settle the cache share: one build from an empty `target`
+    with `RUSTC_WRAPPER` unset, with the load recorded. Near 12 minutes
+    means a cold cache is enough; near 4 points to load. Not run: the
+    merge into one test binary (`5fa09910`) removed the 34 links, so the
+    question no longer decides a fix. The run limit (#99718) addresses
+    the load side.
 - Whether a faster linker (`lld` is installed, `mold` is not) cuts the 34
   test-binary links; not measured.
 - Whether the live-store tests can share one instance without sharing state.

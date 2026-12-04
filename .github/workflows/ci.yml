@@ -482,6 +482,11 @@ jobs:
       - name: Self-test verify's change-level choice
         run: bash ./scripts/test-verify-level.sh
 
+      # verify.sh holds one of a few host-wide slots while it runs, so
+      # concurrent runs on one machine do not oversubscribe its cores.
+      - name: Self-test verify's run limit
+        run: bash ./scripts/test-verify-slot.sh
+
       # fetch-reviews.sh feeds the review board; its self-test drives it against
       # a stub `gh`, so it needs no network and no credentials.
       - name: Self-test the fetch-reviews feed script

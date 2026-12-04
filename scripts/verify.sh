@@ -14,11 +14,21 @@
 # keeps them equal, a distro rustc only by luck.
 # Never reformats the tree.
 #
+# At the gates and full levels it runs itself again through verify-slot.sh,
+# which holds one of a few host-wide slots for the whole run, so concurrent
+# verify runs across worktrees do not ask for more cores than exist. A run that
+# has to wait says so, with who holds the slots.
+#
 # Run from the repo root:  ./scripts/verify.sh [base]   (base defaults to main)
 set -e
 
 base="${1:-main}"
 level="$(./scripts/verify-level.sh "$base")"
+
+if [ "$level" != none ] && [ -z "${VERIFY_SLOT_HELD:-}" ]; then
+    export VERIFY_SLOT_HELD=1
+    exec ./scripts/verify-slot.sh ./scripts/verify.sh "$@"
+fi
 
 case "$level" in
     none)

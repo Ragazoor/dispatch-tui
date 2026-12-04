@@ -2942,6 +2942,21 @@ surface McpTaskTools {
         -- Only the verify command skips: the pre-push hook and CI run the
         -- module check on every push.
         --
+        -- At the gates and full levels it first takes one of a fixed number
+        -- of slots shared by every worktree of the host, and holds it until
+        -- it ends, so only that many runs build at once. The number is
+        -- VERIFY_SLOTS when set, else the machine's cores divided by
+        -- CARGO_BUILD_JOBS (the cores when unset), at least one. Each agent
+        -- builds with several jobs (dispatch.allium:
+        -- AgentBuildsRunFewerParallelJobs), so more runs than that ask for
+        -- more cores than exist, and every run slows. A run that finds every
+        -- slot busy prints a waiting line naming each holder's worktree,
+        -- process and start time, repeats it while it waits, and says once
+        -- it holds a slot how long it waited. The wait counts against the
+        -- agent's shell-call timeout. A slot frees when its run's process
+        -- ends, however it ends; a process the run leaves behind (the sccache
+        -- server) never holds it. The none level takes no slot.
+        --
         -- When the verify command fails for a reason the agent did not
         -- cause, including a broken base branch, no fixed procedure is
         -- specified. The repository's CLAUDE.md tells agents to coordinate

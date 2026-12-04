@@ -139,6 +139,9 @@ bash ./scripts/test-check-commit-msg.sh
 echo "verify-level self-test..."
 bash ./scripts/test-verify-level.sh
 
+echo "verify-slot self-test..."
+bash ./scripts/test-verify-slot.sh
+
 echo "fetch-reviews..."
 bash ./scripts/test-fetch-reviews.sh
 
