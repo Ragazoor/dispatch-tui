@@ -105,7 +105,10 @@ enum Commands {
         /// `background_tasks` list. Only meaningful for the `stop` event: the
         /// board records a Stop with nothing listed and warns
         /// (`agent-health.allium: HookStop`).
-        #[arg(long = "counts-unknown")]
+        #[arg(
+            long = "counts-unknown",
+            conflicts_with_all = ["shells", "workflows", "monitors", "mcp_tasks"]
+        )]
         counts_unknown: bool,
         #[command(flatten)]
         board: hooks::BoardAddress,
@@ -1182,6 +1185,19 @@ mod tests {
             Commands::Hook { counts_unknown, .. } => assert!(!counts_unknown),
             _ => panic!("expected the hook command"),
         }
+        let both = [
+            "dispatch",
+            "hook",
+            "1",
+            "stop",
+            "--counts-unknown",
+            "--shells",
+            "1",
+        ];
+        assert!(
+            Cli::try_parse_from(both).is_err(),
+            "unknown counts come with no counts"
+        );
     }
 
     // cli.allium: DispatchCommandLine — `--data-dir` is global, like
