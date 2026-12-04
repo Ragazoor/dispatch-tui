@@ -18,6 +18,7 @@ mod task_refs;
 mod tasks;
 mod time_filter;
 mod types;
+mod usage_limit;
 mod work_packages;
 
 #[cfg(test)]

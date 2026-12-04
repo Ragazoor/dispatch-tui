@@ -7,6 +7,10 @@
 
 use serde::{Deserialize, Serialize};
 
+/// `core.allium: config.budget_stale_after`: a snapshot older than this is
+/// stale, both to the top-row indicators and to `usage-limit_read`.
+pub const BUDGET_STALE_AFTER: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// One rolling rate-limit window as reported by the statusLine hook payload.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BudgetWindow {

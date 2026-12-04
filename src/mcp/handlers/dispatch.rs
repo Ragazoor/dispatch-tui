@@ -25,6 +25,7 @@ use super::tasks;
 use super::types::{
     tool_error, JsonRpcRequest, JsonRpcResponse, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND,
 };
+use super::usage_limit;
 use super::work_packages;
 
 /// MCP protocol version this server speaks natively.
@@ -953,6 +954,19 @@ exist.",
 /dispatch:preference-review and shows up in the task's prompt, so a change reaches the next launch, \
 not an agent already running. Takes no arguments and changes nothing. The reply names the command \
 in effect. To change it, call review-command_set.",
+        {
+            "type": "object",
+            "properties": {}
+        };
+
+    async read_only "usage-limit_read" => usage_limit::handle_usage_limit_read,
+        "Read your Claude subscription's usage limits: how much of the 5-hour window and of the \
+7-day window is used, as percentages, and when each resets. The reading is account-wide, so it \
+counts every Claude Code session on the account, including headless runs that dispatch did not \
+start. Use it before starting work that spends many tokens, such as batches of eval runs or many \
+agents at once. It is not feature-use counts: those are usage_read. Takes no arguments and \
+changes nothing. The reply says how old the reading is, and says so when there is no reading \
+at all.",
         {
             "type": "object",
             "properties": {}

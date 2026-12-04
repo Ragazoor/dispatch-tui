@@ -1019,6 +1019,7 @@ impl TuiRuntime {
             data_dir: data_dir.clone(),
             key_table: key_table.clone(),
             home: inputs.paths.home.clone(),
+            usage_limit_snapshot: inputs.paths.budget_snapshot_path.clone(),
         };
 
         let tasks = database.list_all().await;

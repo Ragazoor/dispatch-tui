@@ -5,7 +5,7 @@
 --        task_update, usage_read, task_dispatch, task_resume,
 --        session_wrap-up, session_exit, verify-command_set,
 --        default-wrap-up-mode_set, review-command_read,
---        review-command_set), an orchestrator's memory tools
+--        review-command_set, usage-limit_read), an orchestrator's memory tools
 --        (orchestrator-answer_record, orchestrator-summary_record,
 --        orchestrator-log_search, waiting-item_create, waiting-item_resolve,
 --        epic-note_create, epic-note_update, epic-note_delete), the
@@ -2140,6 +2140,48 @@ rule SetReviewCommandViaMcp {
         -- interactive capability needs an MCP twin.
 }
 
+rule ReadUsageLimitViaMcp {
+    when: McpReadUsageLimit()
+
+    -- Read-only, no arguments. Answers from the one per-machine snapshot that
+    -- dispatch.allium: TokenBudgetIndicator renders for the operator
+    -- (observability.allium: SnapshotLocationIsFixedPerMachine), so an agent
+    -- and the operator read the same Claude subscription windows.
+    let snapshot = budget_snapshot()
+
+    ensures:
+        if not snapshot.present or
+           (not snapshot.five_hour.present and not snapshot.seven_day.present):
+            -- No snapshot, an unreadable one, or one with neither window.
+            -- A successful reply, never an error, and never "0% used":
+            -- API-key and cloud-provider auth report no windows at all.
+            UsageLimitUnknownShown()
+        else:
+            UsageLimitShown(
+                five_hour: snapshot.five_hour,
+                seven_day: snapshot.seven_day,
+                age: now - snapshot.captured_at,
+                stale: now - snapshot.captured_at > core/config.budget_stale_after
+            )
+
+    @guidance
+        -- What the reply says, each pinned by a test:
+        --   - each present window: its used percentage clamped to 0..100,
+        --     its reset time in UTC and the time left until it;
+        --   - a window the snapshot lacks: named as not reported;
+        --   - a window whose reset time is at or before now: says the window
+        --     has reset since the reading, never a negative time left;
+        --   - how old the reading is; past core/config.budget_stale_after it
+        --     also says that use since then is not counted. The numbers are
+        --     still given: an old reading is more use than none.
+        -- The description names the Claude subscription's 5-hour and 7-day
+        -- windows and points to usage_read as the different tool for
+        -- feature-use counts, so the two are not mistaken for each other.
+        -- The tool informs and restricts nothing: no call is refused or
+        -- delayed because a window is high. It is the agent twin of
+        -- TokenBudgetIndicator (agents are first-class MCP users).
+}
+
 -- == MCP context resources ==
 --
 -- The dispatch MCP server (the one the TUI process runs) offers read-only
@@ -2626,6 +2668,7 @@ surface McpTaskTools {
         McpSetVerifyCommand(repo_path, command?)
         McpReadReviewCommand()
         McpSetReviewCommand(command)
+        McpReadUsageLimit()
 
     @guarantee ToolDescriptionsStateBehaviourAndNameNoCode
         -- A tool's `description` and its arguments' descriptions are an agent-facing

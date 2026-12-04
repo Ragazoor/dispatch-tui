@@ -36,6 +36,9 @@ fn state_with_wait_cap(cap: Duration) -> (Arc<McpState>, Arc<dyn store::TaskStor
             data_dir: std::env::temp_dir(),
             key_table: crate::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
+            usage_limit_snapshot: std::path::PathBuf::from(
+                "/nonexistent-test-home/rate-limits.json",
+            ),
         },
         None,
     );

@@ -75,6 +75,9 @@ pub struct McpDeps {
     /// The operator's home directory, which `~` in a learning's repo
     /// `scope_ref` expands against.
     pub home: std::path::PathBuf,
+    /// The per-machine Claude subscription snapshot (`crate::budget_snapshot_path`)
+    /// that `usage-limit_read` answers from.
+    pub usage_limit_snapshot: std::path::PathBuf,
 }
 
 /// `mcp-task-tools.allium: config.dispatch_task_wait_cap`: how long
@@ -121,6 +124,8 @@ pub struct McpState {
     pub(crate) key_table: crate::keybindings::KeyTableLoad,
     /// From [`McpDeps::home`].
     pub(crate) home: std::path::PathBuf,
+    /// From [`McpDeps::usage_limit_snapshot`].
+    pub(crate) usage_limit_snapshot: std::path::PathBuf,
     /// This install's host id (`HostStore::host_id`): what `task_resume`
     /// compares a task's `host` against (`Task::is_locally_owned`).
     pub(crate) host_id: String,
@@ -197,6 +202,7 @@ impl McpState {
             data_dir: deps.data_dir,
             key_table: deps.key_table,
             home: deps.home,
+            usage_limit_snapshot: deps.usage_limit_snapshot,
             host_id,
             dispatch_task_wait_cap: DISPATCH_TASK_WAIT_CAP,
             wrap_up_wait_cap: WRAP_UP_WAIT_CAP,
@@ -383,6 +389,9 @@ mod services_tests {
                 data_dir: std::env::temp_dir(),
                 key_table: crate::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
                 home: std::path::PathBuf::from("/nonexistent-test-home"),
+                usage_limit_snapshot: std::path::PathBuf::from(
+                    "/nonexistent-test-home/rate-limits.json",
+                ),
             },
             services.clone(),
             None,
@@ -410,6 +419,9 @@ mod origin_tests {
                 data_dir: std::env::temp_dir(),
                 key_table: crate::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
                 home: std::path::PathBuf::from("/nonexistent-test-home"),
+                usage_limit_snapshot: std::path::PathBuf::from(
+                    "/nonexistent-test-home/rate-limits.json",
+                ),
             },
             None,
         )

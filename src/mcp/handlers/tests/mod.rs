@@ -12,6 +12,7 @@ mod store_errors;
 mod tasks;
 mod unreadable;
 mod usage;
+mod usage_limit;
 mod work_packages;
 
 use std::sync::Arc;
@@ -80,6 +81,7 @@ fn state_over(
             data_dir: std::env::temp_dir(),
             key_table: crate::keybindings::KeyTableLoad::defaults(&no_data_dir()),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
+            usage_limit_snapshot: no_data_dir().join("rate-limits.json"),
         },
         notify_tx,
     );
@@ -1451,6 +1453,7 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("display-name_set", json!({"name": "n"})),
         ("review-command_read", json!({})),
         ("review-command_set", json!({"command": "/c"})),
+        ("usage-limit_read", json!({})),
         (
             "session_exit",
             json!({"task_id": 1, "token": "t", "action": "rebase"}),
@@ -1668,6 +1671,7 @@ fn tool_definitions_carry_annotations() {
         "review-command_read",
         "feed-config_read",
         "orchestrator-log_search",
+        "usage-limit_read",
     ];
     const DESTRUCTIVE: &[&str] = &[
         "epic-note_delete",

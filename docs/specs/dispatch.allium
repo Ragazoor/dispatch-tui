@@ -2501,6 +2501,9 @@ surface TokenBudgetIndicator {
         -- redraw
     @guarantee PassiveNotNavigable
         -- display-only; not selectable, focusable, or a navigation target
+    @guarantee AgentsReadTheSameWindows
+        -- agents read the same snapshot through usage-limit_read
+        -- (mcp-task-tools.allium: ReadUsageLimitViaMcp)
     @guidance -- rendered by render_top_indicators, prepended so it sits left of
               -- the bell; the status bar was rejected as a site because its
               -- hint text already overflows the terminal width and is clipped
