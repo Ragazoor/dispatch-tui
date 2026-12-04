@@ -86,9 +86,7 @@ impl SpacetimeSdkConnector {
 impl StoreConnector for SpacetimeSdkConnector {
     async fn connect(&self, server: &str, token: Option<&str>) -> Result<Accepted, ConnectError> {
         if self.released.load(Ordering::SeqCst) {
-            return Err(ConnectError::new(
-                "the board released its store connection as it exits, so it does not reconnect",
-            ));
+            return Err(ConnectError::new(RELEASED));
         }
         let target = format!("{server}/{}", self.database);
         let (connection, identified, closed) = self.open_connection(server, token).await?;
@@ -137,7 +135,9 @@ impl StoreConnector for SpacetimeSdkConnector {
         }
 
         self.wire_rows(&connection);
-        self.install(Arc::new(connection), closed);
+        if !self.install(Arc::new(connection), closed) {
+            return Err(ConnectError::new(RELEASED));
+        }
         Ok(Accepted {
             identity: identity.to_hex().to_string(),
             token,
@@ -166,15 +166,21 @@ impl StoreConnector for SpacetimeSdkConnector {
 
     async fn release(&self) {
         self.released.store(true, Ordering::SeqCst);
-        let closed = self.closed.lock().unwrap_or_else(|e| e.into_inner()).take();
-        self.disconnect().await;
-        if let Some(closed) = closed {
-            // A dropped sender means the connection went without a callback;
-            // either way there is nothing left to wait for.
-            let _ = closed.await;
-        }
-        // The close just acknowledged was asked for, not an outage.
-        self.take_dropped();
+        self.release_done
+            .get_or_init(|| async {
+                self.disconnect().await;
+                // Taken after the disconnect, which waits out an install in
+                // flight, so it is the closed signal of what was disconnected.
+                let closed = self.closed.lock().unwrap_or_else(|e| e.into_inner()).take();
+                if let Some(closed) = closed {
+                    // A dropped sender means the connection went without a
+                    // callback; either way there is nothing left to wait for.
+                    let _ = closed.await;
+                }
+                // The close just acknowledged was asked for, not an outage.
+                self.take_dropped();
+            })
+            .await;
     }
 
     async fn take_drop(&self) -> Option<String> {
@@ -270,6 +276,9 @@ impl SubscriptionWatch {
         true
     }
 }
+
+const RELEASED: &str =
+    "the board released its store connection as it exits, so it does not reconnect";
 
 /// The rules version the store's module publishes, read once.
 ///

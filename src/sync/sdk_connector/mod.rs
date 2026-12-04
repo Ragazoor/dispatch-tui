@@ -83,8 +83,12 @@ pub struct SpacetimeSdkConnector {
     /// Answers once the live connection's `on_disconnect` has fired: the
     /// store acknowledged the close, or the socket went.
     closed: Mutex<Option<oneshot::Receiver<()>>>,
-    /// Set by [`StoreConnector::release`](crate::sync::connector::StoreConnector::release); refuses every later `connect`.
+    /// Set by [`StoreConnector::release`](crate::sync::connector::StoreConnector::release); refuses every later `connect`,
+    /// and an install still in flight.
     released: AtomicBool,
+    /// Done once the first release has closed the connection; a second
+    /// release waits on it.
+    release_done: tokio::sync::OnceCell<()>,
     /// Moves on every subscribe, install and disconnect, so only the current
     /// subscription's error is read as a drop ([`connect::SubscriptionWatch`]).
     subscription_generation: Arc<AtomicU64>,
@@ -100,6 +104,7 @@ impl SpacetimeSdkConnector {
             dropped: Arc::new(Mutex::new(None)),
             closed: Mutex::new(None),
             released: AtomicBool::new(false),
+            release_done: tokio::sync::OnceCell::new(),
             subscription_generation: Arc::new(AtomicU64::new(0)),
         }
     }
@@ -110,8 +115,18 @@ impl SpacetimeSdkConnector {
     /// Dropping the old handle without disconnecting leaks a socket and a
     /// thread, and on a board that reconnects several times a day that is not a
     /// slow leak.
-    pub(super) fn install(&self, connection: Arc<DbConnection>, closed: oneshot::Receiver<()>) {
+    /// `false`, with `connection` closed, once the board has released its
+    /// connection: checked under the lock `release` disconnects under.
+    pub(super) fn install(
+        &self,
+        connection: Arc<DbConnection>,
+        closed: oneshot::Receiver<()>,
+    ) -> bool {
         let mut slot = self.connection.lock().unwrap_or_else(|e| e.into_inner());
+        if self.released.load(Ordering::SeqCst) {
+            let _ = connection.disconnect();
+            return false;
+        }
         if let Some(previous) = slot.take() {
             let _ = previous.disconnect();
         }
@@ -128,6 +143,7 @@ impl SpacetimeSdkConnector {
         self.supersede_subscription();
         *self.closed.lock().unwrap_or_else(|e| e.into_inner()) = Some(closed);
         *slot = Some(connection);
+        true
     }
 
     /// Install a subscription, unsubscribing whatever this board held before.

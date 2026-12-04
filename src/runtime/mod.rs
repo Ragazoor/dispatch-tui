@@ -528,13 +528,13 @@ pub async fn run_tui(
     // Every way out of this function from here on -- a quit, an early `?`, a
     // panic unwinding -- drops this, which stops a managed store this board
     // holds (`StopTheManagedStoreWhenTheBoardExits`).
-    let _store_guard = ManagedStoreGuard(target.managed().cloned());
+    let store_connection = Arc::new(OnceLock::new());
+    let _store_guard = ManagedStoreGuard::new(target.managed().cloned(), store_connection.clone());
     // A record left by an earlier named board must not outlive this managed
     // launch, and a named board's own record goes when this function does.
     forget_stale_store_record_for(&target, data_dir);
     let _record_guard = StoreRecordGuard::for_target(&target, data_dir);
     let tmux_wired = Arc::new(OnceLock::new());
-    let store_connection = Arc::new(OnceLock::new());
     let exit_claim: ExitClaim = Arc::new(OnceLock::new());
     clean_up_on_termination(
         exit_claim.clone(),

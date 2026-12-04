@@ -106,6 +106,39 @@ fn a_released_connection_is_acknowledged_and_stays_down() {
     });
 }
 
+/// `startup.allium: CloseTheStoreConnectionWhenTheBoardExits`, against a
+/// real server: a connect already under way when the board releases closes
+/// what it opened instead of installing it.
+#[test]
+fn a_connect_in_flight_when_the_board_releases_is_not_installed() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+    let instance = published_instance();
+
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    runtime.block_on(async {
+        let connector =
+            SpacetimeSdkConnector::new(instance.database(), Arc::new(SharedRows::new()));
+        let host = instance.host();
+        let (connected, ()) = tokio::join!(connector.connect(&host, None), async {
+            tokio::task::yield_now().await;
+            tokio::time::timeout(Duration::from_secs(10), connector.release())
+                .await
+                .expect("the release must finish");
+        });
+
+        if let Err(e) = &connected {
+            assert!(e.to_string().contains("released"), "{e}");
+        }
+        let error = connector
+            .subscribe(&SubscriptionRequest::new("c0ffee", "host-release"))
+            .await
+            .expect_err("a released connector holds no connection");
+        assert!(error.to_string().contains("before connecting"), "{error}");
+    });
+}
+
 /// `sync.allium: board_rows_complete()`, against a real server: the rows are
 /// complete once the subscription is applied, and not after a disconnect.
 #[test]

@@ -151,7 +151,10 @@ async fn a_fresh_install_starts_against_a_real_store() {
             managed_target(address.clone(), &store_data, dir.path(), &cli_config, &keys);
         // Declared before `first`, so the store outlives the board it serves
         // and is still stopped when an assertion panics.
-        let first_guard = ManagedStoreGuard(first_target.managed().cloned());
+        let first_guard = ManagedStoreGuard::new(
+            first_target.managed().cloned(),
+            Arc::new(std::sync::OnceLock::new()),
+        );
         match boot(&data_dir, &paths, first_target).await {
             Ok(first) => {
                 // A store another test started on this port would have been
@@ -220,7 +223,10 @@ async fn a_fresh_install_starts_against_a_real_store() {
     };
     let before = recorded_at();
     let second_target = target();
-    let _second_guard = ManagedStoreGuard(second_target.managed().cloned());
+    let _second_guard = ManagedStoreGuard::new(
+        second_target.managed().cloned(),
+        Arc::new(std::sync::OnceLock::new()),
+    );
     let second = boot(&data_dir, &paths, second_target)
         .await
         .unwrap_or_else(|e| panic!("fresh-install smoke: second bootstrap aborted: {e}"));

@@ -66,16 +66,40 @@ impl StoreTarget {
     }
 }
 
-/// Stops the managed store this board holds when dropped. Idempotent with the
-/// abort paths: `ManagedStore` stops a store once.
-pub(super) struct ManagedStoreGuard(
-    pub(super) Option<Arc<crate::spacetime::managed_store::ManagedStore>>,
-);
+/// Releases the board's store connection, then stops the managed store this
+/// board holds, when dropped: an early return or a panic out of `run_tui`
+/// runs the same exit sequence as a quit (`startup.allium:
+/// CloseTheStoreConnectionWhenTheBoardExits`). Idempotent with the quit and
+/// abort paths: `ManagedStore` stops a store once, and a connector releases
+/// once.
+pub(super) struct ManagedStoreGuard {
+    store: Option<Arc<crate::spacetime::managed_store::ManagedStore>>,
+    connection: StoreConnectionSlot,
+}
+
+impl ManagedStoreGuard {
+    pub(super) fn new(
+        store: Option<Arc<crate::spacetime::managed_store::ManagedStore>>,
+        connection: StoreConnectionSlot,
+    ) -> Self {
+        Self { store, connection }
+    }
+}
 
 impl Drop for ManagedStoreGuard {
     fn drop(&mut self) {
-        if let Some(store) = &self.0 {
-            store.stop_on_exit();
+        let Some(store) = &self.store else { return };
+        match tokio::runtime::Handle::try_current() {
+            // `block_in_place` needs a worker thread to hand the others to.
+            Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+                let slot = Arc::clone(&self.connection);
+                tokio::task::block_in_place(|| {
+                    handle.block_on(stop_managed_store_on_exit(store, slot));
+                });
+            }
+            _ => {
+                store.stop_on_exit();
+            }
         }
     }
 }

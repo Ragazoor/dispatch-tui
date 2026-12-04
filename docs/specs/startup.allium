@@ -2172,7 +2172,15 @@ rule CloseTheStoreConnectionWhenTheBoardExits {
         -- A RELEASED CONNECTION STAYS DOWN. The board's reconnect loop is still
         -- running while it exits, and a reconnect to the store being stopped
         -- would put back the connection the close took away. So once released,
-        -- the board makes no further connection attempt.
+        -- the board makes no further connection attempt, and an attempt already
+        -- under way when the release begins closes what it opened instead of
+        -- installing it.
+        --
+        -- ONE RELEASE, HOWEVER MANY EXITS ASK. A second release (a signal
+        -- arriving during a quit's exit) waits for the first to finish rather
+        -- than returning at once, so neither exit stops the store under a live
+        -- connection. An exit that leaves run_tui early, by an error or a
+        -- panic, releases the connection before the guard stops the store.
         --
         -- A NAMED STORE IS LEFT ALONE: the board does not stop it, so nothing
         -- resets the connection, and the process exit closes it.
