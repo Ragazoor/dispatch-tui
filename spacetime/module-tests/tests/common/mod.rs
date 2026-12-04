@@ -1,9 +1,5 @@
 //! A tiny harness over the in-memory store: one `Store` per test, reducers
 //! called as a named user, a clock the test moves by hand.
-//!
-//! Every test module `use crate::common::*;`s this, and not every one uses
-//! every helper.
-#![allow(dead_code)]
 
 use dispatch_spacetime_module::*;
 use spacetimedb::test_utils::{TestAuth, TestContext};

@@ -1,6 +1,3 @@
-//! The in-memory reducer tests, one module per file, linked into one test
-//! binary: every test binary links V8, about 630 MB each.
-
 mod common;
 
 mod agent_state;
@@ -37,8 +34,6 @@ mod unseen;
 mod user_profiles;
 mod work_packages;
 
-/// `autotests = false` in `Cargo.toml`: a file in `tests/` without a `mod`
-/// line here is never compiled, so its tests would silently not run.
 #[test]
 fn every_test_file_is_a_module() {
     let declared = include_str!("main.rs");
@@ -54,7 +49,8 @@ fn every_test_file_is_a_module() {
         } else {
             path.extension().is_some_and(|e| e == "rs") && stem != "main"
         };
-        if is_module && !declared.contains(&format!("\nmod {stem};\n")) {
+        let line = format!("mod {stem};");
+        if is_module && !declared.lines().any(|l| l == line) {
             missing.push(stem.to_string());
         }
     }
