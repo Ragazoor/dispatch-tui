@@ -66,6 +66,8 @@ If `task_search` printed a `Verify command:` line, then on the rebase and pr pat
 
 Run `git status --porcelain`. If it is not clean, `git add` the relevant files by name, review `git diff --cached`, and `git commit -m "..."` with a short message. `session_wrap-up` refuses a dirty worktree.
 
+To squash your commits, reset onto the merge-base (`git reset --soft $(git merge-base {base_branch} HEAD)`), never onto `{base_branch}` itself. Once `{base_branch}` has moved, a reset onto it commits your stale tree on top and silently undoes every commit that landed since you branched (commit `558d96f2` undid four this way).
+
 ## Step 7: The closing sequence
 
 If your task's prompt names an orchestrator, send it a short outcome report first, as a message: what you delivered, on which path, and what is left open. On the pr path, send it once the PR exists and name its URL.

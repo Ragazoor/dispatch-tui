@@ -433,6 +433,9 @@ rule CommitRemainingChanges {
         -- relevant files by name, reviews `git diff --cached` and commits
         -- with a short message. session_wrap-up refuses a dirty worktree, so this is
         -- also what lets the next step succeed (CommitBeforeWrapUp).
+        -- An agent that squashes resets onto the merge-base with the base
+        -- branch, never onto the base branch: a reset onto a base branch that
+        -- has moved commits the stale tree on top and undoes what landed since.
 }
 
 -- == Step 7: the closing sequence ==
