@@ -3,7 +3,7 @@
 use crate::sync::SharedRows;
 
 fn seeded(rows: &SharedRows) -> bool {
-    rows.orchestrator_tick("").seeded
+    rows.orchestrator_tick(&[], "").is_some()
 }
 
 #[test]

@@ -98,7 +98,6 @@ pub struct PollOwnerRow {
 /// What the orchestrator tick reads, from one moment of the rows
 /// ([`SharedRows::orchestrator_tick`]).
 pub struct OrchestratorTickRows {
-    pub seeded: bool,
     pub unreadable: Vec<crate::models::UnreadableRow>,
     pub orchestrations: Vec<bindings::EpicOrchestration>,
     pub orchestrators: Vec<bindings::Orchestrator>,
@@ -365,8 +364,13 @@ impl Rows {
     }
 
     fn unreadable_rows(&self) -> Vec<crate::models::UnreadableRow> {
+        self.unreadable_rows_of(|_| true)
+    }
+
+    fn unreadable_rows_of(&self, kind: impl Fn(&str) -> bool) -> Vec<crate::models::UnreadableRow> {
         self.unreadable
             .iter()
+            .filter(|((k, _), _)| kind(k))
             .map(|((kind, key), u)| crate::models::UnreadableRow {
                 kind,
                 key: key.clone(),
@@ -1484,16 +1488,32 @@ impl SharedRows {
     // -- Reading -----------------------------------------------------------
 
     /// What the orchestrator tick reads, taken under one lock so no row can
-    /// change between its parts.
-    pub fn orchestrator_tick(&self, settings_key: &str) -> OrchestratorTickRows {
-        self.read(|rows| OrchestratorTickRows {
-            seeded: rows.seeded,
-            unreadable: rows.unreadable_rows(),
-            orchestrations: rows.epic_orchestrations.values().cloned().collect(),
-            orchestrators: rows.orchestrators.values().cloned().collect(),
-            epics: rows.epics_sorted(),
-            tasks_with_epic: rows.tasks_with_epic(),
-            setting: rows.setting(settings_key),
+    /// change between its parts; `None` until the rows are seeded. Only the
+    /// unreadable rows of `kinds` are listed, and no task when nothing is
+    /// orchestrated.
+    pub fn orchestrator_tick(
+        &self,
+        kinds: &[&str],
+        settings_key: &str,
+    ) -> Option<OrchestratorTickRows> {
+        self.read(|rows| {
+            if !rows.seeded {
+                return None;
+            }
+            let orchestrated =
+                !rows.epic_orchestrations.is_empty() || !rows.orchestrators.is_empty();
+            Some(OrchestratorTickRows {
+                unreadable: rows.unreadable_rows_of(|k| kinds.contains(&k)),
+                orchestrations: rows.epic_orchestrations.values().cloned().collect(),
+                orchestrators: rows.orchestrators.values().cloned().collect(),
+                epics: rows.epics_sorted(),
+                tasks_with_epic: if orchestrated {
+                    rows.tasks_with_epic()
+                } else {
+                    Vec::new()
+                },
+                setting: rows.setting(settings_key),
+            })
         })
     }
 

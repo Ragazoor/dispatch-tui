@@ -318,7 +318,13 @@ impl OrchestratorHost {
             .rotate();
         let db = &self.database;
         let host = db.host_id().to_string();
-        let rows = match db.orchestrator_tick_reads().await {
+        let store::OrchestratorTickInputs {
+            orchestrations,
+            orchestrators,
+            epics,
+            tasks,
+            hidden_epics,
+        } = match db.orchestrator_tick_reads().await {
             store::OrchestratorTickReads::Ready(rows) => rows,
             store::OrchestratorTickReads::Incomplete => {
                 tracing::debug!(
@@ -350,24 +356,17 @@ impl OrchestratorHost {
                 return;
             }
         };
-        let store::OrchestratorTickInputs {
-            orchestrations,
-            orchestrators,
-            epics,
-            tasks,
-            hidden_epics,
-        } = rows;
         let mine: BTreeMap<EpicId, Option<TmuxWindow>> = orchestrators
             .iter()
             .filter(|o| o.host == host)
             .map(|o| (o.epic_id, o.tmux_window.clone()))
             .collect();
-        let saw_none = self
-            .seen_here
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .is_empty();
-        if orchestrations.is_empty() && mine.is_empty() && saw_none {
+        let seen_here = std::mem::replace(
+            &mut *self.seen_here.lock().unwrap_or_else(|e| e.into_inner()),
+            mine,
+        );
+        let here = orchestrators.iter().any(|o| o.host == host);
+        if orchestrations.is_empty() && !here && seen_here.is_empty() {
             self.report_no_open_work(&epics);
             return;
         }
@@ -385,10 +384,6 @@ impl OrchestratorHost {
             &crate::models::SavedBoardFilter::parse(None, None, hidden_epics.as_deref())
                 .hidden_epics,
             &epics,
-        );
-        let seen_here = std::mem::replace(
-            &mut *self.seen_here.lock().unwrap_or_else(|e| e.into_inner()),
-            mine,
         );
         let actions = plan_orchestrators(
             &host,
@@ -1639,14 +1634,7 @@ mod tests {
         .reporting_to(board);
         host.opener().open_after_start(epic.id);
         host.tick().await;
-        let said: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok())
-            .filter_map(|m| match m {
-                crate::tui::Message::System(crate::tui::messages::SystemMessage::StatusInfo(
-                    text,
-                )) => Some(text),
-                _ => None,
-            })
-            .collect();
+        let said = status_lines(&mut heard);
         assert!(
             said.iter().any(|t| t.contains("cannot decode task 99")),
             "{said:?}"
@@ -1700,10 +1688,50 @@ mod tests {
         );
 
         db.switch_orchestrator_off(epic.id).await.unwrap();
-        db.finish_the_reseed();
+        db.finish_the_reseed(&[]);
         host.tick().await;
         assert!(
             runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("kill-window")),
+            "{:?}",
+            runner.flattened_calls()
+        );
+    }
+
+    /// A row the reconnect delivers again keeps its window.
+    #[tokio::test]
+    async fn a_row_the_reseed_delivers_again_keeps_its_window() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let runner = Arc::new(
+            MockProcessRunner::new(vec![listing(""), listing(""), listing("")])
+                .with_windows(&[window.as_str()]),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        );
+
+        host.tick().await;
+        let held = db.lose_the_connection();
+        host.tick().await;
+        db.finish_the_reseed(&held);
+        host.tick().await;
+
+        assert!(
+            !runner
                 .flattened_calls()
                 .iter()
                 .any(|c| c.contains("kill-window")),
@@ -2304,14 +2332,7 @@ mod tests {
         host.opener().open_after_start(epic.id);
         host.tick().await;
 
-        let said: Vec<String> = std::iter::from_fn(|| heard.try_recv().ok())
-            .filter_map(|m| match m {
-                crate::tui::Message::System(crate::tui::messages::SystemMessage::StatusInfo(s)) => {
-                    Some(s)
-                }
-                _ => None,
-            })
-            .collect();
+        let said = status_lines(&mut heard);
         assert!(
             said.iter().any(|s| s.contains("Quiet did not start")),
             "{said:?}"

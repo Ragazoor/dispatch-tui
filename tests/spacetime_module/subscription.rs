@@ -123,15 +123,18 @@ fn an_applied_subscription_completes_the_rows_and_a_disconnect_undoes_it() {
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
-        assert!(!rows.orchestrator_tick("").seeded, "connected, not applied");
+        assert!(
+            !rows.orchestrator_tick(&[], "").is_some(),
+            "connected, not applied"
+        );
         connector
             .subscribe(&SubscriptionRequest::new(accepted.identity, "host-seeded"))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
-        assert!(rows.orchestrator_tick("").seeded);
+        assert!(rows.orchestrator_tick(&[], "").is_some());
 
         connector.disconnect().await;
-        assert!(!rows.orchestrator_tick("").seeded);
+        assert!(!rows.orchestrator_tick(&[], "").is_some());
     });
 }
 

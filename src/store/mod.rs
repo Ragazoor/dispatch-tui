@@ -1619,16 +1619,24 @@ impl Store {
         }
     }
 
-    /// Drop the board's rows, as a lost connection does.
+    /// Drop the board's rows, as a lost connection does; the orchestrator
+    /// rows it held come back for [`Self::finish_the_reseed`].
     #[cfg(test)]
-    pub(crate) fn lose_the_connection(&self) {
+    pub(crate) fn lose_the_connection(&self) -> Vec<crate::spacetime::bindings::Orchestrator> {
+        let held = self.rows.orchestrators();
         self.rows.clear();
+        held
     }
 
-    /// Mark the rows the board holds now as a reconnect's applied
-    /// subscription.
+    /// A reconnect's applied subscription that delivers `orchestrators` again.
     #[cfg(test)]
-    pub(crate) fn finish_the_reseed(&self) {
+    pub(crate) fn finish_the_reseed(
+        &self,
+        orchestrators: &[crate::spacetime::bindings::Orchestrator],
+    ) {
+        for row in orchestrators {
+            self.rows.upsert_orchestrator(row);
+        }
         self.rows.mark_seeded();
     }
 
