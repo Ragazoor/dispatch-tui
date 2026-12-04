@@ -301,7 +301,7 @@ impl MemoryReducerCaller {
     }
 
     pub(super) fn apply_create_task(&self, row: bindings::Task, actor: String) -> Result<TaskId> {
-        module::validate_actor(&actor).map_err(StoreRefusal)?;
+        module::validate_actor(&*self.lock(), &actor).map_err(StoreRefusal)?;
         let scope = self.scope();
         let mut tables = self.lock();
         let row = row.mirror();
@@ -351,7 +351,7 @@ impl MemoryReducerCaller {
         patch: bindings::TaskPatch,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        if let Err(why) = module::validate_actor(&actor) {
+        if let Err(why) = module::validate_actor(&*self.lock(), &actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
         self.patch_task_row(id, patch, false, None, &actor)
@@ -404,6 +404,11 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(why));
         }
         if let Err(why) = self.check_window_release(tables, &row, agent.as_ref(), &patch) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        if let Err(why) =
+            module::check_orchestrator_move(&*tables, actor, &row, patch.status.as_deref())
+        {
             return Ok(ReducerOutcome::Refused(why));
         }
         let was_in_epic = row.epic_id;
@@ -526,7 +531,7 @@ impl MemoryReducerCaller {
         bookmarked: Option<bool>,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        if let Err(why) = module::validate_actor(&actor) {
+        if let Err(why) = module::validate_actor(&*self.lock(), &actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
         {
@@ -541,7 +546,7 @@ impl MemoryReducerCaller {
                 }
             }
             let patch = patch.clone().mirror();
-            let after = match self.check_patch_would_apply(&mut tables, id, row, patch) {
+            let after = match self.check_patch_would_apply(&mut tables, id, row, patch, &actor) {
                 Ok(after) => after,
                 Err(why) => return Ok(ReducerOutcome::Refused(why)),
             };
@@ -625,12 +630,14 @@ impl MemoryReducerCaller {
         id: TaskId,
         mut row: module::Task,
         patch: module::TaskPatch,
+        actor: &str,
     ) -> Result<module::Task, String> {
         module::check_task_patch(&row, &patch)?;
         self.check_task_aim(tables, &row, &patch)?;
         let agent = module::current_agent(&self.agent_store(tables), id.0);
         module::check_session_patch(agent.is_some(), &patch)?;
         self.check_window_release(tables, &row, agent.as_ref(), &patch)?;
+        module::check_orchestrator_move(&*tables, actor, &row, patch.status.as_deref())?;
         let prior_status = row.status.clone();
         let schedule = patch.schedule.clone();
         module::apply_task_patch(&mut row, patch);
@@ -672,7 +679,7 @@ impl MemoryReducerCaller {
         owner: String,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        if let Err(why) = module::validate_actor(&actor) {
+        if let Err(why) = module::validate_actor(&*self.lock(), &actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
         let epic_id = encode::epic_ref(epic_id);

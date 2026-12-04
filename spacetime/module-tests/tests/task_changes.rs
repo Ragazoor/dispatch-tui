@@ -48,29 +48,59 @@ fn a_create_records_who_created_the_task() {
     );
 }
 
+/// The name of an orchestrator the store holds, over `epic` on HOST_A.
+fn orchestrator_over(store: &Store, epic: i64) -> String {
+    store.register_host_for(HOST_A, "alice");
+    store
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
+        .expect("switch on");
+    store
+        .call("alice", |ctx| ensure_orchestrator(ctx, epic, HOST_A.to_string()))
+        .expect("ensure");
+    store
+        .db()
+        .orchestrators()
+        .epic_id()
+        .filter(epic)
+        .next()
+        .expect("the orchestrator")
+        .name
+}
+
 #[test]
 fn a_status_move_records_from_to_and_actor() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
+    let name = orchestrator_over(&store, epic);
+    let actor = orchestrator_actor(&name);
     store
         .call("alice", |ctx| {
-            patch_task(
-                ctx,
-                task,
-                status_patch("review"),
-                orchestrator_actor("maja2"),
-            )
+            patch_task(ctx, task, status_patch("review"), actor.clone())
         })
         .expect("patch");
     let recorded = changes(&store, task);
-    assert!(recorded.contains(&change("status", "backlog", "review", "orchestrator:maja2")));
-    assert!(recorded.contains(&change(
-        "sub_status",
-        "none",
-        "awaiting_review",
-        "orchestrator:maja2"
-    )));
+    assert!(recorded.contains(&change("status", "backlog", "review", &actor)));
+    assert!(recorded.contains(&change("sub_status", "none", "awaiting_review", &actor)));
+}
+
+/// U5 (`tasks.allium: ActorNamesAHeldOrchestrator`): a change cannot be
+/// pinned on an orchestrator the store does not hold.
+#[test]
+fn an_orchestrator_actor_naming_no_orchestrator_is_refused() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+
+    let why = store
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("review"), orchestrator_actor("maja2"))
+        })
+        .unwrap_err();
+
+    assert_eq!(why, "no orchestrator is named maja2");
+    assert_eq!(store.task(task).status, "backlog");
+    assert_eq!(changes(&store, task).len(), 1, "only the create");
 }
 
 #[test]
@@ -269,19 +299,13 @@ fn a_pr_report_names_the_pr_poller() {
 #[test]
 fn a_close_names_its_caller() {
     let store = Store::new();
-    store.register_host_for(HOST_A, "alice");
-    let task = store.create("alice", user_task("t", "alice"));
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+    let actor = orchestrator_actor(&orchestrator_over(&store, epic));
     store
-        .call("alice", |ctx| {
-            close_task(ctx, task, HOST_A.into(), orchestrator_actor("maja2"))
-        })
+        .call("alice", |ctx| close_task(ctx, task, HOST_A.into(), actor.clone()))
         .expect("close");
-    assert!(changes(&store, task).contains(&change(
-        "status",
-        "backlog",
-        "done",
-        "orchestrator:maja2"
-    )));
+    assert!(changes(&store, task).contains(&change("status", "backlog", "done", &actor)));
 }
 
 #[test]

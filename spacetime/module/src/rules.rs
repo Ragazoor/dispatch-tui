@@ -438,8 +438,15 @@ use super::*;
 /// `record_usage_event` takes no cap and `expire_background_wait` no `now`.
 /// A board on an older build calls reducers whose signatures changed.
 ///
+/// Bumped: a task write by an orchestrator that moves a task with a live
+/// window, or one on another machine, into backlog or done is refused
+/// (`tasks.allium: OrchestratorMoveKeepsAWorkingAgent`), and an
+/// `orchestrator:` actor must name an orchestrator the store holds
+/// (`ActorNamesAHeldOrchestrator`). A board on an older build mirrors writes
+/// the store refuses.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 80;
+pub const RULES_VERSION: i64 = 81;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

@@ -908,6 +908,101 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             other => panic!("a close of a task with a PR must be refused: {other:?}"),
         }
         both!(close_task(with_pr, host, "operator".to_string())).expect("the operator's close");
+
+        // Y2 (tasks.allium: OrchestratorMoveKeepsAWorkingAgent): a move back
+        // to backlog by the orchestrator would kill the live window, so both
+        // sides refuse it in the same words and keep the window.
+        let working = create_task_both(
+            &real,
+            &mem,
+            &rows_real,
+            &rows_mem,
+            bindings::Task {
+                created_by: identity.clone(),
+                ..blank_task_in_epic(epic.0)
+            },
+        )
+        .await;
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            let ids = match caller
+                .request_dispatch(
+                    working,
+                    host.clone(),
+                    "mcp".into(),
+                    String::new(),
+                    "operator".to_string(),
+                )
+                .await
+                .unwrap()
+            {
+                ReducerOutcome::Applied(ids) => ids,
+                other => panic!("the start was refused: {other:?}"),
+            };
+            let request = dispatch_tui::models::DispatchRequestId(ids[0]);
+            caller
+                .claim_dispatch_request(request, host.clone())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+            assert!(caller
+                .report_dispatch_provisioned(
+                    request,
+                    host.clone(),
+                    "/repo/.worktrees/w".into(),
+                    "task-w".into(),
+                    false,
+                )
+                .await
+                .unwrap()
+                .won());
+        }
+        let backlog = bindings::TaskPatch {
+            status: Some("backlog".into()),
+            ..blank_task_patch()
+        };
+        let r = real
+            .update_task(
+                working,
+                None,
+                String::new(),
+                host.clone(),
+                backlog.clone(),
+                String::new(),
+                None,
+                format!("orchestrator:{}", o_real.name),
+            )
+            .await
+            .unwrap();
+        let m = mem
+            .update_task(
+                working,
+                None,
+                String::new(),
+                host.clone(),
+                backlog,
+                String::new(),
+                None,
+                format!("orchestrator:{}", o_mem.name),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r, m);
+        match r {
+            ReducerOutcome::Refused(why) => assert!(
+                why.contains(&format!(
+                    "task {} has a live agent in window task-w",
+                    working.0
+                )),
+                "{why}"
+            ),
+            other => panic!("an orchestrator's move back must be refused: {other:?}"),
+        }
+        assert_eq!(
+            rows_mem.task(working).map(|t| t.status),
+            Some(dispatch_tui::models::TaskStatus::Running)
+        );
+        both!(close_task(working, host, "operator".to_string())).expect("the operator's close");
         let scoped_out = String::from("the operator scoped it out");
         let r = real
             .orchestrator_close_task(third, host.clone(), o_real.name.clone(), scoped_out.clone())

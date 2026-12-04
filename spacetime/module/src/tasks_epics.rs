@@ -401,7 +401,7 @@ pub fn apply_epic_patch(row: &mut Epic, patch: EpicPatch) {
 /// `sync.allium: EveryMutationIsAtomicAndAnswered`.
 #[spacetimedb::reducer]
 pub fn create_task(ctx: &ReducerContext, row: Task, actor: String) -> Result<(), String> {
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     check_new_task_aim(ctx, &row)?;
     check_epic_exists(ctx, "task", row.epic_id)?;
     // Into the per-repo sub-epic when the epic named is a grouped root
@@ -455,7 +455,7 @@ fn stamp_new_task(ctx: &ReducerContext, row: &Task) -> (String, String) {
 /// binding. A task with no epic is created plain: nobody follows it.
 #[spacetimedb::reducer]
 pub fn create_task_signalled(ctx: &ReducerContext, row: Task, actor: String) -> Result<(), String> {
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     check_new_task_aim(ctx, &row)?;
     check_epic_exists(ctx, "task", row.epic_id)?;
     let epic_id = route_to_repo_group(ctx, row.epic_id, &row.repo_path);
@@ -485,7 +485,7 @@ pub fn patch_task(
     patch: TaskPatch,
     actor: String,
 ) -> Result<(), String> {
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     patch_task_row(ctx, id, patch, false, None, &actor)
 }
 
@@ -521,6 +521,7 @@ pub(crate) fn patch_task_row(
         &caller_identity(ctx),
         &patch,
     )?;
+    check_orchestrator_move(ctx, actor, &row, patch.status.as_deref())?;
     let was_in_epic = row.epic_id;
     let prior_status = row.status.clone();
     // Read before `apply_patch!` consumes the patch's fields.
@@ -691,7 +692,7 @@ pub fn set_task_epic(
     owner: String,
     actor: String,
 ) -> Result<(), String> {
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     move_task_row(ctx, id, epic_id, owner, &actor)
 }
 
@@ -778,7 +779,7 @@ pub fn update_task(
     bookmarked: Option<bool>,
     actor: String,
 ) -> Result<(), String> {
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     if ctx.db.tasks().id().find(id).is_none() {
         return Err(format!("task {id} not found"));
     }
@@ -824,7 +825,7 @@ pub fn batch_patch_sub_status(
     updates: Vec<SubStatusUpdate>,
     actor: String,
 ) -> Result<(), String> {
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     let stamp = now(ctx);
     for update in updates {
         let Some(row) = ctx.db.tasks().id().find(update.task_id) else {

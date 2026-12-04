@@ -312,6 +312,116 @@ fn an_orchestrator_cannot_close_a_task_on_another_host() {
     assert!(log(&store, epic).is_empty());
 }
 
+/// A status write by `name` through the board's `update_task`, as
+/// `task_update` sends one.
+fn orchestrator_update(store: &Store, task: i64, name: &str, patch: TaskPatch) -> Result<(), String> {
+    store.call("alice", |ctx| {
+        update_task(
+            ctx,
+            task,
+            None,
+            String::new(),
+            HOST.into(),
+            patch,
+            String::new(),
+            None,
+            orchestrator_actor(name),
+        )
+    })
+}
+
+/// Y2: a move back to backlog by an orchestrator would kill a live agent's
+/// window, so the store refuses it as it refuses the close.
+#[test]
+fn an_orchestrators_move_to_backlog_cannot_kill_a_live_agent() {
+    let store = Store::new();
+    let (_, task, o) = setup(&store);
+    dispatch_to_running(&store, task, HOST);
+    let window = current_window(&store, task);
+    assert!(!window.is_empty());
+
+    for status in ["backlog", "done"] {
+        let why = orchestrator_update(&store, task, &o.name, status_patch(status)).unwrap_err();
+
+        assert!(
+            why.contains(&format!("task {task} has a live agent in window {window}")),
+            "{why}"
+        );
+        assert!(why.contains("raise a waiting item"), "{why}");
+    }
+    assert_eq!(store.task(task).status, "running");
+    assert_eq!(current_window(&store, task), window);
+    assert!(store
+        .db()
+        .session_requests()
+        .iter()
+        .all(|r| r.task_id != task));
+}
+
+/// Y2: a task on another machine is not this orchestrator's to move back; its
+/// agent there would keep working on a task that reads backlog.
+#[test]
+fn an_orchestrators_move_to_backlog_of_a_task_on_another_host_is_refused() {
+    let store = Store::new();
+    let (_, task, o) = setup(&store);
+    let row = store.task(task);
+    store.db().tasks().id().update(Task {
+        status: "running".into(),
+        host: "host-b".into(),
+        ..row
+    });
+
+    let why = orchestrator_update(&store, task, &o.name, status_patch("backlog")).unwrap_err();
+
+    assert!(
+        why.contains(&format!("task {task} runs on host-b, not on {HOST}")),
+        "{why}"
+    );
+    assert_eq!(store.task(task).status, "running");
+}
+
+/// Only a move that gives up the launch is held back: an orchestrator may
+/// still edit a working task, and move one whose agent has gone.
+#[test]
+fn an_orchestrators_other_writes_of_a_running_task_go_through() {
+    let store = Store::new();
+    let (_, task, o) = setup(&store);
+    dispatch_to_running(&store, task, HOST);
+
+    orchestrator_update(
+        &store,
+        task,
+        &o.name,
+        TaskPatch {
+            title: Some("sharper".into()),
+            ..TaskPatch::default()
+        },
+    )
+    .expect("an edit kills nothing");
+    patch(
+        &store,
+        task,
+        TaskPatch {
+            tmux_window: Some(String::new()),
+            ..TaskPatch::default()
+        },
+    );
+    orchestrator_update(&store, task, &o.name, status_patch("backlog"))
+        .expect("no window to kill");
+
+    assert_eq!(store.task(task).status, "backlog");
+}
+
+fn current_window(store: &Store, task: i64) -> String {
+    store
+        .db()
+        .agents()
+        .iter()
+        .find(|a| a.task_id == task && a.state == "current")
+        .map(|a| a.tmux_window)
+        .unwrap_or_default()
+}
+
 #[test]
 fn a_close_needs_a_reason_and_a_known_orchestrator() {
     let store = Store::new();

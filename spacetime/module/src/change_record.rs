@@ -45,10 +45,25 @@ pub fn system_actor(component: &str) -> String {
     format!("{SYSTEM_PREFIX}{component}")
 }
 
+/// The orchestrator name an [`orchestrator_actor`] spelling carries.
+pub fn orchestrator_name_of(actor: &str) -> Option<&str> {
+    actor.strip_prefix(ORCHESTRATOR_PREFIX)
+}
+
 /// Refuse an actor no client may name: one outside the spellings
 /// [`agent_actor`], [`orchestrator_actor`], [`system_actor`],
-/// [`ACTOR_OPERATOR`] and [`ACTOR_SESSION`] build.
-pub fn validate_actor(actor: &str) -> Result<(), String> {
+/// [`ACTOR_OPERATOR`] and [`ACTOR_SESSION`] build, or an orchestrator
+/// actor naming no orchestrator `r` holds (`ActorNamesAHeldOrchestrator`).
+pub fn validate_actor(r: &impl StoreReads, actor: &str) -> Result<(), String> {
+    validate_actor_spelling(actor)?;
+    if let Some(name) = orchestrator_name_of(actor) {
+        orchestrator_writing(r, name)?;
+    }
+    Ok(())
+}
+
+/// [`validate_actor`]'s spelling half, which needs no store.
+pub fn validate_actor_spelling(actor: &str) -> Result<(), String> {
     let known = actor == ACTOR_OPERATOR
         || actor == ACTOR_SESSION
         || actor.starts_with(AGENT_PREFIX)

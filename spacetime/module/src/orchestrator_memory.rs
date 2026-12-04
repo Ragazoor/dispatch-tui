@@ -161,6 +161,39 @@ pub fn check_orchestrator_close(
     Ok(entry)
 }
 
+/// `tasks.allium: OrchestratorMoveKeepsAWorkingAgent`: a status write by an
+/// orchestrator `actor` that moves `task` to `status` and so gives up its
+/// launch is held to the close's checks. Any other write passes.
+pub fn check_orchestrator_move(
+    r: &impl StoreReads,
+    actor: &str,
+    task: &Task,
+    status: Option<&str>,
+) -> Result<(), String> {
+    let Some(name) = orchestrator_name_of(actor) else {
+        return Ok(());
+    };
+    let Some(to) = status.filter(|to| launch_given_up_by(&task.status, to).is_some()) else {
+        return Ok(());
+    };
+    let o = orchestrator_writing(r, name)?;
+    let instead = format!("raise a waiting item for the operator instead of moving it to {to}");
+    let window = current_window(r, task.id);
+    if !window.is_empty() {
+        return Err(format!(
+            "task {} has a live agent in window {window}: {instead}",
+            task.id
+        ));
+    }
+    if !task.host.is_empty() && task.host != o.host {
+        return Err(format!(
+            "task {} runs on {}, not on {}: {instead}",
+            task.id, task.host, o.host
+        ));
+    }
+    Ok(())
+}
+
 /// `OrchestratorAnswersAnAgent`'s entry.
 pub fn check_orchestrator_answer(
     r: &impl StoreReads,

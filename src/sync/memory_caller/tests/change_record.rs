@@ -28,7 +28,7 @@ fn every_actor_the_board_writes_is_one_the_store_accepts() {
     actors.extend(COMPONENTS.map(ChangeActor::System));
     for actor in actors {
         assert_eq!(
-            module::validate_actor(&actor.as_store()),
+            module::validate_actor_spelling(&actor.as_store()),
             Ok(()),
             "{actor:?}"
         );

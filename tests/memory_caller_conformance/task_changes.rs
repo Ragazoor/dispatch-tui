@@ -17,7 +17,7 @@ fn changes_of(rows: &SharedRows, task: TaskId) -> Vec<(String, String, String, S
 /// `tasks.allium: TaskWriteRecordsItsChange`, `TaskChangesGoWithTheTask`.
 /// The in-memory caller records a create, a status move, a ready mark and its
 /// clear with the actor each call names, refuses an actor no client may name
-/// in the store's words, and drops the changes with the task, as the module
+/// and an orchestrator actor naming no orchestrator in the store's words, and drops the changes with the task, as the module
 /// does.
 #[test]
 fn memory_caller_records_task_changes_like_the_real_module() {
@@ -107,9 +107,19 @@ fn memory_caller_records_task_changes_like_the_real_module() {
                 "{refused:?}"
             );
         }
+        // tasks.allium: ActorNamesAHeldOrchestrator.
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            assert_eq!(
+                caller
+                    .patch_task(task, review.clone(), "orchestrator:maja2".to_string())
+                    .await
+                    .unwrap(),
+                ReducerOutcome::Refused("no orchestrator is named maja2".into())
+            );
+        }
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             caller
-                .patch_task(task, review.clone(), "orchestrator:maja2".to_string())
+                .patch_task(task, review.clone(), "session".to_string())
                 .await
                 .unwrap()
                 .applied()
@@ -146,7 +156,7 @@ fn memory_caller_records_task_changes_like_the_real_module() {
                 "status".into(),
                 "backlog".into(),
                 "review".into(),
-                "orchestrator:maja2".into()
+                "session".into()
             )),
             "{expected:?}"
         );
@@ -200,7 +210,7 @@ fn memory_caller_records_task_changes_like_the_real_module() {
                 .applied()
                 .unwrap();
             caller
-                .close_task(started, "host-a".into(), "orchestrator:maja2".to_string())
+                .close_task(started, "host-a".into(), "session".to_string())
                 .await
                 .unwrap()
                 .applied()
@@ -210,7 +220,7 @@ fn memory_caller_records_task_changes_like_the_real_module() {
         for change in [
             ("status", "backlog", "running", "agent:ismail4"),
             ("status", "running", "backlog", "system:reactor"),
-            ("status", "backlog", "done", "orchestrator:maja2"),
+            ("status", "backlog", "done", "session"),
         ] {
             let change = (
                 change.0.to_string(),

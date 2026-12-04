@@ -898,7 +898,7 @@ pub fn request_exit_session(
     pr_url: String,
     actor: String,
 ) -> Result<(), String> {
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));
     };
@@ -965,7 +965,7 @@ pub fn close_task(
     host: String,
     actor: String,
 ) -> Result<(), String> {
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));
     };

@@ -921,6 +921,9 @@ rule OrchestratorClosesATask {
         --
         -- The reason is one line on why the task is no longer wanted. The
         -- orchestrator also names the task and its agent in its reply.
+        --
+        -- A move back to backlog by task_update is held to the same D6
+        -- checks (tasks.allium: OrchestratorMoveKeepsAWorkingAgent).
 }
 
 -- == Answering ==

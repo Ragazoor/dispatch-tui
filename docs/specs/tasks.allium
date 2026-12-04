@@ -1947,7 +1947,27 @@ rule ActorOfAClientWrite {
         -- records a plain session's mark as the operator's, and the change
         -- names its marker. The tick's sub-status reclassification is
         -- system health. A scheduled start is system schedule. Feed ingest
-        -- is system feed. A PR status report is system pr_poller.
+        -- is system feed. A PR status report is system pr_poller. A resume
+        -- the board finds no pending entry for (the entry its request made is
+        -- gone) names system reactor and logs a warning: the board does not
+        -- know who asked, so it never names the operator.
+}
+
+-- U5. An orchestrator actor names an orchestrator the store holds: every task
+-- write that names "orchestrator:<name>" is refused when no orchestrator row
+-- carries that name, so a change can never be pinned on an orchestrator that
+-- does not exist.
+rule ActorNamesAHeldOrchestrator {
+    when: TaskWritten(task, field, from, to, actor)
+
+    requires: not is_orchestrator_actor(actor)
+        or exists core/Orchestrator{name: orchestrator_name(actor)}
+
+    @guidance
+        -- The refusal reads "no orchestrator is named <name>", the words of
+        -- every orchestrator tool's own check. The other kinds are checked
+        -- for spelling only: an agent name is the display agent's, which may
+        -- have ended.
 }
 
 -- Who a write the store makes on its own names as its actor.
@@ -2683,6 +2703,46 @@ rule CreateTaskNeverAimsAnotherHostsTeardown {
     @guidance
         -- task_create and create_task_signalled refuse, naming why, and write
         -- nothing. A host nobody registered has no owner and is not judged.
+}
+
+rule OrchestratorMoveKeepsAWorkingAgent {
+    when: TaskUpdateRequested(task, epic?, patch, host)
+
+    -- write_actor() is a black box: the actor the write names
+    -- (ActorOfAClientWrite). orchestrator_host(actor) is the host of the
+    -- orchestrator row that actor names (ActorNamesAHeldOrchestrator).
+    let actor = write_actor()
+    let gives_up_launch = patch.status != null and patch.status != task.status
+        and (patch.status = backlog or patch.status = done)
+    let by_orchestrator = is_orchestrator_actor(actor)
+
+    -- Y2. The D6 checks of an orchestrator's close
+    -- (orchestrators.allium: OrchestratorClosesATask) hold for every status
+    -- write by an orchestrator that gives up a launch: no live agent window,
+    -- and no task on another machine.
+    requires: not (by_orchestrator and gives_up_launch
+        and core/current_agent(task).tmux_window != null)
+    requires: not (by_orchestrator and gives_up_launch
+        and task.host != null and task.host != orchestrator_host(actor))
+
+    ensures: TaskPatchAccepted(task: task, patch: patch)
+
+    @guidance
+        -- task_update(status="backlog") from an orchestrator reaches the
+        -- store as a hand status write. Without these checks
+        -- store-split.allium's HandMoveReleasesAWindowTheBoardDidNotSee would
+        -- kill the agent's window, or on another machine the task would read
+        -- backlog while its agent kept working. The store refuses before it
+        -- writes, in the close's words with the same pointer: "task <id> has
+        -- a live agent in window <w>: raise a waiting item for the operator
+        -- instead of moving it to <status>", "task <id> runs on <host>, not
+        -- on <host>: ...". The host compared is the orchestrator row's, not
+        -- the one the call names.
+        --
+        -- Only a move into backlog or done is checked: an orchestrator's other
+        -- edits of a running task (a title, a description) kill nothing.
+        -- patch_task applies the same checks. Decided on 2026-12-04 (review
+        -- finding Y2).
 }
 
 rule UpdateTaskIsOneTransaction {

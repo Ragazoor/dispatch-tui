@@ -827,7 +827,9 @@ rule CreateTaskViaMcp {
     --     no task's agent, so wherever a tool reads its caller's task it
     --     reads an orchestrator as it reads a Session, except where a rule
     --     says otherwise (UpdateTaskViaMcp's ready mark, which refuses a
-    --     name no orchestrator holds: the header carries any string).
+    --     name no orchestrator holds: the header carries any string). A
+    --     task write naming it is refused the same way
+    --     (tasks.allium: ActorNamesAHeldOrchestrator).
     --   Task(id) — a fixed X-Caller-Task-Id header in the per-task MCP
     --     configuration the launcher writes for that agent (see
     --     AgentCarriesItsOwnCallerIdentity in dispatch.allium).
@@ -842,6 +844,17 @@ rule CreateTaskViaMcp {
     -- directory: Claude Code runs a user-global helper from its own
     -- configuration directory, which is never the agent's
     -- (CallerIdentityDependsOnTheLaunch below).
+    --
+    -- EveryLocalProcessIsTrusted (D7, D10). The identity headers are claims,
+    -- not credentials, and no per-launch secret backs them: any process the
+    -- operator runs on this machine may send any of them, an
+    -- X-Caller-Orchestrator naming an orchestrator that task listings print
+    -- included. The board trusts every local process alike. What the store
+    -- checks (an orchestrator name no row holds, a task outside the
+    -- orchestrator's epic, a host the caller does not act for) is the whole
+    -- of the guard. Under this trust, default-wrap-up-mode_set and
+    -- verify-command_set are open to every caller: a task's agent may change
+    -- its repository's defaults as the operator may.
 
     -- A Task-kind caller must reference an existing task.
     requires:

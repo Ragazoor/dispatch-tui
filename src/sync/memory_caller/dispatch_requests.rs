@@ -229,7 +229,7 @@ impl MemoryReducerCaller {
         if requester.is_empty() {
             return Err("a dispatch request must name the requesting host".into());
         }
-        module::validate_actor(actor)?;
+        module::validate_actor(&*tables, actor)?;
         self.acting_for(tables, requester)?;
         module::validate_dispatch_origin(origin)?;
         let Some(row) = tables.tasks.get(&task_id).cloned() else {

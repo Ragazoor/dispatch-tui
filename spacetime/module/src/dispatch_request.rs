@@ -689,7 +689,7 @@ pub fn request_dispatch(
     if requester.is_empty() {
         return Err("a dispatch request must name the requesting host".into());
     }
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     require_acting_for(ctx, &requester)?;
     validate_dispatch_origin(&origin)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {

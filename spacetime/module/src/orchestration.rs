@@ -328,7 +328,7 @@ pub fn mark_task_ready(
 
 #[spacetimedb::reducer]
 pub fn clear_ready_mark(ctx: &ReducerContext, task_id: i64, actor: String) -> Result<(), String> {
-    validate_actor(&actor)?;
+    validate_actor(ctx, &actor)?;
     check_clear_ready_mark(ctx, task_id)?;
     if ctx.db.ready_marks().task_id().find(task_id).is_some() {
         delete_ready_mark(ctx, task_id);

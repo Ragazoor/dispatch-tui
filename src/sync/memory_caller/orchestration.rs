@@ -100,7 +100,7 @@ impl MemoryReducerCaller {
         task: TaskId,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        if let Err(why) = module::validate_actor(&actor) {
+        if let Err(why) = module::validate_actor(&*self.lock(), &actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
         let mut tables = self.lock();
