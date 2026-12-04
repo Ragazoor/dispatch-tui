@@ -40,6 +40,13 @@ impl MemoryReducerCaller {
         // The six live-session facts are the current agent's since A4.
         let mut row = module::without_session_facts(row);
         let created = row.id == 0;
+        // The module's `store_task` refuses a review entry it cannot place
+        // after it wrote the row, and rolls the row back; this double reads
+        // the entry before it writes anything.
+        let review = match tables.tasks.get(&row.id) {
+            Some(prior) if !created => module::review_entry(&*tables, prior, &row)?,
+            _ => None,
+        };
         let id = Self::assign_id(row.id, &mut tables.next_task_id);
         row.id = id;
         let prior = tables.tasks.insert(id, row.clone());
@@ -48,7 +55,9 @@ impl MemoryReducerCaller {
             self.end_marks_on_finish(tables, prior, &row);
             self.drop_ready_mark_on_leaving_backlog(tables, prior, &row);
             self.resolve_items_on_finish(tables, prior, &row);
-            self.log_entering_review(tables, prior, &row)?;
+        }
+        if let Some(entry) = review {
+            self.insert_log_entry(tables, entry);
         }
         // Mirrors the module's `write_task`: EndAgentWhenWorktreeGoes
         // (agents.allium).

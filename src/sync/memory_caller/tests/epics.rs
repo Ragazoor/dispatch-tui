@@ -392,3 +392,59 @@ async fn update_epic_applies_every_part_or_none() {
         "a refused part leaves the title alone"
     );
 }
+
+// -- Refusals leave nothing behind (review finding Y3) -----------------------
+
+/// An epic whose parent names an epic that does not exist, as only a store
+/// written before the chain checks could hold one.
+async fn epic_with_a_dangling_parent(caller: &MemoryReducerCaller, title: &str) -> EpicId {
+    let epic = caller
+        .create_epic(bindings::Epic {
+            title: title.into(),
+            ..blank_epic()
+        })
+        .await
+        .unwrap();
+    caller.lock().epics.get_mut(&epic.0).unwrap().parent_epic_id = 999;
+    epic
+}
+
+/// The module refuses a move into review under a broken chain only after it
+/// wrote the row, and rolls the write back; the twin must not keep it.
+#[tokio::test]
+async fn a_review_write_under_a_dangling_parent_is_refused_whole() {
+    let (caller, _rows) = caller();
+    let epic = epic_with_a_dangling_parent(&caller, "E").await;
+    let task = caller
+        .create_task(
+            bindings::Task {
+                epic_id: epic.0,
+                owner: String::new(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
+        .await
+        .unwrap();
+    let changes_before = caller.lock().task_changes.len();
+
+    let outcome = caller
+        .patch_task(
+            task,
+            bindings::TaskPatch {
+                status: Some("review".into()),
+                ..blank_task_patch()
+            },
+            "operator".to_string(),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(&outcome, ReducerOutcome::Refused(why) if why.contains("epic 999")),
+        "{outcome:?}"
+    );
+    let tables = caller.lock();
+    assert_eq!(tables.tasks[&task.0].status, "backlog");
+    assert_eq!(tables.task_changes.len(), changes_before);
+}
