@@ -50,6 +50,37 @@ printf 'fn deep() {\n    let d = claude_dir_in(&home);\n}\n' >"$deep"
 check || { echo "FAIL: a path built from a passed-in home rejected" >&2; exit 1; }
 rm "$deep"
 
+printf 'fn deep() {\n    let h = std::env::var(\n        "HOME",\n    );\n}\n' >"$deep"
+expect_caught 'a rustfmt-wrapped var("HOME")' "$deep"
+
+printf 'fn deep() {\n    let h = env!("HOME");\n}\n' >"$deep"
+expect_caught 'env!("HOME")' "$deep"
+
+printf 'const HOME_VAR: &str = "HOME";\nfn deep() {\n    let h = std::env::var(HOME_VAR);\n}\n' >"$deep"
+expect_caught 'HOME named through a constant' "$deep"
+
+printf 'fn deep() {\n    let h = std::env::vars().find(|(k, _)| k == key);\n}\n' >"$deep"
+expect_caught 'env::vars()' "$deep"
+
+for call in 'dirs::data_dir()' 'dirs::config_dir()' 'dirs::cache_dir()'; do
+    printf 'fn deep() {\n    let d = %s;\n}\n' "$call" >"$deep"
+    expect_caught "$call" "$deep"
+done
+
+printf 'fn deep() {\n    let d = std::env::var_os("XDG_DATA_HOME");\n}\n' >"$deep"
+expect_caught '$XDG_DATA_HOME' "$deep"
+
+mv "$tmp/scripts/home-lookups.allow" "$tmp/allow.bak"
+if check; then echo "FAIL: a missing allow-list not caught" >&2; exit 1; fi
+mv "$tmp/allow.bak" "$tmp/scripts/home-lookups.allow"
+
+mv "$tmp/src" "$tmp/src.bak"
+if check; then echo "FAIL: a tree with no src/ not caught" >&2; exit 1; fi
+mkdir "$tmp/src"
+if check; then echo "FAIL: a src/ with no .rs file not caught" >&2; exit 1; fi
+rmdir "$tmp/src"
+mv "$tmp/src.bak" "$tmp/src"
+
 cp "$tmp/src/a/edge.rs" "$tmp/edge.bak"
 printf 'fn deep() {\n    let h = std::env::var("HOME");\n}\n' >>"$tmp/src/a/edge.rs"
 if check; then echo "FAIL: a lookup after a #[cfg(test)] module not caught" >&2; exit 1; fi

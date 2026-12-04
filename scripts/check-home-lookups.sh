@@ -7,9 +7,10 @@
 # run this way. Resolve the home directory once at the entry point and pass
 # the result inward (docs/conventions.md, "Test-injectable paths").
 #
-# A lookup is a read of the HOME variable (env::var("HOME"),
-# env::var_os("HOME")), a home_dir( call (setup::home_dir, dirs::home_dir,
-# std::env::home_dir), or a call of a resolver built on them
+# A lookup is any "HOME" or "XDG_*HOME" string literal (env::var("HOME"),
+# rustfmt-wrapped or not, env!("HOME"), a constant naming it), a read of the
+# whole environment (env::vars(), vars_os()), any dirs:: call, a home_dir( call
+# (setup::home_dir, std::env::home_dir), or a call of a resolver built on them
 # (default_data_dir, claude_dir, user_global_config_path). Each one is charged
 # to the fn it sits in, as path::fn. A function that calls another listed
 # function under a different name is not followed.
@@ -31,14 +32,21 @@ ALLOW=scripts/home-lookups.allow
 # The resolvers built on $HOME: calling one is a lookup too.
 RESOLVERS='home_dir|default_data_dir|claude_dir|user_global_config_path'
 
+[ -d src ] || { echo "check-home-lookups: no src/ under $root" >&2; exit 1; }
+[ -f "$ALLOW" ] || { echo "check-home-lookups: no $ALLOW under $root" >&2; exit 1; }
+found=$(find src -name '*.rs' -type f | sort)
 files=()
 while IFS= read -r f; do
     case "$f" in */tests.rs | */tests/* | *_tests.rs) continue ;; esac
     files+=("$f")
-done < <(find src -name '*.rs' -type f 2>/dev/null | sort)
+done <<<"$found"
+if [ "${#files[@]}" -eq 0 ] || [ -z "${files[0]}" ]; then
+    echo "check-home-lookups: no non-test .rs file under src/; nothing was scanned" >&2
+    exit 1
+fi
 
 hits=$(
-    [ "${#files[@]}" -eq 0 ] || awk -v resolvers="$RESOLVERS" '
+    awk -v resolvers="$RESOLVERS" '
         FNR == 1 { fn = ""; armed = 0; skipping = 0 }
         # The item after #[cfg(test)]: a braced block, or a statement up to ;.
         function skip_line(l,    t, o, c) {
@@ -60,14 +68,14 @@ hits=$(
             sub(/^.*fn[ \t]+/, "", s)
             fn = s
         }
-        $0 ~ ("var(_os)?\\(\"HOME\"\\)|(^|[^A-Za-z0-9_])(" resolvers ")\\(") {
+        $0 ~ ("\"(HOME|XDG_[A-Z_]*HOME)\"|(^|[^A-Za-z0-9_])vars(_os)?\\(|dirs::[a-z_]+\\(|(^|[^A-Za-z0-9_])(" resolvers ")\\(") {
             if ($0 ~ ("fn[ \t]+(" resolvers ")\\(")) next
             print FILENAME "::" (fn == "" ? "<top>" : fn)
         }
     ' "${files[@]}" | sort -u
 )
 
-allowed=$(sed -e 's/#.*//' "$ALLOW" 2>/dev/null | awk 'NF { print $1 }' | sort -u || true)
+allowed=$(sed -e 's/#.*//' "$ALLOW" | awk 'NF { print $1 }' | sort -u)
 
 unlisted=$(comm -23 <(printf '%s\n' "$hits") <(printf '%s\n' "$allowed") | sed '/^$/d')
 stale=$(comm -13 <(printf '%s\n' "$hits") <(printf '%s\n' "$allowed") | sed '/^$/d')

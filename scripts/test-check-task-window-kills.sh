@@ -31,6 +31,36 @@ for call in 'crate::tmux::kill_window(&w, &r)' 'tmux::kill_window_if_present(&w,
   rm "$tmp/src/service/bad.rs"
 done
 
+for call in 'run(r, &["kill-session", "-t", s])' 'run(r, &["kill-server"])'; do
+  case_file bad.rs "fn a() {\n    $call;\n}\n"
+  fails "$call"
+  rm "$tmp/src/service/bad.rs"
+done
+
+# An aliased import hides the verb's name from the call pattern.
+case_file alias.rs 'use crate::tmux::kill_window as close_window;\nfn a() {\n    close_window(&w, &r);\n}\n'
+fails "an aliased kill_window import"
+case_file alias.rs 'use crate::tmux::{\n    kill_pane as close,\n    other,\n};\n'
+fails "an aliased kill_pane in a use group"
+rm "$tmp/src/service/alias.rs"
+
+# A second function with an allowed name is not covered by the first's entry.
+printf 'src/service/two.rs::drop  the first one\n' >> "$allow"
+case_file two.rs 'impl Drop for A {\n    fn drop(&mut self) {\n        tmux::kill_window(&w, &r);\n    }\n}\nimpl Drop for B {\n    fn drop(&mut self) {\n        tmux::kill_window(&w, &r);\n    }\n}\n'
+fails "a kill in a second function of an allowed name"
+case_file two.rs 'impl Drop for A {\n    fn drop(&mut self) {\n        tmux::kill_window(&w, &r);\n    }\n}\nimpl Drop for B {\n    fn drop(&mut self) {}\n}\n'
+passes "a second function of an allowed name that does not kill"
+rm "$tmp/src/service/two.rs"
+sed -i '/two.rs::drop/d' "$allow"
+
+# A scan that reads nothing fails rather than passing.
+mv "$allow" "$tmp/allow.bak"
+fails "a missing allow-list"
+mv "$tmp/allow.bak" "$allow"
+mv "$tmp/src" "$tmp/src.bak"
+fails "a tree with no src/"
+mv "$tmp/src.bak" "$tmp/src"
+
 # Allowed by function, not by file: another function in the same file fails.
 printf 'pub fn kill_window(w: &W, r: &R) {\n    run(r, &["kill-window", "-t", w]);\n}\nfn other() {\n    run(r, &["kill-window", "-t", w]);\n}\n' > "$tmp/src/tmux.rs"
 fails "a kill in an unlisted function of an allowed file"

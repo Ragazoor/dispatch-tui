@@ -5,8 +5,10 @@
 # leftover window. See "Leftover window" in docs/specs/split-pane.allium.
 #
 # A kill is a call of tmux::kill_window, kill_window_if_present,
-# kill_window_at (any kill_window* call) or kill_pane, or a raw "kill-window"
-# or "kill-pane" argument. Each one is charged to the fn it sits in, as
+# kill_window_at (any kill_window* call) or kill_pane, an import that renames
+# one of them (`kill_window as close`), or a raw "kill-window", "kill-pane",
+# "kill-session" or "kill-server" argument. Two functions of one name in one
+# file that both kill fail, since one allow entry would cover both. Each one is charged to the fn it sits in, as
 # path::fn; a function definition line is not a kill.
 #
 # Test code is out of scope: test files (tests.rs, tests/, *_tests.rs) and the
@@ -23,15 +25,22 @@ root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$root"
 ALLOW=scripts/task-window-kills.allow
 
+[ -d src ] || { echo "check-task-window-kills: no src/ under $root" >&2; exit 1; }
+[ -f "$ALLOW" ] || { echo "check-task-window-kills: no $ALLOW under $root" >&2; exit 1; }
+found=$(find src -name '*.rs' -type f | sort)
 files=()
 while IFS= read -r f; do
     case "$f" in */tests.rs | */tests/* | *_tests.rs) continue ;; esac
     files+=("$f")
-done < <(find src -name '*.rs' -type f 2>/dev/null | sort)
+done <<<"$found"
+if [ "${#files[@]}" -eq 0 ] || [ -z "${files[0]}" ]; then
+    echo "check-task-window-kills: no non-test .rs file under src/; nothing was scanned" >&2
+    exit 1
+fi
 
 hits=$(
-    [ "${#files[@]}" -eq 0 ] || awk '
-        FNR == 1 { fn = ""; armed = 0; skipping = 0 }
+    awk '
+        FNR == 1 { fn = ""; armed = 0; skipping = 0; delete defs }
         # The item after #[cfg(test)]: a braced block, or a statement up to ;.
         function skip_line(l,    t, o, c) {
             t = l
@@ -51,15 +60,29 @@ hits=$(
             s = substr($0, RSTART, RLENGTH)
             sub(/^.*fn[ \t]+/, "", s)
             fn = s
+            defs[fn]++
         }
-        /(^|[^A-Za-z0-9_])(kill_window[A-Za-z0-9_]*|kill_pane)\(|"kill-(window|pane)"/ {
+        /(^|[^A-Za-z0-9_])(kill_window[A-Za-z0-9_]*|kill_pane)(\(|[ \t]+as[ \t])|"kill-(window|pane|session|server)"/ {
             if ($0 ~ /fn[ \t]+(kill_window[A-Za-z0-9_]*|kill_pane)\(/) next
-            print FILENAME "::" (fn == "" ? "<top>" : fn)
+            key = FILENAME "::" (fn == "" ? "<top>" : fn)
+            print key
+            # Two functions of one name in one file share a key, so an entry
+            # for one would cover a kill added to the other.
+            if (fn != "" && !((key, defs[fn]) in seen)) { seen[key, defs[fn]] = 1; bodies[key]++ }
         }
+        END { for (k in bodies) if (bodies[k] > 1) print "DUP " k }
     ' "${files[@]}" | sort -u
 )
+dups=$(printf '%s\n' "$hits" | sed -n 's/^DUP //p')
+hits=$(printf '%s\n' "$hits" | sed '/^DUP /d')
+if [ -n "$dups" ]; then
+    echo "check-task-window-kills: more than one function of the same name kills in one file:" >&2
+    echo "$dups" >&2
+    echo "An allow entry names a function by path::fn; rename one, or kill through dispatch::kill_task_window." >&2
+    exit 1
+fi
 
-allowed=$(sed -e 's/#.*//' "$ALLOW" 2>/dev/null | awk 'NF { print $1 }' | sort -u || true)
+allowed=$(sed -e 's/#.*//' "$ALLOW" | awk 'NF { print $1 }' | sort -u)
 
 unlisted=$(comm -23 <(printf '%s\n' "$hits") <(printf '%s\n' "$allowed") | sed '/^$/d')
 stale=$(comm -13 <(printf '%s\n' "$hits") <(printf '%s\n' "$allowed") | sed '/^$/d')
