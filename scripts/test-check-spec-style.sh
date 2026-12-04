@@ -134,6 +134,40 @@ expect 0 'a line matching two history phrases needs one entry' \
     '-- It used to be formerly here.' \
     "docs/specs/a.allium${TAB}history${TAB}-- It used to be formerly here."
 
+expect 1 'a pasted copy of a baselined line is not covered by its one entry' \
+    '    -- e.g. "get_task was renamed: call task_search"
+    -- e.g. "get_task was renamed: call task_search"' \
+    "docs/specs/a.allium${TAB}history${TAB}-- e.g. \"get_task was renamed: call task_search\"" \
+    'docs/specs/a.allium:2'
+
+expect 0 'two copies with two entries pass' \
+    '    -- e.g. "get_task was renamed: call task_search"
+    -- e.g. "get_task was renamed: call task_search"' \
+    "docs/specs/a.allium${TAB}history${TAB}-- e.g. \"get_task was renamed: call task_search\"
+docs/specs/a.allium${TAB}history${TAB}-- e.g. \"get_task was renamed: call task_search\""
+
+expect 1 'two entries for one copy leave one stale' \
+    '    -- e.g. "get_task was renamed: call task_search"' \
+    "docs/specs/a.allium${TAB}history${TAB}-- e.g. \"get_task was renamed: call task_search\"
+docs/specs/a.allium${TAB}history${TAB}-- e.g. \"get_task was renamed: call task_search\"" \
+    'remove them'
+
+# --- An unreadable spec. ------------------------------------------------------
+
+rm -rf "${WORKDIR:?}/docs" "${WORKDIR:?}/scripts"
+mkdir -p "$WORKDIR/docs/specs"
+printf -- '-- The board polls.\n' >"$WORKDIR/docs/specs/a.allium"
+chmod 000 "$WORKDIR/docs/specs/a.allium"
+if [ ! -r "$WORKDIR/docs/specs/a.allium" ]; then
+    got=0
+    out="$(cd "$WORKDIR" && bash "$CHECKER" 2>&1)" || got=$?
+    if [ "$got" = 0 ]; then
+        echo "FAIL: an unreadable spec passed: $out" >&2
+        failures=$((failures + 1))
+    fi
+fi
+chmod 644 "$WORKDIR/docs/specs/a.allium"
+
 # --- No specs. ---------------------------------------------------------------
 
 rm -rf "${WORKDIR:?}/docs" "${WORKDIR:?}/scripts"

@@ -17,7 +17,8 @@
 # A hit that is not history (an example in a search syntax, a quoted error
 # message) is listed in scripts/spec-style.baseline as
 # <file><TAB><rule><TAB><the line's text, trimmed>. No line number, so an edit
-# elsewhere in the spec does not break an entry. An entry that matches no hit
+# elsewhere in the spec does not break an entry. Each entry covers one hit, so a
+# pasted copy of a listed line needs its own entry. An entry that matches no hit
 # fails, so a stale entry cannot absorb a new one.
 #
 # Behaviour is pinned by scripts/test-check-spec-style.sh.
@@ -39,12 +40,24 @@ fi
 TASK_NUMBER='(^|[^[:alnum:]_/&-])#[0-9]+'
 HISTORY='\b(used to|formerly|(was|were|has been|have been) renamed)\b'
 
+# grep's matches, prefixed with the rule; its exit 1 (no match) passes, an
+# unreadable spec (exit 2) fails the gate.
+matches() {
+    local rule="$1" pattern="$2" out status=0
+    out="$(grep -nHiE -- "$pattern" "${specs[@]}")" || status=$?
+    if [ "$status" -gt 1 ]; then
+        echo "check-spec-style: grep failed (exit $status) on the specs" >&2
+        exit 1
+    fi
+    [ -n "$out" ] && printf '%s\n' "$out" | sed "s/^/$rule:/"
+    return 0
+}
+task_hits="$(matches task-number "$TASK_NUMBER")"
+history_hits="$(matches history "$HISTORY")"
+
 # Every hit as file<TAB>line<TAB>rule<TAB>text, the text trimmed.
 hits="$(
-    {
-        grep -nHiE -- "$TASK_NUMBER" "${specs[@]}" | sed 's/^/task-number:/' || true
-        grep -nHiE -- "$HISTORY" "${specs[@]}" | sed 's/^/history:/' || true
-    } | awk '{
+    printf '%s\n%s\n' "$task_hits" "$history_hits" | sed '/^$/d' | awk '{
         rule = $0; sub(/:.*/, "", rule); rest = substr($0, length(rule) + 2)
         file = rest; sub(/:.*/, "", file); rest = substr(rest, length(file) + 2)
         line = rest; sub(/:.*/, "", line); text = substr(rest, length(line) + 2)
@@ -65,12 +78,12 @@ results="$(
         printf '%s\n' "$baseline" | sed '/^$/d; s/^/B\t/'
         printf '%s\n' "$hits" | sed '/^$/d; s/^/H\t/'
     } | awk -F'\t' '
-        $1 == "B" { key = $2 "\t" $3 "\t" $4; listed[key] = 1; next }
+        $1 == "B" { key = $2 "\t" $3 "\t" $4; listed[key]++; next }
         {
-            key = $2 "\t" $4 "\t" $5; seen[key] = 1
-            if (!(key in listed)) print "U\t" $2 ":" $3 "  " $4 "  " $5 "\t" key
+            key = $2 "\t" $4 "\t" $5
+            if (++seen[key] > listed[key]) print "U\t" $2 ":" $3 "  " $4 "  " $5 "\t" key
         }
-        END { for (key in listed) if (!(key in seen)) print "S\t" key }
+        END { for (key in listed) if (listed[key] > seen[key]) print "S\t" key }
     '
 )"
 

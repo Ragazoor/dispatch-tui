@@ -135,7 +135,11 @@ for repo in "${REPOS[@]}"; do
     fi
     # A listing that fills its limit has dropped PRs past the cut; say so, so
     # the cycle syncs additively instead of removing their cards.
-    if [[ $(printf '%s' "$raw" | jq length 2>/dev/null || echo 0) -ge $PR_LIMIT ]]; then
+    if ! count=$(printf '%s' "$raw" | jq length); then
+      echo "fetch-dependabot: $repo ($author) — jq could not count the listing: $raw" >&2
+      continue
+    fi
+    if [[ $count -ge $PR_LIMIT ]]; then
       echo "fetch-dependabot: $repo ($author) — $PR_LIMIT open PRs listed, the limit; PRs past it are missing" >&2
     fi
 
