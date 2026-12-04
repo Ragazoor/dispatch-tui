@@ -502,8 +502,9 @@ mod task_changes;
 // asserts the two sides hand out the same generated id. It creates through one
 // of these helpers, which create on the real store, wait for the row, align the
 // twin's next id to the real one (`align_next_*_id`), then replay the create
-// on the twin. `scripts/check-conformance-ids.sh` rejects an `assert_eq!`
-// between a real and a twin generated id.
+// on the twin. `scripts/check-conformance-ids.sh` rejects a twin create of a
+// task, epic or learning that no align precedes, and an assertion between a
+// real and a twin generated id.
 // ---------------------------------------------------------------------------
 
 /// Waits until `cond` holds on the real store's rows.

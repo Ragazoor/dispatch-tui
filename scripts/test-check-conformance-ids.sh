@@ -122,6 +122,18 @@ expect 0 'let a = real.create_task(x.clone()).await.unwrap();
 let b = mem.create_task(x).await.unwrap();' \
     "an annotated twin create passes"
 
+expect 1 'let a = real.create_work_package(x.clone()).await.unwrap();
+assert_eq!(a, mem.create_work_package(x).await.unwrap());' \
+    "an assertion over a work-package create, which no align covers, is rejected"
+expect 0 'let a = real.create_work_package(x.clone()).await.unwrap();
+let b = mem.create_work_package(x).await.unwrap();
+assert!(is_newest(&rows_real, a) && is_newest(&rows_mem, b));' \
+    "work-package ids each checked on their own side pass"
+expect 1 'let a = real.create_task(x.clone()).await.unwrap();
+// mem.align_next_task_id(a.0);
+let b = mem.create_task(x).await.unwrap();' \
+    "a commented-out align does not count"
+
 # A scan that reads nothing fails rather than passing.
 rm -rf "${WORKDIR:?}/tests"
 mkdir -p "$WORKDIR/tests"
