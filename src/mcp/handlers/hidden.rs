@@ -48,7 +48,7 @@ impl HiddenHere {
         Some((id, title))
     }
 
-    /// GetTaskViaMcp's [Hidden] line, with its leading newline, or nothing.
+    /// GetTaskViaMcp's Hidden line, with its leading newline, or nothing.
     pub(super) fn task_line(&self, task: &Task) -> String {
         match task.epic_id.and_then(|e| self.hides_epic(e)) {
             Some((id, title)) => format!(
