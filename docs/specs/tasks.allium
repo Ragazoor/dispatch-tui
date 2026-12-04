@@ -1414,7 +1414,8 @@ rule BatchToggleReady {
     @guidance
         -- Only a backlog task can be ready (MarkTaskReady), so the selected
         -- tasks in other columns are skipped, and the status bar names how
-        -- many were. Selected epics are skipped the same way.
+        -- many were. Selected epics are left out of the action and of that
+        -- count.
         --
         -- With no selected task in Backlog nothing is marked or cleared and
         -- the selection stays; the status bar says only a backlog task can
@@ -1441,8 +1442,8 @@ rule BatchToggleBookmark {
     @guidance
         -- A Done task cannot be bookmarked (core/Bookmark:
         -- BookmarkedTaskIsNotDone), so the selected Done tasks are skipped,
-        -- and the status bar names how many were. Selected epics are
-        -- skipped the same way.
+        -- and the status bar names how many were. Selected epics are left
+        -- out of the action and of that count.
         --
         -- With every selected task Done nothing is set and the selection
         -- stays; the status bar says a done task cannot be bookmarked. With
