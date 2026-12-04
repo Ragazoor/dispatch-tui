@@ -99,6 +99,49 @@ fn killed_windows(cmds: &[Command]) -> Vec<String> {
     out
 }
 
+fn press(app: &mut App, code: crossterm::event::KeyCode) -> Vec<Command> {
+    app.handle_key(make_key(code))
+}
+
+/// `f`, Tab to the Epics tab, Space on its first row (epic 1), `q`.
+fn hide_epic_one_with_keys(app: &mut App) -> Vec<Command> {
+    use crossterm::event::KeyCode;
+    press(app, KeyCode::Char('f'));
+    press(app, KeyCode::Tab);
+    press(app, KeyCode::Char(' '));
+    press(app, KeyCode::Char('q'))
+}
+
+#[test]
+fn through_the_keys_the_status_bar_asks_and_y_detaches() {
+    let mut app = app();
+
+    hide_epic_one_with_keys(&mut app);
+
+    let buf = render_to_buffer(&mut app, 160, 40);
+    let bottom = (0..160)
+        .map(|x| buf[(x, 39)].symbol().to_string())
+        .collect::<String>();
+    assert!(
+        bottom.trim_start().starts_with("Hiding detaches 2 agents."),
+        "{bottom}"
+    );
+    let cmds = press(&mut app, crossterm::event::KeyCode::Char('y'));
+    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20"]);
+}
+
+#[test]
+fn through_the_keys_esc_answers_no() {
+    let mut app = app();
+    hide_epic_one_with_keys(&mut app);
+
+    let cmds = press(&mut app, crossterm::event::KeyCode::Esc);
+
+    assert!(killed_windows(&cmds).is_empty(), "{cmds:?}");
+    assert_eq!(app.input.mode, InputMode::Normal);
+    assert!(app.filter.hidden_epics.contains(&EpicId(1)));
+}
+
 #[test]
 fn closing_with_a_new_hide_asks_to_detach_this_machines_agents_under_it() {
     let mut app = app();

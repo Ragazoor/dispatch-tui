@@ -371,8 +371,20 @@ impl OrchestratorHost {
                 None
             }
         };
-        let filter = crate::store::load_saved_board_filter(db.as_ref()).await;
-        let hidden = crate::models::hidden_epic_closure(&filter.hidden_epics, &epics);
+        // A hide-list this tick cannot read would read as nothing hidden and
+        // start every paused session, so the tick plans nothing.
+        let hidden = match db.get_setting_string(crate::models::HIDDEN_EPICS_KEY).await {
+            Ok(saved) => crate::models::hidden_epic_closure(
+                &crate::models::SavedBoardFilter::parse(None, None, saved.as_deref()).hidden_epics,
+                &epics,
+            ),
+            Err(e) => {
+                self.failed(format!(
+                    "Cannot read this board's hidden epics, so no orchestrator is started or ended: {e:#}"
+                ));
+                return;
+            }
+        };
         let actions = plan_orchestrators(
             &host,
             &epics,
@@ -1479,6 +1491,93 @@ mod tests {
                 .any(|c| c.contains("kill-window")),
             "{:?}",
             runner.flattened_calls()
+        );
+    }
+
+    /// board-layout.allium: "Hiding stops the hidden work on this machine". A
+    /// hide on this machine's saved filter ends the live session as a pause:
+    /// no death, no finished notice. Showing the epic again starts it.
+    #[tokio::test]
+    async fn a_saved_hide_pauses_the_session_and_showing_the_epic_starts_it_again() {
+        use crate::store::SettingsStore;
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let shown = format!("{}\n", window.as_str());
+        let start = || {
+            vec![
+                listing(""),
+                listing(""),
+                listing(""),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok_with_stdout(b"%9\n"),
+                MockProcessRunner::ok(),
+            ]
+        };
+        let mut script = vec![listing("")];
+        script.extend(start());
+        // The hidden tick: the plan's listing, the end's window check, the kill.
+        script.extend([listing(&shown), listing(&shown), MockProcessRunner::ok()]);
+        script.extend(start());
+        let runner = Arc::new(MockProcessRunner::new(script).with_windows(&[window.as_str()]));
+        let tmp = tempfile::tempdir().unwrap();
+        let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            claude_json,
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+        host.tick().await;
+        host.tick().await;
+        assert!(db.list_orchestrators().await[0].is_live());
+
+        db.set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.id.0))
+            .await
+            .unwrap();
+        host.tick().await;
+
+        let row = &db.list_orchestrators().await[0];
+        assert!(!row.is_live(), "the hide ends the session");
+        assert!(!row.session_died, "a pause is not a death");
+        assert!(
+            runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("kill-window")),
+            "{:?}",
+            runner.flattened_calls()
+        );
+        assert!(
+            !std::iter::from_fn(|| heard.try_recv().ok()).any(|m| matches!(
+                m,
+                crate::tui::Message::Epic(crate::tui::messages::EpicMessage::EpicFinished(_))
+            ))
+        );
+
+        db.set_setting_string(crate::models::HIDDEN_EPICS_KEY, "[]")
+            .await
+            .unwrap();
+        host.tick().await;
+
+        assert!(
+            db.list_orchestrators().await[0].is_live(),
+            "shown again, it starts"
         );
     }
 
