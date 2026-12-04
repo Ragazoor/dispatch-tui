@@ -104,12 +104,10 @@ impl App {
         let marks = &mut self.board.orchestration.ready_marks;
         let ready = !marks.iter().any(|m| m.task_id == id);
         if ready {
-            marks.push(crate::models::ReadyMark {
-                task_id: id,
-                marked_by: crate::models::ReadyMarker::Operator,
-                agent_name: None,
-                marked_at: chrono::Utc::now(),
-            });
+            marks.push(crate::models::ReadyMark::by_operator(
+                id,
+                chrono::Utc::now(),
+            ));
         } else {
             marks.retain(|m| m.task_id != id);
         }
@@ -126,30 +124,28 @@ impl App {
             return vec![];
         }
         let marks = &mut self.board.orchestration.ready_marks;
-        let ready = !eligible
+        let marked: std::collections::HashSet<TaskId> = marks.iter().map(|m| m.task_id).collect();
+        let ready = !eligible.iter().all(|id| marked.contains(id));
+        let changed: Vec<TaskId> = eligible
             .iter()
-            .all(|id| marks.iter().any(|m| m.task_id == *id));
-        let cmds = if ready {
-            let unmarked: Vec<TaskId> = eligible
-                .iter()
-                .copied()
-                .filter(|id| !marks.iter().any(|m| m.task_id == *id))
-                .collect();
+            .copied()
+            .filter(|id| marked.contains(id) != ready)
+            .collect();
+        if ready {
             let now = chrono::Utc::now();
-            marks.extend(unmarked.iter().map(|&task_id| crate::models::ReadyMark {
-                task_id,
-                marked_by: crate::models::ReadyMarker::Operator,
-                agent_name: None,
-                marked_at: now,
-            }));
-            unmarked
+            marks.extend(
+                changed
+                    .iter()
+                    .map(|&id| crate::models::ReadyMark::by_operator(id, now)),
+            );
         } else {
-            marks.retain(|m| !eligible.contains(&m.task_id));
-            eligible.clone()
+            let cleared: std::collections::HashSet<TaskId> = changed.iter().copied().collect();
+            marks.retain(|m| !cleared.contains(&m.task_id));
         }
-        .into_iter()
-        .map(|task| Command::Epic(EpicCommand::SetReady { task, ready }))
-        .collect();
+        let cmds = changed
+            .into_iter()
+            .map(|task| Command::Epic(EpicCommand::SetReady { task, ready }))
+            .collect();
         let verb = if ready {
             "Marked ready"
         } else {

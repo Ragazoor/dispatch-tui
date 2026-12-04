@@ -412,11 +412,11 @@ impl App {
         keep: impl Fn(&crate::models::Task) -> bool,
     ) -> (Vec<TaskId>, usize) {
         let mut eligible: Vec<TaskId> = self
-            .select
+            .board
             .tasks
             .iter()
-            .copied()
-            .filter(|id| self.board.find_task(*id).is_some_and(&keep))
+            .filter(|t| self.select.tasks.contains(&t.id) && keep(t))
+            .map(|t| t.id)
             .collect();
         eligible.sort_by_key(|id| id.0);
         let skipped = self.select.tasks.len() - eligible.len();

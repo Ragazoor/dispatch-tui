@@ -3,7 +3,7 @@
 //! confirmed batch detach spends (`split-pane.allium`: DetachTmux).
 
 use super::*;
-use crate::models::{ReadyMark, ReadyMarker};
+use crate::models::ReadyMark;
 use crate::tui::commands::{EpicCommand, TaskCommand};
 use crossterm::event::KeyCode;
 
@@ -26,37 +26,31 @@ fn cursor_on_backlog_header(app: &mut App) {
     app.selection_mut().on_select_all = true;
 }
 
-fn ready_writes(cmds: &[Command]) -> Vec<(TaskId, bool)> {
-    let mut out: Vec<_> = cmds
-        .iter()
-        .filter_map(|c| match c {
-            Command::Epic(EpicCommand::SetReady { task, ready }) => Some((*task, *ready)),
-            _ => None,
-        })
-        .collect();
+fn writes(cmds: &[Command], pick: fn(&Command) -> Option<(TaskId, bool)>) -> Vec<(TaskId, bool)> {
+    let mut out: Vec<_> = cmds.iter().filter_map(pick).collect();
     out.sort_by_key(|(id, _)| id.0);
     out
+}
+
+fn ready_writes(cmds: &[Command]) -> Vec<(TaskId, bool)> {
+    writes(cmds, |c| match c {
+        Command::Epic(EpicCommand::SetReady { task, ready }) => Some((*task, *ready)),
+        _ => None,
+    })
 }
 
 fn bookmark_writes(cmds: &[Command]) -> Vec<(TaskId, bool)> {
-    let mut out: Vec<_> = cmds
-        .iter()
-        .filter_map(|c| match c {
-            Command::Task(TaskCommand::SetBookmark { id, bookmarked }) => Some((*id, *bookmarked)),
-            _ => None,
-        })
-        .collect();
-    out.sort_by_key(|(id, _)| id.0);
-    out
+    writes(cmds, |c| match c {
+        Command::Task(TaskCommand::SetBookmark { id, bookmarked }) => Some((*id, *bookmarked)),
+        _ => None,
+    })
 }
 
 fn mark_ready(app: &mut App, id: i64) {
-    app.board.orchestration.ready_marks.push(ReadyMark {
-        task_id: TaskId(id),
-        marked_by: ReadyMarker::Operator,
-        agent_name: None,
-        marked_at: chrono::Utc::now(),
-    });
+    app.board
+        .orchestration
+        .ready_marks
+        .push(ReadyMark::by_operator(TaskId(id), chrono::Utc::now()));
 }
 
 fn status_text(app: &App) -> String {

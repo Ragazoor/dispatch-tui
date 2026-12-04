@@ -158,6 +158,17 @@ pub struct ReadyMark {
     pub marked_at: DateTime<Utc>,
 }
 
+impl ReadyMark {
+    pub fn by_operator(task_id: TaskId, marked_at: DateTime<Utc>) -> Self {
+        Self {
+            task_id,
+            marked_by: ReadyMarker::Operator,
+            agent_name: None,
+            marked_at,
+        }
+    }
+}
+
 /// What the board draws of the orchestrators, read in one go with the rest
 /// of the board (`orchestrators.allium: OrchestratorInEpicView`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
