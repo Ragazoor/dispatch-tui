@@ -1054,6 +1054,18 @@ fn the_epic_id_scan_reads_a_deref_replacement_by_type_not_name() {
     }
 }
 
+/// Known limit (G15): a struct update that copies another row's `epic_id`
+/// reads the same as one that keeps its own, so neither is a write here.
+#[test]
+fn the_epic_id_scan_does_not_see_an_epic_id_copied_by_a_struct_update() {
+    for body in [
+        "fn keep(row: Task) -> Task {\n    Task { sub_status: x, ..row }\n}",
+        "fn mv(row: Task, other: Task) -> Task {\n    Task { sub_status: row.sub_status, ..other }\n}",
+    ] {
+        assert_eq!(epic_id_writers("g.rs", body), Vec::<String>::new(), "{body}");
+    }
+}
+
 /// G8: a second write in one function is counted, not folded into the first.
 #[test]
 fn the_epic_id_scan_counts_each_write_in_a_function() {
