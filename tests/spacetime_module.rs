@@ -8,7 +8,7 @@
 //! *automigratable* is a judgement only the store makes, and it is not obvious
 //! from the source. Appending a column looks like the safe case and is still
 //! refused without a `#[default(..)]` annotation; that refusal was found by
-//! running this, not by reading the code. Every publish below passes
+//! running this, not by reading the code. Every CLI publish below passes
 //! `--delete-data=never`, which is what turns "it migrated" into an assertion
 //! rather than a hope: with it, a change the store cannot automigrate aborts
 //! instead of quietly destroying the database and reporting success.

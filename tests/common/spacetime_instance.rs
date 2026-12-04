@@ -257,12 +257,17 @@ impl Instance {
     pub fn start(label: &str) -> Self {
         let server = Server::shared();
         let dir = tempfile::tempdir().expect("temp dir");
-        let issued: serde_json::Value = ureq::post(format!("{}/v1/identity", server.host()))
-            .send_empty()
-            .unwrap_or_else(|e| panic!("POST /v1/identity: {e}"))
-            .body_mut()
-            .read_json()
-            .unwrap_or_else(|e| panic!("POST /v1/identity answer: {e}"));
+        let issued = retry_transport(|| {
+            ureq::post(format!("{}/v1/identity", server.host()))
+                .send_empty()?
+                .body_mut()
+                .read_to_string()
+        });
+        let issued: serde_json::Value = match issued {
+            Ok((body, _)) => serde_json::from_str(&body)
+                .unwrap_or_else(|e| panic!("POST /v1/identity answer {body}: {e}")),
+            Err(e) => panic!("POST /v1/identity: {e}"),
+        };
         let token = issued["token"]
             .as_str()
             .unwrap_or_else(|| panic!("no token in {issued}"))
@@ -313,18 +318,22 @@ impl Instance {
     }
 
     fn upload_module(&self) {
-        let answer = ureq::put(format!("{}/v1/database/{}", self.host(), self.database()))
-            .header("Authorization", &format!("Bearer {}", self.token))
-            .header("Content-Type", "application/wasm")
-            .send(module_wasm())
-            .unwrap_or_else(|e| panic!("uploading the module to {}: {e}", self.database()))
-            .body_mut()
-            .read_to_string()
-            .unwrap_or_else(|e| panic!("reading the upload answer: {e}"));
+        let upload = retry_transport(|| {
+            ureq::put(format!("{}/v1/database/{}", self.host(), self.database()))
+                .header("Authorization", &format!("Bearer {}", self.token))
+                .header("Content-Type", "application/wasm")
+                .send(module_wasm())?
+                .body_mut()
+                .read_to_string()
+        });
+        let (answer, retried) =
+            upload.unwrap_or_else(|e| panic!("uploading the module to {}: {e}", self.database()));
         // `created`, not `updated`: an update would mean another test
-        // already holds this database.
+        // already holds this database. A retry may find the database its
+        // lost first attempt created.
         assert!(
-            answer.contains(r#""op":"created""#),
+            answer.contains(r#""op":"created""#)
+                || (retried && answer.contains(r#""op":"updated""#)),
             "the upload did not create a new database: {answer}"
         );
     }
@@ -336,13 +345,6 @@ impl Instance {
 
     pub fn database(&self) -> &str {
         &self.database
-    }
-
-    /// Point this instance at a specific database name instead of the one
-    /// [`Self::start`] generated — for the one test that needs the board's
-    /// own fixed `SHARED_DATABASE_NAME` rather than a throwaway one.
-    pub fn set_database(&mut self, name: impl Into<String>) {
-        self.database = name.into();
     }
 
     /// The CLI config file path this instance's every invocation uses —
@@ -552,6 +554,17 @@ impl Instance {
 /// Distinguishes the databases of the tests that share one server, across
 /// every caller of [`Instance::start`] regardless of file.
 static NEXT_DATABASE_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// `call`, and once more when it fails with no answer from the server, the
+/// transport errors [`Instance::publish`] also retries once. The flag says
+/// whether the retry ran.
+fn retry_transport<T>(call: impl Fn() -> Result<T, ureq::Error>) -> Result<(T, bool), ureq::Error> {
+    match call() {
+        Err(ureq::Error::StatusCode(code)) => Err(ureq::Error::StatusCode(code)),
+        Err(_) => call().map(|answer| (answer, true)),
+        Ok(answer) => Ok((answer, false)),
+    }
+}
 
 /// The working-tree module as `spacetime build` compiles it, built on first
 /// use and kept for the rest of the test binary.
