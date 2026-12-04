@@ -54,7 +54,11 @@ and the checklist.
    placeholder value.
 6. **Name it `<noun>_<verb>`.** The noun is singular and comes first; noun
    and verb are one word each, with `-` inside a word if needed. `search`
-   reads a collection, `read` reads one fixed thing. The rule and the
+   reads a collection, `read` reads one fixed thing. Build the noun from words
+   the agent already meets, such as Claude Code's own messages, not from an
+   internal code name: the Claude subscription windows are `usage-limit_read`
+   ("usage limit" is what Claude Code says), not `budget_read` after the <!-- allow-phantom-symbol: a name deliberately not used -->
+   `BudgetSnapshot` type, which reads as a spend budget. The rule and the
    rename table are in [ADR 0002](adr/0002-mcp-tool-names-are-noun-verb.md).
 7. **Declare an access class.** `read_only`, `write`, `idempotent` or
    `destructive` goes next to the name in `mcp_tools!`. It becomes the MCP

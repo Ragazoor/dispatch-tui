@@ -14,9 +14,7 @@ impl super::TuiRuntime {
         let tx = self.msg_tx.clone();
         let path = self.budget_snapshot_path.clone();
         tokio::task::spawn_blocking(move || {
-            let snapshot = std::fs::read_to_string(&path)
-                .ok()
-                .and_then(|text| serde_json::from_str::<BudgetSnapshot>(&text).ok());
+            let snapshot = BudgetSnapshot::load(&path);
             let _ = tx.send(Message::Budget(
                 crate::tui::messages::BudgetMessage::Updated(snapshot),
             ));

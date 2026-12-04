@@ -143,16 +143,13 @@ async fn read(state: &Arc<McpState>) -> super::JsonRpcResponse {
 
 #[tokio::test]
 async fn the_tool_answers_from_the_snapshot_file() {
-    let dir =
-        std::env::temp_dir().join(format!("dispatch-usage-limit-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("rate-limits.json");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rate-limits.json");
     let now = chrono::Utc::now().timestamp();
     let snap = snapshot(window(37.0, now + HOUR), window(8.0, now + DAY), now);
     std::fs::write(&path, serde_json::to_string(&snap).unwrap()).unwrap();
 
     let resp = read(&state_reading(path)).await;
-    std::fs::remove_dir_all(&dir).unwrap();
 
     assert!(resp.error.is_none(), "{:?}", resp.error);
     let text = extract_response_text(&resp);
@@ -162,16 +159,11 @@ async fn the_tool_answers_from_the_snapshot_file() {
 
 #[tokio::test]
 async fn an_unreadable_snapshot_is_a_successful_unknown_reply() {
-    let dir = std::env::temp_dir().join(format!(
-        "dispatch-usage-limit-bad-test-{}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("rate-limits.json");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rate-limits.json");
     std::fs::write(&path, "{not json").unwrap();
 
     let resp = read(&state_reading(path)).await;
-    std::fs::remove_dir_all(&dir).unwrap();
 
     assert!(resp.error.is_none(), "{:?}", resp.error);
     assert!(extract_response_text(&resp).contains("No Claude usage-limit reading"));

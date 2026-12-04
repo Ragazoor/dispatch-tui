@@ -68,16 +68,13 @@ pub(in crate::tui::ui) fn budget_spans(
     let Some(snapshot) = snapshot else {
         return Vec::new();
     };
-    if snapshot.five_hour.is_none() && snapshot.seven_day.is_none() {
+    if !snapshot.has_windows() {
         return Vec::new();
     }
 
     let stale = snapshot.is_stale(now, stale_after);
     let age_suffix = if stale {
-        format!(
-            " ({}m old)",
-            now.saturating_sub(snapshot.captured_at).max(0) / 60
-        )
+        format!(" ({}m old)", snapshot.age(now) / 60)
     } else {
         String::new()
     };

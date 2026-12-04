@@ -320,7 +320,7 @@ pub(in crate::tui::ui) fn render_top_indicators(frame: &mut Frame, app: &App, ar
     let indicators = super::model_indicator::top_row_spans(
         app.budget.as_ref(),
         chrono::Utc::now().timestamp(),
-        crate::tui::BUDGET_STALE_AFTER,
+        crate::models::budget::BUDGET_STALE_AFTER,
         indicators_width_budget,
     );
     parts.splice(0..0, indicators);

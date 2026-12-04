@@ -93,8 +93,25 @@ impl BudgetSnapshot {
     /// Shared so both indicators apply identical staleness semantics rather
     /// than two copies that could drift.
     pub fn is_stale(&self, now: i64, stale_after: std::time::Duration) -> bool {
-        let age = now.saturating_sub(self.captured_at).max(0);
-        age as u64 > stale_after.as_secs()
+        self.age(now) as u64 > stale_after.as_secs()
+    }
+
+    /// Seconds since the snapshot was written, never negative.
+    pub fn age(&self, now: i64) -> i64 {
+        now.saturating_sub(self.captured_at).max(0)
+    }
+
+    /// Whether it carries a rate-limit window; one without is no reading.
+    pub fn has_windows(&self) -> bool {
+        self.five_hour.is_some() || self.seven_day.is_some()
+    }
+
+    /// The snapshot at `path`; a missing or unparsable file is no reading.
+    /// Blocking: call it off the async runtime.
+    pub fn load(path: &std::path::Path) -> Option<Self> {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
     }
 }
 

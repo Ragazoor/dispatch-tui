@@ -82,8 +82,6 @@ pub(in crate::tui) const SCHEDULE_REFIRE_AFTER: Duration = Duration::from_secs(3
 /// config and dispatch.allium: TokenBudgetIndicator).
 pub(in crate::tui) const BUDGET_POLL_TICKS: u64 = 5;
 
-pub(in crate::tui) use crate::models::budget::BUDGET_STALE_AFTER;
-
 /// Whether the stale-learning cleanup background job runs.
 /// Mirrors config.stale_learning_cleanup_enabled (see docs/specs/core.allium config).
 pub(crate) const STALE_LEARNING_CLEANUP_ENABLED: bool = true;

@@ -23,28 +23,28 @@ pub(super) async fn handle_usage_limit_read(
         return resp;
     }
     tracing::info!("MCP usage-limit_read");
-    let snapshot = tokio::fs::read_to_string(&state.usage_limit_snapshot)
+    let path = state.usage_limit_snapshot.clone();
+    let snapshot = tokio::task::spawn_blocking(move || BudgetSnapshot::load(&path))
         .await
         .ok()
-        .and_then(|text| serde_json::from_str::<BudgetSnapshot>(&text).ok());
+        .flatten();
     let text = render_usage_limit(snapshot.as_ref(), chrono::Utc::now().timestamp());
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }
 
 /// The reply text for a snapshot read at `now` (Unix seconds).
 pub(super) fn render_usage_limit(snapshot: Option<&BudgetSnapshot>, now: i64) -> String {
-    let Some(snap) = snapshot.filter(|s| s.five_hour.is_some() || s.seven_day.is_some()) else {
+    let Some(snap) = snapshot.filter(|s| s.has_windows()) else {
         return "No Claude usage-limit reading on this machine yet. Claude Code sessions that \
 dispatch starts report the 5-hour and 7-day windows through their status line; API-key and \
 cloud-provider logins report none. This does not mean 0% used."
             .to_string();
     };
-    let age = now.saturating_sub(snap.captured_at).max(0);
     let mut lines = vec![format!(
         "Claude subscription usage limits, account-wide, last recorded {} ago by the status line \
 of a session dispatch started. The numbers are as of that session's latest Claude reply, which \
 can be earlier, so use since then is not counted:",
-        span(age)
+        span(snap.age(now))
     )];
     lines.push(window_line("5-hour window", snap.five_hour.as_ref(), now));
     lines.push(window_line("7-day window", snap.seven_day.as_ref(), now));
