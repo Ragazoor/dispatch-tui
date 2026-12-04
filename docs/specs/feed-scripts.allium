@@ -598,6 +598,12 @@ contract FetchLogWarnings {
         -- stale card (head removed or demoted) and for a real but transient
         -- cause.
 
+    @invariant DiscardPortSamplesAreLocalLaunches
+        -- A sample naming server 127.0.0.1:9 (the discard port) comes from a
+        -- hand-run or test launch that wrote into the real app.log, not an
+        -- outage. The instructions say so and point the agent at the commit
+        -- made within minutes of the sample's timestamp.
+
     @invariant RebaseOnInsert
         -- Every item sets wrap_up_mode rebase, applied on insert only
         -- (feeds.allium: FeedItem.wrap_up_mode), so a card whose path the user
