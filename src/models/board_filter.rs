@@ -93,21 +93,10 @@ pub fn task_admitted(
 /// nearest ancestor on the list. `None` when the epic is shown. A parent chain
 /// that loops or names a missing epic ends the walk.
 pub fn hiding_epic(listed: &HashSet<EpicId>, epics: &[Epic], epic: EpicId) -> Option<EpicId> {
-    let mut next = Some(epic);
-    let mut seen = HashSet::new();
-    while let Some(id) = next {
-        if listed.contains(&id) {
-            return Some(id);
-        }
-        if !seen.insert(id) {
-            return None;
-        }
-        next = epics
-            .iter()
-            .find(|e| e.id == id)
-            .and_then(|e| e.parent_epic_id);
-    }
-    None
+    crate::models::epics::epic_path(epic, epics)
+        .into_iter()
+        .rev()
+        .find(|id| listed.contains(id))
 }
 
 /// Whether `task` sits under an epic in `hidden` (a [`hidden_epic_closure`]).

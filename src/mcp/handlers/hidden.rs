@@ -48,37 +48,31 @@ impl HiddenHere {
         Some((id, title))
     }
 
+    /// "epic N (title)", naming the listed epic that hides `epic`.
+    fn hider(&self, epic: Option<EpicId>) -> Option<String> {
+        let (id, title) = self.hides_epic(epic?)?;
+        Some(format!("epic {} ({title})", id.0))
+    }
+
     /// GetTaskViaMcp's Hidden line, with its leading newline, or nothing.
     pub(super) fn task_line(&self, task: &Task) -> String {
-        match task.epic_id.and_then(|e| self.hides_epic(e)) {
-            Some((id, title)) => format!(
-                "\nHidden: yes — epic {} ({title}) is hidden on this machine's board; leave this task alone unless the operator asks",
-                id.0
-            ),
-            None => String::new(),
-        }
+        self.hider(task.epic_id).map_or_else(String::new, |hider| format!(
+            "\nHidden: yes — {hider} is hidden on this machine's board; leave this task alone unless the operator asks"
+        ))
     }
 
     /// GetEpicViaMcp's Hidden line, with its leading newline, or nothing.
     pub(super) fn epic_line(&self, epic: EpicId) -> String {
-        match self.hides_epic(epic) {
-            Some((id, title)) => format!(
-                "\nHidden: yes — epic {} ({title}) is hidden on this machine's board; leave its work alone unless the operator asks",
-                id.0
-            ),
-            None => String::new(),
-        }
+        self.hider(Some(epic)).map_or_else(String::new, |hider| format!(
+            "\nHidden: yes — {hider} is hidden on this machine's board; leave its work alone unless the operator asks"
+        ))
     }
 
     /// The warning a start or resume of hidden work carries
     /// (DispatchTaskViaMcp, ResumeTaskViaMcp), with its leading newline.
     pub(super) fn start_warning(&self, task: &Task, task_ref: &str) -> String {
-        match task.epic_id.and_then(|e| self.hides_epic(e)) {
-            Some((id, title)) => format!(
-                "\nWarning: {task_ref} is in epic {} ({title}), which the operator hid on this board; start hidden work only when the operator asks.",
-                id.0
-            ),
-            None => String::new(),
-        }
+        self.hider(task.epic_id).map_or_else(String::new, |hider| format!(
+            "\nWarning: {task_ref} is in {hider}, which the operator hid on this board; start hidden work only when the operator asks."
+        ))
     }
 }

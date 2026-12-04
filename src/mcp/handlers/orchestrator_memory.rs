@@ -78,7 +78,11 @@ fn more_line(
 
 /// `GetEpicViaMcp`'s orchestrator lines after its switch line, for an epic
 /// whose own switch is on, each with its leading newline.
-pub(crate) async fn epic_memory_lines(state: &McpState, epic: &Epic) -> String {
+pub(super) async fn epic_memory_lines(
+    state: &McpState,
+    epic: &Epic,
+    hidden: &super::hidden::HiddenHere,
+) -> String {
     let (orchestrators, log, notes, items, epics, tasks) = tokio::join!(
         state.db.list_orchestrators(),
         state.db.orchestrator_log_of_epic(epic.id),
@@ -95,10 +99,7 @@ pub(crate) async fn epic_memory_lines(state: &McpState, epic: &Epic) -> String {
                 .is_some_and(|e| e == epic.id || subtree.contains(&e))
         })
         .collect();
-    let hidden_here = super::hidden::HiddenHere::load(state)
-        .await
-        .hides_epic(epic.id)
-        .is_some();
+    let hidden_here = hidden.epic_is_hidden(epic.id);
     let mut out = String::new();
     for o in orchestrators.iter().filter(|o| o.epic_id == epic.id) {
         out.push_str(&format!(

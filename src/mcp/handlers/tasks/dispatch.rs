@@ -85,14 +85,14 @@ pub(crate) async fn handle_dispatch_task(
     }
 
     let row = wait_for_request(state, request, &mut changes).await;
+    // Read after the launch: the agent that runs the task is named.
+    let task_ref = super::super::types::task_ref(state, task_id).await;
     // mcp-task-tools.allium: DispatchTaskViaMcp, "Starting hidden work warns".
     let warning = super::super::hidden::HiddenHere::load(state)
         .await
-        .start_warning(&task, &super::super::types::task_ref(state, task_id).await);
+        .start_warning(&task, &task_ref);
     match row {
         Some(row) if row.state == DispatchRequestState::Dispatched => {
-            // Read after the launch: the agent that runs the task is named.
-            let task_ref = super::super::types::task_ref(state, task_id).await;
             let text = match (row.worktree.as_deref(), row.tmux_window.as_ref()) {
                 // Whether the worktree was reused is provisioning's own
                 // answer, recorded on the row with the dispatched report.
@@ -113,7 +113,6 @@ pub(crate) async fn handle_dispatch_task(
             let reason = row
                 .reason
                 .unwrap_or_else(|| "no reason recorded".to_string());
-            let task_ref = super::super::types::task_ref(state, task_id).await;
             JsonRpcResponse::err(
                 id,
                 INTERNAL_ERROR,

@@ -953,9 +953,9 @@ impl App {
             .filter(|&&id| {
                 // Only the board that owns the task's host detaches it
                 // (`DetachTmux`, `docs/specs/split-pane.allium`).
-                self.board.find_task(id).is_some_and(|t| {
-                    t.tmux_window.is_some() && t.is_locally_owned(self.local_host_id())
-                })
+                self.board
+                    .find_task(id)
+                    .is_some_and(|t| t.detachable_here(self.local_host_id()))
             })
             .copied()
             .collect();

@@ -173,15 +173,12 @@ async fn get_epic(state: &McpState, id: Option<Value>, epic_id: EpicId) -> JsonR
     ));
     text.push_str(&format!("\nSubtasks: {done_count}/{total} done"));
     text.push_str(&super::tasks::paused_agents_line(state, epic.id).await);
-    text.push_str(
-        &super::hidden::HiddenHere::load(state)
-            .await
-            .epic_line(epic.id),
-    );
+    let hidden = super::hidden::HiddenHere::load(state).await;
+    text.push_str(&hidden.epic_line(epic.id));
     text.push_str(&super::orchestration::epic_line(state, &epic).await);
     // An unreadable switch is reported by `epic_line` above.
     if matches!(state.db.epic_orchestration(epic.id).await, Ok(Some(_))) {
-        text.push_str(&super::orchestrator_memory::epic_memory_lines(state, &epic).await);
+        text.push_str(&super::orchestrator_memory::epic_memory_lines(state, &epic, &hidden).await);
     }
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }

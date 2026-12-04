@@ -29,9 +29,10 @@ pub(super) fn orchestrator_summary(app: &App, epic: EpicId) -> OrchestratorSumma
     let host = app.local_host_id.as_deref().unwrap_or_default();
     let subtree = crate::models::subtree_tasks(epic, &app.board.epics, &app.board.tasks);
     let orchestrator = app.board.orchestration.orchestrator_on(epic, host);
-    let hidden = crate::models::hidden_epic_closure(&app.filter.hidden_epics, &app.board.epics);
+    let hidden =
+        crate::models::hiding_epic(&app.filter.hidden_epics, &app.board.epics, epic).is_some();
     let state = orchestrator.map_or("resting", |o| {
-        crate::models::orchestrator_state(o, &subtree, hidden.contains(&epic))
+        crate::models::orchestrator_state(o, &subtree, hidden)
     });
     let running = subtree
         .iter()

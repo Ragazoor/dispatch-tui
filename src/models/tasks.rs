@@ -588,6 +588,12 @@ impl Task {
         }
     }
 
+    /// Whether this board may detach the task's agent window
+    /// (`split-pane.allium: DetachTmux`).
+    pub fn detachable_here(&self, local_host_id: Option<&str>) -> bool {
+        self.tmux_window.is_some() && self.is_locally_owned(local_host_id)
+    }
+
     /// Whether this task is a phoenix whose respawn did not land.
     ///
     /// `PhoenixRespawn` clears `phoenix` exactly when the successor row was

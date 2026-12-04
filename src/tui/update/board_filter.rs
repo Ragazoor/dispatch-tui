@@ -330,11 +330,7 @@ impl App {
             .board
             .tasks
             .iter()
-            .filter(|t| {
-                crate::models::task_hidden_by_epics(&newly, t)
-                    && t.tmux_window.is_some()
-                    && t.is_locally_owned(local)
-            })
+            .filter(|t| crate::models::task_hidden_by_epics(&newly, t) && t.detachable_here(local))
             .map(|t| t.id)
             .collect();
         let paused = self
