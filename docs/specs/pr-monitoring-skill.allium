@@ -23,7 +23,7 @@
 --     Every trusted comment gets an answer except one that asks to be
 --     ignored, in its rendered text or in a hidden HTML comment. The agent's own replies carry the hidden
 --     ignore marker, so it never answers itself. An inline thread is
---     handled when its last comment is a marked reply; a review body or a
+--     handled when a marked reply follows it in its thread; a review body or a
 --     conversation comment when a marked reply links it. A marked reply
 --     counts only when the operator's login wrote it: anyone can type the
 --     marker. The state lives on
@@ -71,10 +71,11 @@ entity ReviewComment {
     -- True when the comment asks to be ignored, in its text or in a hidden
     -- HTML comment. Every reply the agent posts is ignore-marked.
     asks_to_be_ignored: Boolean
-    -- True when the agent already answered it: for an inline comment, its
-    -- thread's last comment is an ignore-marked reply; for a review body or
-    -- a conversation comment, an ignore-marked reply links its html_url.
-    -- Only a reply the operator's login wrote counts as marked.
+    -- True when the agent already answered it: for an inline comment, an
+    -- ignore-marked reply comes after it in its thread; for a review body
+    -- or a conversation comment, an ignore-marked reply links its html_url.
+    -- Only a reply the operator's login wrote counts as marked, and a
+    -- comment from an untrusted author does not reopen the ones before it.
     followed_by_marked_reply: Boolean
     -- True when the thread is resolved on GitHub.
     thread_resolved: Boolean
@@ -204,8 +205,8 @@ surface PrMonitoringSession {
     @guarantee AnswersEverythingNotMarked
         -- Every comment from a trusted author (ActsOnlyOnTrustedAuthors)
         -- gets an answer unless it asks to be ignored, the
-        -- agent already answered it (an inline thread ending in a marked
-        -- reply, or a marked reply linking a review body or conversation
+        -- agent already answered it (an inline comment followed by a marked
+        -- reply in its thread, or a marked reply linking a review body or conversation
         -- comment, written by the operator's login), or its thread is
         -- resolved. The agent reads the thread
         -- again just before it replies, so a comment that arrived meanwhile

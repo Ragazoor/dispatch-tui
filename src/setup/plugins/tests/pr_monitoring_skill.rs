@@ -56,6 +56,14 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
             "AnswersEverythingNotMarked",
             "A marked reply counts only when its author is the operator's login",
         ),
+        (
+            "AnswersEverythingNotMarked",
+            "An inline comment is handled when a marked reply comes after it in its thread.",
+        ),
+        (
+            "AnswersEverythingNotMarked",
+            "leaves the comments before it handled",
+        ),
         ("WatchesAtALongInterval", "updated_at"),
         ("WatchesAtALongInterval", "polls in a row"),
     ] {
