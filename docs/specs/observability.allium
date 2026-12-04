@@ -237,7 +237,11 @@ rule AlreadyDoneTeardownIsNotAFailure {
     -- deleted, both land here. So does the board's own tmux teardown on exit
     -- (unbinding its prefix keys, putting its window's name back) when the
     -- tmux server is no longer running: the server took its key bindings and
-    -- window names with it.
+    -- window names with it. And so does putting the window's name back when
+    -- the board's own pane is gone: its window was closed (a later launch
+    -- retiring it, or the operator closing it), and the board is exiting
+    -- because of it. There is no pane left to name the window through, and
+    -- nothing would retry the rename.
     --
     -- Reported at debug rather than warn. The distinction is not cosmetic: a
     -- teardown warning that fires on the normal case trains the reader to skip
@@ -262,7 +266,11 @@ rule AlreadyDoneTeardownIsNotAFailure {
         -- server that is not running: that is read through the single
         -- classifier the tmux listings already use to read "no server" as "no
         -- windows", so the board and its listings agree on when the server is
-        -- gone.
+        -- gone. A gone pane is not read from the failed rename's message at
+        -- all: after the rename fails, the board lists the server's panes, and
+        -- only a listing that answers without its pane counts as gone. A
+        -- listing that fails says nothing about the pane, so the rename's
+        -- failure still warns.
 }
 
 rule TheStoreClientsCloseEchoIsNotLogged {

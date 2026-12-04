@@ -211,6 +211,7 @@ async fn teardown_refused_by_a_live_tmux_server_warns() {
         MockProcessRunner::ok(),                       // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                       // rename_window: duplicate check
         MockProcessRunner::fail("can't find window: %7"), // rename_window
+        MockProcessRunner::ok_with_stdout(b"%3\n%7\n"), // list-panes: still there
     ]);
     let log = crate::test_log::logged_during(|| async {
         teardown_tmux_for_tui(
@@ -228,6 +229,58 @@ async fn teardown_refused_by_a_live_tmux_server_warns() {
     );
     assert!(
         log.contains("could not restore this window's name my-shell"),
+        "{log}"
+    );
+}
+
+// observability.allium: AlreadyDoneTeardownIsNotAFailure — the board's own
+// pane is gone (its window was closed), so there is nothing left to name.
+#[tokio::test]
+async fn teardown_after_the_boards_pane_is_gone_does_not_warn() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                         // unbind_key (space)
+        MockProcessRunner::ok(),                         // unbind_key (agent-tree toggle)
+        MockProcessRunner::ok(),                         // rename_window: duplicate check
+        MockProcessRunner::fail("can't find pane: %7"),  // rename_window
+        MockProcessRunner::ok_with_stdout(b"%3\n%70\n"), // list-panes: %7 absent
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_tmux_for_tui(
+            "work",
+            Some(&test_pane_id("%7")),
+            Some(&test_tmux_window("my-shell")),
+            &all_bound(&PrefixKeys::default()),
+            &mock,
+        );
+    })
+    .await;
+    assert!(!log.contains("WARN"), "{log}");
+    assert!(log.contains("DEBUG"), "the skip is still noted: {log}");
+}
+
+// observability.allium: AlreadyDoneTeardownIsNotAFailure — a pane listing that
+// fails says nothing about the pane, so the rename's failure still warns.
+#[tokio::test]
+async fn teardown_whose_pane_listing_fails_still_warns() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                        // unbind_key (space)
+        MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
+        MockProcessRunner::ok(),                        // rename_window: duplicate check
+        MockProcessRunner::fail("can't find pane: %7"), // rename_window
+        MockProcessRunner::fail("timed out"),           // list-panes
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_tmux_for_tui(
+            "work",
+            Some(&test_pane_id("%7")),
+            Some(&test_tmux_window("my-shell")),
+            &all_bound(&PrefixKeys::default()),
+            &mock,
+        );
+    })
+    .await;
+    assert!(
+        log.contains("WARN") && log.contains("could not restore this window's name my-shell"),
         "{log}"
     );
 }
