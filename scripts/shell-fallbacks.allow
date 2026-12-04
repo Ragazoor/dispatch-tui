@@ -11,3 +11,4 @@ scripts/fetch-reviews.sh	if ! ME="$(gh api user -q .login 2>/dev/null)"; then	th
 scripts/fetch-reviews.sh	mapfile -t ids < <(printf '%s' "$items" | jq -r '.[]._pr_id // empty' || true)	an items array with no _pr_id (nothing emitted) is not an error
 plugin/hooks/scripts/pr-gate-hook	ID=$(git -C "${CWD:-.}" branch --show-current 2>/dev/null | grep -oE '^[0-9]+' || true)	a cwd outside git or a branch with no id falls through to the cwd walk, then to the no-task-id line
 plugin/hooks/scripts/task-status-hook	ID=$(git -C "${CWD:-.}" branch --show-current 2>/dev/null | grep -oE '^[0-9]+' || true)	a cwd outside git or a branch with no id falls through to the cwd walk, then to the no-task-id line
+scripts/verify-slot.sh	if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then	the if reports the unwritable slot directory and exits 2
