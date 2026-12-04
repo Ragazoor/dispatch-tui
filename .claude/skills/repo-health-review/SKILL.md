@@ -55,6 +55,12 @@ For every finding in the previous report, check today's tree and mark it
 One row per finding, with the commit that fixed it where there is one. Report the
 yield line: "N of M fixed".
 
+Check the tree, not the task state. A package can close with nothing landed: on
+2026-12-04 six of the 2026-11-25 packages had closed with no commit and no
+branch left. Their findings stay **Open**. Ask the user once whether to file
+them again (that day they chose to file them again, merged with the new
+findings on the same code).
+
 ## 2. Regression audit of the fix commits
 
 This step has found the most real defects. For every commit in the range that
@@ -67,6 +73,12 @@ fixed a previous finding, read the diff and ask:
 - Was the module change mirrored in `src/sync/memory_caller/` and covered in
   `tests/memory_caller_conformance.rs`?
 - Did it override user or environment configuration it should have kept?
+
+Also sweep the whole range for silent reverts. For each commit and each file it
+touches, flag the file when its blob equals the blob 2–10 commits back but not
+its parent's. Read every hit. On 2026-12-04 this found `558d96f2`, a fix
+commit that put back the old state of four earlier commits, their specs and
+tests included, so every gate stayed green.
 
 Name a regression's chain ("fix for X → regression Y") so the next run can see it.
 
