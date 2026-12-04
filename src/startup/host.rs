@@ -65,7 +65,10 @@ pub(crate) fn resolve_host_label(
     loop {
         let answer = confirmer
             .prompt_text("Name for this machine", hostname)
-            .map_err(|_| StartupAbort::HostUnnamed)?;
+            .map_err(|e| {
+                tracing::warn!("reading the machine's name failed: {e:#}");
+                StartupAbort::HostUnnamed
+            })?;
         let trimmed = answer.trim();
         if !trimmed.is_empty() {
             return Ok(Some(trimmed.to_string()));

@@ -111,6 +111,10 @@ debug = "line-tables-only"
 unwrap_used = "warn"
 # Added by task #602 (2026-05-07): surfaces accidental panics in production paths
 expect_used = "warn"
+# A dropped error leaves no trace of why: keep it in the new error, or say why
+# not in an #[allow] beside the site.
+map_err_ignore = "warn"
+unused_result_ok = "warn"
 
 [[bin]]
 name = "dispatch"

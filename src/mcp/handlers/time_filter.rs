@@ -65,9 +65,9 @@ impl TimeWindow {
 fn parse_bound(name: &str, s: &str) -> Result<DateTime<Utc>, String> {
     DateTime::parse_from_rfc3339(s)
         .map(|t| t.with_timezone(&Utc))
-        .map_err(|_| {
+        .map_err(|e| {
             format!(
-                "invalid {name}: {s:?}. Use an ISO 8601 time with a zone, \
+                "invalid {name}: {s:?} ({e}). Use an ISO 8601 time with a zone, \
                  like 2026-11-09T00:00:00Z or 2026-11-09T00:00:00+02:00"
             )
         })

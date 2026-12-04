@@ -113,7 +113,7 @@ impl EmbeddingService {
             .map_err(|e| anyhow::anyhow!("EmbeddingService channel closed: {e}"))?;
         reply_rx
             .await
-            .map_err(|_| anyhow::anyhow!("EmbeddingService reply channel dropped"))?
+            .map_err(|e| anyhow::anyhow!("EmbeddingService reply channel dropped: {e}"))?
     }
 
     pub async fn embed_batch(&self, texts: Vec<String>) -> Result<Vec<Vec<f32>>> {
@@ -129,7 +129,7 @@ impl EmbeddingService {
             .map_err(|e| anyhow::anyhow!("EmbeddingService channel closed: {e}"))?;
         reply_rx
             .await
-            .map_err(|_| anyhow::anyhow!("EmbeddingService reply channel dropped"))?
+            .map_err(|e| anyhow::anyhow!("EmbeddingService reply channel dropped: {e}"))?
     }
 }
 

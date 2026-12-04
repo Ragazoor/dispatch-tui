@@ -33,6 +33,9 @@ pub async fn extract_caller_identity(
 }
 
 fn caller_identity(headers: &HeaderMap) -> Result<CallerIdentity, IdentityError> {
+    // `ToStrError` says only that the value is not visible ASCII, which
+    // `Unreadable` says too.
+    #[allow(clippy::map_err_ignore)]
     let read = |name: &'static str| {
         headers
             .get(name)

@@ -925,7 +925,7 @@ fn parse_usage_since(s: &str) -> std::result::Result<chrono::DateTime<chrono::Ut
             chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
                 .map(|ndt| chrono::Utc.from_utc_datetime(&ndt))
         })
-        .map_err(|_| format!("invalid `since` datetime: {s}"))
+        .map_err(|e| format!("invalid `since` datetime: {s} ({e})"))
 }
 
 pub(crate) async fn handle_usage_read(

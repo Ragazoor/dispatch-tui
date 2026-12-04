@@ -38,6 +38,9 @@ impl CallerIdentity {
             return Err(IdentityError::Conflict);
         }
         match (task_id_header, kind_header, orchestrator_header) {
+            // The header's own value is what the caller needs to see; the
+            // parse error only restates that it is not a number.
+            #[allow(clippy::map_err_ignore)]
             (Some(raw), _, _) => raw
                 .parse::<TaskId>()
                 .map(CallerIdentity::Task)

@@ -1789,7 +1789,7 @@ async fn tick_re_queries_after_epic_changed_invalidation() {
     db.patch_epic(epic2.id, &EpicPatch::new().feed_command(Some(cmd)))
         .await
         .unwrap();
-    runner.epic_invalidate_tx().send(()).ok();
+    runner.epic_invalidate_tx().send(()).unwrap();
 
     // Third tick: cache invalidated → re-queries → processes feed command
     runner.tick().await;

@@ -146,13 +146,13 @@ impl<'de> serde::de::Visitor<'de> for FlexibleI64Visitor {
     }
 
     fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<i64, E> {
-        i64::try_from(v).map_err(|_| E::custom(format!("u64 out of i64 range: {v}")))
+        i64::try_from(v).map_err(|e| E::custom(format!("u64 out of i64 range: {v} ({e})")))
     }
 
     fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<i64, E> {
         v.trim()
             .parse::<i64>()
-            .map_err(|_| E::custom(format!("invalid integer string: {v}")))
+            .map_err(|e| E::custom(format!("invalid integer string: {v} ({e})")))
     }
 }
 
