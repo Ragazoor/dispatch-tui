@@ -197,7 +197,8 @@ pub(super) fn tear_down_tmux_on_termination(
     }
 }
 
-/// Tear down tmux TUI state: unbind the keys and restore the original window name.
+/// Tear down tmux TUI state: unbind the keys and restore the original window
+/// name, unless a pinned agent still shares the window.
 fn teardown_tmux_for_tui(
     session: &str,
     self_pane: Option<&PaneId>,
@@ -206,19 +207,24 @@ fn teardown_tmux_for_tui(
     runner: &dyn ProcessRunner,
 ) {
     unbind_prefix_keys(keys, runner);
-    let (Some(pane), Some(_)) = (self_pane, original_name) else {
-        restore_window_name(session, self_pane, original_name, runner);
+    let Some(name) = original_name else { return };
+    // Targets this board's own pane, like the outbound rename. A lookup of
+    // the name `TUI` is server-wide: with two boards in two sessions it
+    // fails on the duplicate, or renames the other board's window. Without
+    // `$TMUX_PANE` there is no safe target, so the name is left alone.
+    let Some(pane) = self_pane else {
+        tracing::warn!("no $TMUX_PANE: not restoring this window's name");
         return;
     };
     match tmux::panes_with_home_in_window_of(pane, runner) {
         Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => {
-            restore_window_name(session, Some(pane), original_name, runner);
+            restore_window_name(session, pane, name, runner);
         }
         Ok(_) => {
             tracing::debug!("a pinned agent shares this window: it stays TUI for the next launch");
         }
         Err(e) if tmux::is_no_server_error(&e) => {
-            tracing::debug!("this window's name went with the tmux server: {e:#}");
+            tracing::debug!("this window's name {name} went with the tmux server: {e:#}");
         }
         Err(e) => {
             tracing::debug!("leaving this window named TUI: its panes could not be listed: {e:#}");
@@ -229,31 +235,21 @@ fn teardown_tmux_for_tui(
 /// Put back the name this board's window had before it was renamed to TUI.
 fn restore_window_name(
     session: &str,
-    self_pane: Option<&PaneId>,
-    original_name: Option<&TmuxWindow>,
+    pane: &PaneId,
+    name: &TmuxWindow,
     runner: &dyn ProcessRunner,
 ) {
-    if let Some(name) = original_name {
-        // Targets this board's own pane, like the outbound rename. A lookup of
-        // the name `TUI` is server-wide: with two boards in two sessions it
-        // fails on the duplicate, or renames the other board's window. Without
-        // `$TMUX_PANE` there is no safe target, so the name is left alone.
-        let Some(pane) = self_pane else {
-            tracing::warn!("no $TMUX_PANE: not restoring this window's name");
-            return;
-        };
-        match tmux::rename_window_in_session(session, pane.as_str(), name, runner) {
-            Ok(()) => {}
-            Err(e) if tmux::is_no_server_error(&e) => {
-                tracing::debug!("this window's name {name} went with the tmux server: {e:#}");
-            }
-            Err(e) if matches!(tmux::pane_exists(pane, runner), Ok(false)) => {
-                tracing::debug!(
-                    "not restoring this window's name {name}: this board's pane is gone: {e:#}"
-                );
-            }
-            Err(e) => tracing::warn!("could not restore this window's name: {name}: {e:#}"),
+    match tmux::rename_window_in_session(session, pane.as_str(), name, runner) {
+        Ok(()) => {}
+        Err(e) if tmux::is_no_server_error(&e) => {
+            tracing::debug!("this window's name {name} went with the tmux server: {e:#}");
         }
+        Err(e) if matches!(tmux::pane_exists(pane, runner), Ok(false)) => {
+            tracing::debug!(
+                "not restoring this window's name {name}: this board's pane is gone: {e:#}"
+            );
+        }
+        Err(e) => tracing::warn!("could not restore this window's name: {name}: {e:#}"),
     }
 }
 
@@ -581,15 +577,11 @@ pub async fn run_tui(
     let mut terminal = enter_tui_terminal()?;
     let tmux_runner = runtime.runner.clone();
     let (prefix_keys, key_problems) = PrefixKeys::from_table(app.key_table());
-    // `OneExitPerBoard`: a signal caught while the board started owns the
-    // exit, and must not find tmux wired after it has torn it down.
-    if exit_claim.get().is_some() {
-        return std::future::pending().await;
-    }
     let mut tmux_wiring = wire_tmux_for_tui(&server, port, data_dir, &prefix_keys, &*tmux_runner);
     let _ = tmux_wired.set(tmux_wiring.teardown.clone());
     if exit_claim.get().is_some() {
-        // The signalled exit may have looked before the wiring was set.
+        // `OneExitPerBoard`: a signal caught while the board started owns
+        // the exit, and may have looked for the wiring before it was set.
         tear_down_tmux_on_termination(&tmux_wired, &*tmux_runner);
         return std::future::pending().await;
     }

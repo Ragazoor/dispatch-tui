@@ -175,6 +175,20 @@ async fn a_quit_with_an_agent_still_pinned_keeps_the_tui_name() {
     assert_eq!(mock.recorded_calls().len(), 3, "no rename");
 }
 
+/// A signalled exit with no store or store record to tidy, and `tmux` wired.
+fn signalled_exit_for(
+    tmux: OnceLock<TmuxTeardown>,
+    runner: Arc<MockProcessRunner>,
+) -> SignalledExit {
+    SignalledExit {
+        store: None,
+        record_db: None,
+        tmux: Arc::new(tmux),
+        store_connection: Arc::new(OnceLock::new()),
+        runner,
+    }
+}
+
 /// What a board that renamed its window from `original` tears down.
 fn wired(original: Option<&str>) -> OnceLock<TmuxTeardown> {
     let wired = OnceLock::new();
@@ -262,13 +276,7 @@ async fn a_signal_during_a_quit_stands_down() {
     assert!(claim_exit(&claim, ExitCause::Quit));
     let ran = signalled_exit(
         &claim,
-        SignalledExit {
-            store: None,
-            record_db: None,
-            tmux: Arc::new(wired(Some("my-shell"))),
-            store_connection: Arc::new(OnceLock::new()),
-            runner: mock.clone(),
-        },
+        signalled_exit_for(wired(Some("my-shell")), mock.clone()),
     )
     .await;
     assert!(!ran);
@@ -285,17 +293,7 @@ async fn a_signal_first_owns_the_exit() {
         MockProcessRunner::ok(),
     ]));
     let claim = OnceLock::new();
-    let ran = signalled_exit(
-        &claim,
-        SignalledExit {
-            store: None,
-            record_db: None,
-            tmux: Arc::new(wired(None)),
-            store_connection: Arc::new(OnceLock::new()),
-            runner: mock.clone(),
-        },
-    )
-    .await;
+    let ran = signalled_exit(&claim, signalled_exit_for(wired(None), mock.clone())).await;
     assert!(ran);
     assert_eq!(mock.recorded_calls().len(), 2, "the keys were unbound");
     assert!(!claim_exit(&claim, ExitCause::Quit));
