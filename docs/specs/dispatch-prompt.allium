@@ -1793,7 +1793,10 @@ surface OrchestratorSessionPrompt {
         --     the operator, waiting items and its closing summary included, is
         --     named by its agent name first, then its id;
         --   the start rule, said in words ("only backlog tasks marked ready"
-        --     or "every backlog task"), and the limit;
+        --     or "every backlog task"), and the limit, and that work marked
+        --     hidden sits under an epic the operator hid on this machine's
+        --     board and is started or resumed only when the operator asks
+        --     (orchestrators.allium: HiddenWorkIsLeftAlone);
         --   the trouble rules with their one retry (O10): wake messages from the
 --     board start "[dispatch] " and arrive as messages from another
 --     session; it replies to none of them, and checks the tasks a wake
@@ -1809,7 +1812,8 @@ surface OrchestratorSessionPrompt {
 --     summary;
         --   one line per task of the subtree, in board order: the task named
         --     as the naming line asks, "<agent name> (#<id>)", then title,
-        --     status, sub-status and ready (backlog only); the list's heading
+        --     status, sub-status, ready (backlog only) and "hidden" when this
+        --     machine's board hides the task's epic; the list's heading
         --     says these include the tasks of every epic below it, and that
         --     task_search lists them with epic_id <id> and recursive=true
         --     (without recursive it lists the epic's own tasks only), a call

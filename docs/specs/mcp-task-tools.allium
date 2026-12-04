@@ -1726,7 +1726,10 @@ rule RestartOrchestratorViaMcp {
         -- session at its next check. A live orchestrator, an epic no
         -- orchestrator covers, and one with no orchestrator on this machine
         -- are refused, each in plain words. The reply names the epic and
-        -- the orchestrator.
+        -- the orchestrator. An orchestrator whose state is hidden
+        -- (orchestrators.allium: orchestrator_state) is refused too: its epic
+        -- is hidden on this machine's board, so no session is wanted, and the
+        -- refusal says that showing the epic again starts it.
 }
 
 rule ReadOrchestratorLogViaMcp {

@@ -752,7 +752,7 @@ rule GetEpicViaMcp {
         -- the list. The mark is this machine's, as
         -- task_search's (mcp-task-tools.allium: ListTasksViaMcp, "Hidden
         -- work is marked"). Its orchestrator on this machine then reads
-        -- paused (orchestrators.allium: orchestrator_state).
+        -- hidden (orchestrators.allium: orchestrator_state).
         --
         -- The orchestrator (orchestrators.allium: EpicReadsShowTheOrchestrator)
         -- renders after the Subtasks line, from what the store holds of the

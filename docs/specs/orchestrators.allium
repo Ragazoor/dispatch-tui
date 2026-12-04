@@ -297,9 +297,10 @@ config {
 --            running_here counts it: a detached agent does not count.
 --   idle:    its session is live and none does.
 --   resting: the epic has no open work, so no session is wanted.
---   paused:  the epic has open work, but this machine's board hides it, so
---            no session is wanted. Not an alarm: showing the epic again
---            makes it wanted.
+--   hidden:  the epic has open work, but this machine's board hides it, so
+--            no session is wanted: the orchestrator is paused. Not an alarm:
+--            showing the epic again makes it wanted. Not "paused", which
+--            already names a detached task agent's state.
 --   down:    a session is wanted and none is live.
 
 ------------------------------------------------------------

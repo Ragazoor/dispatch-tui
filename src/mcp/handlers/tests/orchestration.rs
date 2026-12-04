@@ -1418,6 +1418,45 @@ async fn a_limit_of_zero_sets_it_back_to_the_default() {
 
 // -- orchestrator_restart --------------------------------------------------------
 
+/// mcp-task-tools.allium: RestartOrchestratorViaMcp, an orchestrator whose epic
+/// is hidden here. Its epic detail reads hidden for this machine's
+/// orchestrator, not down.
+#[tokio::test]
+async fn a_hidden_epics_orchestrator_is_refused_a_restart_and_reads_hidden() {
+    let state = test_state().await;
+    let e = epic(&state, "E", None).await;
+    let db = state.db_write();
+    db.switch_orchestrator_on(e, None, None).await.unwrap();
+    db.create_task(
+        CreateTaskRequest {
+            epic_id: Some(e),
+            ..CreateTaskRequest::fixture("open work", "/repo")
+        },
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+    let host = crate::store::HostStore::host_id(&*state.db).to_string();
+    db.ensure_orchestrator(e, &host).await.unwrap();
+    state
+        .db
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", e.0))
+        .await
+        .unwrap();
+
+    let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e.0 })).await;
+    assert!(
+        error_message(&refused).contains(&format!(
+            "has no session while epic {} (E) is hidden on this machine's board",
+            e.0
+        )),
+        "{}",
+        error_message(&refused)
+    );
+    let detail = ok_text(&tool(&state, "epic_search", json!({ "epic_id": e.0 })).await);
+    assert!(detail.contains(&format!("on {host}: hidden")), "{detail}");
+}
+
 /// mcp-task-tools.allium: RestartOrchestratorViaMcp.
 #[tokio::test]
 async fn the_restart_gives_a_down_orchestrator_of_this_machine_a_fresh_restart() {

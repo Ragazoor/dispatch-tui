@@ -974,8 +974,8 @@ given {
 --     time until the view it shows is not hidden, so it never sits inside
 --     work it no longer shows.
 --   - The move-to-epic and reparent pickers still offer hidden epics: moving
---     work into one is an explicit choice, and the hide only narrows what
---     the board shows.
+--     work into one is an explicit choice, and the hide does not forbid
+--     work there.
 --
 -- Hiding a work package hides its card and nothing else. A package is a view
 -- over work, not work; its linked tasks and epics stay on the board.

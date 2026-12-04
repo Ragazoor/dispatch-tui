@@ -261,7 +261,7 @@ pub fn orchestrator_state(
         (true, _, true) => "working",
         (true, _, false) => "idle",
         (false, false, _) => "resting",
-        (false, true, _) if hidden_here => "paused",
+        (false, true, _) if hidden_here => "hidden",
         (false, true, _) => "down",
     }
 }

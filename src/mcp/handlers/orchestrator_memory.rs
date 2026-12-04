@@ -95,8 +95,6 @@ pub(crate) async fn epic_memory_lines(state: &McpState, epic: &Epic) -> String {
                 .is_some_and(|e| e == epic.id || subtree.contains(&e))
         })
         .collect();
-    // Only this machine's hide-list is known here, so only its own
-    // orchestrator can read paused.
     let hidden_here = super::hidden::HiddenHere::load(state)
         .await
         .hides_epic(epic.id)
@@ -429,6 +427,19 @@ pub(super) async fn handle_orchestrator_restart(
             ),
         );
     }
+    if let Some((hider, title)) = super::hidden::HiddenHere::load(state)
+        .await
+        .hides_epic(covering.id)
+    {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            format!(
+                "orchestrator {} of epic {} has no session while epic {} ({title}) is hidden on this machine's board; showing it again starts the session",
+                o.name, covering.id.0, hider.0
+            ),
+        );
+    }
     match state.db.restart_orchestrator(o.id, &host).await {
         Ok(()) => {
             state.notify_epic_changed(covering.id);
@@ -661,15 +672,15 @@ mod tests {
         );
     }
 
-    /// orchestrators.allium: orchestrator_state, paused.
+    /// orchestrators.allium: orchestrator_state, hidden.
     #[test]
-    fn a_hidden_epics_orchestrator_with_open_work_reads_paused_not_down() {
+    fn a_hidden_epics_orchestrator_with_open_work_reads_hidden_not_down() {
         let running_there = task(TaskStatus::Running, Some("host-b"));
         let done = task(TaskStatus::Done, None);
 
         assert_eq!(
             orchestrator_state(&row(false), &[&running_there], true),
-            "paused"
+            "hidden"
         );
         assert_eq!(orchestrator_state(&row(false), &[&done], true), "resting");
     }
