@@ -1029,6 +1029,7 @@ fn apply_epic_feed_command_set() {
         start_rule: None,
         max_parallel: None,
         group_by_repo: None,
+        orchestrator_model: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1052,6 +1053,7 @@ fn apply_epic_feed_command_clear() {
         start_rule: None,
         max_parallel: None,
         group_by_repo: None,
+        orchestrator_model: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1070,6 +1072,7 @@ fn apply_epic_feed_interval_valid() {
         start_rule: None,
         max_parallel: None,
         group_by_repo: None,
+        orchestrator_model: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1337,4 +1340,62 @@ fn an_unparseable_grouping_section_is_a_parse_error_and_no_change() {
     assert_eq!(fields.group_by_repo, None);
     assert_eq!(fields.errors.len(), 1);
     assert_eq!(fields.errors[0].field, "GROUP_BY_REPO");
+}
+
+// -- the orchestrator's model (epics.allium: EditEpic, "The orchestrator's model")
+
+#[test]
+fn the_editor_opens_with_the_orchestrator_model_whether_on_or_off() {
+    let mut epic = make_epic("T", "D");
+    let none = format_epic_for_editor(&epic, None);
+    assert!(none.contains("--- ORCHESTRATOR_MODEL ---\n\n"), "{none}");
+
+    epic.orchestrator_model = Some(crate::models::TaskModel::Sonnet);
+    let off = format_epic_for_editor(&epic, None);
+    assert!(
+        off.contains("--- ORCHESTRATOR_MODEL ---\nsonnet\n"),
+        "{off}"
+    );
+    let fields = parse_epic_editor_output(&off);
+    assert!(fields.errors.is_empty(), "{:?}", fields.errors);
+    let applied = apply_epic_editor_fields(&epic, fields);
+    assert_eq!(
+        applied.orchestrator_model,
+        Some(crate::models::TaskModel::Sonnet)
+    );
+}
+
+#[test]
+fn an_emptied_orchestrator_model_clears_and_a_new_one_sets() {
+    let mut epic = make_epic("T", "D");
+    epic.orchestrator_model = Some(crate::models::TaskModel::Opus);
+    let cleared = parse_epic_editor_output("--- TITLE ---\nT\n--- ORCHESTRATOR_MODEL ---\n\n");
+    assert_eq!(
+        apply_epic_editor_fields(&epic, cleared).orchestrator_model,
+        None
+    );
+
+    let set = parse_epic_editor_output("--- TITLE ---\nT\n--- ORCHESTRATOR_MODEL ---\n haiku \n");
+    assert_eq!(
+        apply_epic_editor_fields(&epic, set).orchestrator_model,
+        Some(crate::models::TaskModel::Haiku)
+    );
+}
+
+#[test]
+fn an_unparseable_orchestrator_model_is_a_parse_error_and_keeps_the_model() {
+    let mut epic = make_epic("T", "D");
+    epic.orchestrator_model = Some(crate::models::TaskModel::Fable);
+    let fields = parse_epic_editor_output("--- TITLE ---\nT\n--- ORCHESTRATOR_MODEL ---\ngpt\n");
+    assert_eq!(fields.errors.len(), 1, "{:?}", fields.errors);
+    assert_eq!(fields.errors[0].field, "ORCHESTRATOR_MODEL");
+    assert!(
+        fields.errors[0].message.contains("haiku"),
+        "{}",
+        fields.errors[0].message
+    );
+    assert_eq!(
+        apply_epic_editor_fields(&epic, fields).orchestrator_model,
+        Some(crate::models::TaskModel::Fable)
+    );
 }

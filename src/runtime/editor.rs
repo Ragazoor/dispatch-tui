@@ -498,6 +498,10 @@ impl TuiRuntime {
             params.feed_interval_secs = Some(applied.feed_interval_secs);
             edit.feed_interval_secs = Some(applied.feed_interval_secs);
         }
+        if applied.orchestrator_model != epic.orchestrator_model {
+            params.orchestrator_model = Some(applied.orchestrator_model);
+            edit.orchestrator_model = Some(applied.orchestrator_model);
+        }
         // A change TO a non-empty command, for the take-over prompt below.
         let feed_command_changed = matches!(edit.feed_command, Some(Some(_)));
         let fields_sent = !params.updated_field_names().is_empty();

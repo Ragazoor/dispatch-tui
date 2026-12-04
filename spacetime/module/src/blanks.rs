@@ -84,6 +84,7 @@ pub fn blank_epic() -> Epic {
         workspace_id: 0,
         visibility: VISIBILITY_PUBLIC.into(),
         feed_command_set_by: String::new(),
+        orchestrator_model: String::new(),
     }
 }
 

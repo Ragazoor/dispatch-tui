@@ -431,6 +431,7 @@ async fn an_epic_born_with_feed_fields_is_one_write() {
                 sort_order: Some(42),
                 feed_command: Some("gh api x"),
                 feed_interval_secs: Some(300),
+                orchestrator_model: None,
             },
         )
         .await

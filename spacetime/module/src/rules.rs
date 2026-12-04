@@ -294,6 +294,9 @@ use super::*;
 /// gate and retried a refused subscription forever, with no message saying
 /// to upgrade. (Changing which rows an existing view serves is not a bump.)
 ///
+/// Not a bump: an epic's `orchestrator_model`, on the same terms as a task's
+/// `model` below.
+///
 /// Not a bump: a new Task column the board validates, such as `model`. It
 /// widens `create_task`'s and `patch_task`'s argument types, but moves no rule
 /// into the module; `alias` (fbbd14c6) set the precedent.

@@ -20,6 +20,7 @@ pub struct EpicPatch {
     pub origin: Option<String>,
     pub feed_append_only: Option<bool>,
     pub completed_at: Option<String>,
+    pub orchestrator_model: Option<String>,
 }
 
 impl __sdk::InModule for EpicPatch {

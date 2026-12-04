@@ -17,6 +17,7 @@ impl CreateEpicParams {
             parent_epic_id: None,
             feed_command: None,
             feed_interval_secs: None,
+            orchestrator_model: None,
         }
     }
 }

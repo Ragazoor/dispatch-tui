@@ -113,7 +113,8 @@ rule EditEpic {
     -- == The orchestrator section ==
     -- Three more sections: ORCHESTRATOR (on | off), START_RULE
     -- (marked_only | everything) and MAX_PARALLEL (an integer of at least
-    -- 1; empty is the default limit). They open with the epic's switch as
+    -- 1; empty is the default limit). A fourth, ORCHESTRATOR_MODEL, is
+    -- not part of the switch: see "The orchestrator's model" below. They open with the epic's switch as
     -- it stands: off with the default rule and an empty limit when the epic
     -- has no orchestrator of its own. A save that changes them writes the
     -- switch after the fields above, as its own write: on from off is
@@ -127,6 +128,17 @@ rule EditEpic {
     -- leaves the switch as it was. This section is the only way the board
     -- switches an orchestrator off (orchestrators.allium:
     -- SwitchingOffIsNotAKey).
+    --
+    -- == The orchestrator's model ==
+    -- ORCHESTRATOR_MODEL opens with the epic's orchestrator_model, empty
+    -- when it is null, whether the switch is on or off. It takes a
+    -- core/TaskModel alias, as a task's MODEL section does (tasks.allium:
+    -- EditTask), and an empty section clears it. It is one of the fields
+    -- above: sent with them in the one update, only when it differs from
+    -- the opened value, and refused with them. An unparseable value is a
+    -- parse error, reported with the others, and leaves the model as it
+    -- was. It is the board's control for the setting; the epic's creation
+    -- form has no model step.
     --
     -- The interval grammar and the interval FLOOR are enforced in different
     -- places, and this section is where a user meets the seam. The grammar
@@ -184,6 +196,11 @@ rule EditEpic {
             epic.feed_command = feed_command
         if accepted and interval != opened.feed_interval_secs:
             epic.feed_interval_secs = interval
+        -- ORCHESTRATOR_MODEL: an empty section clears; edited_model is the
+        -- parsed alias, or the opened value when the section is unparseable.
+        let model = edited.orchestrator_model
+        if accepted and model != opened.orchestrator_model:
+            epic.orchestrator_model = model
         -- Feed-ownership take-over offer: only when this edit actually
         -- CHANGES feed_command to a non-empty value (not a clear, not an
         -- edit that left it untouched), and only when a core/PollOwner row
@@ -626,7 +643,8 @@ rule DeleteEpicRefused {
 -- == MCP Epic Tools ==
 
 rule CreateEpicViaMcp {
-    when: McpEpicCreate(title, description?, sort_order?, parent_epic_id?)
+    when: McpEpicCreate(title, description?, sort_order?, parent_epic_id?,
+                        orchestrator_model?)
 
     -- parent_epic_id, when given, must refer to an existing epic.
     requires:
@@ -638,11 +656,16 @@ rule CreateEpicViaMcp {
         status: backlog,
         sort_order: sort_order,
         parent: if parent_epic_id = null: null else: core/Epic{id: parent_epic_id},
+        orchestrator_model: orchestrator_model,
         created_at: now,
         updated_at: now
     )
 
     @guidance
+        -- orchestrator_model is one of the core/TaskModel aliases; any other
+        -- value is invalid params (-32602) naming the valid ones. Leaving it
+        -- out leaves it null. A sub-epic does not take its parent's: what it
+        -- is given here is all it has.
         -- feed_command and feed_interval_secs are NOT exposed by the
         -- MCP epic_create tool — even though the underlying service
         -- accepts them, the handler hardcodes them to null. Feeds are
@@ -722,10 +745,14 @@ rule GetEpicViaMcp {
         -- The orchestrator (orchestrators.allium: EpicReadsShowTheOrchestrator)
         -- renders after the Subtasks line, from what the store holds of the
         -- switch. An epic whose own switch is on reads "Orchestrator: on,
-        -- start rule <rule>, limit <n>", with " (default)" after a limit the
-        -- epic does not set. An epic under one reads "Orchestrator: covered
-        -- by epic <id> (<title>)". An epic no orchestrator covers has no such
-        -- line. On an epic whose own switch is on, the lines that follow
+        -- start rule <rule>, limit <n>, model <model>", with " (default)"
+        -- after a limit the epic does not set, and <model> the epic's
+        -- orchestrator_model or "Claude Code's default" when it is null. An
+        -- epic under one reads "Orchestrator: covered by epic <id>
+        -- (<title>)", followed by ", model <model>" when the epic sets one of
+        -- its own, which waits for its own switch. An epic no orchestrator
+        -- covers reads "Orchestrator: off, model <model>" when it sets a
+        -- model, and has no such line when it sets none. On an epic whose own switch is on, the lines that follow
         -- are each machine's orchestrator ("Orchestrator <name> on <host>:
         -- <state>", state as orchestrators.allium's orchestrator_state), the
         -- open items ("Waiting for the operator:", one line each with its
@@ -837,7 +864,7 @@ rule ListEpicsViaMcp {
 rule UpdateEpicViaMcp {
     when: McpEpicUpdate(epic, title?, description?, status?, plan_path?, sort_order?,
                         feed_command?, feed_interval_secs?, group_by_repo?,
-                        feed_append_only?, parent_epic_id?,
+                        feed_append_only?, parent_epic_id?, orchestrator_model?,
                         orchestrator?, start_rule?, max_parallel?)
 
     requires: title != null or description != null or status != null
@@ -846,6 +873,7 @@ rule UpdateEpicViaMcp {
               or feed_interval_secs != omitted or group_by_repo != null
               or feed_append_only != null
               or parent_epic_id != omitted
+              or orchestrator_model != omitted
               or orchestrator != null or start_rule != null
               or max_parallel != null
 
@@ -863,7 +891,7 @@ rule UpdateEpicViaMcp {
             and plan_path = null and sort_order = null
             and feed_command = omitted and feed_interval_secs = omitted
             and group_by_repo = null and feed_append_only = null
-            and parent_epic_id = omitted
+            and parent_epic_id = omitted and orchestrator_model = omitted
     -- Switching off takes no settings.
     requires:
         if orchestrator = false: start_rule = null and max_parallel = null
@@ -997,6 +1025,15 @@ rule UpdateEpicViaMcp {
         -- cycle licence to remove every accumulated task the emission does
         -- not name.
         if feed_append_only != null: epic.feed_append_only = feed_append_only
+    ensures:
+        -- orchestrator_model has the same three states as feed_command:
+        -- omitted (no change), an alias (set), or explicit null (clear, so
+        -- the orchestrator runs on Claude Code's own default). It is an epic
+        -- field, not one of the orchestrator arguments that travel alone: it
+        -- is kept whether the switch is on or off, and a change reaches the
+        -- orchestrator at its next session start (orchestrators.allium:
+        -- OrchestratorLaunchesOnItsEpicsModel), not the session running now.
+        if orchestrator_model != omitted: epic.orchestrator_model = orchestrator_model
     ensures:
         -- parent_epic_id uses triple-state semantics: omitted = no change,
         -- integer = reparent under that epic, null = make this a root epic.
@@ -1941,7 +1978,8 @@ surface EpicMcpTools {
 
     provides:
         -- epic_create (CreateEpicViaMcp).
-        McpEpicCreate(title, description?, sort_order?, parent_epic_id?)
+        McpEpicCreate(title, description?, sort_order?, parent_epic_id?,
+                      orchestrator_model?)
         -- epic_search: one epic with epic_id (GetEpicViaMcp), else a list
         -- (ListEpicsViaMcp).
         McpEpicSearch(epic_id?, parent_epic_id?, recursive?, query?, limit?,
@@ -1950,7 +1988,7 @@ surface EpicMcpTools {
         -- epic_update (UpdateEpicViaMcp).
         McpEpicUpdate(epic, title?, description?, status?, plan_path?, sort_order?,
                       feed_command?, feed_interval_secs?, group_by_repo?,
-                      feed_append_only?, parent_epic_id?,
+                      feed_append_only?, parent_epic_id?, orchestrator_model?,
                       orchestrator?, start_rule?, max_parallel?)
         -- feed-config_read (ReadFeedConfigViaMcp). Read-only.
         McpFeedConfigRead()

@@ -424,7 +424,8 @@ passing it here is rejected.",
                 "title": { "type": "string", "description": "Epic title" },
                 "description": { "type": "string", "description": "Epic description" },
                 "sort_order": { "type": "integer", "description": "Display order within column (lower values appear first)" },
-                "parent_epic_id": { "type": "integer", "description": "Makes this a sub-epic of the epic with this id. Leave it out for a root epic." }
+                "parent_epic_id": { "type": "integer", "description": "Makes this a sub-epic of the epic with this id. Leave it out for a root epic." },
+                "orchestrator_model": { "type": "string", "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Left out, the orchestrator runs on Claude Code's own default model. A sub-epic does not take its parent's.", "enum": crate::models::TaskModel::ALL.iter().map(|m| m.as_str()).collect::<Vec<_>>() }
             },
             "required": ["title"]
         };
@@ -473,8 +474,8 @@ epic_id for those. Each row shows the epic's updated and completed times (ISO 86
 
     async idempotent "epic_update" => epics::handle_epic_update,
         "Update an epic in place. Accepts title, description, status, plan_path, sort_order, \
-parent_epic_id, and the feed settings feed_command, feed_interval_secs, group_by_repo and \
-feed_append_only. Every field left out is untouched; the nullable ones take an explicit null to \
+parent_epic_id, orchestrator_model, and the feed settings feed_command, feed_interval_secs, \
+group_by_repo and feed_append_only. Every field left out is untouched; the nullable ones take an explicit null to \
 clear. Setting status by hand is rarely right — an epic's status is recalculated from its \
 subtasks whenever they change. Re-parenting is cycle-checked and rejected if it would create a \
 loop. The orchestrator arguments (orchestrator, start_rule, max_parallel) go in a call of their own: \
@@ -497,7 +498,8 @@ the default.",
                 "feed_interval_secs": { "type": ["integer", "null"], "description": "Polling interval in seconds (overrides the default). Minimum 60; a lower value is rejected. Pass null to clear (falls back to the 60s default)." },
                 "group_by_repo": { "type": "boolean", "description": "When true, group feed tasks by repository path in the TUI. Pass false to disable grouping." },
                 "feed_append_only": { "type": "boolean", "description": "When true, this epic's feed only ever adds tasks: one whose item is missing from a later emission is kept, not removed. For a feed whose source emits events that are never retracted (a log scan), where absence means nothing. Close such a task from the TUI once it is done: deleting it retires its external id under this epic forever, so an append-only feed never recreates it. Pass false to restore the default, where the feed mirrors its source and removes what the emission omits." },
-                "parent_epic_id": { "type": ["integer", "null"], "description": "Re-parent this epic under another epic by ID. Pass null to make it a root epic. Cycle detection prevents hierarchical loops." }
+                "parent_epic_id": { "type": ["integer", "null"], "description": "Re-parent this epic under another epic by ID. Pass null to make it a root epic. Cycle detection prevents hierarchical loops." },
+                "orchestrator_model": { "type": ["string", "null"], "description": "The model the epic's orchestrator session launches on: 'haiku', 'sonnet', 'opus' or 'fable'. Pass null to clear it, so the orchestrator runs on Claude Code's own default model. Kept while the orchestrator is off; a change takes effect at the orchestrator's next session start. Not one of the orchestrator arguments: it goes with the other epic fields.", "enum": crate::models::TaskModel::ALL.iter().map(|m| Some(m.as_str())).chain(std::iter::once(None)).collect::<Vec<Option<&str>>>() }
             },
             "required": ["epic_id"]
         };

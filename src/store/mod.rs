@@ -871,6 +871,7 @@ pub struct EpicBirth<'a> {
     pub sort_order: Option<i64>,
     pub feed_command: Option<&'a str>,
     pub feed_interval_secs: Option<i64>,
+    pub orchestrator_model: Option<crate::models::TaskModel>,
 }
 
 /// Epic mutations, layered on top of the read surface. The

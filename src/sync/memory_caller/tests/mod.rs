@@ -116,6 +116,7 @@ fn blank_epic_patch() -> bindings::EpicPatch {
         origin: None,
         feed_append_only: None,
         completed_at: None,
+        orchestrator_model: None,
     }
 }
 

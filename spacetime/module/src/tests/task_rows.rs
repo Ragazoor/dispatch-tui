@@ -339,6 +339,7 @@ fn every_field_of_an_epic_patch_reaches_the_row() {
             origin: Some(MARK.into()),
             feed_append_only: Some(true),
             completed_at: Some(MARK.into()),
+            orchestrator_model: Some(MARK.into()),
         },
     );
 
@@ -356,6 +357,7 @@ fn every_field_of_an_epic_patch_reaches_the_row() {
     assert_eq!(row.origin, MARK);
     assert!(row.feed_append_only);
     assert_eq!(row.completed_at, MARK);
+    assert_eq!(row.orchestrator_model, MARK);
 }
 
 /// The other half: an EMPTY patch changes nothing at all. Without this, a

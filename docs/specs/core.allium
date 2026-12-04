@@ -428,6 +428,8 @@ enum WrapUpMode { rebase | pr | done }
 -- EveryTaskAgentLaunchesOnItsModel): opus is the default everywhere, for a
 -- task made in the wizard, over MCP or by a feed alike. The one exception is a reviews_parent feed, which
 -- sets the model on insert by role (feeds.allium: ReviewTaskModelIsSetByRole).
+-- An epic's orchestrator takes the same aliases (Epic.orchestrator_model), but
+-- with none set it passes no model at all rather than opus.
 enum TaskModel { haiku | sonnet | opus | fable }
 
 -- == Agents (agents.allium) ==
@@ -1098,6 +1100,7 @@ entity Epic {
     group_by_repo: Boolean = false      -- when true, feed tasks are grouped into sub-epics by repo name (see feeds.allium)
     feed_append_only: Boolean = false   -- when true, the feed only ever adds: no stale removal, ever (see feeds.allium: AppendOnlyFeed)
     feed_role: FeedRole = none      -- routing role within a feed hierarchy; `none` for ordinary epics (see feeds.allium: Signal)
+    orchestrator_model: TaskModel?  -- the model this epic's own orchestrator session launches on; null passes no model, so the session runs on Claude Code's own default (orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel). Kept while the switch is off, so it outlives a switch-off and applies at the next switch-on. A sub-epic does not inherit it
     origin: EpicOrigin = manual    -- system-assigned; never settable via MCP
     created_by: UserIdentity?  -- who created this epic; stamped once and never rewritten. The epic twin of Task.created_by — an epic has no `owner` field to begin with (nobody's user board holds an epic), so this is the only way sync.allium can subscribe a creator to an epic they just made, before anyone (including them) follows it. Null when no creator is recorded: every write but the operator path stamps the caller, a feed host included, and nothing fills it in later.
     feed_command_set_by: UserIdentity?  -- who last set feed_command. A host runs the command only when its own owner is the one who set it (feeds.allium: FeedCommandRunsOnSettersHost). Stamped by the store with the caller whenever feed_command is created or changed; null when no setter is recorded, and the command then counts as set by created_by. Never client-named.

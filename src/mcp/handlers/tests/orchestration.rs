@@ -4,7 +4,7 @@
 //! GetEpicViaMcp, the orchestrator arguments).
 
 use super::*;
-use crate::models::{EpicId, ReadyMarker, StartRule, TaskId};
+use crate::models::{EpicId, ReadyMarker, StartRule, TaskId, TaskModel};
 
 async fn tool(state: &Arc<McpState>, name: &str, arguments: Value) -> JsonRpcResponse {
     call(
@@ -1477,4 +1477,190 @@ async fn the_restart_gives_a_down_orchestrator_of_this_machine_a_fresh_restart()
     )
     .await;
     assert!(is_error(&refused));
+}
+
+// -- the orchestrator's model (epics.allium: CreateEpicViaMcp, UpdateEpicViaMcp,
+// GetEpicViaMcp; orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel) ---
+
+#[test]
+fn epic_create_and_epic_update_advertise_the_orchestrator_model() {
+    for (name, values) in [
+        ("epic_create", json!(["haiku", "sonnet", "opus", "fable"])),
+        (
+            "epic_update",
+            json!(["haiku", "sonnet", "opus", "fable", null]),
+        ),
+    ] {
+        let props = &tool_def(name)["inputSchema"]["properties"];
+        assert_eq!(props["orchestrator_model"]["enum"], values, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn epic_create_sets_the_orchestrator_model() {
+    let state = test_state().await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_create",
+            json!({ "title": "E", "orchestrator_model": "sonnet" }),
+        )
+        .await,
+    );
+    let created = state
+        .db
+        .list_epics()
+        .await
+        .into_iter()
+        .max_by_key(|e| e.id)
+        .unwrap();
+    assert_eq!(created.orchestrator_model, Some(TaskModel::Sonnet));
+
+    ok_text(&tool(&state, "epic_create", json!({ "title": "F" })).await);
+    let plain = state
+        .db
+        .list_epics()
+        .await
+        .into_iter()
+        .max_by_key(|e| e.id)
+        .unwrap();
+    assert_eq!(plain.orchestrator_model, None);
+}
+
+#[tokio::test]
+async fn an_unknown_orchestrator_model_is_refused_naming_the_valid_ones() {
+    let state = test_state().await;
+    let resp = tool(
+        &state,
+        "epic_create",
+        json!({ "title": "E", "orchestrator_model": "gpt" }),
+    )
+    .await;
+    assert!(is_error(&resp));
+    assert!(
+        error_message(&resp).contains("haiku"),
+        "{}",
+        error_message(&resp)
+    );
+}
+
+#[tokio::test]
+async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
+    let state = test_state().await;
+    let e = epic(&state, "E", None).await;
+
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": e.0, "orchestrator_model": "haiku", "title": "E2" }),
+        )
+        .await,
+    );
+    let epic_now = state.db.get_epic(e).await.unwrap();
+    assert_eq!(epic_now.orchestrator_model, Some(TaskModel::Haiku));
+    assert_eq!(epic_now.title, "E2");
+    assert!(epic_detail(&state, e)
+        .await
+        .contains("\nOrchestrator: off, model haiku"));
+
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": e.0, "orchestrator": true }),
+        )
+        .await,
+    );
+    assert!(epic_detail(&state, e)
+        .await
+        .contains("\nOrchestrator: on, start rule marked_only, limit 3 (default), model haiku"));
+
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": e.0, "orchestrator_model": null }),
+        )
+        .await,
+    );
+    assert_eq!(state.db.get_epic(e).await.unwrap().orchestrator_model, None);
+    assert!(epic_detail(&state, e).await.contains(
+        "\nOrchestrator: on, start rule marked_only, limit 3 (default), model Claude Code's default"
+    ));
+}
+
+#[tokio::test]
+async fn the_model_outlives_a_switch_off() {
+    let state = test_state().await;
+    let e = epic(&state, "E", None).await;
+    for args in [
+        json!({ "epic_id": e.0, "orchestrator_model": "fable" }),
+        json!({ "epic_id": e.0, "orchestrator": true }),
+        json!({ "epic_id": e.0, "orchestrator": false }),
+    ] {
+        ok_text(&tool(&state, "epic_update", args).await);
+    }
+    assert_eq!(
+        state.db.get_epic(e).await.unwrap().orchestrator_model,
+        Some(TaskModel::Fable)
+    );
+}
+
+#[tokio::test]
+async fn the_orchestrator_model_does_not_travel_with_the_switch() {
+    let state = test_state().await;
+    let e = epic(&state, "E", None).await;
+    let resp = tool(
+        &state,
+        "epic_update",
+        json!({ "epic_id": e.0, "orchestrator": true, "orchestrator_model": "opus" }),
+    )
+    .await;
+    assert!(is_error(&resp));
+    assert!(state.db.epic_orchestration(e).await.unwrap().is_none());
+    assert_eq!(state.db.get_epic(e).await.unwrap().orchestrator_model, None);
+}
+
+#[tokio::test]
+async fn a_sub_epic_shows_its_own_model_under_its_parents_orchestrator() {
+    let state = test_state().await;
+    let parent = epic(&state, "P", None).await;
+    let child = epic(&state, "C", Some(parent)).await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": parent.0, "orchestrator_model": "sonnet" }),
+        )
+        .await,
+    );
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": parent.0, "orchestrator": true }),
+        )
+        .await,
+    );
+    assert_eq!(
+        state.db.get_epic(child).await.unwrap().orchestrator_model,
+        None
+    );
+    let plain = epic_detail(&state, child).await;
+    assert!(plain.contains("\nOrchestrator: covered by epic"), "{plain}");
+    assert!(!plain.contains("model"), "{plain}");
+
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": child.0, "orchestrator_model": "haiku" }),
+        )
+        .await,
+    );
+    assert!(epic_detail(&state, child).await.contains(&format!(
+        "\nOrchestrator: covered by epic {} (P), model haiku",
+        parent.0
+    )));
 }

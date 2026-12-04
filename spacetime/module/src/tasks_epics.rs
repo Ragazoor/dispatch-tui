@@ -281,6 +281,7 @@ impl EpicPatch {
             origin,
             feed_append_only,
             completed_at,
+            orchestrator_model,
         } = self;
         title.is_none()
             && description.is_none()
@@ -295,6 +296,7 @@ impl EpicPatch {
             && origin.is_none()
             && feed_append_only.is_none()
             && completed_at.is_none()
+            && orchestrator_model.is_none()
     }
 }
 
@@ -314,6 +316,9 @@ pub struct EpicPatch {
     pub origin: Patch<String>,
     pub feed_append_only: Patch<bool>,
     pub completed_at: Patch<String>,
+    /// A model alias sets it, `""` clears it (`epics.allium:
+    /// UpdateEpicViaMcp`).
+    pub orchestrator_model: Patch<String>,
 }
 
 /// Apply a task patch. Extracted from the reducer so it is testable without a
@@ -382,6 +387,7 @@ pub fn apply_epic_patch(row: &mut Epic, patch: EpicPatch) {
         origin,
         feed_append_only,
         completed_at,
+        orchestrator_model,
     );
 }
 

@@ -601,3 +601,30 @@ async fn grouping_set_with_a_new_feed_command_moves_no_task() {
     assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
     assert!(db.list_sub_epics(epic.id).await.is_empty());
 }
+
+fn saved_with_model(model: &str) -> EditorOutcome {
+    EditorOutcome::Saved(format!(
+        "--- TITLE ---\nE\n--- DESCRIPTION ---\n\n--- FEED_COMMAND ---\n\n--- FEED_INTERVAL_SECS ---\n\n--- ORCHESTRATOR ---\noff\n--- START_RULE ---\nmarked_only\n--- MAX_PARALLEL ---\n\n--- ORCHESTRATOR_MODEL ---\n{model}\n"
+    ))
+}
+
+/// epics.allium: EditEpic, "The orchestrator's model": set on an epic that
+/// is off, then cleared, each written to the store.
+#[tokio::test]
+async fn the_edit_form_sets_and_clears_the_orchestrator_model() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let epic = db.create_epic("E", "", None).await.unwrap();
+
+    rt.finalize_epic_edit(&mut app, epic.clone(), None, saved_with_model("sonnet"))
+        .await;
+    let after = db.get_epic(epic.id).await.unwrap();
+    assert_eq!(
+        after.orchestrator_model,
+        Some(crate::models::TaskModel::Sonnet)
+    );
+    assert!(db.epic_orchestration(epic.id).await.unwrap().is_none());
+
+    rt.finalize_epic_edit(&mut app, after, None, saved_with_model(""))
+        .await;
+    assert_eq!(db.get_epic(epic.id).await.unwrap().orchestrator_model, None);
+}

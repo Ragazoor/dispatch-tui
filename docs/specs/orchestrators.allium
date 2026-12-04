@@ -553,6 +553,12 @@ rule StartOrchestratorSession {
         -- writes the start, and the start's log entry says which it was:
         -- "session started" or "session resumed", and at its end "session
         -- ended" or "session died".
+        --
+        -- The model is the one OrchestratorLaunchesOnItsEpicsModel names,
+        -- read from the epic as it stands at this start, so a model changed
+        -- while a session runs takes effect at the next start, a restart
+        -- after a death included, and a running session keeps the model it
+        -- was launched on.
 }
 
 rule OrchestratorThatKeepsDyingWaitsForTheOperator {
@@ -1291,6 +1297,19 @@ surface OrchestratorIdentity {
         -- On the board it lives on its epic's card (OrchestratorView) and in
         -- the epic view's header. It is no task card and no child of its
         -- epic: the epic's status and its counts are its tasks' alone.
+
+    @guarantee OrchestratorLaunchesOnItsEpicsModel
+        -- Every session start (StartOrchestratorSession), fresh, resumed or
+        -- after a death, passes `--model <alias>` when its epic's
+        -- orchestrator_model is set (core/Epic.orchestrator_model). When it
+        -- is null the launch passes no --model at all, so the session runs
+        -- on the operator's own Claude Code default, as every orchestrator
+        -- did before the setting existed. This is unlike a task agent, which
+        -- falls back to opus (dispatch.allium:
+        -- EveryTaskAgentLaunchesOnItsModel). The model is the orchestrated
+        -- epic's own: a sub-epic's orchestrator_model plays no part while an
+        -- epic above it is the one switched on, and a sub-epic switched on
+        -- later reads only its own, never its parent's.
 }
 
 -- What may be decided for the operator, and what may not (O9). This is the
@@ -1483,7 +1502,9 @@ surface OrchestratorMcpTools {
     facing _: core/McpClient
 
     provides:
-        -- epic_update: orchestrator on or off, start rule, limit.
+        -- epic_update: orchestrator on or off, start rule, limit. The
+        -- orchestrator's model is an epic field, set by epic_create and
+        -- epic_update (epics.allium: CreateEpicViaMcp, UpdateEpicViaMcp).
         OrchestratorSwitchedOn(epic, start_rule?, max_parallel?)
         OrchestratorSwitchedOff(epic)
         OrchestratorSettingsChanged(epic, start_rule?, max_parallel?)
@@ -1510,7 +1531,7 @@ surface OrchestratorMcpTools {
 
     @guarantee EpicReadsShowTheOrchestrator
         -- epic_search for one epic says whether it is orchestrated, its
-        -- start rule and limit, each machine's orchestrator by name and
+        -- start rule, limit and model, each machine's orchestrator by name and
         -- state, the open items, the notes and the newest log entries. A
         -- further read returns the whole log, oldest entries by page.
 

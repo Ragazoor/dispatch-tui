@@ -15,6 +15,7 @@ impl TuiRuntime {
                 parent_epic_id: draft.parent_epic_id,
                 feed_command: None,
                 feed_interval_secs: None,
+                orchestrator_model: None,
             })
             .await
         {

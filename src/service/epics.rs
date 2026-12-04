@@ -30,6 +30,8 @@ pub struct UpdateEpicParams {
     pub feed_append_only: Option<bool>,
     /// Triple-state: None = no change, Some(Some(id)) = reparent, Some(None) = make root.
     pub parent_epic_id: Option<Option<EpicId>>,
+    /// Triple-state, as `parent_epic_id`: `Some(None)` clears it.
+    pub orchestrator_model: Option<Option<crate::models::TaskModel>>,
 }
 
 impl UpdateEpicParams {
@@ -48,6 +50,7 @@ impl UpdateEpicParams {
             group_by_repo: None,
             feed_append_only: None,
             parent_epic_id: None,
+            orchestrator_model: None,
         }
     }
 
@@ -72,6 +75,7 @@ impl UpdateEpicParams {
             group_by_repo,
             feed_append_only,
             parent_epic_id,
+            orchestrator_model,
         } = self;
 
         [
@@ -86,6 +90,7 @@ impl UpdateEpicParams {
             ("group_by_repo", group_by_repo.is_some()),
             ("feed_append_only", feed_append_only.is_some()),
             ("parent_epic_id", parent_epic_id.is_some()),
+            ("orchestrator_model", orchestrator_model.is_some()),
         ]
         .into_iter()
         .filter_map(|(name, is_set)| is_set.then_some(name))
@@ -119,6 +124,7 @@ pub struct CreateEpicParams {
     pub parent_epic_id: Option<EpicId>,
     pub feed_command: Option<String>,
     pub feed_interval_secs: Option<i64>,
+    pub orchestrator_model: Option<crate::models::TaskModel>,
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +205,7 @@ impl EpicService {
                     sort_order: params.sort_order,
                     feed_command: params.feed_command.as_deref(),
                     feed_interval_secs: params.feed_interval_secs,
+                    orchestrator_model: params.orchestrator_model,
                 },
             )
             .await?;
@@ -427,6 +434,9 @@ impl EpicService {
         }
         if let Some(gbr) = params.group_by_repo {
             patch = patch.group_by_repo(gbr);
+        }
+        if let Some(model) = params.orchestrator_model {
+            patch = patch.orchestrator_model(model);
         }
         patch
     }

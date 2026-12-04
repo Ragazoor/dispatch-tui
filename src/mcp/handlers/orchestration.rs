@@ -162,18 +162,26 @@ pub(super) async fn epic_line(state: &McpState, epic: &Epic) -> String {
         } else {
             ""
         };
+        let model = epic
+            .orchestrator_model
+            .map_or_else(|| "Claude Code's default".to_string(), |m| m.to_string());
         return format!(
-            "\nOrchestrator: on, start rule {}, limit {}{default}",
+            "\nOrchestrator: on, start rule {}, limit {}{default}, model {model}",
             on.start_rule,
             on.limit()
         );
     }
+    let own_model = epic
+        .orchestrator_model
+        .map(|m| format!(", model {m}"))
+        .unwrap_or_default();
     match covering(state, epic.parent_epic_id).await {
         Ok(Some((above, _))) => format!(
-            "\nOrchestrator: covered by epic {} ({})",
+            "\nOrchestrator: covered by epic {} ({}){own_model}",
             above.id.0, above.title
         ),
-        Ok(None) => String::new(),
+        Ok(None) if own_model.is_empty() => String::new(),
+        Ok(None) => format!("\nOrchestrator: off{own_model}"),
         Err(e) => format!("\nOrchestrator: {e:#}"),
     }
 }

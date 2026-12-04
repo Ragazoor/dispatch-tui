@@ -77,6 +77,7 @@ impl super::super::EpicCrud for Store {
             birth.sort_order,
             birth.feed_command,
             birth.feed_interval_secs,
+            birth.orchestrator_model,
             &identity,
             &now,
         );

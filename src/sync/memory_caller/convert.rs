@@ -165,6 +165,7 @@ mirror!(
         workspace_id,
         visibility,
         feed_command_set_by,
+        orchestrator_model,
     }
 );
 
@@ -184,6 +185,7 @@ mirror!(
         origin,
         feed_append_only,
         completed_at,
+        orchestrator_model,
     }
 );
 

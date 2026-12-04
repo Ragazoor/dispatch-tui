@@ -15,8 +15,8 @@ use anyhow::{Context, Result};
 
 use crate::models::{
     item_line, log_line, newest_first, note_line, notes_in_order, open_items, Epic, EpicNote,
-    EpicOrchestration, OrchestratorLogEntry, ReadyMarker, StartRule, SubStatus, TaskStatus,
-    TmuxWindow, WaitingItem, ORCHESTRATOR_LOG_SHOWN,
+    EpicOrchestration, OrchestratorLogEntry, ReadyMarker, StartRule, SubStatus, TaskModel,
+    TaskStatus, TmuxWindow, WaitingItem, ORCHESTRATOR_LOG_SHOWN,
 };
 use crate::process::ProcessRunner;
 use crate::tmux;
@@ -50,6 +50,8 @@ pub struct OrchestratorLaunch<'a> {
     /// directory: decided by the caller before the start is recorded
     /// ([`holds_a_conversation`]), so the start's log entry says which it was.
     pub resume: bool,
+    /// The epic's `orchestrator_model`; `None` passes no `--model`.
+    pub model: Option<TaskModel>,
 }
 
 /// Open the orchestrator's window and start its session in it.
@@ -73,8 +75,12 @@ pub fn launch_orchestrator(
     std::fs::write(launch.dir.join(PROMPT_FILE), launch.prompt)
         .with_context(|| format!("failed to write the prompt in {dir}"))?;
 
+    let model = launch
+        .model
+        .map(|m| format!(" --model {m}"))
+        .unwrap_or_default();
     let flags = LaunchFlags {
-        base: format!("{DISPATCH_PLUGIN_DIR} --name {}", launch.name),
+        base: format!("{DISPATCH_PLUGIN_DIR} --name {}{model}", launch.name),
         mcp_config: Some(config.to_string_lossy().into_owned()),
     };
     let extra = if resume { " --continue" } else { "" };
@@ -806,6 +812,7 @@ mod tests {
                     prompt: "go",
                     claude_json: &claude_json,
                     resume: false,
+                    model: None,
                 },
                 &runner,
             );
@@ -817,6 +824,55 @@ mod tests {
                 "{:?}",
                 runner.recorded_calls()
             );
+        }
+    }
+
+    /// orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel.
+    #[test]
+    fn the_launch_passes_the_epics_model_and_none_without_one() {
+        use crate::models::TaskModel;
+        use crate::process::MockProcessRunner;
+
+        for (model, resume) in [
+            (Some(TaskModel::Sonnet), false),
+            (Some(TaskModel::Haiku), true),
+            (None, false),
+            (None, true),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let claude_json = tmp.path().join(".claude.json");
+            let written = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
+            std::fs::rename(written, &claude_json).unwrap();
+            let dir = tmp.path().join("orchestrators").join("epic-1");
+            let window = TmuxWindow::for_orchestrator(crate::models::EpicId(1));
+            let runner = MockProcessRunner::new((0..10).map(|_| MockProcessRunner::ok()).collect());
+
+            launch_orchestrator(
+                &OrchestratorLaunch {
+                    name: "zlata",
+                    epic: crate::models::EpicId(1),
+                    window: &window,
+                    dir: &dir,
+                    prompt: "go",
+                    claude_json: &claude_json,
+                    resume,
+                    model,
+                },
+                &runner,
+            )
+            .unwrap();
+
+            let calls = runner.recorded_calls();
+            let command = calls
+                .iter()
+                .flat_map(|(_, args)| args.iter())
+                .find(|a| a.contains("--name zlata"))
+                .unwrap_or_else(|| panic!("no launch command in {calls:?}"));
+            match model {
+                Some(m) => assert!(command.contains(&format!(" --model {m} ")), "{command}"),
+                None => assert!(!command.contains("--model"), "{command}"),
+            }
+            assert_eq!(command.contains("--continue"), resume, "{command}");
         }
     }
 }

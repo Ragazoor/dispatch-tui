@@ -117,6 +117,9 @@ pub struct EpicEditorFields {
     pub max_parallel: Option<Option<i64>>,
     /// GROUP_BY_REPO: on or off; `None` when empty, missing or unparseable.
     pub group_by_repo: Option<bool>,
+    /// ORCHESTRATOR_MODEL: `Some(None)` when empty (clear), `Some(Some(m))`
+    /// for a model, `None` when unparseable (keep the epic's).
+    pub orchestrator_model: Option<Option<crate::models::TaskModel>>,
     pub errors: Vec<EditorParseError>,
 }
 
@@ -130,6 +133,7 @@ const EPIC_SECTIONS: &[&str] = &[
     "ORCHESTRATOR",
     "START_RULE",
     "MAX_PARALLEL",
+    "ORCHESTRATOR_MODEL",
 ];
 const TASK_SECTIONS: &[&str] = &[
     "TITLE",
@@ -277,8 +281,9 @@ pub fn format_epic_for_editor(
         .and_then(|s| s.max_parallel)
         .map(|n| n.to_string())
         .unwrap_or_default();
+    let model = epic.orchestrator_model.map(|m| m.as_str()).unwrap_or("");
     format!(
-        "--- TITLE ---\n{}\n--- DESCRIPTION ---\n{}\n--- FEED_COMMAND ---\n{}\n--- FEED_INTERVAL_SECS ---\n{}\n--- GROUP_BY_REPO ---\n{group}\n--- ORCHESTRATOR ---\n{on}\n--- START_RULE ---\n{rule}\n--- MAX_PARALLEL ---\n{limit}\n",
+        "--- TITLE ---\n{}\n--- DESCRIPTION ---\n{}\n--- FEED_COMMAND ---\n{}\n--- FEED_INTERVAL_SECS ---\n{}\n--- GROUP_BY_REPO ---\n{group}\n--- ORCHESTRATOR ---\n{on}\n--- START_RULE ---\n{rule}\n--- MAX_PARALLEL ---\n{limit}\n--- ORCHESTRATOR_MODEL ---\n{model}\n",
         esc(&epic.title),
         esc(&epic.description),
         esc(feed_cmd),
@@ -369,6 +374,22 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
         )
         .map(Some)
     };
+    let model = single_line(s.remove("ORCHESTRATOR_MODEL"));
+    let orchestrator_model = if model.is_empty() {
+        Some(None)
+    } else {
+        parse_section(
+            model,
+            "ORCHESTRATOR_MODEL",
+            crate::models::TaskModel::parse,
+            |raw| {
+                let valid = crate::models::TaskModel::valid_list();
+                format!("unknown model: {raw:?} (valid: {valid})")
+            },
+            &mut errors,
+        )
+        .map(Some)
+    };
     EpicEditorFields {
         title: single_line(s.remove("TITLE")),
         description: s.remove("DESCRIPTION").unwrap_or_default(),
@@ -378,6 +399,7 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
         start_rule,
         max_parallel,
         group_by_repo,
+        orchestrator_model,
         errors,
     }
 }
@@ -606,6 +628,7 @@ pub struct EpicEditApplied {
     pub description: String,
     pub feed_command: FieldUpdate,
     pub feed_interval_secs: Option<i64>,
+    pub orchestrator_model: Option<crate::models::TaskModel>,
 }
 
 /// Apply parsed epic editor fields on top of the epic's existing values.
@@ -624,6 +647,7 @@ pub fn apply_epic_editor_fields(epic: &Epic, fields: EpicEditorFields) -> EpicEd
         },
         feed_command: FieldUpdate::from_string(fields.feed_command),
         feed_interval_secs: fields.feed_interval_secs,
+        orchestrator_model: fields.orchestrator_model.unwrap_or(epic.orchestrator_model),
     }
 }
 

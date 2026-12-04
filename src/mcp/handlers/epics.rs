@@ -3,13 +3,13 @@ use serde_json::{json, Value};
 
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
-use crate::models::{Epic, EpicId, StartRule, TaskStatus};
+use crate::models::{Epic, EpicId, StartRule, TaskModel, TaskStatus};
 use crate::service::{CreateEpicParams, ServiceError, UpdateEpicParams};
 
 use super::time_filter;
 use super::types::{
     deserialize_flexible_id, deserialize_nullable_flexible_i64, deserialize_nullable_flexible_id,
-    deserialize_nullable_string, deserialize_optional_flexible_i64,
+    deserialize_nullable_model, deserialize_nullable_string, deserialize_optional_flexible_i64,
     deserialize_optional_flexible_id, deserialize_optional_limit, parse_args, reject_alongside,
     service_err_to_response, JsonRpcResponse,
 };
@@ -28,6 +28,8 @@ pub(super) struct CreateEpicArgs {
     pub(super) sort_order: Option<i64>,
     #[serde(default, deserialize_with = "deserialize_optional_flexible_id")]
     pub(super) parent_epic_id: Option<EpicId>,
+    #[serde(default)]
+    pub(super) orchestrator_model: Option<TaskModel>,
 }
 
 #[derive(Deserialize)]
@@ -80,6 +82,8 @@ pub(super) struct UpdateEpicArgs {
     pub(super) feed_append_only: Option<bool>,
     #[serde(default, deserialize_with = "deserialize_nullable_flexible_id")]
     pub(super) parent_epic_id: Option<Option<EpicId>>,
+    #[serde(default, deserialize_with = "deserialize_nullable_model")]
+    pub(super) orchestrator_model: Option<Option<TaskModel>>,
     /// The orchestrator arguments (`UpdateEpicViaMcp`), which travel alone.
     #[serde(default)]
     pub(super) orchestrator: Option<bool>,
@@ -114,6 +118,7 @@ pub(super) async fn handle_epic_create(
             parent_epic_id: parsed.parent_epic_id,
             feed_command: None,
             feed_interval_secs: None,
+            orchestrator_model: parsed.orchestrator_model,
         })
         .await;
     let epic = match created {
@@ -414,6 +419,7 @@ pub(super) async fn handle_epic_update(
         group_by_repo: parsed.group_by_repo,
         feed_append_only: parsed.feed_append_only,
         parent_epic_id: parsed.parent_epic_id,
+        orchestrator_model: parsed.orchestrator_model,
     };
     let field_names: Vec<String> = params
         .updated_field_names()
@@ -456,6 +462,7 @@ async fn update_orchestration(
         ("group_by_repo", parsed.group_by_repo.is_some()),
         ("feed_append_only", parsed.feed_append_only.is_some()),
         ("parent_epic_id", parsed.parent_epic_id.is_some()),
+        ("orchestrator_model", parsed.orchestrator_model.is_some()),
     ]
     .into_iter()
     .filter_map(|(name, set)| set.then_some(name))

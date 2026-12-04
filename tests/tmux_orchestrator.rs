@@ -68,6 +68,7 @@ fn launch_with(f: &Fixture, may_resume: bool) {
             prompt: PROMPT,
             claude_json: &f.claude_json,
             resume: may_resume && dispatch::holds_a_conversation(&f.claude_json, &f.dir),
+            model: None,
         },
         &f.server.runner(),
     )

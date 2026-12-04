@@ -217,6 +217,12 @@ pub struct Epic {
     /// Appended last, with a default, so the module still automigrates.
     #[default("")]
     pub feed_command_set_by: String,
+    /// The Claude model alias this epic's orchestrator session launches on,
+    /// or `""` for none, which passes no `--model` (`core.allium:
+    /// Epic.orchestrator_model`). The board validates it, as it does a
+    /// task's `model`. Appended last, with a default.
+    #[default("")]
+    pub orchestrator_model: String,
 }
 
 /// DEAD TABLE, kept for the same reason `TaskShell` is: this store's

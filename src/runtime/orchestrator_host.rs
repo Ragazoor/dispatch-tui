@@ -734,6 +734,7 @@ impl OrchestratorHost {
         let claude_json = self.claude_json.clone();
         let name = o.name.clone();
         let epic_id = o.epic_id;
+        let model = epic.orchestrator_model;
         let launched = run_blocking(move || {
             crate::dispatch::launch_orchestrator(
                 &crate::dispatch::OrchestratorLaunch {
@@ -744,6 +745,7 @@ impl OrchestratorHost {
                     prompt: &prompt,
                     claude_json: &claude_json,
                     resume,
+                    model,
                 },
                 &*runner,
             )
@@ -1221,6 +1223,65 @@ mod tests {
             .flattened_calls()
             .iter()
             .any(|c| c.contains("kill-window")));
+    }
+
+    /// orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel, through the
+    /// host: the start reads the epic's model as it stands.
+    #[tokio::test]
+    async fn the_session_starts_on_the_epics_orchestrator_model() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.update_epic(
+            epic.id,
+            &crate::models::EpicPatch::new()
+                .orchestrator_model(Some(crate::models::TaskModel::Sonnet)),
+        )
+        .await
+        .unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let runner = Arc::new(
+            MockProcessRunner::new(vec![
+                listing(""),
+                listing(""),
+                listing(""),
+                listing(""),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok_with_stdout(b"%9\n"),
+                MockProcessRunner::ok(),
+            ])
+            .with_windows(&[window.as_str()]),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            claude_json,
+            tmp.path().join("sessions"),
+        );
+
+        host.tick().await;
+        host.tick().await;
+        let opened = runner.flattened_calls();
+        assert!(
+            opened
+                .iter()
+                .any(|c| c.contains("new-window") && c.contains(" --model sonnet ")),
+            "{opened:?}"
+        );
     }
 
     /// observability.allium: AnUnreadableRowDrivesNoDestructiveAction. A row
