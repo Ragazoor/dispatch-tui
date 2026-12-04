@@ -6,10 +6,10 @@ use crate::models::test_pane_id;
 #[tokio::test]
 async fn dispatch_split_enter_opens_an_unowned_pane() {
     let mut h = harness(MockProcessRunner::new(vec![
-        MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
         MockProcessRunner::ok_with_stdout(b"%2\n"), // split-window
     ]))
     .await;
+    h.rt.self_pane = Some(test_pane_id("%1"));
 
     let extra = h.dispatch(Command::Split(SplitCommand::Enter)).await;
 
@@ -28,15 +28,15 @@ async fn dispatch_split_enter_opens_an_unowned_pane() {
 async fn dispatch_split_enter_with_task_joins_that_task_window() {
     let mut h = harness(
         MockProcessRunner::new(vec![
-            MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
             MockProcessRunner::ok_with_stdout(b"%1 \n"), // companion_pane_ids: none
-            MockProcessRunner::ok(),                    // join-pane
-            MockProcessRunner::ok(),                    // set-option -p: home window
+            MockProcessRunner::ok(),                     // join-pane
+            MockProcessRunner::ok(),                     // set-option -p: home window
             MockProcessRunner::ok_with_stdout(b"board\n"), // leftover check: task-1 is gone
         ])
         .with_windows(&["task-1"]),
     )
     .await;
+    h.rt.self_pane = Some(test_pane_id("%1"));
 
     h.dispatch(Command::Split(SplitCommand::EnterWithTask {
         task_id: TaskId(1),

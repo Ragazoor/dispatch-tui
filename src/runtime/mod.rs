@@ -132,7 +132,7 @@ fn setup_tmux_for_tui(
     let mut errors = Vec::new();
     // The rename must target this process's own pane, and only that. Every
     // fallback resolves to the session's *active* pane instead — `-t ""` and
-    // `current_pane_id` alike (`tmux::self_pane_id`) — so without `$TMUX_PANE`
+    // an untargeted `display-message` alike (`tmux::self_pane_id`) — so without `$TMUX_PANE`
     // the choice is between renaming the wrong window and renaming none. The
     // name assigned here is the one the next launch retires by, so a wrong
     // rename is worse than none; and both window-creating paths already pass

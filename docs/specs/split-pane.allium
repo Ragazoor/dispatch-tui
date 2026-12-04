@@ -354,8 +354,8 @@ rule ToggleSplitMode {
         -- Both entry branches split or join against the board's OWN pane
         -- (`$TMUX_PANE`, read once at the entry point), never the session's
         -- active pane: the operator may have another window or pane focused
-        -- when the request runs. Only when `$TMUX_PANE` is unknown does entry
-        -- fall back to the session's active pane.
+        -- when the request runs. Without `$TMUX_PANE` there is no pane that is
+        -- known to be the board's, so entry fails as it does outside tmux.
         --
         -- Entry is best-effort: outside tmux it fails with a status hint
         -- ("Split mode requires tmux") and split mode stays inactive.

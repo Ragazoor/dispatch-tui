@@ -638,27 +638,6 @@ fn swap_pane_fails_on_nonzero_exit() {
     assert!(err.to_string().contains("swap-pane failed"), "got: {err}");
 }
 
-// --- current_pane_id ---
-
-#[test]
-fn current_pane_id_issues_correct_args() {
-    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"%42\n")]);
-    let result = current_pane_id(&mock).unwrap();
-    assert_eq!(result, "%42");
-    let calls = mock.recorded_calls();
-    assert_eq!(calls[0].1, vec!["display-message", "-p", "#{pane_id}"]);
-}
-
-#[test]
-fn current_pane_id_fails_on_nonzero_exit() {
-    let mock = MockProcessRunner::new(vec![MockProcessRunner::fail("no session")]);
-    let err = current_pane_id(&mock).unwrap_err();
-    assert!(
-        err.to_string().contains("display-message failed"),
-        "got: {err}"
-    );
-}
-
 // --- pane_pid ---
 
 #[test]

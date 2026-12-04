@@ -1252,23 +1252,6 @@ pub fn unbind_key(key: &str, runner: &dyn ProcessRunner) -> Result<()> {
 // Split mode operations
 // ---------------------------------------------------------------------------
 
-/// Return the tmux pane ID of the session's **active** pane (e.g. "%42").
-///
-/// **This is the session's *active* pane, not necessarily the caller's** — see
-/// [`self_pane_id`] for why those differ and when it matters. Callers that need
-/// their own pane read [`self_pane_id`] first and fall back to this. The
-/// environment is deliberately not read here: these helpers take what they need
-/// as arguments so a test is not at the mercy of an environment the harness
-/// shares across threads.
-pub fn current_pane_id(runner: &dyn ProcessRunner) -> Result<PaneId> {
-    let raw = run_checked_stdout(
-        runner,
-        &["display-message", "-p", "#{pane_id}"],
-        "display-message",
-    )?;
-    pane_id_from_output(raw, "display-message")
-}
-
 /// Create a horizontal split (right pane) at 40% width, keeping focus on the
 /// left pane. Returns the new pane's ID.
 pub fn split_window_horizontal(target_pane: &PaneId, runner: &dyn ProcessRunner) -> Result<PaneId> {

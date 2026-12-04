@@ -236,27 +236,15 @@ impl TuiRuntime {
     }
 }
 
-/// The pane to split: the board's own (`$TMUX_PANE`, read at the entry point),
-/// falling back to the session's active pane only when it is unknown.
-fn board_pane(self_pane: Option<&PaneId>, runner: &dyn ProcessRunner) -> anyhow::Result<PaneId> {
-    match self_pane {
-        Some(pane) => Ok(pane.clone()),
-        None => tmux::current_pane_id(runner),
-    }
-}
-
 /// The one message an entry into split mode settles with: the pane's id, or why
 /// there is none (`SplitPaneEntrySettles`).
 fn enter_split_outcome(runner: &dyn ProcessRunner, self_pane: Option<&PaneId>) -> SplitMessage {
-    let dispatch_pane = match board_pane(self_pane, runner) {
-        Ok(id) => id,
-        Err(_) => {
-            return SplitMessage::EnterFailed {
-                failure: EnterFailure::NoTmux,
-            }
-        }
+    let Some(dispatch_pane) = self_pane else {
+        return SplitMessage::EnterFailed {
+            failure: EnterFailure::NoTmux,
+        };
     };
-    match tmux::split_window_horizontal(&dispatch_pane, runner) {
+    match tmux::split_window_horizontal(dispatch_pane, runner) {
         Ok(pane_id) => SplitMessage::EntryOpened {
             pane_id,
             task_id: None,
@@ -274,15 +262,12 @@ fn enter_split_with_task_outcome(
     task_id: TaskId,
     window: &TmuxWindow,
 ) -> SplitMessage {
-    let dispatch_pane = match board_pane(self_pane, runner) {
-        Ok(id) => id,
-        Err(_) => {
-            return SplitMessage::EnterFailed {
-                failure: EnterFailure::NoTmux,
-            }
-        }
+    let Some(dispatch_pane) = self_pane else {
+        return SplitMessage::EnterFailed {
+            failure: EnterFailure::NoTmux,
+        };
     };
-    match dispatch::join_task_window_into_pane(window, &dispatch_pane, runner) {
+    match dispatch::join_task_window_into_pane(window, dispatch_pane, runner) {
         Ok(pane_id) => SplitMessage::EntryOpened {
             pane_id,
             task_id: Some(task_id),

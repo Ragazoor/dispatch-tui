@@ -7,10 +7,10 @@ async fn exec_enter_split_mode_opens_pane() {
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mock = Arc::new(MockProcessRunner::new(vec![
-        MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
         MockProcessRunner::ok_with_stdout(b"%2\n"), // split_window_horizontal
     ]));
-    let rt = make_runtime(db.clone(), tx, mock).await;
+    let mut rt = make_runtime(db.clone(), tx, mock).await;
+    rt.self_pane = Some(test_pane_id("%1"));
 
     rt.exec_enter_split_mode().await.unwrap();
     // EntryOpened message arrives via msg_tx — no error message expected.
@@ -31,9 +31,7 @@ async fn exec_enter_split_mode_opens_pane() {
 async fn exec_enter_split_mode_no_tmux_settles_the_entry() {
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let mock = Arc::new(MockProcessRunner::new(vec![
-        MockProcessRunner::fail("no server"), // current_pane_id fails
-    ]));
+    let mock = Arc::new(MockProcessRunner::new(vec![]));
     let rt = make_runtime(db.clone(), tx, mock).await;
 
     rt.exec_enter_split_mode().await.unwrap();
@@ -64,7 +62,6 @@ async fn exec_enter_split_mode_with_task_joins_pane() {
     // window by exact name already yields that window's pane ID, out of band.
     let mock = Arc::new(
         MockProcessRunner::new(vec![
-            MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
             // companion_pane_ids: no pane carries a dispatch role
             MockProcessRunner::ok_with_stdout(b"%1 \n"),
             MockProcessRunner::ok(), // join_pane: join-pane command
@@ -73,15 +70,16 @@ async fn exec_enter_split_mode_with_task_joins_pane() {
         ])
         .with_windows(&["task-1"]),
     );
-    let rt = make_runtime(db.clone(), tx, mock.clone()).await;
+    let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
+    rt.self_pane = Some(test_pane_id("%1"));
 
     rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
         .await
         .unwrap();
     let calls = mock.recorded_calls();
-    assert!(calls[2].1.contains(&"join-pane".to_string()));
+    assert!(calls[1].1.contains(&"join-pane".to_string()));
     assert!(
-        calls[2].1.contains(&mock.pane_id_of("task-1").to_string()),
+        calls[1].1.contains(&mock.pane_id_of("task-1").to_string()),
         "the source must be the resolved pane, not the window name"
     );
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
@@ -112,7 +110,6 @@ async fn exec_enter_split_mode_with_task_kills_leftover_companion_panes_after_jo
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mock = Arc::new(
         MockProcessRunner::new(vec![
-            MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
             // companion_pane_ids: both dispatch-created panes, by their roles.
             MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n%5 editor\n"),
             MockProcessRunner::ok(), // join_pane: join-pane
@@ -123,15 +120,16 @@ async fn exec_enter_split_mode_with_task_kills_leftover_companion_panes_after_jo
         ])
         .with_windows(&["task-1"]),
     );
-    let rt = make_runtime(db.clone(), tx, mock.clone()).await;
+    let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
+    rt.self_pane = Some(test_pane_id("%1"));
 
     rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
         .await
         .unwrap();
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 7, "calls: {calls:?}");
-    assert_eq!(calls[4].1, vec!["kill-pane", "-t", "%2"]);
-    assert_eq!(calls[5].1, vec!["kill-pane", "-t", "%5"]);
+    assert_eq!(calls.len(), 6, "calls: {calls:?}");
+    assert_eq!(calls[3].1, vec!["kill-pane", "-t", "%2"]);
+    assert_eq!(calls[4].1, vec!["kill-pane", "-t", "%5"]);
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
         .await
         .unwrap()
@@ -156,17 +154,17 @@ async fn exec_enter_split_mode_with_task_fails_before_the_join_if_companion_chec
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mock = Arc::new(
         MockProcessRunner::new(vec![
-            MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
             MockProcessRunner::fail("list-panes error"), // companion_pane_ids check
         ])
         .with_windows(&["task-1"]),
     );
-    let rt = make_runtime(db.clone(), tx, mock.clone()).await;
+    let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
+    rt.self_pane = Some(test_pane_id("%1"));
 
     rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
         .await
         .unwrap();
-    assert_eq!(mock.recorded_calls().len(), 2, "no pane moved");
+    assert_eq!(mock.recorded_calls().len(), 1, "no pane moved");
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
         .await
         .unwrap()
@@ -186,7 +184,6 @@ async fn exec_enter_split_mode_with_task_succeeds_even_if_companion_kill_fails()
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mock = Arc::new(
         MockProcessRunner::new(vec![
-            MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
             // companion_pane_ids: tree pane %2, no editor pane
             MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n"),
             MockProcessRunner::ok(), // join_pane: join-pane
@@ -199,7 +196,8 @@ async fn exec_enter_split_mode_with_task_succeeds_even_if_companion_kill_fails()
         ])
         .with_windows(&["task-1"]),
     );
-    let rt = make_runtime(db.clone(), tx, mock.clone()).await;
+    let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
+    rt.self_pane = Some(test_pane_id("%1"));
 
     rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
         .await
@@ -564,10 +562,10 @@ mod split_mode_via_msg_tx {
         let db = test_db().await;
         let (tx, mut rx) = mpsc::unbounded_channel();
         let mock = Arc::new(MockProcessRunner::new(vec![
-            MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
             MockProcessRunner::ok_with_stdout(b"%2\n"), // split_window_horizontal
         ]));
-        let rt = make_runtime(db.clone(), tx, mock).await;
+        let mut rt = make_runtime(db.clone(), tx, mock).await;
+        rt.self_pane = Some(test_pane_id("%1"));
 
         rt.exec_enter_split_mode().await.unwrap();
 
@@ -591,9 +589,7 @@ mod split_mode_via_msg_tx {
     async fn exec_enter_split_mode_no_tmux_sends_enter_failed_via_msg_tx() {
         let db = test_db().await;
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let mock = Arc::new(MockProcessRunner::new(vec![
-            MockProcessRunner::fail("no server"), // current_pane_id fails
-        ]));
+        let mock = Arc::new(MockProcessRunner::new(vec![]));
         let rt = make_runtime(db.clone(), tx, mock).await;
 
         rt.exec_enter_split_mode().await.unwrap();
@@ -619,7 +615,6 @@ mod split_mode_via_msg_tx {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let mock = Arc::new(
             MockProcessRunner::new(vec![
-                MockProcessRunner::ok_with_stdout(b"%1\n"), // current_pane_id
                 // companion_pane_ids: no pane carries a dispatch role
                 MockProcessRunner::ok_with_stdout(b"%1 \n"),
                 MockProcessRunner::ok(), // join_pane: join-pane command
@@ -628,14 +623,15 @@ mod split_mode_via_msg_tx {
             ])
             .with_windows(&["task-1"]),
         );
-        let rt = make_runtime(db.clone(), tx, mock.clone()).await;
+        let mut rt = make_runtime(db.clone(), tx, mock.clone()).await;
+        rt.self_pane = Some(test_pane_id("%1"));
 
         rt.exec_enter_split_mode_with_task(TaskId(1), &test_tmux_window("task-1"))
             .await
             .unwrap();
 
         let calls = mock.recorded_calls();
-        assert!(calls[2].1.contains(&"join-pane".to_string()));
+        assert!(calls[1].1.contains(&"join-pane".to_string()));
         let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
             .await
             .unwrap()
