@@ -766,7 +766,7 @@ async fn signal_fixture() -> (Arc<McpState>, Arc<Store>, crate::models::EpicId) 
     let store = Arc::new(Store::open_in_memory().unwrap());
     let (state, _) = state_over(
         store.clone(),
-        Arc::new(MockProcessRunner::new(vec![])),
+        Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch()),
         None,
         None,
         None,

@@ -13,7 +13,10 @@ async fn test_db() -> Arc<dyn store::TaskStore> {
 }
 
 fn task_svc(db: &Arc<dyn store::TaskStore>) -> TaskService {
-    task_svc_with_runner(db, crate::process::MockProcessRunner::unused())
+    task_svc_with_runner(
+        db,
+        crate::process::MockProcessRunner::unused_but_branch_probe(),
+    )
 }
 
 /// A `TaskService` whose clock the caller drives. Hook-event ordering is

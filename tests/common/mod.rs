@@ -27,7 +27,8 @@ pub async fn test_router_with_data_dir(
     data_dir: &Path,
 ) -> (axum::Router, Arc<dyn store::TaskStore>) {
     let db: Arc<dyn store::TaskStore> = Arc::new(Store::open_in_memory().unwrap());
-    let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
+    let runner: Arc<dyn ProcessRunner> =
+        Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch());
     let router = dispatch_tui::mcp::router(
         dispatch_tui::mcp::McpDeps {
             db: db.clone(),
@@ -57,7 +58,8 @@ pub async fn test_router_with_bg_done(
     mpsc::UnboundedReceiver<BackgroundWrite>,
 ) {
     let db: Arc<dyn store::TaskStore> = Arc::new(Store::open_in_memory().unwrap());
-    let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
+    let runner: Arc<dyn ProcessRunner> =
+        Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch());
     let (tx, rx) = mpsc::unbounded_channel();
     let router = dispatch_tui::mcp::router_with_bg_done(
         dispatch_tui::mcp::McpDeps {
@@ -181,7 +183,8 @@ impl Board {
 pub async fn spawn_board() -> Board {
     let dir = tempfile::tempdir().unwrap();
     let db = Arc::new(Store::open_in_memory().unwrap());
-    let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
+    let runner: Arc<dyn ProcessRunner> =
+        Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch());
     let (bg_tx, bg_rx) = mpsc::unbounded_channel();
     let router = dispatch_tui::mcp::router_with_bg_done(
         dispatch_tui::mcp::McpDeps {

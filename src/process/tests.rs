@@ -721,3 +721,37 @@ fn wait_bounded_returns_the_status_of_a_child_that_exits() {
 
     assert!(status.success());
 }
+
+#[test]
+#[should_panic(expected = "no response queued")]
+fn an_unqueued_default_branch_probe_fails_the_test_by_default() {
+    let runner = MockProcessRunner::new(vec![]);
+    let _ = runner.run(
+        "git",
+        &[
+            "-C",
+            "/repo",
+            "symbolic-ref",
+            "-q",
+            "refs/remotes/origin/HEAD",
+        ],
+    );
+}
+
+#[test]
+fn with_no_default_branch_answers_the_probe_as_a_repo_naming_none() {
+    let runner = MockProcessRunner::new(vec![]).with_no_default_branch();
+    let output = runner
+        .run(
+            "git",
+            &[
+                "-C",
+                "/repo",
+                "symbolic-ref",
+                "-q",
+                "refs/remotes/origin/HEAD",
+            ],
+        )
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+}

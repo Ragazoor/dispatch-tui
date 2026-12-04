@@ -598,7 +598,7 @@ async fn state_refusing_the_mark() -> Arc<McpState> {
     let real = test_state().await;
     let (state, _) = state_over(
         real.db_write().clone(),
-        Arc::new(crate::process::MockProcessRunner::new(vec![])),
+        Arc::new(crate::process::MockProcessRunner::new(vec![]).with_no_default_branch()),
         None,
         Some(Arc::new(RefusesTheMark(real.task_svc.clone()))),
         None,

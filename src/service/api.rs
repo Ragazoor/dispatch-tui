@@ -790,7 +790,7 @@ mod tests {
     async fn task_service_api_delegates_to_task_service() {
         let svc: Arc<dyn TaskServiceApi> = Arc::new(TaskService::new(
             store().await,
-            crate::process::MockProcessRunner::unused(),
+            crate::process::MockProcessRunner::unused_but_branch_probe(),
             Some("/nonexistent-test-home".to_string()),
         ));
 

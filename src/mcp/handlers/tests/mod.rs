@@ -111,7 +111,8 @@ async fn test_state() -> Arc<McpState> {
 /// the write (e.g. usage recording) deterministically instead of sleeping.
 async fn test_state_with_bg_done() -> (Arc<McpState>, mpsc::UnboundedReceiver<BackgroundWrite>) {
     let (tx, rx) = mpsc::unbounded_channel();
-    let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
+    let runner: Arc<dyn ProcessRunner> =
+        Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch());
     let (state, _db) = test_state_with_overrides_and_bg_done(runner, None, None, Some(tx)).await;
     (state, rx)
 }
@@ -196,7 +197,12 @@ async fn wrap_up_state_with_db() -> (Arc<McpState>, Arc<dyn store::TaskStore>) {
 }
 
 async fn test_state_with_db() -> (Arc<McpState>, Arc<dyn store::TaskStore>) {
-    test_state_with_overrides(Arc::new(MockProcessRunner::new(vec![])), None, None).await
+    test_state_with_overrides(
+        Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch()),
+        None,
+        None,
+    )
+    .await
 }
 
 async fn call(state: &Arc<McpState>, method: &str, params: Option<Value>) -> JsonRpcResponse {

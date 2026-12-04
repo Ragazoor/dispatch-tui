@@ -98,7 +98,7 @@ fn retiring_the_board_reports_the_session_gone_when_it_was_the_last_window() {
         "tmux discards a session with no windows, and the launch path must notice \
          so it can recreate rather than attach to nothing"
     );
-    assert!(!tmux::session_exists(SESSION, &server.runner()));
+    assert!(!tmux::session_exists(SESSION, &server.runner()).unwrap());
 }
 
 #[test]
@@ -150,9 +150,9 @@ fn session_exists_does_not_prefix_match() {
     let server = server_with(false, &[]);
     let runner = server.runner();
 
-    assert!(tmux::session_exists(SESSION, &runner));
+    assert!(tmux::session_exists(SESSION, &runner).unwrap());
     assert!(
-        !tmux::session_exists("board", &runner),
+        !tmux::session_exists("board", &runner).unwrap(),
         "a prefix of the session's name must not resolve to it — the launch would \
          otherwise restart a board in a session the operator named for something else"
     );

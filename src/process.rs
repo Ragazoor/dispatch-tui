@@ -836,6 +836,9 @@ pub struct MockProcessRunner {
     sccache_start_limit: Mutex<Option<Duration>>,
     /// The programs [`ProcessRunner::launch`] was asked for, in order.
     launches: Mutex<Vec<String>>,
+    /// Whether an unqueued default-branch probe answers as a repo that names
+    /// no default. See [`Self::with_no_default_branch`].
+    no_default_branch: bool,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -865,7 +868,18 @@ impl MockProcessRunner {
             sccache_server_starts: std::sync::atomic::AtomicUsize::new(0),
             sccache_start_limit: Mutex::new(None),
             launches: Mutex::new(Vec::new()),
+            no_default_branch: false,
         }
+    }
+
+    /// Answer every default-branch probe that has no queued response as a repo
+    /// that names no default (`git symbolic-ref -q` exits 1), so a test that
+    /// creates tasks without naming a base branch need not script each probe.
+    /// Off by default: an unqueued probe panics like any other call, so a test
+    /// cannot miss that a creation detects the branch.
+    pub fn with_no_default_branch(mut self) -> Self {
+        self.no_default_branch = true;
+        self
     }
 
     /// Make this runner report a cargo config that sets `build.jobs`.
@@ -1088,11 +1102,7 @@ impl MockProcessRunner {
         self.timeouts.lock().unwrap().push(timeout);
         let next = self.responses.lock().unwrap().pop_front();
         next.unwrap_or_else(|| {
-            // With nothing queued, the default-branch probe answers as a repo
-            // that names no default (`git symbolic-ref -q` exits 1), so a test
-            // that creates a task without naming its base branch need not
-            // script the probe. Any other unqueued call still fails the test.
-            if program == "git" && args.contains(&"symbolic-ref") {
+            if self.no_default_branch && program == "git" && args.contains(&"symbolic-ref") {
                 return (None, Self::fail(""));
             }
             panic!("MockProcessRunner: no response queued for {program} {args:?}")
@@ -1104,11 +1114,21 @@ impl MockProcessRunner {
     /// Use this wherever a test must supply a `ProcessRunner` but expects no
     /// commands to be run — the mock panics on the first call, so an
     /// accidental shell-out fails the test loudly instead of hitting the host.
-    /// The one call it answers is the default-branch probe (see
-    /// `record_and_pop`). Queued window lookups on purpose: a window lookup is a shell-out too, and
+    /// Queued window lookups on purpose: a window lookup is a shell-out too, and
     /// this runner's whole job is to panic on any of them.
     pub fn unused() -> Arc<dyn ProcessRunner> {
         Arc::new(Self::new(vec![]).with_queued_window_lookup())
+    }
+
+    /// [`Self::unused`] for a service that creates tasks without naming a
+    /// base branch: the default-branch probe is answered, as
+    /// [`Self::with_no_default_branch`] says, and nothing else.
+    pub fn unused_but_branch_probe() -> Arc<dyn ProcessRunner> {
+        Arc::new(
+            Self::new(vec![])
+                .with_queued_window_lookup()
+                .with_no_default_branch(),
+        )
     }
 
     /// Successful Output with empty stdout/stderr.

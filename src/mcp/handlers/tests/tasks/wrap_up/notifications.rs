@@ -39,7 +39,7 @@ async fn create_task_sends_refresh_notification() {
         "tools/call",
         Some(json!({
             "name": "task_create",
-            "arguments": { "title": "Notified Task", "repo_path": "/repo", "epic_id": null }
+            "arguments": { "title": "Notified Task", "repo_path": "/repo", "epic_id": null, "base_branch": "main" }
         })),
     )
     .await;

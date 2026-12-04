@@ -151,7 +151,7 @@ async fn update_repo_path_reroutes_within_grouped_epic() {
     let db = std::sync::Arc::new(crate::store::Store::open_in_memory().unwrap());
     let svc = crate::service::TaskService::new(
         db.clone(),
-        crate::process::MockProcessRunner::unused(),
+        crate::process::MockProcessRunner::unused_but_branch_probe(),
         Some("/nonexistent-test-home".to_string()),
     );
     let root = db.create_epic("root", "", None).await.unwrap();
@@ -191,7 +191,7 @@ async fn move_task_to_grouped_epic_routes_into_sub_epic() {
     let db = std::sync::Arc::new(crate::store::Store::open_in_memory().unwrap());
     let svc = crate::service::TaskService::new(
         db.clone(),
-        crate::process::MockProcessRunner::unused(),
+        crate::process::MockProcessRunner::unused_but_branch_probe(),
         Some("/nonexistent-test-home".to_string()),
     );
 
@@ -243,7 +243,7 @@ async fn move_task_to_non_grouped_epic_lands_directly() {
     let db = std::sync::Arc::new(crate::store::Store::open_in_memory().unwrap());
     let svc = crate::service::TaskService::new(
         db.clone(),
-        crate::process::MockProcessRunner::unused(),
+        crate::process::MockProcessRunner::unused_but_branch_probe(),
         Some("/nonexistent-test-home".to_string()),
     );
 
