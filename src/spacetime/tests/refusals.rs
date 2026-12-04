@@ -212,3 +212,34 @@ async fn an_ordinary_board_is_not_mistaken_for_a_corrupt_one() {
 
     restore(&store, &snapshot).await.unwrap();
 }
+
+/// A row whose id is not an integer claims no counter position, so the burn
+/// would stop short of it: refused with the rest, before the burn.
+#[tokio::test]
+async fn a_row_without_an_integer_id_is_refused_before_the_burn() {
+    use serde_json::json;
+    let snapshot = crate::spacetime::Snapshot::new(
+        SharedTable::ALL
+            .iter()
+            .copied()
+            .map(|table| {
+                let rows = match table {
+                    SharedTable::Tasks => vec![vec![("id", json!(5))], vec![("id", json!("9000"))]],
+                    _ => vec![],
+                };
+                super::module_extract(table, &rows)
+            })
+            .collect(),
+    );
+    let store = super::store_for(&snapshot);
+
+    let refusal = restore(&store, &snapshot).await.unwrap_err().into_refusal();
+
+    assert_eq!(refusal.reason, RefusalReason::Incomplete);
+    assert!(
+        refusal.detail.contains("tasks") && refusal.detail.contains("integer id"),
+        "{}",
+        refusal.detail
+    );
+    assert_store_untouched(&store).await;
+}

@@ -849,7 +849,11 @@ rule RefuseImplausibleCeiling {
         -- config.max_ceiling_per_row. A table that generates no ids has
         -- highest_id 0 and never trips it; neither does an empty table. A
         -- NEGATIVE highest id is refused by the same rule — there is no
-        -- counter position that could have produced one.
+        -- counter position that could have produced one. So is a row of a
+        -- generating table (or of one sharing its ids) whose id is absent or
+        -- not an integer: the ceiling cannot count it, so the burn could stop
+        -- short of the id the row really carries. The detail names the table
+        -- and how many such rows it has.
         --
         -- REASON IS `incomplete`, NOT A DEDICATED ARM. The implementation
         -- reports both the negative and the out-of-proportion case under

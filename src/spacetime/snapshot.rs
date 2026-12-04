@@ -704,6 +704,17 @@ impl Snapshot {
             .unwrap_or(0)
     }
 
+    /// The rows of `table`, and of the tables sharing its ids, whose id is
+    /// absent or not an integer: [`Self::burn_ceiling`] cannot count them.
+    pub fn rows_without_an_integer_id(&self, table: SharedTable) -> usize {
+        std::iter::once(table)
+            .chain(table.shares_ids_with())
+            .filter_map(|t| self.extract(t))
+            .flat_map(|e| &e.rows)
+            .filter(|row| row.get("id").and_then(serde_json::Value::as_i64).is_none())
+            .count()
+    }
+
     /// The rows that claim [`Self::burn_ceiling`]'s ids.
     pub fn rows_claiming_ids(&self, table: SharedTable) -> usize {
         std::iter::once(table)

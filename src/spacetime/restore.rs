@@ -242,6 +242,17 @@ pub(super) fn implausible_ceiling(snapshot: &Snapshot) -> Option<Refusal> {
         .copied()
         .filter(|t| t.generates_ids())
     {
+        let malformed = snapshot.rows_without_an_integer_id(table);
+        if malformed > 0 {
+            return Some(Refusal::new(
+                RefusalReason::Incomplete,
+                format!(
+                    "{} has {malformed} row(s) without an integer id, so the id counter cannot be \
+                     burned past them; give each row its id",
+                    table.name()
+                ),
+            ));
+        }
         let ceiling = snapshot.burn_ceiling(table);
         let rows = snapshot.rows_claiming_ids(table) as i64;
         if ceiling < 0 {
