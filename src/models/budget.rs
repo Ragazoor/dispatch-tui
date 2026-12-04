@@ -93,29 +93,30 @@ impl BudgetSnapshot {
         })
     }
 
-    /// Whether this snapshot is old enough to be dimmed in the top-row
-    /// indicators (docs/specs/dispatch.allium: TokenBudgetIndicator's
-    /// `DimmedWhenStale`, ActiveModelIndicator's guarantee of the same name).
-    /// Shared so both indicators apply identical staleness semantics rather
-    /// than two copies that could drift.
-    pub fn is_stale(&self, now: i64, stale_after: std::time::Duration) -> bool {
-        self.age(now) as u64 > stale_after.as_secs()
+    /// Whether the model reading is old enough to be dimmed
+    /// (docs/specs/dispatch.allium: ActiveModelIndicator's `DimmedWhenStale`).
+    pub fn model_stale(&self, now: i64, stale_after: std::time::Duration) -> bool {
+        Self::age_since(self.captured_at, now) as u64 > stale_after.as_secs()
     }
 
-    /// Seconds since the snapshot was written, never negative.
-    pub fn age(&self, now: i64) -> i64 {
-        now.saturating_sub(self.captured_at).max(0)
+    /// When the windows were captured: `windows_captured_at`, else `captured_at`.
+    fn windows_at(&self) -> i64 {
+        self.windows_captured_at.unwrap_or(self.captured_at)
     }
 
     /// Seconds since the windows were captured, never negative.
     pub fn windows_age(&self, now: i64) -> i64 {
-        now.saturating_sub(self.windows_captured_at.unwrap_or(self.captured_at))
-            .max(0)
+        Self::age_since(self.windows_at(), now)
     }
 
-    /// [`Self::is_stale`] by the windows' age.
+    /// Whether the windows are old enough to be dimmed
+    /// (docs/specs/dispatch.allium: TokenBudgetIndicator's `DimmedWhenStale`).
     pub fn windows_stale(&self, now: i64, stale_after: std::time::Duration) -> bool {
         self.windows_age(now) as u64 > stale_after.as_secs()
+    }
+
+    fn age_since(at: i64, now: i64) -> i64 {
+        now.saturating_sub(at).max(0)
     }
 
     /// Whether it carries a rate-limit window; one without is no reading.
@@ -130,7 +131,7 @@ impl BudgetSnapshot {
             Some(p) if !self.has_windows() => Self {
                 five_hour: p.five_hour,
                 seven_day: p.seven_day,
-                windows_captured_at: Some(p.windows_captured_at.unwrap_or(p.captured_at)),
+                windows_captured_at: Some(p.windows_at()),
                 ..self
             },
             _ => self,

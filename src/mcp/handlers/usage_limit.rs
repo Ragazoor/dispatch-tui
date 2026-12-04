@@ -31,10 +31,8 @@ pub(super) async fn handle_usage_limit_read(
     let text = match loaded {
         Ok(snapshot) => render_usage_limit(snapshot.as_ref(), chrono::Utc::now().timestamp()),
         Err(e) => format!(
-            "The Claude usage-limit snapshot at {} cannot be read: {e:#}. This is not \"no reading \
-yet\": the file is there but broken. The next status-line update of a session dispatch started \
-rewrites it.",
-            state.usage_limit_snapshot.display()
+            "The Claude usage-limit snapshot cannot be read: {e:#}. This is not \"no reading \
+yet\": the snapshot file is there, but this tool cannot read it."
         ),
     };
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))

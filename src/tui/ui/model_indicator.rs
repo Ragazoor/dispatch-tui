@@ -28,7 +28,7 @@ pub(in crate::tui::ui) fn model_spans(
         return Vec::new();
     };
 
-    let style = if snapshot.is_stale(now, stale_after) {
+    let style = if snapshot.model_stale(now, stale_after) {
         Style::default().fg(MUTED)
     } else {
         Style::default()
