@@ -282,6 +282,8 @@ Prose rules a check already enforces: unchanged from 2026-11-25; nothing to cut.
 - **D10. Repo-wide settings from agents (U1).** Decision: keep both `default-wrap-up-mode_set` and `verify-command_set` open to every local caller, as D7 trusts every local process. U1 is dropped; D7's spec line (every local process is trusted) should name these two tools.
 - **D11. The epic editor's three writes (T11).** Decision: one reducer call per save, so a refused part leaves nothing applied; twin and conformance follow.
 
+**Filed:** epic #69738 (under Dispatch #314), plans in `docs/plans/review-2026-12-04/`: Y1, Q2 → avner (#99768); F1, Y4, T9, Y5, O6 → abril (#99769); F2–F8, E10 → ayana (#99770); Y2, U2, Y3, Y6(b,c), U3, U5, O5, D7/D10 spec line → yngve (#99771); E4, Z1, E16, Y7, E14 (home) → felipe (#99772); I4–I6, X5, Y14, Y15 → tina (#99773); D2, T11 → aileen (#99774); E11, E12, G12–G16, Y13, Q1, lints → milda (#99775); U6, U7, U8, U10 → boglar (#99776); T1–T6, U4 → hasse (#99777); Y8–Y12, E8, E14 (rest) → zodwa (#99778); T7, T8, T10, T12 → durga (#99779); U9, Z4, Z5, X7, Y6(a) → asbjorn (#99780). Not filed: U1 (dropped by D10).
+
 ## 6. Areas read
 
 - Every code commit in `c1b2aa84..315e86b2` (127), split by path among reviewers; the assignment was checked by script to cover all 127. Each was read in full except `35aa7be0`, `ff10f108` and `428c0064` (the `~` expansion commits behind E16), which S_host filtered for fallback lines and checked by reading the resulting code. Test-only hunks and snapshot files were skimmed, not read; the fix-on-fix pairs were not checked for weakened assertions.
