@@ -129,10 +129,11 @@ async fn setup_tmux_for_tui_binds_keys_but_renames_nothing_without_a_self_pane()
 #[tokio::test]
 async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::ok(), // unbind_key (space)
-        MockProcessRunner::ok(), // unbind_key (agent-tree toggle)
-        MockProcessRunner::ok(), // rename_window: has_window("my-shell")
-        MockProcessRunner::ok(), // rename_window
+        MockProcessRunner::ok(),                        // unbind_key (space)
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
+        MockProcessRunner::ok(),                        // rename_window: has_window("my-shell")
+        MockProcessRunner::ok(),                        // rename_window
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
     // H6: the rename targets this board's own pane, not a server-wide lookup
@@ -146,12 +147,32 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
         &mock,
     );
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 4);
+    assert_eq!(calls.len(), 5);
     assert_eq!(calls[0].1, vec!["unbind-key", "Space"]);
     assert_eq!(calls[1].1, vec!["unbind-key", AGENT_TREE_TOGGLE_KEY]);
     // Only `my-shell`, the *new* name, stays a name; the target is the
     // board's own pane.
-    assert_eq!(calls[3].1, vec!["rename-window", "-t", "%7", "my-shell"]);
+    assert_eq!(calls[4].1, vec!["rename-window", "-t", "%7", "my-shell"]);
+}
+
+// startup.allium: ASignalledBoardRunsItsExit, split-pane.allium — a quit whose
+// split restore timed out leaves its window named TUI while the agent is
+// still pinned in it, for the next launch to return home.
+#[tokio::test]
+async fn a_quit_with_an_agent_still_pinned_keeps_the_tui_name() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n%9\ttask-42\t/work/42\n"),
+    ]);
+    teardown_tmux_for_tui(
+        "work",
+        Some(&test_pane_id("%7")),
+        Some(&test_tmux_window("my-shell")),
+        &all_bound(&PrefixKeys::default()),
+        &mock,
+    );
+    assert_eq!(mock.recorded_calls().len(), 3, "no rename");
 }
 
 /// What a board that renamed its window from `original` tears down.
@@ -313,6 +334,7 @@ async fn teardown_after_the_tmux_server_is_gone_does_not_warn() {
 async fn teardown_refused_by_a_live_tmux_server_warns() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::fail("unknown key: Space"), // unbind_key (space)
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
         MockProcessRunner::ok(),                       // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                       // rename_window: duplicate check
         MockProcessRunner::fail("can't find window: %7"), // rename_window
@@ -344,6 +366,7 @@ async fn teardown_refused_by_a_live_tmux_server_warns() {
 async fn teardown_after_the_boards_pane_is_gone_does_not_warn() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(),                         // unbind_key (space)
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"),  // list-panes: nothing pinned
         MockProcessRunner::ok(),                         // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                         // rename_window: duplicate check
         MockProcessRunner::fail("can't find pane: %7"),  // rename_window
@@ -369,6 +392,7 @@ async fn teardown_after_the_boards_pane_is_gone_does_not_warn() {
 async fn teardown_whose_pane_listing_fails_still_warns() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(),                        // unbind_key (space)
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
         MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                        // rename_window: duplicate check
         MockProcessRunner::fail("can't find pane: %7"), // rename_window

@@ -3002,7 +3002,9 @@ surface BoardLifecycle {
         -- window had before the board renamed it to TUI. A window left named
         -- TUI after its board is gone is the window the next launch retires
         -- (RetireTheBoardWindow finds it by that name alone), which would close
-        -- the operator's shell. The one exception is a window that still holds
+        -- the operator's shell. The one exception, on this exit and on a quit
+        -- whose split restore ran out its time (split-pane.allium:
+        -- QuitCompletesOnRestoreTimeout), is a window that still holds
         -- a pinned agent beside the board: it keeps the name TUI, because that
         -- name is how the next launch finds the window and returns the agent
         -- home first (RetiringReturnsPinnedAgentsFirst). A window whose panes
@@ -3015,7 +3017,8 @@ surface BoardLifecycle {
         -- killing the board's window both signals it and takes its terminal
         -- away, so the next draw fails. The first exit to start decides the
         -- cause and runs every step; any other stands down and leaves the
-        -- process to it. So a signal caught while a quit is running changes
+        -- process to it. A signal caught while the board starts stops it from
+        -- binding keys or renaming its window after the signalled exit has run. So a signal caught while a quit is running changes
         -- nothing, and a quit that starts after a signal was caught waits for
         -- the signalled exit to end the process. One teardown, one exit status,
         -- one set of BoardExited consumers.

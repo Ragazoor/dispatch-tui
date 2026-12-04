@@ -192,24 +192,8 @@ pub(super) fn tear_down_tmux_on_termination(
     wired: &OnceLock<TmuxTeardown>,
     runner: &dyn ProcessRunner,
 ) {
-    let Some(teardown) = wired.get() else { return };
-    unbind_prefix_keys(&teardown.prefix_keys, runner);
-    let (Some(pane), Some(_)) = (&teardown.self_pane, &teardown.original_window_name) else {
-        return;
-    };
-    match tmux::panes_with_home_in_window_of(pane, runner) {
-        Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => restore_window_name(
-            &teardown.session,
-            Some(pane),
-            teardown.original_window_name.as_ref(),
-            runner,
-        ),
-        Ok(_) => {
-            tracing::debug!("a pinned agent shares this window: it stays TUI for the next launch")
-        }
-        Err(e) => {
-            tracing::debug!("leaving this window named TUI: its panes could not be listed: {e:#}")
-        }
+    if let Some(teardown) = wired.get() {
+        teardown.run(runner);
     }
 }
 
@@ -222,7 +206,24 @@ fn teardown_tmux_for_tui(
     runner: &dyn ProcessRunner,
 ) {
     unbind_prefix_keys(keys, runner);
-    restore_window_name(session, self_pane, original_name, runner);
+    let (Some(pane), Some(_)) = (self_pane, original_name) else {
+        restore_window_name(session, self_pane, original_name, runner);
+        return;
+    };
+    match tmux::panes_with_home_in_window_of(pane, runner) {
+        Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => {
+            restore_window_name(session, Some(pane), original_name, runner);
+        }
+        Ok(_) => {
+            tracing::debug!("a pinned agent shares this window: it stays TUI for the next launch");
+        }
+        Err(e) if tmux::is_no_server_error(&e) => {
+            tracing::debug!("this window's name went with the tmux server: {e:#}");
+        }
+        Err(e) => {
+            tracing::debug!("leaving this window named TUI: its panes could not be listed: {e:#}");
+        }
+    }
 }
 
 /// Put back the name this board's window had before it was renamed to TUI.
@@ -580,8 +581,18 @@ pub async fn run_tui(
     let mut terminal = enter_tui_terminal()?;
     let tmux_runner = runtime.runner.clone();
     let (prefix_keys, key_problems) = PrefixKeys::from_table(app.key_table());
+    // `OneExitPerBoard`: a signal caught while the board started owns the
+    // exit, and must not find tmux wired after it has torn it down.
+    if exit_claim.get().is_some() {
+        return std::future::pending().await;
+    }
     let mut tmux_wiring = wire_tmux_for_tui(&server, port, data_dir, &prefix_keys, &*tmux_runner);
     let _ = tmux_wired.set(tmux_wiring.teardown.clone());
+    if exit_claim.get().is_some() {
+        // The signalled exit may have looked before the wiring was set.
+        tear_down_tmux_on_termination(&tmux_wired, &*tmux_runner);
+        return std::future::pending().await;
+    }
     let setup_errors: Vec<String> = key_problems
         .into_iter()
         .chain(std::mem::take(&mut tmux_wiring.setup_errors))
