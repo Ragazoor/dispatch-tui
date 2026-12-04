@@ -794,13 +794,13 @@ impl TaskService {
                 )
                 .await;
             if let Err(e) = stamped {
-                if self.db.task_exists(target_id).await {
-                    return Err(e.into());
+                match Self::refusal_as_not_found(e, target_id, None) {
+                    ServiceError::NotFound(why) => tracing::debug!(
+                        target_id = target_id.0,
+                        "peer-message target vanished before its stamp landed: {why}"
+                    ),
+                    other => return Err(other),
                 }
-                tracing::debug!(
-                    target_id = target_id.0,
-                    "peer-message target vanished before its stamp landed: {e}"
-                );
             }
         }
 

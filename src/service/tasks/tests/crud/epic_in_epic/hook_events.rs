@@ -188,6 +188,23 @@ async fn record_peer_message_sent_ignores_a_task_id_that_no_longer_exists() {
     assert!(sender_task.last_peer_message_sent_at.is_some());
 }
 
+/// The store's own answer decides "vanished", not the board's copy: a target
+/// the store deleted while this board still holds it is not an error.
+#[tokio::test]
+async fn record_peer_message_sent_ignores_a_target_the_store_deleted_before_the_board_heard() {
+    let store = crate::store::Store::open_with_lagging_board().unwrap();
+    let sender = store.seed_lagging_task(None, "running", "running").await;
+    let target = store.seed_lagging_task(None, "backlog", "done").await;
+    let db: Arc<dyn store::TaskStore> = Arc::new(store);
+    db.delete_task(target).await.unwrap();
+    assert!(db.task_exists(target).await, "the board has not heard");
+    let svc = task_svc(&db);
+
+    svc.record_peer_message_sent(sender, &format!("task-{}", target.0))
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn record_peer_message_sent_errors_when_sender_is_missing() {
     let db = test_db().await;
