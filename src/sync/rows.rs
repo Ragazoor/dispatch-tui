@@ -1827,12 +1827,11 @@ impl SharedRows {
                 .rev()
                 .find(|(_, t)| **t == task.0)
                 .map(|(id, _)| *id);
-            match (readable, unreadable) {
-                (Some(r), Some(id)) if id < r.id.0 => Ok(Some(r.clone())),
-                (_, Some(id)) => rows
+            match unreadable {
+                Some(id) if Some(id) > readable.map(|r| r.id.0) => rows
                     .unreadable_error(row_kind::DISPATCH_REQUEST, id)
                     .map(|()| None),
-                (r, None) => Ok(r.cloned()),
+                _ => Ok(readable.cloned()),
             }
         })
     }

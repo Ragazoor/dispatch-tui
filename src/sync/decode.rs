@@ -117,13 +117,7 @@ pub fn task(row: &bindings::Task) -> Decoded<Task> {
     let sub_status = SubStatus::parse(&row.sub_status)
         .ok_or_else(|| refuse(format!("unknown sub_status {:?}", row.sub_status)))?;
     let tag = task_tag(&row.tag).map_err(refuse)?;
-    let wrap_up_mode = match text(&row.wrap_up_mode) {
-        None => None,
-        Some(raw) => Some(
-            WrapUpMode::parse(raw)
-                .ok_or_else(|| refuse(format!("unknown wrap_up_mode {raw:?}")))?,
-        ),
-    };
+    let wrap_up_mode = wrap_up_mode("wrap_up_mode", &row.wrap_up_mode).map_err(refuse)?;
     let model = task_model(&row.model).map_err(refuse)?;
 
     Ok(Task {
@@ -230,6 +224,12 @@ pub fn archived_task(row: &bindings::ArchivedTask) -> Decoded<ArchivedTask> {
 fn task_model(raw: &str) -> Result<Option<TaskModel>, String> {
     text(raw)
         .map(|raw| TaskModel::parse(raw).ok_or_else(|| format!("unknown model {raw:?}")))
+        .transpose()
+}
+
+fn wrap_up_mode(column: &str, raw: &str) -> Result<Option<WrapUpMode>, String> {
+    text(raw)
+        .map(|raw| WrapUpMode::parse(raw).ok_or_else(|| format!("unknown {column} {raw:?}")))
         .transpose()
 }
 
@@ -375,16 +375,8 @@ pub fn work_package_link(row: &bindings::WorkPackageLink) -> Decoded<WorkPackage
 
 /// The store's `repo_paths` row.
 pub fn repo_path(row: &bindings::RepoPath) -> Decoded<RepoPathRow> {
-    let default_wrap_up_mode = match text(&row.default_wrap_up_mode) {
-        None => None,
-        Some(raw) => Some(WrapUpMode::parse(raw).ok_or_else(|| {
-            DecodeError::new(
-                "repo_paths",
-                row.id,
-                format!("unknown default_wrap_up_mode {raw:?}"),
-            )
-        })?),
-    };
+    let default_wrap_up_mode = wrap_up_mode("default_wrap_up_mode", &row.default_wrap_up_mode)
+        .map_err(|detail| DecodeError::new("repo_paths", row.id, detail))?;
     Ok(RepoPathRow {
         id: row.id,
         path: row.path.clone(),

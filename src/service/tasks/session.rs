@@ -478,15 +478,17 @@ impl TaskService {
             .await
         {
             Ok(true) => reason.to_string(),
-            Ok(false) => match self.db.session_request(id).await {
-                Ok(row) => row
-                    .and_then(|r| r.reason)
-                    .unwrap_or_else(|| reason.to_string()),
-                Err(e) => {
-                    tracing::warn!(request = id.0, "could not read the recorded failure: {e:#}");
-                    reason.to_string()
-                }
-            },
+            Ok(false) => self
+                .db
+                .session_request(id)
+                .await
+                .inspect_err(|e| {
+                    tracing::warn!(request = id.0, "could not read the recorded failure: {e:#}")
+                })
+                .ok()
+                .flatten()
+                .and_then(|r| r.reason)
+                .unwrap_or_else(|| reason.to_string()),
             Err(e) => {
                 tracing::warn!(request = id.0, "could not report the failure: {e:#}");
                 reason.to_string()

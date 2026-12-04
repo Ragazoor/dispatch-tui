@@ -261,19 +261,18 @@ impl SubscriptionWatch {
         self.applied.store(true, Ordering::SeqCst);
     }
 
-    /// Whether the error was recorded as a drop: only for an applied
-    /// subscription that is still the connector's current one.
-    pub(super) fn errored(&self, reason: &str) -> bool {
+    /// Records the error as a drop only for an applied subscription that is
+    /// still the connector's current one.
+    pub(super) fn errored(&self, reason: &str) {
         if !self.applied.load(Ordering::SeqCst)
             || self.current.load(Ordering::SeqCst) != self.generation
         {
-            return false;
+            return;
         }
         let mut slot = self.dropped.lock().unwrap_or_else(|e| e.into_inner());
         slot.get_or_insert_with(|| {
             format!("the store dropped this board's subscription: {reason}")
         });
-        true
     }
 }
 

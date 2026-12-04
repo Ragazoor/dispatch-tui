@@ -293,12 +293,12 @@ mod unconnected {
     async fn a_subscription_error_after_it_applied_is_a_drop() {
         let connector = connector();
         let early = connector.watch_subscription();
-        assert!(!early.errored("refused"));
+        early.errored("refused");
         assert_eq!(connector.take_drop().await, None);
 
         let watch = connector.watch_subscription();
         watch.applied();
-        assert!(watch.errored("subscription dropped"));
+        watch.errored("subscription dropped");
         assert_eq!(
             connector.take_drop().await.as_deref(),
             Some("the store dropped this board's subscription: subscription dropped")
@@ -313,12 +313,13 @@ mod unconnected {
         let replaced = connector.watch_subscription();
         replaced.applied();
         let _current = connector.watch_subscription();
-        assert!(!replaced.errored("late"));
+        replaced.errored("late");
+        assert_eq!(connector.take_drop().await, None);
 
         let closed = connector.watch_subscription();
         closed.applied();
         connector.disconnect().await;
-        assert!(!closed.errored("late"));
+        closed.errored("late");
         assert_eq!(connector.take_drop().await, None);
     }
 
