@@ -161,18 +161,72 @@ pub(super) async fn stop_managed_store_on_exit(
         .await;
 }
 
+/// `startup.allium: BoardExitCause`, as the exit that claimed it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ExitCause {
+    Quit,
+    Signalled,
+    StartupAborted,
+}
+
+/// Which exit the board runs (`OneExitPerBoard`), once one has started.
+pub(super) type ExitClaim = Arc<std::sync::OnceLock<ExitCause>>;
+
+/// Claim the board's one exit for `cause`. False when another exit already
+/// has it, which this one then leaves to run.
+pub(super) fn claim_exit(claim: &std::sync::OnceLock<ExitCause>, cause: ExitCause) -> bool {
+    claim.set(cause).is_ok()
+}
+
+/// What a signalled exit tears down: the managed store, a named board's store
+/// record, and the tmux wiring once the board has made it.
+pub(super) struct SignalledExit {
+    pub(super) store: Option<Arc<crate::spacetime::managed_store::ManagedStore>>,
+    pub(super) record_db: Option<std::path::PathBuf>,
+    pub(super) tmux: Arc<std::sync::OnceLock<super::TmuxTeardown>>,
+    pub(super) store_connection: StoreConnectionSlot,
+    pub(super) runner: Arc<dyn crate::process::ProcessRunner>,
+}
+
+/// The signalled exit, when it wins `claim`. Returns whether it ran; the
+/// caller then ends the process.
+pub(super) async fn signalled_exit(
+    claim: &std::sync::OnceLock<ExitCause>,
+    exit: SignalledExit,
+) -> bool {
+    if !claim_exit(claim, ExitCause::Signalled) {
+        return false;
+    }
+    let SignalledExit {
+        store,
+        record_db,
+        tmux,
+        store_connection,
+        runner,
+    } = exit;
+    // First, before the store's stop can take its timeout: a retiring
+    // launch waits only so long for this board to go, and must not bind
+    // its keys before this board has unbound its own.
+    let _ = tokio::task::spawn_blocking(move || {
+        super::tear_down_tmux_on_termination(&tmux, &*runner);
+    })
+    .await;
+    if let Some(store) = store {
+        stop_managed_store_on_exit(&store, store_connection).await;
+    }
+    if let Some(data_dir) = record_db {
+        crate::startup::forget_store_server(&data_dir);
+    }
+    true
+}
+
 /// A board that is signalled -- SIGHUP is what tmux sends when a later launch
 /// retires this board's window (`kill-window`), SIGTERM what `kill` sends --
 /// would otherwise die on the default disposition without running its exit,
-/// and leave its managed store, a named board's store record, or its tmux key
-/// bindings behind. Catch both, stop the store or forget the record, unbind the
-/// keys once `keys_bound` says the board made them, and go.
-pub(super) fn clean_up_on_termination(
-    store: Option<Arc<crate::spacetime::managed_store::ManagedStore>>,
-    record_db: Option<std::path::PathBuf>,
-    keys_bound: Arc<std::sync::OnceLock<super::BoundPrefixKeys>>,
-    store_connection: StoreConnectionSlot,
-) {
+/// and leave its managed store, a named board's store record, its tmux key
+/// bindings or its window's TUI name behind. Catch both and run the
+/// signalled exit, unless a quit already runs the board's one exit.
+pub(super) fn clean_up_on_termination(claim: ExitClaim, exit: SignalledExit) {
     use tokio::signal::unix::{signal, SignalKind};
     let (Ok(mut hangup), Ok(mut terminate)) = (
         signal(SignalKind::hangup()),
@@ -188,24 +242,10 @@ pub(super) fn clean_up_on_termination(
             _ = hangup.recv() => {}
             _ = terminate.recv() => {}
         }
-        // First, before the store's stop can take its timeout: a retiring
-        // launch waits only so long for this board to go, and must not bind
-        // its keys before this board has unbound its own.
-        let _ = tokio::task::spawn_blocking(move || {
-            super::unbind_keys_on_termination(
-                &keys_bound,
-                &crate::process::RealProcessRunner::default(),
-            )
-        })
-        .await;
-        if let Some(store) = store {
-            stop_managed_store_on_exit(&store, store_connection).await;
+        if signalled_exit(&claim, exit).await {
+            let _ = disable_raw_mode();
+            std::process::exit(0);
         }
-        if let Some(data_dir) = record_db {
-            crate::startup::forget_store_server(&data_dir);
-        }
-        let _ = disable_raw_mode();
-        std::process::exit(0);
     });
 }
 

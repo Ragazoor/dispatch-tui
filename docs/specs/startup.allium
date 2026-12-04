@@ -2995,10 +2995,31 @@ surface BoardLifecycle {
         -- it through kill-window) and SIGTERM, and exits with cause
         -- signalled. Signal delivery's default would end the process without
         -- an exit, and leave the managed store and the store record behind.
-        -- The signalled exit also removes the board's server-wide tmux key
-        -- bindings once it has made them, as a confirmed quit does
-        -- (ExactlyOneBoardPerSession), so a bare `kill` leaves no key bound to
-        -- a board that is gone.
+        -- The signalled exit also runs the board's tmux teardown once it has
+        -- set it up, as a confirmed quit does: it removes the server-wide key
+        -- bindings first (ExactlyOneBoardPerSession), so a bare `kill` leaves no
+        -- key bound to a board that is gone, and then puts back the name its
+        -- window had before the board renamed it to TUI. A window left named
+        -- TUI after its board is gone is the window the next launch retires
+        -- (RetireTheBoardWindow finds it by that name alone), which would close
+        -- the operator's shell. A signalled exit ends with a success status.
+
+    @guarantee OneExitPerBoard
+        -- The board runs one exit, with one cause, whichever way it ends. A
+        -- signal and a failing run loop can start an exit at the same moment:
+        -- killing the board's window both signals it and takes its terminal
+        -- away, so the next draw fails. The first exit to start decides the
+        -- cause and runs every step; any other stands down and leaves the
+        -- process to it. So a signal caught while a quit is running changes
+        -- nothing, and a quit that starts after a signal was caught waits for
+        -- the signalled exit to end the process. One teardown, one exit status,
+        -- one set of BoardExited consumers.
+
+    @guarantee ADeadTerminalDoesNotStopTheExit
+        -- Handing the terminal back can fail when the terminal is gone. The
+        -- exit carries on past that failure: it still closes the store
+        -- connection before it stops the managed store
+        -- (CloseTheStoreConnectionWhenTheBoardExits), as on any other exit.
         -- An exit the process cannot run (SIGKILL, a crash, power loss)
         -- raises no BoardExited; see AnOrphanedManagedStoreIsAdoptedNotBounded.
 }

@@ -154,26 +154,104 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
     assert_eq!(calls[3].1, vec!["rename-window", "-t", "%7", "my-shell"]);
 }
 
+/// What a board that renamed its window from `original` tears down.
+fn wired(original: Option<&str>) -> OnceLock<TmuxTeardown> {
+    let wired = OnceLock::new();
+    let set = wired.set(TmuxTeardown {
+        session: "work".to_string(),
+        self_pane: Some(test_pane_id("%7")),
+        original_window_name: original.map(test_tmux_window),
+        prefix_keys: all_bound(&moved_keys()),
+    });
+    assert!(set.is_ok());
+    wired
+}
+
 // startup.allium: BoardLifecycle's ASignalledBoardRunsItsExit — a signalled
 // board removes the key bindings it made, and none it did not.
 #[tokio::test]
 async fn a_signalled_board_unbinds_the_keys_it_bound() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
-    let bound = OnceLock::new();
-    bound.set(all_bound(&moved_keys())).unwrap();
-    unbind_keys_on_termination(&bound, &mock);
+    tear_down_tmux_on_termination(&wired(None), &mock);
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0].1, vec!["unbind-key", "j"]);
     assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
 }
 
+// startup.allium: ASignalledBoardRunsItsExit — a signalled board puts back
+// its window's name, so the next launch does not retire that window as TUI.
+#[tokio::test]
+async fn a_signalled_board_puts_back_its_windows_name_after_unbinding() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(), // unbind j
+        MockProcessRunner::ok(), // unbind C-t
+        MockProcessRunner::ok(), // rename_window: has_window("my-shell")
+        MockProcessRunner::ok(), // rename_window
+    ])
+    .with_windows(&[TUI_WINDOW_NAME.as_str()]);
+    tear_down_tmux_on_termination(&wired(Some("my-shell")), &mock);
+    let calls = mock.recorded_calls();
+    assert_eq!(calls.len(), 4);
+    assert_eq!(calls[0].1, vec!["unbind-key", "j"]);
+    assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
+    assert_eq!(calls[3].1, vec!["rename-window", "-t", "%7", "my-shell"]);
+}
+
 #[tokio::test]
 async fn a_board_signalled_before_binding_unbinds_nothing() {
     let mock = MockProcessRunner::new(vec![]);
-    let bound = OnceLock::new();
-    unbind_keys_on_termination(&bound, &mock);
+    tear_down_tmux_on_termination(&OnceLock::new(), &mock);
     assert!(mock.recorded_calls().is_empty());
+}
+
+// startup.allium: OneExitPerBoard — a signal caught while a quit runs
+// stands down: no second teardown, and the quit keeps its cause.
+#[tokio::test]
+async fn a_signal_during_a_quit_stands_down() {
+    let mock: Arc<MockProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
+    let claim = OnceLock::new();
+    assert!(claim_exit(&claim, ExitCause::Quit));
+    let ran = signalled_exit(
+        &claim,
+        SignalledExit {
+            store: None,
+            record_db: None,
+            tmux: Arc::new(wired(Some("my-shell"))),
+            store_connection: Arc::new(OnceLock::new()),
+            runner: mock.clone(),
+        },
+    )
+    .await;
+    assert!(!ran);
+    assert!(mock.recorded_calls().is_empty());
+    assert_eq!(claim.get(), Some(&ExitCause::Quit));
+}
+
+// startup.allium: OneExitPerBoard — the signal that starts first owns the
+// exit: it runs the teardown, and a quit after it loses the claim.
+#[tokio::test]
+async fn a_signal_first_owns_the_exit() {
+    let mock: Arc<MockProcessRunner> = Arc::new(MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+    ]));
+    let claim = OnceLock::new();
+    let ran = signalled_exit(
+        &claim,
+        SignalledExit {
+            store: None,
+            record_db: None,
+            tmux: Arc::new(wired(None)),
+            store_connection: Arc::new(OnceLock::new()),
+            runner: mock.clone(),
+        },
+    )
+    .await;
+    assert!(ran);
+    assert_eq!(mock.recorded_calls().len(), 2, "the keys were unbound");
+    assert!(!claim_exit(&claim, ExitCause::Quit));
+    assert_eq!(claim.get(), Some(&ExitCause::Signalled));
 }
 
 const NO_SERVER: &str = "no server running on /tmp/tmux-1000/default";
@@ -291,10 +369,9 @@ async fn a_signalled_board_after_the_tmux_server_is_gone_does_not_warn() {
         MockProcessRunner::fail(NO_SERVER),
         MockProcessRunner::fail(NO_SERVER),
     ]);
-    let bound = OnceLock::new();
-    bound.set(all_bound(&moved_keys())).unwrap();
+    let wired = wired(None);
     let log = crate::test_log::logged_during(|| async {
-        unbind_keys_on_termination(&bound, &mock);
+        tear_down_tmux_on_termination(&wired, &mock);
     })
     .await;
     assert!(!log.contains("WARN"), "{log}");

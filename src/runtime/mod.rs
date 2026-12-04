@@ -163,16 +163,37 @@ fn setup_tmux_for_tui(
     (bound, errors)
 }
 
-/// The signalled exit's share of the tmux teardown (`startup.allium`:
-/// `ASignalledBoardRunsItsExit`): unbind the board's keys, but only once it
-/// has bound them, so a board signalled while starting leaves another
-/// board's bindings alone.
-pub(super) fn unbind_keys_on_termination(
-    keys_bound: &OnceLock<BoundPrefixKeys>,
+/// What the board undoes in tmux when it exits: the keys it bound and the
+/// name its window had before it was renamed.
+#[derive(Clone)]
+pub(super) struct TmuxTeardown {
+    pub(super) session: String,
+    pub(super) self_pane: Option<PaneId>,
+    pub(super) original_window_name: Option<TmuxWindow>,
+    pub(super) prefix_keys: BoundPrefixKeys,
+}
+
+impl TmuxTeardown {
+    fn run(&self, runner: &dyn ProcessRunner) {
+        teardown_tmux_for_tui(
+            &self.session,
+            self.self_pane.as_ref(),
+            self.original_window_name.as_ref(),
+            &self.prefix_keys,
+            runner,
+        );
+    }
+}
+
+/// The signalled exit's tmux teardown (`startup.allium`:
+/// `ASignalledBoardRunsItsExit`), only once the board has wired tmux, so a
+/// board signalled while starting leaves another board's bindings alone.
+pub(super) fn tear_down_tmux_on_termination(
+    wired: &OnceLock<TmuxTeardown>,
     runner: &dyn ProcessRunner,
 ) {
-    if let Some(keys) = keys_bound.get() {
-        unbind_prefix_keys(keys, runner);
+    if let Some(teardown) = wired.get() {
+        teardown.run(runner);
     }
 }
 
@@ -413,27 +434,34 @@ fn spawn_input_thread(
             std::thread::sleep(INPUT_PAUSE_SLEEP);
             continue;
         }
-        if event::poll(EVENT_POLL_INTERVAL).unwrap_or(false) {
-            match event::read() {
-                Ok(Event::Key(key)) if key_tx.send(key).is_err() => break,
-                Ok(Event::Key(_)) => {}
-                Ok(Event::Resize(..)) => {
-                    let _ = msg_tx.send(Message::System(
-                        crate::tui::messages::SystemMessage::TerminalResized,
-                    ));
-                }
-                Ok(Event::FocusGained) => {
-                    let _ = msg_tx.send(Message::System(
-                        crate::tui::messages::SystemMessage::FocusChanged(true),
-                    ));
-                }
-                Ok(Event::FocusLost) => {
-                    let _ = msg_tx.send(Message::System(
-                        crate::tui::messages::SystemMessage::FocusChanged(false),
-                    ));
-                }
-                _ => {}
+        match event::poll(EVENT_POLL_INTERVAL) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            // A terminal that is gone answers at once, every time.
+            Err(_) => {
+                std::thread::sleep(EVENT_POLL_INTERVAL);
+                continue;
             }
+        }
+        match event::read() {
+            Ok(Event::Key(key)) if key_tx.send(key).is_err() => break,
+            Ok(Event::Key(_)) => {}
+            Ok(Event::Resize(..)) => {
+                let _ = msg_tx.send(Message::System(
+                    crate::tui::messages::SystemMessage::TerminalResized,
+                ));
+            }
+            Ok(Event::FocusGained) => {
+                let _ = msg_tx.send(Message::System(
+                    crate::tui::messages::SystemMessage::FocusChanged(true),
+                ));
+            }
+            Ok(Event::FocusLost) => {
+                let _ = msg_tx.send(Message::System(
+                    crate::tui::messages::SystemMessage::FocusChanged(false),
+                ));
+            }
+            _ => {}
         }
     });
 }
@@ -482,13 +510,18 @@ pub async fn run_tui(
     // launch, and a named board's own record goes when this function does.
     forget_stale_store_record_for(&target, data_dir);
     let _record_guard = StoreRecordGuard::for_target(&target, data_dir);
-    let keys_bound = Arc::new(OnceLock::new());
+    let tmux_wired = Arc::new(OnceLock::new());
     let store_connection = Arc::new(OnceLock::new());
+    let exit_claim: ExitClaim = Arc::new(OnceLock::new());
     clean_up_on_termination(
-        target.managed().cloned(),
-        target.is_named().then(|| data_dir.to_path_buf()),
-        keys_bound.clone(),
-        store_connection.clone(),
+        exit_claim.clone(),
+        SignalledExit {
+            store: target.managed().cloned(),
+            record_db: target.is_named().then(|| data_dir.to_path_buf()),
+            tmux: tmux_wired.clone(),
+            store_connection: store_connection.clone(),
+            runner: Arc::new(RealProcessRunner::default()),
+        },
     );
     let bootstrapped = TuiRuntime::bootstrap(BootstrapInputs {
         data_dir,
@@ -509,7 +542,12 @@ pub async fn run_tui(
     } = match bootstrapped {
         Ok(bootstrap) => bootstrap,
         // `StopTheManagedStoreWhenStartupAborts`: the abort keeps its reason.
-        Err(e) => return Err(abort_managed_startup(target.managed(), e)),
+        Err(e) => {
+            if !claim_exit(&exit_claim, ExitCause::StartupAborted) {
+                return std::future::pending().await;
+            }
+            return Err(abort_managed_startup(target.managed(), e));
+        }
     };
     let _ = store_connection.set(connector);
 
@@ -517,7 +555,7 @@ pub async fn run_tui(
     let tmux_runner = runtime.runner.clone();
     let (prefix_keys, key_problems) = PrefixKeys::from_table(app.key_table());
     let mut tmux_wiring = wire_tmux_for_tui(&server, port, data_dir, &prefix_keys, &*tmux_runner);
-    let _ = keys_bound.set(tmux_wiring.prefix_keys.clone());
+    let _ = tmux_wired.set(tmux_wiring.teardown.clone());
     let setup_errors: Vec<String> = key_problems
         .into_iter()
         .chain(std::mem::take(&mut tmux_wiring.setup_errors))
@@ -562,6 +600,12 @@ pub async fn run_tui(
     )
     .await;
 
+    // `OneExitPerBoard`: a signal caught first owns the exit and ends the
+    // process itself.
+    if !claim_exit(&exit_claim, ExitCause::Quit) {
+        return std::future::pending().await;
+    }
+
     // Before anything else touches tmux. A quit with a task pinned issued a
     // break-pane that moves a live agent's pane between windows; the board's own
     // tidying below must not interleave with it, and the process must not go
@@ -575,15 +619,12 @@ pub async fn run_tui(
     await_split_restores(runtime.take_split_restores(), QUIT_RESTORE_TIMEOUT).await;
 
     // Tear down tmux keybinding and restore the original window name.
-    teardown_tmux_for_tui(
-        &tmux_wiring.session,
-        tmux_wiring.self_pane.as_ref(),
-        tmux_wiring.original_window_name.as_ref(),
-        &tmux_wiring.prefix_keys,
-        &*tmux_runner,
-    );
+    tmux_wiring.teardown.run(&*tmux_runner);
 
-    leave_tui_terminal(&mut terminal)?;
+    // `ADeadTerminalDoesNotStopTheExit`.
+    if let Err(e) = leave_tui_terminal(&mut terminal) {
+        tracing::debug!("could not hand the terminal back: {e:#}");
+    }
 
     if let Some(store) = target.managed() {
         stop_managed_store_on_exit(store, store_connection).await;
@@ -620,11 +661,7 @@ fn leave_tui_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> 
 
 /// What `run_tui` needs back from the tmux setup to undo it on exit.
 struct TmuxWiring {
-    session: String,
-    self_pane: Option<PaneId>,
-    original_window_name: Option<TmuxWindow>,
-    /// The keys bound, to unbind on exit.
-    prefix_keys: BoundPrefixKeys,
+    teardown: TmuxTeardown,
     /// What tmux refused while the board set it up, for the board to show.
     setup_errors: Vec<String>,
 }
@@ -657,10 +694,12 @@ fn wire_tmux_for_tui(
     publish_board_port(&session, port, tmux_runner);
     publish_board_data_dir(&session, data_dir, tmux_runner);
     TmuxWiring {
-        session,
-        self_pane,
-        original_window_name,
-        prefix_keys,
+        teardown: TmuxTeardown {
+            session,
+            self_pane,
+            original_window_name,
+            prefix_keys,
+        },
         setup_errors,
     }
 }
@@ -908,10 +947,13 @@ use event_loop::{
 use event_loop::{await_split_restores, run_loop};
 #[cfg(test)]
 use store_target::record_store_server_for;
+#[cfg(test)]
+use store_target::signalled_exit;
 use store_target::{
-    abort_managed_startup, clean_up_on_termination, connect_to_store,
+    abort_managed_startup, claim_exit, clean_up_on_termination, connect_to_store,
     forget_stale_store_record_for, select_store_target, stop_managed_store_on_exit,
-    watch_managed_store, ManagedStoreGuard, StoreRecordGuard, StoreTarget,
+    watch_managed_store, ExitCause, ExitClaim, ManagedStoreGuard, SignalledExit, StoreRecordGuard,
+    StoreTarget,
 };
 
 impl TuiRuntime {
