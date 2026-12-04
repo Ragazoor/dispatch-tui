@@ -168,7 +168,7 @@ async fn handle_update_task(
             id,
             format!(
                 "{task_ref}: the fields were written ({}), but the reflection setting could not \
-                 be read: {e:#}",
+                 be read: {e:#}. Repair it with `dispatch learning-reflection on` or `off`.",
                 fields.join(", ")
             ),
         );

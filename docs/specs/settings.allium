@@ -158,8 +158,8 @@ surface SettingWrites {
         -- Every setting — the repo filter and its mode, notifications,
         -- collapsed sections and epic folds, the hidden epics and packages,
         -- the managed-feed commands and intervals, learning reflection
-        -- (core.allium: config.learning_reflection_enabled, which no surface
-        -- sets), and any key added later —
+        -- (core.allium: config.learning_reflection_enabled, set by
+        -- cli.allium: SetLearningReflectionViaCli), and any key added later —
         -- is a core/Setting row in the SHARED STORE, keyed by (this host's
         -- id, key). It is written through the store (the rules above, routed
         -- by sync.allium: BoardWritesThroughTheStore), read back from this

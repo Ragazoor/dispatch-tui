@@ -156,8 +156,8 @@ config {
 ------------------------------------------------------------
 
 -- CliPrinted, CliReported, CliConnectedTo, CliReadsThroughTheBoard,
--- VerifyCommandStored, SavedRepoPathAdopted and SavedRepoPathForgotten are
--- observable output; no rule listens.
+-- VerifyCommandStored, LearningReflectionStored, SavedRepoPathAdopted and
+-- SavedRepoPathForgotten are observable output; no rule listens.
 
 rule CliInvocationStarts {
     when: CliStarted(subcommand)
@@ -489,6 +489,21 @@ rule ClearWrapUpDefaultViaCli {
         -- refuses it, with the same message, and nothing is written.
 }
 
+rule SetLearningReflectionViaCli {
+    when: CliSetLearningReflection(enabled)
+
+    ensures: LearningReflectionStored(host: core/local_host(), enabled: enabled)
+    ensures: CliPrinted(line: if enabled: "learning reflection on" else: "learning reflection off")
+
+    @guidance
+        -- `dispatch learning-reflection <on|off>`: this host's
+        -- core/config.learning_reflection_enabled, the flag
+        -- mcp-task-tools.allium: PrFinalisationReflectionNudge reads. It writes
+        -- the yes/no value the settings store reads back (settings.allium), so
+        -- it also repairs a value that cannot be read. Clap refuses anything
+        -- but on or off before the store is opened.
+}
+
 rule ListReposViaCli {
     when: CliListRepos(operator)
 
@@ -811,6 +826,7 @@ surface DispatchCommandLine {
         PrGateBlocked(invocation, reminder)
         CliSetVerify(path, command)
         CliClearVerify(path)
+        CliSetLearningReflection(enabled)
         CliListRepos(operator)
         CliPruneRepoPaths(operator)
         CliAttachPlanRequested(task_id, path)

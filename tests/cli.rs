@@ -1499,3 +1499,36 @@ fn a_hook_does_not_need_a_home_directory() {
     assert!(!stderr.contains("HOME"), "{stderr}");
     assert!(std::fs::read_dir(cwd.path()).unwrap().next().is_none());
 }
+
+/// `cli.allium: SetLearningReflectionViaCli`. It also repairs a value the
+/// settings store cannot read back.
+#[tokio::test]
+async fn dispatch_learning_reflection_writes_a_readable_flag_over_a_broken_one() {
+    use dispatch_tui::store::SettingsStore;
+    let (_tmp, db) = in_memory_store().await;
+    db.set_setting_string("learning_reflection_enabled", "true")
+        .await
+        .unwrap();
+    assert!(db
+        .get_setting_bool("learning_reflection_enabled")
+        .await
+        .is_err());
+
+    let mut out = Vec::new();
+    commands::set_learning_reflection(&db, false, &mut out)
+        .await
+        .unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), "learning reflection off\n");
+    assert_eq!(
+        db.get_setting_bool("learning_reflection_enabled")
+            .await
+            .unwrap(),
+        Some(false)
+    );
+
+    let mut out = Vec::new();
+    commands::set_learning_reflection(&db, true, &mut out)
+        .await
+        .unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), "learning reflection on\n");
+}

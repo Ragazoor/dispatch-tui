@@ -836,7 +836,7 @@ fn format_task_line(
 
 async fn reflection_nudge(db: &dyn crate::store::TaskReadStore) -> anyhow::Result<&'static str> {
     let enabled = db
-        .get_setting_bool("learning_reflection_enabled")
+        .get_setting_bool(crate::models::LEARNING_REFLECTION_KEY)
         .await?
         .unwrap_or(true);
     Ok(if enabled {

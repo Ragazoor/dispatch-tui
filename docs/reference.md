@@ -272,6 +272,7 @@ dispatch repo set-wrap-up <path> <rebase|pr|done>   # default wrap-up mode for n
 dispatch repo clear-wrap-up <path>               # clear it; refuses a path this machine never saved
 dispatch repo list                               # known repo paths + their verify commands and wrap-up defaults
 dispatch prune-repo-paths                        # forget repo paths that no longer exist; judges only rows this host saved
+dispatch learning-reflection <on|off>            # this host's learning_record nudge on PR-finalising task_update
                                                  # (plus unowned legacy rows: adopts if present here, leaves them if missing)
 
 # Shared store (see "SpacetimeDB" below)

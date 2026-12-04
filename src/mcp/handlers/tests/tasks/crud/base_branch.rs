@@ -428,6 +428,7 @@ async fn update_task_pr_finalisation_reports_an_unreadable_reflection_setting() 
     let text = extract_response_text(&resp);
     assert!(text.contains("were written"), "{text}");
     assert!(text.contains("learning_reflection_enabled"), "{text}");
+    assert!(text.contains("dispatch learning-reflection"), "{text}");
     let task = state.db.get_task(task_id).await.unwrap();
     assert_eq!(task.status, TaskStatus::Review);
 }

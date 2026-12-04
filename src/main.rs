@@ -252,6 +252,12 @@ enum Commands {
         #[command(subcommand)]
         action: RepoAction,
     },
+    /// Turn on or off the learning_record nudge a PR-finalising task_update
+    /// carries. Also repairs a stored value that cannot be read.
+    LearningReflection {
+        #[arg(value_parser = parse_on_off, action = clap::ArgAction::Set)]
+        state: bool,
+    },
     /// Remove repo paths that no longer exist on the filesystem.
     ///
     /// Only rows this host saved are judged, plus rows saved before hosts were
@@ -838,6 +844,29 @@ async fn cmd_repo(
     }
 }
 
+/// Clap's parser for an `on`/`off` argument.
+fn parse_on_off(raw: &str) -> Result<bool, String> {
+    match raw {
+        "on" => Ok(true),
+        "off" => Ok(false),
+        _ => Err("expected on or off".to_string()),
+    }
+}
+
+async fn cmd_learning_reflection(
+    data_dir: &std::path::Path,
+    store_server: Option<String>,
+    enabled: bool,
+) -> Result<()> {
+    let store = dispatch_tui::store_connection::open_cli_store(data_dir, store_server).await?;
+    dispatch_tui::cli::commands::set_learning_reflection(
+        &store.database,
+        enabled,
+        &mut std::io::stdout(),
+    )
+    .await
+}
+
 /// Clap's parser for a `core/WrapUpMode` argument.
 fn parse_wrap_up_mode(raw: &str) -> Result<dispatch_tui::models::WrapUpMode, String> {
     dispatch_tui::models::WrapUpMode::parse(raw).ok_or_else(|| {
@@ -1104,6 +1133,9 @@ async fn run_async(
         },
         Commands::Repo { action } => cmd_repo(data_dir, store_server, action).await?,
         Commands::PruneRepoPaths => cmd_prune_repo_paths(data_dir, store_server).await?,
+        Commands::LearningReflection { state } => {
+            cmd_learning_reflection(data_dir, store_server, state).await?
+        }
         Commands::Spacetime { action } => cmd_spacetime(action).await?,
         Commands::Store {
             action: StoreAction::Import { from },

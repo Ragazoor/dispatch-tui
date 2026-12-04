@@ -13,7 +13,7 @@ use std::sync::Arc;
 use anyhow::Result;
 
 use crate::models::{expand_tilde, TaskId, WrapUpMode};
-use crate::store::{RepoConfigRead, RepoConfigStore, Store};
+use crate::store::{RepoConfigRead, RepoConfigStore, SettingsStore, Store};
 
 /// `dispatch repo set-verify <path> <command>`.
 pub async fn set_verify(
@@ -119,6 +119,23 @@ pub async fn clear_verify(
 }
 
 /// `dispatch repo list`.
+/// `dispatch learning-reflection <on|off>` (`cli.allium`: `SetLearningReflectionViaCli`).
+pub async fn set_learning_reflection(
+    database: &Store,
+    enabled: bool,
+    out: &mut dyn Write,
+) -> Result<()> {
+    database
+        .set_setting_bool(crate::models::LEARNING_REFLECTION_KEY, enabled)
+        .await?;
+    writeln!(
+        out,
+        "learning reflection {}",
+        if enabled { "on" } else { "off" }
+    )?;
+    Ok(())
+}
+
 pub async fn list_repos(database: &Store, out: &mut dyn Write) -> Result<()> {
     let paths = database.list_repo_paths().await;
     if paths.is_empty() {

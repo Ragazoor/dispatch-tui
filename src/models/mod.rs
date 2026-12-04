@@ -88,6 +88,9 @@ pub mod agent_events;
 pub use agent_events::*;
 
 pub mod board_filter;
+/// The settings key of `core.allium`'s `config.learning_reflection_enabled`.
+pub const LEARNING_REFLECTION_KEY: &str = "learning_reflection_enabled";
+
 pub use board_filter::{
     epic_subtree_closure, hidden_epic_closure, hiding_epic, repo_filter_admits, task_admitted,
     task_hidden_by_epics, RepoFilterMode, SavedBoardFilter, HIDDEN_EPICS_KEY, HIDDEN_PACKAGES_KEY,
