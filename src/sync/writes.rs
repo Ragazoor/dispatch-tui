@@ -799,33 +799,20 @@ pub async fn push_host_registration(
     id: String,
     label: String,
     owner: String,
-) {
-    let host_id = id.clone();
+) -> Result<()> {
     // `sync.allium: RegisterHostOnConnect` fires on a settled identity and
     // registers as it, never ownerless: the store refuses a NEW ownerless host
     // (`store-split.allium`, D11), and waiting for the next settle keeps the
     // id free for its owner rather than open to whoever registers it first.
     if owner.is_empty() {
-        tracing::warn!(
-            host_id,
-            "not registering this host before its user identity has settled"
-        );
-        return;
+        anyhow::bail!("this host is not registered before its user identity has settled");
     }
     match caller.register_host(id, label, owner).await {
-        Ok(ReducerOutcome::Applied(_)) => {}
+        Ok(ReducerOutcome::Applied(_)) => Ok(()),
         Ok(ReducerOutcome::Refused(why)) => {
-            tracing::warn!(
-                host_id,
-                "the shared store refused to register this host: {why}"
-            );
+            anyhow::bail!("the shared store refused to register this host: {why}")
         }
-        Err(e) => {
-            tracing::warn!(
-                host_id,
-                "failed to register this host with the shared store: {e:#}"
-            );
-        }
+        Err(e) => Err(e.context("failed to register this host with the shared store")),
     }
 }
 

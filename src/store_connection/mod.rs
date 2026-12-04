@@ -285,8 +285,8 @@ pub(crate) async fn connect_first(
 /// every reconnect alike: publish the settled identity so a write may stamp
 /// it, and mirror this host into the shared registry
 /// (`sync.allium: RegisterHostOnConnect`). `Err` when this host's own
-/// identity cannot be read, so nothing was sent; the caller shows it and asks
-/// again.
+/// identity cannot be read, so nothing was sent, or when the store refused
+/// the row or did not answer; the caller shows it and asks again.
 pub(crate) async fn on_store_connected(
     store: &dyn crate::sync::SyncStore,
     settled_identity: &crate::sync::SettledIdentity,
@@ -298,8 +298,7 @@ pub(crate) async fn on_store_connected(
         .await
         .context("could not read this host's identity to register it")?;
     let label = label.context("this host has no label to register it under")?;
-    crate::sync::push_host_registration(reducer_caller, id, label, user).await;
-    Ok(())
+    crate::sync::push_host_registration(reducer_caller, id, label, user).await
 }
 
 /// Publish the identity the session just settled, and answer it.

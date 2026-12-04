@@ -222,7 +222,8 @@ async fn push_host_registration_sends_the_row() {
         "My Laptop".to_string(),
         "user-me".to_string(),
     )
-    .await;
+    .await
+    .unwrap();
 
     assert_eq!(
         caller.sent(),
@@ -234,37 +235,40 @@ async fn push_host_registration_sends_the_row() {
     );
 }
 
-/// Best-effort: a transport failure does not panic or propagate — there is
-/// nothing to propagate TO, since this runs fire-and-forget from the
-/// connection loop and the rename call site.
+/// A transport failure is returned, so the connection loop shows it and
+/// retries (`sync.allium: RegisterHostOnConnect`).
 #[tokio::test]
-async fn push_host_registration_swallows_a_transport_failure() {
+async fn push_host_registration_returns_a_transport_failure() {
     let caller = RecordingCaller::refusing("store unreachable");
 
-    // Would panic on an unhandled `Err` if this propagated instead of
-    // logging — the assertion is that this line completes at all.
-    push_host_registration(
+    let error = push_host_registration(
         &caller,
         "host-1".to_string(),
         String::new(),
         "user-me".to_string(),
     )
-    .await;
+    .await
+    .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("store unreachable"),
+        "{error:#}"
+    );
 }
 
-/// Best-effort: a store REFUSAL (a reachable store that said no) is also
-/// swallowed rather than surfaced.
+/// A store REFUSAL (a reachable store that said no) is returned too.
 #[tokio::test]
-async fn push_host_registration_swallows_a_refusal() {
+async fn push_host_registration_returns_a_refusal() {
     let caller = RecordingCaller::rejecting();
 
-    push_host_registration(
+    let error = push_host_registration(
         &caller,
         "host-1".to_string(),
         String::new(),
         "user-me".to_string(),
     )
-    .await;
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("refused"), "{error:#}");
 }
 
 /// `sync.allium: RegisterHostOnConnect` registers only once the identity has
@@ -275,13 +279,15 @@ async fn push_host_registration_swallows_a_refusal() {
 async fn push_host_registration_never_sends_an_ownerless_row() {
     let caller = RecordingCaller::returning(&[]);
 
-    push_host_registration(
+    let error = push_host_registration(
         &caller,
         "host-1".to_string(),
         "label".to_string(),
         String::new(),
     )
-    .await;
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("settled"), "{error:#}");
 
     assert_eq!(
         caller.sent(),

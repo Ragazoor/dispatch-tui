@@ -264,7 +264,7 @@ impl MemoryReducerCaller {
     /// `report_dispatch_provisioned`, `report_dispatch_failed`,
     /// `claim_session_request`, `report_session_request_done`,
     /// `report_session_request_failed`, `request_exit_session`,
-    /// `report_pr_status`, `report_pr_unreadable`), and the reads
+    /// `report_pr_status`, `report_pr_unreadable`, `register_host`), and the reads
     /// `check_deletable` and `read_archived_task`; queue it twice
     /// to fail two calls.
     pub fn fail_next(&self, reducer: &'static str, fault: InjectedFault) {
@@ -1057,7 +1057,9 @@ impl ReducerCaller for MemoryReducerCaller {
         label: String,
         owner: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_register_host(id, label, owner)
+        self.faulted("register_host", || {
+            self.apply_register_host(id, label, owner)
+        })
     }
 
     async fn request_dispatch(

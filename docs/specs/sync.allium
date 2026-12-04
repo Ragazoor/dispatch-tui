@@ -871,8 +871,12 @@ rule RegisterHostOnConnect {
         -- the error once and asks again on each tick while the connection
         -- stays up, and says so when the row has been sent. The first
         -- connection is no exception: the failure does not stop the board
-        -- starting, and the same retry runs from its first tick. The send
-        -- itself stays best-effort, as above. A one-shot CLI command whose
+        -- starting, and the same retry runs from its first tick. A send the
+        -- store refuses, or that fails on the way, is treated the same way:
+        -- shown once, asked again on each tick while connected, and reported
+        -- when it lands, since until then the store refuses this host's hook
+        -- writes. Neither blocks the connection or the board drawing, so the
+        -- send stays best-effort in that sense. A one-shot CLI command whose
         -- user identity cannot be read stops with that error instead.
 }
 

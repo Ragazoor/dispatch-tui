@@ -1579,6 +1579,47 @@ mod step_shared_store_tests {
         assert_eq!(identity.last_error().as_deref(), Some(reason.as_str()));
     }
 
+    /// `sync.allium: RegisterHostOnConnect` — a send that fails is shown
+    /// once, retried while connected, and reported once it lands, as a row
+    /// this host cannot read is.
+    #[tokio::test]
+    async fn a_registration_send_that_fails_is_shown_and_retried() {
+        use crate::sync::{HostStore, InjectedFault};
+        let db = Store::open_in_memory().unwrap();
+        db.rename_host("laptop").await.unwrap();
+        let connector = ScriptedConnector::new(vec![accepted("user-a", "token-a")]);
+        let mut session = SyncSession::open("store.example", connector);
+        let identity = SettledIdentity::default();
+        let rows = Arc::new(SharedRows::new());
+        let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
+        let caller = MemoryReducerCaller::new(rows.clone(), clock).with_sender("user-a");
+        caller.fail_next("register_host", InjectedFault::Unsent);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut pending = false;
+
+        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut pending).await;
+        let first = drain(&mut rx);
+        assert!(
+            first
+                .iter()
+                .any(|m| matches!(m, SystemMessage::Error(e) if e.contains("register"))),
+            "{first:?}"
+        );
+        assert!(pending);
+
+        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut pending).await;
+        let after = drain(&mut rx);
+        assert!(
+            after
+                .iter()
+                .any(|m| matches!(m, SystemMessage::StatusInfo(s) if s.contains("registered"))),
+            "{after:?}"
+        );
+        assert!(!pending);
+        let (host_id, _) = db.ensure_host_identity().await.unwrap();
+        assert_eq!(rows.host_owner(&host_id).as_deref(), Some("user-a"));
+    }
+
     /// `sync.allium: RegisterHostOnConnect` — a row this host cannot read is
     /// shown once, retried while connected, and reported once it is sent.
     #[tokio::test]
