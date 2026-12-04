@@ -192,8 +192,24 @@ pub(super) fn tear_down_tmux_on_termination(
     wired: &OnceLock<TmuxTeardown>,
     runner: &dyn ProcessRunner,
 ) {
-    if let Some(teardown) = wired.get() {
-        teardown.run(runner);
+    let Some(teardown) = wired.get() else { return };
+    unbind_prefix_keys(&teardown.prefix_keys, runner);
+    let (Some(pane), Some(_)) = (&teardown.self_pane, &teardown.original_window_name) else {
+        return;
+    };
+    match tmux::panes_with_home_in_window_of(pane, runner) {
+        Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => restore_window_name(
+            &teardown.session,
+            Some(pane),
+            teardown.original_window_name.as_ref(),
+            runner,
+        ),
+        Ok(_) => {
+            tracing::debug!("a pinned agent shares this window: it stays TUI for the next launch")
+        }
+        Err(e) => {
+            tracing::debug!("leaving this window named TUI: its panes could not be listed: {e:#}")
+        }
     }
 }
 
@@ -206,6 +222,16 @@ fn teardown_tmux_for_tui(
     runner: &dyn ProcessRunner,
 ) {
     unbind_prefix_keys(keys, runner);
+    restore_window_name(session, self_pane, original_name, runner);
+}
+
+/// Put back the name this board's window had before it was renamed to TUI.
+fn restore_window_name(
+    session: &str,
+    self_pane: Option<&PaneId>,
+    original_name: Option<&TmuxWindow>,
+    runner: &dyn ProcessRunner,
+) {
     if let Some(name) = original_name {
         // Targets this board's own pane, like the outbound rename. A lookup of
         // the name `TUI` is server-wide: with two boards in two sessions it

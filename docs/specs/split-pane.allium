@@ -1351,7 +1351,9 @@ rule PinTaskInSplitPane {
         -- and a SIGTERM that ends only the board's pane leaves the window
         -- holding just the agent. So a signalled exit
         -- (startup/BoardExited(cause: signalled)) issues no split restore, and
-        -- the later launch's retire is what keeps the agent alive. A confirmed
+        -- the later launch's retire is what keeps the agent alive. That is why
+        -- a signalled board leaves its window named TUI while a pinned agent
+        -- shares it (startup.allium: ASignalledBoardRunsItsExit). A confirmed
         -- quit is unchanged: QuitExitsSplitMode restores and awaits it.
         -- Best-effort like the other tags: an untagged pane is simply not
         -- returned.

@@ -184,18 +184,45 @@ async fn a_signalled_board_unbinds_the_keys_it_bound() {
 #[tokio::test]
 async fn a_signalled_board_puts_back_its_windows_name_after_unbinding() {
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::ok(), // unbind j
-        MockProcessRunner::ok(), // unbind C-t
-        MockProcessRunner::ok(), // rename_window: has_window("my-shell")
-        MockProcessRunner::ok(), // rename_window
+        MockProcessRunner::ok(),                        // unbind j
+        MockProcessRunner::ok(),                        // unbind C-t
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // rename_window: has_window("my-shell")
+        MockProcessRunner::ok(),                        // rename_window
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
     tear_down_tmux_on_termination(&wired(Some("my-shell")), &mock);
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 4);
+    assert_eq!(calls.len(), 5);
     assert_eq!(calls[0].1, vec!["unbind-key", "j"]);
     assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
-    assert_eq!(calls[3].1, vec!["rename-window", "-t", "%7", "my-shell"]);
+    assert_eq!(calls[4].1, vec!["rename-window", "-t", "%7", "my-shell"]);
+}
+
+// startup.allium: ASignalledBoardRunsItsExit — a pinned agent beside the
+// board keeps the window named TUI, so the next launch returns it home.
+#[tokio::test]
+async fn a_signalled_board_with_a_pinned_agent_keeps_the_tui_name() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(), // unbind j
+        MockProcessRunner::ok(), // unbind C-t
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n%9\ttask-42\t/work/42\n"),
+    ]);
+    tear_down_tmux_on_termination(&wired(Some("my-shell")), &mock);
+    let calls = mock.recorded_calls();
+    assert_eq!(calls.len(), 3, "no rename: {calls:?}");
+    assert_eq!(calls[2].1[0], "list-panes");
+}
+
+#[tokio::test]
+async fn a_signalled_board_whose_panes_cannot_be_listed_keeps_the_tui_name() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+        MockProcessRunner::fail("timed out"),
+    ]);
+    tear_down_tmux_on_termination(&wired(Some("my-shell")), &mock);
+    assert_eq!(mock.recorded_calls().len(), 3, "no rename");
 }
 
 #[tokio::test]

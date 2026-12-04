@@ -3002,7 +3002,12 @@ surface BoardLifecycle {
         -- window had before the board renamed it to TUI. A window left named
         -- TUI after its board is gone is the window the next launch retires
         -- (RetireTheBoardWindow finds it by that name alone), which would close
-        -- the operator's shell. A signalled exit ends with a success status.
+        -- the operator's shell. The one exception is a window that still holds
+        -- a pinned agent beside the board: it keeps the name TUI, because that
+        -- name is how the next launch finds the window and returns the agent
+        -- home first (RetiringReturnsPinnedAgentsFirst). A window whose panes
+        -- cannot be listed keeps the name too. A signalled exit ends with a
+        -- success status.
 
     @guarantee OneExitPerBoard
         -- The board runs one exit, with one cause, whichever way it ends. A
