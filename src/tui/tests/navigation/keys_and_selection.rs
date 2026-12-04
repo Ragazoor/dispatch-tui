@@ -51,6 +51,26 @@ fn resumed_sets_tmux_window() {
     ));
 }
 
+/// `tasks.allium: ActorOfAClientWrite`: a resume the board holds no pending
+/// entry for does not know who asked, so it names the reactor.
+#[test]
+fn a_resume_with_no_pending_entry_names_the_reactor() {
+    let mut task = make_task(4, TaskStatus::Running);
+    task.worktree = Some("/wt".to_string());
+    let mut app = App::new(vec![task]);
+    let cmds = app.update(Message::Task(crate::tui::messages::TaskMessage::Resumed {
+        id: TaskId(4),
+        tmux_window: test_tmux_window("win-4"),
+    }));
+    match &cmds[0] {
+        Command::Task(crate::tui::commands::TaskCommand::Persist(fields)) => assert_eq!(
+            fields.actor,
+            crate::models::ChangeActor::System(crate::models::SystemComponent::Reactor)
+        ),
+        other => panic!("expected a persist, got {other:?}"),
+    }
+}
+
 #[test]
 fn resumed_unknown_id_is_noop() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);

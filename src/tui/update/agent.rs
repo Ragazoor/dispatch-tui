@@ -782,10 +782,16 @@ impl App {
         id: TaskId,
         tmux_window: TmuxWindow,
     ) -> Vec<Command> {
-        let (go_to, actor) = self
-            .resuming
-            .remove(&id)
-            .unwrap_or((false, crate::models::ChangeActor::Operator));
+        let (go_to, actor) = self.resuming.remove(&id).unwrap_or_else(|| {
+            tracing::warn!(
+                task_id = id.0,
+                "a resume landed with no pending entry; naming the reactor"
+            );
+            (
+                false,
+                crate::models::ChangeActor::System(crate::models::SystemComponent::Reactor),
+            )
+        });
         if let Some(task) = self.find_task_mut(id) {
             task.tmux_window = Some(tmux_window);
             task.status = TaskStatus::Running;
