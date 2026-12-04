@@ -66,7 +66,7 @@ fn free_port() -> u16 {
 ///
 /// Its first publish of a module compiles the wasm, and later databases with
 /// the same wasm reuse that compile. That is why the tests share it.
-struct Server {
+pub struct Server {
     child: Child,
     port: u16,
     dir: tempfile::TempDir,
@@ -105,14 +105,14 @@ impl Server {
         server
     }
 
-    fn start() -> Self {
+    pub fn start() -> Self {
         // `free_port` can hand two concurrently starting servers (another test
         // binary, another worktree) the same port; the loser's server then
         // exits during startup. Retry on a fresh port and a fresh directory
         // rather than failing the test.
         const ATTEMPTS: usize = 5;
         for _ in 0..ATTEMPTS {
-            if let Some(server) = Self::try_start() {
+            if let Some(server) = Self::try_start_on(free_port()) {
                 return server;
             }
         }
@@ -122,11 +122,10 @@ impl Server {
         );
     }
 
-    /// One start attempt. `None` when the server's own process exited during
-    /// startup, which means it lost a race for its port.
-    fn try_start() -> Option<Self> {
+    /// One start attempt on `port`. `None` when the server that answers there
+    /// is not the one this call spawned: it lost a race for its port.
+    pub fn try_start_on(port: u16) -> Option<Self> {
         let dir = tempfile::tempdir().expect("temp dir");
-        let port = free_port();
         let child = spacetime_command(
             None,
             &[
@@ -162,16 +161,30 @@ impl Server {
             return None;
         }
 
-        // Ours, not somebody else's. `await_ready` only proves that SOMETHING
-        // answers on the port, and a port collision means the thing answering
-        // belongs to another process. Left undetected that is not a failure,
-        // it is two runs quietly sharing a server.
-        let alive = server
-            .child
-            .try_wait()
-            .expect("poll the server process")
-            .is_none();
-        alive.then_some(server)
+        // `await_ready` only proves that SOMETHING answers on the port. On a
+        // collision it can be another run's server while ours is still booting;
+        // adopted, it vanishes when that run ends, and every later call here
+        // gets "Connection refused" (task #99742).
+        server.signs_with_our_key().then_some(server)
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// Whether the server answering on the port signs with the key pair this
+    /// process's child was started with.
+    fn signs_with_our_key(&self) -> bool {
+        let Ok(ours) = std::fs::read_to_string(self.dir.path().join("keys/id_ecdsa.pub")) else {
+            return false;
+        };
+        let answered = retry_transport(|| {
+            ureq::get(format!("{}/v1/identity/public-key", self.host()))
+                .call()?
+                .body_mut()
+                .read_to_string()
+        });
+        matches!(answered, Ok((theirs, _)) if theirs.trim() == ours.trim())
     }
 
     fn host(&self) -> String {

@@ -32,7 +32,7 @@ mod common;
 
 use common::spacetime_instance::{
     column, describe, instance_tests_should_run, is_transport_error, module_path,
-    spacetime_available_or_skip, spacetime_command, Instance, COVERAGE_ENV_VARS,
+    spacetime_available_or_skip, spacetime_command, Instance, Server, COVERAGE_ENV_VARS,
 };
 use dispatch_tui::process::{ProcessRunner, RealProcessRunner};
 use dispatch_tui::sync::{SharedRows, SpacetimeSdkConnector, StoreConnector, SubscriptionRequest};
@@ -166,6 +166,21 @@ fn the_cli_does_not_inherit_the_tests_coverage_flags() {
             "{var} not removed: {removed:?}"
         );
     }
+}
+
+/// A server already answering on the port is another run's, however long
+/// the new one's own process stays up: adopting it is how a test lost its
+/// store mid-run to "Connection refused" (task #99742).
+#[test]
+fn a_port_another_server_answers_on_is_not_adopted() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+    let theirs = Server::start();
+    assert!(
+        Server::try_start_on(theirs.port()).is_none(),
+        "a start on a taken port adopted the server already there"
+    );
 }
 
 /// Left to itself, `spacetime start` signs every login with
