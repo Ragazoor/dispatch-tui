@@ -229,6 +229,6 @@ fn ci_builds_the_in_memory_reducer_tests_with_their_toolchain() {
     );
     assert!(
         ci.contains("spacetime/module-tests/target"),
-        "CI must cache the test crate's own target dir: it is ~25 GB and minutes to build cold"
+        "CI must cache the test crate's own target dir: it is ~5 GB and minutes to build cold"
     );
 }
