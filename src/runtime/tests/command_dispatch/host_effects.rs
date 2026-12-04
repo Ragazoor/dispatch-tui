@@ -216,6 +216,27 @@ async fn dispatch_usage_record_writes_the_event_in_the_background() {
 // --- BudgetCommand -----------------------------------------------------
 
 #[tokio::test]
+async fn dispatch_budget_refresh_reports_a_corrupt_snapshot_naming_the_file() {
+    let mut h = quiet_harness().await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rate-limits.json");
+    std::fs::write(&path, "{not json").unwrap();
+    h.rt.budget_snapshot_path = path.clone();
+
+    h.dispatch(Command::Budget(
+        crate::tui::commands::BudgetCommand::Refresh,
+    ))
+    .await;
+
+    match h.next_msg().await {
+        Message::Budget(crate::tui::messages::BudgetMessage::Updated(Err(error))) => {
+            assert!(error.contains(&path.display().to_string()), "{error}");
+        }
+        other => panic!("expected an unreadable snapshot, got {other:?}"),
+    }
+}
+
+#[tokio::test]
 async fn dispatch_budget_refresh_reads_the_snapshot_file_off_the_event_loop() {
     let mut h = quiet_harness().await;
     let dir = tempfile::tempdir().unwrap();

@@ -73,6 +73,18 @@ fn a_launch_outside_tmux_that_cannot_ask_tmux_is_refused() {
 }
 
 #[test]
+fn a_launch_outside_tmux_with_no_tmux_installed_says_to_install_it() {
+    let runner = MockProcessRunner::new(vec![Err(anyhow::Error::new(std::io::Error::from(
+        std::io::ErrorKind::NotFound,
+    ))
+    .context("failed to spawn tmux"))]);
+    assert_eq!(
+        plan_launch(launch_context_outside(&runner), argv()),
+        LaunchPlan::Refuse(StartupAbort::TmuxUnavailable)
+    );
+}
+
+#[test]
 fn plan_launch_inside_tmux_continues_in_this_process() {
     let plan = plan_launch(inside("work", BoardWindowRole::NotTheBoard), argv());
     assert_eq!(

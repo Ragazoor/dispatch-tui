@@ -75,7 +75,7 @@ pub enum LaunchContext {
         session_exists: bool,
     },
     /// Not inside tmux, and tmux could not say whether that session exists.
-    OutsideUnanswered,
+    OutsideUnanswered { failure: SessionLaunchFailure },
     /// Inside a session. Which session it is, and what this process's own
     /// window is to the board.
     Inside {
@@ -428,7 +428,7 @@ pub fn plan_launch(ctx: LaunchContext, argv: Vec<String>) -> LaunchPlan {
             session: SESSION_NAME.to_string(),
             argv,
         },
-        LaunchContext::OutsideUnanswered => LaunchPlan::Refuse(StartupAbort::LaunchRejected),
+        LaunchContext::OutsideUnanswered { failure } => LaunchPlan::Refuse(failure.into()),
         LaunchContext::Outside { .. } => LaunchPlan::EnterSession {
             session: SESSION_NAME.to_string(),
             argv,
@@ -457,7 +457,13 @@ pub(crate) fn launch_context_outside(runner: &dyn ProcessRunner) -> LaunchContex
         Ok(session_exists) => LaunchContext::Outside { session_exists },
         Err(e) => {
             tracing::error!("{e:#}");
-            LaunchContext::OutsideUnanswered
+            let failure = e
+                .chain()
+                .find_map(|cause| cause.downcast_ref::<std::io::Error>())
+                .map_or(SessionLaunchFailure::LaunchRejected, |io| {
+                    classify_launch_error(io.kind())
+                });
+            LaunchContext::OutsideUnanswered { failure }
         }
     }
 }

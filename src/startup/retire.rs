@@ -178,9 +178,7 @@ pub(super) fn pane_process_alive(pid: u32) -> bool {
     })
 }
 
-/// Whether the session is still there. A tmux that cannot say stops the launch
-/// like a window that would not close: taking the session as discarded would
-/// send the launch down the create path past a board that may still run.
+/// Whether the session is still there (`SessionLauncher.session_query_failure`).
 fn session_outcome(session: &str, runner: &dyn ProcessRunner) -> RetireOutcome {
     match tmux::session_exists(session, runner) {
         Ok(true) => RetireOutcome::SessionReady,

@@ -519,8 +519,7 @@ pub fn pane_pid(pane: &PaneId, runner: &dyn ProcessRunner) -> Option<u32> {
 /// against somebody else's windows.
 ///
 /// Any non-zero exit is "no": tmux exits 1 both for no such session and for no
-/// server at all. A query that cannot run or does not answer in time is an
-/// error.
+/// server at all.
 pub fn session_exists(session: &str, runner: &dyn ProcessRunner) -> anyhow::Result<bool> {
     let target = format!("={session}");
     let output = runner

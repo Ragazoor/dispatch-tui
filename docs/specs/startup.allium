@@ -249,12 +249,15 @@ contract SessionLauncher {
     -- when it was set.
     publish_board_store: (address: String) -> Boolean
 
-    -- Whether a session of this name exists right now. A tmux that cannot be
-    -- asked (it does not run, or does not answer in time) gives no answer:
-    -- the launch from outside tmux aborts with launch_rejected, and a retire
-    -- reports board_window_survived, as for any lookup that cannot say the
-    -- board is gone. Neither reads it as "no session".
+    -- Whether a session of this name exists right now. Meaningful only while
+    -- session_query_failure is null.
     session_exists: (session: String) -> Boolean
+
+    -- Why tmux could not be asked whether that session exists (it is not
+    -- installed, or did not answer in time), else null. A retire that gets
+    -- one reports board_window_survived, as for any lookup that cannot say
+    -- the board is gone; it is never read as "no session".
+    session_query_failure: (session: String) -> SessionLaunchFailure?
 
     -- Whether the launching process is a shell sharing the board's window with
     -- a board that is already there — the one case where retiring that window
@@ -1056,9 +1059,23 @@ rule RefuseWhenTheSessionCannotBeIdentified {
         -- remedy sends them to close a window that may not exist.
 }
 
+rule RefuseWhenTmuxCannotSayWhetherTheSessionExists {
+    when: LaunchBoard(operator)
+    requires: not inside_tmux_session
+              and session_query_failure(config.session_name) != null
+
+    ensures: StartupAborted(reason: session_query_failure(config.session_name))
+
+    @guidance
+        -- tmux_unavailable when tmux is not installed, launch_rejected when it
+        -- did not answer. Taking it as "no session" would send the launch down
+        -- the create path past a board that may still run.
+}
+
 rule LaunchBoardBySupplyingASession {
     when: LaunchBoard(operator)
     requires: not inside_tmux_session
+              and session_query_failure(config.session_name) = null
               and not session_exists(config.session_name)
 
     ensures: EnterSession(session: config.session_name)
@@ -1090,6 +1107,7 @@ rule LaunchBoardBySupplyingASession {
 rule RestartTheBoardInTheExistingSession {
     when: LaunchBoard(operator)
     requires: not inside_tmux_session
+              and session_query_failure(config.session_name) = null
               and session_exists(config.session_name)
 
     ensures: RetireBoardWindow(operator, session: config.session_name)

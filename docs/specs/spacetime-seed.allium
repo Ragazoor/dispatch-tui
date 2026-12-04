@@ -323,6 +323,10 @@ entity Snapshot {
     -- 0 when there are none.
     burn_ceiling(t): if t = tasks: max(highest_id(tasks), highest_kept_task_id(extracts)) else: highest_id(t)
     rows_claiming_ids(t): if t = tasks: rows_in(tasks) + rows_in(archived_tasks) else: rows_in(t)
+    -- Of those rows, the ones whose `id` is absent or not an integer
+    -- (rows_without_integer_id, a black box, 0 for a table that generates no
+    -- ids and shares none): burn_ceiling cannot count them.
+    rows_missing_ids(t): if t = tasks: rows_without_integer_id(extracts, tasks) + rows_without_integer_id(extracts, archived_tasks) else: rows_without_integer_id(extracts, t)
 
     -- Completeness is table-level, not row-level: every shared table appears,
     -- even when it appears empty. An empty extract and a missing extract are
@@ -471,7 +475,7 @@ rule RestoreSnapshot {
     requires: not snapshot.extracts.any(e => columns_differ_as_sets(e.columns, store_columns(e.table)))
     requires: snapshot.extracts.count = config.shared_table_count
     requires: not snapshot.extracts.any(e => (e.table = tasks or e.table = epics) and e.rows.any(r => row_status(r) in sync/config.removed_statuses))
-    requires: not snapshot.extracts.any(e => snapshot.burn_ceiling(e.table) < 0 or snapshot.burn_ceiling(e.table) > snapshot.rows_claiming_ids(e.table) * config.max_ceiling_per_row)
+    requires: not snapshot.extracts.any(e => snapshot.rows_missing_ids(e.table) > 0 or snapshot.burn_ceiling(e.table) < 0 or snapshot.burn_ceiling(e.table) > snapshot.rows_claiming_ids(e.table) * config.max_ceiling_per_row)
 
     ensures:
         BurnIdSequences(snapshot: snapshot)
@@ -828,7 +832,7 @@ rule RefuseImplausibleCeiling {
     requires: not snapshot.extracts.any(e => columns_differ_as_sets(e.columns, store_columns(e.table)))
     requires: snapshot.extracts.count = config.shared_table_count
     requires: not snapshot.extracts.any(e => (e.table = tasks or e.table = epics) and e.rows.any(r => row_status(r) in sync/config.removed_statuses))
-    requires: snapshot.extracts.any(e => snapshot.burn_ceiling(e.table) < 0 or snapshot.burn_ceiling(e.table) > snapshot.rows_claiming_ids(e.table) * config.max_ceiling_per_row)
+    requires: snapshot.extracts.any(e => snapshot.rows_missing_ids(e.table) > 0 or snapshot.burn_ceiling(e.table) < 0 or snapshot.burn_ceiling(e.table) > snapshot.rows_claiming_ids(e.table) * config.max_ceiling_per_row)
 
     ensures: RestoreRefused(operator: operator, refusal: Refusal{reason: incomplete, detail: refusal_detail(snapshot)})
 
