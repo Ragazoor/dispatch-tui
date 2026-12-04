@@ -81,7 +81,7 @@ fn finish_task_rebase_conflict_in_stdout_returns_rebase_conflict() {
 
     let err = result.unwrap_err();
     assert!(
-        matches!(err, FinishError::RebaseConflict { ref files, .. } if files == &["lib.rs".to_string()]),
+        matches!(err, FinishError::RebaseConflict { files: Ok(ref files), .. } if files == &["lib.rs".to_string()]),
         "CONFLICT in stdout should map to RebaseConflict naming lib.rs, got: {err}"
     );
     assert!(
@@ -222,5 +222,17 @@ fn finish_task_bounds_the_conflict_abort_path() {
     assert!(
         timeouts.iter().all(|t| t.is_some()),
         "the conflict read and the abort must be bounded too, got: {timeouts:?}"
+    );
+}
+
+#[test]
+fn a_conflict_whose_files_cannot_be_listed_says_why() {
+    let err = FinishError::RebaseConflict {
+        branch: "task-1".to_string(),
+        files: Err("git could not run".to_string()),
+    };
+    assert_eq!(
+        err.to_string(),
+        "Rebase conflict on task-1 (the conflicted files could not be listed: git could not run) — resolve and try again"
     );
 }

@@ -356,7 +356,7 @@ fn abort_after_conflict_reads_the_conflicts_before_aborting() {
     ]);
     let timeout = std::time::Duration::from_secs(3);
     let files = abort_after_conflict(&runner, "/wt", "merge", timeout);
-    assert_eq!(files, ["src/a.rs"]);
+    assert_eq!(files.unwrap(), ["src/a.rs"]);
     assert_eq!(
         runner.flattened_calls(),
         ["git -C /wt status --porcelain", "git -C /wt merge --abort"]
@@ -371,7 +371,19 @@ fn abort_after_conflict_still_aborts_when_status_cannot_run() {
         MockProcessRunner::ok(),
     ]);
     let files = abort_after_conflict(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT);
-    assert!(files.is_empty());
+    let error = files.unwrap_err();
+    assert!(error.contains("spawn failed"), "{error}");
+    assert_eq!(runner.flattened_calls()[1], "git -C /wt rebase --abort");
+}
+
+#[test]
+fn abort_after_conflict_names_a_status_that_exits_non_zero() {
+    let runner = MockProcessRunner::new(vec![
+        MockProcessRunner::fail("fatal: index file corrupt"),
+        MockProcessRunner::ok(),
+    ]);
+    let error = abort_after_conflict(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT).unwrap_err();
+    assert!(error.contains("index file corrupt"), "{error}");
     assert_eq!(runner.flattened_calls()[1], "git -C /wt rebase --abort");
 }
 

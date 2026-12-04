@@ -59,7 +59,7 @@ fn finish_task_rebase_conflict() {
     assert!(
         matches!(
             err,
-            FinishError::RebaseConflict { ref files, .. } if files == &["src/main.rs".to_string()]
+            FinishError::RebaseConflict { files: Ok(ref files), .. } if files == &["src/main.rs".to_string()]
         ),
         "expected RebaseConflict naming src/main.rs, got: {err}"
     );

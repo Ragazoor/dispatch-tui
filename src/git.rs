@@ -164,17 +164,18 @@ pub(crate) fn abort_merge_if_in_progress(
 /// The paths are read from `git status --porcelain` *before* the abort,
 /// because the abort clears them (`ConflictFilesCapturedBeforeAbort`). The
 /// order is the whole point of this helper: both conflict paths share it so
-/// neither can reorder it. A status read that fails yields no paths; the
-/// abort runs regardless.
+/// neither can reorder it. The abort runs even when the status read fails.
 pub(crate) fn abort_after_conflict(
     runner: &dyn ProcessRunner,
     dir: &str,
     operation: &str,
     timeout: Duration,
-) -> Vec<String> {
-    let conflicted = git_in(runner, dir, &["status", "--porcelain"], timeout)
-        .map(|output| parse_unmerged_files(&output))
-        .unwrap_or_default();
+) -> Result<Vec<String>, String> {
+    let conflicted = match git_checked(runner, dir, &["status", "--porcelain"], timeout) {
+        Ok(output) => Ok(parse_unmerged_files(&output)),
+        Err(GitFailure::Exit(output)) => Err(format!("git status failed: {}", git_error(&output))),
+        Err(GitFailure::Spawn(e)) => Err(format!("{COULD_NOT_RUN_GIT} for git status: {e:#}")),
+    };
     abort(runner, dir, operation, timeout);
     conflicted
 }

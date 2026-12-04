@@ -314,7 +314,7 @@ fn finish_script_matches_a_conflicting_rebase_on_either_stream() {
     ] {
         let err = assert_finish_matches(&script).unwrap_err();
         assert!(
-            matches!(err, FinishError::RebaseConflict { ref files, .. }
+            matches!(err, FinishError::RebaseConflict { files: Ok(ref files), .. }
                     if files == &["lib.rs".to_string()]),
             "a conflict shape must name its files, got: {err}"
         );

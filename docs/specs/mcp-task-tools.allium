@@ -1949,7 +1949,8 @@ rule WrapUpViaMcp {
         --     or the backstop has finished it. done: the rebase success text
         --     with the row's id as the token. failed: an INTERNAL_ERROR
         --     "session_wrap-up failed: <reason>" — a conflict's reason names the
-        --     conflicted files, and the module has set the conflict
+        --     conflicted files, or git's error when they could not be listed
+        --     (the rebase is aborted either way), and the module has set the conflict
         --     sub_status; "timed out", "deadline passed", "host restarted"
         --     and a host-side internal error (the rebase worker died) read
         --     the same way, and the agent calls session_wrap-up again once the cause

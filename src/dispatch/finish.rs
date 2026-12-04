@@ -22,7 +22,8 @@ pub enum FinishError {
     },
     RebaseConflict {
         branch: String,
-        files: Vec<String>,
+        /// The conflicted files, or why `git status` could not list them.
+        files: Result<Vec<String>, String>,
     },
     Other(String),
 }
@@ -40,10 +41,10 @@ impl std::fmt::Display for FinishError {
                 files.join(", ")
             ),
             FinishError::RebaseConflict { branch, files } => {
-                let location = if files.is_empty() {
-                    String::new()
-                } else {
-                    format!(" in {}", files.join(", "))
+                let location = match files {
+                    Ok(files) if files.is_empty() => String::new(),
+                    Ok(files) => format!(" in {}", files.join(", ")),
+                    Err(e) => format!(" (the conflicted files could not be listed: {e})"),
                 };
                 write!(f, "Rebase conflict on {branch}{location} — resolve and try again")
             }
