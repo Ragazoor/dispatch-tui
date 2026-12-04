@@ -4,9 +4,7 @@
 //! (`learnings.allium: ReScopeLearningsOnEpicDelete`). One person uses the store: every learning is served
 //! to everyone (`docs/plans/2026-11-23-remove-workspaces.md`, R2).
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

@@ -1,9 +1,7 @@
 //! Feed ingestion, retired feed items and the delete guards, run against the
 //! in-memory store. Twins of `tests/spacetime_module/feeds.rs`.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

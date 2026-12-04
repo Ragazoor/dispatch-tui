@@ -6,8 +6,7 @@
 //! subscriber that is not the caller and answers a missing epic as missing;
 //! `claim_store_owner` records a publisher only while none is recorded.
 
-mod common;
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 

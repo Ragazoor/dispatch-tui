@@ -1,9 +1,7 @@
 //! `ensure_managed_epics`, run against the in-memory store. Twins of
 //! `tests/spacetime_module/managed_epics.rs`.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

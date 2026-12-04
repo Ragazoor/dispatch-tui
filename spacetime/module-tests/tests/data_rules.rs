@@ -1,9 +1,7 @@
 //! Data rules the reducers enforce, run against the in-memory store. Twins of
 //! the live-store cases in `tests/spacetime_module/data_rules.rs`.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

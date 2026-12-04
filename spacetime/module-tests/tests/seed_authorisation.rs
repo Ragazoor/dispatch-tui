@@ -4,8 +4,7 @@
 //! it is the one door that skips every permission rule. Only the store's own
 //! identity or its publisher (stamped at `init`) may use it; a board may not.
 
-mod common;
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 

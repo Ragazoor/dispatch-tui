@@ -2,9 +2,7 @@
 //! latest wins, and a verdict needs a retrieval for the same task
 //! (`learnings.allium: RateLearningViaMcp`).
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

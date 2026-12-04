@@ -3,9 +3,7 @@
 //! ClaimPollOwner`, `OverridePollOwner`), run against the in-memory store. Twins of the in-memory caller's
 //! `src/sync/memory_caller/tests/feed_authority.rs`.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

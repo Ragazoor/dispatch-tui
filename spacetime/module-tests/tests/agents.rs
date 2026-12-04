@@ -2,9 +2,7 @@
 //! current agent (`agents.allium`, agents A1, A4 and A17), run against the in-memory
 //! store. Each test drives the reducers a board calls and reads the rows back.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

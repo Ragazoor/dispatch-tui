@@ -2,9 +2,7 @@
 //! store: the refresh a non-owner host asks of the poll owner, and the teardown
 //! a stale delete asks of the host that holds a removed task's worktree.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

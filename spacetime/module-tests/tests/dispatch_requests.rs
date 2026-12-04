@@ -5,9 +5,7 @@
 //! wants the timer to fire calls `expire_dispatch_request` with the timer row,
 //! as the live host would.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

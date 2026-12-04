@@ -2,9 +2,7 @@
 //! store arms `next_due` from its own clock and a client cannot plant one, so
 //! these move `TestClock` past it instead of waiting.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

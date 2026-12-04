@@ -2,9 +2,7 @@
 //! `already_retried`, `TaskEnteringReviewIsLogged`), run against the
 //! in-memory store.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

@@ -3,9 +3,7 @@
 //! store. The pure rules are pinned by the module's own unit tests; here it is
 //! the transaction.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

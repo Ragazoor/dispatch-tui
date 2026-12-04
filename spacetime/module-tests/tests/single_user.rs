@@ -3,9 +3,7 @@
 //! membership, role or private item stands between two identities. Every test
 //! runs on a bare store, with no workspace at all.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

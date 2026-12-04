@@ -1,9 +1,7 @@
 //! Batch sub-status, phoenix respawn and host registration, run against the
 //! in-memory store. Twins of `tests/spacetime_module/epics_and_hosts.rs`.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

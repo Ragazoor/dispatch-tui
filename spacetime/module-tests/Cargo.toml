@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 description = "In-memory reducer tests for the SpacetimeDB module (2.12 test-utils)"
+autotests = false
 
 # Compiles the module's own `src/lib.rs` as a plain rlib, so the in-memory
 # store (`spacetimedb` feature `test-utils`) can run the real reducers. It must
@@ -18,6 +19,16 @@ description = "In-memory reducer tests for the SpacetimeDB module (2.12 test-uti
 [lib]
 name = "dispatch_spacetime_module"
 path = "../module/src/lib.rs"
+# The module's own unit tests run in `spacetime/module/`; here they would link
+# V8 into a second test binary.
+test = false
+doctest = false
+
+# One test binary for every file in `tests/`, each a module of `tests/main.rs`:
+# cargo links V8 into each test binary, about 630 MB apiece.
+[[test]]
+name = "reducers"
+path = "tests/main.rs"
 
 [dependencies]
 spacetimedb = { version = "2.12", features = ["test-utils"] }

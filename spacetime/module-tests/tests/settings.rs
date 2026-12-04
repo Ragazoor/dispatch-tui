@@ -1,9 +1,7 @@
 //! Per-host settings (`docs/specs/settings.allium`), run against the
 //! in-memory store. Twins of `tests/spacetime_module/settings.rs`.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;

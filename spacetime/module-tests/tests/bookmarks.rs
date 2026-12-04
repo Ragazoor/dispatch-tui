@@ -1,9 +1,7 @@
 //! Task bookmarks (`core.allium: Bookmark`; `tasks.allium: SetBookmark`,
 //! `BookmarkEndsWithTheTaskFinishing`), run against the in-memory store.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
