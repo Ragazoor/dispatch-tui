@@ -1902,6 +1902,20 @@ invariant UniqueRepoGroupPerParent {
                 implies b.origin != repo_group
 }
 
+-- Every epic's parent is an epic the store holds. A create or a reparent
+-- naming a missing parent is refused before anything is written (epics.allium:
+-- CreateEpic, UpdateEpicViaMcp), and a delete takes the doomed epic's whole
+-- subtree with it (epics.allium: DeleteEpic, tasks.allium: BatchDelete), so
+-- no child outlives its parent. The one write that copies a parent as given
+-- is a restore (spacetime-seed.allium), which writes a snapshot's epics in
+-- batches by id, where a child may come before its parent. Rows written before
+-- this held are not repaired, so a reader still meets a parent it cannot
+-- resolve and reads it as no parent (epics.allium: GetEpicViaMcp).
+invariant EveryParentEpicExists {
+    for e in Epics:
+        e.parent != null implies e.parent in Epics
+}
+
 -- Rows of one repository share its verify command: rows with the same
 -- non-null github_path are one repository on several machines, whatever host
 -- owns them. The store

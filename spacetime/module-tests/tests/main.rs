@@ -7,6 +7,7 @@ mod bookmarks;
 mod close_task;
 mod data_rules;
 mod dispatch_requests;
+mod epic_parents;
 mod epics_and_hosts;
 mod feed_authority;
 mod feed_requests;

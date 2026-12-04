@@ -668,6 +668,51 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         same_epic(deep_root);
         same_epic(parent);
 
+        // -- EveryParentEpicExists: no write leaves a dangling parent ------------
+        let missing = 987_654;
+        let real_err = real.create_epic(owned_epic(missing)).await.unwrap_err();
+        let mem_err = mem.create_epic(owned_epic(missing)).await.unwrap_err();
+        assert!(
+            format!("{real_err:#}").contains(&format!("{mem_err:#}"))
+                || format!("{mem_err:#}").contains(&format!("{real_err:#}")),
+            "real {real_err:#} vs memory {mem_err:#}"
+        );
+        let to_missing = bindings::EpicPatch {
+            parent_epic_id: Some(missing),
+            ..blank_epic_patch()
+        };
+        refused(
+            real.update_epic(EpicId(parent), to_missing.clone())
+                .await
+                .unwrap(),
+            mem.update_epic(EpicId(parent), to_missing).await.unwrap(),
+        );
+        same_epic(parent);
+        let doomed_root = real.create_epic(owned_epic(0)).await.unwrap().0;
+        mem.align_next_epic_id(doomed_root);
+        assert_eq!(mem.create_epic(owned_epic(0)).await.unwrap().0, doomed_root);
+        wait_for!(rows_real.epic(EpicId(doomed_root)).is_some());
+        let doomed_child = real.create_epic(owned_epic(doomed_root)).await.unwrap().0;
+        mem.align_next_epic_id(doomed_child);
+        assert_eq!(
+            mem.create_epic(owned_epic(doomed_root)).await.unwrap().0,
+            doomed_child
+        );
+        wait_for!(rows_real.epic(EpicId(doomed_child)).is_some());
+        real.batch_delete(vec![], vec![EpicId(doomed_root)])
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        mem.batch_delete(vec![], vec![EpicId(doomed_root)])
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        wait_for!(rows_real.epic(EpicId(doomed_child)).is_none());
+        same_epic(doomed_root);
+        same_epic(doomed_child);
+
         // -- a status move with no sub_status resets it (SubStatusAutoreset) ---
         let lone = bindings::Task {
             title: "status only".into(),
