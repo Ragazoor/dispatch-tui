@@ -78,19 +78,24 @@ pub(super) fn value_or_bail<T>(
 }
 
 /// Fold a raw reducer answer into `Some`/`None` — `None` for the ordinary
-/// refusal `try_record_stop` uses as its `NoOp`, and ALSO for a transport
-/// `InternalError`, mirroring [`outcome_of`]'s identical fold for every other
-/// reducer that has a real refusal to answer with.
+/// refusal `try_record_stop` uses as its `NoOp`. An `InternalError` (a
+/// reducer that trapped) is not a refusal and is an error, as in
+/// [`value_or_bail`].
 pub(super) fn flag_or_refused<T>(
     result: std::result::Result<
         std::result::Result<(), String>,
         spacetimedb_sdk::__codegen::InternalError,
     >,
+    what: &str,
     value: impl FnOnce() -> T,
-) -> Option<T> {
+) -> anyhow::Result<Option<T>> {
     match result {
-        Ok(Ok(())) => Some(value()),
-        Ok(Err(_)) | Err(_) => None,
+        Ok(Ok(())) => Ok(Some(value())),
+        Ok(Err(_)) => Ok(None),
+        Err(why) => {
+            tracing::warn!("the shared store could not answer {what}: {why}");
+            Err(anyhow!("the shared store could not answer {what}: {why}"))
+        }
     }
 }
 

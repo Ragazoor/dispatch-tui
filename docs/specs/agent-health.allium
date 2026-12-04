@@ -383,7 +383,8 @@ rule ToggleNotifications {
 -- nothing of a task's state from the refusal.
 -- What the hook command then reports differs. Stop and UserPromptSubmit
 -- read any refusal as a no-op, the same as a task that is not running, so
--- the hook exits 0. The others report it as RejectedEventIsDroppedToo says:
+-- the hook exits 0. A store that could not answer (a reducer that trapped)
+-- is not a refusal: Stop reports it as an error, as the others do. The others report it as RejectedEventIsDroppedToo says:
 -- the hook exits non-zero, which Claude Code shows as a non-blocking hook
 -- error, and the agent's own tool call or turn goes on.
 

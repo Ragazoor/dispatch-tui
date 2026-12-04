@@ -1092,14 +1092,14 @@ impl ReducerCaller for SdkReducerCaller {
                 move |ctx, result| {
                     fire(
                         tx,
-                        flag_or_refused(result, || {
+                        flag_or_refused(result, "the stop", || {
                             held_task(&ctx.db, id).is_some_and(|t| is_review(&t.status))
                         }),
                     );
                 },
             )
         })
-        .await
+        .await?
     }
 
     async fn expire_background_wait(&self, id: TaskId) -> anyhow::Result<ReducerOutcome> {

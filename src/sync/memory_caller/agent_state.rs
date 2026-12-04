@@ -303,7 +303,8 @@ impl MemoryReducerCaller {
             return Ok(None);
         };
         // The live store reads every refusal as `None`
-        // (`sdk_connector::outcome::flag_or_refused`), the host check's too.
+        // (`sdk_connector::outcome::flag_or_refused`), the host check's too;
+        // a trap is an error there, and the memory caller has none.
         if self.acting_for_task_host(&tables, &row).is_err() {
             return Ok(None);
         }

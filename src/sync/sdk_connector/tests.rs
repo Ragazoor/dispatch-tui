@@ -122,10 +122,14 @@ fn value_or_bail_separates_a_refusal_from_a_transport_failure() {
 }
 
 #[test]
-fn a_flag_is_none_for_a_refusal_and_for_a_transport_error() {
-    assert_eq!(flag_or_refused(Ok(Ok(())), || 1), Some(1));
-    assert_eq!(flag_or_refused(Ok(Err("no".into())), || 1), None);
-    assert_eq!(flag_or_refused(transport_error(), || 1), None);
+fn a_flag_is_none_for_a_refusal_and_an_error_for_a_transport_failure() {
+    assert_eq!(flag_or_refused(Ok(Ok(())), "the stop", || 1).unwrap(), Some(1));
+    assert_eq!(
+        flag_or_refused(Ok(Err("no".into())), "the stop", || 1).unwrap(),
+        None
+    );
+    let failed = flag_or_refused(transport_error(), "the stop", || 1).unwrap_err();
+    assert!(failed.to_string().contains("could not answer the stop"), "{failed}");
 }
 
 #[test]
