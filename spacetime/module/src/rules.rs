@@ -443,7 +443,9 @@ use super::*;
 /// (`tasks.allium: OrchestratorMoveKeepsAWorkingAgent`), and an
 /// `orchestrator:` actor must name an orchestrator the store holds
 /// (`ActorNamesAHeldOrchestrator`). A board on an older build mirrors writes
-/// the store refuses.
+/// the store refuses. A task keeps its created change and its newest
+/// `TASK_CHANGES_KEPT` others (`core.allium: TaskChangesKeepTheNewest`); a
+/// board on an older build would mirror changes the store dropped.
 ///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
 pub const RULES_VERSION: i64 = 81;

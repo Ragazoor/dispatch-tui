@@ -55,7 +55,9 @@ fn orchestrator_over(store: &Store, epic: i64) -> String {
         .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
         .expect("switch on");
     store
-        .call("alice", |ctx| ensure_orchestrator(ctx, epic, HOST_A.to_string()))
+        .call("alice", |ctx| {
+            ensure_orchestrator(ctx, epic, HOST_A.to_string())
+        })
         .expect("ensure");
     store
         .db()
@@ -94,7 +96,12 @@ fn an_orchestrator_actor_naming_no_orchestrator_is_refused() {
 
     let why = store
         .call("alice", |ctx| {
-            patch_task(ctx, task, status_patch("review"), orchestrator_actor("maja2"))
+            patch_task(
+                ctx,
+                task,
+                status_patch("review"),
+                orchestrator_actor("maja2"),
+            )
         })
         .unwrap_err();
 
@@ -303,9 +310,48 @@ fn a_close_names_its_caller() {
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     let actor = orchestrator_actor(&orchestrator_over(&store, epic));
     store
-        .call("alice", |ctx| close_task(ctx, task, HOST_A.into(), actor.clone()))
+        .call("alice", |ctx| {
+            close_task(ctx, task, HOST_A.into(), actor.clone())
+        })
         .expect("close");
     assert!(changes(&store, task).contains(&change("status", "backlog", "done", &actor)));
+}
+
+#[test]
+fn a_task_keeps_its_created_change_and_its_newest_others() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    store
+        .call("alice", |ctx| {
+            create_task(ctx, epic_task("t", epic, "backlog"), agent_actor("ismail4"))
+        })
+        .expect("create");
+    let task = store.max_task_id();
+    let mut written = Vec::new();
+    for n in 0..TASK_CHANGES_KEPT / 2 + 3 {
+        store
+            .call("alice", |ctx| {
+                mark_task_ready(ctx, task, READY_MARKER_OPERATOR.into(), String::new())
+            })
+            .expect("mark");
+        written.push(change("ready", "", "ready", "operator"));
+        let actor = format!("agent:a{n}");
+        store
+            .call("alice", |ctx| clear_ready_mark(ctx, task, actor.clone()))
+            .expect("clear");
+        written.push(change("ready", "ready", "", &actor));
+    }
+    let recorded = changes(&store, task);
+    assert_eq!(recorded.len(), TASK_CHANGES_KEPT + 1);
+    assert_eq!(
+        recorded[0],
+        change("created", "", "backlog", "agent:ismail4")
+    );
+    assert_eq!(
+        recorded[1..],
+        written[written.len() - TASK_CHANGES_KEPT..],
+        "the oldest others went first"
+    );
 }
 
 #[test]

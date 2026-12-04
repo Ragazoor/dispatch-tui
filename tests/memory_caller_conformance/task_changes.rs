@@ -163,6 +163,28 @@ fn memory_caller_records_task_changes_like_the_real_module() {
         assert_eq!(expected.first().map(|c| c.3.as_str()), Some("agent:ismail4"));
         wait_for!(changes_of(&rows_real, task) == expected);
 
+        // core.allium: TaskChangesKeepTheNewest.
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            for _ in 0..dispatch_spacetime_module::TASK_CHANGES_KEPT / 2 + 1 {
+                caller
+                    .mark_task_ready(task, "operator".into(), String::new())
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+                caller
+                    .clear_ready_mark(task, "session".to_string())
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+            }
+        }
+        let kept = changes_of(&rows_mem, task);
+        assert_eq!(kept.len(), dispatch_spacetime_module::TASK_CHANGES_KEPT + 1);
+        assert_eq!(kept[0].0, "created");
+        wait_for!(changes_of(&rows_real, task) == kept);
+
         // A failed start: the claim names its caller, the reactor's release
         // names the reactor. A close names its caller.
         let second = bindings::Task {

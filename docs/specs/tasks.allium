@@ -1930,6 +1930,8 @@ rule TaskWriteRecordsItsChange {
         -- client calls to write a task carries the actor as an argument, and
         -- the client says who it acts for (ActorOfAClientWrite). A write the
         -- store makes on its own names its own actor (ActorOfAStoreWrite).
+        -- The same write drops the task's oldest changes past the cap,
+        -- its created change aside (core.allium: TaskChangesKeepTheNewest).
 }
 
 -- Who a client write names as its actor.

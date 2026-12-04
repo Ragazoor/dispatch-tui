@@ -9,6 +9,10 @@ pub const CHANGE_SUB_STATUS: &str = "sub_status";
 pub const CHANGE_EPIC: &str = "epic";
 pub const CHANGE_READY: &str = "ready";
 
+/// How many changes a task keeps besides its created one
+/// (`core.allium: TaskChangesKeepTheNewest`).
+pub const TASK_CHANGES_KEPT: usize = 50;
+
 pub const ACTOR_OPERATOR: &str = "operator";
 pub const ACTOR_SESSION: &str = "session";
 const AGENT_PREFIX: &str = "agent:";
@@ -176,6 +180,20 @@ pub fn ready_change_row(task_id: i64, set: bool, actor: &str, at: &str) -> TaskC
     }
 }
 
+/// The ids among one task's `changes` that `TaskChangesKeepTheNewest` drops:
+/// every one but the created change and the newest [`TASK_CHANGES_KEPT`].
+pub fn task_changes_past_the_cap<'a>(
+    changes: impl IntoIterator<Item = &'a TaskChange>,
+) -> Vec<i64> {
+    let mut ids: Vec<i64> = changes
+        .into_iter()
+        .filter(|c| c.field != CHANGE_CREATED)
+        .map(|c| c.id)
+        .collect();
+    ids.sort_unstable_by(|a, b| b.cmp(a));
+    ids.split_off(TASK_CHANGES_KEPT.min(ids.len()))
+}
+
 pub(crate) fn record_task_changes(
     ctx: &ReducerContext,
     prior: Option<&Task>,
@@ -185,12 +203,21 @@ pub(crate) fn record_task_changes(
     for row in task_change_rows(prior, next, actor, &now(ctx)) {
         ctx.db.task_changes().insert(row);
     }
+    trim_task_changes(ctx, next.id);
 }
 
 pub(crate) fn record_ready_change(ctx: &ReducerContext, task_id: i64, set: bool, actor: &str) {
     ctx.db
         .task_changes()
         .insert(ready_change_row(task_id, set, actor, &now(ctx)));
+    trim_task_changes(ctx, task_id);
+}
+
+fn trim_task_changes(ctx: &ReducerContext, task_id: i64) {
+    let changes: Vec<TaskChange> = ctx.db.task_changes().task_id().filter(&task_id).collect();
+    for id in task_changes_past_the_cap(&changes) {
+        ctx.db.task_changes().id().delete(id);
+    }
 }
 
 /// `TaskChangesGoWithTheTask`.

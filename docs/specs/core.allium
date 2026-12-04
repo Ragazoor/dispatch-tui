@@ -658,8 +658,9 @@ enum ChangeField {
 }
 
 -- TaskChange: one change to a task, and who made it (tasks.allium:
--- TaskWriteRecordsItsChange). Append-only. Kept as long as the task row
--- (TaskChangesGoWithTheTask). A snapshot does not carry it
+-- TaskWriteRecordsItsChange). Append-only. Kept no longer than the task row
+-- (TaskChangesGoWithTheTask), and only the newest few
+-- (TaskChangesKeepTheNewest). A snapshot does not carry it
 -- (spacetime-seed.allium).
 entity TaskChange {
     task: Task
@@ -1490,6 +1491,10 @@ entity ArchivedTask {
 
 config {
     tick_interval: Duration = 2.seconds
+    -- How many changes a task keeps besides its created one
+    -- (TaskChangesKeepTheNewest). The module's
+    -- spacetime/module/src/change_record.rs::TASK_CHANGES_KEPT.
+    task_changes_kept: Integer = 50
     -- An orchestrated epic's limit on task agents at once
     -- (orchestrators.allium, O7). An epic's own max_parallel replaces it.
     orchestrator_max_parallel: Integer = 3
@@ -1914,6 +1919,15 @@ invariant UniqueRepoGroupPerParent {
 invariant EveryParentEpicExists {
     for e in Epics:
         e.parent != null implies e.parent in Epics
+}
+
+-- A task keeps its created change and its newest config.task_changes_kept
+-- others. The write that records a change drops the oldest others past that
+-- in the same transaction (tasks.allium: TaskWriteRecordsItsChange), so no
+-- sweep is needed and the task's history always starts with who created it.
+invariant TaskChangesKeepTheNewest {
+    for t in Tasks:
+        (TaskChanges where task = t and field != created).count <= config.task_changes_kept
 }
 
 -- Rows of one repository share its verify command: rows with the same
