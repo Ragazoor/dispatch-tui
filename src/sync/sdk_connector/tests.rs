@@ -285,6 +285,43 @@ mod unconnected {
         assert_eq!(connector.take_drop().await, None);
     }
 
+    /// A subscription the store drops after applying it is a drop the next
+    /// step collects, so the session reconnects (sync.allium:
+    /// `ConnectionDropped`); before it applied, the error is the subscribe's
+    /// answer, not a drop.
+    #[tokio::test]
+    async fn a_subscription_error_after_it_applied_is_a_drop() {
+        let connector = connector();
+        let early = connector.watch_subscription();
+        assert!(!early.errored("refused"));
+        assert_eq!(connector.take_drop().await, None);
+
+        let watch = connector.watch_subscription();
+        watch.applied();
+        assert!(watch.errored("subscription dropped"));
+        assert_eq!(
+            connector.take_drop().await.as_deref(),
+            Some("the store dropped this board's subscription: subscription dropped")
+        );
+    }
+
+    /// A late error from a subscription the board has since replaced, or from
+    /// a connection it closed, is not this connection's outage.
+    #[tokio::test]
+    async fn a_superseded_subscriptions_error_is_not_a_drop() {
+        let connector = connector();
+        let replaced = connector.watch_subscription();
+        replaced.applied();
+        let _current = connector.watch_subscription();
+        assert!(!replaced.errored("late"));
+
+        let closed = connector.watch_subscription();
+        closed.applied();
+        connector.disconnect().await;
+        assert!(!closed.errored("late"));
+        assert_eq!(connector.take_drop().await, None);
+    }
+
     #[tokio::test]
     async fn disconnecting_forgets_a_pending_drop() {
         let connector = connector();

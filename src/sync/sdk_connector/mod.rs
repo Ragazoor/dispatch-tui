@@ -38,7 +38,7 @@ pub use callers::SdkReducerCaller;
 pub(in crate::sync) use queries::subscription_queries;
 
 use spacetimedb_sdk::{DbContext as _, SubscriptionHandle as _};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
@@ -85,6 +85,9 @@ pub struct SpacetimeSdkConnector {
     closed: Mutex<Option<oneshot::Receiver<()>>>,
     /// Set by [`StoreConnector::release`](crate::sync::connector::StoreConnector::release); refuses every later `connect`.
     released: AtomicBool,
+    /// Moves on every subscribe, install and disconnect, so only the current
+    /// subscription's error is read as a drop ([`connect::SubscriptionWatch`]).
+    subscription_generation: Arc<AtomicU64>,
 }
 
 impl SpacetimeSdkConnector {
@@ -97,6 +100,7 @@ impl SpacetimeSdkConnector {
             dropped: Arc::new(Mutex::new(None)),
             closed: Mutex::new(None),
             released: AtomicBool::new(false),
+            subscription_generation: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -121,6 +125,7 @@ impl SpacetimeSdkConnector {
         // that report must not surface as an outage of the connection that just
         // succeeded — which would take the board down one step after it came up.
         self.take_dropped();
+        self.supersede_subscription();
         *self.closed.lock().unwrap_or_else(|e| e.into_inner()) = Some(closed);
         *slot = Some(connection);
     }
@@ -151,6 +156,11 @@ impl SpacetimeSdkConnector {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take()
+    }
+
+    /// No subscription watched so far is current any more.
+    pub(super) fn supersede_subscription(&self) -> u64 {
+        self.subscription_generation.fetch_add(1, Ordering::SeqCst) + 1
     }
 
     pub(super) fn current(&self) -> Option<Arc<DbConnection>> {

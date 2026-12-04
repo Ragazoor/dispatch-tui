@@ -3,8 +3,8 @@
 
 use async_trait::async_trait;
 use spacetimedb_sdk::{DbContext, Identity, SubscriptionHandle as _, Table as _};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
 use crate::spacetime::bindings::{DbConnection, RulesVersionTableAccess as _, SubscriptionHandle};
@@ -145,6 +145,7 @@ impl StoreConnector for SpacetimeSdkConnector {
     }
 
     async fn disconnect(&self) {
+        self.supersede_subscription();
         let previous = self
             .connection
             .lock()
@@ -193,15 +194,22 @@ impl StoreConnector for SpacetimeSdkConnector {
         let (answer, applied) = answer_once::<Result<(), String>>();
         let on_error = answer.clone();
         let rows = Arc::clone(&self.rows);
+        let watch = Arc::new(self.watch_subscription());
+        let watch_applied = Arc::clone(&watch);
 
         let handle: SubscriptionHandle = connection
             .subscription_builder()
             .on_applied(move |ctx| {
                 super::wiring::seed_rows(&rows, &ctx.db);
                 rows.mark_seeded();
+                watch_applied.applied();
                 answer(Ok(()))
             })
-            .on_error(move |_ctx, error| on_error(Err(error.to_string())))
+            .on_error(move |_ctx, error| {
+                let reason = error.to_string();
+                watch.errored(&reason);
+                on_error(Err(reason))
+            })
             .subscribe(queries);
         self.replace_subscription(handle);
 
@@ -216,6 +224,50 @@ impl StoreConnector for SpacetimeSdkConnector {
                 CONNECT_TIMEOUT.as_secs()
             ))),
         }
+    }
+}
+
+impl SpacetimeSdkConnector {
+    /// Watch a new subscription, superseding the one before it.
+    pub(super) fn watch_subscription(&self) -> SubscriptionWatch {
+        SubscriptionWatch {
+            generation: self.supersede_subscription(),
+            current: Arc::clone(&self.subscription_generation),
+            applied: AtomicBool::new(false),
+            dropped: Arc::clone(&self.dropped),
+        }
+    }
+}
+
+/// What a subscription's `on_error` means. Before `on_applied` the error is
+/// the subscribe's answer; after it the SDK has dropped the subscription over
+/// a socket that stays open, and the error goes in the drop slot so the next
+/// `step` reconnects (`sync.allium: ConnectionDropped`).
+pub(super) struct SubscriptionWatch {
+    generation: u64,
+    current: Arc<AtomicU64>,
+    applied: AtomicBool,
+    dropped: Arc<Mutex<Option<String>>>,
+}
+
+impl SubscriptionWatch {
+    pub(super) fn applied(&self) {
+        self.applied.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether the error was recorded as a drop: only for an applied
+    /// subscription that is still the connector's current one.
+    pub(super) fn errored(&self, reason: &str) -> bool {
+        if !self.applied.load(Ordering::SeqCst)
+            || self.current.load(Ordering::SeqCst) != self.generation
+        {
+            return false;
+        }
+        let mut slot = self.dropped.lock().unwrap_or_else(|e| e.into_inner());
+        slot.get_or_insert_with(|| {
+            format!("the store dropped this board's subscription: {reason}")
+        });
+        true
     }
 }
 
