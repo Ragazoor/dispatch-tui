@@ -264,13 +264,13 @@ fn memory_caller_matches_the_real_reducers() {
         real.set_verify_command("/repo".into(), "host-a".into(), "cargo test".into())
             .await
             .unwrap();
-        wait_for!(rows_real.verify_command("/repo", "host-a").as_deref() == Some("cargo test"));
+        wait_for!(rows_real.verify_command("/repo", "host-a").unwrap().as_deref() == Some("cargo test"));
         mem.set_verify_command("/repo".into(), "host-a".into(), "cargo test".into())
             .await
             .unwrap();
         assert_eq!(
-            rows_real.verify_command("/repo", "host-a"),
-            rows_mem.verify_command("/repo", "host-a"),
+            rows_real.verify_command("/repo", "host-a").unwrap(),
+            rows_mem.verify_command("/repo", "host-a").unwrap(),
             "verify_command"
         );
 
@@ -454,15 +454,15 @@ fn memory_caller_matches_the_real_reducers() {
                 "a repo-path write for a host the sender does not own is refused: {real_out:?} / {mem_out:?}"
             );
         }
-        wait_for!(rows_real.verify_command("/code/x", "host-b").is_some());
+        wait_for!(rows_real.verify_command("/code/x", "host-b").unwrap().is_some());
         for host in ["host-a", "host-b"] {
             assert_eq!(
-                rows_real.verify_command("/code/x", host),
-                rows_mem.verify_command("/code/x", host),
+                rows_real.verify_command("/code/x", host).unwrap(),
+                rows_mem.verify_command("/code/x", host).unwrap(),
                 "verify_command is read from {host}'s own row"
             );
         }
-        assert_eq!(rows_real.verify_command("/code/x", "host-a"), None);
+        assert_eq!(rows_real.verify_command("/code/x", "host-a").unwrap(), None);
         assert_eq!(rows_real.repo_paths(), rows_mem.repo_paths(), "repo_paths");
         for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
             for host in ["host-a", "host-b"] {

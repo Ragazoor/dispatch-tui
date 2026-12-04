@@ -815,9 +815,18 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 .await
                 .unwrap();
         }
-        wait_for!(rows_real.verify_command("/home/b/api", "host-b").as_deref() == Some("make ci"));
+        wait_for!(
+            rows_real
+                .verify_command("/home/b/api", "host-b")
+                .unwrap()
+                .as_deref()
+                == Some("make ci")
+        );
         assert_eq!(
-            rows_mem.verify_command("/home/b/api", "host-b").as_deref(),
+            rows_mem
+                .verify_command("/home/b/api", "host-b")
+                .unwrap()
+                .as_deref(),
             Some("make ci")
         );
 

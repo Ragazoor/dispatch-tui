@@ -34,7 +34,7 @@ async fn verify_command_lookup_matches_task_repo_path() {
     let task = db.get_task(task_id).await.unwrap();
 
     // Use task.repo_path as the key, exactly as exec_dispatch_agent does.
-    let fetched = fetch_verify_command(&db, &task.repo_path).await;
+    let fetched = fetch_verify_command(&db, &task.repo_path).await.unwrap();
     assert_eq!(fetched.as_deref(), Some("cargo test"));
 }
 
@@ -42,7 +42,7 @@ async fn verify_command_lookup_matches_task_repo_path() {
 async fn verify_command_lookup_returns_none_for_unregistered_path() {
     let db = Store::open_in_memory().unwrap();
 
-    let fetched = fetch_verify_command(&db, "/not/registered").await;
+    let fetched = fetch_verify_command(&db, "/not/registered").await.unwrap();
     assert_eq!(fetched, None);
 }
 
@@ -57,10 +57,10 @@ async fn verify_command_lookup_requires_exact_path_match() {
         .unwrap();
 
     // Exact match works
-    let found = fetch_verify_command(&db, "/home/me/repo").await;
+    let found = fetch_verify_command(&db, "/home/me/repo").await.unwrap();
     assert_eq!(found.as_deref(), Some("cargo test"));
 
     // Different string (e.g. trailing slash) does NOT match
-    let not_found = fetch_verify_command(&db, "/home/me/repo/").await;
+    let not_found = fetch_verify_command(&db, "/home/me/repo/").await.unwrap();
     assert_eq!(not_found, None, "trailing slash must not match");
 }

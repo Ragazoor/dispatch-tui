@@ -458,6 +458,10 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
         (Err(e), _) | (_, Err(e)) => format!("\nOrchestration: {e:#}"),
     };
     let hidden_line = super::hidden::HiddenHere::load(state).await.task_line(task);
+    let verify_command = match verify_command {
+        Ok(cmd) => cmd,
+        Err(e) => Some(format!("unknown — {e:#}")),
+    };
     let (dispatch_request, unreadable_request) = match dispatch_request {
         Ok(row) => (row, String::new()),
         Err(e) => (None, format!("\nDispatch request: {e:#}")),

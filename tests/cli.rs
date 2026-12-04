@@ -800,6 +800,7 @@ async fn prune_repo_paths_keeps_an_unowned_row_whose_path_is_missing_here() {
     assert_eq!(
         dispatch_tui::store::RepoConfigRead::get_verify_command(&db, legacy)
             .await
+            .unwrap()
             .as_deref(),
         Some("cargo test")
     );
@@ -840,6 +841,7 @@ async fn prune_repo_paths_adopts_an_unowned_row_whose_path_exists_here() {
     assert_eq!(
         dispatch_tui::store::RepoConfigRead::get_verify_command(&db, &legacy)
             .await
+            .unwrap()
             .as_deref(),
         Some("cargo test")
     );
@@ -869,6 +871,7 @@ async fn prune_repo_paths_removes_this_hosts_missing_path_and_its_verify_command
     assert!(
         dispatch_tui::store::RepoConfigRead::get_verify_command(&db, mine)
             .await
+            .unwrap()
             .is_none(),
         "this host's pruned row takes its verify command with it"
     );
@@ -1063,6 +1066,7 @@ async fn dispatch_repo_set_verify_keeps_the_host_of_an_existing_row() {
     assert_eq!(
         dispatch_tui::store::RepoConfigRead::get_verify_command(&db, theirs)
             .await
+            .unwrap()
             .as_deref(),
         Some("make check")
     );
@@ -1138,6 +1142,7 @@ async fn prune_repo_paths_keeps_a_path_it_cannot_inspect() {
     assert!(
         dispatch_tui::store::RepoConfigRead::get_verify_command(&db, &inside)
             .await
+            .unwrap()
             .is_some(),
         "an unreadable path is not a missing one"
     );

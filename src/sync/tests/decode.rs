@@ -371,14 +371,23 @@ fn a_repo_path_with_an_unknown_default_wrap_up_mode_fails() {
 
     let shared = crate::sync::SharedRows::new();
     shared.upsert_repo_path(&repo_path_row("rebase"));
-    shared.upsert_repo_path(&repo_path_row("teleported"));
+    shared.upsert_repo_path(&bindings::RepoPath {
+        verify_command: "cargo test".into(),
+        ..repo_path_row("teleported")
+    });
     assert!(shared.repo_paths().is_empty());
+    let error = shared
+        .verify_command("/repo", "host-a")
+        .expect_err("an unreadable row's verify command is not \"none\"")
+        .to_string();
+    assert!(error.contains("teleported"), "{error}");
     assert!(shared
         .unreadable_rows()
         .iter()
         .any(|r| r.kind == crate::models::row_kind::REPO_PATH && r.key == "2"));
     shared.upsert_repo_path(&repo_path_row("rebase"));
     assert_eq!(shared.repo_paths(), vec!["/repo".to_string()]);
+    assert_eq!(shared.verify_command("/repo", "host-a").unwrap(), None);
     assert!(shared.unreadable_rows().is_empty());
 }
 

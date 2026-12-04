@@ -613,7 +613,9 @@ rule ReadByIdReportsAnUnreadableRequestRow {
         -- so "the task's most recent request" still sees it. A list of ready
         -- tasks leaves out a ready mark the board cannot decode, as any bulk
         -- read does (BulkReadSkipsUndecodableRow): it is listed, not read as
-        -- a mark.
+        -- a mark. A saved repo path's verify command is read the same way:
+        -- when the row it would come from cannot be decoded, task_search's
+        -- verify line names the error instead of showing no command.
 }
 
 rule ReadByIdReportsAnUndecodableTask {

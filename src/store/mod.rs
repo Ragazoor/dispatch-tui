@@ -1114,7 +1114,8 @@ pub trait RepoConfigRead: Send + Sync {
     /// owns them, so any host's prune may adopt or remove one.
     async fn list_unowned_repo_paths(&self) -> Vec<String>;
 
-    async fn get_verify_command(&self, path: &str) -> Option<String>;
+    /// An error when this host's saved row of `path` cannot be decoded.
+    async fn get_verify_command(&self, path: &str) -> Result<Option<String>>;
 
     /// The default wrap-up mode of the repository at each saved path that has
     /// one, any host's row (`core.allium: SavedRepoPath.default_wrap_up_mode`).

@@ -838,7 +838,7 @@ rule RegisterHostOnConnect {
         --
         -- BEST-EFFORT, LIKE EVERY WRITE MutationSentToStore ALREADY COVERS.
         -- A failed or delayed send here does not block the connection and
-        -- does not block the board drawing. The worst outcome is a stale or
+        -- does not block the board drawing; it is shown and retried (below). The worst outcome is a stale or
         -- absent registry row on a machine that is, itself, working fine —
         -- the same bargain BoardWritesThroughTheStore already makes for
         -- every shared write, not a weaker one carved out for this rule.

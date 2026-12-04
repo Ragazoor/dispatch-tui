@@ -145,23 +145,23 @@ async fn a_fresh_install_starts_against_a_real_store() {
     // launch starts over on a fresh one, and any other failure is reported
     // with the store's own log.
     let mut attempts = 0;
-    let (address, first_guard, first) = loop {
+    let (address, first_guard, first_slot, first) = loop {
         let address = candidate_address();
         let first_target =
             managed_target(address.clone(), &store_data, dir.path(), &cli_config, &keys);
         // Declared before `first`, so the store outlives the board it serves
         // and is still stopped when an assertion panics.
-        let first_guard = ManagedStoreGuard::new(
-            first_target.managed().cloned(),
-            Arc::new(std::sync::OnceLock::new()),
-        );
+        let first_slot: super::super::store_target::StoreConnectionSlot =
+            Arc::new(std::sync::OnceLock::new());
+        let first_guard =
+            ManagedStoreGuard::new(first_target.managed().cloned(), first_slot.clone());
         match boot(&data_dir, &paths, first_target).await {
             Ok(first) => {
                 // A store another test started on this port would have been
                 // adopted as ours; only the one over this test's data counts.
                 let ours = format!("--data-dir={}", store_data.display());
                 match listener_runs_with_arg(&address, &ours) {
-                    Ok(()) => break (address, first_guard, first),
+                    Ok(()) => break (address, first_guard, first_slot, first),
                     Err(said) if attempts + 1 < PORT_ATTEMPTS => {
                         attempts += 1;
                         let _ = said;
@@ -206,12 +206,19 @@ async fn a_fresh_install_starts_against_a_real_store() {
         .await
         .expect("create a task through the service");
     await_task(&first, task).await;
+    let connector = first.connector.clone();
+    let _ = first_slot.set(connector.clone());
     drop(first);
     drop(first_guard);
     assert!(
         std::net::TcpListener::bind(&address).is_ok(),
         "the store still holds {address} after the board's guard dropped"
     );
+    let reconnect = connector
+        .connect(&format!("http://{address}"), None)
+        .await
+        .expect_err("the guard released the board's connection before the stop");
+    assert!(reconnect.to_string().contains("released"), "{reconnect}");
 
     // The design's "without publishing": a publish rewrites the hash record.
     let record = FileModuleHashRecord::in_data_dir(&store_data);

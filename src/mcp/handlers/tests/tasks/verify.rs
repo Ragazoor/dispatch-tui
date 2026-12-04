@@ -21,7 +21,7 @@ async fn set_verify_command_stores_and_returns_confirmation() {
         "response should echo the command; got: {text}"
     );
 
-    let stored = state.db.get_verify_command("/my/repo").await;
+    let stored = state.db.get_verify_command("/my/repo").await.unwrap();
     assert_eq!(stored, Some("make test".to_string()));
 }
 
@@ -68,7 +68,7 @@ async fn set_verify_command_clears_when_command_omitted_or_blank() {
         let text = extract_response_text(&resp);
         assert!(text.contains("cleared"), "{args}: got {text}");
         assert_eq!(
-            state.db.get_verify_command("/my/repo").await,
+            state.db.get_verify_command("/my/repo").await.unwrap(),
             None,
             "{args}"
         );

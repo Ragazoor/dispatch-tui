@@ -777,12 +777,11 @@ pub trait ReducerCaller: Send + Sync {
     async fn fail_interrupted_session_requests(&self, host: String) -> Result<ReducerOutcome>;
 }
 
-/// Push this machine's current host row to the store, best-effort.
+/// Push this machine's current host row to the store.
 ///
 /// The shared wrapper `sync.allium: RegisterHostOnConnect` and
-/// `RegisterHostOnRename` both call: a failed or delayed push must not block
-/// the connection or the rename it followed, so this logs and returns rather
-/// than propagating.
+/// `RegisterHostOnRename` both call. A failed or refused push is returned:
+/// it must not block the connection, so the caller shows it and asks again.
 ///
 /// # The host registry is a decision, not an omission
 ///

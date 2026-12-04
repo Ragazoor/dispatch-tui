@@ -162,7 +162,7 @@ async fn delete_repo_path_nonexistent_is_ok() {
 async fn verify_command_default_is_none() {
     let db = in_memory_db().await;
     db.save_repo_path("/home/me/repo").await.unwrap();
-    assert_eq!(db.get_verify_command("/home/me/repo").await, None);
+    assert_eq!(db.get_verify_command("/home/me/repo").await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -173,7 +173,7 @@ async fn verify_command_round_trip() {
         .await
         .unwrap();
     assert_eq!(
-        db.get_verify_command("/home/me/repo").await,
+        db.get_verify_command("/home/me/repo").await.unwrap(),
         Some("cargo test".to_string())
     );
 }
@@ -181,7 +181,10 @@ async fn verify_command_round_trip() {
 #[tokio::test]
 async fn verify_command_get_unknown_path_is_none() {
     let db = in_memory_db().await;
-    assert_eq!(db.get_verify_command("/does/not/exist").await, None);
+    assert_eq!(
+        db.get_verify_command("/does/not/exist").await.unwrap(),
+        None
+    );
 }
 
 // --- managed-feed config keys ---

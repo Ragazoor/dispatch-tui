@@ -115,7 +115,7 @@ impl super::super::RepoConfigRead for Store {
         self.rows.repo_paths_unowned()
     }
 
-    async fn get_verify_command(&self, path: &str) -> Option<String> {
+    async fn get_verify_command(&self, path: &str) -> anyhow::Result<Option<String>> {
         self.rows.verify_command(path, &self.host)
     }
 

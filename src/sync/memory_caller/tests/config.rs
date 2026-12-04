@@ -93,7 +93,7 @@ async fn repo_path_writes_refuse_a_host_the_sender_does_not_own() {
     }
     assert_eq!(rows.repo_paths_saved_by("bobs"), before, "bob's row stays");
     assert_eq!(
-        rows.verify_command("/bobs", "bobs").as_deref(),
+        rows.verify_command("/bobs", "bobs").unwrap().as_deref(),
         Some("make")
     );
     assert!(rows.repo_paths_saved_by("a").contains(&"/repo".to_string()));
@@ -115,14 +115,16 @@ async fn another_hosts_rows_are_in_reach_of_set_and_save() {
         .applied()
         .unwrap();
     assert_eq!(
-        rows.verify_command("/bobs/api", "bobs").as_deref(),
+        rows.verify_command("/bobs/api", "bobs").unwrap().as_deref(),
         Some("make ci")
     );
     // A new row of the caller's takes the repository's command.
     caller.seed_repo_path("/bobs/other", "bobs", "org/other", "make other");
     save_path(&caller, "/home/a/other", "a", "org/other").await;
     assert_eq!(
-        rows.verify_command("/home/a/other", "a").as_deref(),
+        rows.verify_command("/home/a/other", "a")
+            .unwrap()
+            .as_deref(),
         Some("make other")
     );
 }
@@ -162,11 +164,11 @@ async fn set_verify_command_acts_through_the_calling_hosts_row_not_the_first_by_
         .applied()
         .unwrap();
     assert_eq!(
-        rows.verify_command("/code/x", "b").as_deref(),
+        rows.verify_command("/code/x", "b").unwrap().as_deref(),
         Some("make two")
     );
     assert_eq!(
-        rows.verify_command("/code/x", "a"),
+        rows.verify_command("/code/x", "a").unwrap(),
         None,
         "another repository at the same path keeps its own command"
     );
@@ -181,7 +183,7 @@ async fn set_verify_command_refuses_a_path_only_another_host_has() {
         .await
         .unwrap();
     assert!(matches!(outcome, ReducerOutcome::Refused(_)), "{outcome:?}");
-    assert_eq!(rows.verify_command("/repo", "a"), None);
+    assert_eq!(rows.verify_command("/repo", "a").unwrap(), None);
 }
 
 #[tokio::test]
@@ -240,7 +242,7 @@ async fn the_verify_command_and_base_branches_follow_the_github_path() {
         .await
         .unwrap();
     assert_eq!(
-        rows.verify_command("/home/b/api", "b").as_deref(),
+        rows.verify_command("/home/b/api", "b").unwrap().as_deref(),
         Some("make ci")
     );
     assert!(
@@ -576,11 +578,11 @@ async fn a_row_that_learns_its_github_path_takes_the_repositorys_verify_command(
         .await
         .unwrap();
     assert_eq!(
-        rows.verify_command("/home/b/api", "b").as_deref(),
+        rows.verify_command("/home/b/api", "b").unwrap().as_deref(),
         Some("make ci")
     );
     assert_eq!(
-        rows.verify_command("/home/a/api", "a").as_deref(),
+        rows.verify_command("/home/a/api", "a").unwrap().as_deref(),
         Some("make ci")
     );
 }
@@ -622,11 +624,11 @@ async fn a_row_that_brings_a_command_to_a_repository_without_one_shares_it() {
         .await
         .unwrap();
     assert_eq!(
-        rows.verify_command("/home/a/api", "a").as_deref(),
+        rows.verify_command("/home/a/api", "a").unwrap().as_deref(),
         Some("cargo test")
     );
     assert_eq!(
-        rows.verify_command("/home/b/api", "b").as_deref(),
+        rows.verify_command("/home/b/api", "b").unwrap().as_deref(),
         Some("cargo test")
     );
 }
@@ -661,7 +663,7 @@ async fn a_verify_command_set_through_a_path_reaches_the_whole_repository() {
         .await
         .unwrap();
     assert_eq!(
-        rows.verify_command("/home/b/api", "b").as_deref(),
+        rows.verify_command("/home/b/api", "b").unwrap().as_deref(),
         Some("make ci")
     );
 }
@@ -694,7 +696,7 @@ async fn a_plain_resave_keeps_the_rows_own_command() {
         .await
         .unwrap();
     assert_eq!(
-        rows.verify_command("/home/a/api", "a").as_deref(),
+        rows.verify_command("/home/a/api", "a").unwrap().as_deref(),
         Some("make ci")
     );
 }
@@ -736,7 +738,10 @@ async fn a_new_row_prefers_its_github_siblings_command() {
         .collect();
     assert_eq!(of_g, ["y", "y"], "both rows of org/g agree");
     drop(t);
-    assert_eq!(rows.verify_command("/q", "h3").as_deref(), Some("y"));
+    assert_eq!(
+        rows.verify_command("/q", "h3").unwrap().as_deref(),
+        Some("y")
+    );
 }
 
 /// A new row whose repository has no command yet gives its own nothing to

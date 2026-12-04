@@ -133,7 +133,7 @@ fn a_restored_task_with_an_unfit_sub_status_is_reset() {
 
 /// A restore refuses a saved path whose default wrap-up mode is not a
 /// wrap-up action, as `set_default_wrap_up_mode` refuses it
-/// (core.allium, "Storage Boundary Validation").
+/// (`spacetime-seed.allium: StoreRefusesUnknownStatus`).
 #[test]
 fn a_restored_repo_path_with_an_unknown_default_wrap_up_mode_is_refused() {
     let store = Store::bare();

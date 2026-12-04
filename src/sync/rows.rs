@@ -157,6 +157,9 @@ struct Rows {
     unreadable: BTreeMap<(&'static str, String), Unreadable>,
     epics: BTreeMap<i64, Epic>,
     repo_paths: BTreeMap<i64, RepoPathRow>,
+    /// The raw rows of saved paths listed as unreadable, so a read of a
+    /// path's verify command does not answer "none" for one.
+    unreadable_repo_paths: BTreeMap<i64, bindings::RepoPath>,
     repo_base_branches: BTreeMap<i64, RepoBaseBranchRow>,
     hosts: BTreeMap<String, HostRow>,
     poll_owners: BTreeMap<i64, PollOwnerRow>,
@@ -254,7 +257,7 @@ struct Rows {
     /// current and ended alike.
     agents: BTreeMap<i64, Agent>,
     /// The raw row behind each `agents` entry; `retire_agent` compares
-    /// against it (the decoder drops `stop_pending_at`).
+    /// against it, as every view's retire does.
     raw_agents: BTreeMap<i64, bindings::Agent>,
     /// `task id -> id of its current agent`, kept in step with `agents` on
     /// every insert and remove. Every task read lays the current agent's
@@ -434,6 +437,7 @@ impl Rows {
             && self.unreadable.is_empty()
             && self.epics.is_empty()
             && self.repo_paths.is_empty()
+            && self.unreadable_repo_paths.is_empty()
             && self.repo_base_branches.is_empty()
             && self.hosts.is_empty()
             && self.poll_owners.is_empty()
@@ -671,11 +675,13 @@ impl SharedRows {
         match decode::repo_path(row) {
             Ok(value) => self.write(|rows| {
                 rows.unmark_unreadable(row_kind::REPO_PATH, value.id);
+                rows.unreadable_repo_paths.remove(&value.id);
                 rows.repo_paths.insert(value.id, value);
                 true
             }),
             Err(e) => self.write(|rows| {
                 let removed = rows.repo_paths.remove(&row.id).is_some();
+                rows.unreadable_repo_paths.insert(row.id, row.clone());
                 rows.mark_unreadable(row_kind::REPO_PATH, row.id, &e, row) || removed
             }),
         }
@@ -684,6 +690,7 @@ impl SharedRows {
     pub fn remove_repo_path(&self, id: i64) {
         self.write(|rows| {
             let unmarked = rows.unmark_unreadable(row_kind::REPO_PATH, id);
+            rows.unreadable_repo_paths.remove(&id);
             rows.repo_paths.remove(&id).is_some() || unmarked
         });
     }
@@ -1961,17 +1968,26 @@ impl SharedRows {
     /// on an unowned row of it (saved before hosts were recorded), if any. A
     /// row only another host has is not read: two machines may hold different
     /// repositories at one path. Mirrors the module's `set_verify_command`.
-    pub fn verify_command(&self, path: &str, host: &str) -> Option<String> {
+    /// An error when the row it would read is one the board cannot decode.
+    pub fn verify_command(&self, path: &str, host: &str) -> anyhow::Result<Option<String>> {
         self.read(|rows| {
-            rows.repo_paths
-                .values()
-                .find(|row| row.path == path && row.host == host)
-                .or_else(|| {
-                    rows.repo_paths
-                        .values()
-                        .find(|row| row.path == path && row.host.is_empty())
-                })
-                .and_then(|row| row.verify_command.clone())
+            for owner in [host, ""] {
+                if let Some(row) = rows
+                    .repo_paths
+                    .values()
+                    .find(|row| row.path == path && row.host == owner)
+                {
+                    return Ok(row.verify_command.clone());
+                }
+                if let Some(raw) = rows
+                    .unreadable_repo_paths
+                    .values()
+                    .find(|row| row.path == path && row.host == owner)
+                {
+                    rows.unreadable_error(row_kind::REPO_PATH, raw.id)?;
+                }
+            }
+            Ok(None)
         })
     }
 

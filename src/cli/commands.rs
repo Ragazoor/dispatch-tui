@@ -145,8 +145,10 @@ pub async fn list_repos(database: &Store, out: &mut dyn Write) -> Result<()> {
     let wrap_up_defaults = database.list_repo_wrap_up_defaults().await;
     for p in paths {
         let mut line = p.clone();
-        if let Some(cmd) = database.get_verify_command(&p).await {
-            line.push_str(&format!("\tverify: {cmd}"));
+        match database.get_verify_command(&p).await {
+            Ok(Some(cmd)) => line.push_str(&format!("\tverify: {cmd}")),
+            Ok(None) => {}
+            Err(e) => line.push_str(&format!("\tverify: {e:#}")),
         }
         if let Some(mode) = wrap_up_defaults.get(&p) {
             line.push_str(&format!("\twrap-up: {mode}"));

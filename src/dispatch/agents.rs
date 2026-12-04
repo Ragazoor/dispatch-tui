@@ -911,7 +911,7 @@ pub async fn current_agent_name(
 pub async fn fetch_verify_command(
     db: &dyn crate::store::TaskReadStore,
     repo_path: &str,
-) -> Option<String> {
+) -> anyhow::Result<Option<String>> {
     db.get_verify_command(repo_path).await
 }
 

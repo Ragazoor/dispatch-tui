@@ -791,6 +791,11 @@ rule StoreRefusesUnknownStatus {
         -- module is the only layer every write must pass through, so it is
         -- the only place the check cannot be bypassed. The client checks stay
         -- as the earlier, friendlier refusal; this is the guarantee.
+        --
+        -- A saved repo path is held to the same promise for its one enum:
+        -- seed_repo_paths refuses the batch when a row's default_wrap_up_mode
+        -- is neither "" nor a wrap-up action, as set_default_wrap_up_mode
+        -- refuses it (core.allium, "Storage Boundary Validation").
 }
 
 rule SeedsNormaliseLikeMigrations {
