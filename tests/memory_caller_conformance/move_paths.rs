@@ -806,7 +806,7 @@ fn declared_as_task(scope: &str, name: &str) -> bool {
             return false;
         }
         let ty = rest[1..]
-            .split(|c| matches!(c, ',' | ')' | '=' | ';' | '{'))
+            .split([',', ')', '=', ';', '{'])
             .next()
             .unwrap_or_default();
         ty.split(|c: char| !is_ident_char(c))
