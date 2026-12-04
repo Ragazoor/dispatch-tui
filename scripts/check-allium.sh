@@ -98,7 +98,7 @@ diags="$(printf '%s' "$out" | jq -rs '
 # The baseline, without comments and blank lines: file<TAB>code<TAB>message.
 baseline=""
 if [ -f "$BASELINE" ]; then
-    baseline="$(grep -v -e '^#' -e '^[[:space:]]*$' "$BASELINE" || true)"
+    baseline="$(awk '!/^#/ && !/^[[:space:]]*$/' "$BASELINE")"
 fi
 
 errors=""

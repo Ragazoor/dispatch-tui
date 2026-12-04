@@ -48,7 +48,7 @@ if [ "$status" -gt 1 ]; then
     echo "check-retired-ids: grep failed (exit $status); see above" >&2
     exit 1
 fi
-hits=$(printf '%s\n' "$matched" | grep -v -e 'allow-retired-id:' -e '^$') || true
+hits=$(printf '%s\n' "$matched" | awk 'NF && !/allow-retired-id:/')
 if [ -n "$hits" ]; then
     echo "check-retired-ids: docs cite the retired store-split step ids M2-M7:" >&2
     echo "$hits" >&2

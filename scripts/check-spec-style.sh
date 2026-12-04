@@ -68,7 +68,7 @@ hits="$(
 
 baseline=""
 if [ -f "$BASELINE" ]; then
-    baseline="$(grep -v -e '^#' -e '^[[:space:]]*$' "$BASELINE" || true)"
+    baseline="$(awk '!/^#/ && !/^[[:space:]]*$/' "$BASELINE")"
 fi
 
 # The baseline first (marked B), then the hits (marked H): a hit whose key is
@@ -114,5 +114,5 @@ if [ "$status" -ne 0 ]; then
     exit "$status"
 fi
 
-count="$(printf '%s' "$baseline" | grep -c . || true)"
+count="$(printf '%s\n' "$baseline" | awk 'NF { n++ } END { print n + 0 }')"
 echo "check-spec-style: ${#specs[@]} specs, $count baselined hits, no history"

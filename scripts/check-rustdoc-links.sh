@@ -26,8 +26,8 @@ fi
 # `unresolved link` is the finding; its location is the next `-->` line.
 found="$(awk '
     /^(warning|error): unresolved link/ { msg = $0; want = 1; next }
-    want && /-->/ { print $2 "\t" msg; want = 0 }
-' "$LOG" | grep -v '^src/spacetime/bindings/' || true)"
+    want && /-->/ { if ($2 !~ /^src\/spacetime\/bindings\//) print $2 "\t" msg; want = 0 }
+' "$LOG")"
 
 if [[ -z "$found" && "${doc_status:-0}" != 0 ]]; then
     echo "check-rustdoc-links: cargo doc failed (exit $doc_status) with no unresolved link to report:" >&2

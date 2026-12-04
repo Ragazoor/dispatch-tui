@@ -462,7 +462,13 @@ jobs:
       - name: Self-test the home-lookups checker
         run: bash ./scripts/test-check-home-lookups.sh
 
-      - name: Reject cross-store generated-id assertions in conformance tests
+      - name: Reject hidden failures in the repo's shell scripts
+        run: ./scripts/check-shell-fallbacks.sh
+
+      - name: Self-test the shell-fallbacks checker
+        run: bash ./scripts/test-check-shell-fallbacks.sh
+
+      - name: Reject unaligned twin creates in conformance tests
         run: ./scripts/check-conformance-ids.sh
 
       - name: Self-test the conformance-ids checker

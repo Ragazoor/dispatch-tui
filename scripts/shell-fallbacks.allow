@@ -1,0 +1,13 @@
+# Shell lines that may hide a step's failure: path<TAB>line, trimmed<TAB>why.
+# See scripts/check-shell-fallbacks.sh. Each entry covers one line.
+scripts/changed-paths.sh	mb="$(git merge-base HEAD "$base" 2>/dev/null)" || exit 3	exit 3 is its documented answer for a base with no merge-base; verify-level.sh reports it
+scripts/check-allium.sh	version="$(allium --version 2>/dev/null | awk '{print $2}')"	the next line fails the gate when no version was read, and prints what it got
+scripts/check-allium.sh	if ! docs="$(printf '%s' "$out" | jq -s 'length' 2>/dev/null)"; then	the if reports the unparseable output and fails the gate
+scripts/check-doc-headings.sh	hits="$(citation_free "$cited" | grep -icF -- "$quote" || true)"	grep -c exits 1 on a count of 0; it reads a pipe, so it has no file to fail to read
+scripts/fetch-cve.sh	token=$(gh auth token --user "$login" 2>/dev/null) && GH_TOKENS+=("$token")	a login with no readable token is skipped; no token at all fails the feed below
+scripts/fetch-cve.sh	done < <(gh auth status --json hosts 2>/dev/null \	no account read leaves GH_TOKENS empty, which fails the feed with "run gh auth login"
+scripts/fetch-cve.sh	if out=$(GH_TOKEN="$token" "$@" 2>/dev/null); then	each token is tried in turn; with_any_token fails when every one fails
+scripts/fetch-reviews.sh	if ! ME="$(gh api user -q .login 2>/dev/null)"; then	the if reports the failed login lookup
+scripts/fetch-reviews.sh	mapfile -t ids < <(printf '%s' "$items" | jq -r '.[]._pr_id // empty' || true)	an items array with no _pr_id (nothing emitted) is not an error
+plugin/hooks/scripts/pr-gate-hook	ID=$(git -C "${CWD:-.}" branch --show-current 2>/dev/null | grep -oE '^[0-9]+' || true)	a cwd outside git or a branch with no id falls through to the cwd walk, then to the no-task-id line
+plugin/hooks/scripts/task-status-hook	ID=$(git -C "${CWD:-.}" branch --show-current 2>/dev/null | grep -oE '^[0-9]+' || true)	a cwd outside git or a branch with no id falls through to the cwd walk, then to the no-task-id line

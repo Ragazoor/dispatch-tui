@@ -57,7 +57,10 @@ source_hash() {
 current="$(source_hash)"
 
 if [ "${1:-}" = "--check" ]; then
-    recorded="$(tr -d '[:space:]' < "$stamp" 2>/dev/null || true)"
+    recorded=""
+    if [ -f "$stamp" ]; then
+        recorded="$(tr -d '[:space:]' < "$stamp")"
+    fi
     if [ "$recorded" != "$current" ]; then
         echo "build-managed-module: src/spacetime/module.wasm is stale against spacetime/module." >&2
         echo "Run ./scripts/build-managed-module.sh and commit the result." >&2

@@ -133,6 +133,12 @@ echo "home-lookups..."
 echo "home-lookups self-test..."
 bash ./scripts/test-check-home-lookups.sh
 
+echo "shell-fallbacks..."
+./scripts/check-shell-fallbacks.sh
+
+echo "shell-fallbacks self-test..."
+bash ./scripts/test-check-shell-fallbacks.sh
+
 echo "commit-msg self-test..."
 bash ./scripts/test-check-commit-msg.sh
 
