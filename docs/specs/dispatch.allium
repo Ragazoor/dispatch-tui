@@ -1918,6 +1918,26 @@ surface AgentLaunchCommand {
         -- measured too and bought almost nothing more on the rebuild (28s),
         -- while losing backtrace line numbers, so it is not the setting.
 
+    @guarantee TestSupportIsADefaultFeatureReleasesTurnOff
+        -- `test-support` is a default feature, and the crate has no
+        -- dev-dependency on itself. Every build that ships or installs the
+        -- binary passes `--no-default-features`: the CI release Build, the
+        -- release-please Build and the README's `cargo install`. A build that
+        -- drops the flag still works; its binary carries the test helpers and
+        -- the module crate, and behaves the same.
+        --
+        -- Why: a dev-dependency on the crate itself gives the lib's own test
+        -- target the lib as a dependency, so cargo builds the lib first and
+        -- its unit tests only after it. Measured (2026-12-04, main crate
+        -- rebuilt, deps warm): without the edge both start at once, which
+        -- saves about 25s in `cargo clippy --all-targets` and 40 to 50s in
+        -- the `cargo test` build. Keeping the feature off by default and
+        -- passing `--features test-support` to the tests instead does not
+        -- work: the lib's unit tests need the feature, and `required-features`
+        -- cannot be set on them, so a plain `cargo test` fails to compile.
+        -- The gates' `--no-default-features` clippy run is the release
+        -- feature set and keeps catching a helper only test-support code calls.
+
     @guarantee PromptIsSeparatedFromTheLaunchFlags
         -- A launch that passes the prompt as a positional argument puts a bare
         -- `--` between the flags and the prompt. The prompt is then the

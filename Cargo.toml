@@ -12,8 +12,8 @@ categories = ["command-line-utilities", "development-tools"]
 # The SpacetimeDB module under `spacetime/module` is a package inside this
 # directory tree, so cargo would otherwise refuse to build here ("package is a
 # member of no workspace"). It is excluded rather than made a member: it targets
-# wasm32, is built by `spacetime build`, and a plain `cargo build`/release
-# binary links none of it — only `test-support` (`cargo test`) does, to reuse
+# wasm32, is built by `spacetime build`, and a release binary
+# (`--no-default-features`) links none of it — only `test-support` does, to reuse
 # its pure helpers in `MemoryReducerCaller`. See spacetime/module/README.md.
 [workspace]
 exclude = ["spacetime/module"]
@@ -78,7 +78,7 @@ spacetimedb-sdk = "2.12"
 # above) is exactly what that exclusion is designed to still allow: this crate
 # is still never built for wasm here, and `spacetime build` still ignores this
 # Cargo.toml entirely. `optional` and gated behind `test-support` below —
-# `MemoryReducerCaller` is test infra, so a plain `cargo build`/release binary
+# `MemoryReducerCaller` is test infra, so a release (`--no-default-features`) binary
 # has no reason to link `spacetimedb` and its dependency tree (which otherwise
 # doubles up `rand`/`rand_core`/`rand_chacha` in Cargo.lock).
 dispatch-spacetime-module = { path = "spacetime/module", optional = true }
@@ -89,16 +89,15 @@ log = "0.4"
 proptest = "1"
 tracing-log = "0.2"
 tower = { version = "0.4", features = ["util"] }
-# Self-dependency with test-support on, so `tests/` targets can see
-# `MockProcessRunner`. `cargo test` unifies this with the lib build; a plain
-# `cargo build` does not, so the mock stays out of the release binary.
-dispatch-tui = { path = ".", features = ["test-support"] }
 
 [features]
 # Exposes `MockProcessRunner` and the `ExitStatus` helpers to integration tests,
 # and pulls in `dispatch-spacetime-module` so `MemoryReducerCaller` can reuse
-# its pure helpers. Off in release builds; `cargo test` turns it on via the
-# self dev-dependency above.
+# its pure helpers. On by default so the lib's unit tests and the `tests/`
+# targets build in parallel; a release or install build passes
+# `--no-default-features`. See `TestSupportIsADefaultFeatureReleasesTurnOff`
+# in docs/specs/dispatch.allium.
+default = ["test-support"]
 test-support = ["dep:dispatch-spacetime-module"]
 
 # Task #16776: ~30 test binaries each linked with full DWARF made a one-file

@@ -69,7 +69,7 @@ Or build from source:
 ```bash
 git clone https://github.com/Ragazoor/dispatch-tui
 cd dispatch-tui
-cargo install --path .
+cargo install --path . --no-default-features
 dispatch tui
 ```
 

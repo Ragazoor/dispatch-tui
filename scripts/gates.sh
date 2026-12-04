@@ -66,7 +66,7 @@ fi
 
 # The build a release ships: `test-support` off. Clippy rather than check, so a
 # helper that only feature-gated code calls fails here as dead code; the
-# all-targets run below turns the feature on and cannot see it.
+# all-targets run below has the default feature on and cannot see it.
 echo "build without features..."
 cargo clippy --no-default-features --lib --bins -- -D warnings
 

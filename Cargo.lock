@@ -858,7 +858,6 @@ dependencies = [
  "clap",
  "crossterm",
  "dispatch-spacetime-module",
- "dispatch-tui",
  "fastembed",
  "hmac-sha256",
  "http-body-util",
