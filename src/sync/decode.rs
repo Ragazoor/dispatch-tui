@@ -123,12 +123,7 @@ pub fn task(row: &bindings::Task) -> Decoded<Task> {
                 .ok_or_else(|| refuse(format!("unknown wrap_up_mode {raw:?}")))?,
         ),
     };
-    let model = match text(&row.model) {
-        None => None,
-        Some(raw) => {
-            Some(TaskModel::parse(raw).ok_or_else(|| refuse(format!("unknown model {raw:?}")))?)
-        }
-    };
+    let model = task_model(&row.model).map_err(refuse)?;
 
     Ok(Task {
         id: TaskId(row.id),
@@ -231,6 +226,12 @@ pub fn archived_task(row: &bindings::ArchivedTask) -> Decoded<ArchivedTask> {
 }
 
 /// An optional tag column: `""` is none, anything else must be a known tag.
+fn task_model(raw: &str) -> Result<Option<TaskModel>, String> {
+    text(raw)
+        .map(|raw| TaskModel::parse(raw).ok_or_else(|| format!("unknown model {raw:?}")))
+        .transpose()
+}
+
 fn task_tag(raw: &str) -> Result<Option<TaskTag>, String> {
     text(raw)
         .map(|raw| TaskTag::parse(raw).ok_or_else(|| format!("unknown tag {raw:?}")))
@@ -286,12 +287,8 @@ pub fn epic(row: &bindings::Epic) -> Decoded<Epic> {
     })?;
     let origin = EpicOrigin::parse(&row.origin)
         .ok_or_else(|| DecodeError::new(T, row.id, format!("unknown origin {:?}", row.origin)))?;
-    let orchestrator_model = match text(&row.orchestrator_model) {
-        None => None,
-        Some(raw) => Some(TaskModel::parse(raw).ok_or_else(|| {
-            DecodeError::new(T, row.id, format!("unknown orchestrator_model {raw:?}"))
-        })?),
-    };
+    let orchestrator_model = task_model(&row.orchestrator_model)
+        .map_err(|why| DecodeError::new(T, row.id, format!("orchestrator_model: {why}")))?;
 
     Ok(Epic {
         id: EpicId(row.id),

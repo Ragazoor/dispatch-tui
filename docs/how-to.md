@@ -131,11 +131,11 @@ Adding a fully integrated entity involves five layers. Work through them in orde
 
 7. **Spec** (`docs/specs/`) — write or extend an Allium spec to document the entity's lifecycle, rules, and invariants. Use the `allium:tend` skill and run `allium check` to validate syntax.
 
-## Adding a Plain Task Column
+## Adding a Plain Task or Epic Column
 
 A column that only stores a value, with no new behaviour, is a mechanical change of about twenty files. Do not refactor on the way: an older column commit touched about sixty files because it also changed behaviour.
 
-1. Append the column **last** in the module's `Task` table (an appended column with a default automigrates), give it a value in `blank_task`, and add it to the patch struct and its all-fields patch test.
+1. Append the column **last** in the module's `Task` (or `Epic`) table (an appended column with a default automigrates), give it a value in `blank_task` (or `blank_epic`), and add it to the patch struct and its all-fields patch test.
 2. Rebuild the module and regenerate the bindings (step 2 of [Adding a New Entity](#adding-a-new-entity-with-patch-builder-and-sub-trait) has the commands and the format-first order).
 3. Follow the compiler: the sync encode and decode, both mirror lists in the in-memory caller (`src/sync/memory_caller/`), the `patch_struct!` field and the domain `Task` with its `Default`.
 4. Then the lists the compiler cannot see: the snapshot column lists (the sentinel list and the module-only list), and the JSON fixtures in the live-store and conformance tests, which fail with `missing field` until updated.

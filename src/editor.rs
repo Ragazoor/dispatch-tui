@@ -322,6 +322,11 @@ fn parse_section<T>(
 /// [`crate::models::parse_interval_secs`]. The examples come from
 /// [`crate::models::INTERVAL_EXAMPLES`] rather than being retyped, so they
 /// cannot drift from the parser.
+fn model_parse_failure_message(raw: &str) -> String {
+    let valid = crate::models::TaskModel::valid_list();
+    format!("unknown model: {raw:?} (valid: {valid})")
+}
+
 fn interval_parse_failure_message(raw: &str) -> String {
     format!(
         "not a valid interval: {raw:?} (expected e.g. {})",
@@ -380,10 +385,7 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
             model,
             "ORCHESTRATOR_MODEL",
             crate::models::TaskModel::parse,
-            |raw| {
-                let valid = crate::models::TaskModel::valid_list();
-                format!("unknown model: {raw:?} (valid: {valid})")
-            },
+            model_parse_failure_message,
             &mut errors,
         )
         .map(Some),
@@ -686,10 +688,7 @@ pub fn parse_editor_content(input: &str) -> EditorFields {
         s.remove("MODEL").unwrap_or_default(),
         "MODEL",
         crate::models::TaskModel::parse,
-        |raw| {
-            let valid = crate::models::TaskModel::valid_list();
-            format!("unknown model: {raw:?} (valid: {valid})")
-        },
+        model_parse_failure_message,
         &mut errors,
     );
 

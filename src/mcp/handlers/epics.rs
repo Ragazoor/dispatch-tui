@@ -403,24 +403,7 @@ pub(super) async fn handle_epic_update(
         None => None,
     };
 
-    let params = UpdateEpicParams {
-        epic_id: parsed.epic_id,
-        title: parsed.title,
-        description: parsed.description,
-        status: parsed.status,
-        plan_path: parsed.plan_path,
-        sort_order: parsed.sort_order,
-        completed_at: None,
-        feed_command: parsed.feed_command.map(|v| match v {
-            Some(s) => crate::service::FieldUpdate::Set(s),
-            None => crate::service::FieldUpdate::Clear,
-        }),
-        feed_interval_secs: parsed.feed_interval_secs,
-        group_by_repo: parsed.group_by_repo,
-        feed_append_only: parsed.feed_append_only,
-        parent_epic_id: parsed.parent_epic_id,
-        orchestrator_model: parsed.orchestrator_model,
-    };
+    let params = epic_fields(&parsed);
     let field_names: Vec<String> = params
         .updated_field_names()
         .into_iter()
@@ -444,6 +427,28 @@ pub(super) async fn handle_epic_update(
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }
 
+/// The epic fields `parsed` sets, without the orchestrator arguments.
+fn epic_fields(parsed: &UpdateEpicArgs) -> UpdateEpicParams {
+    UpdateEpicParams {
+        epic_id: parsed.epic_id,
+        title: parsed.title.clone(),
+        description: parsed.description.clone(),
+        status: parsed.status,
+        plan_path: parsed.plan_path.clone(),
+        sort_order: parsed.sort_order,
+        completed_at: None,
+        feed_command: parsed.feed_command.clone().map(|v| match v {
+            Some(s) => crate::service::FieldUpdate::Set(s),
+            None => crate::service::FieldUpdate::Clear,
+        }),
+        feed_interval_secs: parsed.feed_interval_secs,
+        group_by_repo: parsed.group_by_repo,
+        feed_append_only: parsed.feed_append_only,
+        parent_epic_id: parsed.parent_epic_id,
+        orchestrator_model: parsed.orchestrator_model,
+    }
+}
+
 /// `UpdateEpicViaMcp`'s orchestrator arguments: switch on, switch off, or
 /// change the settings, each one store write.
 async fn update_orchestration(
@@ -451,22 +456,8 @@ async fn update_orchestration(
     id: Option<Value>,
     parsed: UpdateEpicArgs,
 ) -> JsonRpcResponse {
-    let also_set: Vec<&str> = [
-        ("title", parsed.title.is_some()),
-        ("description", parsed.description.is_some()),
-        ("status", parsed.status.is_some()),
-        ("plan_path", parsed.plan_path.is_some()),
-        ("sort_order", parsed.sort_order.is_some()),
-        ("feed_command", parsed.feed_command.is_some()),
-        ("feed_interval_secs", parsed.feed_interval_secs.is_some()),
-        ("group_by_repo", parsed.group_by_repo.is_some()),
-        ("feed_append_only", parsed.feed_append_only.is_some()),
-        ("parent_epic_id", parsed.parent_epic_id.is_some()),
-        ("orchestrator_model", parsed.orchestrator_model.is_some()),
-    ]
-    .into_iter()
-    .filter_map(|(name, set)| set.then_some(name))
-    .collect();
+    let fields = epic_fields(&parsed);
+    let also_set = fields.updated_field_names();
     if !also_set.is_empty() {
         return service_err_to_response(
             id,

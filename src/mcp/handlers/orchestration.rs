@@ -164,7 +164,7 @@ pub(super) async fn epic_line(state: &McpState, epic: &Epic) -> String {
         };
         let model = epic
             .orchestrator_model
-            .map_or_else(|| "Claude Code's default".to_string(), |m| m.to_string());
+            .map_or("Claude Code's default", |m| m.as_str());
         return format!(
             "\nOrchestrator: on, start rule {}, limit {}{default}, model {model}",
             on.start_rule,
