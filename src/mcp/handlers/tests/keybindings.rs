@@ -821,3 +821,23 @@ async fn the_index_counts_overridden_rows_and_lists_the_load_errors() {
         "{text}"
     );
 }
+
+/// keybindings.allium: ListKeybindingsViaMcp. A file the next load would
+/// refuse whole gives every row its default keys, and the reply says why.
+#[tokio::test]
+async fn a_file_refused_whole_since_the_load_is_named_in_the_reply() {
+    let dir = tempfile::tempdir().unwrap();
+    write_file(
+        dir.path(),
+        r#"[{"namespace": "board.normal", "action": "delete_task", "keys": ["V"]}]"#,
+    );
+    let state = board_restarted_cleanly_in(dir.path()).await;
+    write_file(dir.path(), "{not json");
+
+    let index = text_of(&list(&state, json!({})).await);
+    assert!(index.contains("is not valid JSON"), "{index}");
+    let reply = text_of(&list(&state, json!({"namespace": "board.normal"})).await);
+    assert!(reply.contains("is not valid JSON"), "{reply}");
+    let row = row_of(&state, "board.normal", "delete_task").await;
+    assert_eq!(row["pending_keys"], json!(default_keys("delete_task")));
+}

@@ -47,7 +47,7 @@ pub(crate) async fn handle_keybinding_search(
         .map(str::to_lowercase);
 
     let table = state.key_table.table;
-    let next = next_keys(state);
+    let (next, refused_now) = next_keys(state);
 
     // The whole table is about 44 KB: with no filter, answer with an index.
     if args.namespace.is_none() && query.is_none() {
@@ -85,6 +85,9 @@ pub(crate) async fn handle_keybinding_search(
                 state.key_table.file.display(),
                 serde_json::to_string(&listed).unwrap_or_else(|_| "[]".to_string())
             ));
+        }
+        if let Some(error) = &refused_now {
+            text.push_str(&refused_now_line(error));
         }
         let pending = pending_rows(table, &next).count();
         if pending > 0 {
@@ -174,6 +177,9 @@ pub(crate) async fn handle_keybinding_search(
             .as_array()
             .is_some_and(|rows| rows.iter().any(|r| r.get("pending_keys").is_some()))
     });
+    if let Some(error) = &refused_now {
+        text.push_str(&refused_now_line(error));
+    }
     if pending_shown {
         text.push_str(&format!("\n{PENDING_NOTE}{APPLIES_AT_RESTART}"));
     }
@@ -201,9 +207,17 @@ fn rows_in(
 /// The keys each row will have when the board next starts: what a load of
 /// the override file as it is now would produce (`LoadKeyTable`). A file the
 /// load would refuse whole gives every row its default keys.
-fn next_keys(state: &McpState) -> Vec<Vec<String>> {
-    let entries = read_override_entries(&state.key_table.file).unwrap_or_default();
-    check_overrides(&entries).keys
+/// Also the read's error when the load would refuse the file whole.
+fn next_keys(state: &McpState) -> (Vec<Vec<String>>, Option<String>) {
+    match read_override_entries(&state.key_table.file) {
+        Ok(entries) => (check_overrides(&entries).keys, None),
+        Err(e) => (check_overrides(&[]).keys, Some(e.message)),
+    }
+}
+
+/// The line a reply carries when the next load would refuse the file whole.
+fn refused_now_line(error: &str) -> String {
+    format!("\nThe override file would be refused whole at the next start, so every row's next keys are its defaults: {error}")
 }
 
 /// Whether row `i` of a loaded table has keys other than its defaults.

@@ -1492,8 +1492,9 @@ rule ListKeybindingsViaMcp {
         -- pending keys, and the reply says they apply when the board next
         -- starts. Pending keys are what a load of the file as it is now
         -- would give the row (LoadKeyTable), so a file that is now refused
-        -- whole makes every rebound row pending on its default keys. The
-        -- index also says how many rows are pending. A context is returned as its words and as its literal,
+        -- whole makes every rebound row pending on its default keys, and the
+        -- reply, index or groups, says so in one line quoting the error that
+        -- refusal would give. The index also says how many rows are pending. A context is returned as its words and as its literal,
         -- since keybinding_set and the file name it by the literal.
         -- The index also lists the errors of the board's load, each with its
         -- message, and says so in one line when there are none to list.
