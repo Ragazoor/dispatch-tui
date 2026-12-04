@@ -1387,6 +1387,9 @@ entity BoardView {
     -- Work Packages").
     hides: BoardHides
 
+    -- The tasks the [f] overlay's visit hid (BoardHides.task_is_newly_hidden).
+    newly_hidden_tasks: filter(tasks, t => hides.task_is_newly_hidden(t))
+
     -- == Visibility ==
 
     -- The search half of visibility. own_match is board_search_filter's
@@ -1828,10 +1831,8 @@ rule RememberHidesAtOpen {
 rule AskToDetachNewlyHiddenAgents {
     when: CloseBoardFilter()
 
-    let detachable = filter(core/Tasks, t =>
-        board_view.hides.task_is_newly_hidden(t)
-        and t.current_window != null
-        and (t.host = null or t.host.owner = core/caller()))
+    let detachable = board_view.newly_hidden_tasks
+        where current_window != null and (host = null or host.owner = core/caller())
 
     requires: detachable.count > 0
 
