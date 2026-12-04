@@ -15,6 +15,7 @@ mod identity;
 mod offline_connector;
 mod queries;
 mod repo_defaults;
+mod seeded;
 mod session_requests;
 mod unreadable;
 mod view_updates;

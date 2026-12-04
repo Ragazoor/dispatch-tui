@@ -377,7 +377,8 @@ rule SwitchOrchestratorOff {
         -- starts with them. A re-parent that turns the switch off
         -- (epics.allium: ReparentingKeepsOneOrchestratorOnAPath) resolves the
         -- epic's open items the same way. Ready marks stay too. Each board closes the
-        -- window of the orchestrator it ran when it sees the row go.
+        -- window of the orchestrator it ran when a complete tick sees the row
+        -- go (BoardRunsItsOrchestrators).
 }
 
 -- The switch's re-parent and delete effects are epics.allium's
@@ -410,6 +411,11 @@ rule BoardRunsItsOrchestrators {
     -- the tick plans nothing.
     requires: not exists row in board_unreadable_rows()
         where row.entity_kind in {"task", "epic", "epic orchestration", "orchestrator", "ready mark"}
+
+    -- observability.allium: AnAbsentRowDrivesNoDestructiveAction. During an
+    -- outage, a reseed or mid-seed the board holds no rows, and no row is
+    -- not "the row is gone"; the tick plans nothing until they are complete.
+    requires: board_rows_complete()
 
     -- Each running board, on its tick, for every orchestrated epic.
     ensures:
@@ -472,8 +478,24 @@ rule BoardRunsItsOrchestrators {
         -- session. So a tick that meets an unreadable row of a kind it reads
         -- plans nothing, and still remembers the rows it saw on its machine
         -- at its last full tick, so a later real switch-off still closes the
-        -- window. An open the operator asked for in that tick is answered on
-        -- the status bar with the row that held it.
+        -- window.
+        --
+        -- Rows that are not complete have not gone either (sync.allium:
+        -- board_rows_complete()). The board holds no rows while it is not
+        -- connected and until a new connection's subscription is applied, so
+        -- a tick then would close every window it saw. A held tick keeps the
+        -- windows it remembers seeing, so a row that truly went during the
+        -- outage still has its window closed at the first complete tick.
+        --
+        -- The tick takes its rows (the unreadable list, switches,
+        -- orchestrators, epics, tasks and the hide-list) as one consistent
+        -- read, so a row that changes between two of those reads cannot drive
+        -- an action.
+        --
+        -- An open the operator asked for (OrchestratorKey) that a held or
+        -- skipped tick does not serve is reported to the board as not
+        -- started, with the reason (the row that held it, or that the rows
+        -- are not complete); it is never silently dropped.
 }
 
 rule OrchestratorWindowGone {

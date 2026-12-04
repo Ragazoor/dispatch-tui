@@ -95,6 +95,18 @@ pub struct PollOwnerRow {
     pub host: String,
 }
 
+/// What the orchestrator tick reads, from one moment of the rows
+/// ([`SharedRows::orchestrator_tick`]).
+pub struct OrchestratorTickRows {
+    pub seeded: bool,
+    pub unreadable: Vec<crate::models::UnreadableRow>,
+    pub orchestrations: Vec<bindings::EpicOrchestration>,
+    pub orchestrators: Vec<bindings::Orchestrator>,
+    pub epics: Vec<Epic>,
+    pub tasks_with_epic: Vec<Task>,
+    pub setting: Option<String>,
+}
+
 /// A row listed in `Rows::unreadable`: why it did not decode, and a
 /// fingerprint of the row, so a view's retire can tell whether the listing is
 /// its own.
@@ -248,6 +260,9 @@ struct Rows {
     /// like the index above. The display name (agents A18) is chosen among
     /// them; a task has only a handful, so the choice is a short walk.
     agents_by_task: BTreeMap<i64, std::collections::BTreeSet<i64>>,
+    /// The current connection's subscription is applied and its initial rows
+    /// are in. Reset with everything else by [`SharedRows::clear`].
+    seeded: bool,
 }
 
 impl Rows {
@@ -347,6 +362,38 @@ impl Rows {
             .get(&task.0)
             .and_then(|id| self.agents.get(id))
             .is_some_and(|a| a.tmux_window.is_some())
+    }
+
+    fn unreadable_rows(&self) -> Vec<crate::models::UnreadableRow> {
+        self.unreadable
+            .iter()
+            .map(|((kind, key), u)| crate::models::UnreadableRow {
+                kind,
+                key: key.clone(),
+                reason: u.reason.clone(),
+            })
+            .collect()
+    }
+
+    fn tasks_with_epic(&self) -> Vec<Task> {
+        let mut out: Vec<&Task> = self
+            .tasks
+            .values()
+            .filter(|t| t.epic_id.is_some())
+            .collect();
+        out.sort_by_key(|t| (t.epic_id.map(|e| e.0), t.sort_key()));
+        out.into_iter().map(|t| self.view(t)).collect()
+    }
+
+    fn epics_sorted(&self) -> Vec<Epic> {
+        sorted_by_key(self.epics.values(), Epic::sort_key)
+    }
+
+    fn setting(&self, key: &str) -> Option<String> {
+        self.settings
+            .values()
+            .find(|s| s.key == key)
+            .map(|s| s.value.clone())
     }
 
     fn is_empty(&self) -> bool {
@@ -1428,7 +1475,33 @@ impl SharedRows {
         });
     }
 
+    /// The subscription's initial rows are all here (`sync.allium:
+    /// InitialSubscriptionApplied`).
+    pub fn mark_seeded(&self) {
+        self.write(|rows| !std::mem::replace(&mut rows.seeded, true));
+    }
+
     // -- Reading -----------------------------------------------------------
+
+    /// Whether the rows are a whole applied subscription: false before the
+    /// first one is applied and from a lost connection until the next.
+    pub fn seeded(&self) -> bool {
+        self.read(|rows| rows.seeded)
+    }
+
+    /// What the orchestrator tick reads, taken under one lock so no row can
+    /// change between its parts.
+    pub fn orchestrator_tick(&self, settings_key: &str) -> OrchestratorTickRows {
+        self.read(|rows| OrchestratorTickRows {
+            seeded: rows.seeded,
+            unreadable: rows.unreadable_rows(),
+            orchestrations: rows.epic_orchestrations.values().cloned().collect(),
+            orchestrators: rows.orchestrators.values().cloned().collect(),
+            epics: rows.epics_sorted(),
+            tasks_with_epic: rows.tasks_with_epic(),
+            setting: rows.setting(settings_key),
+        })
+    }
 
     /// Every task, ordered as `TaskRead::list_all` orders them:
     /// `COALESCE(sort_order, id) ASC, id ASC`.
@@ -1473,16 +1546,7 @@ impl SharedRows {
     /// Every row the store delivered that this board cannot decode, by kind
     /// and key (observability.allium: `BulkReadSkipsUndecodableRow`).
     pub fn unreadable_rows(&self) -> Vec<crate::models::UnreadableRow> {
-        self.read(|rows| {
-            rows.unreadable
-                .iter()
-                .map(|((kind, key), u)| crate::models::UnreadableRow {
-                    kind,
-                    key: key.clone(),
-                    reason: u.reason.clone(),
-                })
-                .collect()
-        })
+        self.read(Rows::unreadable_rows)
     }
 
     /// How many rows [`Self::unreadable_rows`] lists.
@@ -1550,15 +1614,7 @@ impl SharedRows {
     /// Every task with an epic, ordered `epic_id ASC, COALESCE(sort_order, id)
     /// ASC, id ASC` — the `list_all_tasks_with_epic_id` query.
     pub fn tasks_with_epic(&self) -> Vec<Task> {
-        self.read(|rows| {
-            let mut out: Vec<&Task> = rows
-                .tasks
-                .values()
-                .filter(|t| t.epic_id.is_some())
-                .collect();
-            out.sort_by_key(|t| (t.epic_id.map(|e| e.0), t.sort_key()));
-            out.into_iter().map(|t| rows.view(t)).collect()
-        })
+        self.read(Rows::tasks_with_epic)
     }
 
     /// Epics whose parent is `parent` (`None` for the roots), in
@@ -1573,7 +1629,7 @@ impl SharedRows {
     }
 
     pub fn epics(&self) -> Vec<Epic> {
-        self.read(|rows| sorted_by_key(rows.epics.values(), Epic::sort_key))
+        self.read(Rows::epics_sorted)
     }
 
     pub fn epic(&self, id: EpicId) -> Option<Epic> {
@@ -1855,12 +1911,7 @@ impl SharedRows {
 
     /// This host's setting `key`.
     pub fn setting(&self, key: &str) -> Option<String> {
-        self.read(|rows| {
-            rows.settings
-                .values()
-                .find(|s| s.key == key)
-                .map(|s| s.value.clone())
-        })
+        self.read(|rows| rows.setting(key))
     }
 
     /// One learning by id.

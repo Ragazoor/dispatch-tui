@@ -548,6 +548,27 @@ rule AnUnreadableRowDrivesNoDestructiveAction {
         -- (epics.allium: DeleteEpic).
 }
 
+rule AnAbsentRowDrivesNoDestructiveAction {
+    -- The same hold, for rows that are absent because the board does not
+    -- hold its rows at all: an outage, a reconnect's reseed, or a read taken
+    -- mid-seed. A host loop that kills a window, ends a session or deletes
+    -- something because a row is missing does nothing destructive in a pass
+    -- where the board's rows are not complete (sync.allium:
+    -- board_rows_complete(), in BoardConnection).
+    when: DestructiveDecisionDue(reads_kinds)
+
+    requires: not board_rows_complete()
+
+    ensures: DestructiveDecisionHeld(reads_kinds: reads_kinds)
+
+    @guidance
+        -- A held pass forgets nothing: what the loop remembers from its last
+        -- complete pass stays as it was. The next complete pass decides,
+        -- judged against what that last complete pass saw, so a row that
+        -- truly went during the outage is still acted on then. The loops are
+        -- those AnUnreadableRowDrivesNoDestructiveAction names.
+}
+
 rule ReadByKeyReportsAnUnreadableOrchestrationRow {
     -- A read that names one orchestration row by its key — an orchestrator by
     -- its name, the switch of an epic, the ready mark of a task — when the

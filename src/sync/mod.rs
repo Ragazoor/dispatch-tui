@@ -77,7 +77,7 @@ use decode_support::{bump_decode_fallback, drop_undecodable, parse_datetime};
 pub use identity::{identity_conflict_message, settle_identity, IdentityVerdict};
 #[cfg(any(test, feature = "test-support"))]
 pub use memory_caller::{InjectedFault, MemoryReducerCaller};
-pub use rows::{HostRow, RepoBaseBranchRow, RepoPathRow, SharedRows};
+pub use rows::{HostRow, OrchestratorTickRows, RepoBaseBranchRow, RepoPathRow, SharedRows};
 pub use sdk_connector::{SdkReducerCaller, SpacetimeSdkConnector};
 pub use session::{
     HostStore, IdentityCredentialStore, StepOutcome, SubscriptionStore, SyncSession, SyncStore,

@@ -318,49 +318,62 @@ impl OrchestratorHost {
             .rotate();
         let db = &self.database;
         let host = db.host_id().to_string();
-        // observability.allium: AnUnreadableRowDrivesNoDestructiveAction.
-        // Checked before `seen_here` is replaced, so the rows seen at the last
-        // full tick are still the ones a later real removal is judged against.
-        let held: Vec<_> = db
-            .unreadable_rows()
-            .await
-            .into_iter()
-            .filter(|r| crate::models::ORCHESTRATOR_TICK_KINDS.contains(&r.kind))
-            .collect();
-        if let Some(first) = held.first() {
-            tracing::warn!(
-                count = held.len(),
-                "holding the orchestrator tick: this board cannot decode {} {} ({})",
-                first.kind,
-                first.key,
-                first.reason
-            );
-            for epic in self.opener.unopened() {
-                self.tell_board(crate::tui::Message::System(
-                    crate::tui::messages::SystemMessage::StatusInfo(format!(
+        // A held tick returns before `seen_here` is replaced, so the rows seen
+        // at the last full tick are still the ones a later real removal is
+        // judged against.
+        let rows = match db.orchestrator_tick_reads().await {
+            store::OrchestratorTickReads::Ready(rows) => rows,
+            store::OrchestratorTickReads::Incomplete => {
+                tracing::debug!(
+                    "holding the orchestrator tick: this board's rows are not complete"
+                );
+                self.report_unopened(|epic| {
+                    format!(
+                        "The orchestrator of epic {} did not start: this board is not connected to the store, or its rows have not all arrived",
+                        epic.0
+                    )
+                });
+                return;
+            }
+            store::OrchestratorTickReads::Held(held) => {
+                let first = &held[0];
+                tracing::warn!(
+                    count = held.len(),
+                    "holding the orchestrator tick: this board cannot decode {} {} ({})",
+                    first.kind,
+                    first.key,
+                    first.reason
+                );
+                self.report_unopened(|epic| {
+                    format!(
                         "The orchestrator of epic {} did not start: this board cannot decode {} {}",
                         epic.0, first.kind, first.key
-                    )),
-                ));
+                    )
+                });
+                return;
             }
+        };
+        let store::OrchestratorTickInputs {
+            orchestrations,
+            orchestrators,
+            epics,
+            tasks,
+            hidden_epics,
+        } = rows;
+        let mine: BTreeMap<EpicId, Option<TmuxWindow>> = orchestrators
+            .iter()
+            .filter(|o| o.host == host)
+            .map(|o| (o.epic_id, o.tmux_window.clone()))
+            .collect();
+        let saw_none = self
+            .seen_here
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty();
+        if orchestrations.is_empty() && mine.is_empty() && saw_none {
+            self.report_no_open_work(&epics);
             return;
         }
-        let orchestrations = db.list_epic_orchestrations().await;
-        let orchestrators = db.list_orchestrators().await;
-        let seen_here = std::mem::replace(
-            &mut *self.seen_here.lock().unwrap_or_else(|e| e.into_inner()),
-            orchestrators
-                .iter()
-                .filter(|o| o.host == host)
-                .map(|o| (o.epic_id, o.tmux_window.clone()))
-                .collect(),
-        );
-        let here = orchestrators.iter().any(|o| o.host == host);
-        if orchestrations.is_empty() && !here && seen_here.is_empty() {
-            return;
-        }
-        let epics = db.list_epics().await;
-        let tasks = db.list_all_tasks_with_epic_id().await;
         let runner = self.runner.clone();
         let windows = match run_blocking(move || tmux::windows_holding_a_session(&*runner)).await {
             Ok(names) => Some(names),
@@ -371,20 +384,15 @@ impl OrchestratorHost {
                 None
             }
         };
-        // A hide-list this tick cannot read would read as nothing hidden and
-        // start every paused session, so the tick plans nothing.
-        let hidden = match db.get_setting_string(crate::models::HIDDEN_EPICS_KEY).await {
-            Ok(saved) => crate::models::hidden_epic_closure(
-                &crate::models::SavedBoardFilter::parse(None, None, saved.as_deref()).hidden_epics,
-                &epics,
-            ),
-            Err(e) => {
-                self.failed(format!(
-                    "Cannot read this board's hidden epics, so no orchestrator is started or ended: {e:#}"
-                ));
-                return;
-            }
-        };
+        let hidden = crate::models::hidden_epic_closure(
+            &crate::models::SavedBoardFilter::parse(None, None, hidden_epics.as_deref())
+                .hidden_epics,
+            &epics,
+        );
+        let seen_here = std::mem::replace(
+            &mut *self.seen_here.lock().unwrap_or_else(|e| e.into_inner()),
+            mine,
+        );
         let actions = plan_orchestrators(
             &host,
             &epics,
@@ -431,18 +439,26 @@ impl OrchestratorHost {
         if !live.is_empty() {
             self.wake_live(&host, &live, &epics, &tasks, now).await;
         }
-        let unopened = self.opener.unopened();
-        for epic in unopened {
+        self.report_no_open_work(&epics);
+    }
+
+    /// Tell the board of each open this tick took and did not start.
+    fn report_unopened(&self, why: impl Fn(EpicId) -> String) {
+        for epic in self.opener.unopened() {
+            self.tell_board(crate::tui::Message::System(
+                crate::tui::messages::SystemMessage::StatusInfo(why(epic)),
+            ));
+        }
+    }
+
+    fn report_no_open_work(&self, epics: &[Epic]) {
+        self.report_unopened(|epic| {
             let title = epics
                 .iter()
                 .find(|e| e.id == epic)
                 .map_or_else(|| format!("epic {}", epic.0), |e| e.title.clone());
-            self.tell_board(crate::tui::Message::System(
-                crate::tui::messages::SystemMessage::StatusInfo(format!(
-                    "The orchestrator of {title} did not start: its epic has no open work"
-                )),
-            ));
-        }
+            format!("The orchestrator of {title} did not start: its epic has no open work")
+        });
     }
 
     fn wake_states(
@@ -1638,6 +1654,128 @@ mod tests {
             said.iter().any(|t| t.contains("cannot decode task 99")),
             "{said:?}"
         );
+    }
+
+    /// observability.allium: an outage leaves the board with no rows, which
+    /// is not every row gone. The tick holds, still remembers the windows it
+    /// saw, and the first complete tick closes the window of a row that went
+    /// meanwhile.
+    #[tokio::test]
+    async fn an_outage_closes_no_window_and_the_first_complete_tick_closes_a_gone_one() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let runner = Arc::new(
+            MockProcessRunner::new(vec![
+                // Tick 1: the plan's listing.
+                listing(""),
+                // Tick 3: the plan's listing, the close's window check, the
+                // kill.
+                listing(""),
+                listing(&format!("{}\n", window.as_str())),
+                MockProcessRunner::ok(),
+            ])
+            .with_windows(&[window.as_str()]),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        );
+
+        host.tick().await;
+        let before = runner.flattened_calls().len();
+        db.lose_the_connection();
+        host.tick().await;
+        assert_eq!(
+            runner.flattened_calls().len(),
+            before,
+            "a tick without its rows asks tmux nothing and closes nothing: {:?}",
+            runner.flattened_calls()
+        );
+
+        db.switch_orchestrator_off(epic.id).await.unwrap();
+        db.finish_the_reseed();
+        host.tick().await;
+        assert!(
+            runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.contains("kill-window")),
+            "{:?}",
+            runner.flattened_calls()
+        );
+    }
+
+    /// The opens of a tick that holds for want of rows are answered.
+    #[tokio::test]
+    async fn an_open_asked_while_the_rows_are_missing_is_answered() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.lose_the_connection();
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let runner = Arc::new(MockProcessRunner::new(vec![]));
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+        host.opener().open_after_start(epic.id);
+        host.tick().await;
+        assert!(runner.flattened_calls().is_empty());
+        let said = status_lines(&mut heard);
+        assert!(
+            said.iter()
+                .any(|t| t.contains("did not start") && t.contains("not connected")),
+            "{said:?}"
+        );
+    }
+
+    /// The open of an epic with no switch, on a board that orchestrates
+    /// nothing, is answered too.
+    #[tokio::test]
+    async fn an_open_on_a_board_that_orchestrates_nothing_is_answered() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            Arc::new(MockProcessRunner::new(vec![])),
+            tmp.path().join("data"),
+            tmp.path().join(".claude.json"),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+        host.opener().open_after_start(epic.id);
+        host.tick().await;
+        let said = status_lines(&mut heard);
+        assert!(said.iter().any(|t| t.contains("did not start")), "{said:?}");
+    }
+
+    fn status_lines(
+        heard: &mut tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>,
+    ) -> Vec<String> {
+        std::iter::from_fn(|| heard.try_recv().ok())
+            .filter_map(|m| match m {
+                crate::tui::Message::System(crate::tui::messages::SystemMessage::StatusInfo(
+                    text,
+                )) => Some(text),
+                _ => None,
+            })
+            .collect()
     }
 
     /// orchestrators.allium: EndOrchestratorSession — a window check that

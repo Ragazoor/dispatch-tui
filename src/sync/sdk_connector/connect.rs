@@ -198,6 +198,7 @@ impl StoreConnector for SpacetimeSdkConnector {
             .subscription_builder()
             .on_applied(move |ctx| {
                 super::wiring::seed_rows(&rows, &ctx.db);
+                rows.mark_seeded();
                 answer(Ok(()))
             })
             .on_error(move |_ctx, error| on_error(Err(error.to_string())))

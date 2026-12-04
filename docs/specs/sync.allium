@@ -190,6 +190,16 @@ entity BoardConnection {
     -- The implementation's counterpart is `SharedRows` (`src/sync/rows.rs`),
     -- held beside the transport. Where it sits does not matter; that it is
     -- emptied with the connection does.
+    --
+    -- WHEN THE ROWS ARE COMPLETE: board_rows_complete(). True once the
+    -- current connection's initial subscription has been applied and its
+    -- initial rows taken in (InitialSubscriptionApplied); false from the
+    -- moment they are emptied, on a disconnect or when a new connection
+    -- installs, until the next one is applied. While it is false an absent
+    -- row says nothing about the store: the row may be there and not yet
+    -- delivered. A host loop that acts on a missing row holds its
+    -- destructive actions meanwhile (observability.allium:
+    -- AnAbsentRowDrivesNoDestructiveAction).
 
     -- Whether startup has finished with this connection. False from creation
     -- until the first attempt has been answered and its subscription applied;

@@ -732,6 +732,25 @@ pub fn switched_off_lines(above: EpicId, off: &[(EpicId, String)]) -> Vec<String
         .collect()
 }
 
+/// [`OrchestratorStore::orchestrator_tick_reads`].
+pub enum OrchestratorTickReads {
+    /// The rows are not a whole applied subscription (`sync.allium:
+    /// board_rows_complete`): an outage, a reconnect or a seed under way.
+    Incomplete,
+    /// Rows of a kind the tick reads that this board cannot decode.
+    Held(Vec<crate::models::UnreadableRow>),
+    Ready(OrchestratorTickInputs),
+}
+
+pub struct OrchestratorTickInputs {
+    pub orchestrations: Vec<crate::models::EpicOrchestration>,
+    pub orchestrators: Vec<crate::models::Orchestrator>,
+    pub epics: Vec<crate::models::Epic>,
+    pub tasks: Vec<Task>,
+    /// This board's saved hide-list (`HIDDEN_EPICS_KEY`).
+    pub hidden_epics: Option<String>,
+}
+
 /// An orchestrated epic's orchestrator on each machine (`core.allium:
 /// Orchestrator`). Its rows touch no task or epic, so, like
 /// [`PollOwnershipStore`], the reads and the writes sit together on the
@@ -744,6 +763,9 @@ pub trait OrchestratorStore: Send + Sync {
     /// A row that does not decode is left out, and listed by
     /// [`TaskRead::unreadable_rows`].
     async fn list_orchestrators(&self) -> Vec<crate::models::Orchestrator>;
+    /// What `BoardRunsItsOrchestrators` reads, from one moment of the
+    /// board's rows, so no row changes between its parts.
+    async fn orchestrator_tick_reads(&self) -> OrchestratorTickReads;
     /// Every orchestrator row's name and epic, read raw, so a name resolves
     /// to its orchestrator even when the rest of its row cannot be decoded.
     async fn orchestrator_names(&self) -> Vec<(String, EpicId)>;
@@ -1597,6 +1619,19 @@ impl Store {
         }
     }
 
+    /// Drop the board's rows, as a lost connection does.
+    #[cfg(test)]
+    pub(crate) fn lose_the_connection(&self) {
+        self.rows.clear();
+    }
+
+    /// Mark the rows the board holds now as a reconnect's applied
+    /// subscription.
+    #[cfg(test)]
+    pub(crate) fn finish_the_reseed(&self) {
+        self.rows.mark_seeded();
+    }
+
     /// Plant epic `id` under `parent`, an epic the board does not hold, as
     /// the subscription would deliver a sub-epic whose parent is gone. The
     /// store refuses to create one, so a test about the missing parent plants
@@ -1661,6 +1696,9 @@ impl Store {
             MEMORY_HOST_ID.to_string(),
             data_dir,
         );
+        // Every memory write lands in the rows at once: the subscription
+        // is applied from the start.
+        db.rows.mark_seeded();
         db.memory_caller = Some(memory);
         db
     }

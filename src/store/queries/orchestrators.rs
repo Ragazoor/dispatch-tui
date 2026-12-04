@@ -27,6 +27,29 @@ impl super::super::OrchestratorStore for Store {
             .collect()
     }
 
+    async fn orchestrator_tick_reads(&self) -> crate::store::OrchestratorTickReads {
+        use crate::store::{OrchestratorTickInputs, OrchestratorTickReads};
+        let rows = self.rows.orchestrator_tick(crate::models::HIDDEN_EPICS_KEY);
+        if !rows.seeded {
+            return OrchestratorTickReads::Incomplete;
+        }
+        let held: Vec<_> = rows
+            .unreadable
+            .into_iter()
+            .filter(|r| crate::models::ORCHESTRATOR_TICK_KINDS.contains(&r.kind))
+            .collect();
+        if !held.is_empty() {
+            return OrchestratorTickReads::Held(held);
+        }
+        OrchestratorTickReads::Ready(OrchestratorTickInputs {
+            orchestrations: decoded(rows.orchestrations, crate::sync::decode::epic_orchestration),
+            orchestrators: decoded(rows.orchestrators, crate::sync::decode::orchestrator),
+            epics: rows.epics,
+            tasks: rows.tasks_with_epic,
+            hidden_epics: rows.setting,
+        })
+    }
+
     async fn orchestrator_names(&self) -> Vec<(String, EpicId)> {
         self.rows
             .orchestrators()
