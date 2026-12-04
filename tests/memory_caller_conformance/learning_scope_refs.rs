@@ -244,6 +244,25 @@ fn learning_scope_refs_and_package_links_match_the_module() {
             "the learning archived with its root"
         );
 
+        // -- approving a learning whose epic is gone is refused alike -----------
+        // (learnings.allium: ReScopeLearningsOnEpicDelete, Z8)
+        let approve = || bindings::LearningPatch {
+            status: Some("approved".into()),
+            summary: None,
+            embedding: None,
+        };
+        let real = refusal(p.real.patch_learning(on_sub, approve()).await.unwrap());
+        let mem = refusal(p.mem.patch_learning(on_sub, approve()).await.unwrap());
+        assert_eq!(real, mem);
+        assert_eq!(
+            real,
+            format!("learning {}: epic {top} does not exist", on_sub.0)
+        );
+        assert_eq!(
+            p.rows_mem.learning(on_sub).map(|l| l.status),
+            Some(dispatch_tui::models::LearningStatus::Archived)
+        );
+
         // -- a link into a missing package names the package, whatever the item --
         let package_row = bindings::WorkPackage {
             id: 0,
