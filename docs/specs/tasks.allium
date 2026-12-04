@@ -1383,6 +1383,71 @@ rule BatchMoveBackward {
             MoveTask(task, backward)
 }
 
+-- == Batch Marks ==
+
+-- The ready key and the bookmark key on a multi-selection. With nothing
+-- selected each acts on the task card under the cursor
+-- (ToggleBookmarkFromBoard; orchestrators.allium: ReadyShowsOnTheCard). With
+-- cards selected each acts on the selected tasks wherever the cursor is, on
+-- a card of any kind or on a select-all row, and never on the card under the
+-- cursor as well.
+
+rule BatchToggleReady {
+    -- tasks is selection.selected_tasks.
+    when: BatchReadyKeyPressed(tasks)
+
+    let eligible = tasks where status = backlog
+
+    requires: eligible.count > 0
+
+    -- Completes to full, as SelectAllColumn does: one task not yet ready
+    -- marks them all; only when every one is ready does the key clear them.
+    ensures:
+        if eligible.all(t => exists core/ReadyMark{task: t}):
+            for t in eligible:
+                orch/TaskReadyCleared(task: t)
+        else:
+            for t in eligible:
+                orch/TaskMarkedReady(task: t, marked_by: operator, agent_name: null)
+    ensures: ClearSelection()
+
+    @guidance
+        -- Only a backlog task can be ready (MarkTaskReady), so the selected
+        -- tasks in other columns are skipped, and the status bar names how
+        -- many were. Selected epics are skipped the same way.
+        --
+        -- With no selected task in Backlog nothing is marked or cleared and
+        -- the selection stays; the status bar says only a backlog task can
+        -- be marked ready.
+}
+
+rule BatchToggleBookmark {
+    -- tasks is selection.selected_tasks.
+    when: BatchBookmarkKeyPressed(viewer, tasks)
+
+    let eligible = tasks where status != done
+
+    requires: eligible.count > 0
+
+    ensures:
+        if eligible.all(t => exists core/Bookmark{subscriber: viewer, task: t}):
+            for t in eligible:
+                BookmarkSet(subscriber: viewer, task: t, bookmarked: false)
+        else:
+            for t in eligible:
+                BookmarkSet(subscriber: viewer, task: t, bookmarked: true)
+    ensures: ClearSelection()
+
+    @guidance
+        -- A Done task cannot be bookmarked (core/Bookmark:
+        -- BookmarkedTaskIsNotDone), so the selected Done tasks are skipped,
+        -- and the status bar names how many were. Selected epics are
+        -- skipped the same way.
+        --
+        -- With every selected task Done nothing is set and the selection
+        -- stays; the status bar says a done task cannot be bookmarked.
+}
+
 -- == Reorder ==
 
 rule ReorderItem {
@@ -1708,9 +1773,8 @@ rule ToggleBookmarkFromBoard {
         -- the store's message in the status bar and refreshes the board's
         -- bookmarks.
         --
-        -- Applies to the card under the cursor only, never to a multi-card
-        -- selection: a bookmark is "this one", and a toggle over a mixed
-        -- selection would have no single meaning.
+        -- With cards selected the key acts on the selection instead
+        -- (BatchToggleBookmark), never on this card.
 }
 
 rule SetBookmark {
@@ -2781,8 +2845,13 @@ surface Board {
         -- or an epic group.
         ToggleSectionCollapse(ref)
         ToggleEpicFold(ref)
-        -- [b] on a task card (ToggleBookmarkFromBoard).
-        ToggleBookmarkKeyPressed(viewer, task)
+        -- [b] on a task card (ToggleBookmarkFromBoard), or on a
+        -- multi-selection (BatchToggleBookmark).
+        ToggleBookmarkKeyPressed(viewer, task) when selection.is_empty
+        BatchBookmarkKeyPressed(viewer, tasks) when not selection.is_empty
+        -- [R] on a multi-selection (BatchToggleReady). On one card it is
+        -- orchestrators.allium's (ReadyShowsOnTheCard).
+        BatchReadyKeyPressed(tasks) when not selection.is_empty
         -- Any key handled on the plain board, with the task card left under
         -- the cursor (SeeTaskByLandingOnIt).
         OperatorKeyHandled(viewer, task)

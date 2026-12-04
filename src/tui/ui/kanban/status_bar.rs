@@ -497,6 +497,8 @@ pub(in crate::tui) fn batch_action_hints(
     if has_tasks {
         bar.push(Some(C::OffEpicCard), "move_task_forward", "L", "move");
         bar.push(Some(C::OffEpicCard), "move_task_backward", "H", "back");
+        bar.push(None, "toggle_ready", "R", "ready");
+        bar.push(None, "toggle_bookmark", "b", "bookmark");
     }
     // 'x' completes tasks that aren't Done yet and deletes the rest, so with
     // tasks selected the label can't commit to one verb. An epics-only

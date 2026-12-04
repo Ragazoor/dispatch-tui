@@ -261,6 +261,9 @@ rule DetachTmux {
         -- uppercase). Always shows a confirmation prompt
         -- ("Detach tmux panel? [y/n]") before detaching, whether the
         -- target is a single task or a batch of multi-selected tasks.
+        -- A confirmed batch clears the selection (tasks.allium:
+        -- ClearSelection); a declined one leaves it. A single-task detach
+        -- leaves the selection alone.
         -- Also clears every core/SubagentEntry for the task's agent and
         -- resets live_subagents to 0 (agent-health.allium:
         -- VoidSubagentsAndPendingStop), and applies a pending Stop

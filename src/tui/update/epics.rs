@@ -67,6 +67,9 @@ impl App {
     /// the status bar without a store call; removing is always allowed. The
     /// board flips its own copy at once and the store write follows.
     pub(in crate::tui) fn handle_toggle_bookmark(&mut self) -> Vec<Command> {
+        if self.select.has_selection() {
+            return self.handle_batch_toggle_bookmark();
+        }
         let Some(ColumnAnchor::Task(id)) = self.anchor_under_cursor() else {
             return vec![];
         };
@@ -94,6 +97,49 @@ impl App {
         }
         self.dirty = true;
         vec![Command::Task(TaskCommand::SetBookmark { id, bookmarked })]
+    }
+
+    /// `tasks.allium: BatchToggleBookmark`: the bookmark key on a
+    /// multi-selection.
+    fn handle_batch_toggle_bookmark(&mut self) -> Vec<Command> {
+        let (eligible, skipped) =
+            self.selected_tasks_where(|t| t.status != crate::models::TaskStatus::Done);
+        if eligible.is_empty() {
+            self.status
+                .set("A done task cannot be bookmarked".to_string());
+            return vec![];
+        }
+        let marks = &mut self.board.bookmarked_tasks;
+        let bookmarked = !eligible.iter().all(|id| marks.contains(id));
+        let changed: Vec<TaskId> = eligible
+            .iter()
+            .copied()
+            .filter(|id| marks.contains(id) != bookmarked)
+            .collect();
+        for id in &changed {
+            if bookmarked {
+                marks.insert(*id);
+            } else {
+                marks.remove(id);
+            }
+        }
+        let verb = if bookmarked {
+            "Bookmarked"
+        } else {
+            "Bookmark removed from"
+        };
+        self.status.set(super::selection::batch_outcome(
+            verb,
+            eligible.len(),
+            skipped,
+            "done",
+        ));
+        self.select.clear();
+        self.dirty = true;
+        changed
+            .into_iter()
+            .map(|id| Command::Task(TaskCommand::SetBookmark { id, bookmarked }))
+            .collect()
     }
 
     /// Open a nested view (an epic or a work package) over the current one,

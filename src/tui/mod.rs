@@ -983,6 +983,16 @@ impl App {
         let ids = ids.clone();
         self.input.mode = InputMode::Normal;
         self.status.clear();
+        self.detach_confirmed(ids)
+    }
+
+    /// A detach the prompt confirmed. `handle_key_detach` takes the selected
+    /// tasks whenever there are any, so a selection here is the batch's and
+    /// is spent (`split-pane.allium: DetachTmux`).
+    pub(in crate::tui) fn detach_confirmed(&mut self, ids: Vec<TaskId>) -> Vec<Command> {
+        if !self.select.tasks.is_empty() {
+            self.select.clear();
+        }
         self.detach_tmux_panels(ids)
     }
 

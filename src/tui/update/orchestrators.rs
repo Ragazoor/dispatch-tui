@@ -2,11 +2,12 @@
 //! notifications (`orchestrators.allium: OrchestratorInEpicView`,
 //! `OrchestratorNotifications`).
 
-use crate::models::{descendant_epic_ids, EpicId, OrchestrationBoard, TaskStatus};
+use crate::models::{descendant_epic_ids, EpicId, OrchestrationBoard, TaskId, TaskStatus};
 
 use super::super::commands::{EpicCommand, SystemCommand, TaskCommand};
 use super::super::types::*;
 use super::super::App;
+use super::selection::batch_outcome;
 
 /// Where the orchestrator key works, said when it is pressed anywhere else.
 pub(in crate::tui) const OPEN_ORCHESTRATOR_NOWHERE: &str =
@@ -88,6 +89,9 @@ impl App {
     /// mark on the backlog task under the cursor. The board flips its copy
     /// at once and the store write follows.
     pub(in crate::tui) fn handle_toggle_ready(&mut self) -> Vec<Command> {
+        if self.select.has_selection() {
+            return self.handle_batch_toggle_ready();
+        }
         let Some(task) = self.selected_task() else {
             return vec![];
         };
@@ -111,6 +115,55 @@ impl App {
         }
         self.dirty = true;
         vec![Command::Epic(EpicCommand::SetReady { task: id, ready })]
+    }
+
+    /// `tasks.allium: BatchToggleReady`: the ready key on a multi-selection.
+    fn handle_batch_toggle_ready(&mut self) -> Vec<Command> {
+        let (eligible, skipped) = self.selected_tasks_where(|t| t.status == TaskStatus::Backlog);
+        if eligible.is_empty() {
+            self.status
+                .set("Only a backlog task can be marked ready".to_string());
+            return vec![];
+        }
+        let marks = &mut self.board.orchestration.ready_marks;
+        let ready = !eligible
+            .iter()
+            .all(|id| marks.iter().any(|m| m.task_id == *id));
+        let cmds = if ready {
+            let unmarked: Vec<TaskId> = eligible
+                .iter()
+                .copied()
+                .filter(|id| !marks.iter().any(|m| m.task_id == *id))
+                .collect();
+            let now = chrono::Utc::now();
+            marks.extend(unmarked.iter().map(|&task_id| crate::models::ReadyMark {
+                task_id,
+                marked_by: crate::models::ReadyMarker::Operator,
+                agent_name: None,
+                marked_at: now,
+            }));
+            unmarked
+        } else {
+            marks.retain(|m| !eligible.contains(&m.task_id));
+            eligible.clone()
+        }
+        .into_iter()
+        .map(|task| Command::Epic(EpicCommand::SetReady { task, ready }))
+        .collect();
+        let verb = if ready {
+            "Marked ready"
+        } else {
+            "Cleared the ready mark on"
+        };
+        self.status.set(batch_outcome(
+            verb,
+            eligible.len(),
+            skipped,
+            "not in Backlog",
+        ));
+        self.select.clear();
+        self.dirty = true;
+        cmds
     }
 
     /// The orchestrator key (`OrchestratorKey`).

@@ -405,6 +405,24 @@ impl App {
         cmds
     }
 
+    /// The selected tasks `keep` admits, in id order, and how many selected
+    /// tasks it turned away.
+    pub(in crate::tui) fn selected_tasks_where(
+        &self,
+        keep: impl Fn(&crate::models::Task) -> bool,
+    ) -> (Vec<TaskId>, usize) {
+        let mut eligible: Vec<TaskId> = self
+            .select
+            .tasks
+            .iter()
+            .copied()
+            .filter(|id| self.board.find_task(*id).is_some_and(&keep))
+            .collect();
+        eligible.sort_by_key(|id| id.0);
+        let skipped = self.select.tasks.len() - eligible.len();
+        (eligible, skipped)
+    }
+
     pub(in crate::tui) fn handle_batch_move_tasks(
         &mut self,
         ids: Vec<TaskId>,
@@ -444,6 +462,17 @@ impl App {
         }
         self.select.clear();
         cmds
+    }
+}
+
+/// The status line of a batch mark: "<verb> N tasks", and how many selected
+/// tasks were skipped and why.
+pub(in crate::tui) fn batch_outcome(verb: &str, done: usize, skipped: usize, why: &str) -> String {
+    let noun = if done == 1 { "task" } else { "tasks" };
+    if skipped == 0 {
+        format!("{verb} {done} {noun}")
+    } else {
+        format!("{verb} {done} {noun}, {skipped} skipped ({why})")
     }
 }
 

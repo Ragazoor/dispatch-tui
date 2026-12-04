@@ -1704,6 +1704,8 @@ surface OrchestratorInEpicView {
         -- The ready key, R, sets or clears the mark on a backlog task card
         -- in any view, as the operator; on any other task card it changes
         -- nothing and says that only a backlog task can be marked ready.
+        -- With cards selected it acts on the selected tasks instead
+        -- (tasks.allium: BatchToggleReady).
 
     @guarantee OrchestratorLeadsItsGroupInTheAgentList
         -- In the agent list an orchestrator is the first row of its epic's

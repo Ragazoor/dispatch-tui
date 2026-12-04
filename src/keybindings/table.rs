@@ -377,9 +377,9 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
     ),
     normal(
         &["R"],
-        Some(C::OnTaskCard),
+        None,
         "toggle_ready",
-        "Mark the backlog task ready for its epic's orchestrator to start, or clear the mark. A ready card says so, and names the agent when an agent marked it",
+        "Mark the backlog task ready for its epic's orchestrator to start, or clear the mark. A ready card says so, and names the agent when an agent marked it. With cards selected: mark every selected backlog task ready, or clear them all when all are ready",
     ),
     normal(
         &["O"],
@@ -389,9 +389,9 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
     ),
     normal(
         &["b"],
-        Some(C::OnTaskCard),
+        None,
         "toggle_bookmark",
-        "Bookmark the task, or remove its bookmark: the card and every epic above it carry a green diamond until you remove it or the task is done",
+        "Bookmark the task, or remove its bookmark: the card and every epic above it carry a green diamond until you remove it or the task is done. With cards selected: bookmark every selected task not done, or remove them all when all are bookmarked",
     ),
     // ---- board.normal: epic view settings ----
     normal(

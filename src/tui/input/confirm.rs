@@ -137,7 +137,7 @@ impl App {
             _ => return vec![],
         };
         self.confirm_dialog(label, yes, "confirm_detach_tmux", |s| {
-            s.detach_tmux_panels(ids)
+            s.detach_confirmed(ids)
         })
     }
 

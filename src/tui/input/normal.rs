@@ -128,7 +128,7 @@ impl App {
             ),
             "toggle_help" => keyed(self, Message::System(SystemMessage::ToggleHelp)),
             "toggle_split_mode" => keyed(self, Message::Split(SplitMessage::Toggle)),
-            "toggle_bookmark" => keyed(self, Message::Task(TaskMessage::ToggleBookmark)),
+            "toggle_bookmark" => keyed_if_effect(self, Message::Task(TaskMessage::ToggleBookmark)),
             "detach_tmux" => {
                 self.dispatch_prompting_handler_keyed(Self::handle_key_detach, action, label)
             }
@@ -193,7 +193,13 @@ impl App {
                     )),
                 )
             }
-            "toggle_ready" => keyed(self, Message::Epic(EpicMessage::ToggleReady)),
+            // With no task card under the cursor and nothing selected there is
+            // nothing to mark.
+            "toggle_ready" => self.dispatch_prompting_handler_keyed(
+                |a| a.update(Message::Epic(EpicMessage::ToggleReady)),
+                action,
+                label,
+            ),
             "open_orchestrator" => keyed(self, Message::Epic(EpicMessage::OpenOrchestrator)),
             "resolve_waiting_item" => keyed(self, Message::Epic(EpicMessage::ResolveItemKey)),
             "reparent_epic" => match self.selected_epic_id() {

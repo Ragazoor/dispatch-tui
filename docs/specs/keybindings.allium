@@ -448,13 +448,13 @@ enum KeyReceiver { dispatch | tmux }
 -- for one key and another thing for a second key. Where two keys rank the
 -- same condition differently, they use two literals.
 --
--- board.normal, view-level (q, Q, Esc, R, I). Esc's handler tests, in order:
+-- board.normal, view-level (q, Q, Esc, I). Esc's handler tests, in order:
 -- a search active, a nested view open, cards selected. q and Q test only
 -- whether a nested view is open and ignore search. A nested view is an epic
 -- view or a work package view (work-packages.allium: ExitPackage): both sit
--- below the main board and q / Esc / Q leave them the same way. R and I act
--- on the epic the user is inside, so they test for an epic view alone — a
--- package view is not an epic, and they claim nothing there:
+-- below the main board and q / Esc / Q leave them the same way. I acts
+-- on the epic the user is inside, so it tests for an epic view alone — a
+-- package view is not an epic, and it claims nothing there:
 --   search_active             "with a search active"            Esc: clear_search
 --                              (any view)
 --   inside_nested_view        "inside an epic or work package   q: exit_epic; Q: exit_all_epics
@@ -480,7 +480,11 @@ enum KeyReceiver { dispatch | tmux }
 --   task card of a covered epic (orchestrators.allium: OrchestratorKey) and
 --   on an orchestrator card (orchestrators.allium: KeysOnTheCard),
 --   and anywhere else it changes nothing and says where it works.
--- board.normal, cursor-level (Enter, Space, i, m, w, b, H, L). The cursor is on at
+--   b (toggle_bookmark) and R (toggle_ready) have no context either: with
+--   cards selected they act on the selected tasks wherever the cursor is
+--   (tasks.allium: BatchToggleBookmark, BatchToggleReady); with none, on the
+--   task card under the cursor, and on anything else they change nothing.
+-- board.normal, cursor-level (Enter, Space, i, m, w, H, L). The cursor is on at
 -- most one of the first six (a select-all row is not a card or header);
 -- off_epic_card is the complement of on_epic_card:
 --   on_column_select_all      "on a column's select-all row"    Enter: select_all
@@ -501,12 +505,7 @@ enum KeyReceiver { dispatch | tmux }
 --   on_task_card              "on a task card"                  i: open_task_detail;
 --                                                                m: move_task_to_epic (the whole
 --                                                                selection when tasks are selected);
---                                                                w: link_work_package;
---                                                                b: toggle_bookmark;
---                                                                R: toggle_ready (sets or clears
---                                                                the ready mark on a backlog task;
---                                                                any other task card says only a
---                                                                backlog task can be marked ready)
+--                                                                w: link_work_package
 --   on_flattened_task_card    "on a task card in a flattened    Enter: jump_to_task_epic
 --                              column" (BoardView.               (does nothing when the task
 --                              flattens_without_search: the      has no epic)
