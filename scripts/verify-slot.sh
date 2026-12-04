@@ -28,19 +28,19 @@ if ! command -v flock >/dev/null 2>&1; then
     exit 2
 fi
 
-cores="$(nproc)"
 if [ -n "${VERIFY_SLOTS:-}" ]; then
     case "$VERIFY_SLOTS" in
-        '' | *[!0-9]* | 0)
+        *[!0-9]* | 0)
             echo "verify: VERIFY_SLOTS must be a whole number of at least 1, not '$VERIFY_SLOTS'" >&2
             exit 2
             ;;
     esac
     slots="$VERIFY_SLOTS"
 else
+    cores="$(nproc)"
     jobs="${CARGO_BUILD_JOBS:-$cores}"
     case "$jobs" in
-        '' | *[!0-9]* | 0) jobs="$cores" ;;
+        *[!0-9]* | 0) jobs="$cores" ;;
     esac
     slots=$((cores / jobs))
     [ "$slots" -ge 1 ] || slots=1
@@ -76,7 +76,7 @@ start=$(date +%s)
 next_report=$start
 slot=""
 waited=""
-while [ -z "$slot" ]; do
+while :; do
     i=0
     while [ "$i" -lt "$slots" ]; do
         if take "$i"; then

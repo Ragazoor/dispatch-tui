@@ -42,10 +42,8 @@ fail() {
 # 1. A free slot: the command runs, no waiting line, status passes through.
 out="$(VERIFY_SLOTS=1 "$SLOT" sh -c 'echo ran')"
 [ "$out" = ran ] || fail "free slot: expected only 'ran', got: $out"
-set +e
-VERIFY_SLOTS=1 "$SLOT" sh -c 'exit 3' >/dev/null
-st=$?
-set -e
+st=0
+VERIFY_SLOTS=1 "$SLOT" sh -c 'exit 3' >/dev/null || st=$?
 [ "$st" -eq 3 ] || fail "free slot: expected exit 3 passed through, got $st"
 
 # 2. Every slot held: the waiting line names the holder; the run proceeds after.
@@ -87,10 +85,8 @@ out="$(VERIFY_SLOTS=2 "$SLOT" sh -c 'echo ran' 2>&1)"
 echo go >"$WORKDIR/release2.fifo"
 wait "$holder"
 for bad in 0 x -1; do
-    set +e
-    out="$(VERIFY_SLOTS=$bad "$SLOT" sh -c 'echo ran' 2>&1)"
-    st=$?
-    set -e
+    st=0
+    out="$(VERIFY_SLOTS=$bad "$SLOT" sh -c 'echo ran' 2>&1)" || st=$?
     [ "$st" -eq 2 ] || fail "VERIFY_SLOTS=$bad: expected exit 2, got $st"
     case "$out" in *ran*) fail "VERIFY_SLOTS=$bad: the command ran" ;; esac
 done

@@ -23,11 +23,17 @@
 set -e
 
 base="${1:-main}"
-level="$(./scripts/verify-level.sh "$base")"
-
-if [ "$level" != none ] && [ -z "${VERIFY_SLOT_HELD:-}" ]; then
-    export VERIFY_SLOT_HELD=1
-    exec ./scripts/verify-slot.sh ./scripts/verify.sh "$@"
+# Inside the slot the level comes from the run that took it; unset, so nothing
+# this run starts inherits it.
+if [ -n "${VERIFY_SLOT_LEVEL:-}" ]; then
+    level="$VERIFY_SLOT_LEVEL"
+    unset VERIFY_SLOT_LEVEL
+else
+    level="$(./scripts/verify-level.sh "$base")"
+    if [ "$level" != none ]; then
+        export VERIFY_SLOT_LEVEL="$level"
+        exec ./scripts/verify-slot.sh ./scripts/verify.sh "$@"
+    fi
 fi
 
 case "$level" in
