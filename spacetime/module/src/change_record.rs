@@ -62,8 +62,7 @@ pub fn validate_actor(r: &impl StoreReads, actor: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// [`validate_actor`]'s spelling half, which needs no store.
-pub fn validate_actor_spelling(actor: &str) -> Result<(), String> {
+fn validate_actor_spelling(actor: &str) -> Result<(), String> {
     let known = actor == ACTOR_OPERATOR
         || actor == ACTOR_SESSION
         || actor.starts_with(AGENT_PREFIX)

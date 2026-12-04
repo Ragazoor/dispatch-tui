@@ -4,6 +4,8 @@
 
 use dispatch_spacetime_module as module;
 
+use super::super::Tables;
+
 use crate::models::{ChangeActor, SystemComponent};
 
 const COMPONENTS: [SystemComponent; 7] = [
@@ -23,16 +25,22 @@ fn every_actor_the_board_writes_is_one_the_store_accepts() {
         ChangeActor::Session,
         ChangeActor::Agent("ismail4".into()),
         ChangeActor::Agent(String::new()),
-        ChangeActor::Orchestrator("maja2".into()),
     ];
     actors.extend(COMPONENTS.map(ChangeActor::System));
     for actor in actors {
         assert_eq!(
-            module::validate_actor_spelling(&actor.as_store()),
+            module::validate_actor(&Tables::new(), &actor.as_store()),
             Ok(()),
             "{actor:?}"
         );
     }
+    assert_eq!(
+        module::validate_actor(
+            &Tables::new(),
+            &ChangeActor::Orchestrator("maja2".into()).as_store()
+        ),
+        Err("no orchestrator is named maja2".to_string())
+    );
 }
 
 #[test]

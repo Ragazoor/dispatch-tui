@@ -409,6 +409,11 @@ impl MemoryReducerCaller {
         }
     }
 
+    /// The module's `validate_actor` over this store's rows.
+    fn check_actor(&self, actor: &str) -> Result<(), String> {
+        module::validate_actor(&*self.lock(), actor)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Tables> {
         self.tables.lock().unwrap_or_else(|e| e.into_inner())
     }

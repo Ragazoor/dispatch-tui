@@ -388,16 +388,6 @@ fn timer_count(store: &Store) -> usize {
     store.db().session_request_timeouts().iter().count()
 }
 
-fn current_window(store: &Store, task_id: i64) -> String {
-    store
-        .db()
-        .agents()
-        .iter()
-        .find(|a| a.task_id == task_id && a.state == "current")
-        .map(|a| a.tmux_window)
-        .unwrap_or_default()
-}
-
 fn set_sub_status(store: &Store, id: i64, sub_status: &str) {
     patch(
         store,
@@ -631,7 +621,7 @@ fn an_exit_session_applies_the_close_and_writes_the_teardown_row() {
     let task = store.task(id);
     assert_eq!(task.status, "done");
     assert_eq!(task.sub_status, "none");
-    assert_eq!(current_window(&store, id), "");
+    assert_eq!(held_window(&store, id), "");
     assert_eq!(task.worktree, format!("/wt/{id}"));
     assert!(!task.completed_at.is_empty());
     assert_eq!(
@@ -666,7 +656,7 @@ fn a_pr_exit_session_takes_the_task_to_review_with_the_url() {
     assert_eq!(task.sub_status, "awaiting_review");
     assert_eq!(task.url, url);
     assert_eq!(task.url_type, "pr");
-    assert_eq!(current_window(&store, id), "");
+    assert_eq!(held_window(&store, id), "");
     assert!(task.completed_at.is_empty());
     assert_eq!(only_row(&store, id, SESSION_KIND_EXIT_SESSION).pr_url, url);
 }
@@ -712,7 +702,7 @@ fn a_refused_exit_session_leaves_the_task_and_the_token_untouched() {
     }
     assert_eq!(store.db().session_requests().iter().count(), rows_before);
     assert_eq!(store.task(id).status, "running");
-    assert_eq!(current_window(&store, id), format!("task-{id}"));
+    assert_eq!(held_window(&store, id), format!("task-{id}"));
 
     exit_session(&store, id, token, "pr", "https://x/pull/1").expect("the same token closes");
     assert_eq!(store.task(id).status, "review");

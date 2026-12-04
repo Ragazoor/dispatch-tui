@@ -43,9 +43,9 @@ impl MemoryReducerCaller {
         // The module's `store_task` refuses a review entry it cannot place
         // after it wrote the row, and rolls the row back; this double reads
         // the entry before it writes anything.
-        let review = match tables.tasks.get(&row.id) {
-            Some(prior) if !created => module::review_entry(&*tables, prior, &row)?,
-            _ => None,
+        let review = match tables.tasks.get(&row.id).filter(|_| !created) {
+            Some(prior) => module::review_entry(&*tables, prior, &row)?,
+            None => None,
         };
         let id = Self::assign_id(row.id, &mut tables.next_task_id);
         row.id = id;
@@ -310,7 +310,7 @@ impl MemoryReducerCaller {
     }
 
     pub(super) fn apply_create_task(&self, row: bindings::Task, actor: String) -> Result<TaskId> {
-        module::validate_actor(&*self.lock(), &actor).map_err(StoreRefusal)?;
+        self.check_actor(&actor).map_err(StoreRefusal)?;
         let scope = self.scope();
         let mut tables = self.lock();
         let row = row.mirror();
@@ -360,7 +360,7 @@ impl MemoryReducerCaller {
         patch: bindings::TaskPatch,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        if let Err(why) = module::validate_actor(&*self.lock(), &actor) {
+        if let Err(why) = self.check_actor(&actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
         self.patch_task_row(id, patch, false, None, &actor)
@@ -540,7 +540,7 @@ impl MemoryReducerCaller {
         bookmarked: Option<bool>,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        if let Err(why) = module::validate_actor(&*self.lock(), &actor) {
+        if let Err(why) = self.check_actor(&actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
         {
@@ -688,7 +688,7 @@ impl MemoryReducerCaller {
         owner: String,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        if let Err(why) = module::validate_actor(&*self.lock(), &actor) {
+        if let Err(why) = self.check_actor(&actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
         let epic_id = encode::epic_ref(epic_id);

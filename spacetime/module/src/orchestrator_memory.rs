@@ -142,23 +142,31 @@ pub fn check_orchestrator_close(
 ) -> Result<OrchestratorLogEntry, String> {
     let (entry, task) =
         check_orchestrator_task_act(r, name, host, task_id, reason, "close", LOG_CLOSED_TASK)?;
-    let window = current_window(r, task_id);
     let instead = "raise a waiting item for the operator instead of closing it";
-    if !window.is_empty() {
-        return Err(format!(
-            "task {task_id} has a live agent in window {window}: {instead}"
-        ));
-    }
+    check_live_agent(r, &task, &entry.host, instead)?;
     if has_pr_to_close(&task) {
         return Err(format!("task {task_id} has a PR ({}): {instead}", task.url));
     }
-    if !task.host.is_empty() && task.host != entry.host {
+    Ok(entry)
+}
+
+/// D6's checks on an orchestrator on `host` acting on `task`: no live agent
+/// window, and no task on another machine. `instead` says what to do.
+fn check_live_agent(r: &impl StoreReads, task: &Task, host: &str, instead: &str) -> Result<(), String> {
+    let window = current_window(r, task.id);
+    if !window.is_empty() {
         return Err(format!(
-            "task {task_id} runs on {}, not on {}: {instead}",
-            task.host, entry.host
+            "task {} has a live agent in window {window}: {instead}",
+            task.id
         ));
     }
-    Ok(entry)
+    if !task.host.is_empty() && task.host != host {
+        return Err(format!(
+            "task {} runs on {}, not on {host}: {instead}",
+            task.id, task.host
+        ));
+    }
+    Ok(())
 }
 
 /// `tasks.allium: OrchestratorMoveKeepsAWorkingAgent`: a status write by an
@@ -177,21 +185,12 @@ pub fn check_orchestrator_move(
         return Ok(());
     };
     let o = orchestrator_writing(r, name)?;
-    let instead = format!("raise a waiting item for the operator instead of moving it to {to}");
-    let window = current_window(r, task.id);
-    if !window.is_empty() {
-        return Err(format!(
-            "task {} has a live agent in window {window}: {instead}",
-            task.id
-        ));
-    }
-    if !task.host.is_empty() && task.host != o.host {
-        return Err(format!(
-            "task {} runs on {}, not on {}: {instead}",
-            task.id, task.host, o.host
-        ));
-    }
-    Ok(())
+    check_live_agent(
+        r,
+        task,
+        &o.host,
+        &format!("raise a waiting item for the operator instead of moving it to {to}"),
+    )
 }
 
 /// `OrchestratorAnswersAnAgent`'s entry.

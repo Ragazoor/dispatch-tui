@@ -223,7 +223,7 @@ impl MemoryReducerCaller {
         pr_url: &str,
         actor: &str,
     ) -> Result<Vec<i64>, String> {
-        module::validate_actor(&*self.lock(), actor)?;
+        self.check_actor(actor)?;
         let mut tables = self.lock();
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} no longer exists"));

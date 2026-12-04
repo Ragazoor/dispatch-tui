@@ -253,3 +253,14 @@ pub fn dispatch_to_running(store: &Store, task_id: i64, host: &str) {
         })
         .expect("report provisioned");
 }
+
+/// The window of `task_id`'s current agent, `""` when it has none.
+pub fn held_window(store: &Store, task_id: i64) -> String {
+    store
+        .db()
+        .agents()
+        .iter()
+        .find(|a| a.task_id == task_id && a.state == "current")
+        .map(|a| a.tmux_window)
+        .unwrap_or_default()
+}

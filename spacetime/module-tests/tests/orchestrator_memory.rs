@@ -337,7 +337,7 @@ fn an_orchestrators_move_to_backlog_cannot_kill_a_live_agent() {
     let store = Store::new();
     let (_, task, o) = setup(&store);
     dispatch_to_running(&store, task, HOST);
-    let window = current_window(&store, task);
+    let window = held_window(&store, task);
     assert!(!window.is_empty());
 
     for status in ["backlog", "done"] {
@@ -350,7 +350,7 @@ fn an_orchestrators_move_to_backlog_cannot_kill_a_live_agent() {
         assert!(why.contains("raise a waiting item"), "{why}");
     }
     assert_eq!(store.task(task).status, "running");
-    assert_eq!(current_window(&store, task), window);
+    assert_eq!(held_window(&store, task), window);
     assert!(store
         .db()
         .session_requests()
@@ -410,16 +410,6 @@ fn an_orchestrators_other_writes_of_a_running_task_go_through() {
         .expect("no window to kill");
 
     assert_eq!(store.task(task).status, "backlog");
-}
-
-fn current_window(store: &Store, task: i64) -> String {
-    store
-        .db()
-        .agents()
-        .iter()
-        .find(|a| a.task_id == task && a.state == "current")
-        .map(|a| a.tmux_window)
-        .unwrap_or_default()
 }
 
 #[test]
