@@ -641,6 +641,10 @@ The consequence that trips people up: under the two out-of-band policies the loo
 
 A mock still can't verify that a target *resolved* correctly — it records argv, not tmux's reading of it. Exact-name resolution is covered by the `window_target` unit tests in `src/tmux.rs` plus `tests/tmux_window_targets.rs` against a real server.
 
+### `MockProcessRunner` and the default-branch probe
+
+An unqueued `git symbolic-ref` (the default-branch probe) panics by default, so a test cannot pass by quietly answering `main`. A fixture whose subject is not the base branch opts in with `with_no_default_branch()` (the probe answers "no default branch", out of band), or uses `MockProcessRunner::unused_but_branch_probe()` when it expects no other call. A test that should not depend on the probe at all passes `base_branch` explicitly. See `src/process.rs::MockProcessRunner`.
+
 ### Driving a dispatch: `DispatchScript`, never a hand-written queue
 
 A dispatch is not one call, it is a sequence: `git symbolic-ref`? → `gh pr view`? → `git fetch` (×1 or ×`FETCH_MAX_ATTEMPTS`) → `git remote get-url` + `git ls-remote`? → `git rev-list`? → `git worktree add`? → `new-window` → `set-option` → `set-hook` → two `send-keys` → `split-window`.
