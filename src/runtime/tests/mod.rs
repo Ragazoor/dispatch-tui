@@ -228,7 +228,7 @@ async fn teardown_refused_by_a_live_tmux_server_warns() {
         "{log}"
     );
     assert!(
-        log.contains("could not restore this window's name my-shell"),
+        log.contains("could not restore this window's name: my-shell"),
         "{log}"
     );
 }
@@ -280,7 +280,7 @@ async fn teardown_whose_pane_listing_fails_still_warns() {
     })
     .await;
     assert!(
-        log.contains("WARN") && log.contains("could not restore this window's name my-shell"),
+        log.contains("WARN") && log.contains("could not restore this window's name: my-shell"),
         "{log}"
     );
 }

@@ -202,7 +202,7 @@ fn teardown_tmux_for_tui(
             Err(e) if matches!(tmux::pane_exists(pane, runner), Ok(false)) => {
                 tracing::debug!("this window's name {name} went with this board's pane: {e:#}");
             }
-            Err(e) => tracing::warn!("could not restore this window's name {name}: {e:#}"),
+            Err(e) => tracing::warn!("could not restore this window's name: {name}: {e:#}"),
         }
     }
 }
