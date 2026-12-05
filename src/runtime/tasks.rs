@@ -1922,6 +1922,64 @@ mod step_shared_store_tests {
         );
     }
 
+    /// `sync.allium: RegisterHostOnConnect` — a new connection sends the row
+    /// at once and starts the backoff over, rather than carrying on with the
+    /// longer wait the last connection had reached.
+    #[tokio::test]
+    async fn a_new_connection_starts_the_registration_backoff_over() {
+        use crate::sync::HostStore;
+        let db = Store::open_in_memory().unwrap();
+        let connector = ScriptedConnector::new(vec![
+            accepted("user-a", "token-a"),
+            accepted("user-a", "token-a"),
+        ]);
+        let mut session = SyncSession::open("store.example", connector.clone());
+        let identity = SettledIdentity::default();
+        let rows = Arc::new(SharedRows::new());
+        let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
+        let caller = MemoryReducerCaller::new(rows.clone(), clock).with_sender("user-a");
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut retry = RegistrationRetry::default();
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        macro_rules! step {
+            ($ms:expr) => {
+                step_shared_store(
+                    &mut session,
+                    &db,
+                    &identity,
+                    &caller,
+                    &tx,
+                    &mut retry,
+                    at($ms),
+                )
+                .await
+            };
+        }
+
+        // No label: two failures, so the next wait would be two seconds.
+        step!(0);
+        step!(1_000);
+        connector.drop_the_socket("lid closed");
+        step!(1_500);
+        // The reconnect is due one second after the drop.
+        step!(2_500);
+        step!(2_500);
+        db.rename_host("laptop").await.unwrap();
+        let (host_id, _) = db.ensure_host_identity().await.unwrap();
+        assert_eq!(
+            rows.host_owner(&host_id),
+            None,
+            "the reconnect's send failed"
+        );
+        step!(3_500);
+        assert_eq!(
+            rows.host_owner(&host_id).as_deref(),
+            Some("user-a"),
+            "one second after the reconnect's failure, not four"
+        );
+    }
+
     /// `sync.allium: ConnectionIndicator` — the board hears each state once,
     /// and a drop reaches it with its reason and attempt count.
     #[tokio::test]
