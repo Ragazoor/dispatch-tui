@@ -52,6 +52,7 @@ fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Ta
     // to the rule.
     if actor.is_some() {
         check_base_branch_write(prior.as_ref(), &row)?;
+        check_model_write(prior.as_ref(), &row)?;
     }
     // A TASK BORN IN DONE IS A COMPLETED TASK. `stamps_completion` covers every
     // TRANSITION into done, but a create is not a transition, and a Done card
@@ -193,6 +194,52 @@ pub fn check_base_branch_write(prior: Option<&Task>, row: &Task) -> Result<(), S
         "task {}: base branch '{}' is not a valid branch name",
         row.id, row.base_branch
     ))
+}
+
+/// The model aliases a task's `model` and an epic's `orchestrator_model`
+/// may hold (`tasks.allium: ModelIsAKnownAlias`). The board's
+/// `TaskModel` spellings; a change here moves [`RULES_VERSION`].
+pub const MODEL_ALIASES: &[&str] = &["haiku", "sonnet", "opus", "fable"];
+
+/// Refuse a `column` value outside [`MODEL_ALIASES`] when it is new or
+/// changed (`prior` is the stored value, `None` for an insert), so a row
+/// stored before the rule stays writable. `""` is no model and passes.
+fn check_model_alias(
+    what: &str,
+    id: i64,
+    column: &str,
+    prior: Option<&str>,
+    value: &str,
+) -> Result<(), String> {
+    if value.is_empty() || prior == Some(value) || MODEL_ALIASES.contains(&value) {
+        return Ok(());
+    }
+    Err(format!(
+        "{what} {id}: unknown {column} '{value}' (valid: {})",
+        MODEL_ALIASES.join(", ")
+    ))
+}
+
+/// `tasks.allium: ModelIsAKnownAlias` over a task write.
+pub fn check_model_write(prior: Option<&Task>, row: &Task) -> Result<(), String> {
+    check_model_alias(
+        "task",
+        row.id,
+        "model",
+        prior.map(|p| p.model.as_str()),
+        &row.model,
+    )
+}
+
+/// `epics.allium: OrchestratorModelIsAKnownAlias` over an epic write.
+pub fn check_orchestrator_model_write(prior: Option<&Epic>, row: &Epic) -> Result<(), String> {
+    check_model_alias(
+        "epic",
+        row.id,
+        "orchestrator_model",
+        prior.map(|p| p.orchestrator_model.as_str()),
+        &row.orchestrator_model,
+    )
 }
 
 /// git's branch-name rules (`git check-ref-format --branch`), written out
@@ -903,6 +950,7 @@ pub struct SubStatusUpdate {
 #[spacetimedb::reducer]
 pub fn create_epic(ctx: &ReducerContext, row: Epic) -> Result<(), String> {
     validate_status("epic", row.id, &row.status)?;
+    check_orchestrator_model_write(None, &row)?;
     let row = settle_new_epic(ctx, row)?;
     let parent = row.parent_epic_id;
     let row = Epic { id: 0, ..row };

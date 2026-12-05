@@ -91,6 +91,7 @@ impl MemoryReducerCaller {
         module::validate_status("task", row.id, &row.status)?;
         module::check_sub_status_write(tables.tasks.get(&row.id), row)?;
         module::check_base_branch_write(tables.tasks.get(&row.id), row)?;
+        module::check_model_write(tables.tasks.get(&row.id), row)?;
         if row.id == 0 {
             module::arm_created_task(row.clone(), now)?;
         }
@@ -238,9 +239,7 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `delete_epic_subtree`: recurse into sub-epics
-    /// first, then delete this epic's own tasks, then this epic itself. The
-    /// caller has checked the depth first (`subtree_too_deep`), since this
-    /// double cannot roll back a half-done delete.
+    /// first, then delete this epic's own tasks, then this epic itself.
     fn delete_epic_subtree(
         &self,
         tables: &mut Tables,
@@ -674,15 +673,32 @@ impl MemoryReducerCaller {
                 id.0
             )));
         }
-        let epic_id = row.epic_id;
-        self.retire_task_if_feed_backed(&mut tables, epic_id, &row.external_id);
-        self.archive_task_row(&mut tables, id.0);
-        self.delete_task_row(&mut tables, id.0);
-        if let Err(why) = self.delete_task_side_effects(&mut tables, id.0) {
-            return Ok(ReducerOutcome::Refused(why));
+        Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
+            let epic_id = row.epic_id;
+            caller.retire_task_if_feed_backed(tables, epic_id, &row.external_id);
+            caller.archive_task_row(tables, id.0);
+            caller.delete_task_row(tables, id.0);
+            caller.delete_task_side_effects(tables, id.0)?;
+            caller.recalculate_epic_chain(tables, epic_id);
+            Ok(())
+        }))
+    }
+
+    /// Run a reducer body that can refuse after its first write on a
+    /// [`Self::dry_run`] copy of the tables first, then for real, so a refusal
+    /// leaves nothing behind, as the module's rollback does.
+    fn whole_or_nothing(
+        &self,
+        tables: &mut Tables,
+        body: impl Fn(&Self, &mut Tables) -> Result<(), String>,
+    ) -> ReducerOutcome {
+        let dry_run = self.dry_run();
+        let mut copy = tables.clone();
+        let outcome = body(&dry_run, &mut copy).and_then(|()| body(self, tables));
+        match outcome {
+            Ok(()) => ReducerOutcome::Applied(vec![]),
+            Err(why) => ReducerOutcome::Refused(why),
         }
-        self.recalculate_epic_chain(&mut tables, epic_id);
-        Ok(ReducerOutcome::Applied(vec![]))
     }
 
     pub(super) fn apply_set_task_epic(
@@ -743,9 +759,9 @@ impl MemoryReducerCaller {
         // The module validates on its two epic reducers, not on every epic
         // insert; the double mirrors that placement.
         module::validate_status("epic", row.id, &row.status).map_err(anyhow::Error::msg)?;
-        let row = tables
-            .settle_new_epic(&scope, row.mirror())
-            .map_err(StoreRefusal)?;
+        let row = row.mirror();
+        module::check_orchestrator_model_write(None, &row).map_err(StoreRefusal)?;
+        let row = tables.settle_new_epic(&scope, row).map_err(StoreRefusal)?;
         let parent = row.parent_epic_id;
         let row = module::Epic { id: 0, ..row };
         Self::check_epic_unique(&tables, &row).map_err(StoreRefusal)?;
@@ -877,12 +893,12 @@ impl MemoryReducerCaller {
             )));
         }
         let parent = row.parent_epic_id;
-        self.rescope_learnings_of_deleted_epics(&mut tables, &doomed, parent);
-        if let Err(why) = self.delete_epic_subtree_with_feed_cleanup(&mut tables, id, &doomed) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
-        self.recalculate_epic_chain(&mut tables, parent);
-        Ok(ReducerOutcome::Applied(vec![]))
+        Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
+            caller.rescope_learnings_of_deleted_epics(tables, &doomed, parent);
+            caller.delete_epic_subtree_with_feed_cleanup(tables, id, &doomed)?;
+            caller.recalculate_epic_chain(tables, parent);
+            Ok(())
+        }))
     }
 
     /// Mirrors the module's `check_deletable` procedure: the delete rules over
@@ -971,46 +987,41 @@ impl MemoryReducerCaller {
             }
         }
 
-        let mut recalc: std::collections::HashSet<i64> = std::collections::HashSet::new();
         // The module's `batch_delete`: learnings move past an epic above that
         // this batch deletes too.
         let batch_doomed: std::collections::HashSet<i64> = epic_doomed
             .iter()
             .flat_map(|(_, doomed)| doomed.iter().copied())
             .collect();
-        for (id, doomed) in &epic_doomed {
-            let Some(row) = tables.epics.get(id).cloned() else {
-                // A nested selection: an earlier epic in this same batch
-                // already deleted it as part of its own subtree.
-                continue;
-            };
-            recalc.insert(row.parent_epic_id);
-            let target =
-                match module::surviving_ancestor(&*tables, row.parent_epic_id, &batch_doomed) {
-                    Ok(target) => target,
-                    Err(why) => return Ok(ReducerOutcome::Refused(why)),
+        Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
+            let mut recalc: std::collections::HashSet<i64> = std::collections::HashSet::new();
+            for (id, doomed) in &epic_doomed {
+                let Some(row) = tables.epics.get(id).cloned() else {
+                    // A nested selection: an earlier epic in this same batch
+                    // already deleted it as part of its own subtree.
+                    continue;
                 };
-            self.rescope_learnings_of_deleted_epics(&mut tables, doomed, target);
-            if let Err(why) = self.delete_epic_subtree_with_feed_cleanup(&mut tables, *id, doomed) {
-                return Ok(ReducerOutcome::Refused(why));
+                recalc.insert(row.parent_epic_id);
+                let target =
+                    module::surviving_ancestor(&*tables, row.parent_epic_id, &batch_doomed)?;
+                caller.rescope_learnings_of_deleted_epics(tables, doomed, target);
+                caller.delete_epic_subtree_with_feed_cleanup(tables, *id, doomed)?;
             }
-        }
-        for &id in &task_ids {
-            let Some(row) = tables.tasks.get(&id).cloned() else {
-                // Already gone, or never the caller's to see.
-                continue;
-            };
-            recalc.insert(row.epic_id);
-            self.retire_task_if_feed_backed(&mut tables, row.epic_id, &row.external_id);
-            self.archive_task_row(&mut tables, id);
-            self.delete_task_row(&mut tables, id);
-            if let Err(why) = self.delete_task_side_effects(&mut tables, id) {
-                return Ok(ReducerOutcome::Refused(why));
+            for &id in &task_ids {
+                let Some(row) = tables.tasks.get(&id).cloned() else {
+                    // Already gone, or never the caller's to see.
+                    continue;
+                };
+                recalc.insert(row.epic_id);
+                caller.retire_task_if_feed_backed(tables, row.epic_id, &row.external_id);
+                caller.archive_task_row(tables, id);
+                caller.delete_task_row(tables, id);
+                caller.delete_task_side_effects(tables, id)?;
             }
-        }
-        for epic_id in recalc {
-            self.recalculate_epic_chain(&mut tables, epic_id);
-        }
-        Ok(ReducerOutcome::Applied(vec![]))
+            for epic_id in recalc {
+                caller.recalculate_epic_chain(tables, epic_id);
+            }
+            Ok(())
+        }))
     }
 }

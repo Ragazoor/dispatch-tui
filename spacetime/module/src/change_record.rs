@@ -220,6 +220,31 @@ fn trim_task_changes(ctx: &ReducerContext, task_id: i64) {
     }
 }
 
+/// The ids [`task_changes_past_the_cap`] drops, over every task's changes
+/// at once (`tasks.allium: TrimTaskChangesOnUpgrade`).
+pub fn every_task_change_past_the_cap<'a>(
+    changes: impl IntoIterator<Item = &'a TaskChange>,
+) -> Vec<i64> {
+    let mut by_task: std::collections::BTreeMap<i64, Vec<&TaskChange>> =
+        std::collections::BTreeMap::new();
+    for change in changes {
+        by_task.entry(change.task_id).or_default().push(change);
+    }
+    by_task
+        .into_values()
+        .flat_map(task_changes_past_the_cap)
+        .collect()
+}
+
+/// Run once by `stamp_rules_version_on_connect`
+/// (`TASK_CHANGES_TRIM_RULES_VERSION`).
+pub fn trim_every_tasks_changes(ctx: &ReducerContext) {
+    let changes: Vec<TaskChange> = ctx.db.task_changes().iter().collect();
+    for id in every_task_change_past_the_cap(&changes) {
+        ctx.db.task_changes().id().delete(id);
+    }
+}
+
 /// `TaskChangesGoWithTheTask`.
 pub(crate) fn delete_task_changes(ctx: &ReducerContext, task_id: i64) {
     ctx.db.task_changes().task_id().delete(task_id);

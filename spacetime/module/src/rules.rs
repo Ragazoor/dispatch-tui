@@ -294,12 +294,11 @@ use super::*;
 /// gate and retried a refused subscription forever, with no message saying
 /// to upgrade. (Changing which rows an existing view serves is not a bump.)
 ///
-/// Not a bump: an epic's `orchestrator_model`, on the same terms as a task's
-/// `model` below.
-///
-/// Not a bump: a new Task column the board validates, such as `model`. It
-/// widens `create_task`'s and `patch_task`'s argument types, but moves no rule
-/// into the module; `alias` (fbbd14c6) set the precedent.
+/// Not a bump: a new Task column the board validates. It widens
+/// `create_task`'s and `patch_task`'s argument types, but moves no rule into
+/// the module; `alias` (fbbd14c6) set the precedent. `model` and
+/// `orchestrator_model` were such columns until the store took their alias
+/// list (the bump below that names `MODEL_ALIASES`).
 ///
 /// Not a bump: eb73e7eb, which made `write_task` check sub-status legality on
 /// every write path and tightened `patch_task`, `close_task` and the epic caps.
@@ -472,8 +471,23 @@ use super::*;
 /// current agent, and the SessionStart and detach clears reset it
 /// (`agent-health.allium: HookSessionState`). A reducer the board now calls.
 ///
+/// Bumped: the store refuses a task `model` or an epic `orchestrator_model`
+/// outside `MODEL_ALIASES` when the write inserts or changes it
+/// (`tasks.allium: ModelIsAKnownAlias`, `epics.allium:
+/// OrchestratorModelIsAKnownAlias`), so changing that list bumps this too: a
+/// board that cannot read an alias would hold every orchestrator on its host.
+/// The first connection after it trims the task changes kept from before the
+/// cap, once (`TASK_CHANGES_TRIM_RULES_VERSION`).
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 86;
+pub const RULES_VERSION: i64 = 87;
+
+/// The rules version that trims the task changes a store kept from before
+/// `TaskChangesKeepTheNewest` held: a store stamped with anything older has
+/// every task's changes cut to the cap once, on its first connection
+/// (`change_record.rs: trim_every_tasks_changes`). Never moves, like the
+/// others here.
+pub const TASK_CHANGES_TRIM_RULES_VERSION: i64 = 87;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings
@@ -832,6 +846,15 @@ pub fn check_epic_patch(
         if parent != 0 {
             validate_epic_parent(row.id, parent, parent_of)?;
         }
+    }
+    if let Some(model) = &patch.orchestrator_model {
+        check_orchestrator_model_write(
+            Some(row),
+            &Epic {
+                orchestrator_model: model.clone(),
+                ..row.clone()
+            },
+        )?;
     }
     if patch.feed_append_only.is_some()
         || patch.group_by_repo.is_some()

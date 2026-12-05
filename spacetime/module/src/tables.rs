@@ -136,10 +136,10 @@ pub struct Task {
     /// (`schedules.allium: ScheduledLaunchFails`).
     #[default("")]
     pub schedule_error: String,
-    /// The Claude model alias the task's agent launches on (`haiku`,
-    /// `sonnet`, `opus`, `fable`), or `""` for opus, the default
-    /// (`core.allium: TaskModel`). The board validates it, as it does
-    /// `wrap_up_mode`. Appended last, as every column since `owner` is.
+    /// The Claude model alias the task's agent launches on, one of
+    /// `MODEL_ALIASES` (`tasks.allium: ModelIsAKnownAlias`), or `""` for
+    /// opus, the default (`core.allium: TaskModel`). Appended last, as every
+    /// column since `owner` is.
     #[default("")]
     pub model: String,
     /// True while this feed task's item is absent from its feed: a trusted
@@ -219,8 +219,9 @@ pub struct Epic {
     pub feed_command_set_by: String,
     /// The Claude model alias this epic's orchestrator session launches on,
     /// or `""` for none, which passes no `--model` (`core.allium:
-    /// Epic.orchestrator_model`). The board validates it, as it does a
-    /// task's `model`. Appended last, with a default.
+    /// Epic.orchestrator_model`), one of `MODEL_ALIASES`
+    /// (`epics.allium: OrchestratorModelIsAKnownAlias`). Appended last, with
+    /// a default.
     #[default("")]
     pub orchestrator_model: String,
 }

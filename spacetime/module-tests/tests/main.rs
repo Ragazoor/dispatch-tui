@@ -16,6 +16,7 @@ mod identity_stamping;
 mod learning_records;
 mod learning_verdicts;
 mod managed_epics;
+mod model_aliases;
 mod orchestrator_memory;
 mod orchestrator_sessions;
 mod orchestrator_trouble;

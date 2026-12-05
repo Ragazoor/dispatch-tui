@@ -230,6 +230,72 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
                 "{why}"
             );
         }
+
+        // -- a model is a known alias (tasks.allium: ModelIsAKnownAlias,
+        // epics.allium: OrchestratorModelIsAKnownAlias)
+        let unknown_model = bindings::TaskPatch {
+            model: Some("gpt-9".into()),
+            ..blank_task_patch()
+        };
+        let why = refused(
+            real.patch_task(task, unknown_model.clone(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.patch_task(task, unknown_model, "operator".to_string())
+                .await
+                .unwrap(),
+        );
+        assert!(why.contains("unknown model 'gpt-9'"), "{why}");
+        same_task(task.0);
+        let unknown_model_insert = bindings::Task {
+            model: "gpt-9".into(),
+            ..in_root("/x/alpha")
+        };
+        let real_why = real
+            .create_task(unknown_model_insert.clone(), "operator".to_string())
+            .await
+            .expect_err("the store refuses an unknown model")
+            .to_string();
+        let mem_why = mem
+            .create_task(unknown_model_insert, "operator".to_string())
+            .await
+            .expect_err("the memory caller refuses it too")
+            .to_string();
+        for why in [&real_why, &mem_why] {
+            assert!(why.contains("unknown model 'gpt-9'"), "{why}");
+        }
+        let unknown_orchestrator_model = bindings::EpicPatch {
+            orchestrator_model: Some("gpt-9".into()),
+            ..blank_epic_patch()
+        };
+        let why = refused(
+            real.patch_epic(EpicId(root), unknown_orchestrator_model.clone())
+                .await
+                .unwrap(),
+            mem.patch_epic(EpicId(root), unknown_orchestrator_model)
+                .await
+                .unwrap(),
+        );
+        assert!(why.contains("unknown orchestrator_model 'gpt-9'"), "{why}");
+        same_epic(root);
+        let unknown_orchestrator_model_insert = bindings::Epic {
+            orchestrator_model: "gpt-9".into(),
+            ..blank_epic()
+        };
+        let real_why = real
+            .create_epic(unknown_orchestrator_model_insert.clone())
+            .await
+            .expect_err("the store refuses an unknown orchestrator model")
+            .to_string();
+        let mem_why = mem
+            .create_epic(unknown_orchestrator_model_insert)
+            .await
+            .expect_err("the memory caller refuses it too")
+            .to_string();
+        for why in [&real_why, &mem_why] {
+            assert!(why.contains("unknown orchestrator_model 'gpt-9'"), "{why}");
+        }
+
         let unknown_epic_status = bindings::EpicPatch {
             status: Some("archived".into()),
             ..blank_epic_patch()

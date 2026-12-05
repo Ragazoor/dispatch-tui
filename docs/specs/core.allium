@@ -1934,8 +1934,10 @@ invariant EveryParentEpicExists {
 
 -- A task keeps its created change and its newest config.task_changes_kept
 -- others. The write that records a change drops the oldest others past that
--- in the same transaction (tasks.allium: TaskWriteRecordsItsChange), so no
--- sweep is needed and the task's history always starts with who created it.
+-- in the same transaction (tasks.allium: TaskWriteRecordsItsChange), so the
+-- task's history always starts with who created it. Rows a store held from
+-- before the cap are dropped once, on its first connection after the module
+-- that added the sweep (tasks.allium: TrimTaskChangesOnUpgrade).
 invariant TaskChangesKeepTheNewest {
     for t in Tasks:
         (TaskChanges where task = t and field != created).count <= config.task_changes_kept

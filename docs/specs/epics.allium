@@ -669,14 +669,32 @@ rule CreateEpicViaMcp {
 
     @guidance
         -- orchestrator_model is one of the core/TaskModel aliases; any other
-        -- value is invalid params (-32602) naming the valid ones. Leaving it
-        -- out leaves it null. A sub-epic does not take its parent's: what it
+        -- value is invalid params (-32602) naming the valid ones. The store
+        -- refuses one too, on every create and on a patch that changes it
+        -- (OrchestratorModelIsAKnownAlias). Leaving it out leaves it null. A sub-epic does not take its parent's: what it
         -- is given here is all it has.
         -- feed_command and feed_interval_secs are NOT exposed by the
         -- MCP epic_create tool — even though the underlying service
         -- accepts them, the handler hardcodes them to null. Feeds are
         -- configured after creation either from the TUI (via the epic
         -- editor, EditEpic) or via UpdateEpicViaMcp.
+}
+
+rule OrchestratorModelIsAKnownAlias {
+    -- Every epic create, and every epic patch that changes
+    -- orchestrator_model. A restore (a seed) is not judged, as in
+    -- tasks.allium: ModelIsAKnownAlias, whose reasons and list this shares.
+    when: EpicOrchestratorModelWriteRequested(written, model_changed)
+
+    requires: not model_changed or written.orchestrator_model = null
+              or written.orchestrator_model in core/TaskModel
+
+    ensures: EpicRowWritten(epic: written)
+
+    @guidance
+        -- Refused, not repaired: the write leaves the epic as it was and
+        -- reads "epic <id>: unknown orchestrator_model '<alias>' (valid:
+        -- haiku, sonnet, opus, fable)".
 }
 
 -- One epic is read through epic_search with epic_id: there is no separate

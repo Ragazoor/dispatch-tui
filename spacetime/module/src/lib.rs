@@ -358,4 +358,9 @@ pub fn stamp_rules_version_on_connect(ctx: &ReducerContext) {
     if previous < SUB_STATUS_FIT_RULES_VERSION {
         reset_unfit_sub_statuses(ctx);
     }
+    // Once, for task changes recorded before the cap held, which a task that
+    // never changes again would keep (`tasks.allium: TrimTaskChangesOnUpgrade`).
+    if previous < TASK_CHANGES_TRIM_RULES_VERSION {
+        trim_every_tasks_changes(ctx);
+    }
 }

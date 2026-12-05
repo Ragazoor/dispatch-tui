@@ -765,3 +765,83 @@ async fn an_option_is_refused_as_a_base_branch_on_create_and_patch() {
         "{why}"
     );
 }
+
+// -- model aliases (tasks.allium: ModelIsAKnownAlias) --------------------------
+
+/// The store's list is the board's `TaskModel` spellings, so a model the
+/// board offers is never refused and one the store keeps is always readable.
+#[test]
+fn the_stores_model_aliases_are_the_boards_task_models() {
+    let board: Vec<&str> = crate::models::TaskModel::ALL
+        .iter()
+        .map(|m| m.as_str())
+        .collect();
+    assert_eq!(dispatch_spacetime_module::MODEL_ALIASES, board.as_slice());
+}
+
+#[tokio::test]
+async fn an_unknown_model_is_refused_on_create_and_patch() {
+    let (caller, _rows) = caller();
+    let created = caller
+        .create_task(
+            bindings::Task {
+                model: "gpt-9".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
+        .await
+        .expect_err("refused")
+        .to_string();
+    assert!(created.contains("unknown model 'gpt-9'"), "{created}");
+
+    let root = grouped_root(&caller).await;
+    let task = task_in(&caller, root, "/x/alpha").await;
+    let why = refusal(
+        caller
+            .patch_task(
+                task,
+                bindings::TaskPatch {
+                    model: Some("gpt-9".into()),
+                    ..blank_task_patch()
+                },
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
+    );
+    assert!(why.contains("unknown model 'gpt-9'"), "{why}");
+}
+
+#[tokio::test]
+async fn an_unknown_orchestrator_model_is_refused_on_create_and_patch() {
+    let (caller, rows) = caller();
+    let created = caller
+        .create_epic(bindings::Epic {
+            orchestrator_model: "gpt-9".into(),
+            ..blank_epic()
+        })
+        .await
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        created.contains("unknown orchestrator_model 'gpt-9'"),
+        "{created}"
+    );
+
+    let epic = caller.create_epic(blank_epic()).await.unwrap();
+    let why = refusal(
+        caller
+            .update_epic(
+                epic,
+                bindings::EpicPatch {
+                    orchestrator_model: Some("gpt-9".into()),
+                    ..blank_epic_patch()
+                },
+            )
+            .await
+            .unwrap(),
+    );
+    assert!(why.contains("unknown orchestrator_model 'gpt-9'"), "{why}");
+    assert_eq!(rows.epic(epic).unwrap().orchestrator_model, None);
+}

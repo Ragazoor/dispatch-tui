@@ -348,21 +348,53 @@ pub fn seed_filter_presets(ctx: &ReducerContext, rows: Vec<FilterPreset>) -> Res
 #[spacetimedb::reducer]
 pub fn seed_learnings(ctx: &ReducerContext, rows: Vec<Learning>) -> Result<(), String> {
     require_restore_authority(ctx)?;
+    let mut counts = SeededLearnings::default();
     for row in rows {
         if row.id == 0 {
             return Err("seed_learnings needs each learning's real id".into());
         }
         // A snapshot older than the task-scope removal still holds task rows;
         // tasks and epics are seeded first, so the retire sees their chain.
-        let row = retire_task_scoped_learning(ctx, &row).unwrap_or(row);
-        let row = archived_if_orphaned(ctx, &row).unwrap_or(row);
+        let retired = retire_task_scoped_learning(ctx, &row);
+        let row = retired.clone().unwrap_or(row);
+        let archived = archived_if_orphaned(ctx, &row);
+        let row = archived.clone().unwrap_or(row);
+        counts.add(retired.is_some(), archived.is_some());
         if ctx.db.learnings().id().find(row.id).is_some() {
             ctx.db.learnings().id().update(row);
         } else {
             ctx.db.learnings().insert(row);
         }
     }
+    spacetimedb::log::info!("{counts}");
     Ok(())
+}
+
+/// What one `seed_learnings` call did, for the store's log
+/// (`spacetime-seed.allium: SeedsNormaliseLikeMigrations`).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct SeededLearnings {
+    pub seeded: usize,
+    pub retired: usize,
+    pub archived: usize,
+}
+
+impl SeededLearnings {
+    pub fn add(&mut self, retired: bool, archived: bool) {
+        self.seeded += 1;
+        self.retired += usize::from(retired);
+        self.archived += usize::from(archived);
+    }
+}
+
+impl std::fmt::Display for SeededLearnings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "seed_learnings: {} seeded, {} retired from the task scope, {} archived for a missing epic",
+            self.seeded, self.retired, self.archived
+        )
+    }
 }
 
 #[spacetimedb::reducer]

@@ -365,3 +365,59 @@ fn deleting_the_task_removes_its_changes() {
         .expect("delete");
     assert!(changes(&store, task).is_empty());
 }
+
+/// `tasks.allium: TrimTaskChangesOnUpgrade`. Rows written before the cap
+/// held are dropped on the first connection after the module that added the
+/// sweep; the created change stays, and a task under the cap loses nothing.
+#[test]
+fn the_upgrade_trims_changes_kept_from_before_the_cap() {
+    let store = Store::new();
+    store
+        .call("alice", |ctx| {
+            stamp_rules_version_on_connect(ctx);
+            Ok(())
+        })
+        .expect("first connect");
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "done"));
+    let other = store.create("alice", epic_task("u", epic, "done"));
+    let old_rows = TASK_CHANGES_KEPT + 7;
+    store
+        .call("alice", |ctx| {
+            for n in 0..old_rows {
+                ctx.db.task_changes().insert(TaskChange {
+                    id: 0,
+                    task_id: task,
+                    at: format!("2026-01-01 00:00:{n:02}"),
+                    field: CHANGE_STATUS.into(),
+                    from_value: String::new(),
+                    to_value: n.to_string(),
+                    actor: ACTOR_OPERATOR.into(),
+                });
+            }
+            Ok(())
+        })
+        .expect("rows from before the cap");
+    store
+        .call("root", |ctx| {
+            ctx.db.rules_version().id().update(RulesVersion {
+                id: 1,
+                version: TASK_CHANGES_TRIM_RULES_VERSION - 1,
+            });
+            Ok(())
+        })
+        .expect("rewind");
+    store
+        .call("alice", |ctx| {
+            stamp_rules_version_on_connect(ctx);
+            Ok(())
+        })
+        .expect("connect");
+
+    let kept = changes(&store, task);
+    assert_eq!(kept.len(), TASK_CHANGES_KEPT + 1, "{kept:?}");
+    assert_eq!(kept[0].0, "created");
+    assert_eq!(kept[1].2, (old_rows - TASK_CHANGES_KEPT).to_string());
+    assert_eq!(kept[TASK_CHANGES_KEPT].2, (old_rows - 1).to_string());
+    assert_eq!(changes(&store, other).len(), 1);
+}

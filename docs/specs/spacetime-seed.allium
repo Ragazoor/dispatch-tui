@@ -823,7 +823,10 @@ rule SeedsNormaliseLikeMigrations {
         -- Neither refuses: a refusal half-way through a restore is the failure
         -- NothingIsWrittenBeforeTheChecksPass exists to prevent. Tasks and
         -- epics are seeded before learnings, so the retire sees the task the
-        -- learning named.
+        -- learning named. seed_learnings logs, per call, how many rows it
+        -- seeded, how many it retired and how many it archived for a missing
+        -- epic (spacetime/module/src/seed.rs::SeededLearnings), so a restore
+        -- that normalised rows leaves a trace in the store's log.
         --
         -- ANY FUTURE ONE-TIME MIGRATION THAT NORMALISES STORED ROWS gets the
         -- same treatment: one function, called by the migration and by the

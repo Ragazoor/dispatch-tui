@@ -1948,6 +1948,30 @@ rule TaskWriteRecordsItsChange {
         -- store makes on its own names its own actor (ActorOfAStoreWrite).
         -- The same write drops the task's oldest changes past the cap,
         -- its created change aside (core.allium: TaskChangesKeepTheNewest).
+        -- Rows written before the cap held are dropped once, on the first
+        -- connection after the module that added the sweep
+        -- (TrimTaskChangesOnUpgrade).
+}
+
+-- StoreUpgradedPastTheTrim: the first connection to a store stamped below
+-- the rules version that added this sweep
+-- (spacetime/module/src/rules.rs::TASK_CHANGES_TRIM_RULES_VERSION).
+rule TrimTaskChangesOnUpgrade {
+    when: StoreUpgradedPastTheTrim()
+
+    ensures:
+        for t in Tasks:
+            for c in TaskChanges where task = t and field != created
+                    and (TaskChanges where task = t and field != created and at > c.at).count
+                        >= core/config.task_changes_kept:
+                not exists c
+
+    @guidance
+        -- The cap is kept by the write that records a change, so a task that
+        -- never changes again, a done one above all, kept every row it had
+        -- before the cap held. This sweep runs once, through the same
+        -- selection the write uses, and records nothing (it is not a task
+        -- event). Newest means the highest id, as in the write.
 }
 
 -- Who a client write names as its actor.
@@ -2683,6 +2707,34 @@ rule BaseBranchIsABranchName {
         -- a name git refuses gets no successor; its close still completes
         -- (PhoenixRespawn), and a task like that could not be dispatched
         -- anyway (dispatch.allium: UnresolvableBaseIsRefusedByName).
+}
+
+rule ModelIsAKnownAlias {
+    -- Every task write that inserts a row or changes its model: a create, a
+    -- patch, a feed ingest, a respawn. A restore (a seed) brings its rows
+    -- back as they were and is not judged, as in BaseBranchIsABranchName.
+    -- model_changed is true for an insert and for a write whose model
+    -- differs from the stored row's.
+    when: TaskModelWriteRequested(written, model_changed)
+
+    requires: not model_changed or written.model = null or written.model in core/TaskModel
+
+    ensures: TaskRowWritten(task: written, written: written)
+
+    @guidance
+        -- The store holds the list of aliases itself
+        -- (spacetime/module/src/tasks_epics.rs::MODEL_ALIASES), equal to
+        -- core/TaskModel. A board that cannot read a stored alias marks the
+        -- row unreadable, and an unreadable epic or task holds every
+        -- orchestrator tick on that host, so the store refuses the alias
+        -- rather than every older board meeting it. Changing the list moves
+        -- the rules version (sync.allium: AStoreWithOtherRulesFailsTheAttempt):
+        -- a board built with a shorter list is refused, not held.
+        --
+        -- Refused, not repaired: the write leaves the task as it was and
+        -- reads "task <id>: unknown model '<alias>' (valid: haiku, sonnet,
+        -- opus, fable)", which reaches an MCP caller as invalid params. The
+        -- empty value is null, and always passes.
 }
 
 rule BatchSubStatusPatchSkipsIllegalEntries {

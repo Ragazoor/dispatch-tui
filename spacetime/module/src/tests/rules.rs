@@ -348,7 +348,7 @@ fn root_uniqueness_ignores_the_dead_workspace_column() {
     assert!(check_epic_unique_among(&new, &[old]).is_err());
 }
 
-/// These two name the version that ADDED a one-time migration. They never move:
+/// These name the version that ADDED a one-time migration. They never move:
 /// a mechanical RULES_VERSION bump must not touch them, or every store below
 /// the new value re-runs the migration.
 #[test]
@@ -356,6 +356,7 @@ fn migration_gate_versions_never_move() {
     assert_eq!(FEED_SETTER_CLAIMS_RULES_VERSION, 37);
     assert_eq!(REPO_PATH_VERIFY_RULES_VERSION, 43);
     assert_eq!(SUB_STATUS_FIT_RULES_VERSION, 51);
+    assert_eq!(TASK_CHANGES_TRIM_RULES_VERSION, 87);
 }
 
 // -- The removed learning task scope (`learnings.allium: Scope Model`) --------
@@ -401,4 +402,19 @@ fn retiring_leaves_every_other_learning_alone() {
         ..blank_learning()
     };
     assert!(retired_task_scoped_learning(&row, None).is_none());
+}
+
+/// `spacetime-seed.allium: SeedsNormaliseLikeMigrations`: `seed_learnings`
+/// logs how many rows it seeded and how many each normaliser changed.
+#[test]
+fn seeded_learnings_count_every_row_and_each_normalisation() {
+    let mut counts = SeededLearnings::default();
+    counts.add(false, false);
+    counts.add(true, false);
+    counts.add(false, true);
+    counts.add(false, true);
+    assert_eq!(
+        counts.to_string(),
+        "seed_learnings: 4 seeded, 1 retired from the task scope, 2 archived for a missing epic"
+    );
 }
