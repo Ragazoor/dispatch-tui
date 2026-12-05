@@ -710,7 +710,12 @@ pub async fn run_tui(
     // so they don't block the async runtime. The thread can be paused (e.g. when
     // opening an external editor) via the input_paused flag.
     let input_paused = Arc::new(AtomicBool::new(false));
-    spawn_input_thread(input_thread_tty, key_tx, runtime.msg_tx.clone(), input_paused);
+    spawn_input_thread(
+        input_thread_tty,
+        key_tx,
+        runtime.msg_tx.clone(),
+        input_paused,
+    );
     if let Some(store) = target.managed() {
         watch_managed_store(store.clone(), runtime.msg_tx.clone());
     }
