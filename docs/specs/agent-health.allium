@@ -845,7 +845,11 @@ rule HookSessionState {
         -- and stamps nothing, so a report that arrives late or is lost costs
         -- at most busy_threshold of a wrong active. SessionStart resets it
         -- (ClearSubagentsOnSessionStart), so a session that died while busy
-        -- does not carry the flag into the next one.
+        -- does not carry the flag into the next one, and so does the
+        -- detach's clear (split-pane.allium: DetachTmux), whose window and
+        -- session are gone. The SessionStart clear lands before the first
+        -- turn's busy report; were it ever to land after, the turn would
+        -- only fall back to active_threshold.
         --
         -- Where an organization's policy keeps plugin mods off, or Claude Code
         -- predates session.state, no report comes and the flag stays false:

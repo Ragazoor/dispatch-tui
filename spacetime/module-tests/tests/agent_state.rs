@@ -336,7 +336,7 @@ fn record_session_state_sets_the_busy_flag() {
     assert!(!current(&store, id).session_busy);
 }
 
-/// `ClearSubagentsOnSessionStart`: a new session starts not busy.
+/// `DetachTmux`'s draining clear: the window and its session are gone.
 #[test]
 fn subagent_clear_resets_the_busy_flag() {
     let (store, id) = running_task();
@@ -347,6 +347,21 @@ fn subagent_clear_resets_the_busy_flag() {
     store
         .call("alice", |ctx| subagent_clear(ctx, id))
         .expect("subagent_clear");
+
+    assert!(!current(&store, id).session_busy);
+}
+
+/// `ClearSubagentsOnSessionStart` goes through the non-draining clear.
+#[test]
+fn the_session_start_clear_resets_the_busy_flag() {
+    let (store, id) = running_task();
+    store
+        .call("alice", |ctx| record_session_state(ctx, id, true))
+        .expect("busy");
+
+    store
+        .call("alice", |ctx| subagent_clear_and_void_pending_stop(ctx, id))
+        .expect("subagent_clear_and_void_pending_stop");
 
     assert!(!current(&store, id).session_busy);
 }
