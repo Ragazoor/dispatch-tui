@@ -788,7 +788,7 @@ async fn finish_embedding_load(load: EmbeddingLoad) -> Result<Arc<EmbeddingServi
 }
 #[cfg(test)]
 async fn finish_embedding_load(_load: EmbeddingLoad) -> Result<Arc<EmbeddingService>> {
-    Ok(EmbeddingService::new_noop())
+    Ok(EmbeddingService::new_test())
 }
 
 /// Provision the managed feed-epic tree. Idempotent and best-effort: a

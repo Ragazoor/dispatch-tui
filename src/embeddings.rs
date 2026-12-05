@@ -27,8 +27,6 @@ enum EmbedMsg {
 /// Answer requests until every sender is gone. A panic in `embed_texts` or an
 /// empty result answers that one request with an error and the loop goes on, so
 /// one bad input cannot leave every later `embed` failing with "channel closed".
-// Only the non-test `new` and the tests call it.
-#[cfg_attr(test, allow(dead_code))]
 fn serve_requests<F>(rx: std::sync::mpsc::Receiver<EmbedMsg>, mut embed_texts: F)
 where
     F: FnMut(Vec<&str>) -> Result<Vec<Vec<f32>>>,
@@ -69,38 +67,23 @@ impl EmbeddingService {
         let mut model = TextEmbedding::try_new(
             InitOptions::new(EmbeddingModel::BGESmallENV15).with_show_download_progress(true),
         )?;
-        let (tx, rx) = std::sync::mpsc::channel::<EmbedMsg>();
-        std::thread::spawn(move || {
-            serve_requests(rx, |texts| model.embed(texts, None));
-        });
-        Ok(Arc::new(Self { tx }))
+        Ok(Self::serving(move |texts| model.embed(texts, None)))
     }
 
-    /// Test stub — returns deterministic vec![0.1; 384] without loading the model.
-    /// Integration tests (not `#[cfg(test)]`) use `new_noop` directly.
+    /// A service whose own thread answers every request with `embed_texts`.
+    pub fn serving<F>(embed_texts: F) -> Arc<Self>
+    where
+        F: FnMut(Vec<&str>) -> Result<Vec<Vec<f32>>> + Send + 'static,
+    {
+        let (tx, rx) = std::sync::mpsc::channel::<EmbedMsg>();
+        std::thread::spawn(move || serve_requests(rx, embed_texts));
+        Arc::new(Self { tx })
+    }
+
+    /// Deterministic `vec![0.1; 384]` for every text, without the model.
     #[cfg(test)]
     pub fn new_test() -> Arc<Self> {
-        Self::new_noop()
-    }
-
-    /// Test-only stub that returns fixed 0.1 vectors. All production call sites use the real
-    /// EmbeddingService. Must be `pub` so integration tests can access it.
-    pub fn new_noop() -> Arc<Self> {
-        let (tx, rx) = std::sync::mpsc::channel::<EmbedMsg>();
-        std::thread::spawn(move || {
-            while let Ok(msg) = rx.recv() {
-                match msg {
-                    EmbedMsg::Single(EmbedSingle { text: _text, reply }) => {
-                        let _ = reply.send(Ok(vec![0.1f32; 384]));
-                    }
-                    EmbedMsg::Batch(EmbedBatch { texts, reply }) => {
-                        let result = texts.iter().map(|_| vec![0.1f32; 384]).collect();
-                        let _ = reply.send(Ok(result));
-                    }
-                }
-            }
-        });
-        Arc::new(Self { tx })
+        Self::serving(|texts| Ok(texts.iter().map(|_| vec![0.1f32; 384]).collect()))
     }
 
     pub async fn embed(&self, text: impl Into<String>) -> Result<Vec<f32>> {

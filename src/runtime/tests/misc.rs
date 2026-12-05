@@ -516,7 +516,7 @@ mod backfill_embeddings {
         let stamp = db.get_learning(id1).await.unwrap().unwrap().updated_at;
 
         // Run the backfill using the test stub service.
-        let emb_svc = EmbeddingService::new_noop();
+        let emb_svc = EmbeddingService::new_test();
         let db_for_backfill: Arc<dyn crate::store::LearningStore + Send + Sync> = db.clone();
         super::backfill_embeddings(db_for_backfill, emb_svc)
             .await
@@ -587,7 +587,7 @@ mod backfill_embeddings {
         );
 
         // Backfill should succeed without doing any work.
-        let emb_svc = EmbeddingService::new_noop();
+        let emb_svc = EmbeddingService::new_test();
         let db_for_backfill: Arc<dyn crate::store::LearningStore + Send + Sync> = db.clone();
         super::backfill_embeddings(db_for_backfill, emb_svc)
             .await

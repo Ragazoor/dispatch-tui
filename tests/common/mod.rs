@@ -19,6 +19,11 @@ use dispatch_tui::mcp::BackgroundWrite;
 use dispatch_tui::process::{MockProcessRunner, ProcessRunner};
 use dispatch_tui::store::{self, Store};
 
+/// An embedding service that answers `vec![0.1; 384]` without loading the model.
+pub fn fixed_embeddings() -> Arc<EmbeddingService> {
+    EmbeddingService::serving(|texts| Ok(texts.iter().map(|_| vec![0.1f32; 384]).collect()))
+}
+
 pub async fn test_router() -> (axum::Router, Arc<dyn store::TaskStore>) {
     test_router_with_data_dir(std::env::temp_dir().as_path()).await
 }
@@ -33,7 +38,7 @@ pub async fn test_router_with_data_dir(
         dispatch_tui::mcp::McpDeps {
             db: db.clone(),
             runner,
-            embedding_service: EmbeddingService::new_noop(),
+            embedding_service: fixed_embeddings(),
             data_dir: data_dir.to_path_buf(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(data_dir),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
@@ -65,7 +70,7 @@ pub async fn test_router_with_bg_done(
         dispatch_tui::mcp::McpDeps {
             db: db.clone(),
             runner,
-            embedding_service: EmbeddingService::new_noop(),
+            embedding_service: fixed_embeddings(),
             data_dir: data_dir.to_path_buf(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(data_dir),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
@@ -190,7 +195,7 @@ pub async fn spawn_board() -> Board {
         dispatch_tui::mcp::McpDeps {
             db: db.clone(),
             runner,
-            embedding_service: EmbeddingService::new_noop(),
+            embedding_service: fixed_embeddings(),
             data_dir: dir.path().to_path_buf(),
             key_table: dispatch_tui::keybindings::KeyTableLoad::defaults(dir.path()),
             home: std::path::PathBuf::from("/nonexistent-test-home"),

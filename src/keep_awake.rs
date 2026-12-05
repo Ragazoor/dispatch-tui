@@ -74,17 +74,10 @@ fn names_gnome(desktop: &str) -> bool {
         .any(|p| p.eq_ignore_ascii_case("GNOME"))
 }
 
-/// Choose the helper. The GNOME session manager is preferred on GNOME,
-/// because GNOME honours its inhibitors for screen lock and blanking; the
-/// generic systemd inhibitor is the fallback everywhere else. `desktops`
-/// holds the values of [`DESKTOP_VARS`] that are set; none set counts as
-/// GNOME, since an environment that names no desktop is no evidence against it.
-pub fn hold_command<S: AsRef<str>>(desktops: &[S], gnome_inhibit_on_path: bool) -> HoldCommand {
-    // Never empty: the systemd helper is always last.
-    hold_commands(desktops, gnome_inhibit_on_path).swap_remove(0)
-}
-
-/// The helpers to try, in order. The GNOME helper (when it is the choice)
+/// The helpers to try, in order. The GNOME session manager is preferred on
+/// GNOME, because GNOME honours its inhibitors for screen lock and blanking;
+/// the generic systemd inhibitor is the fallback everywhere else. `desktops`
+/// holds the values of [`DESKTOP_VARS`] that are set. The GNOME helper (when it is the choice)
 /// comes first and `systemd-inhibit` behind it, so a refusal of the first
 /// (an ssh-started tmux server with the helper installed but no desktop
 /// session) is not the end (keep-awake.allium: RequestKeepAwake).
@@ -341,6 +334,10 @@ fn describe_exit(stderr: &str, status: std::io::Result<std::process::ExitStatus>
 
 #[cfg(test)]
 mod tests {
+    fn first_choice<S: AsRef<str>>(desktops: &[S], gnome_inhibit_on_path: bool) -> HoldCommand {
+        hold_commands(desktops, gnome_inhibit_on_path).swap_remove(0)
+    }
+
     use super::*;
     use tokio::sync::mpsc;
 
@@ -538,11 +535,11 @@ mod tests {
     #[test]
     fn gnome_is_found_in_any_desktop_variable() {
         assert_eq!(
-            hold_command(&["gnome-xorg"], true).program,
+            first_choice(&["gnome-xorg"], true).program,
             "gnome-session-inhibit"
         );
         assert_eq!(
-            hold_command(&["KDE", "gnome"], true).program,
+            first_choice(&["KDE", "gnome"], true).program,
             "gnome-session-inhibit"
         );
     }
@@ -559,7 +556,7 @@ mod tests {
 
     #[test]
     fn gnome_uses_the_session_manager_for_idle_and_suspend() {
-        let cmd = hold_command(&["GNOME"], true);
+        let cmd = first_choice(&["GNOME"], true);
         assert_eq!(cmd.program, "gnome-session-inhibit");
         assert!(cmd.args.contains(&"idle:suspend".to_string()), "{cmd:?}");
         assert!(cmd.args.ends_with(&inner()));
@@ -568,19 +565,19 @@ mod tests {
     #[test]
     fn gnome_variants_in_a_desktop_list_count_as_gnome() {
         assert_eq!(
-            hold_command(&["ubuntu:GNOME"], true).program,
+            first_choice(&["ubuntu:GNOME"], true).program,
             "gnome-session-inhibit"
         );
     }
 
     #[test]
     fn gnome_without_its_helper_falls_back_to_systemd() {
-        assert_eq!(hold_command(&["GNOME"], false).program, "systemd-inhibit");
+        assert_eq!(first_choice(&["GNOME"], false).program, "systemd-inhibit");
     }
 
     #[test]
     fn other_desktops_use_systemd_for_idle_and_sleep() {
-        let cmd = hold_command(&["KDE"], true);
+        let cmd = first_choice(&["KDE"], true);
         assert_eq!(cmd.program, "systemd-inhibit");
         assert!(
             cmd.args.contains(&"--what=idle:sleep".to_string()),
@@ -594,9 +591,9 @@ mod tests {
     #[test]
     fn an_unknown_desktop_tries_the_gnome_helper_when_installed() {
         assert_eq!(
-            hold_command::<&str>(&[], true).program,
+            first_choice::<&str>(&[], true).program,
             "gnome-session-inhibit"
         );
-        assert_eq!(hold_command::<&str>(&[], false).program, "systemd-inhibit");
+        assert_eq!(first_choice::<&str>(&[], false).program, "systemd-inhibit");
     }
 }
