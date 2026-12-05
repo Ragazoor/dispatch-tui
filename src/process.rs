@@ -177,24 +177,29 @@ fn take(buf: &Mutex<Vec<u8>>) -> Vec<u8> {
     std::mem::take(&mut *buf.lock_unpoisoned())
 }
 
-/// Send `signal` (`"KILL"`, `"TERM"`) to every process in the group `pgid`
-/// leads, reaching the children a group leader spawned too (`git` → `ssh`).
-/// `libc` is not a dependency, so this shells out to `kill`; the async feed
-/// runner has its own twin (`crate::feed::exec`).
-// `kill` returns at once and has no stdin to wait on; bounding it would need this
-// very function.
-#[allow(clippy::disallowed_methods)]
-pub(crate) fn kill_process_group(pgid: u32, signal: &str) {
-    #[allow(
-        clippy::let_underscore_must_use,
-        reason = "kill of a group that already exited is not an error the caller can act on"
-    )]
-    let _ = std::process::Command::new("kill")
-        .args([&format!("-{signal}"), "--", &format!("-{pgid}")])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
+/// Send `signal` to every process in the group `pgid` leads, reaching the
+/// children a group leader spawned too (`git` → `ssh`). A group already gone
+/// is done; any other failure is logged, since it leaves the group running.
+pub(crate) fn kill_process_group(pgid: u32, signal: libc::c_int) {
+    let group = match libc::pid_t::try_from(pgid) {
+        Ok(0) => {
+            tracing::warn!("refusing to signal process group 0, the board's own");
+            return;
+        }
+        Ok(group) => group,
+        Err(_) => {
+            tracing::warn!(pgid, "a process group id out of range was not signalled");
+            return;
+        }
+    };
+    // SAFETY: `killpg` only sends a signal; it reads and writes no memory of ours.
+    if unsafe { libc::killpg(group, signal) } == 0 {
+        return;
+    }
+    let error = std::io::Error::last_os_error();
+    if error.raw_os_error() != Some(libc::ESRCH) {
+        tracing::warn!(pgid, signal, %error, "could not signal a process group");
+    }
 }
 
 /// The environment every non-interactive child gets, shared by [`run_bounded`]
@@ -269,8 +274,7 @@ pub(crate) fn kill_and_reap(child: &mut std::process::Child) {
 /// linger as an orphan or zombie, and describe the overrun. Output it had
 /// already produced is dropped with it — see [`run_bounded`].
 fn abandon(child: &mut std::process::Child, program: &str, timeout: Duration) -> anyhow::Error {
-    kill_process_group(child.id(), "KILL");
-    // Fallback for when `kill` itself could not be run.
+    kill_process_group(child.id(), libc::SIGKILL);
     kill_and_reap(child);
     anyhow::anyhow!("{program} timed out after {timeout:?}")
 }

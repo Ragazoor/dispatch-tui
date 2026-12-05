@@ -74,22 +74,10 @@ pub(crate) struct FeedOutput {
 pub(crate) const MAX_FEED_STDOUT_BYTES: usize = 32 * 1024 * 1024;
 
 /// SIGKILL every process in the group `pid` leads. `pid` is the `sh -c` spawned
-/// started by `detach_from_terminal`, so its pid is the group id. Goes through
-/// `kill(1)` so the async caller never blocks the runtime thread.
-/// How long the `kill` that stops a feed command's group may take.
-const KILL_TIMEOUT: Duration = Duration::from_secs(5);
-
-// Bounded by `KILL_TIMEOUT` around it.
-#[allow(clippy::disallowed_methods)]
-async fn kill_process_group(pid: Option<u32>) {
-    let Some(pid) = pid else { return };
-    let kill = tokio::process::Command::new("kill")
-        .args(["-KILL", "--", &format!("-{pid}")])
-        .kill_on_drop(true)
-        .output();
-    if tokio::time::timeout(KILL_TIMEOUT, kill).await.is_err() {
-        // allow-warn-head: the pid folds to N in the feed head
-        tracing::warn!("kill of feed command group {pid} timed out");
+/// started by `detach_from_terminal`, so its pid is the group id.
+fn kill_process_group(pid: Option<u32>) {
+    if let Some(pid) = pid {
+        crate::process::kill_process_group(pid, libc::SIGKILL);
     }
 }
 
@@ -110,7 +98,7 @@ async fn read_capped<R: tokio::io::AsyncRead + Unpin>(
         .read_to_end(buf)
         .await;
     if result.is_err() || buf.len() > MAX_FEED_STDOUT_BYTES {
-        kill_process_group(pid).await;
+        kill_process_group(pid);
     }
     result.map(|_| ())
 }
@@ -184,7 +172,7 @@ pub async fn run_feed_command_bounded(
                 )]
                 let finished = tokio::time::timeout(PIPE_GRACE, &mut reads).await.ok();
                 // Stop anything still holding the pipes.
-                kill_process_group(pid).await;
+                kill_process_group(pid);
                 (status?, finished)
             }
             results = &mut reads => (child.wait().await?, Some(results)),
@@ -205,7 +193,7 @@ pub async fn run_feed_command_bounded(
         },
         Ok(Err(err)) => return Err(format!("{err:#}")),
         Err(_elapsed) => {
-            kill_process_group(pid).await;
+            kill_process_group(pid);
             return Err(format!("command timed out after {timeout:?}"));
         }
     };

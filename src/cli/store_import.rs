@@ -163,13 +163,13 @@ const STOP_GRACE: Duration = Duration::from_secs(5);
 fn stop_store(mut child: std::process::Child, grace: Duration) {
     let group = child.id();
     // The CLI starts the real server as its child, so stop the whole group.
-    crate::process::kill_process_group(group, "TERM");
+    crate::process::kill_process_group(group, libc::SIGTERM);
     let deadline = Instant::now() + grace;
     while matches!(child.try_wait(), Ok(None)) && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(50));
     }
     // The leader may be gone while the server behind it is not.
-    crate::process::kill_process_group(group, "KILL");
+    crate::process::kill_process_group(group, libc::SIGKILL);
     crate::process::kill_and_reap(&mut child);
 }
 

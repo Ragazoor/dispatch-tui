@@ -755,3 +755,53 @@ fn with_no_default_branch_answers_the_probe_as_a_repo_naming_none() {
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
 }
+
+fn detached(program: &str, args: &[&str]) -> std::process::Child {
+    let mut command = std::process::Command::new(program);
+    command.args(args);
+    detach_from_terminal(&mut command);
+    command.spawn().unwrap()
+}
+
+#[test]
+fn a_group_kill_reaches_the_leader_and_its_children() {
+    let mut child = detached("sh", &["-c", "sleep 30 & wait"]);
+    kill_process_group(child.id(), libc::SIGKILL);
+    let status = child.wait().unwrap();
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&status),
+        Some(libc::SIGKILL)
+    );
+}
+
+#[tokio::test]
+async fn a_group_already_gone_is_not_reported() {
+    let mut child = detached("true", &[]);
+    child.wait().unwrap();
+    let log = crate::test_log::logged_during(|| async {
+        kill_process_group(child.id(), libc::SIGKILL);
+    })
+    .await;
+    assert_eq!(log, "");
+}
+
+#[tokio::test]
+async fn a_failed_group_kill_is_warned() {
+    let mut child = detached("sleep", &["30"]);
+    let log = crate::test_log::logged_during(|| async {
+        kill_process_group(child.id(), 9999);
+    })
+    .await;
+    kill_and_reap(&mut child);
+    assert!(log.contains("WARN"), "{log}");
+    assert!(log.contains("could not signal a process group"), "{log}");
+}
+
+#[tokio::test]
+async fn group_zero_is_refused_rather_than_signalling_the_board() {
+    let log = crate::test_log::logged_during(|| async {
+        kill_process_group(0, 0);
+    })
+    .await;
+    assert!(log.contains("refusing to signal process group 0"), "{log}");
+}
