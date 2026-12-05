@@ -341,7 +341,7 @@ impl OrchestratorHost {
         let db = &self.database;
         let host = db.host_id().to_string();
         let snapshot = match db.orchestrator_tick_reads().await {
-            store::OrchestratorTickReads::Ready(rows) => rows,
+            store::OrchestratorTickReads::Ready(rows) => *rows,
             store::OrchestratorTickReads::Incomplete => {
                 tracing::debug!(
                     "holding the orchestrator tick: this board's rows are not complete"
@@ -2440,7 +2440,7 @@ mod tests {
     /// The tick's one read of the board's rows.
     async fn snapshot(db: &crate::store::Store) -> store::OrchestratorTickInputs {
         match db.orchestrator_tick_reads().await {
-            store::OrchestratorTickReads::Ready(rows) => rows,
+            store::OrchestratorTickReads::Ready(rows) => *rows,
             _ => panic!("the test board's rows are complete and readable"),
         }
     }

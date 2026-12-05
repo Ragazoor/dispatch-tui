@@ -38,7 +38,7 @@ impl super::super::OrchestratorStore for Store {
         if !rows.unreadable.is_empty() {
             return OrchestratorTickReads::Held(rows.unreadable);
         }
-        OrchestratorTickReads::Ready(OrchestratorTickInputs {
+        OrchestratorTickReads::Ready(Box::new(OrchestratorTickInputs {
             orchestrations: decoded(rows.orchestrations, crate::sync::decode::epic_orchestration),
             orchestrators: decoded(rows.orchestrators, crate::sync::decode::orchestrator),
             epics: rows.epics,
@@ -52,7 +52,7 @@ impl super::super::OrchestratorStore for Store {
                 crate::sync::decode::orchestrator_log_entry,
             ),
             requests: rows.dispatch_requests,
-        })
+        }))
     }
 
     async fn orchestrator_names(&self) -> Vec<(String, EpicId)> {

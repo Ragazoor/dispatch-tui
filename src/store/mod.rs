@@ -749,7 +749,7 @@ pub enum OrchestratorTickReads {
     Incomplete,
     /// Rows of a kind the tick reads that this board cannot decode.
     Held(Vec<crate::models::UnreadableRow>),
-    Ready(OrchestratorTickInputs),
+    Ready(Box<OrchestratorTickInputs>),
 }
 
 pub struct OrchestratorTickInputs {
