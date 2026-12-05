@@ -3,7 +3,6 @@
 //! stopped (or its record forgotten) on every way out of `run_tui`.
 
 use crate::notify::notify;
-use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
 use std::path::Path;
 use std::sync::Arc;
@@ -259,7 +258,7 @@ pub(super) async fn signalled_exit(
 pub(super) fn clean_up_on_termination(
     claim: ExitClaim,
     exit: SignalledExit,
-    terminal: TerminalSlot,
+    terminal: super::terminal::TerminalSlot,
 ) {
     use tokio::signal::unix::{signal, SignalKind};
     let (Ok(mut hangup), Ok(mut terminate)) = (
@@ -279,55 +278,12 @@ pub(super) fn clean_up_on_termination(
         if signalled_exit(&claim, exit).await {
             // Held to the exit: the run loop is still drawing, and blocks on
             // stdout rather than draw over the shell's screen.
-            let _stdout = release_terminal_on_termination(&terminal, || std::io::stdout().lock());
+            let _stdout = super::terminal::release_terminal_on_termination(&terminal, || {
+                std::io::stdout().lock()
+            });
             std::process::exit(0);
         }
     });
-}
-
-/// Whether the board holds its terminal, for the signalled exit to hand back.
-#[derive(Default)]
-pub(super) enum TerminalState {
-    #[default]
-    Untouched,
-    Taken,
-    Released,
-}
-
-pub(super) type TerminalSlot = Arc<std::sync::Mutex<TerminalState>>;
-
-/// Take the terminal over with `enter`, unless a signalled exit has already
-/// released it: then `None`, and the board leaves the process to that exit.
-pub(super) fn take_terminal<T>(
-    slot: &std::sync::Mutex<TerminalState>,
-    enter: impl FnOnce() -> Result<T>,
-) -> Result<Option<T>> {
-    let mut state = slot.lock_unpoisoned();
-    if matches!(*state, TerminalState::Released) {
-        return Ok(None);
-    }
-    let terminal = enter()?;
-    *state = TerminalState::Taken;
-    Ok(Some(terminal))
-}
-
-/// The signalled exit's last step: hand a taken terminal back to the writer
-/// `open` returns, keep the board from taking it afterwards, and return that
-/// writer. `open` runs under the slot, the order `take_terminal` locks in, so
-/// the two cannot deadlock on the slot and stdout.
-pub(super) fn release_terminal_on_termination<W: std::io::Write>(
-    slot: &std::sync::Mutex<TerminalState>,
-    open: impl FnOnce() -> W,
-) -> W {
-    let mut state = slot.lock_unpoisoned();
-    let mut out = open();
-    if matches!(*state, TerminalState::Taken) {
-        if let Err(e) = super::hand_back_terminal(&mut out) {
-            tracing::debug!("could not hand the terminal back: {e:#}");
-        }
-    }
-    *state = TerminalState::Released;
-    out
 }
 
 /// Pick the store this launch uses: the one the operator named, or dispatch's

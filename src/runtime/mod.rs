@@ -1,15 +1,7 @@
 use crate::notify::notify;
 use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
-use crossterm::{
-    cursor::Show,
-    event::{self, DisableFocusChange, EnableFocusChange, Event},
-    execute,
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
-};
-use ratatui::backend::CrosstermBackend;
-use ratatui::Terminal;
-use std::io::{self, Write};
+use crossterm::event::{self, Event};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -676,7 +668,7 @@ pub async fn run_tui(
     tmux_wiring.teardown.run(&*tmux_runner);
 
     // `ADeadTerminalDoesNotStopTheExit`.
-    if let Err(e) = leave_tui_terminal(&mut terminal) {
+    if let Err(e) = hand_back_terminal(terminal.backend_mut()) {
         tracing::debug!("could not hand the terminal back: {e:#}");
     }
 
@@ -691,28 +683,6 @@ pub async fn run_tui(
         anyhow::bail!("{reason}");
     }
     result
-}
-
-/// Take over the terminal: raw mode, alternate screen, focus events.
-fn enter_tui_terminal() -> Result<Terminal<CrosstermBackend<io::Stdout>>> {
-    enable_raw_mode()?;
-    let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen, EnableFocusChange)?;
-    Ok(Terminal::new(CrosstermBackend::new(stdout))?)
-}
-
-/// Hand the terminal back, undoing [`enter_tui_terminal`].
-fn leave_tui_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<()> {
-    hand_back_terminal(terminal.backend_mut())?;
-    Ok(())
-}
-
-/// Undo [`enter_tui_terminal`] on `out`, for a quit and a signalled exit
-/// alike.
-fn hand_back_terminal(out: &mut impl Write) -> io::Result<()> {
-    let raw = disable_raw_mode();
-    execute!(out, DisableFocusChange, LeaveAlternateScreen, Show)?;
-    raw
 }
 
 /// What `run_tui` needs back from the tmux setup to undo it on exit.
@@ -1014,6 +984,7 @@ mod settings;
 mod split;
 mod store_target;
 mod tasks;
+mod terminal;
 #[cfg(test)]
 mod tests;
 mod work_packages;
@@ -1026,14 +997,17 @@ use event_loop::{
 use event_loop::{await_split_restores, run_loop};
 #[cfg(test)]
 use store_target::record_store_server_for;
+#[cfg(test)]
+use store_target::signalled_exit;
 use store_target::{
     abort_managed_startup, claim_exit, clean_up_on_termination, connect_to_store,
-    forget_stale_store_record_for, select_store_target, stop_managed_store_on_exit, take_terminal,
+    forget_stale_store_record_for, select_store_target, stop_managed_store_on_exit,
     watch_managed_store, ExitCause, ExitClaim, ManagedStoreGuard, SignalledExit, StoreRecordGuard,
-    StoreTarget, TerminalSlot,
+    StoreTarget,
 };
 #[cfg(test)]
-use store_target::{release_terminal_on_termination, signalled_exit};
+use terminal::release_terminal_on_termination;
+use terminal::{enter_tui_terminal, hand_back_terminal, take_terminal, TerminalSlot};
 
 impl TuiRuntime {
     fn db_error(action: &str, e: impl std::fmt::Display) -> String {
