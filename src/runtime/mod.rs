@@ -717,6 +717,7 @@ pub async fn run_tui(
         &mut runtime,
     )
     .await;
+    let result = terminal::excuse_a_lost_terminal(result, std::os::fd::AsFd::as_fd(&input_tty));
 
     // `OneExitPerBoard`: a signal caught first owns the exit and ends the
     // process itself.

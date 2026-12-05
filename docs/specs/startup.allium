@@ -3186,6 +3186,11 @@ surface BoardLifecycle {
         -- One gap is accepted: a hang-up that lands between the board's own
         -- wait and the terminal library's read of the keys it found leaves
         -- that read spinning until the signalled exit ends the process.
+        -- A run loop that fails because its terminal hung up (its next draw
+        -- does) counts as this exit, with its success status, whichever of
+        -- the two the board noticed first.
+        -- Linux only: on macOS the board cannot watch its terminal for a
+        -- hang-up, and there the signalled exit is the only one.
 
     @guarantee ADeadTerminalDoesNotStopTheExit
         -- Handing the terminal back can fail when the terminal is gone. The

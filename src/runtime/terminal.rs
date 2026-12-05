@@ -47,6 +47,10 @@ pub(super) fn input_terminal() -> io::Result<OwnedFd> {
 /// What the input thread's terminal did while it waited on it
 /// (`startup.allium: ALostTerminalEndsTheBoard`).
 #[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "only Linux waits on the terminal itself")
+)]
 pub(super) enum TerminalWait {
     Ready,
     Quiet,
@@ -54,6 +58,7 @@ pub(super) enum TerminalWait {
 }
 
 /// Wait up to `timeout` for input on `tty`.
+#[cfg(target_os = "linux")]
 pub(super) fn wait_for_terminal(
     tty: BorrowedFd<'_>,
     timeout: Duration,
@@ -88,6 +93,34 @@ pub(super) fn wait_for_terminal(
             TerminalWait::Quiet
         },
     )
+}
+
+/// Outside Linux the input thread leaves the waiting to crossterm: macOS's
+/// `poll(2)` does not work on terminals (the `filedescriptor` crate uses
+/// `select` there for that reason).
+#[cfg(not(target_os = "linux"))]
+pub(super) fn wait_for_terminal(
+    _tty: BorrowedFd<'_>,
+    _timeout: Duration,
+) -> io::Result<TerminalWait> {
+    Ok(TerminalWait::Ready)
+}
+
+/// A run loop that failed on a terminal that has hung up ends as
+/// `ALostTerminalEndsTheBoard` asks: with success, and nothing printed.
+pub(super) fn excuse_a_lost_terminal(result: Result<()>, tty: BorrowedFd<'_>) -> Result<()> {
+    match result {
+        Err(e)
+            if matches!(
+                wait_for_terminal(tty, Duration::ZERO),
+                Ok(TerminalWait::HungUp)
+            ) =>
+        {
+            tracing::info!("the board's terminal hung up under its run loop: {e:#}");
+            Ok(())
+        }
+        other => other,
+    }
 }
 
 /// Whether the board holds its terminal, for the signalled exit to hand back.

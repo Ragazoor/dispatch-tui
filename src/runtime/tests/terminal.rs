@@ -1,7 +1,8 @@
 //! startup.allium: ALostTerminalEndsTheBoard — the input thread's wait on its
 //! terminal, against a real pty.
+#![cfg(target_os = "linux")]
 
-use crate::runtime::terminal::{wait_for_terminal, TerminalWait};
+use crate::runtime::terminal::{excuse_a_lost_terminal, wait_for_terminal, TerminalWait};
 use std::io::Write;
 use std::os::fd::{AsFd, FromRawFd, OwnedFd};
 use std::time::Duration;
@@ -60,4 +61,19 @@ fn a_key_on_a_live_terminal_is_ready_to_read() {
         .unwrap();
     let wait = wait_for_terminal(slave.as_fd(), Duration::from_secs(5)).unwrap();
     assert_eq!(wait, TerminalWait::Ready);
+}
+
+#[test]
+fn a_run_loop_that_failed_on_a_hung_up_terminal_ends_with_success() {
+    let (master, slave) = open_pty();
+    drop(master);
+    let result = excuse_a_lost_terminal(Err(anyhow::anyhow!("draw: EIO")), slave.as_fd());
+    assert!(result.is_ok());
+}
+
+#[test]
+fn a_run_loop_that_failed_on_a_live_terminal_keeps_its_error() {
+    let (_master, slave) = open_pty();
+    let result = excuse_a_lost_terminal(Err(anyhow::anyhow!("draw: EIO")), slave.as_fd());
+    assert!(result.is_err());
 }
