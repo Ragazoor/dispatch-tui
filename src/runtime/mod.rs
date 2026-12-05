@@ -180,16 +180,33 @@ impl TmuxTeardown {
     }
 }
 
+/// The board's tmux teardown once it has wired tmux. Its lock is held across
+/// the wiring, so a signalled exit never runs while the board is half wired.
+pub(super) type TmuxWiredSlot = std::sync::Mutex<Option<TmuxTeardown>>;
+
 /// The signalled exit's tmux teardown (`startup.allium`:
 /// `ASignalledBoardRunsItsExit`), only once the board has wired tmux, so a
 /// board signalled while starting leaves another board's bindings alone.
-pub(super) fn tear_down_tmux_on_termination(
-    wired: &OnceLock<TmuxTeardown>,
-    runner: &dyn ProcessRunner,
-) {
-    if let Some(teardown) = wired.get() {
+pub(super) fn tear_down_tmux_on_termination(wired: &TmuxWiredSlot, runner: &dyn ProcessRunner) {
+    if let Some(teardown) = wired.lock_unpoisoned().as_ref() {
         teardown.run(runner);
     }
+}
+
+/// `OneExitPerBoard`: run `wire` and store its teardown, unless an exit has
+/// already been claimed. `None` means the board is exiting and wired nothing.
+fn wire_tmux_unless_exiting(
+    claim: &OnceLock<ExitCause>,
+    wired: &TmuxWiredSlot,
+    wire: impl FnOnce() -> TmuxWiring,
+) -> Option<TmuxWiring> {
+    let mut slot = wired.lock_unpoisoned();
+    if claim.get().is_some() {
+        return None;
+    }
+    let wiring = wire();
+    *slot = Some(wiring.teardown.clone());
+    Some(wiring)
 }
 
 /// Tear down tmux TUI state: unbind the keys and restore the original window
@@ -532,7 +549,7 @@ pub async fn run_tui(
     // launch, and a named board's own record goes when this function does.
     forget_stale_store_record_for(&target, data_dir);
     let _record_guard = StoreRecordGuard::for_target(&target, data_dir);
-    let tmux_wired = Arc::new(OnceLock::new());
+    let tmux_wired = Arc::new(TmuxWiredSlot::default());
     let exit_claim: ExitClaim = Arc::new(OnceLock::new());
     let terminal_slot = TerminalSlot::default();
     clean_up_on_termination(
@@ -584,25 +601,18 @@ pub async fn run_tui(
     };
     let tmux_runner = runtime.runner.clone();
     let (prefix_keys, key_problems) = PrefixKeys::from_table(app.key_table());
-    let mut tmux_wiring = wire_tmux_for_tui(
-        &server,
-        port,
-        data_dir,
-        &prefix_keys,
-        tmux::self_pane_id(),
-        &*tmux_runner,
-    );
-    #[allow(
-        clippy::let_underscore_must_use,
-        reason = "set only here, once per run, so it never already holds a value"
-    )]
-    let _ = tmux_wired.set(tmux_wiring.teardown.clone());
-    if exit_claim.get().is_some() {
-        // `OneExitPerBoard`: a signal caught while the board started owns
-        // the exit, and may have looked for the wiring before it was set.
-        tear_down_tmux_on_termination(&tmux_wired, &*tmux_runner);
+    let Some(mut tmux_wiring) = wire_tmux_unless_exiting(&exit_claim, &tmux_wired, || {
+        wire_tmux_for_tui(
+            &server,
+            port,
+            data_dir,
+            &prefix_keys,
+            tmux::self_pane_id(),
+            &*tmux_runner,
+        )
+    }) else {
         return std::future::pending().await;
-    }
+    };
     let setup_errors: Vec<String> = key_problems
         .into_iter()
         .chain(std::mem::take(&mut tmux_wiring.setup_errors))

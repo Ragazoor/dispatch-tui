@@ -274,10 +274,7 @@ async fn a_quit_with_an_agent_still_pinned_keeps_the_tui_name() {
 }
 
 /// A signalled exit with no store or store record to tidy, and `tmux` wired.
-fn signalled_exit_for(
-    tmux: OnceLock<TmuxTeardown>,
-    runner: Arc<MockProcessRunner>,
-) -> SignalledExit {
+fn signalled_exit_for(tmux: TmuxWiredSlot, runner: Arc<MockProcessRunner>) -> SignalledExit {
     SignalledExit {
         store: None,
         record_db: None,
@@ -288,16 +285,17 @@ fn signalled_exit_for(
 }
 
 /// What a board that renamed its window from `original` tears down.
-fn wired(original: Option<&str>) -> OnceLock<TmuxTeardown> {
-    let wired = OnceLock::new();
-    let set = wired.set(TmuxTeardown {
+fn wired(original: Option<&str>) -> TmuxWiredSlot {
+    std::sync::Mutex::new(Some(teardown_from(original)))
+}
+
+fn teardown_from(original: Option<&str>) -> TmuxTeardown {
+    TmuxTeardown {
         session: "work".to_string(),
         self_pane: Some(test_pane_id("%7")),
         original_window_name: original.map(test_tmux_window),
         prefix_keys: all_bound(&moved_keys()),
-    });
-    assert!(set.is_ok());
-    wired
+    }
 }
 
 // startup.allium: BoardLifecycle's ASignalledBoardRunsItsExit — a signalled
@@ -461,8 +459,77 @@ fn the_slot_is_held_while_the_terminal_is_written() {
 #[tokio::test]
 async fn a_board_signalled_before_binding_unbinds_nothing() {
     let mock = MockProcessRunner::new(vec![]);
-    tear_down_tmux_on_termination(&OnceLock::new(), &mock);
+    tear_down_tmux_on_termination(&TmuxWiredSlot::default(), &mock);
     assert!(mock.recorded_calls().is_empty());
+}
+
+/// The board's own tmux wiring, as `run_tui` makes it.
+fn wire_for_test(
+    claim: &OnceLock<ExitCause>,
+    wired: &TmuxWiredSlot,
+    mock: &MockProcessRunner,
+) -> Option<TmuxWiring> {
+    wire_tmux_unless_exiting(claim, wired, || {
+        wire_tmux_for_tui(
+            "http://127.0.0.1:3000",
+            7777,
+            Path::new("/data"),
+            &PrefixKeys::default(),
+            Some(test_pane_id("%7")),
+            mock,
+        )
+    })
+}
+
+// startup.allium: OneExitPerBoard — a signal caught while the board starts
+// keeps it from binding keys or renaming its window.
+#[tokio::test]
+async fn a_board_signalled_before_wiring_makes_no_tmux_call() {
+    let mock = MockProcessRunner::new(vec![]);
+    let claim = OnceLock::new();
+    assert!(claim_exit(&claim, ExitCause::Signalled));
+    let wired = TmuxWiredSlot::default();
+    assert!(wire_for_test(&claim, &wired, &mock).is_none());
+    assert!(mock.recorded_calls().is_empty());
+    assert!(wired.lock_unpoisoned().is_none());
+}
+
+#[tokio::test]
+async fn a_board_not_yet_exiting_wires_tmux_and_stores_its_teardown() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::fail("no server running"), // display-message
+        MockProcessRunner::ok(),                      // list-keys
+        MockProcessRunner::ok(),                      // bind_key (space)
+        MockProcessRunner::ok(),                      // bind_key (agent-tree toggle)
+    ])
+    .with_queued_window_lookup();
+    let claim = OnceLock::new();
+    let wired = TmuxWiredSlot::default();
+    assert!(wire_for_test(&claim, &wired, &mock).is_some());
+    assert!(!mock.recorded_calls().is_empty());
+    assert!(wired.lock_unpoisoned().is_some());
+}
+
+// startup.allium: OneExitPerBoard — a signal caught while the board wires
+// tmux waits for the wiring and then undoes it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_signal_caught_mid_wiring_tears_down_the_finished_wiring() {
+    let mock: Arc<MockProcessRunner> = Arc::new(MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+    ]));
+    let claim = Arc::new(OnceLock::new());
+    let exit = signalled_exit_for(TmuxWiredSlot::default(), mock.clone());
+    let slot = exit.tmux.clone();
+    let mut wiring = slot.lock_unpoisoned();
+    let signal = tokio::spawn({
+        let claim = claim.clone();
+        async move { signalled_exit(&claim, exit).await }
+    });
+    *wiring = Some(teardown_from(None));
+    drop(wiring);
+    assert!(signal.await.unwrap());
+    assert_eq!(mock.recorded_calls().len(), 2, "the keys were unbound");
 }
 
 // startup.allium: OneExitPerBoard — a signal caught while a quit runs

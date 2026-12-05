@@ -207,7 +207,7 @@ pub(super) fn claim_exit(claim: &std::sync::OnceLock<ExitCause>, cause: ExitCaus
 pub(super) struct SignalledExit {
     pub(super) store: Option<Arc<crate::spacetime::managed_store::ManagedStore>>,
     pub(super) record_db: Option<std::path::PathBuf>,
-    pub(super) tmux: Arc<std::sync::OnceLock<super::TmuxTeardown>>,
+    pub(super) tmux: Arc<super::TmuxWiredSlot>,
     pub(super) store_connection: StoreConnectionSlot,
     pub(super) runner: Arc<dyn crate::process::ProcessRunner>,
 }
