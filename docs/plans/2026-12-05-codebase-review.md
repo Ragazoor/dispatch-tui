@@ -19,7 +19,7 @@ Main themes: the 2026-12-04 work packages (epic #69738: thirteen packages and ei
 
 ## 1. Executive summary
 
-- **The 2026-12-04 round landed almost in full: 63 of 71 items fixed**, 5 partly, 3 open, 1 dropped (U1). All 21 tasks of epic #69738 closed with commits on `main`, unlike the six empty packages of the round before.
+- **The 2026-12-04 round landed almost in full: 63 of 71 items fixed**, 5 partly, 3 open, 1 dropped (U1). All 21 tasks of epic #69738 are done; the tree-based table in §2 shows every package left commits on `main`, though three carried items (O4, O6, Z5) went untouched.
 - **A refused report kills a freshly launched agent (A1, High).** `28ad5def` refuses writes until the subscription applies. The dispatch host reads that local refusal as "no answer", retries once at once, and then tears down the window and worktree it just made.
 - **A refactor commit removed a startup guard (A2, Medium).** `94fef1a9` ("refactor ... tmux teardown") deleted the pre-wiring exit check `d0eee6d1` had added the day before. No test pinned it, so the suite stayed green. The whole-file revert check cannot see this shape.
 - **Fallbacks that drive a kill remain at the edges.** The board window keeps the name TUI when its panes cannot be listed, so the next launch kills the operator's shell window (A3); a stale pane mark in the agent tree kills an open editor (H1).
@@ -58,7 +58,7 @@ Main themes: the 2026-12-04 work packages (epic #69738: thirteen packages and ei
 | U4 | Non-owned repo skips curation question 1 | Fixed | ae4bc20c |
 | U5 | Module accepts any client actor | Fixed | 76568dc4 |
 | U6 | Log-warning card text | Fixed (text, by decision) | 91622c9e, ea6cb827 |
-| U7 | Model-only status-line write erases windows | Fixed | 2f642754, 68a713a8; race: A24 |
+| U7 | Model-only status-line write erases windows | Fixed | 2f642754, 68a713a8; race: A23 |
 | U8 | "paused" without a worktree | Fixed | 91622c9e (new `unprovisioned` state) |
 | U9 | Warn heads with values | Fixed | 3aa76f39, 291a034d, 628e755b (`check-warn-heads.sh`) |
 | U10 | Corrupt snapshot reads as no reading | Fixed | 2f642754 |
@@ -71,7 +71,7 @@ Main themes: the 2026-12-04 work packages (epic #69738: thirteen packages and ei
 | T12 | Selected-source write not retried | Fixed | c182c390; startup and open-set siblings: H9 |
 | Q1 | `Instance::call` no retry | Fixed | 37cc63fa; siblings: A13 |
 | Q2 | Nothing catches a silent revert | Fixed (CI only, by decision) | aea94ecf, 23cf6fab, 74743309, 969addcf; gap: A12 |
-| E4 | Failed origin read saves empty path | Fixed | 3fe438fb; exit-128 residue: A22 |
+| E4 | Failed origin read saves empty path | Fixed | 3fe438fb; exit-128 residue: A20 |
 | E8 | MCP handlers read errors as absent | Fixed | 52995bab, 72d83bc6 |
 | E10 | Decode soft-fails | Fixed | 7574b869 |
 | E11 | Gates pass on a failed scan | Fixed | 26159068, 2b65e590, 5da0543f; `check-warn-heads.sh` missed: A14 |
@@ -95,7 +95,7 @@ Main themes: the 2026-12-04 work packages (epic #69738: thirteen packages and ei
 
 Yield: 63 of 71 fixed (the 46 live 2026-12-04 findings and the 25 carried 2026-11-25 rows). Partly: Y3, U2, E16, Z1, G15. Open: O4, O6, Z5 (all now standing items). Dropped: U1.
 
-Regression chains: F4 fix (28ad5def) → A1, A21; `d0eee6d1` → `94fef1a9` refactor → A2; `2e14cd31` + `d0eee6d1` → A3; Y5 fix (609ceb36) → A4; F1 fix (7dc422e5) → A5, A8; I4 fix (d9394511) → A6, A7; Y3 fix (3c6d554a) → A10; Q2 fix → A12; Q1 fix (37cc63fa) → A13; E11 fix (26159068) → A14; U7 fix (2f642754) → A24; T12 fix (c182c390) → H9; lint rollout (47ce6d59) → P1.
+Regression chains: F4 fix (28ad5def) → A1, A21; `d0eee6d1` → `94fef1a9` refactor → A2; `2e14cd31` + `d0eee6d1` → A3; Y5 fix (609ceb36) → A4; F1 fix (7dc422e5) → A5, A8; I4 fix (d9394511) → A6, A7; Y3 fix (3c6d554a) → A10; Q2 fix → A12; Q1 fix (37cc63fa) → A13; E11 fix (26159068) → A14; U7 fix (2f642754) → A23; T12 fix (c182c390) → H9; lint rollout (47ce6d59) → P1.
 
 ## 3. Findings
 
@@ -259,7 +259,7 @@ Changed since 2026-12-04: `src/dispatch/agents.rs` entered; `src/dispatch/prompt
 
 **Agent context** (`wc -w`; 2026-12-04 → now): `CLAUDE.md` 2,480 → 2,541; `docs/invariants.md` 1,467 → 1,497; `docs/conventions.md` 17,967 → 18,247; `docs/reference.md` 13,147 → 13,202; `docs/testing.md` 11,323 → 12,752 (+13%, the shared server, silent-revert check, verify slots); `docs/module-map.md` 5,244 → 5,311; `docs/architecture.md` 3,417; `docs/how-to.md` 2,750 → 2,756; `docs/mcp.md` 2,798; `docs/mcp-tool-design.md` 1,466 → 1,467. All: 62,059 → 63,988 (+3%).
 
-Claims checked: `serve_dispatch_request` is called only from `src/runtime/dispatch_host.rs` and `serve_session_request` only from `src/runtime/session_host.rs`; `RULES_VERSION` = `BOARD_RULES_VERSION` = 85; `unwrap_used`/`expect_used` are `warn` in `Cargo.toml` and clippy runs with `-D warnings` in the hook and CI; no task or epic write through `state.db` in `src/mcp` or `src/tui` outside tests. All hold. Stale: `docs/conventions.md` on the test lint exemption (P5), `docs/module-map.md` on the open set (H10). Prose rules a check enforces: unchanged; nothing to cut.
+Claims checked: `serve_dispatch_request` is called only from `src/runtime/dispatch_host.rs` and `serve_session_request` only from `src/runtime/session_host.rs`; `RULES_VERSION` = `BOARD_RULES_VERSION` = 85; `unwrap_used`/`expect_used` are `warn` in `Cargo.toml` and clippy runs with `-D warnings` in the hook and CI; no task or epic write through `state.db` in `src/mcp` or `src/tui` outside tests. All hold. Stale: `docs/conventions.md` on the test lint exemption (P5), `docs/module-map.md` on the open set (H10). Prose rules a check enforces: not re-checked this run; `docs/testing.md` grew 13% and should be sampled next run.
 
 ## 5. Standing items and decisions
 
@@ -281,6 +281,6 @@ Claims checked: `serve_dispatch_request` is called only from `src/runtime/dispat
 ## 6. Areas read
 
 - Every code commit in `315e86b2..577af68d` (142), split by path among nine reviewers; coverage checked by script. Read in full or through all non-test hunks, except: test-only hunks of several fix commits (named per reviewer), the bindings renames of `2bdba9ac`, the allow-only hunks of `47ce6d59` (reviewed through the inventory), the 13 message-only edits of `3aa76f39`, and `5e8e1874`/`75c118c1` checked by `range-diff` against the commits they restore.
-- **Fresh area: `src/agent_tree/`**, all 16 non-test files in full (`changes, diff_pane, diff_viewer, epic_pane, keys, list_cursor, mod, model, open_set, pane, render/{agents,commits,epic,mod}, run, state`, 7,353 lines). Not read: its test files (8,184 lines).
+- **Fresh area: `src/agent_tree/`**, all 16 non-test files in full (`changes, diff_pane, diff_viewer, epic_pane, keys, list_cursor, mod, model, open_set, pane, render/{agents,commits,epic,mod}, run, state`, 7,548 lines). Not read: its test files (7,857 lines).
 - Mutation-tested: `scripts/check-{task-window-kills,conformance-ids,home-lookups,single-write-service,shell-fallbacks,warn-heads,silent-revert}.sh`, `ci-silent-revert.sh`, and the empty-scan case of every gate.
 - Not read in depth: `src/feed/` beyond the commits, `src/tui/` outside the diffs, `spacetime/module/src/` files no commit touched. The next run's fresh-area pick could be `src/feed/` or `src/mcp/handlers/`.
