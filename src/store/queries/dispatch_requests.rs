@@ -50,7 +50,7 @@ impl DispatchRequestRead for Store {
         self.rows.changed()
     }
 
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "callers treat an unreadable identity as unsettled: they warn and hold the work for the next reload"
     )]

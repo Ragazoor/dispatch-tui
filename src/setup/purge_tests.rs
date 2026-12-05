@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Task #16755: `dispatch uninstall --purge` forgets this machine's identity
 //! and leaves a leftover `tasks.db` alone.
 //!

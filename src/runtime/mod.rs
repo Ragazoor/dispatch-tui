@@ -651,7 +651,7 @@ pub async fn run_tui(
             return Err(abort_managed_startup(target.managed(), e));
         }
     };
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "set only here, once per run, so it never already holds a value"
     )]
@@ -799,7 +799,7 @@ fn wire_tmux_for_tui(
     // calls would be described by neither answer. See
     // `tmux::current_window_context`.
     let here = tmux::current_window_context(self_pane.as_ref(), tmux_runner);
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "the error is pushed to setup_errors below"
     )]
@@ -807,11 +807,15 @@ fn wire_tmux_for_tui(
         .as_ref()
         .ok()
         .and_then(|c| TmuxWindow::parse(&c.window_name));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the error is pushed to setup_errors below"
+    )]
     let session = here
         .as_ref()
         .map_or(String::new(), |c| c.session_name.clone());
     // A rename scoped to an unknown session has nothing to scope it.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "the error is pushed to setup_errors below"
     )]
@@ -1380,7 +1384,7 @@ impl TuiRuntime {
     /// dropped receiver (no running runner) is a no-op.
     fn invalidate_feed_cache(&self) {
         if let Some(tx) = &self.feed_invalidate_tx {
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "with no feed runner subscribed there is no cache to invalidate"
             )]
@@ -1578,7 +1582,7 @@ async fn load_board_filter(db: &dyn store::SettingsStore, app: &mut App) {
     let saved = store::load_saved_board_filter(db).await;
     app.set_repo_filter(saved.repos);
     app.set_repo_filter_mode(saved.mode);
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a malformed saved package hide-list hides nothing"
     )]

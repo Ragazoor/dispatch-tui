@@ -33,9 +33,10 @@ pub async fn extract_caller_identity(
 }
 
 fn caller_identity(headers: &HeaderMap) -> Result<CallerIdentity, IdentityError> {
-    // `ToStrError` says only that the value is not visible ASCII, which
-    // `Unreadable` says too.
-    #[allow(clippy::map_err_ignore)]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "ToStrError says only that the value is not visible ASCII, which Unreadable says too"
+    )]
     let read = |name: &'static str| {
         headers
             .get(name)
@@ -78,7 +79,7 @@ fn parse_authority(value: &str) -> Option<(String, Option<u16>)> {
             None => (authority, None),
         },
     };
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a parser: an input that does not parse answers None, which is this function's result"
     )]

@@ -146,7 +146,7 @@ impl StoreConnector for SpacetimeSdkConnector {
         self.supersede_subscription();
         let previous = self.connection.lock_unpoisoned().take();
         if let Some(connection) = previous {
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the connection is being replaced; a failed disconnect leaves nothing to undo"
             )]
@@ -171,7 +171,7 @@ impl StoreConnector for SpacetimeSdkConnector {
                 // flight, so it is the closed signal of what was disconnected.
                 let closed = self.closed.lock_unpoisoned().take();
                 if let Some(closed) = closed {
-                    #[allow(
+                    #[expect(
                         clippy::let_underscore_must_use,
                         reason = "a dropped sender means the connection went without a callback; either way nothing is left to wait for"
                     )]
@@ -330,7 +330,7 @@ async fn read_rules_version(connection: &DbConnection, target: &str) -> Result<i
     };
     // Read first, then let go: unsubscribing takes the row out of the client's
     // cache. A failure to unsubscribe changes nothing the caller needs.
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "a failure to unsubscribe changes nothing the caller needs"
     )]
@@ -345,7 +345,7 @@ async fn read_rules_version(connection: &DbConnection, target: &str) -> Result<i
 /// `DbConnection` closes neither its socket nor its thread, and these paths are
 /// retried for as long as the store stays broken.
 pub(super) fn abandon(connection: DbConnection, error: ConnectError) -> ConnectError {
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "the error passed in is the one reported"
     )]

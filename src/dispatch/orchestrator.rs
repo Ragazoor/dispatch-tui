@@ -66,7 +66,7 @@ pub fn launch_orchestrator(
     let dir = launch.dir.to_string_lossy().into_owned();
     // The board made the directory, so it trusts it; an untrusted directory
     // would park the unattended session on Claude Code's trust dialog.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "an unreadable trust answer re-trusts the directory, and trust_at reports its own failure"
     )]

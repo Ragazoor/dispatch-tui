@@ -200,7 +200,7 @@ impl TaskService {
 
     /// The row's deadline, or one a fresh row of its kind would have if the row
     /// carries none (a host-work row always does).
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "the timeout constants fit a chrono::Duration"
     )]
@@ -477,7 +477,7 @@ impl TaskService {
                 "session request failed: {reason}"
             );
         }
-        #[allow(
+        #[expect(
             clippy::disallowed_methods,
             reason = "the closure above logs the error"
         )]

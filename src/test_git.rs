@@ -8,7 +8,10 @@
 //! a fresh CI container, the seed commit fails outright. This is the one copy;
 //! `tests/` targets reach it through the `test-support` feature.
 
-#![allow(clippy::expect_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "test support: a git that fails here is a broken fixture, and the test should stop"
+)]
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -27,8 +30,10 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
 
 /// [`git`] without the success assertion, for a caller that expects git to
 /// FAIL and wants to read why.
-// Test helper: a hung git fails the test run, not a user's board.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test support: a hung git fails the test run, not a user's board"
+)]
 pub fn try_git(dir: &Path, args: &[&str]) -> Output {
     Command::new("git")
         .current_dir(dir)

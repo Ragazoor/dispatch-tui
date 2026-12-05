@@ -96,7 +96,7 @@ impl EditorSession {
 impl Drop for EditorSession {
     fn drop(&mut self) {
         if let Some(path) = self.temp_path.take() {
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "a drop has no caller to report to, and a leftover temp file is harmless"
             )]
@@ -189,7 +189,7 @@ fn new_window_name() -> TmuxWindow {
     // Nanoseconds since the process began are plenty unique for a single
     // dispatch run; collisions would require the same nanosecond tick.
     use std::time::{SystemTime, UNIX_EPOCH};
-    #[allow(clippy::disallowed_methods, reason = "a clock before 1970 counts as 0")]
+    #[expect(clippy::disallowed_methods, reason = "a clock before 1970 counts as 0")]
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -289,7 +289,7 @@ impl TuiRuntime {
                 return;
             }
 
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the editor window exists either way; focus is a convenience"
             )]
@@ -316,7 +316,7 @@ impl TuiRuntime {
             // `$TMUX_PANE` there is no safe target. Best-effort.
             match self_pane.as_ref() {
                 Some(pane) => {
-                    #[allow(
+                    #[expect(
                         clippy::let_underscore_must_use,
                         reason = "the board keeps working without focus; focus is a convenience"
                     )]
@@ -329,7 +329,7 @@ impl TuiRuntime {
             // Clean up the tempfile explicitly now that we have the contents;
             // Drop on the session would also do it, but we want it gone before
             // the handler runs so retries don't pick up a stale file.
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the session drop removes the file again; the contents are already read"
             )]

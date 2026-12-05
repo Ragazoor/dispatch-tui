@@ -1,4 +1,11 @@
-#![allow(clippy::unwrap_used, dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared test support: not every test crate uses every helper"
+)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "test code: a failed step fails the run, not a board"
+)]
 
 pub mod spacetime_instance;
 

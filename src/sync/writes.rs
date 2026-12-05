@@ -303,7 +303,10 @@ pub trait ReducerCaller: Send + Sync {
     /// url writes a close row for it (`UpdateTaskDoneWritesACloseRow`).
     /// `bookmarked` is `subscriber`'s own bookmark, written in the same
     /// transaction (`UpdateTaskViaMcp`); `None` leaves it alone.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one argument per argument of the update_task reducer it calls"
+    )]
     async fn update_task(
         &self,
         id: TaskId,

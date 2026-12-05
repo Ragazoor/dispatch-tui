@@ -1,5 +1,9 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(clippy::disallowed_methods)] // tests: a hung child fails the run, not a board
+#![expect(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test code: a hung child or a failed step fails the run, not a board"
+)]
 //! Integration tests for the `hook-*` subcommands and the PR gate, after they
 //! stopped opening the database.
 //!

@@ -8,7 +8,7 @@ pub fn encode(bytes: &[u8]) -> String {
     bytes
         .iter()
         .fold(String::with_capacity(bytes.len() * 2), |mut acc, b| {
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "writing to a String cannot fail"
             )]
@@ -18,7 +18,7 @@ pub fn encode(bytes: &[u8]) -> String {
 }
 
 /// The bytes `s` spells, or `None` if it is empty, odd-length or not hex.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a parser: an input that does not parse answers None, which is this function's result"
 )]

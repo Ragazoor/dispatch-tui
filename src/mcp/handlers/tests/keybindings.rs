@@ -1,6 +1,5 @@
 //! `keybinding_search` (`ListKeybindingsViaMcp` in
 //! `docs/specs/keybindings.allium`).
-#![allow(clippy::unwrap_used)]
 use super::*;
 
 async fn list(state: &Arc<McpState>, args: Value) -> JsonRpcResponse {

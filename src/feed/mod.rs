@@ -538,7 +538,7 @@ impl FeedRunner {
     /// "any feed commands" cache and `last_run` in step with the board.
     async fn list_epics_for_tick(&mut self) -> Option<Vec<crate::models::Epic>> {
         // Invalidate the cache if an EpicChanged signal arrived since last tick.
-        #[allow(
+        #[expect(
             clippy::disallowed_methods,
             reason = "a closed channel re-queries rather than trust a cache nothing can invalidate"
         )]

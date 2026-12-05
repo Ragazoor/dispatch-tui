@@ -63,7 +63,7 @@ pub(crate) async fn handle_keybinding_search(
                 })
             })
             .collect();
-        #[allow(
+        #[expect(
             clippy::disallowed_methods,
             reason = "serializing plain JSON values cannot fail"
         )]
@@ -84,7 +84,7 @@ pub(crate) async fn handle_keybinding_search(
                     })
                 })
                 .collect();
-            #[allow(
+            #[expect(
                 clippy::disallowed_methods,
                 reason = "serializing plain JSON values cannot fail"
             )]
@@ -179,7 +179,7 @@ pub(crate) async fn handle_keybinding_search(
         );
         return JsonRpcResponse::ok(id, json!({ "content": [{ "type": "text", "text": text }] }));
     }
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "serializing plain JSON values cannot fail"
     )]
@@ -295,7 +295,7 @@ pub(crate) async fn handle_keybinding_set(
         format!("{} already says this; nothing was written:", file.display())
     };
     for row in &outcome.rows {
-        #[allow(
+        #[expect(
             clippy::disallowed_methods,
             reason = "serializing plain JSON values cannot fail"
         )]

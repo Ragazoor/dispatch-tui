@@ -1,7 +1,6 @@
 //! The key editor (`KeyEditor` and its rules in
 //! `docs/specs/keybindings.allium`): opening it from the help overlay,
 //! capturing a press as a key, staging, the live checks, saving and closing.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use crate::keybindings::{set_key_overrides, KeyChange, KeyNamespace, KeySetError, KEY_BINDINGS};
 use crate::tui::commands::{SettingsCommand, UsageCommand};

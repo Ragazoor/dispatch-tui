@@ -106,7 +106,7 @@ fn unexpected_answer(response: HookResponse) -> anyhow::Error {
 /// something this version cannot read. An answer the board *did* give travels
 /// back intact for the caller to interpret, because the two kinds of hook act
 /// on those answers differently.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "the timeout becomes the error returned"
 )]
@@ -144,7 +144,7 @@ where
     // The connection task drives the exchange; it ends when the response is
     // complete, which is why its result is not the one we report.
     tokio::spawn(async move {
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "the response, not the connection task, carries the outcome reported"
         )]
@@ -378,7 +378,7 @@ pub async fn fetch_epic_pane_view(port: u16, epic_id: EpicId) -> Result<wire::Ep
 
 /// One companion-pane call to the board on `port`, bounded by
 /// [`DELIVERY_TIMEOUT`]. Every failure names the address tried.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "the timeout becomes the error returned"
 )]

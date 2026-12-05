@@ -221,7 +221,7 @@ impl ConfigArtefact {
                 merge_is_noop && !config::has_dispatch_entry(&paths.legacy_mcp_path)
             }
             Self::Plugin => {
-                #[allow(
+                #[expect(
                     clippy::disallowed_methods,
                     reason = "an unreadable plugin directory reads as needing the update, which reinstalls it"
                 )]

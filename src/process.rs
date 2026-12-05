@@ -163,7 +163,7 @@ fn drain(
                 Ok(n) => sink.lock_unpoisoned().extend_from_slice(&chunk[..n]),
             }
         }
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "the reader may have stopped waiting for EOF after its grace period"
         )]
@@ -246,26 +246,26 @@ pub(crate) fn detach_from_terminal(command: &mut std::process::Command) {
 
 /// Wait for a child [`RealProcessRunner::launch`] left running, so it is not
 /// left a zombie. Only this thread blocks on it.
-#[allow(clippy::disallowed_methods)]
 fn reap(mut child: std::process::Child) {
-    #[allow(
+    #[expect(
+        clippy::disallowed_methods,
         clippy::let_underscore_must_use,
-        reason = "reaping only keeps the child from staying a zombie; its status has no reader"
+        reason = "only this thread blocks on the wait, and reaping only keeps the child from staying a zombie; its status has no reader"
     )]
     let _ = child.wait();
 }
 
 /// SIGKILL `child` and reap it. The kill makes the wait return at once.
-#[allow(clippy::disallowed_methods)]
 pub(crate) fn kill_and_reap(child: &mut std::process::Child) {
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "the child may already have exited; the wait below reaps it either way"
     )]
     let _ = child.kill();
-    #[allow(
+    #[expect(
+        clippy::disallowed_methods,
         clippy::let_underscore_must_use,
-        reason = "the child was just killed, so its exit status carries nothing"
+        reason = "the child was just killed, so the wait returns at once and its exit status carries nothing"
     )]
     let _ = child.wait();
 }
@@ -371,14 +371,14 @@ pub(crate) fn run_bounded(
         .with_context(|| format!("failed to spawn {program}"))?;
 
     if let Some(payload) = stdin {
-        #[allow(clippy::expect_used)] // invariant: we set Stdio::piped() above
+        #[expect(clippy::expect_used, reason = "invariant: we set Stdio::piped() above")]
         let mut pipe = child.stdin.take().expect("stdin is piped");
         let payload = payload.to_string();
         // Hazard 3: this must not run on the waiting thread. Both the payload and
         // the pipe are moved in, so the pipe drops — closing the child's stdin —
         // when the write completes or fails.
         std::thread::spawn(move || {
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "a child that exits without reading its stdin is judged by its exit status"
             )]
@@ -386,9 +386,9 @@ pub(crate) fn run_bounded(
         });
     }
 
-    #[allow(clippy::expect_used)] // invariant: we set Stdio::piped() above
+    #[expect(clippy::expect_used, reason = "invariant: we set Stdio::piped() above")]
     let (stdout_buf, stdout_eof) = drain(child.stdout.take().expect("stdout is piped"));
-    #[allow(clippy::expect_used)] // invariant: we set Stdio::piped() above
+    #[expect(clippy::expect_used, reason = "invariant: we set Stdio::piped() above")]
     let (stderr_buf, stderr_eof) = drain(child.stderr.take().expect("stderr is piped"));
 
     let deadline = std::time::Instant::now() + timeout;
@@ -418,7 +418,7 @@ pub(crate) fn run_bounded(
     // The child has exited, so stderr is at EOF too in every case but a
     // grandchild holding the pipe. That case gets a short grace, not the rest
     // of the deadline, and keeps whatever the child wrote.
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "a timeout means a grandchild holds the pipe; the output is kept either way"
     )]
@@ -440,8 +440,10 @@ pub trait ProcessRunner: Send + Sync {
     ///
     /// The default implementation ignores `timeout` and delegates to `run()`.
     /// Override this on real runners that can actually spawn and kill children.
-    // A runner that cannot spawn (a test double) has no child to bound.
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a runner that cannot spawn (a test double) has no child to bound"
+    )]
     fn run_with_timeout(&self, program: &str, args: &[&str], _timeout: Duration) -> Result<Output> {
         self.run(program, args)
     }
@@ -606,7 +608,7 @@ fn program_in_dirs(name: &str, mut dirs: impl Iterator<Item = std::path::PathBuf
 }
 
 #[cfg(unix)]
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "an unreadable file is not an executable to run"
 )]
@@ -652,9 +654,10 @@ impl RealProcessRunner {
 }
 
 impl ProcessRunner for RealProcessRunner {
-    // The unbounded `run` is the trait's own contract; callers that can stall
-    // use `run_with_timeout`.
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the unbounded run is the trait's own contract; callers that can stall use run_with_timeout"
+    )]
     fn run(&self, program: &str, args: &[&str]) -> Result<Output> {
         std::process::Command::new(program)
             .args(args)
@@ -709,6 +712,10 @@ impl ProcessRunner for RealProcessRunner {
     }
 
     fn available_cores(&self) -> usize {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a host that cannot count its cores is treated as having one"
+        )]
         std::thread::available_parallelism().map_or(1, |n| n.get())
     }
 
@@ -983,7 +990,10 @@ impl MockProcessRunner {
     /// against a window this server does not have is a test bug. Under
     /// [`Self::with_queued_window_lookup`], always: there is no fake server to
     /// ask.
-    #[allow(clippy::expect_used, clippy::unwrap_used)] // test helper
+    #[expect(
+        clippy::expect_used,
+        reason = "test support: an undeclared window is a bug in the test"
+    )]
     pub fn pane_id_of(&self, name: &str) -> crate::models::PaneId {
         let index = match &self.window_lookup {
             WindowLookup::AnyName(seen) => Self::index_of_or_insert(seen, name),
@@ -1000,7 +1010,7 @@ impl MockProcessRunner {
 
     /// Index of `name` in `seen`, appending it first if absent. Stable within a
     /// test, so repeated resolutions of one name agree and two names differ.
-    #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex
+    #[expect(clippy::unwrap_used, reason = "test helper — panics on poisoned mutex")]
     fn index_of_or_insert(seen: &Mutex<Vec<String>>, name: &str) -> usize {
         let mut seen = seen.lock().unwrap();
         if let Some(i) = seen.iter().position(|n| n == name) {
@@ -1070,7 +1080,10 @@ impl MockProcessRunner {
         self
     }
 
-    #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex (programming error)
+    #[expect(
+        clippy::unwrap_used,
+        reason = "test helper — panics on poisoned mutex (programming error)"
+    )]
     pub fn recorded_calls(&self) -> Vec<(String, Vec<String>)> {
         self.calls.lock().unwrap().clone()
     }
@@ -1093,7 +1106,10 @@ impl MockProcessRunner {
     /// Whether a subprocess is bounded is invisible in its argv, so without this
     /// the only way to test it is to let an unbounded call hang — which fails a
     /// regression by timing the suite out rather than by asserting.
-    #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex (programming error)
+    #[expect(
+        clippy::unwrap_used,
+        reason = "test helper — panics on poisoned mutex (programming error)"
+    )]
     pub fn recorded_timeouts(&self) -> Vec<Option<Duration>> {
         self.timeouts.lock().unwrap().clone()
     }
@@ -1101,14 +1117,20 @@ impl MockProcessRunner {
     /// The programs started through [`ProcessRunner::launch`], which a
     /// caller that must never kill what it starts uses instead of
     /// `run_with_timeout`.
-    #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex (programming error)
+    #[expect(
+        clippy::unwrap_used,
+        reason = "test helper — panics on poisoned mutex (programming error)"
+    )]
     pub fn recorded_launches(&self) -> Vec<String> {
         self.launches.lock().unwrap().clone()
     }
 
     /// Record a call and pop the next queued (delay, response) pair.
     /// Panics if no response is queued — same contract as `run` / `run_with_timeout`.
-    #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex (programming error)
+    #[expect(
+        clippy::unwrap_used,
+        reason = "test helper — panics on poisoned mutex (programming error)"
+    )]
     fn record_and_pop(
         &self,
         program: &str,
@@ -1209,7 +1231,10 @@ impl ProcessRunner for MockProcessRunner {
         response
     }
 
-    #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex (programming error)
+    #[expect(
+        clippy::unwrap_used,
+        reason = "test helper — panics on poisoned mutex (programming error)"
+    )]
     fn launch(
         &self,
         program: &str,

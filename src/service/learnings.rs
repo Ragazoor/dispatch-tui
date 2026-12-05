@@ -605,7 +605,7 @@ fn learning_epics<'a>(
     l: &'a Learning,
     tasks: &'a HashMap<TaskId, &crate::models::Task>,
 ) -> impl Iterator<Item = EpicId> + 'a {
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a scope_ref that is not an epic id names no epic"
     )]

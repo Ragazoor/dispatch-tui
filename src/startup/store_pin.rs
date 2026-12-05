@@ -69,7 +69,7 @@ pub fn pin_store_identity(data_dir: &Path, identity: &str) -> bool {
 
 /// The database identity in the store's reply to `GET /v1/database/<name>`.
 pub fn parse_database_identity(body: &str) -> Option<String> {
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a parser: an input that does not parse answers None, which is this function's result"
     )]
@@ -100,7 +100,7 @@ pub fn fetch_store_database_identity(
         .http_status_as_error(false)
         .build()
         .into();
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a probe: an unreachable store answers None"
     )]
@@ -111,7 +111,7 @@ pub fn fetch_store_database_identity(
     if reply.status() != 200 {
         return None;
     }
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a probe: an unreadable body answers None"
     )]

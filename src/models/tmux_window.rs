@@ -108,7 +108,10 @@ impl fmt::Display for PaneId {
 
 /// Test-only shorthand for [`PaneId::parse`] on an ID the test knows is valid.
 #[cfg(any(test, feature = "test-support"))]
-#[allow(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "test support: a bad id is a bug in the test"
+)]
 pub fn test_pane_id(id: &str) -> PaneId {
     PaneId::parse(id).expect("test pane id must be %<digits>")
 }
@@ -187,7 +190,7 @@ impl TmuxWindow {
     /// and a pane ID (see [`is_pane_id`]). A `None` here is a soft failure at
     /// the DB boundary — the task reads back as owning no window — never an
     /// `unwrap()`.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "the None is the soft failure at the DB boundary the doc names"
     )]
@@ -222,7 +225,7 @@ impl TmuxWindow {
     /// The task this window belongs to, or `None` for any window that isn't a
     /// task-agent window (the board's own TUI window, an editor window, or
     /// anything else).
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a parser: an input that does not parse answers None, which is this function's result"
     )]
@@ -247,7 +250,7 @@ impl TmuxWindow {
 
     /// The epic whose orchestrator this window belongs to, or `None` for any
     /// other window.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a parser: an input that does not parse answers None, which is this function's result"
     )]
@@ -285,7 +288,10 @@ impl fmt::Display for TmuxWindow {
 /// than plain `cfg(test)` for the same reason `MockProcessRunner` is — the
 /// `tests/` integration targets cannot see `cfg(test)` items.
 #[cfg(any(test, feature = "test-support"))]
-#[allow(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "test support: a bad name is a bug in the test"
+)]
 pub fn test_tmux_window(name: &str) -> TmuxWindow {
     TmuxWindow::parse(name).expect("test tmux window name must be a valid window name")
 }

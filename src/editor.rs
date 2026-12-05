@@ -366,7 +366,7 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
         &mut errors,
     );
     let limit = single_line(s.remove("MAX_PARALLEL"));
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a parser: an input that does not parse answers None, which is this function's result"
     )]

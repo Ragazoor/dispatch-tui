@@ -287,7 +287,7 @@ const DISPATCHING_SPINNER: [&str; 10] = [
 ];
 
 /// A count as the label shows it: never negative.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "saturates: a count past the type's range draws at its maximum"
 )]

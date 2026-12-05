@@ -246,7 +246,7 @@ pub(crate) fn republish_stale_source(root: &Path, state: &mut RenderState) {
     if state.published_source.as_ref() == Some(&state.change_source()) {
         return;
     }
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "write_selected_source already shows and remembers its failure, so it is not reported twice"
     )]
@@ -403,18 +403,18 @@ fn spawn_commit_list_poller(root: PathBuf, base_branch: String) -> CommitReads {
         let runner = RealProcessRunner::default();
         let mut last_sent: Option<BranchRead> = None;
         loop {
-            let read =
-                git_branch_commits(&root, &base_branch, &runner).map_err(|e| format!("{e:#}"));
-            let news = match &read {
-                Ok(branch) => last_sent.as_ref() != Some(branch),
-                Err(_) => true,
+            let news = match git_branch_commits(&root, &base_branch, &runner) {
+                Ok(branch) if last_sent.as_ref() == Some(&branch) => None,
+                Ok(branch) => {
+                    last_sent = Some(branch.clone());
+                    Some(Ok(branch))
+                }
+                Err(e) => {
+                    last_sent = None;
+                    Some(Err(format!("{e:#}")))
+                }
             };
-            if news {
-                // Only a good read is remembered; an error is sent below.
-                last_sent = match &read {
-                    Ok(branch) => Some(branch.clone()),
-                    Err(_) => None,
-                };
+            if let Some(read) = news {
                 if tx.send(read).is_err() {
                     return;
                 }
@@ -592,7 +592,7 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
             // Start from a clean slate. The open set is view state, like the cursor and
             // the manual expansions, and a set left behind by a killed renderer
             // describes nothing — see the AgentTreeCompanionPane surface's guidance.
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "best-effort: a failed clear leaves the previous renderer's open set on disk, and the renderer starts either way"
             )]
@@ -600,7 +600,7 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
             // The selection starts on the whole branch like everything else,
             // so one a killed renderer left behind must not point the diff
             // pane at a source this renderer is not showing.
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "best-effort: a failed write leaves the previous renderer's selection on disk, and the renderer starts either way"
             )]

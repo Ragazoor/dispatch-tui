@@ -150,7 +150,7 @@ pub async fn run_feed_command_bounded(
     // reads are cut short after the child exits.
     let mut out_buf = Vec::new();
     let mut err_buf = Vec::new();
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "its child waits run under tokio::time::timeout(timeout, run) below"
     )]
@@ -166,7 +166,7 @@ pub async fn run_feed_command_bounded(
         // stdout holds the pipe open long after the script exited.
         let (status, read_results) = tokio::select! {
             status = child.wait() => {
-                #[allow(
+                #[expect(
                     clippy::disallowed_methods,
                     reason = "a timeout means a helper still holds the pipes; None says the reads were cut short"
                 )]

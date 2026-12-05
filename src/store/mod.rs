@@ -1847,7 +1847,6 @@ impl Store {
     }
 
     #[cfg(test)]
-    #[allow(clippy::expect_used)]
     fn fail_next_unsent(&self, call: &'static str) {
         self.memory_caller
             .as_ref()
@@ -1858,7 +1857,6 @@ impl Store {
     /// Create an epic in the store, and plant the same row in this handle's
     /// own rows. For [`Self::open_with_lagging_board`].
     #[cfg(test)]
-    #[allow(clippy::expect_used)]
     pub(crate) async fn seed_lagging_epic(&self) -> EpicId {
         let mut row = crate::sync::encode::create_epic_row(
             "Lagging",
@@ -1881,7 +1879,6 @@ impl Store {
     /// handle's own rows with `board_status`, as a board that has not yet
     /// heard of the change would hold it. For [`Self::open_with_lagging_board`].
     #[cfg(test)]
-    #[allow(clippy::expect_used)]
     pub(crate) async fn seed_lagging_task(
         &self,
         epic: Option<EpicId>,
@@ -1927,7 +1924,10 @@ impl Store {
     /// A second person in the directory, as their first connection would have
     /// registered them: for a test about people.
     #[cfg(any(test, feature = "test-support"))]
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "test support: a handle without the in-memory store is a bug in the test"
+    )]
     pub fn seed_person(&self, identity: &str, display_name: &str) {
         self.memory_caller
             .as_ref()
@@ -1939,7 +1939,10 @@ impl Store {
     /// about whose host may run it (`feeds.allium:
     /// FeedCommandRunsOnSettersHost`). Only an in-memory handle has one.
     #[cfg(any(test, feature = "test-support"))]
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "test support: a handle without the in-memory store is a bug in the test"
+    )]
     pub fn seed_feed_setter(&self, epic: crate::models::EpicId, setter: &str) {
         self.memory_caller
             .as_ref()
@@ -1951,7 +1954,10 @@ impl Store {
     /// `epic`, for a test about a refresh asked of another host. Only an
     /// in-memory handle has one.
     #[cfg(any(test, feature = "test-support"))]
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "test support: a handle without the in-memory store is a bug in the test"
+    )]
     pub async fn seed_foreign_poll_owner(&self, epic: crate::models::EpicId, host: &str) {
         use crate::sync::ReducerCaller;
         let memory = self
@@ -1975,7 +1981,10 @@ impl Store {
     /// RequestFeedRefresh`). This handle's host must already own the epic's
     /// poll. Only an in-memory handle has one.
     #[cfg(any(test, feature = "test-support"))]
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "test support: a handle without the in-memory store is a bug in the test"
+    )]
     pub async fn seed_feed_refresh_request(&self, epic: crate::models::EpicId, requester: &str) {
         use crate::sync::ReducerCaller;
         let memory = self
@@ -1996,7 +2005,10 @@ impl Store {
 
     /// [`DispatchRequestStore::give_agent`] without the trait in scope.
     #[cfg(any(test, feature = "test-support"))]
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "test support: a handle without the in-memory store is a bug in the test"
+    )]
     pub fn give_agent(&self, task: TaskId) {
         self.memory_caller
             .as_ref()
@@ -2012,12 +2024,12 @@ impl Store {
 /// ListsFollowTheBoardFilter`). An absent or unreadable row filters nothing.
 pub async fn load_saved_board_filter(db: &dyn SettingsStore) -> crate::models::SavedBoardFilter {
     use crate::models::{HIDDEN_EPICS_KEY, REPO_FILTER_KEY, REPO_FILTER_MODE_KEY};
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "an absent or unreadable row filters nothing, as the doc says"
     )]
     let repos = db.get_setting_string(REPO_FILTER_KEY).await.ok().flatten();
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "an absent or unreadable row filters nothing, as the doc says"
     )]
@@ -2026,7 +2038,7 @@ pub async fn load_saved_board_filter(db: &dyn SettingsStore) -> crate::models::S
         .await
         .ok()
         .flatten();
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "an absent or unreadable row filters nothing, as the doc says"
     )]

@@ -552,7 +552,7 @@ async fn cmd_agent_tree(
 /// [`init_app_log_subscriber`] for a pane renderer, which owns the alternate
 /// screen and so has no stderr to report a failure on.
 fn init_renderer_log(data_dir: &std::path::Path) {
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "a renderer that cannot open its log still renders"
     )]
@@ -602,7 +602,7 @@ async fn cmd_agent_diff(
 /// verify-feed has no use for RUST_LOG-raised verbosity anyway: its whole output
 /// is the evidence it was asked to print.
 fn init_stderr_warn_subscriber() {
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "a subscriber already installed must not abort the verify"
     )]
@@ -706,7 +706,7 @@ fn cmd_verify_feed(command: String) -> Result<()> {
 /// exists (`@guarantee StartsNoAsyncRuntime`).
 fn cmd_statusline(snapshot: &str, chain: Option<&str>) -> ! {
     let mut stdin = String::new();
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "the status line promises exit 0; unreadable stdin is decorated as empty"
     )]
@@ -722,13 +722,13 @@ fn cmd_caller_headers() -> Result<()> {
     // Not `println!`: a closed pipe must not turn into a panic's exit code.
     let line = format!("{stdout}\n");
     if code == 0 {
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "a closed pipe must not change the exit code"
         )]
         let _ = std::io::Write::write_all(&mut std::io::stdout(), line.as_bytes());
     } else {
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "a closed pipe must not change the exit code"
         )]
@@ -841,7 +841,7 @@ fn write_snapshot(out: &str, snapshot: &dispatch_tui::spacetime::Snapshot) -> Re
 
 /// The home directory `~` in a command's path argument expands against.
 /// `None` when `$HOME` is unusable, which leaves `~` as typed.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "an unusable $HOME leaves ~ as typed"
 )]
@@ -945,7 +945,7 @@ async fn cmd_plan(
 fn cmd_toggle_agent_tree_pane(data_dir: Option<&std::path::Path>, window: String) -> Result<()> {
     // Never fails, so with no data directory it runs without its log.
     if let Some(data_dir) = data_dir {
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "the toggle never fails, and runs without its log when it cannot open it"
         )]
@@ -992,7 +992,7 @@ fn cmd_toggle_agent_tree_pane(data_dir: Option<&std::path::Path>, window: String
 fn main() -> Result<()> {
     use clap::{CommandFactory, FromArgMatches};
     let matches = Cli::command().get_matches();
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "clap prints its own error and exits"
     )]
@@ -1012,7 +1012,7 @@ fn main() -> Result<()> {
         .data_dir
         .clone()
         .map_or_else(dispatch_tui::default_data_dir, Ok);
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a command that does not need the data directory runs without it"
     )]

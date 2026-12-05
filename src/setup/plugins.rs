@@ -313,7 +313,7 @@ fn already_declined(
 /// manifest, the declined-overwrite record). MISSING, UNREADABLE OR MALFORMED
 /// reads as EMPTY and never raises: each is a cache of consent, so losing one
 /// costs a question, never a write.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a malformed consent record reads as empty, as the doc says: losing one costs a question, never a write"
 )]
@@ -655,7 +655,7 @@ fn install_one_shipped_script(
     // AND when the file changed, so one test covers both meanings
     // of unknown provenance. An unreadable file has no digest at
     // all and lands here too.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "an unreadable file has no digest and takes the unknown-provenance path, as the comment says"
     )]

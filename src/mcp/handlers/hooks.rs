@@ -75,7 +75,7 @@ pub async fn handle_hook_body(
 
 /// Whether the `Content-Type` is `application/json` (parameters such as
 /// `charset` ignored).
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a non-ASCII content type is not JSON"
 )]

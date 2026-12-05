@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Task #16755: the host file. Spec: `docs/specs/host.allium` (`HostFile`,
 //! `HostFileIsPrivate`, `IdentityLivesInHostFile`, `HostFileIsWrittenWhole`,
 //! `MintHostIdentity`, `RenameHost`, `AdoptUserIdentity`), `startup.allium`

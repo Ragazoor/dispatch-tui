@@ -1,6 +1,5 @@
 //! Well-formedness of the real table (`KeybindingDriftGate.TableIsWellFormed`
 //! in `docs/specs/keybindings.allium`), asserted over `KEY_BINDINGS` itself.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::table::row;
 use super::*;
 use KeyContext as C;

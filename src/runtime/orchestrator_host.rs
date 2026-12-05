@@ -126,7 +126,10 @@ fn epics_with_open_work(epics: &[Epic], tasks: &[Task]) -> HashSet<EpicId> {
 /// closed (`SwitchOrchestratorOff`); a window this board never saw a row for
 /// is not its to close. `hidden` is this machine's hidden-epic closure: an
 /// epic in it has no session wanted here (`wanted`).
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a pure planner: every input is one table or set it reads, and a bundle struct would only rename them"
+)]
 pub(super) fn plan_orchestrators(
     host: &str,
     epics: &[Epic],

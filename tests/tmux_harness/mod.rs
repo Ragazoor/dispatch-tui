@@ -1,4 +1,11 @@
-#![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
+#![allow(
+    dead_code,
+    reason = "shared test support: not every test crate uses every helper"
+)]
+#![expect(
+    clippy::expect_used,
+    reason = "test code: a failed step fails the run, not a board"
+)]
 //! Shared rig for the real-tmux integration tests
 //! (`tests/tmux_split_hook.rs`, `tests/tmux_lifecycle.rs`).
 //!

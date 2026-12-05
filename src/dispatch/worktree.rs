@@ -296,7 +296,7 @@ fn ensure_local_base_resolves(
     // a commit can be reached under this name, which is exactly what
     // `git worktree add` is about to ask.
     let peeled = format!("{base}^{{commit}}");
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a probe that could not be spawned defers to git worktree add, which fails clearly on a real absence"
     )]
@@ -1164,12 +1164,12 @@ fn delete_leftover_worktree_dir(repo: &str, worktree_path: &str, git_reported: b
     // resolves no symlinks (nor, on Unix, `..` — which is what `lexical_path`
     // is for). With no working directory to resolve against, comparing the
     // paths as given is the narrow answer, so the bound never widens.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "with no working directory the paths are compared as given, which never widens the bound"
     )]
     let target = std::path::absolute(&target).unwrap_or(target);
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "with no working directory the paths are compared as given, which never widens the bound"
     )]

@@ -3,7 +3,10 @@
 //!
 //! Used by `tests/spacetime_module.rs` and `tests/memory_caller_conformance.rs`.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "test code: a hung child or a failed step fails the run, not a board"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -240,7 +243,7 @@ impl Server {
         let Ok(mut stream) = std::net::TcpStream::connect(("127.0.0.1", self.port)) else {
             return false;
         };
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "a socket without a timeout still answers the probe"
         )]
@@ -628,12 +631,12 @@ fn module_wasm() -> &'static [u8] {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "a drop has no caller; the child may already have exited"
         )]
         let _ = self.child.kill();
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "a drop has no caller; the child was just killed"
         )]

@@ -8,7 +8,10 @@
 //! process write the file, so this process never holds a write fd on it.
 //! `tests/` targets reach it through the `test-support` feature.
 
-#![allow(clippy::expect_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "test support: a write that fails here is a broken fixture, and the test should stop"
+)]
 
 use std::io::Write;
 use std::path::Path;
@@ -28,7 +31,10 @@ pub fn write_executable(path: &Path, contents: &str) {
         .expect("piped stdin")
         .write_all(contents.as_bytes())
         .expect("write executable contents");
-    #[allow(clippy::disallowed_methods)] // test support: a hung child fails the test run
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "test support: a hung child fails the test run"
+    )]
     let status = child.wait().expect("wait for sh");
     assert!(
         status.success(),

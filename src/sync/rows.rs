@@ -135,7 +135,7 @@ fn fingerprint(row: &dyn std::fmt::Debug) -> u64 {
         }
     }
     let mut hashing = Hashing(std::collections::hash_map::DefaultHasher::new());
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "Hashing::write_str never fails"
     )]

@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Adopting the identity the store hands out is ONE write of the
 //! host file (`host.allium: AdoptUserIdentity`, `HostFileIsWrittenWhole`).
 

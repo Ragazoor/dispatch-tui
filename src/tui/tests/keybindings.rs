@@ -4,7 +4,6 @@
 //! records the row's action id. Plus the dispatch-through-the-table rules
 //! (`KeypressRunsItsRowsAction`, `KeyWithoutARowCannotAct`) and the context
 //! evaluation the gate and the handler share (`context_holds`).
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use crate::keybindings::{
     default_bindings_in, namespaces_matching, KeyBinding, KeyContext as C, KeyNamespace,

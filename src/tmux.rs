@@ -367,7 +367,7 @@ pub fn has_window(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<boo
 /// from a hiccup that has nothing to do with the window's actual state. A
 /// destructive caller (`kill_window_if_present`) returns the query error
 /// instead of assuming either answer.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "the name says it: an unreadable answer assumes the window is present"
 )]
@@ -497,12 +497,12 @@ pub fn kill_window_at(target: &PaneId, runner: &dyn ProcessRunner) -> Result<()>
 ///
 /// `pane` is an explicit pane id: `display-message` without `-t` answers about
 /// the session's active pane, not the caller's.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a parser: an input that does not parse answers None, which is this function's result"
 )]
 pub fn pane_pid(pane: &PaneId, runner: &dyn ProcessRunner) -> Option<u32> {
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a failed tmux call answers None, the caller's \"unknown\""
     )]
@@ -1159,7 +1159,7 @@ pub(crate) fn write_focus_events_to_tmux_conf_at(path: &std::path::Path) -> Resu
 /// is about the caller. `None` when it is unset or malformed — outside tmux, or
 /// an environment something has rewritten — and callers then fall back to the
 /// untargeted query, which is no worse than what they had.
-#[allow(clippy::disallowed_methods, reason = "outside tmux there is no pane")]
+#[expect(clippy::disallowed_methods, reason = "outside tmux there is no pane")]
 pub fn self_pane_id() -> Option<PaneId> {
     std::env::var("TMUX_PANE")
         .ok()

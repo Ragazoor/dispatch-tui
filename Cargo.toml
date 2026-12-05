@@ -122,10 +122,13 @@ unwrap_used = "warn"
 # Added by task #602 (2026-05-07): surfaces accidental panics in production paths
 expect_used = "warn"
 # A dropped error leaves no trace of why: keep it in the new error, or say why
-# not in an #[allow] beside the site.
+# not in an #[expect] beside the site.
 map_err_ignore = "warn"
 unused_result_ok = "warn"
 let_underscore_must_use = "warn"
+# An exemption says why, and fails once nothing needs it any more.
+allow_attributes_without_reason = "warn"
+allow_attributes = "warn"
 
 [[bin]]
 name = "dispatch"

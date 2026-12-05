@@ -218,7 +218,7 @@ pub(in crate::tui) fn tree_state_at(
     state
 }
 
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "children carry distinct epic ids, so TreeItem::new's duplicate-identifier error cannot happen"
 )]

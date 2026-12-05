@@ -35,7 +35,10 @@ pub(crate) fn git_in_unbounded(
     dir: &str,
     args: &[&str],
 ) -> anyhow::Result<Output> {
-    #[allow(clippy::disallowed_methods)] // unbounded by design, see above
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "unbounded by design: a killed remove would leave half a tree"
+    )]
     runner.run("git", &with_dir(dir, args))
 }
 
@@ -130,7 +133,7 @@ pub(crate) fn git_error(output: &Output) -> anyhow::Error {
 /// failure that made the abort necessary, and that is the error worth
 /// surfacing.
 pub(crate) fn abort(runner: &dyn ProcessRunner, dir: &str, operation: &str, timeout: Duration) {
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "the caller is already reporting the failure that made the abort necessary"
     )]
@@ -148,21 +151,25 @@ pub(crate) fn abort_merge_if_in_progress(
     dir: &str,
     timeout: Duration,
 ) -> Option<String> {
-    // `--quiet` makes a missing ref a silent non-zero exit, so any failure of
-    // the probe reads as "no merge in progress".
-    if git_checked(
+    match git_checked(
         runner,
         dir,
         &["rev-parse", "--quiet", "--verify", "MERGE_HEAD"],
         timeout,
-    )
-    .is_err()
-    {
-        return None;
+    ) {
+        Ok(_) => {}
+        // `--quiet` makes a missing ref a silent non-zero exit.
+        Err(GitFailure::Exit(_)) => return None,
+        Err(GitFailure::Spawn(e)) => {
+            return Some(format!(
+                "could not tell whether a merge is in progress: {e:#}"
+            ))
+        }
     }
-    git_checked(runner, dir, &["merge", "--abort"], timeout)
-        .err()
-        .map(|failure| failure.detail())
+    match git_checked(runner, dir, &["merge", "--abort"], timeout) {
+        Ok(_) => None,
+        Err(failure) => Some(failure.detail()),
+    }
 }
 
 /// Abort a `rebase` or `merge` that stopped on a conflict, returning the
@@ -192,7 +199,7 @@ pub(crate) fn abort_after_conflict(
 /// callers run it as a repair beside a step whose own error is the one worth
 /// reporting, so its outcome is ignored.
 pub(crate) fn prune_worktrees(runner: &dyn ProcessRunner, repo: &str, timeout: Duration) {
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "both callers report the error of the step beside it; prune is a repair"
     )]
@@ -479,7 +486,7 @@ pub(crate) fn count_left_right(
     range: &str,
     timeout: Duration,
 ) -> Option<AheadBehind> {
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a failed rev-list answers None, the caller's \"unknown\""
     )]
@@ -492,12 +499,12 @@ pub(crate) fn count_left_right(
     .ok()?;
     let stdout = crate::process::stdout_str(&output);
     let mut fields = stdout.split_whitespace();
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a parser: an input that does not parse answers None, which is this function's result"
     )]
     let ahead = fields.next()?.parse().ok()?;
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a parser: an input that does not parse answers None, which is this function's result"
     )]

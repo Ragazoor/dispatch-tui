@@ -529,7 +529,10 @@ impl MemoryReducerCaller {
     /// make is raised here BEFORE the first write, by running the patch's
     /// validation against a copy of the row. The two writes that follow, in
     /// the module's order, then cannot refuse.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "mirrors the update_task reducer, one argument per reducer argument"
+    )]
     pub(super) fn apply_update_task(
         &self,
         id: TaskId,

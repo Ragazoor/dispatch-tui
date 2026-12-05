@@ -4,7 +4,7 @@ use regex::Regex;
 
 /// `pattern` compiled. It is a literal in the source, so one that does not
 /// compile is a bug, and this panics on it.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
 )]

@@ -9,7 +9,6 @@
 //! of the popup and compared them with the board.normal handler's source:
 //! with the overlay generated from the table there is no second key list to
 //! drift.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use crate::keybindings::{default_bindings_in, KeyBinding, KeyNamespace, KEY_BINDINGS};
 use crate::tui::commands::UsageCommand;

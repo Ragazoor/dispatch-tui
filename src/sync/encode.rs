@@ -42,7 +42,7 @@ use crate::spacetime::bindings;
 const NO_LABELS: &str = "[]";
 
 /// `list` as the JSON array text the store keeps.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "serializing a list of strings cannot fail"
 )]
@@ -329,7 +329,10 @@ const DEAD_VISIBILITY: &str = "public";
 /// [`create_epic_row`] carrying the optional birth configuration, so an epic
 /// is created fully formed in one write. `feed_command: None` and
 /// `feed_interval_secs: None` are the row's `""` and `0`.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one argument per column of the row it encodes"
+)]
 pub fn create_epic_row_with(
     title: &str,
     description: &str,
@@ -487,7 +490,7 @@ pub fn feed_task_upsert_item(
 
 /// The wire form of one parsed feed item for `ingest_feed`: the task fields
 /// of [`feed_task_upsert_item`] plus the signals the module routes by.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a signal serializes to a JSON string; one that does not is not a name"
 )]

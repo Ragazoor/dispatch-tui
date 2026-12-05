@@ -31,7 +31,7 @@ fn serve_requests<F>(rx: std::sync::mpsc::Receiver<EmbedMsg>, mut embed_texts: F
 where
     F: FnMut(Vec<&str>) -> Result<Vec<Vec<f32>>>,
 {
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "the panic becomes the error returned"
     )]
@@ -47,7 +47,7 @@ where
                         .next()
                         .ok_or_else(|| anyhow::anyhow!("embedding model returned no vectors"))
                 });
-                #[allow(
+                #[expect(
                     clippy::let_underscore_must_use,
                     reason = "a dropped reply receiver means the caller stopped waiting"
                 )]
@@ -55,7 +55,7 @@ where
             }
             EmbedMsg::Batch(EmbedBatch { texts, reply }) => {
                 let refs: Vec<&str> = texts.iter().map(|s| s.as_str()).collect();
-                #[allow(
+                #[expect(
                     clippy::let_underscore_must_use,
                     reason = "a dropped reply receiver means the caller stopped waiting"
                 )]

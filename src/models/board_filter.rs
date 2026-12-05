@@ -115,7 +115,7 @@ pub struct SavedBoardFilter {
 
 impl SavedBoardFilter {
     /// Parse the three saved setting values, each as read from the store.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a malformed saved value filters nothing, as load_saved_board_filter's doc says of an unreadable row"
     )]

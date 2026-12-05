@@ -80,9 +80,10 @@ pub(crate) fn hand_resume_to_board(
     let Some(tx) = &state.notify_tx else {
         return Err("no board is attached to this server, so nothing can resume the agent");
     };
-    // A send fails only when the board's receiver is gone, which the message
-    // says; the error itself carries nothing more.
-    #[allow(clippy::map_err_ignore)]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "a send fails only when the board's receiver is gone, which the message says; the error itself carries nothing more"
+    )]
     tx.send(BoardEvent::ResumeTask {
         id: task_id,
         message,

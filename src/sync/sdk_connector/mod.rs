@@ -125,7 +125,7 @@ impl SpacetimeSdkConnector {
     ) -> bool {
         let mut slot = self.connection.lock_unpoisoned();
         if self.released.load(Ordering::SeqCst) {
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the connector was released; a failed disconnect leaves nothing to undo"
             )]
@@ -133,7 +133,7 @@ impl SpacetimeSdkConnector {
             return false;
         }
         if let Some(previous) = slot.take() {
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the connection is being replaced; a failed disconnect leaves nothing to undo"
             )]
@@ -162,7 +162,7 @@ impl SpacetimeSdkConnector {
     pub(super) fn replace_subscription(&self, handle: SubscriptionHandle) {
         let previous = self.subscription.lock_unpoisoned().replace(handle);
         if let Some(previous) = previous {
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the subscription is being replaced; a failure to unsubscribe changes nothing the caller needs"
             )]

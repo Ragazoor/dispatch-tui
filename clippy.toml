@@ -10,7 +10,7 @@ large-error-threshold = 256
 # at "Starting the local store..."). Use ProcessRunner::run_with_timeout or
 # process::run_bounded, ProcessRunner::launch for a program that may hand off
 # to a long-lived one (xdg-open), or poll try_wait against a deadline; each
-# deliberate site carries an #[allow] saying why.
+# deliberate site carries an #[expect] saying why.
 disallowed-methods = [
     { path = "std::process::Command::output", reason = "unbounded wait: use ProcessRunner::run_with_timeout or process::run_bounded" },
     { path = "std::process::Command::status", reason = "unbounded wait: use ProcessRunner::run_with_timeout or process::run_bounded" },
@@ -21,8 +21,10 @@ disallowed-methods = [
     { path = "tokio::process::Child::wait_with_output", reason = "unbounded wait: wrap it in tokio::time::timeout" },
     { path = "tokio::process::Command::output", reason = "unbounded wait: wrap it in tokio::time::timeout" },
     { path = "tokio::process::Command::status", reason = "unbounded wait: wrap it in tokio::time::timeout" },
-    { path = "core::result::Result::ok", reason = "drops the error: handle it, or say why it carries nothing in an #[allow(.., reason)]" },
-    { path = "core::result::Result::unwrap_or", reason = "drops the error: handle it, or say why it carries nothing in an #[allow(.., reason)]" },
-    { path = "core::result::Result::unwrap_or_default", reason = "drops the error: handle it, or say why it carries nothing in an #[allow(.., reason)]" },
-    { path = "core::result::Result::unwrap_or_else", reason = "the fallback must handle the error: say where it goes in an #[allow(.., reason)]" },
+    { path = "core::result::Result::ok", reason = "drops the error: handle it, or say why it carries nothing in an #[expect(.., reason)]" },
+    { path = "core::result::Result::unwrap_or", reason = "drops the error: handle it, or say why it carries nothing in an #[expect(.., reason)]" },
+    { path = "core::result::Result::unwrap_or_default", reason = "drops the error: handle it, or say why it carries nothing in an #[expect(.., reason)]" },
+    { path = "core::result::Result::unwrap_or_else", reason = "the fallback must handle the error: say where it goes in an #[expect(.., reason)]" },
+    { path = "core::result::Result::map_or", reason = "the default drops the error: handle it, or say why it carries nothing in an #[expect(.., reason)]" },
+    { path = "core::result::Result::map_or_else", reason = "the fallback must handle the error: say where it goes in an #[expect(.., reason)]" },
 ]

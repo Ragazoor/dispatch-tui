@@ -553,11 +553,10 @@ pub(in crate::tui) fn caret_line(
     let mut before = String::new();
     let mut after = String::new();
     let mut caret_cell = ' ';
-    // Index loop is intentional: `i` ranges up to `len` (one past the last char)
-    // to place the caret cell when the caret is at the end, and is compared to
-    // `caret`/`len` — not just used to index — so an iterator rewrite would drop
-    // the at-end cell.
-    #[allow(clippy::needless_range_loop)]
+    #[expect(
+        clippy::needless_range_loop,
+        reason = "i runs to one past the last char to place the caret cell at the end, and is compared to caret and len, so an iterator would drop the at-end cell"
+    )]
     for i in start..end {
         if i < caret {
             before.push(chars[i]);

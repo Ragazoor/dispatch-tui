@@ -1,5 +1,9 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(clippy::disallowed_methods)] // tests: a hung child fails the run, not a board
+#![expect(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test code: a hung child or a failed step fails the run, not a board"
+)]
 //! Real-tmux tests of an epic orchestrator's session (`orchestrators.allium:
 //! StartOrchestratorSession`, `EndOrchestratorSession`): the window it runs
 //! in, its own directory, its caller identity and its resume. The stub
@@ -20,7 +24,10 @@ const PROMPT: &str = "You are zlata, the orchestrator of epic 7.";
 
 struct Fixture {
     server: TmuxServer,
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "read by nothing: a drop guard, so the temp dir lives as long as the fixture"
+    )]
     tmp: tempfile::TempDir,
     home: PathBuf,
     claude_json: PathBuf,

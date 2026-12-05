@@ -1,7 +1,7 @@
 //! Reads of the process environment.
 
 /// The variable `name`, or `None` when it is unset.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "an unset or non-UTF-8 variable counts as unset"
 )]

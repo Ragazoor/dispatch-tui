@@ -235,7 +235,7 @@ pub(in crate::tui) fn picker_target(
     if selected == crate::tui::types::REPARENT_NO_PARENT_SENTINEL {
         return Ok(None);
     }
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a parser: an input that does not parse answers None, which is this function's result"
     )]

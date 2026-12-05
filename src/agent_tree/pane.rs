@@ -440,7 +440,7 @@ struct RawModeGuard;
 
 impl Drop for RawModeGuard {
     fn drop(&mut self) {
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "a drop guard has no caller to report to, and the terminal is being torn down anyway"
         )]
@@ -453,7 +453,7 @@ struct AlternateScreenGuard;
 
 impl Drop for AlternateScreenGuard {
     fn drop(&mut self) {
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "a drop guard has no caller to report to, and the terminal is being torn down anyway"
         )]

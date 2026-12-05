@@ -10,8 +10,11 @@
 //! `wrap_up_mode` at all. These tests make that drift structural: editing one
 //! script's `wrap_up_mode` handling without the other now fails the suite.
 //! `fetch-log-warnings.sh` is pinned the same way, to `"rebase"`.
-#![allow(clippy::disallowed_methods)] // tests: a hung child fails the run, not a board
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    reason = "test code: a hung child or a failed step fails the run, not a board"
+)]
 
 use std::path::PathBuf;
 

@@ -74,7 +74,7 @@ impl SectionFoldState {
     /// preference that cannot be honoured, not the data-integrity bug the
     /// storage-boundary drop rule guards against — see the carve-out under
     /// "Storage Boundary Validation" in `docs/specs/core.allium`.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a malformed fold entry is skipped"
     )]

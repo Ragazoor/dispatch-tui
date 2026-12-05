@@ -183,7 +183,7 @@ impl ProcessRunner for DeadlineRunner {
     fn agent_scope(&self) -> Option<crate::process::AgentScope> {
         // Past the deadline the launch goes unwrapped rather than spend the
         // probe and the cap read outside it.
-        #[allow(
+        #[expect(
             clippy::disallowed_methods,
             reason = "past the deadline the launch goes unwrapped, as the comment above says"
         )]

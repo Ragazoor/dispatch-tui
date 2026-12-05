@@ -100,7 +100,11 @@ macro_rules! mcp_args {
             }
 
             /// Fold every non-`manual` field into the service params builder.
-            #[allow(unused_mut)]
+            #[expect(
+                clippy::allow_attributes,
+                reason = "an expect would be unfulfilled in an expansion whose fields all write"
+            )]
+            #[allow(unused_mut, reason = "params is rebound only when some field is folded in")]
             $vis fn $apply_fn(self, params: $params) -> $params {
                 let mut params = params;
                 $( mcp_args!(@apply $mode, params, self, $fname); )+

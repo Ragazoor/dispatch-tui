@@ -1,7 +1,6 @@
 //! The override loader (`LoadKeyTable` and the drift-gate obligations
 //! `NoFileIsTheDefaultTable`, `AnyOverrideFileGivesAWellFormedTable`, `EveryRefusalIsExercised`
 //! and `TableIsWellFormed` in docs/specs/keybindings.allium).
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use crate::keybindings::key_name;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};

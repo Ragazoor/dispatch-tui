@@ -192,7 +192,7 @@ where
 
 /// A positive `limit`, as an integer or a numeric string like the other
 /// integer arguments. Zero and negatives are rejected.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "the error is replaced by one that names the bad limit"
 )]

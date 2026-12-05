@@ -47,7 +47,7 @@ impl TuiRuntime {
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {
-            #[allow(
+            #[expect(
                 clippy::disallowed_methods,
                 reason = "the panic becomes the error returned"
             )]
@@ -72,7 +72,7 @@ impl TuiRuntime {
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {
-            #[allow(
+            #[expect(
                 clippy::disallowed_methods,
                 reason = "the panic becomes the error returned"
             )]
@@ -881,7 +881,7 @@ impl TuiRuntime {
     }
 
     /// [`Self::expand_home`], showing a failure on the board.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "the map_err above shows the error on the board"
     )]

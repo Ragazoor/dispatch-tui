@@ -208,7 +208,7 @@ pub(super) fn pane_process_alive(pid: u32) -> bool {
         };
         let mut fields = rest.split_whitespace();
         let state = fields.next();
-        #[allow(
+        #[expect(
             clippy::disallowed_methods,
             reason = "a malformed stat line is not this session"
         )]
@@ -278,7 +278,7 @@ fn await_pane_gone(
     let mut pane_listed = true;
     loop {
         if pane_listed {
-            #[allow(
+            #[expect(
                 clippy::disallowed_methods,
                 reason = "an unreadable pane list assumes the pane is still listed, so the wait goes on to the pid check"
             )]

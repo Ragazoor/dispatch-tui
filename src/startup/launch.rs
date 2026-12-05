@@ -191,7 +191,7 @@ fn store_record_path(data_dir: &std::path::Path) -> std::path::PathBuf {
 /// The address a board on `data_dir` recorded beside it, else `None`. Blank is
 /// `None`. `startup.allium`: `StoreAddressRecord.recorded_store_server`.
 pub fn recorded_store_server(data_dir: &std::path::Path) -> Option<String> {
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "no readable record means no recorded server, as the doc says"
     )]

@@ -550,3 +550,33 @@ fn origin_github_repo_is_an_error_for_an_unexpected_git_exit() {
         Err(OriginReadError::Failed(_))
     ));
 }
+
+// --- abort_merge_if_in_progress ---
+
+#[test]
+fn no_merge_in_progress_needs_no_abort() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(1, "")]);
+    assert_eq!(
+        abort_merge_if_in_progress(&mock, "/repo", Duration::from_secs(5)),
+        None
+    );
+    assert_eq!(mock.recorded_calls().len(), 1);
+}
+
+#[test]
+fn a_probe_that_could_not_run_is_reported_as_an_unknown_merge_state() {
+    let mock = MockProcessRunner::new(vec![Err(anyhow::anyhow!("git timed out after 5s"))]);
+    let failure = abort_merge_if_in_progress(&mock, "/repo", Duration::from_secs(5)).unwrap();
+    assert!(failure.contains("git timed out after 5s"), "{failure}");
+    assert!(failure.contains("merge is in progress"), "{failure}");
+}
+
+#[test]
+fn a_merge_in_progress_is_aborted_and_its_failure_described() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),
+        MockProcessRunner::fail("fatal: cannot abort"),
+    ]);
+    let failure = abort_merge_if_in_progress(&mock, "/repo", Duration::from_secs(5)).unwrap();
+    assert!(failure.contains("cannot abort"), "{failure}");
+}

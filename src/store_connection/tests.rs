@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Task #16755, `cli.allium: CliCommandsNeedAHostFile`: a one-shot command
 //! needs a host file that already holds a user identity, and never writes it.
 

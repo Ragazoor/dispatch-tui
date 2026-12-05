@@ -2,8 +2,11 @@
 //! `TestSupportIsADefaultFeatureReleasesTurnOff` and
 //! `GeneratedBindingsAreACrateOfTheirOwn` (docs/specs/dispatch.allium).
 //! Nothing else notices if either setting is dropped.
-#![allow(clippy::disallowed_methods)] // tests: a hung child fails the run, not a board
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    reason = "test code: a hung child or a failed step fails the run, not a board"
+)]
 
 use std::path::PathBuf;
 

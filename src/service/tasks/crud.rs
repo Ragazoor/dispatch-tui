@@ -317,7 +317,6 @@ impl TaskService {
     /// sleeping. Test-only: production never calls this, since the whole
     /// point of `spawn_close_attached_pr` is that nothing waits on it.
     #[cfg(test)]
-    #[allow(clippy::unwrap_used)] // test helper — panics on poisoned mutex (programming error)
     pub(crate) async fn wait_for_background_pr_closes(&self) {
         let handles: Vec<_> = self
             .background_pr_closes
@@ -368,7 +367,7 @@ impl TaskService {
     ) -> Result<(String, Option<String>), ServiceError> {
         let repo_path =
             crate::models::expand_tilde(repo_path, home).map_err(ServiceError::Validation)?;
-        #[allow(
+        #[expect(
             clippy::disallowed_methods,
             reason = "a path that cannot be resolved is stored as typed"
         )]

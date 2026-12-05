@@ -71,7 +71,7 @@ impl ChangeActor {
     }
 
     /// The store's spelling read back; `None` for one no writer makes.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a parser: an input that does not parse answers None, which is this function's result"
     )]

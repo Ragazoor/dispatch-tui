@@ -310,7 +310,7 @@ impl MemoryReducerCaller {
                 ))))
             }
             Some(InjectedFault::ReplyLost) => {
-                #[allow(
+                #[expect(
                     clippy::let_underscore_must_use,
                     reason = "the injected fault replaces the outcome, as a lost reply would"
                 )]

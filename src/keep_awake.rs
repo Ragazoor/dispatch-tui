@@ -253,10 +253,10 @@ fn spawn_helper(
         // the helper started (the inner command, or a grandchild after the
         // helper dies alone) can keep the pipes open, and the end of the
         // hold must not wait for it (keep-awake.allium: BadgeMeansHeld).
-        // The helper runs for as long as the hold lasts, by design: this
-        // task waits, nothing else, and the hold ends by closing its stdin
-        // or killing it.
-        #[allow(clippy::disallowed_methods)]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the helper runs for as long as the hold lasts, by design: this task waits, nothing else, and the hold ends by closing its stdin or killing it"
+        )]
         let status = loop {
             tokio::select! {
                 line = next_line(&mut out_lines), if out_lines.is_some() => match line {
@@ -300,7 +300,7 @@ async fn now_or_never<T>(fut: impl std::future::Future<Output = T>) -> Option<T>
 
 /// The next stdout line, or `None` at the end of the stream, on a read error
 /// or when there is no stream.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a read error ends the stream like EOF; the helper's exit is what gets reported"
 )]

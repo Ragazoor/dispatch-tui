@@ -1,9 +1,11 @@
 #![recursion_limit = "256"]
-// Test code runs real children (a hung one fails the run, not a board), and
-// a dropped result or error fallback there fails the test, not a user.
 #![cfg_attr(
     test,
-    allow(clippy::disallowed_methods, clippy::let_underscore_must_use)
+    expect(
+        clippy::disallowed_methods,
+        clippy::let_underscore_must_use,
+        reason = "test code runs real children (a hung one fails the run, not a board), and a dropped result or error fallback there fails the test, not a user"
+    )
 )]
 
 /// Default port for the MCP server, used when `DISPATCH_PORT` is not set.

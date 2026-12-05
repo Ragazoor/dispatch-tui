@@ -1,5 +1,9 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(clippy::disallowed_methods)] // tests: a hung child fails the run, not a board
+#![expect(
+    clippy::disallowed_methods,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test code: a hung child or a failed step fails the run, not a board"
+)]
 //! Real-tmux integration tests for the **topology** dispatch builds: which
 //! windows and panes exist after an operation, on which side of a split, and
 //! with which resolved cwd.
@@ -53,9 +57,10 @@ struct Fixture {
     // (and the pane processes holding cwds inside `dir`) dies before the temp
     // dir is unlinked.
     server: TmuxServer,
-    // Read by nothing: held purely as a drop guard so the temp dir survives
-    // until the fixture does. Dropping it unlinks `repo` and `board_log`.
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "read by nothing: a drop guard, so the temp dir holding repo and board_log lives as long as the fixture"
+    )]
     dir: tempfile::TempDir,
     /// The repo `task.repo_path` points at. Worktrees land in `<repo>/.worktrees`.
     repo: PathBuf,
@@ -283,7 +288,7 @@ impl Fixture {
     /// by a stub invocation from an earlier step (e.g. the `agent-tree <id>` the
     /// original dispatch logged, when the point is that a *resync* relaunched it).
     fn clear_stub_log(&self) {
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "no log yet means nothing to clear"
         )]

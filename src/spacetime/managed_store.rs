@@ -254,7 +254,7 @@ enum HttpReply {
 /// change. Reads only as far as the status line, so a server that keeps the
 /// connection open is still decided within `timeout`.
 fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "an address that does not resolve is not listening"
     )]
@@ -264,12 +264,12 @@ fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
     let Ok(mut stream) = TcpStream::connect_timeout(&target, timeout) else {
         return HttpReply::NotListening;
     };
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "it fails only for a zero duration, which connect_timeout above already refused"
     )]
     let _ = stream.set_read_timeout(Some(timeout));
-    #[allow(
+    #[expect(
         clippy::let_underscore_must_use,
         reason = "it fails only for a zero duration, which connect_timeout above already refused"
     )]
@@ -289,7 +289,7 @@ fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
     let text = String::from_utf8_lossy(&seen);
     let mut words = text.split_whitespace();
     let version = words.next();
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a status line without a numeric code is not an HTTP reply"
     )]
@@ -310,17 +310,17 @@ fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
 /// (capped). `None` for anything else. The database's description is small, so
 /// the cap is generous; the body is searched, not decoded, so a chunked reply
 /// reads the same as a plain one.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a probe: any failure answers None, \"no body\""
 )]
 fn http_get_body(address: &str, path: &str, timeout: Duration) -> Option<String> {
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a probe: any failure answers None, \"no body\""
     )]
     let target = address.to_socket_addrs().ok()?.next()?;
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a probe: any failure answers None, \"no body\""
     )]
@@ -332,7 +332,7 @@ fn http_get_body(address: &str, path: &str, timeout: Duration) -> Option<String>
     let mut seen = Vec::new();
     stream.take(64 * 1024).read_to_end(&mut seen).ok()?;
     let text = String::from_utf8_lossy(&seen).into_owned();
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a probe: any failure answers None, \"no body\""
     )]
@@ -663,12 +663,12 @@ pub fn listener_pids(runner: &dyn ProcessRunner, address: &str) -> Result<Vec<u3
 }
 
 /// The process group `pid` is in, from `ps`; `None` when `ps` cannot say.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a parser: an input that does not parse answers None, which is this function's result"
 )]
 pub fn process_group_of(runner: &dyn ProcessRunner, pid: u32) -> Option<u32> {
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a failed helper answers None, the caller's \"unknown\""
     )]
@@ -867,6 +867,10 @@ impl SpacetimeManagedStore {
         layout: ManagedStoreLayout,
         wasm: &'static [u8],
     ) -> Self {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a store log that does not exist yet is read from its start"
+        )]
         let log_mark = std::fs::metadata(&layout.log_path).map_or(0, |m| m.len());
         Self {
             runner,
@@ -918,7 +922,7 @@ impl SpacetimeManagedStore {
 
     /// `kill` with `args`: whether it succeeded, `None` when it could not be
     /// run or timed out.
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a kill that could not run did not succeed, which is what None-to-false says"
     )]
@@ -945,7 +949,7 @@ pub fn parse_ss_pids(output: &str) -> Vec<u32> {
 }
 
 /// The pids in `lsof -t` output: one per line.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "lsof prints a header and other lines that are not pids"
 )]
@@ -980,8 +984,12 @@ impl ManagedStorePorts for SpacetimeManagedStore {
     }
 
     fn start_managed_store(&self) -> Result<(), String> {
-        *self.log_mark.lock_unpoisoned() =
-            std::fs::metadata(&self.layout.log_path).map_or(0, |m| m.len());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a store log that does not exist yet is read from its start"
+        )]
+        let mark = std::fs::metadata(&self.layout.log_path).map_or(0, |m| m.len());
+        *self.log_mark.lock_unpoisoned() = mark;
         let child = self
             .spawner
             .spawn(
@@ -1057,7 +1065,7 @@ impl ManagedStorePorts for SpacetimeManagedStore {
         }
         argv.extend(["login", "show"].map(String::from));
         let args: Vec<&str> = argv.iter().map(String::as_str).collect();
-        #[allow(
+        #[expect(
             clippy::disallowed_methods,
             reason = "a failed spacetime call answers None, the caller's \"unknown\""
         )]
@@ -1094,7 +1102,7 @@ impl ManagedStorePorts for SpacetimeManagedStore {
         }
         let publisher = self.cli_publisher(wasm_path.clone());
         let outcome = publisher.publish();
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "the publish outcome is the result worth reporting; a leftover module file is harmless"
         )]
@@ -1147,6 +1155,10 @@ impl ManagedStorePorts for SpacetimeManagedStore {
         let Ok(mut file) = std::fs::File::open(&self.layout.log_path) else {
             return false;
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "an unreadable length reads the log from its start, which only rereads lines"
+        )]
         let len = file.metadata().map_or(0, |m| m.len());
         // A log shorter than the mark was replaced: read it from the start.
         let from = if len < *mark { 0 } else { *mark };
@@ -1372,7 +1384,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path).inspect_err(|_| {
-        #[allow(
+        #[expect(
             clippy::let_underscore_must_use,
             reason = "the rename error is the one returned"
         )]

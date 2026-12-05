@@ -1,5 +1,7 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(clippy::disallowed_methods)] // tests: a hung child fails the run, not a board
+#![expect(
+    clippy::expect_used,
+    reason = "test code: a hung child or a failed step fails the run, not a board"
+)]
 //! Integration test: feed sync end-to-end via `FeedRunner::tick()`.
 //!
 //! Drives a real shell `feed_command` that emits a JSON `FeedItem` array,

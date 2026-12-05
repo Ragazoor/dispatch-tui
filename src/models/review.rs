@@ -64,7 +64,7 @@ impl ReviewDecision {
 // PR URL helpers
 // ---------------------------------------------------------------------------
 
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a parser: an input that does not parse answers None, which is this function's result"
 )]

@@ -6,7 +6,7 @@ impl TuiRuntime {
     /// entries untouched past it. See docs/specs/learnings.allium:
     /// ArchiveStaleLearning.
     pub(super) async fn exec_archive_stale_learnings(&self) {
-        #[allow(
+        #[expect(
             clippy::disallowed_methods,
             reason = "the threshold constant fits a chrono::Duration; the fallback is the same 90 days"
         )]

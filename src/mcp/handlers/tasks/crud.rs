@@ -988,7 +988,7 @@ pub(crate) async fn handle_usage_read(
                     })
                 })
                 .collect();
-            #[allow(
+            #[expect(
                 clippy::disallowed_methods,
                 reason = "serializing plain JSON values cannot fail"
             )]

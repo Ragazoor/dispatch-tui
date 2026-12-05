@@ -78,7 +78,7 @@ pub fn data_dir_in_use(
 
 /// The canonical spelling of `path` when it exists, else the path without a
 /// trailing slash.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a path that cannot be resolved is compared as typed"
 )]
@@ -97,7 +97,7 @@ fn default_spacetime_data_dir() -> Result<PathBuf> {
         .unwrap_or_else(|| PathBuf::from("spacetime/data")))
 }
 
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a process that exits while being listed has no command line to match"
 )]
