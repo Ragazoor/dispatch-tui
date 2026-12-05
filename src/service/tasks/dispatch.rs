@@ -266,7 +266,7 @@ impl TaskService {
                 resent_unanswered = true;
                 tracing::warn!(
                     request,
-                    "the {what} got no answer, sending it again: {error:#}"
+                    "a host report got no answer, sending it again: {what}: {error:#}"
                 );
             }
         }
