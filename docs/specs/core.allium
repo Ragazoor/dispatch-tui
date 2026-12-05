@@ -1936,10 +1936,10 @@ invariant TaskChangesKeepTheNewest {
 
 -- Rows of one repository share its verify command: rows with the same
 -- non-null github_path are one repository on several machines, whatever host
--- owns them. The store
--- holds it: setting a command through a path sets it on every row of that
--- path and every sibling of them
--- (spacetime/module/src/config.rs::rows_of_the_repository_at), and a row
+-- owns them. A row with no github_path is a repository of its own. The store
+-- holds it: setting a command through a path sets it on the calling host's
+-- row of that path and every row of that row's repository
+-- (spacetime/module/src/config.rs::repository_acted_through), and a row
 -- that learns its github_path takes its repository's command, or gives its
 -- own to a repository whose rows have none
 -- (spacetime/module/src/config.rs::resaved_verify_command).
