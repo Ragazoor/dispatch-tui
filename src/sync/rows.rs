@@ -1557,6 +1557,12 @@ impl SharedRows {
         self.write(|rows| !std::mem::replace(&mut rows.seeded, true));
     }
 
+    /// A drop was noticed: the rows stay until the next step clears them, but
+    /// no longer count as complete (`sync.allium: board_rows_complete()`).
+    pub fn mark_unseeded(&self) {
+        self.write(|rows| std::mem::replace(&mut rows.seeded, false));
+    }
+
     /// `sync.allium: board_rows_complete()`: the current subscription is
     /// applied and its initial rows are in.
     pub fn is_seeded(&self) -> bool {

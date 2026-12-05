@@ -194,8 +194,13 @@ entity BoardConnection {
     -- WHEN THE ROWS ARE COMPLETE: board_rows_complete(). True once the
     -- current connection's initial subscription has been applied and its
     -- initial rows taken in (InitialSubscriptionApplied); false from the
-    -- moment they are emptied, on a disconnect or when a new connection
-    -- installs, until the next one is applied. While it is false an absent
+    -- moment the drop is noticed (ConnectionDropped: the store closing the
+    -- connection, or dropping an applied subscription), and from the moment
+    -- the rows are emptied, on a disconnect or when a new connection
+    -- installs, until the next one is applied. A drop noticed before the next
+    -- step empties the rows already makes them incomplete, so nothing reads
+    -- rows the store may be retiring as gone, and nothing writes into a
+    -- socket that is closing. While it is false an absent
     -- row says nothing about the store: the row may be there and not yet
     -- delivered. A host loop that acts on a missing row holds its
     -- destructive actions meanwhile (observability.allium:
@@ -1383,6 +1388,9 @@ rule ConnectionDropped {
         -- the board would otherwise stay connected with frozen rows. Its error
         -- is the reason, and the next step closes the connection and retries
         -- (src/sync/sdk_connector/connect.rs::SubscriptionWatch).
+        --
+        -- The rows stop being complete when the drop is noticed, not at the
+        -- next step (board_rows_complete).
 }
 
 rule ASubscriptionTheStoreRefusesIsAnOutage {

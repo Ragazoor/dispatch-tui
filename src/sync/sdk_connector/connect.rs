@@ -10,6 +10,7 @@ use tokio::sync::oneshot;
 
 use crate::spacetime::bindings::{DbConnection, RulesVersionTableAccess as _, SubscriptionHandle};
 use crate::sync::rules_gate;
+use crate::sync::SharedRows;
 use crate::sync::{Accepted, ConnectError, StoreConnector, SubscriptionRequest, CONNECT_TIMEOUT};
 
 use super::answer::answer_once;
@@ -43,6 +44,7 @@ impl SpacetimeSdkConnector {
         let (answer, identified) = answer_once::<Result<(Identity, String), String>>();
         let on_error = answer.clone();
         let on_drop = Arc::clone(&self.dropped);
+        let rows = Arc::clone(&self.rows);
         let (closed, closed_rx) = answer_once::<()>();
 
         let built = tokio::task::spawn_blocking(move || {
@@ -61,12 +63,7 @@ impl SpacetimeSdkConnector {
                         || "the store closed the connection".to_string(),
                         |e| e.to_string(),
                     );
-                    let mut slot = on_drop.lock_unpoisoned();
-                    // First writer wins. A reconnect clears the slot, so a
-                    // value already here is this same outage — and the first
-                    // reason is the one that explains it.
-                    slot.get_or_insert(reason);
-                    drop(slot);
+                    connection_dropped(&on_drop, &rows, reason);
                     closed(());
                 })
                 .build()
@@ -243,6 +240,7 @@ impl SpacetimeSdkConnector {
             current: Arc::clone(&self.subscription_generation),
             applied: AtomicBool::new(false),
             dropped: Arc::clone(&self.dropped),
+            rows: Arc::clone(&self.rows),
         }
     }
 }
@@ -256,6 +254,7 @@ pub(super) struct SubscriptionWatch {
     current: Arc<AtomicU64>,
     applied: AtomicBool,
     dropped: Arc<Mutex<Option<String>>>,
+    rows: Arc<SharedRows>,
 }
 
 impl SubscriptionWatch {
@@ -274,11 +273,21 @@ impl SubscriptionWatch {
         if !self.applied.load(Ordering::SeqCst) || !self.is_current() {
             return;
         }
-        let mut slot = self.dropped.lock_unpoisoned();
-        slot.get_or_insert_with(|| {
-            format!("the store dropped this board's subscription: {reason}")
-        });
+        connection_dropped(
+            &self.dropped,
+            &self.rows,
+            format!("the store dropped this board's subscription: {reason}"),
+        );
     }
+}
+
+/// `sync.allium: ConnectionDropped`, as noticed: the reason goes in the drop
+/// slot for the next step, and the rows stop counting as complete now.
+pub(super) fn connection_dropped(slot: &Mutex<Option<String>>, rows: &SharedRows, reason: String) {
+    // First writer wins. A reconnect clears the slot, so a value already here
+    // is this same outage, and the first reason is the one that explains it.
+    slot.lock_unpoisoned().get_or_insert(reason);
+    rows.mark_unseeded();
 }
 
 const RELEASED: &str =

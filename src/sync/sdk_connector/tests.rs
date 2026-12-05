@@ -354,6 +354,40 @@ mod unconnected {
         );
     }
 
+    /// `sync.allium: board_rows_complete`: a drop unseeds the rows when it is
+    /// noticed, not at the next step; an error that is not a drop leaves
+    /// them alone.
+    #[tokio::test]
+    async fn a_dropped_subscription_unseeds_the_rows_at_once() {
+        let rows = Arc::new(SharedRows::new());
+        let connector = SpacetimeSdkConnector::new("dispatch", rows.clone());
+        rows.mark_seeded();
+        connector
+            .watch_subscription()
+            .errored("refused before applying");
+        assert!(
+            rows.is_seeded(),
+            "an unapplied subscription's error is no drop"
+        );
+
+        let watch = connector.watch_subscription();
+        watch.mark_applied();
+        watch.errored("subscription dropped");
+        assert!(!rows.is_seeded());
+    }
+
+    #[tokio::test]
+    async fn a_closed_connection_unseeds_the_rows_at_once() {
+        let rows = SharedRows::new();
+        rows.mark_seeded();
+        let slot = std::sync::Mutex::new(None);
+
+        super::super::connect::connection_dropped(&slot, &rows, "socket closed".into());
+
+        assert!(!rows.is_seeded());
+        assert_eq!(slot.lock().unwrap().as_deref(), Some("socket closed"));
+    }
+
     /// A late error from a subscription the board has since replaced, or from
     /// a connection it closed, is not this connection's outage.
     #[tokio::test]
