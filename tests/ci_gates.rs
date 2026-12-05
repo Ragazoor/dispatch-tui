@@ -72,6 +72,37 @@ fn ci_workflow_mirrors_every_pre_push_gate_script() {
 }
 
 #[test]
+fn the_silent_revert_check_runs_in_ci_only() {
+    let gates = repo_file("scripts/gates.sh");
+    let ci = repo_file(".github/workflows/ci.yml");
+    for script in [
+        "scripts/check-silent-revert.sh",
+        "scripts/test-check-silent-revert.sh",
+        "scripts/ci-silent-revert.sh",
+        "scripts/test-ci-silent-revert.sh",
+    ] {
+        assert!(
+            !gates.contains(script),
+            "`{script}` runs in scripts/gates.sh; the silent-revert check is CI-only"
+        );
+    }
+    for script in [
+        "scripts/test-check-silent-revert.sh",
+        "scripts/ci-silent-revert.sh",
+        "scripts/test-ci-silent-revert.sh",
+    ] {
+        assert!(
+            ci.contains(script),
+            "`{script}` is not run by .github/workflows/ci.yml"
+        );
+    }
+    assert!(
+        ci.contains("BEFORE: ${{ github.event.before }}"),
+        "CI does not pass the push's previous commit to ci-silent-revert.sh"
+    );
+}
+
+#[test]
 fn ci_coverage_job_runs_tarpaulin_once() {
     let ci = repo_file(".github/workflows/ci.yml");
     // Count `run:` steps only. A whole-file scan would also count the flag

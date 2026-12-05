@@ -13,7 +13,6 @@
 #   --module-base      skip the spacetime module check and the bindings lint
 #                      when nothing each reads changed against <base>
 #                      (spacetime-module-changed.sh, spacetime-bindings-changed.sh).
-#                      It is also check-silent-revert.sh's base (else main).
 #                      Only verify.sh passes it; the hook and CI always run both.
 #
 # The toolchain check is a hard failure, not a skip: a distro cargo without
@@ -130,8 +129,6 @@ bg_check ./scripts/check-allium.sh
 bg_check bash ./scripts/test-check-allium.sh
 bg_check ./scripts/check-spec-style.sh
 bg_check bash ./scripts/test-check-spec-style.sh
-bg_check ./scripts/check-silent-revert.sh "${module_base:-main}"
-bg_check bash ./scripts/test-check-silent-revert.sh
 
 # The build a release ships: `test-support` off. Clippy rather than check, so a
 # helper that only feature-gated code calls fails here as dead code; the

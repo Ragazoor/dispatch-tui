@@ -107,7 +107,12 @@ fn gates_script_runs_every_argumentless_check() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts");
     for entry in std::fs::read_dir(dir).unwrap() {
         let name = entry.unwrap().file_name().to_string_lossy().into_owned();
-        if name.starts_with("check-") && name.ends_with(".sh") && name != "check-commit-msg.sh" {
+        // check-silent-revert.sh runs in CI only: ci_gates.rs pins that.
+        let not_a_gate = ["check-commit-msg.sh", "check-silent-revert.sh"];
+        if name.starts_with("check-")
+            && name.ends_with(".sh")
+            && !not_a_gate.contains(&name.as_str())
+        {
             assert!(
                 gates.contains(&format!("scripts/{name}")),
                 "scripts/{name} is not run by scripts/gates.sh"
@@ -168,8 +173,6 @@ fn pre_push_hook_runs_full_check_sequence() {
         "scripts/test-bots-conf.sh",
         "scripts/check-allium.sh",
         "scripts/test-check-allium.sh",
-        "scripts/check-silent-revert.sh",
-        "scripts/test-check-silent-revert.sh",
         "scripts/build-managed-module.sh",
         "scripts/check-spacetime-module.sh",
         "scripts/check-spacetime-bindings.sh",

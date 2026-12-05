@@ -413,6 +413,7 @@ jobs:
   # push can bypass it with `--no-verify`, so CI is the only place these are
   # guaranteed to run. `tests/ci_gates.rs` asserts the two lists stay in sync:
   # a script added to the hook fails that test until it is added here too.
+  # The silent-revert check runs here only, not in the hook or verify.
   #
   # Every one of these is a shell script over the checkout — no toolchain, no
   # cargo cache — so they share a single runner rather than a job each.
@@ -555,11 +556,15 @@ jobs:
       - name: Self-test the spec-style checker
         run: bash ./scripts/test-check-spec-style.sh
 
-      # A push has no base_ref; its branch is checked against main.
+      # A push to main is checked from the commit before the push, so a commit
+      # landed on main without a pull request is checked after it lands.
       - name: Reject commits that silently revert recent commits
         env:
-          BASE_REF: ${{ github.base_ref || 'main' }}
-        run: ./scripts/check-silent-revert.sh "origin/$BASE_REF"
+          BEFORE: ${{ github.event.before }}
+        run: bash ./scripts/ci-silent-revert.sh
+
+      - name: Self-test the silent-revert base picker
+        run: bash ./scripts/test-ci-silent-revert.sh
 
       - name: Self-test the silent-revert checker
         run: bash ./scripts/test-check-silent-revert.sh
