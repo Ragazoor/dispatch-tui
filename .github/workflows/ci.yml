@@ -421,6 +421,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # check-silent-revert.sh walks the branch's commits and each file's
+          # older versions, and its self-test replays commits on main.
+          fetch-depth: 0
 
       - name: Self-test the toolchain checker
         run: bash ./scripts/test-check-toolchain.sh
@@ -544,6 +548,15 @@ jobs:
 
       - name: Self-test the spec-style checker
         run: bash ./scripts/test-check-spec-style.sh
+
+      # A push has no base_ref; its branch is checked against main.
+      - name: Reject commits that silently revert recent commits
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: ./scripts/check-silent-revert.sh "origin/$BASE_REF"
+
+      - name: Self-test the silent-revert checker
+        run: bash ./scripts/test-check-silent-revert.sh
 
       # The module the board embeds (`src/spacetime/module.wasm`) is committed
       # prebuilt. A wasm build is not byte-reproducible across machines, so this

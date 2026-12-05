@@ -168,6 +168,8 @@ fn pre_push_hook_runs_full_check_sequence() {
         "scripts/test-bots-conf.sh",
         "scripts/check-allium.sh",
         "scripts/test-check-allium.sh",
+        "scripts/check-silent-revert.sh",
+        "scripts/test-check-silent-revert.sh",
         "scripts/build-managed-module.sh",
         "scripts/check-spacetime-module.sh",
         "scripts/check-spacetime-bindings.sh",

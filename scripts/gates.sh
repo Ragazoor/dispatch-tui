@@ -84,7 +84,9 @@ trap 'exit 143' TERM
 
 bg_check() {
     bg_n=$((bg_n + 1))
-    for script in "$@"; do :; done
+    for script in "$@"; do
+        case "$script" in *.sh) break ;; esac
+    done
     basename "$script" >"$checks_dir/$bg_n.name"
     "$@" >"$checks_dir/$bg_n.out" 2>&1 </dev/null &
     echo $! >"$checks_dir/$bg_n.pid"
@@ -125,6 +127,8 @@ bg_check ./scripts/check-allium.sh
 bg_check bash ./scripts/test-check-allium.sh
 bg_check ./scripts/check-spec-style.sh
 bg_check bash ./scripts/test-check-spec-style.sh
+bg_check ./scripts/check-silent-revert.sh "${module_base:-main}"
+bg_check bash ./scripts/test-check-silent-revert.sh
 
 # The build a release ships: `test-support` off. Clippy rather than check, so a
 # helper that only feature-gated code calls fails here as dead code; the
