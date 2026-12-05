@@ -64,7 +64,7 @@ pub(super) fn retire_board_window_with(
                 // it has left the window.
                 let pid = tmux::pane_pid(&board_pane, runner);
                 if let Err(e) = tmux::kill_window_at(&board_pane, runner) {
-                    tracing::warn!("could not retire the board's window in '{session}': {e}");
+                    tracing::warn!("could not retire the board's window: session '{session}': {e}");
                 }
                 Some((board_pane, pid))
             }
@@ -73,13 +73,13 @@ pub(super) fn retire_board_window_with(
             Ok(None) => None,
             Err(e) => {
                 tracing::warn!(
-                    "not closing the board's window in '{session}': a pinned agent could not be returned: {e:#}"
+                    "not closing the board's window: session '{session}': a pinned agent could not be returned: {e:#}"
                 );
                 return RetireOutcome::BoardWindowSurvived;
             }
         },
         Err(e) => {
-            tracing::warn!("could not look for a board window in '{session}': {e}");
+            tracing::warn!("could not look for a board window: session '{session}': {e}");
             None
         }
     };
@@ -124,6 +124,7 @@ fn return_pinned_agents(
             )
             .with_context(|| format!("could not return {agent} to {}", home.window))?;
             if let crate::dispatch::HomeTag::Stale(e) = tag {
+                // allow-warn-head: the head is clear_home_tag's context, its pane id folds to N
                 tracing::warn!("{e:#}");
             }
         }
@@ -184,7 +185,7 @@ fn session_outcome(session: &str, runner: &dyn ProcessRunner) -> RetireOutcome {
         Ok(true) => RetireOutcome::SessionReady,
         Ok(false) => RetireOutcome::SessionDiscarded,
         Err(e) => {
-            tracing::warn!("{e:#}");
+            tracing::warn!("could not check that the session is still there: {e:#}");
             RetireOutcome::BoardWindowSurvived
         }
     }
@@ -243,6 +244,7 @@ fn await_pane_gone(
             return;
         }
         if std::time::Instant::now() >= deadline {
+            // allow-warn-head: the pane id folds to %N in the feed head
             tracing::warn!("retired board (pane {pane}) still running after the deadline");
             return;
         }

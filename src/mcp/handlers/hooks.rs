@@ -108,7 +108,9 @@ async fn observe_orchestrator(state: &McpState, event: OrchestratorEvent) -> Obs
         // The store holds the row, so the turn is still recorded; the hook
         // stays quiet (observability.allium:
         // ReadByKeyReportsAnUnreadableOrchestrationRow).
-        Err(e) => tracing::warn!(orchestrator = %name, "{e:#}"),
+        Err(e) => {
+            tracing::warn!(orchestrator = %name, "could not read the orchestrator of a finished turn: {e:#}")
+        }
     }
     match state.db.orchestrator_turn_completed(&name).await {
         Ok(()) => ObserveOutcome::Applied,

@@ -25,7 +25,7 @@ impl TuiRuntime {
             ) {
                 Ok(out) if out.status.success() => {}
                 Ok(out) => tracing::warn!(
-                    "notify-send exited with {}: {}",
+                    "notify-send failed: exited with {}: {}",
                     out.status,
                     String::from_utf8_lossy(&out.stderr).trim()
                 ),
@@ -70,9 +70,11 @@ impl TuiRuntime {
         tokio::task::spawn_blocking(move || {
             match runner.launch("xdg-open", &[&url], OPEN_IN_BROWSER_WAIT) {
                 Ok(Some(status)) if status.success() => {}
-                Ok(Some(status)) => tracing::warn!("xdg-open exited with {status} for {url}"),
+                Ok(Some(status)) => {
+                    tracing::warn!("xdg-open failed: exited with {status} for {url}")
+                }
                 Ok(None) => tracing::warn!(
-                    "xdg-open was still running after {}s for {url}; left running",
+                    "xdg-open was left running: still running after {}s for {url}",
                     OPEN_IN_BROWSER_WAIT.as_secs()
                 ),
                 Err(e) => tracing::warn!("Failed to open browser: {e:#}"),

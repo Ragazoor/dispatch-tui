@@ -328,7 +328,7 @@ fn write_scripts_record<T: serde::Serialize>(data_dir: &Path, name: &str, record
     let encoded = match serde_json::to_string_pretty(record) {
         Ok(encoded) => encoded,
         Err(e) => {
-            tracing::warn!("failed to encode {}: {e}", path.display());
+            tracing::warn!("failed to encode a scripts record: {}: {e}", path.display());
             return;
         }
     };
@@ -337,7 +337,7 @@ fn write_scripts_record<T: serde::Serialize>(data_dir: &Path, name: &str, record
         crate::atomic_write::Mode::Fixed(0o644),
         encoded.as_bytes(),
     ) {
-        tracing::warn!("failed to write {}: {e}", path.display());
+        tracing::warn!("failed to write a scripts record: {}: {e}", path.display());
     }
 }
 
@@ -349,7 +349,10 @@ fn write_declined_overwrites(data_dir: &Path, declined: &DeclinedOverwrites) {
     let path = installed_script_path(data_dir, SCRIPT_DECLINED_NAME);
     if let Err(e) = fs::remove_file(&path) {
         if e.kind() != std::io::ErrorKind::NotFound {
-            tracing::warn!("failed to remove {}: {e}", path.display());
+            tracing::warn!(
+                "failed to remove the declined-overwrite record: {}: {e}",
+                path.display()
+            );
         }
     }
 }

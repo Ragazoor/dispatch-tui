@@ -93,6 +93,7 @@ pub(super) fn flag_or_refused<T>(
         Ok(Ok(())) => Ok(Some(value())),
         Ok(Err(_)) => Ok(None),
         Err(why) => {
+            // allow-warn-head: what is a fixed phrase each call site passes
             tracing::warn!("the shared store could not answer {what}: {why}");
             Err(anyhow!("the shared store could not answer {what}: {why}"))
         }

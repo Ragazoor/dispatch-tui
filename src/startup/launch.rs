@@ -456,7 +456,7 @@ pub(crate) fn launch_context_outside(runner: &dyn ProcessRunner) -> LaunchContex
     match tmux::session_exists(SESSION_NAME, runner) {
         Ok(session_exists) => LaunchContext::Outside { session_exists },
         Err(e) => {
-            tracing::error!("{e:#}");
+            tracing::error!("could not check for the dispatch session: {e:#}");
             let failure = e
                 .chain()
                 .find_map(|cause| cause.downcast_ref::<std::io::Error>())
@@ -612,7 +612,7 @@ pub fn restart_in_session(
     if let Err(e) =
         tmux::new_window_in_session_running(session, &BOARD_WINDOW_NAME, &command, runner)
     {
-        tracing::error!("could not start the board in session '{session}': {e}");
+        tracing::error!("could not start the board: session '{session}': {e}");
         return StartupAbort::LaunchRejected;
     }
     exec_tmux(&attach_argv(session)).into()

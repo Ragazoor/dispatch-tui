@@ -88,6 +88,7 @@ async fn kill_process_group(pid: Option<u32>) {
         .kill_on_drop(true)
         .output();
     if tokio::time::timeout(KILL_TIMEOUT, kill).await.is_err() {
+        // allow-warn-head: the pid folds to N in the feed head
         tracing::warn!("kill of feed command group {pid} timed out");
     }
 }

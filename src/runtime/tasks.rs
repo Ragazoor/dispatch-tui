@@ -217,6 +217,7 @@ impl TuiRuntime {
     /// back here.
     pub(super) async fn exec_mark_task_seen(&self, id: models::TaskId) {
         if let Err(e) = self.task_svc.mark_task_seen(id).await {
+            // allow-warn-head: the task id folds to N in the feed head
             tracing::warn!("marking task {id} seen: {e}");
         }
     }

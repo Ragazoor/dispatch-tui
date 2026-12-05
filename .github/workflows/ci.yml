@@ -477,6 +477,12 @@ jobs:
       - name: Self-test the shell-fallbacks checker
         run: bash ./scripts/test-check-shell-fallbacks.sh
 
+      - name: Reject values in warn and error message heads
+        run: ./scripts/check-warn-heads.sh
+
+      - name: Self-test the warn-heads checker
+        run: bash ./scripts/test-check-warn-heads.sh
+
       - name: Reject unaligned twin creates in conformance tests
         run: ./scripts/check-conformance-ids.sh
 

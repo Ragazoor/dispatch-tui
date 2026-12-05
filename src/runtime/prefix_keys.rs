@@ -204,7 +204,7 @@ pub fn unbind_prefix_keys(keys: &BoundPrefixKeys, runner: &dyn ProcessRunner) {
             Err(e) if tmux::is_no_server_error(&e) => {
                 tracing::debug!("prefix key {key} went with the tmux server: {e:#}");
             }
-            Err(e) => tracing::warn!("could not unbind prefix key {key}: {e:#}"),
+            Err(e) => tracing::warn!("could not unbind a prefix key: {key}: {e:#}"),
         }
     }
 }

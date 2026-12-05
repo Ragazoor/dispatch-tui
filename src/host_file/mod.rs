@@ -77,7 +77,7 @@ fn repair_mode(file: &std::fs::File, path: &Path) {
     let mode = match file.metadata() {
         Ok(meta) => meta.permissions().mode() & 0o777,
         Err(e) => {
-            tracing::warn!("cannot check the mode of {}: {e}", path.display());
+            tracing::warn!("cannot check the host file's mode: {}: {e}", path.display());
             return;
         }
     };
@@ -86,11 +86,11 @@ fn repair_mode(file: &std::fs::File, path: &Path) {
     }
     match file.set_permissions(std::fs::Permissions::from_mode(HOST_FILE_MODE)) {
         Ok(()) => tracing::warn!(
-            "{} had mode {mode:o}; set it back to {HOST_FILE_MODE:o}",
+            "the host file's mode was loosened and is set back: {} had {mode:o}, now {HOST_FILE_MODE:o}",
             path.display()
         ),
         Err(e) => tracing::warn!(
-            "{} has mode {mode:o} and cannot be set to {HOST_FILE_MODE:o}: {e}",
+            "the host file's loosened mode cannot be set back: {} has {mode:o}, wanted {HOST_FILE_MODE:o}: {e}",
             path.display()
         ),
     }

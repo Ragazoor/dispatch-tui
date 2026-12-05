@@ -595,7 +595,7 @@ fn refuse_duplicate_window_name_in_session(
         Ok(Some(_)) => bail!("tmux session '{session}' already has a window named '{name}'"),
         Ok(None) => Ok(true),
         Err(e) => {
-            tracing::warn!("could not check '{name}' in session '{session}': {e}");
+            tracing::warn!("could not check a window name: '{name}' in session '{session}': {e}");
             Ok(true)
         }
     }
@@ -708,7 +708,9 @@ pub fn rename_window_in_session(
         // Nothing to scope the check to. The rename proceeds unchecked, which
         // is the soft-fail `rename_window` already gives a failed existence
         // query: the rename itself fails if the name really is taken.
-        tracing::warn!("renaming '{target}' to '{new_name}' without a session to check against");
+        tracing::warn!(
+            "renaming a window without a session to check against: '{target}' to '{new_name}'"
+        );
     } else if !refuse_duplicate_window_name_in_session(session, new_name, Some(&target), runner)? {
         // The window already carries this name. Both window-creating paths pass
         // `-n`, so this is the common case, and reassigning would only cost a

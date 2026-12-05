@@ -115,6 +115,8 @@ bg_check ./scripts/check-home-lookups.sh
 bg_check bash ./scripts/test-check-home-lookups.sh
 bg_check ./scripts/check-shell-fallbacks.sh
 bg_check bash ./scripts/test-check-shell-fallbacks.sh
+bg_check ./scripts/check-warn-heads.sh
+bg_check bash ./scripts/test-check-warn-heads.sh
 bg_check bash ./scripts/test-check-commit-msg.sh
 bg_check bash ./scripts/test-verify-level.sh
 bg_check bash ./scripts/test-verify-slot.sh

@@ -788,7 +788,7 @@ impl OrchestratorHost {
     }
 
     fn failed(&self, text: String) {
-        tracing::error!("{text}");
+        tracing::error!("the orchestrator host failed: {text}");
         self.tell_error(text);
     }
 
@@ -821,7 +821,7 @@ impl OrchestratorHost {
             let ready = match self.database.ready_mark(t.id).await {
                 Ok(mark) => mark.map(|m| m.marked_by),
                 Err(e) => {
-                    tracing::warn!(task = t.id.0, "{e:#}");
+                    tracing::warn!(task = t.id.0, "could not read a task's ready mark: {e:#}");
                     None
                 }
             };

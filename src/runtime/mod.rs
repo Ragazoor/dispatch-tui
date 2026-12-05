@@ -1371,6 +1371,7 @@ async fn persist_host_label(
 /// board has already covered, leaving a board no agent can reach.
 async fn claim_agent_port(port: u16) -> Result<tokio::net::TcpListener> {
     mcp::bind(port).await.map_err(|e| {
+        // allow-warn-head: the port folds to N in the feed head
         tracing::error!("agent port {port} unavailable: {e}");
         anyhow::anyhow!(
             "{}",

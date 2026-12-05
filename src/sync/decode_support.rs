@@ -33,6 +33,7 @@ pub fn decode_fallback_count() -> u64 {
 /// number that says a board is quietly dropping rows.
 pub(super) fn drop_undecodable(kind: &str, error: &dyn std::fmt::Display) {
     let count = bump_decode_fallback();
+    // allow-warn-head: the kind is one of the store's table names, a fixed set
     tracing::warn!(
         count,
         "dropping an undecodable {kind} from the shared store: {error}"

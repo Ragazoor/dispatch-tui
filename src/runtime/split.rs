@@ -88,6 +88,7 @@ impl TuiRuntime {
             let error = "Exit split failed: the pinned task is not on the board, \
                           so its pane was left in place"
                 .to_string();
+            // allow-warn-head: the error text is built above with a static head
             tracing::warn!(pane_id = %pane_id, "{error}");
             let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
                 error,
@@ -121,6 +122,7 @@ impl TuiRuntime {
                     Ok(tag) => report_stale_home_tag(tag, &tx),
                     Err(e) => {
                         let error = format!("Break pane failed: {e:#}");
+                        // allow-warn-head: the error text is built above with a static head
                         tracing::warn!(pane_id = %pane_id, window = %window_name, "{error}");
                         let _ = tx.send(Message::System(
                             crate::tui::messages::SystemMessage::Error(error),
@@ -130,6 +132,7 @@ impl TuiRuntime {
                 }
             } else if let Err(e) = tmux::kill_pane(&pane_id, &*runner) {
                 let error = format!("Kill pane failed: {e:#}");
+                // allow-warn-head: the error text is built above with a static head
                 tracing::warn!(pane_id = %pane_id, "{error}");
                 let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
                     error,
@@ -283,6 +286,7 @@ fn enter_split_with_task_outcome(
 fn report_stale_home_tag(tag: dispatch::HomeTag, tx: &tokio::sync::mpsc::UnboundedSender<Message>) {
     if let dispatch::HomeTag::Stale(e) = tag {
         let error = format!("{e:#}");
+        // allow-warn-head: the head is clear_home_tag's context, its pane id folds to N
         tracing::warn!("{error}");
         let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
             error,
