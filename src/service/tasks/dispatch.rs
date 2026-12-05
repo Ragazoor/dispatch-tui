@@ -207,7 +207,7 @@ impl TaskService {
             // Refused: the row failed under this host, or its deadline passed
             // before the report landed — the module's clock decides
             // (`HostReportsDispatched`). Nothing was recorded on the task.
-            Ok(false) if self.deadline_passed(&request) => DEADLINE_PASSED.to_string(),
+            Ok(false) | Err(_) if self.deadline_passed(&request) => DEADLINE_PASSED.to_string(),
             // The operator gave up the launch (`HostReportsDispatched`'s
             // status check, `GivingUpTheLaunchCancelsTheDispatch`).
             Ok(false) => self
@@ -215,8 +215,6 @@ impl TaskService {
                 .await
                 .unwrap_or("the dispatched report was refused")
                 .to_string(),
-            // The store stayed away until the deadline.
-            Err(_) if self.deadline_passed(&request) => DEADLINE_PASSED.to_string(),
             // Still unknown after the resend. The failure report below lands
             // while the row is still provisioning and releases the claim now,
             // rather than when the backstop fires.
@@ -282,18 +280,19 @@ impl TaskService {
         changes: &mut tokio::sync::watch::Receiver<u64>,
     ) -> bool {
         loop {
-            let Ok(left) = (deadline - self.clock.now()).to_std() else {
-                return false;
-            };
-            if left.is_zero() {
+            let now = self.clock.now();
+            if now >= deadline {
                 return false;
             }
             if self.db.rows_complete().await {
                 return true;
             }
-            match tokio::time::timeout(left, changes.changed()).await {
-                Ok(Ok(())) => {}
-                Ok(Err(_)) | Err(_) => return false,
+            let left = (deadline - now).to_std().unwrap_or_default();
+            if !matches!(
+                tokio::time::timeout(left, changes.changed()).await,
+                Ok(Ok(()))
+            ) {
+                return false;
             }
         }
     }

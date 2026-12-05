@@ -326,9 +326,10 @@ impl TaskService {
             // Refused: the row failed under this host, or its deadline passed
             // before the report landed — the module's clock decides. The rebase
             // stays in git and no token was issued.
-            Ok(false) if self.session_deadline_passed(request) => DEADLINE_PASSED.to_string(),
+            Ok(false) | Err(_) if self.session_deadline_passed(request) => {
+                DEADLINE_PASSED.to_string()
+            }
             Ok(false) => "the done report was refused".to_string(),
-            Err(_) if self.session_deadline_passed(request) => DEADLINE_PASSED.to_string(),
             Err(e) => format!("could not report the rebase: {e:#}"),
         };
         self.report_session_failure(request, &reason, SessionFailure::Fault)

@@ -1081,16 +1081,30 @@ impl TuiRuntime {
         db: &dyn crate::store::BoardReads,
     ) -> (Vec<Message>, Vec<crate::models::DispatchRequest>) {
         use crate::tui::messages::{EpicMessage, TaskMessage, WorkPackageMessage};
-        let ((cards, rest), complete) = Self::read_whole(db, async {
-            let cards = (
+        let (
+            (
+                tasks,
+                unseen,
+                bookmarks,
+                epics,
+                packages,
+                links,
+                paths,
+                pairs,
+                wrap_up_defaults,
+                requests,
+                orchestration,
+                unreadable,
+            ),
+            complete,
+        ) = Self::read_whole(db, async {
+            (
                 db.list_all().await,
                 db.unseen_task_ids().await,
                 db.bookmarked_task_ids().await,
                 db.list_epics().await,
                 db.list_work_packages().await,
                 db.list_work_package_links().await,
-            );
-            let rest = (
                 db.list_repo_paths().await,
                 db.list_all_base_branches().await,
                 db.list_repo_wrap_up_defaults().await,
@@ -1099,12 +1113,9 @@ impl TuiRuntime {
                 db.dispatch_requests().await,
                 db.orchestration_board().await,
                 db.unreadable_count().await,
-            );
-            (cards, rest)
+            )
         })
         .await;
-        let (tasks, unseen, bookmarks, epics, packages, links) = cards;
-        let (paths, pairs, wrap_up_defaults, requests, orchestration, unreadable) = rest;
         let messages = vec![
             Message::System(crate::tui::messages::SystemMessage::BoardRowsComplete(
                 complete,

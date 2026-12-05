@@ -34,9 +34,15 @@ use crate::models::{PollScopeId, TaskId};
 /// `sync.allium: board_rows_complete()`, for any holder of a store handle.
 #[async_trait]
 pub trait RowsComplete {
+    /// [`crate::sync::SharedRows::seeding`]: the number of the current
+    /// seeding while the rows are complete, `None` otherwise.
+    async fn seeding(&self) -> Option<u64>;
+
     /// Every row of the current subscription is in. While false an absent
     /// row says nothing.
-    async fn rows_complete(&self) -> bool;
+    async fn rows_complete(&self) -> bool {
+        self.seeding().await.is_some()
+    }
 }
 
 /// The reads a board performs to draw itself.
@@ -49,7 +55,13 @@ pub trait RowsComplete {
 /// the same reload.
 #[async_trait]
 pub trait BoardReads:
-    TaskRead + EpicRead + WorkPackageRead + RepoConfigRead + DispatchRequestRead + SessionRequestRead
+    TaskRead
+    + EpicRead
+    + WorkPackageRead
+    + RepoConfigRead
+    + DispatchRequestRead
+    + SessionRequestRead
+    + RowsComplete
 {
     /// The `Host.id` allowed to run recurring background polling for
     /// `target`, or `None` if unclaimed (`core.allium: PollOwner`). See
@@ -68,10 +80,6 @@ pub trait BoardReads:
     /// The subscription's generation, read straight from the rows in memory, so
     /// it always has an answer.
     async fn revision(&self) -> u64;
-
-    /// [`crate::sync::SharedRows::seeding`]: the number of the current
-    /// seeding while the rows are complete, `None` otherwise.
-    async fn seeding(&self) -> Option<u64>;
 
     /// The tasks this person has not yet seen (`core.allium: UnseenTask`),
     /// ascending. Drives the board's new-task signal.
