@@ -356,10 +356,12 @@ pub fn seed_learnings(ctx: &ReducerContext, rows: Vec<Learning>) -> Result<(), S
         // A snapshot older than the task-scope removal still holds task rows;
         // tasks and epics are seeded first, so the retire sees their chain.
         let retired = retire_task_scoped_learning(ctx, &row);
-        let row = retired.clone().unwrap_or(row);
+        let was_retired = retired.is_some();
+        let row = retired.unwrap_or(row);
         let archived = archived_if_orphaned(ctx, &row);
-        let row = archived.clone().unwrap_or(row);
-        counts.add(retired.is_some(), archived.is_some());
+        let was_archived = archived.is_some();
+        let row = archived.unwrap_or(row);
+        counts.add(was_retired, was_archived);
         if ctx.db.learnings().id().find(row.id).is_some() {
             ctx.db.learnings().id().update(row);
         } else {

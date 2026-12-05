@@ -428,6 +428,23 @@ impl MemoryReducerCaller {
         }
     }
 
+    /// Run a reducer body that can refuse after its first write on a
+    /// [`Self::dry_run`] copy of the tables first, then for real, so a refusal
+    /// leaves nothing behind, as the module's rollback does.
+    fn whole_or_nothing(
+        &self,
+        tables: &mut Tables,
+        body: impl Fn(&Self, &mut Tables) -> Result<(), String>,
+    ) -> ReducerOutcome {
+        let dry_run = self.dry_run();
+        let mut copy = tables.clone();
+        let outcome = body(&dry_run, &mut copy).and_then(|()| body(self, tables));
+        match outcome {
+            Ok(()) => ReducerOutcome::Applied(vec![]),
+            Err(why) => ReducerOutcome::Refused(why),
+        }
+    }
+
     /// The module's `validate_actor` over this store's rows.
     fn check_actor(&self, actor: &str) -> Result<(), String> {
         module::validate_actor(&*self.lock(), actor)

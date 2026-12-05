@@ -848,13 +848,7 @@ pub fn check_epic_patch(
         }
     }
     if let Some(model) = &patch.orchestrator_model {
-        check_orchestrator_model_write(
-            Some(row),
-            &Epic {
-                orchestrator_model: model.clone(),
-                ..row.clone()
-            },
-        )?;
+        check_orchestrator_model_write(row.id, Some(&row.orchestrator_model), model)?;
     }
     if patch.feed_append_only.is_some()
         || patch.group_by_repo.is_some()

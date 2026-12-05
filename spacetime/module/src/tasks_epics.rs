@@ -231,15 +231,14 @@ pub fn check_model_write(prior: Option<&Task>, row: &Task) -> Result<(), String>
     )
 }
 
-/// `epics.allium: OrchestratorModelIsAKnownAlias` over an epic write.
-pub fn check_orchestrator_model_write(prior: Option<&Epic>, row: &Epic) -> Result<(), String> {
-    check_model_alias(
-        "epic",
-        row.id,
-        "orchestrator_model",
-        prior.map(|p| p.orchestrator_model.as_str()),
-        &row.orchestrator_model,
-    )
+/// `epics.allium: OrchestratorModelIsAKnownAlias` over an epic write of
+/// `value`; `prior` is the stored value, `None` for a create.
+pub fn check_orchestrator_model_write(
+    id: i64,
+    prior: Option<&str>,
+    value: &str,
+) -> Result<(), String> {
+    check_model_alias("epic", id, "orchestrator_model", prior, value)
 }
 
 /// git's branch-name rules (`git check-ref-format --branch`), written out
@@ -950,7 +949,7 @@ pub struct SubStatusUpdate {
 #[spacetimedb::reducer]
 pub fn create_epic(ctx: &ReducerContext, row: Epic) -> Result<(), String> {
     validate_status("epic", row.id, &row.status)?;
-    check_orchestrator_model_write(None, &row)?;
+    check_orchestrator_model_write(row.id, None, &row.orchestrator_model)?;
     let row = settle_new_epic(ctx, row)?;
     let parent = row.parent_epic_id;
     let row = Epic { id: 0, ..row };

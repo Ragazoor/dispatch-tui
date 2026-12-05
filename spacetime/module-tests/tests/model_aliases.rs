@@ -151,29 +151,13 @@ fn an_epic_created_with_an_unknown_orchestrator_model_is_refused() {
 fn an_epic_patch_to_an_unknown_orchestrator_model_is_refused() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
-    for patch in [
-        |ctx: &spacetimedb::ReducerContext, epic: i64| {
-            update_epic(
-                ctx,
-                epic,
-                EpicPatch {
-                    orchestrator_model: Some(UNKNOWN.into()),
-                    ..EpicPatch::default()
-                },
-            )
-        },
-        |ctx: &spacetimedb::ReducerContext, epic: i64| {
-            patch_epic(
-                ctx,
-                epic,
-                EpicPatch {
-                    orchestrator_model: Some(UNKNOWN.into()),
-                    ..EpicPatch::default()
-                },
-            )
-        },
-    ] {
-        let why = refusal(&store, |ctx| patch(ctx, epic));
+    let unknown = EpicPatch {
+        orchestrator_model: Some(UNKNOWN.into()),
+        ..EpicPatch::default()
+    };
+    type EpicWrite = fn(&spacetimedb::ReducerContext, i64, EpicPatch) -> Result<(), String>;
+    for write in [update_epic as EpicWrite, patch_epic] {
+        let why = refusal(&store, |ctx| write(ctx, epic, unknown.clone()));
         assert!(why.contains("unknown orchestrator_model"), "{why}");
     }
     assert_eq!(store.epic(epic).orchestrator_model, "");

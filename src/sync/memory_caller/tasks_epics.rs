@@ -684,23 +684,6 @@ impl MemoryReducerCaller {
         }))
     }
 
-    /// Run a reducer body that can refuse after its first write on a
-    /// [`Self::dry_run`] copy of the tables first, then for real, so a refusal
-    /// leaves nothing behind, as the module's rollback does.
-    fn whole_or_nothing(
-        &self,
-        tables: &mut Tables,
-        body: impl Fn(&Self, &mut Tables) -> Result<(), String>,
-    ) -> ReducerOutcome {
-        let dry_run = self.dry_run();
-        let mut copy = tables.clone();
-        let outcome = body(&dry_run, &mut copy).and_then(|()| body(self, tables));
-        match outcome {
-            Ok(()) => ReducerOutcome::Applied(vec![]),
-            Err(why) => ReducerOutcome::Refused(why),
-        }
-    }
-
     pub(super) fn apply_set_task_epic(
         &self,
         id: TaskId,
@@ -760,7 +743,8 @@ impl MemoryReducerCaller {
         // insert; the double mirrors that placement.
         module::validate_status("epic", row.id, &row.status).map_err(anyhow::Error::msg)?;
         let row = row.mirror();
-        module::check_orchestrator_model_write(None, &row).map_err(StoreRefusal)?;
+        module::check_orchestrator_model_write(row.id, None, &row.orchestrator_model)
+            .map_err(StoreRefusal)?;
         let row = tables.settle_new_epic(&scope, row).map_err(StoreRefusal)?;
         let parent = row.parent_epic_id;
         let row = module::Epic { id: 0, ..row };
