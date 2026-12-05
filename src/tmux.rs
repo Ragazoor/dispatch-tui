@@ -816,9 +816,29 @@ fn set_window_option(
     runner: &dyn ProcessRunner,
 ) -> Result<()> {
     let target = window_target(window.as_str(), runner)?;
+    set_window_option_at(&target, option, value, runner)
+}
+
+/// [`set_window_option`] on the window of an already-resolved `target`.
+fn set_window_option_at(
+    target: &str,
+    option: &str,
+    value: &str,
+    runner: &dyn ProcessRunner,
+) -> Result<()> {
     run_checked_timeout(
         runner,
-        &["set-option", "-w", "-t", &target, option, value],
+        &["set-option", "-w", "-t", target, option, value],
+        "set-option",
+    )?;
+    Ok(())
+}
+
+/// Unset window-scoped user option `option` on the window of `target`.
+fn unset_window_option_at(target: &str, option: &str, runner: &dyn ProcessRunner) -> Result<()> {
+    run_checked_timeout(
+        runner,
+        &["set-option", "-w", "-u", "-t", target, option],
         "set-option",
     )?;
     Ok(())
@@ -831,10 +851,19 @@ fn window_option(
     runner: &dyn ProcessRunner,
 ) -> Result<Option<String>> {
     let target = window_target(window.as_str(), runner)?;
+    window_option_at(&target, option, runner)
+}
+
+/// [`window_option`] on the window of an already-resolved `target`.
+fn window_option_at(
+    target: &str,
+    option: &str,
+    runner: &dyn ProcessRunner,
+) -> Result<Option<String>> {
     // -q so an unset option is an empty answer rather than an error.
     let value = run_checked_stdout(
         runner,
-        &["show-options", "-wqv", "-t", &target, option],
+        &["show-options", "-wqv", "-t", target, option],
         "show-options",
     )?;
     Ok((!value.is_empty()).then_some(value))
@@ -1540,51 +1569,17 @@ pub const BOARD_WINDOW_OPTION: &str = "@dispatch_board";
 
 /// Mark the window holding `pane` as the board's.
 pub fn mark_board_window(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
-    run_checked_timeout(
-        runner,
-        &[
-            "set-option",
-            "-w",
-            "-t",
-            pane.as_str(),
-            BOARD_WINDOW_OPTION,
-            "1",
-        ],
-        "set-option",
-    )?;
-    Ok(())
+    set_window_option_at(pane.as_str(), BOARD_WINDOW_OPTION, "1", runner)
 }
 
 /// Clear the board's mark from the window holding `pane`.
 pub fn clear_board_window_mark(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
-    run_checked_timeout(
-        runner,
-        &[
-            "set-option",
-            "-wu",
-            "-t",
-            pane.as_str(),
-            BOARD_WINDOW_OPTION,
-        ],
-        "set-option",
-    )?;
-    Ok(())
+    unset_window_option_at(pane.as_str(), BOARD_WINDOW_OPTION, runner)
 }
 
 /// Whether the window holding `pane` carries the board's mark.
 pub fn board_window_is_marked(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<bool> {
-    let value = run_checked_stdout(
-        runner,
-        &[
-            "show-options",
-            "-wqv",
-            "-t",
-            pane.as_str(),
-            BOARD_WINDOW_OPTION,
-        ],
-        "show-options",
-    )?;
-    Ok(!value.is_empty())
+    Ok(window_option_at(pane.as_str(), BOARD_WINDOW_OPTION, runner)?.is_some())
 }
 
 /// Pane option naming the window a pinned agent's pane was pinned from.
@@ -1761,12 +1756,7 @@ pub fn window_awaits_any_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) -
 /// Remove `window`'s [`AWAITS_PANE_OPTION`] tag without moving any pane.
 pub fn clear_window_awaits_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
     let target = window_target(window.as_str(), runner)?;
-    run_checked_timeout(
-        runner,
-        &["set-option", "-w", "-u", "-t", &target, AWAITS_PANE_OPTION],
-        "set-option",
-    )?;
-    Ok(())
+    unset_window_option_at(&target, AWAITS_PANE_OPTION, runner)
 }
 
 /// Join `pane_id` back into `window` as its left-hand pane and clear the

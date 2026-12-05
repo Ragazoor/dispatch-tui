@@ -22,6 +22,18 @@ pub enum RetireOutcome {
     BoardWindowNotOwned,
 }
 
+impl RetireOutcome {
+    /// The abort this outcome stops a launch in `session` with, if any.
+    pub fn abort(self, session: &str) -> Option<StartupAbort> {
+        let session = session.to_string();
+        match self {
+            Self::SessionReady | Self::SessionDiscarded => None,
+            Self::BoardWindowSurvived => Some(StartupAbort::PreviousBoardNotRetired { session }),
+            Self::BoardWindowNotOwned => Some(StartupAbort::BoardWindowNotOwned { session }),
+        }
+    }
+}
+
 /// Close the board's window in `session` — the one named for the board and
 /// carrying its mark (`tmux::BOARD_WINDOW_OPTION`) — whatever it holds.
 /// `startup.allium`'s `RetireTheBoardWindow`.
@@ -55,36 +67,20 @@ pub(super) fn retire_board_window_with(
         tracing::warn!("cannot retire a board window without a session name");
         return RetireOutcome::BoardWindowSurvived;
     }
-    let pane = match tmux::pane_id_of_window_in_session(session, &BOARD_WINDOW_NAME, runner) {
+    let found = match tmux::pane_id_of_window_in_session(session, &BOARD_WINDOW_NAME, runner) {
         // Nothing to close, and this lookup just answered the question the
         // read-back would ask again — so only the session's own existence is
         // still open.
         Ok(None) => return session_outcome(session, runner),
-        Ok(Some(pane)) => match tmux::board_window_is_marked(&pane, runner) {
-            Ok(true) => match return_pinned_agents(&pane, runner) {
-                Ok(Some(board_pane)) => {
-                    // Read before the kill: tmux forgets the pane with the window.
-                    // The board's own pane, never the agent's: the lookup's `pane`
-                    // may be the agent's when that is the focused one, and by now
-                    // it has left the window.
-                    let pid = tmux::pane_pid(&board_pane, runner);
-                    if let Err(e) = tmux::kill_window_at(&board_pane, runner) {
-                        tracing::warn!(
-                            "could not retire the board's window: session '{session}': {e}"
-                        );
-                    }
-                    Some((board_pane, pid))
-                }
-                // The board's pane was already gone: the window held only the
-                // agent, and it is now named for its home.
-                Ok(None) => None,
-                Err(e) => {
-                    tracing::warn!(
-                    "not closing the board's window: session '{session}': a pinned agent could not be returned: {e:#}"
-                );
-                    return RetireOutcome::BoardWindowSurvived;
-                }
-            },
+        Ok(Some(pane)) => Some(pane),
+        Err(e) => {
+            tracing::warn!("could not look for a board window: session '{session}': {e}");
+            None
+        }
+    };
+    if let Some(pane) = &found {
+        match tmux::board_window_is_marked(pane, runner) {
+            Ok(true) => {}
             Ok(false) => return RetireOutcome::BoardWindowNotOwned,
             Err(e) => {
                 tracing::warn!(
@@ -92,11 +88,32 @@ pub(super) fn retire_board_window_with(
                 );
                 return RetireOutcome::BoardWindowSurvived;
             }
-        },
-        Err(e) => {
-            tracing::warn!("could not look for a board window: session '{session}': {e}");
-            None
         }
+    }
+    let pane = match found {
+        None => None,
+        Some(pane) => match return_pinned_agents(&pane, runner) {
+            Ok(Some(board_pane)) => {
+                // Read before the kill: tmux forgets the pane with the window.
+                // The board's own pane, never the agent's: the lookup's `pane`
+                // may be the agent's when that is the focused one, and by now
+                // it has left the window.
+                let pid = tmux::pane_pid(&board_pane, runner);
+                if let Err(e) = tmux::kill_window_at(&board_pane, runner) {
+                    tracing::warn!("could not retire the board's window: session '{session}': {e}");
+                }
+                Some((board_pane, pid))
+            }
+            // The board's pane was already gone: the window held only the
+            // agent, and it is now named for its home.
+            Ok(None) => None,
+            Err(e) => {
+                tracing::warn!(
+                    "not closing the board's window: session '{session}': a pinned agent could not be returned: {e:#}"
+                );
+                return RetireOutcome::BoardWindowSurvived;
+            }
+        },
     };
     session_state_after_retire(session, pane.as_ref(), runner, alive)
 }
@@ -292,17 +309,11 @@ pub fn retire_before_drawing(
     session: &str,
     runner: &dyn ProcessRunner,
 ) -> Result<(), StartupAbort> {
-    match retire_board_window(session, runner) {
-        // `SessionDiscarded` cannot arise here: a session whose only window was
-        // the board's has no other window for this process to be running in.
-        // Grouped with the ready case rather than argued about, so this stays
-        // correct if that ever changes.
-        RetireOutcome::SessionReady | RetireOutcome::SessionDiscarded => Ok(()),
-        RetireOutcome::BoardWindowSurvived => Err(StartupAbort::PreviousBoardNotRetired {
-            session: session.to_string(),
-        }),
-        RetireOutcome::BoardWindowNotOwned => Err(StartupAbort::BoardWindowNotOwned {
-            session: session.to_string(),
-        }),
+    // `SessionDiscarded` cannot arise here: a session whose only window was
+    // the board's has no other window for this process to be running in. It
+    // reads as no abort either way, so this stays correct if that changes.
+    match retire_board_window(session, runner).abort(session) {
+        Some(abort) => Err(abort),
+        None => Ok(()),
     }
 }

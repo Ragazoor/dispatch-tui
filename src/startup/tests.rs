@@ -1050,7 +1050,7 @@ fn retire_renames_a_window_the_board_has_already_left() {
     assert_eq!(calls_named(&mock, "rename-window").len(), 1);
     assert!(
         calls_named(&mock, "set-option").contains(
-            &vec!["set-option", "-wu", "-t", "%1", "@dispatch_board"]
+            &vec!["set-option", "-w", "-u", "-t", "%1", "@dispatch_board"]
                 .into_iter()
                 .map(String::from)
                 .collect()

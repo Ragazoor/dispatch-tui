@@ -234,10 +234,11 @@ fn teardown_tmux_for_tui(
         }
         return;
     };
+    if original_name == Some(&TUI_WINDOW_NAME) {
+        tracing::debug!("this window was created for the board: it stays the board's");
+        return;
+    }
     match tmux::panes_with_home_in_window_of(pane, runner) {
-        Ok(_) if original_name == Some(&TUI_WINDOW_NAME) => {
-            tracing::debug!("this window was created for the board: it stays the board's");
-        }
         Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => {
             clear_board_window_mark(pane, runner);
             if let Some(name) = original_name {
@@ -250,7 +251,6 @@ fn teardown_tmux_for_tui(
         Err(e) if tmux::is_no_server_error(&e) => {
             tracing::debug!("this window's name and mark went with the tmux server: {e:#}");
         }
-        Err(_) if original_name == Some(&TUI_WINDOW_NAME) => {}
         Err(e) => {
             clear_board_window_mark(pane, runner);
             tracing::warn!(

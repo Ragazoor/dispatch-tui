@@ -258,7 +258,7 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
     assert_eq!(calls[1].1, vec!["unbind-key", AGENT_TREE_TOGGLE_KEY]);
     assert_eq!(
         calls[3].1,
-        vec!["set-option", "-wu", "-t", "%7", "@dispatch_board"],
+        vec!["set-option", "-w", "-u", "-t", "%7", "@dispatch_board"],
         "the board's mark goes before the name is put back"
     );
     // Only `my-shell`, the *new* name, stays a name; the target is the
@@ -409,7 +409,7 @@ async fn a_signalled_board_whose_panes_cannot_be_listed_keeps_the_name_and_drops
     assert_eq!(calls.len(), 4, "no rename: {calls:?}");
     assert_eq!(
         calls[3].1,
-        vec!["set-option", "-wu", "-t", "%7", "@dispatch_board"]
+        vec!["set-option", "-w", "-u", "-t", "%7", "@dispatch_board"]
     );
     assert!(
         log.contains("WARN") && log.contains("could not be listed"),
@@ -751,9 +751,8 @@ async fn a_signalled_board_after_the_tmux_server_is_gone_does_not_warn() {
 #[tokio::test]
 async fn a_window_created_for_the_board_keeps_its_name_and_mark() {
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::ok(),                                // unbind_key (space)
-        MockProcessRunner::ok(),                                // unbind_key (agent-tree toggle)
-        MockProcessRunner::ok_with_stdout(b"%7\t\t\n%8\t\t\n"), // list-panes: a split shell
+        MockProcessRunner::ok(), // unbind_key (space)
+        MockProcessRunner::ok(), // unbind_key (agent-tree toggle)
     ]);
     teardown_tmux_for_tui(
         "work",
@@ -763,7 +762,7 @@ async fn a_window_created_for_the_board_keeps_its_name_and_mark() {
         &mock,
     );
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 3, "no rename and no mark change: {calls:?}");
+    assert_eq!(calls.len(), 2, "no rename and no mark change: {calls:?}");
 }
 
 #[tokio::test]
@@ -790,7 +789,7 @@ async fn teardown_tmux_for_tui_skips_rename_when_no_original_name_but_drops_the_
     assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
     assert_eq!(
         calls[3].1,
-        vec!["set-option", "-wu", "-t", "%7", "@dispatch_board"]
+        vec!["set-option", "-w", "-u", "-t", "%7", "@dispatch_board"]
     );
 }
 

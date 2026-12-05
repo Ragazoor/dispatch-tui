@@ -621,16 +621,10 @@ pub fn restart_in_session(
     // there is then nothing to attach to and the cold path applies, which
     // creates the session and runs the board in it.
     match retire_board_window(session, runner) {
-        RetireOutcome::SessionReady => {}
         RetireOutcome::SessionDiscarded => return enter_session(session, argv).into(),
-        RetireOutcome::BoardWindowSurvived => {
-            return StartupAbort::PreviousBoardNotRetired {
-                session: session.to_string(),
-            }
-        }
-        RetireOutcome::BoardWindowNotOwned => {
-            return StartupAbort::BoardWindowNotOwned {
-                session: session.to_string(),
+        outcome => {
+            if let Some(abort) = outcome.abort(session) {
+                return abort;
             }
         }
     }
