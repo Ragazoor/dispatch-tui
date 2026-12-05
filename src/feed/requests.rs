@@ -135,12 +135,9 @@ pub(super) async fn serve_teardowns(
         }));
     }
     for handle in handles {
-        let results = match handle.await {
-            Ok(results) => results,
-            Err(err) => {
-                tracing::warn!("feed teardown: teardown thread did not complete: {err}");
-                continue;
-            }
+        let Some(results) = crate::app_log::join_logged(handle, "feed request teardown").await
+        else {
+            continue;
         };
         for (id, result) in results {
             let reported = match result {

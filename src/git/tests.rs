@@ -580,3 +580,14 @@ fn a_merge_in_progress_is_aborted_and_its_failure_described() {
     let failure = abort_merge_if_in_progress(&mock, "/repo", Duration::from_secs(5)).unwrap();
     assert!(failure.contains("cannot abort"), "{failure}");
 }
+
+#[test]
+fn a_probe_that_git_refused_is_reported_as_an_unknown_merge_state() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
+        128,
+        "fatal: not a git repository",
+    )]);
+    let failure = abort_merge_if_in_progress(&mock, "/repo", Duration::from_secs(5)).unwrap();
+    assert!(failure.contains("not a git repository"), "{failure}");
+    assert_eq!(mock.recorded_calls().len(), 1);
+}

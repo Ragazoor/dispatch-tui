@@ -107,12 +107,7 @@ pub(crate) async fn cleanup_removed_feed_tasks(
         }));
     }
     for handle in handles {
-        // tokio does not log a `spawn_blocking` panic, and the default panic
-        // hook writes to stderr — which belongs to the TUI, so that output is
-        // lost or garbles the display. Log it ourselves, to the app log.
-        if let Err(err) = handle.await {
-            tracing::warn!("feed cleanup: teardown thread did not complete: {err}");
-        }
+        crate::app_log::join_logged(handle, "feed cleanup teardown").await;
     }
 }
 

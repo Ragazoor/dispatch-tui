@@ -158,8 +158,14 @@ pub(crate) fn abort_merge_if_in_progress(
         timeout,
     ) {
         Ok(_) => {}
-        // `--quiet` makes a missing ref a silent non-zero exit.
-        Err(GitFailure::Exit(_)) => return None,
+        // `--verify --quiet` exits 1 for a missing ref and only for that.
+        Err(GitFailure::Exit(output)) if output.status.code() == Some(1) => return None,
+        Err(GitFailure::Exit(output)) => {
+            return Some(format!(
+                "could not tell whether a merge is in progress, so none was aborted: {}",
+                stderr_str(&output)
+            ))
+        }
         Err(GitFailure::Spawn(e)) => {
             return Some(format!(
                 "could not tell whether a merge is in progress, so none was aborted: {e:#}"

@@ -319,8 +319,8 @@ rule APanicIsLogged {
 }
 
 rule ProcessGroupKillFailureIsWarned {
-    -- A group kill (a timed-out child, a feed command, a stopping store)
-    -- that fails leaves the group running. A group already gone is the kill
+    -- A group kill (a timed-out child, a feed command, the scratch store an
+    -- import starts) that fails leaves the group running. A group already gone is the kill
     -- done, not a failure; any other refusal is warned. Group 0 (the
     -- board's own) and group 1 are never signalled.
     when: ProcessGroupKillFailed(group, error)

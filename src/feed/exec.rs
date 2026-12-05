@@ -73,8 +73,8 @@ pub(crate) struct FeedOutput {
 /// JSON array of tasks; anything past this is a runaway, not a feed.
 pub(crate) const MAX_FEED_STDOUT_BYTES: usize = 32 * 1024 * 1024;
 
-/// SIGKILL every process in the group `pid` leads. `pid` is the `sh -c` spawned
-/// started by `detach_from_terminal`, so its pid is the group id.
+/// SIGKILL every process in the group `pid` leads. `pid` is the `sh -c`
+/// started under `detach_from_terminal`, so its pid is the group id.
 fn kill_process_group(pid: Option<u32>) {
     if let Some(pid) = pid {
         crate::process::kill_process_group(pid, libc::SIGKILL);

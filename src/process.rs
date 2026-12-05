@@ -181,16 +181,15 @@ fn take(buf: &Mutex<Vec<u8>>) -> Vec<u8> {
 /// children a group leader spawned too (`git` → `ssh`). A group already gone
 /// is done; any other failure is logged, since it leaves the group running.
 pub(crate) fn kill_process_group(pgid: u32, signal: libc::c_int) {
+    // POSIX leaves 0 and 1 undefined: 0 is the board's own group, and glibc
+    // sends 1 to every process the user owns.
     let group = match libc::pid_t::try_from(pgid) {
-        // POSIX leaves both undefined: 0 is the board's own group, and glibc
-        // sends 1 to every process the user owns.
-        Ok(0 | 1) => {
-            tracing::warn!(pgid, "refusing to signal process group 0 or 1");
-            return;
-        }
-        Ok(group) => group,
-        Err(_) => {
-            tracing::warn!(pgid, "a process group id out of range was not signalled");
+        Ok(group) if group > 1 => group,
+        _ => {
+            tracing::warn!(
+                pgid,
+                "refusing to signal process group 0 or 1, or one out of range"
+            );
             return;
         }
     };

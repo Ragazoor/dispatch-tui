@@ -1075,28 +1075,27 @@ fn delete_task_branch(runner: &dyn ProcessRunner, repo_path: &str, branch: &str)
         SUBPROCESS_TIMEOUT,
     ) {
         Ok(output) if output.status.success() => return,
-        Ok(output) => String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        Ok(_) if branch_is_gone(runner, repo_path, branch) => return,
+        Ok(output) => crate::process::stderr_str(&output),
+        // A git that could not run or stalled would do the same for a probe.
         Err(e) => format!("{e:#}"),
     };
-    let reference = format!("refs/heads/{branch}");
-    let probe = git_in(
-        runner,
-        repo_path,
-        &["show-ref", "--verify", "--quiet", &reference],
-        SUBPROCESS_TIMEOUT,
-    );
-    // `show-ref --verify --quiet` exits 1 for a missing ref and only for that.
-    if let Ok(output) = &probe {
-        if output.status.code() == Some(1) {
-            return;
-        }
-    }
     tracing::warn!(
         repo_path,
         branch,
         error = %failure,
         "teardown could not delete the task's branch"
     );
+}
+
+/// Whether `branch` is known to be absent: `show-ref --verify --quiet` exits 1
+/// for a missing ref and only for that.
+fn branch_is_gone(runner: &dyn ProcessRunner, repo_path: &str, branch: &str) -> bool {
+    let reference = format!("refs/heads/{branch}");
+    matches!(
+        git_in(runner, repo_path, &["show-ref", "--verify", "--quiet", &reference], SUBPROCESS_TIMEOUT),
+        Ok(output) if output.status.code() == Some(1)
+    )
 }
 
 /// Step 2b of `TaskTeardown`: make the worktree path not exist.
