@@ -64,6 +64,8 @@ struct FakePorts {
     /// What taking the publish lock does: `Err` refuses with that reason.
     lock: Result<(), String>,
     lock_dir: tempfile::TempDir,
+    /// A board exit (a signal, say) run while the publish lock is being taken.
+    exit_during_lock: std::sync::OnceLock<std::sync::Weak<ManagedStore>>,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -81,6 +83,7 @@ impl FakePorts {
             address: MANAGED_STORE_ADDRESS.to_string(),
             lock: Ok(()),
             lock_dir: tempfile::tempdir().unwrap(),
+            exit_during_lock: std::sync::OnceLock::new(),
             calls: Mutex::new(Vec::new()),
         }
     }
@@ -137,6 +140,13 @@ impl ManagedStorePorts for FakePorts {
     }
     fn lock_publish(&self) -> Result<crate::spacetime::managed_store::PublishLock, String> {
         self.log(Call::PublishLock);
+        if let Some(store) = self
+            .exit_during_lock
+            .get()
+            .and_then(std::sync::Weak::upgrade)
+        {
+            store.stop_on_exit();
+        }
         self.lock.clone()?;
         crate::spacetime::managed_store::PublishLock::acquire(
             &self.lock_dir.path().join("publish.lock"),
@@ -1506,6 +1516,29 @@ fn an_adopted_store_let_go_by_an_early_abort_survives_every_later_exit() {
     managed.abort_startup(abort);
     assert!(managed.stop_on_exit());
     assert_eq!(stops(&ports), 0);
+}
+
+fn exit_while_waiting_for_the_lock(state: ManagedAddressState) -> Arc<FakePorts> {
+    let ports = Arc::new(FakePorts::new(state));
+    let managed = Arc::new(store(&ports, &Arc::new(FakeHashes::new(None))));
+    ports
+        .exit_during_lock
+        .set(Arc::downgrade(&managed))
+        .unwrap();
+    let _ = managed.bring_up();
+    ports
+}
+
+#[test]
+fn an_exit_while_waiting_for_the_publish_lock_leaves_an_adopted_store() {
+    let ports = exit_while_waiting_for_the_lock(ManagedAddressState::StoreAnswering);
+    assert_eq!(stops(&ports), 0);
+}
+
+#[test]
+fn an_exit_while_waiting_for_the_publish_lock_stops_a_store_this_launch_started() {
+    let ports = exit_while_waiting_for_the_lock(ManagedAddressState::NothingListening);
+    assert_eq!(stops(&ports), 1);
 }
 
 #[test]

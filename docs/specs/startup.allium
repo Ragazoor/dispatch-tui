@@ -513,12 +513,14 @@ contract ManagedStoreHost {
     record_module_hash: (hash: String) -> Boolean
 
     -- Whether this board process has taken on the managed store on this
-    -- launch: true from the moment AdoptAStoreAlreadyOnTheManagedAddress
-    -- fires or StartTheManagedStoreWhenNothingAnswers attempts a start —
-    -- including a start that then failed — and false on every launch that
-    -- named a store. It is what decides whether an exit stops the store.
-    -- An adopted store is let go of again (false) when the launch aborts
-    -- before it published anything (StopTheManagedStoreWhenStartupAborts).
+    -- launch: true from the moment StartTheManagedStoreWhenNothingAnswers
+    -- attempts a start — including a start that then failed — or, for a
+    -- store AdoptAStoreAlreadyOnTheManagedAddress adopted, as the next
+    -- sentences say; false on every launch that named a store. It is what decides whether an exit stops the store.
+    -- For an adopted store it turns true only once this launch sends a
+    -- publish to it or chooses it (StoreChosenAtStartup), so an exit before
+    -- then — an early abort, or a signal while waiting for the publish lock —
+    -- leaves it running (StopTheManagedStoreWhenStartupAborts).
     managed_store_held_by_this_board: () -> Boolean
 
     -- Whether this launch started the managed store itself: true from the
@@ -1721,9 +1723,9 @@ rule AdoptAStoreAlreadyOnTheManagedAddress {
         -- ADOPTING IT MAKES IT THIS BOARD'S. From here managed_store_held_by_this_board()
         -- is true, the module check that follows may publish to it, and this
         -- board's exit stops it — exactly as though this board had started
-        -- it. The one exception is an abort before this launch published
-        -- anything, which lets go of an adopted store and leaves it running
-        -- (StopTheManagedStoreWhenStartupAborts). One rule for every managed store, whoever started it, was the
+        -- it. The one exception is the time before this launch publishes to
+        -- it or chooses it: an exit then, an abort or a signal, leaves it
+        -- running (StopTheManagedStoreWhenStartupAborts). One rule for every managed store, whoever started it, was the
         -- operator's decision: a store that sometimes survives the board and
         -- sometimes does not, depending on history the operator cannot see, is
         -- worse than one that always goes. The operator who wants a store that
@@ -2304,8 +2306,10 @@ rule StopTheManagedStoreWhenStartupAborts {
         -- AN ABORT BEFORE THIS LAUNCH PUBLISHED ANYTHING STOPS ONLY A STORE
         -- IT STARTED (aborted_before_publishing): the ownership check
         -- refusing, the hash record unreadable, the publish lock not taken.
-        -- An adopted store is let go of instead — no longer held, so no
-        -- later exit path stops it either — and left running. It is most
+        -- An adopted store is not yet held then
+        -- (managed_store_held_by_this_board), so no exit path stops it, a
+        -- signal during the publish-lock wait included, and it is left
+        -- running. It is most
         -- often another board's store: a lock held past the wait belongs to
         -- that board's publish, and killing every listener on the managed
         -- address would take its store down for a launch that changed
@@ -2725,8 +2729,8 @@ rule AbortWhenTheAgentPortIsTaken {
 -- TheManagedStoreStopsWithItsBoard: every exit this board can run —
 -- a confirmed quit, being retired by a later launch, and every startup abort
 -- after ManagedStoreRequested — stops a managed store this board holds. An
--- abort before this launch published anything lets go of an adopted store
--- first, so it is no longer held (StopTheManagedStoreWhenStartupAborts). The
+-- adopted store is held only once this launch publishes to it or chooses it,
+-- so an exit before then leaves it (StopTheManagedStoreWhenStartupAborts). The
 -- store is never left running by a board that could run its exit, so there is
 -- one lifetime to reason about — the board's — and the only store found
 -- already serving the managed address is one a board could not stop, or one

@@ -1420,12 +1420,7 @@ impl ManagedStore {
     fn stop_after_abort(&self, holder: Holder, published: bool) -> bool {
         match (holder, published) {
             (Holder::Board, true) => self.stop_once(|| self.ports.stop_managed_store()),
-            _ => {
-                if !self.spawned.load(Ordering::SeqCst) {
-                    self.held.store(false, Ordering::SeqCst);
-                }
-                self.stop_spawned_on_exit()
-            }
+            _ => self.stop_spawned_on_exit(),
         }
     }
 
@@ -1433,7 +1428,9 @@ impl ManagedStore {
         let address = self.ports.managed_address();
         match address_action(self.ports.probe_managed_address(), &address) {
             AddressAction::Abort(abort) => return Err(abort),
-            AddressAction::Adopt => self.held.store(true, Ordering::SeqCst),
+            // Held only once this launch publishes to it or chooses it: an
+            // exit before then leaves it running.
+            AddressAction::Adopt => {}
             AddressAction::Start => {
                 // Held from the moment the start is attempted: a store that
                 // launched and then missed the deadline must not come up
@@ -1467,6 +1464,7 @@ impl ManagedStore {
             // recorded" is success.
             self.ports.claim_store_owner();
         }
+        self.held.store(true, Ordering::SeqCst);
         Ok(ManagedStoreReady {
             server: format!("http://{address}"),
             database: MANAGED_DATABASE_NAME.to_string(),
@@ -1503,6 +1501,7 @@ impl ManagedStore {
         if !self.publish_due().map_err(abort)? {
             return Ok(false);
         }
+        self.held.store(true, Ordering::SeqCst);
         let outcome = self.ports.publish_embedded_module();
         if let Err(abort) = after_publish(&outcome) {
             self.stop_after_abort(holder, true);
