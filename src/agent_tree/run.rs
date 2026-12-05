@@ -410,12 +410,11 @@ fn spawn_commit_list_poller(root: PathBuf, base_branch: String) -> CommitReads {
                 Err(_) => true,
             };
             if news {
-                #[allow(
-                    clippy::disallowed_methods,
-                    reason = "remembers only the last good read; the error itself is sent on the next line"
-                )]
-                let good = read.as_ref().ok().cloned();
-                last_sent = good;
+                // Only a good read is remembered; an error is sent below.
+                last_sent = match &read {
+                    Ok(branch) => Some(branch.clone()),
+                    Err(_) => None,
+                };
                 if tx.send(read).is_err() {
                     return;
                 }

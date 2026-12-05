@@ -49,13 +49,7 @@ pub(in crate::tui::ui::kanban) fn render_error_popup(frame: &mut Frame, app: &Ap
         });
     // As tall as the wrapped text plus the border, as ratatui wraps it.
     let wanted = paragraph.line_count(popup_width.saturating_sub(2).max(1)) + 2;
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "saturates: a count past the type's range draws at its maximum"
-    )]
-    let popup_height = u16::try_from(wanted)
-        .unwrap_or(u16::MAX)
-        .clamp(7, area.height.max(7));
+    let popup_height = crate::text::saturating_u16(wanted).clamp(7, area.height.max(7));
     let popup_area = centered_rect(area, popup_width, popup_height);
 
     let block = titled_block(RED, BorderType::Thick, " Error ".to_string());

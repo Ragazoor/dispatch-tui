@@ -105,13 +105,9 @@ impl CommitsSection {
 
     /// Rows the section wants, borders included: the fixed rows plus one per
     /// commit, capped at [`MAX_ROWS`].
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "saturates: a count past the type's range draws at its maximum"
-    )]
     pub fn height(&self) -> u16 {
         let rows = (self.commits.len() + FIXED_ROWS.len()).min(MAX_ROWS);
-        u16::try_from(rows + 2).unwrap_or(u16::MAX)
+        crate::text::saturating_u16(rows + 2)
     }
 }
 

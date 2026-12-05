@@ -11,6 +11,7 @@
 //! **Both surfaces must hold the same `Arc`.** Two instances type-check and
 //! silently serialise nothing.
 
+use crate::unpoisoned::Unpoisoned;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -53,10 +54,7 @@ impl FeedSyncGuard {
     /// perfectly well-formed (the critical sections are a single insert or
     /// remove, so there is no torn intermediate state to recover from).
     fn lock_in_flight(&self) -> std::sync::MutexGuard<'_, HashSet<EpicId>> {
-        match self.in_flight.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        }
+        self.in_flight.lock_unpoisoned()
     }
 }
 

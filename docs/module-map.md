@@ -120,6 +120,8 @@ lifecycle (`managed_store.rs`), generated `bindings/` and snapshot tooling.
 | `src/startup_abort.rs` | `StartupAbort`, every reason the board stops before it draws. A leaf module, so `host_file` and `spacetime::managed_store` return it without depending on `startup`; the operator wording (`StartupAbort::message`) stays in `src/startup/launch.rs` |
 | `src/host_file/` | `host.json`, this install's identity file, written whole by rename. See `docs/specs/host.allium` |
 | `src/keybindings.rs`, `src/keybindings/` | The keybinding table (`KEY_BINDINGS`, in `src/keybindings/table.rs`): the one place every key is declared, read by the key handlers, the `?` overlay and `keybinding_search`. `src/keybindings/overrides.rs` loads the user's `keybindings.json` from the data directory and merges its accepted entries into the table each process uses (`load_key_table`); `src/keybindings/overrides/set.rs` writes it for `keybinding_set` with the same checks (`set_key_overrides`). `src/runtime/prefix_keys.rs` binds the board's tmux prefix keys from the `tmux.global` rows of the table it loaded. See `docs/specs/keybindings.allium` |
+| `src/env.rs` | `env_var(name)`: an environment variable, unset or non-UTF-8 reading as `None` |
+| `src/patterns.rs` | `hardcoded_regex(pattern)`: compile a regex literal from the source, panicking on a bad one |
 | `src/notify.rs` | `notify(tx, msg)`: a channel send that drops the message once the receiver has shut down |
 | `src/unpoisoned.rs` | `Unpoisoned`/`RwUnpoisoned`: take a `Mutex` or `RwLock` even when a panicking thread poisoned it |
 | `src/backoff.rs` | Exponential backoff shared by the PR poller and the board's store connection |

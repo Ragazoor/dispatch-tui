@@ -1218,9 +1218,9 @@ impl TuiRuntime {
 
     /// Tie a detached task's life to this runtime: it is aborted on drop.
     fn abort_on_drop(&self, handle: &tokio::task::JoinHandle<()>) {
-        if let Ok(mut tasks) = self.background_tasks.lock() {
-            tasks.push(handle.abort_handle());
-        }
+        self.background_tasks
+            .lock_unpoisoned()
+            .push(handle.abort_handle());
     }
 
     /// Wire the services, the feed runner and the message channel around an

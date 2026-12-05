@@ -980,7 +980,8 @@ impl ManagedStorePorts for SpacetimeManagedStore {
     }
 
     fn start_managed_store(&self) -> Result<(), String> {
-        *lock(&self.log_mark) = std::fs::metadata(&self.layout.log_path).map_or(0, |m| m.len());
+        *self.log_mark.lock_unpoisoned() =
+            std::fs::metadata(&self.layout.log_path).map_or(0, |m| m.len());
         let child = self
             .spawner
             .spawn(
@@ -993,7 +994,7 @@ impl ManagedStorePorts for SpacetimeManagedStore {
         let group = child.id();
         // Tracked from the moment it exists, so a store that then misses the
         // deadline is still stopped.
-        *lock(&self.child) = Some(child);
+        *self.child.lock_unpoisoned() = Some(child);
 
         let deadline = Instant::now() + self.start_timeout;
         loop {
@@ -1001,7 +1002,7 @@ impl ManagedStorePorts for SpacetimeManagedStore {
             // board's store on the port would otherwise pass for ours.
             let answering = probe_address(&self.layout.address, PROBE_TIMEOUT)
                 == ManagedAddressState::StoreAnswering;
-            if let Some(child) = lock(&self.child).as_mut() {
+            if let Some(child) = self.child.lock_unpoisoned().as_mut() {
                 if let Ok(Some(status)) = child.try_wait() {
                     return Err(format!(
                         "`spacetime start` exited with {status} (see {})",
@@ -1142,7 +1143,7 @@ impl ManagedStorePorts for SpacetimeManagedStore {
 
     fn managed_store_failed_to_save(&self) -> bool {
         use std::io::{Seek, SeekFrom};
-        let mut mark = lock(&self.log_mark);
+        let mut mark = self.log_mark.lock_unpoisoned();
         let Ok(mut file) = std::fs::File::open(&self.layout.log_path) else {
             return false;
         };
@@ -1173,7 +1174,7 @@ impl ManagedStorePorts for SpacetimeManagedStore {
 
 impl SpacetimeManagedStore {
     fn stop(&self, scan_port: bool) -> bool {
-        let mut tracked = lock(&self.child).take();
+        let mut tracked = self.child.lock_unpoisoned().take();
         let (mut pids, unlisted) =
             match scan_port.then(|| listener_pids(&*self.runner, &self.layout.address)) {
                 Some(Ok(pids)) => (pids, None),
@@ -1379,10 +1380,6 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock_unpoisoned()
-}
-
 // ---------------------------------------------------------------------------
 // The orchestrator
 // ---------------------------------------------------------------------------
@@ -1447,7 +1444,7 @@ impl ManagedStore {
     }
 
     fn stop_once(&self, stop: impl FnOnce() -> bool) -> bool {
-        let _restart = lock(&self.restart);
+        let _restart = self.restart.lock_unpoisoned();
         *self.stopped.get_or_init(|| {
             let in_time = stop();
             if !in_time {
@@ -1587,7 +1584,7 @@ impl ManagedStore {
         if !self.held_by_this_board() || !self.ports.managed_store_failed_to_save() {
             return HealthOutcome::Healthy;
         }
-        let _restart = lock(&self.restart);
+        let _restart = self.restart.lock_unpoisoned();
         // Again under the lock: an exit may have stopped the store between
         // the check above and here, and a start now would leave a store
         // nobody holds.

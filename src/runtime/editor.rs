@@ -207,10 +207,7 @@ impl TuiRuntime {
         kind: EditKind,
     ) -> Option<tokio::task::JoinHandle<()>> {
         // Enforce "one editor at a time".
-        let mut guard = match self.editor_session.lock() {
-            Ok(g) => g,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut guard = self.editor_session.lock_unpoisoned();
         if guard.is_some() {
             app.update(Message::System(
                 crate::tui::messages::SystemMessage::StatusInfo(
@@ -698,20 +695,10 @@ fn disarm_window_cleanup(slot: &Arc<Mutex<Option<EditorSession>>>) {
 }
 
 fn clear_session_slot(slot: &Arc<Mutex<Option<EditorSession>>>) {
-    match slot.lock() {
-        Ok(mut g) => {
-            // Take the session out and drop it outside the lock so Drop
-            // side-effects (tempfile removal, kill-window) don't run while
-            // holding the mutex.
-            let taken = g.take();
-            drop(g);
-            drop(taken);
-        }
-        Err(poisoned) => {
-            let mut g = poisoned.into_inner();
-            g.take();
-        }
-    }
+    // Dropped outside the lock, so the session's Drop side-effects (tempfile
+    // removal, kill-window) do not run while holding the mutex.
+    let taken = slot.lock_unpoisoned().take();
+    drop(taken);
 }
 
 #[cfg(test)]

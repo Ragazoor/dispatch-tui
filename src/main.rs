@@ -538,22 +538,24 @@ async fn cmd_agent_tree(
     // stderr — they go to `app.log` next to the database, like the board's.
     // Without this every `tracing::warn!` in the renderer went nowhere, which
     // included the only report of a file it could not open.
+    init_renderer_log(data_dir);
+    dispatch_tui::cli::agent_tree::run(data_dir, board_port, task_id).await
+}
+
+/// [`init_app_log_subscriber`] for a pane renderer, which owns the alternate
+/// screen and so has no stderr to report a failure on.
+fn init_renderer_log(data_dir: &std::path::Path) {
     #[allow(
         clippy::let_underscore_must_use,
         reason = "a renderer that cannot open its log still renders"
     )]
     let _ = init_app_log_subscriber(data_dir);
-    dispatch_tui::cli::agent_tree::run(data_dir, board_port, task_id).await
 }
 
 /// The side pane in an orchestrator's window. Same alternate-screen
 /// constraint as [`cmd_agent_tree`], so the same best-effort log redirection.
 async fn cmd_epic_pane(data_dir: &std::path::Path, board_port: u16, epic_id: i64) -> Result<()> {
-    #[allow(
-        clippy::let_underscore_must_use,
-        reason = "a renderer that cannot open its log still renders"
-    )]
-    let _ = init_app_log_subscriber(data_dir);
+    init_renderer_log(data_dir);
     dispatch_tui::agent_tree::epic_pane::run(
         data_dir,
         board_port,
@@ -569,11 +571,7 @@ async fn cmd_agent_diff(
     board_port: u16,
     task_id: TaskId,
 ) -> Result<()> {
-    #[allow(
-        clippy::let_underscore_must_use,
-        reason = "a renderer that cannot open its log still renders"
-    )]
-    let _ = init_app_log_subscriber(data_dir);
+    init_renderer_log(data_dir);
     dispatch_tui::cli::agent_diff::run(data_dir, board_port, task_id).await
 }
 

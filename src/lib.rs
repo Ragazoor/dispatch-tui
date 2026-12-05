@@ -20,6 +20,7 @@ pub mod clock;
 pub mod dispatch;
 pub mod editor;
 pub mod embeddings;
+mod env;
 pub(crate) mod epic_header;
 pub(crate) mod epic_tree;
 pub mod feed;
@@ -32,6 +33,7 @@ pub mod mcp;
 pub mod models;
 mod notify;
 pub(crate) mod palette;
+mod patterns;
 pub mod plan;
 pub mod process;
 pub mod runtime;
@@ -68,14 +70,10 @@ pub(crate) fn usable_home(home: Option<&str>) -> Option<&str> {
 /// `storage.allium: DataDirectory`'s default, or an error naming the home
 /// directory when there is none. Resolve it at the edge of a command that
 /// needs it and pass the result inward.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "an unset or non-UTF-8 variable counts as unset"
-)]
 pub fn default_data_dir() -> anyhow::Result<std::path::PathBuf> {
     data_dir_from(
         std::env::var_os("XDG_DATA_HOME"),
-        std::env::var("HOME").ok(),
+        crate::env::env_var("HOME"),
     )
     .ok_or_else(|| {
         anyhow::anyhow!(

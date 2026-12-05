@@ -215,12 +215,8 @@ fn build_task_col_data(input: TaskColInput<'_>) -> TaskColData {
 }
 
 /// The indent of a group at `depth`, in cells.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "saturates: a count past the type's range draws at its maximum"
-)]
 fn indent_cells(depth: usize) -> u16 {
-    u16::try_from(crate::epic_header::epic_indent(depth)).unwrap_or(u16::MAX)
+    crate::text::saturating_u16(crate::epic_header::epic_indent(depth))
 }
 
 // ---------------------------------------------------------------------------

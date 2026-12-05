@@ -125,14 +125,10 @@ async fn open_cli_store_checked(
     // published on its session, then the record a board left in this data
     // directory, then the managed address (`CliCommandsReachTheStoreWithoutManagingIt`).
     // The environment is read here too, so a blank flag falls through to it.
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "an unset or non-UTF-8 variable counts as unset"
-    )]
     let server = crate::startup::cli_store_server(
         server,
-        std::env::var(crate::startup::STORE_SERVER_ENV).ok(),
-        std::env::var(crate::startup::BOARD_STORE_ENV).ok(),
+        crate::env::env_var(crate::startup::STORE_SERVER_ENV),
+        crate::env::env_var(crate::startup::BOARD_STORE_ENV),
         data_dir,
     );
     let host_id = open_with_cli_identity(data_dir).await?;

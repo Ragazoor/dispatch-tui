@@ -337,16 +337,8 @@ pub(crate) fn run_bounded(
     stdin: Option<&str>,
     timeout: Duration,
 ) -> Result<Output> {
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "an unset or non-UTF-8 variable counts as unset"
-    )]
-    let ambient_ssh = std::env::var("GIT_SSH_COMMAND").ok();
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "an unset or non-UTF-8 variable counts as unset"
-    )]
-    let ambient_askpass = std::env::var("SSH_ASKPASS_REQUIRE").ok();
+    let ambient_ssh = crate::env::env_var("GIT_SSH_COMMAND");
+    let ambient_askpass = crate::env::env_var("SSH_ASKPASS_REQUIRE");
     use std::io::Write;
 
     let mut command = std::process::Command::new(program);
@@ -708,14 +700,8 @@ impl ProcessRunner for RealProcessRunner {
         Ok(None)
     }
 
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "an unset or non-UTF-8 variable counts as unset"
-    )]
     fn board_cargo_build_jobs(&self) -> Option<String> {
-        std::env::var("CARGO_BUILD_JOBS")
-            .ok()
-            .filter(|jobs| !jobs.trim().is_empty())
+        crate::env::env_var("CARGO_BUILD_JOBS").filter(|jobs| !jobs.trim().is_empty())
     }
 
     fn available_cores(&self) -> usize {

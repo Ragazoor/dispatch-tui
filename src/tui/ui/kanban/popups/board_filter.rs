@@ -71,21 +71,10 @@ fn filter_layout(
     // `.clamp(MIN_POPUP_HEIGHT, ceiling)` would panic on `min > max`, and
     // render code must never panic.
     let ceiling = area.height.saturating_sub(4);
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "saturates: a count past the type's range draws at its maximum"
-    )]
-    let popup_height = u16::try_from(wanted_height)
-        .unwrap_or(u16::MAX)
-        .clamp(MIN_POPUP_HEIGHT.min(ceiling), ceiling);
+    let popup_height =
+        crate::text::saturating_u16(wanted_height).clamp(MIN_POPUP_HEIGHT.min(ceiling), ceiling);
     // In u32: `width * 70` overflows u16 on a terminal past 936 columns.
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "saturates: a count past the type's range draws at its maximum"
-    )]
-    let popup_width = u16::try_from(u32::from(area.width) * 70 / 100)
-        .unwrap_or(u16::MAX)
-        .clamp(30, 60);
+    let popup_width = crate::text::saturating_u16(u32::from(area.width) * 70 / 100).clamp(30, 60);
 
     let content_height = popup_height.saturating_sub(BORDER_ROWS as u16) as usize;
     let budget = content_height.saturating_sub(non_list_rows);

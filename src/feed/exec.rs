@@ -139,15 +139,11 @@ pub async fn run_feed_command_bounded(
     // prompt (ssh passphrase) fails at once instead of reading as a timeout.
     crate::process::detach_from_terminal(&mut command);
     let mut command = tokio::process::Command::from(command);
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "an unset or non-UTF-8 variable counts as unset"
-    )]
     let spawned = command
         // Same non-interactive environment as `run_bounded`.
         .envs(crate::process::non_interactive_env(
-            std::env::var("GIT_SSH_COMMAND").ok().as_deref(),
-            std::env::var("SSH_ASKPASS_REQUIRE").ok().as_deref(),
+            crate::env::env_var("GIT_SSH_COMMAND").as_deref(),
+            crate::env::env_var("SSH_ASKPASS_REQUIRE").as_deref(),
         ))
         .kill_on_drop(true)
         .stdin(std::process::Stdio::null())
@@ -166,8 +162,10 @@ pub async fn run_feed_command_bounded(
     // reads are cut short after the child exits.
     let mut out_buf = Vec::new();
     let mut err_buf = Vec::new();
-    // Its waits run under `tokio::time::timeout(timeout, run)` below.
-    #[allow(clippy::disallowed_methods)]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "its child waits run under tokio::time::timeout(timeout, run) below"
+    )]
     let run = async {
         let reads = async {
             tokio::join!(

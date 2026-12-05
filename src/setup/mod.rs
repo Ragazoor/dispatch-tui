@@ -112,12 +112,8 @@ pub(super) fn home_dir_from_value(home: Option<&str>) -> Result<PathBuf> {
 /// Not every `$HOME` reader in the crate goes through here:
 /// `crate::default_data_dir` reports an absence itself. Both apply the one
 /// test, `crate::usable_home`.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "an unset or non-UTF-8 variable counts as unset"
-)]
 pub fn home_dir() -> Result<PathBuf> {
-    home_dir_from_value(std::env::var("HOME").ok().as_deref())
+    home_dir_from_value(crate::env::env_var("HOME").as_deref())
 }
 
 pub(super) fn read_json_file(path: &std::path::Path) -> Result<Option<Value>> {

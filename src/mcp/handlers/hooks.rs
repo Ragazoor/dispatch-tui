@@ -7,6 +7,7 @@
 //! for across as many processes as there are live agent sessions.
 
 use crate::notify::notify;
+use crate::unpoisoned::Unpoisoned;
 use std::sync::Arc;
 
 use axum::{
@@ -329,11 +330,7 @@ pub async fn handle_pane_resume(
 pub(super) fn first_undecodable_warning(task_id: TaskId) -> bool {
     static WARNED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<i64>>> =
         std::sync::LazyLock::new(Default::default);
-    match WARNED.lock() {
-        Ok(mut warned) => warned.insert(task_id.0),
-        // A poisoned set only means a warning too many.
-        Err(_) => true,
-    }
+    WARNED.lock_unpoisoned().insert(task_id.0)
 }
 
 async fn observe(state: &McpState, event: ObservedEvent) -> ObserveOutcome {

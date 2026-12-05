@@ -129,11 +129,7 @@ pub fn hold_commands<S: AsRef<str>>(
 pub fn hold_commands_for_this_machine() -> &'static [HoldCommand] {
     static CACHED: std::sync::OnceLock<Vec<HoldCommand>> = std::sync::OnceLock::new();
     CACHED.get_or_init(|| {
-        #[allow(
-            clippy::disallowed_methods,
-            reason = "an unset or non-UTF-8 variable counts as unset"
-        )]
-        let desktops = desktop_vars(|name| std::env::var(name).ok());
+        let desktops = desktop_vars(crate::env::env_var);
         hold_commands(
             &desktops,
             crate::process::program_on_path("gnome-session-inhibit"),

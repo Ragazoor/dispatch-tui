@@ -105,13 +105,13 @@ pub fn resolve_host_label_interactively(
 /// accept-with-enter path indistinguishable from a blank answer.
 #[allow(
     clippy::disallowed_methods,
-    reason = "an unreadable hostname file falls back to the next source; an unset or non-UTF-8 variable counts as unset"
+    reason = "an unreadable hostname file falls back to the next source"
 )]
 pub(crate) fn machine_hostname() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .or_else(|| std::env::var("HOSTNAME").ok().filter(|s| !s.is_empty()))
+        .or_else(|| crate::env::env_var("HOSTNAME").filter(|s| !s.is_empty()))
         .unwrap_or_else(|| "unknown-host".to_string())
 }
