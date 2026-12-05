@@ -42,7 +42,7 @@ rule ClassifyAgentActivity {
     when: core/Tick()
     for task in core/Tasks where status = running and current_window != null and is_locally_owned and sub_status not in {crashed, conflict}:
         ensures:
-            if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at > current_agent(task).last_pre_tool_use_at):
+            if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at >= current_agent(task).last_pre_tool_use_at):
                 task.sub_status = needs_input
             else if current_agent(task).live_subagents > 0 or current_agent(task).waiting_on_background:
                 task.sub_status = active
@@ -58,6 +58,13 @@ rule ClassifyAgentActivity {
         -- and conflict detectors respectively, never overridden here.
         -- The wallclock Staleness enum (Fresh/Aging/Stale at 3d/7d) is
         -- independent — it decorates card ages.
+        -- A notification stamped in the same second as the last activity
+        -- wins (>=). Both stamps have second precision, and every raise
+        -- the hook script sends follows an activity stamp within
+        -- milliseconds: the AskUserQuestion PreToolUse, and the
+        -- PostToolUse Claude Code fires for the cancelled tool just before
+        -- an Interrupt. The answer that ends a block is a person's, and
+        -- comes in a later second.
         -- Every transition into running stamps last_pre_tool_use_at = now
         -- (DispatchTask on Backlog→Running, ResumeTask on resume, and the
         -- manual move handler on a transition into Running of a task that has
@@ -933,7 +940,7 @@ rule HookNotification {
     requires: task.host = null or task.host.owner = caller()
 
     ensures:
-        if (kind = null or kind in {permission_prompt, elicitation_dialog})
+        if (kind = null or kind in {permission_prompt, elicitation_dialog, interrupt})
             or (kind = idle_prompt and (not exists agent or (agent.live_subagents = 0 and not agent.waiting_on_background))):
             -- Raise: agent is genuinely blocked (or the payload carries no
             -- notification_type, which reads as "needs input" as a safe
@@ -1055,6 +1062,9 @@ rule HookNotification {
         -- because that fires on the transition into needs_input. When the agent
         -- resumes after a raise, HookPreToolUse resets sub_status to active.
         --
+        -- Notification(interrupt) never comes from a Claude Code
+        -- Notification hook. HookInterrupt sends it.
+        --
         -- Not every Notification(elicitation_dialog) originates in a Claude
         -- Code Notification hook. The shell hook also synthesises one from a
         -- PreToolUse for the AskUserQuestion tool, which raises no
@@ -1075,6 +1085,35 @@ rule HookNotification {
         -- lifecycle steps that agents must not perform on their own.
 }
 
+
+-- Claude Code fires its Interrupt hook when an interrupt ends the main
+-- conversation's turn, and fires no Stop for that turn.
+rule HookInterrupt {
+    when: Interrupt(task, source)
+    requires: task.status = running
+
+    ensures:
+        if source = user:
+            Notification(task, interrupt)
+
+    @guidance
+        -- The task-status-hook reads the payload's `source` and, for
+        -- `user`, calls `dispatch hook <id> notification --kind interrupt`.
+        -- A person pressed Esc or sent a stop, so the agent now waits for
+        -- them: the card shows needs input, and an orchestrator of its epic
+        -- is woken by the move (OrchestratorWakeEvents). Before this rule
+        -- the card read active and then went stale ten minutes later.
+        --
+        -- `session` (another session's Claude stopped it, as an
+        -- orchestrator may) and `system` (a permission check or a plugin)
+        -- send nothing: the agent waits on no person. A refusal that ends
+        -- the turn is the job of a later refusal report, not this rule.
+        --
+        -- The next UserPromptSubmit stamps activity and clears the raise
+        -- through ClassifyAgentActivity, like the answer to any other raise.
+        -- A `dispatch` binary that predates the kind reads it as unknown,
+        -- which raises too (NotificationBehavior's fallback).
+}
 rule HookPeerMessageSent {
     -- Fires when a task's agent calls Claude Code's native `SendMessage`
     -- tool. Dispatch never performs this delivery itself —

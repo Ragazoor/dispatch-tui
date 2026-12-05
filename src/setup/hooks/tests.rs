@@ -525,6 +525,42 @@ fn hook_forwards_session_start_as_clear() {
 
 #[cfg(unix)]
 #[test]
+fn hook_raises_needs_input_when_a_person_interrupts_the_turn() {
+    let (_tmp, repo, script_path, observed, path_env) = spawn_hook_harness("224-esc");
+    let payload = format!(
+        r#"{{"cwd":"{}","hook_event_name":"Interrupt","source":"user","reason":"stop","via":"terminal"}}"#,
+        repo.display()
+    );
+    invoke_hook(&script_path, &repo, &path_env, &payload);
+
+    let log = std::fs::read_to_string(&observed).unwrap_or_default();
+    assert!(
+        log.contains("hook 224 notification --kind interrupt"),
+        "a person's interrupt must raise needs_input; got: {log:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn hook_reports_nothing_when_a_session_or_the_system_interrupts() {
+    for source in ["session", "system"] {
+        let (_tmp, repo, script_path, observed, path_env) = spawn_hook_harness("225-esc");
+        let payload = format!(
+            r#"{{"cwd":"{}","hook_event_name":"Interrupt","source":"{source}","reason":"stop"}}"#,
+            repo.display()
+        );
+        invoke_hook(&script_path, &repo, &path_env, &payload);
+
+        let log = std::fs::read_to_string(&observed).unwrap_or_default();
+        assert!(
+            log.is_empty(),
+            "source {source}: expected no call; got: {log:?}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn hook_ignores_subagent_event_without_agent_id() {
     let (_tmp, repo, script_path, observed, path_env) = spawn_hook_harness("223-noid");
     let payload = format!(
@@ -767,6 +803,16 @@ fn hooks_json_registers_user_prompt_submit_hook() {
     assert!(
         commands.iter().any(|c| c.contains("task-status-hook")),
         "task-status-hook must be registered under UserPromptSubmit"
+    );
+}
+
+#[test]
+fn hooks_json_registers_interrupt_hook() {
+    let value = hooks_json_value();
+    let commands = hook_commands_for_event(&value, "Interrupt");
+    assert!(
+        commands.iter().any(|c| c.contains("task-status-hook")),
+        "task-status-hook must be registered under Interrupt"
     );
 }
 

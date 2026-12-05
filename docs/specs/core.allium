@@ -352,6 +352,9 @@ enum ColumnSection {
 -- `agent_completed` are intentionally excluded: dispatch runs a plain `claude`
 -- process in tmux, never `claude agents`, so those values never reach the hook.
 -- See HookNotification in agent-health.allium for how each value is classified.
+-- `interrupt` is not a Claude Code notification_type: the task-status-hook
+-- sends it for Claude Code's Interrupt hook when a person stopped the turn
+-- (HookInterrupt in agent-health.allium).
 enum NotificationKind {
     permission_prompt       -- agent is blocked on a permission decision
     idle_prompt             -- agent has gone idle awaiting human input
@@ -359,6 +362,7 @@ enum NotificationKind {
     elicitation_dialog      -- agent is asking a question / showing a form
     elicitation_complete    -- an elicitation just resolved
     elicitation_response    -- an elicitation response was received
+    interrupt               -- the operator stopped the agent's turn; dispatch's own kind, see below
 }
 
 -- LearningScope identifies what context a learning applies to.

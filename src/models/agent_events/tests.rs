@@ -52,6 +52,16 @@ fn pre_tool_use_after_notification_classifies_active() {
 }
 
 #[test]
+fn notification_in_the_same_second_as_activity_classifies_waiting() {
+    let now = Utc::now();
+    let second = at(1, now);
+    assert_eq!(
+        classify_agent_activity(Some(second), Some(second), 0, now),
+        AgentActivity::Waiting
+    );
+}
+
+#[test]
 fn notification_only_classifies_waiting() {
     let now = Utc::now();
     assert_eq!(
@@ -133,6 +143,7 @@ mod notification_kind_tests {
                 "elicitation_response",
                 NotificationKind::ElicitationResponse,
             ),
+            ("interrupt", NotificationKind::Interrupt),
         ] {
             assert_eq!(NotificationKind::parse(raw), Some(kind));
         }
@@ -160,6 +171,7 @@ mod notification_kind_tests {
             None,
             Some(NotificationKind::PermissionPrompt),
             Some(NotificationKind::ElicitationDialog),
+            Some(NotificationKind::Interrupt),
         ] {
             assert_eq!(
                 NotificationWrite::from_kind(kind),

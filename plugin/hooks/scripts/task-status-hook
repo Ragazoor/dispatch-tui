@@ -175,6 +175,15 @@ case "$EVENT" in
             dispatch hook "$ID" notification
         fi
         ;;
+    Interrupt)
+        # Claude Code fires no Stop for an interrupted turn. Only a person's
+        # stop leaves the agent waiting on someone (HookInterrupt in
+        # docs/specs/agent-health.allium).
+        SOURCE=$(echo "$INPUT" | jq -r '.source // empty')
+        if [ "$SOURCE" = "user" ]; then
+            dispatch hook "$ID" notification --kind interrupt
+        fi
+        ;;
     UserPromptSubmit)   dispatch hook "$ID" user_prompt_submit ;;
     SubagentStart|SubagentStop)
         # Subagent lifecycle. Deliberately does NOT fire `dispatch hook

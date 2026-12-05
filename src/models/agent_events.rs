@@ -213,6 +213,9 @@ pub enum NotificationKind {
     ElicitationComplete,
     /// An elicitation response was received.
     ElicitationResponse,
+    /// A person stopped the agent's turn. Dispatch's own kind: the hook
+    /// script sends it for Claude Code's `Interrupt` hook.
+    Interrupt,
 }
 
 impl NotificationKind {
@@ -224,6 +227,7 @@ impl NotificationKind {
             "elicitation_dialog" => Some(Self::ElicitationDialog),
             "elicitation_complete" => Some(Self::ElicitationComplete),
             "elicitation_response" => Some(Self::ElicitationResponse),
+            "interrupt" => Some(Self::Interrupt),
             _ => None,
         }
     }
@@ -232,9 +236,10 @@ impl NotificationKind {
     /// `NotificationBehavior` and `HookNotification` in `agent-health.allium`.
     pub fn behavior(self) -> NotificationBehavior {
         match self {
-            Self::PermissionPrompt | Self::IdlePrompt | Self::ElicitationDialog => {
-                NotificationBehavior::Raise
-            }
+            Self::PermissionPrompt
+            | Self::IdlePrompt
+            | Self::ElicitationDialog
+            | Self::Interrupt => NotificationBehavior::Raise,
             Self::ElicitationComplete | Self::ElicitationResponse => NotificationBehavior::Clear,
             Self::AuthSuccess => NotificationBehavior::Ignore,
         }
@@ -356,8 +361,8 @@ pub fn classify_agent_activity(
     now: chrono::DateTime<chrono::Utc>,
 ) -> AgentActivity {
     if let Some(notif) = last_notification_at {
-        let notif_is_newer = last_pre_tool_use_at.is_none_or(|p| notif > p);
-        if notif_is_newer {
+        let notif_is_not_older = last_pre_tool_use_at.is_none_or(|p| notif >= p);
+        if notif_is_not_older {
             return AgentActivity::Waiting;
         }
     }
