@@ -492,10 +492,11 @@ rule BoardRunsItsOrchestrators {
         -- items, ready marks, task changes, log entries and dispatch requests
         -- that its wakes, its summary ask and its give-up read) as one
         -- consistent read, so a row that changes between two of those reads
-        -- cannot drive an action. No part of a tick reads the rows again
-        -- later: a connection lost mid-tick empties the board's rows, and a
-        -- wake that compared against that empty read would send false events
-        -- (a ready mark cleared, an item gone) and remember them as seen.
+        -- cannot drive an action. The wakes, the summary ask and the give-up
+        -- do not read the rows again later: a connection lost mid-tick
+        -- empties the board's rows, and a wake that compared against that
+        -- empty read would send false events (a ready mark cleared, an item
+        -- gone) and remember them as seen.
         --
         -- An open the operator asked for (OrchestratorKey) that a held or
         -- skipped tick does not serve is reported to the board as not

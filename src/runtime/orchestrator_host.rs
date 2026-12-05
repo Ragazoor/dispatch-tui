@@ -585,12 +585,14 @@ impl OrchestratorHost {
             if self.still_held(o.epic_id, &line, now) {
                 continue;
             }
+            let held_before = self.held_line(o.epic_id).as_deref() == Some(line.as_str());
             let sent = self.start_send(o, line.clone());
-            sends.push((o, seen, line, sent));
+            sends.push((o, seen, line, held_before, sent));
         }
-        for (o, seen, line, sent) in sends {
+        for (o, seen, line, held_before, sent) in sends {
             let sent = sent.await;
-            let held = matches!(&sent, Ok(Err(e)) if e.downcast_ref::<Held>().is_some());
+            let held =
+                held_before || matches!(&sent, Ok(Err(e)) if e.downcast_ref::<Held>().is_some());
             if self.report_send(o, sent) {
                 self.commit_seen(o.epic_id, seen);
             } else {
@@ -602,6 +604,13 @@ impl OrchestratorHost {
 
     /// `line` is the wake the session last held, and the retry wait since
     /// that send has not passed.
+    fn held_line(&self, epic: EpicId) -> Option<String> {
+        self.wake_states()
+            .get(&epic)
+            .and_then(|s| s.held.as_ref())
+            .map(|h| h.line.clone())
+    }
+
     fn still_held(&self, epic: EpicId, line: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
         self.wake_states()
             .get(&epic)
@@ -2531,6 +2540,40 @@ mod tests {
         assert!(again[0].contains("has waited in review"), "{again:?}");
     }
 
+    /// agent-health.allium: WakeTheOrchestrator — a resend of a held line
+    /// that fails another way, here with no session to take it, keeps the
+    /// wait.
+    #[tokio::test]
+    async fn a_held_line_whose_resend_fails_keeps_its_wait() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (db, epic, row, host, _heard) = reviewed_epic_host(tmp.path()).await;
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        let reads = snapshot(&db).await;
+        let due = chrono::Utc::now() + chrono::Duration::hours(25);
+        let sessions = tmp.path().join("sessions");
+        let parked = fake::holding_session(&sessions, &row.name);
+        host.wake_live(&host_id, &[&row], &reads, due).await;
+        assert_eq!(received(&parked).len(), 1);
+        std::fs::remove_dir_all(&sessions).unwrap();
+
+        let retry = due + chrono::Duration::minutes(5);
+        host.wake_live(&host_id, &[&row], &reads, retry).await;
+
+        assert!(host.wake_states()[&epic].held.is_some());
+        let parked = fake::holding_session(&sessions, &row.name);
+        host.wake_live(
+            &host_id,
+            &[&row],
+            &reads,
+            retry + chrono::Duration::minutes(1),
+        )
+        .await;
+        assert!(
+            received(&parked).is_empty(),
+            "the failed resend started the wait again"
+        );
+    }
+
     /// agent-health.allium: WakeTheOrchestrator — while a wake is held, a
     /// line with other events goes out at once.
     #[tokio::test]
@@ -2600,6 +2643,37 @@ mod tests {
         host.wake_live(&host_id, &[&row], &reads, now).await;
 
         assert!(received(&orchestrator_inbox).is_empty());
+    }
+
+    /// orchestrators.allium: BoardRunsItsOrchestrators — the summary wait
+    /// reads the log from the tick's snapshot, so a connection lost mid-tick
+    /// does not hide the summary that lets the session end.
+    #[tokio::test]
+    async fn a_connection_lost_mid_tick_still_sees_the_summary() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (db, epic, row, host, _heard) = reviewed_epic_host(tmp.path()).await;
+        let now = chrono::Utc::now();
+        host.wake_states().entry(epic).or_default().summary_ask = Some(SummaryAsk {
+            at: now,
+            log_then: 0,
+        });
+        for t in snapshot(&db).await.tasks {
+            db.patch_task(
+                t.id,
+                &crate::models::TaskPatch::new().status(TaskStatus::Done),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap();
+        }
+        db.record_orchestrator_summary(&row.name, "all done")
+            .await
+            .unwrap();
+        let reads = snapshot(&db).await;
+
+        db.lose_the_connection();
+
+        assert!(host.summary_lets_it_end(&row, &reads, now).await);
     }
 
     fn errors(

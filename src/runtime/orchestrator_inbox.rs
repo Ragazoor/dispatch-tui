@@ -107,7 +107,10 @@ fn not_delivered(line: &str) -> Option<anyhow::Error> {
         "held" => Some(anyhow::Error::new(Held {
             cause: field("cause"),
         })),
-        "dropped" => Some(anyhow::anyhow!("dropped ({})", field("outcome"))),
+        "dropped" => Some(match field("reason").as_str() {
+            "" => anyhow::anyhow!("dropped ({})", field("outcome")),
+            reason => anyhow::anyhow!("dropped ({}: {reason})", field("outcome")),
+        }),
         _ => None,
     }
 }
