@@ -102,7 +102,7 @@ pub fn reconcile_diff_pane(
             let command = diff_command(data_dir, task_id, runner);
             show_in_lower_pane(
                 my_pane,
-                existing.map(|(pane, _)| pane),
+                existing,
                 worktree,
                 &command,
                 PANE_CONTENT_DIFF,
@@ -141,7 +141,7 @@ pub fn show_in_editor(
     }
     let mut command = editor.to_vec();
     command.push(file.to_string_lossy().into_owned());
-    let existing = existing_lower_pane(my_pane, runner)?.map(|(pane, _)| pane);
+    let existing = existing_lower_pane(my_pane, runner)?;
     show_in_lower_pane(
         my_pane,
         existing,
@@ -152,12 +152,16 @@ pub fn show_in_editor(
     )
 }
 
-/// Run `command` in the lower pane: respawn `existing` (a pane we created), or
-/// split a fresh one below `my_pane` when there is none. Then record what it
-/// runs and move focus to it (`FocusFollowsTheOpenedFile`).
+/// Run `command` in the lower pane: respawn `existing` (a pane we created,
+/// with whether it runs the editor), or split a fresh one below `my_pane` when
+/// there is none. Then move focus to it (`FocusFollowsTheOpenedFile`).
+///
+/// The content mark is ordered so an editor never sits under a diff mark,
+/// which the close path would read as a pane to kill
+/// (`OpenAgentTreeFileInEditor`'s guidance).
 fn show_in_lower_pane(
     my_pane: &PaneId,
-    existing: Option<PaneId>,
+    existing: Option<(PaneId, bool)>,
     worktree: &Path,
     command: &[String],
     content: &str,
@@ -165,9 +169,21 @@ fn show_in_lower_pane(
 ) -> Result<()> {
     let cwd = worktree.to_string_lossy();
     let argv: Vec<&str> = command.iter().map(String::as_str).collect();
+    let editor = content == PANE_CONTENT_EDITOR;
     let pane = match existing {
-        Some(pane) => {
-            tmux::respawn_pane_running(&pane, &cwd, &argv, runner)?;
+        Some((pane, runs_editor)) => {
+            if editor {
+                mark_editor(&pane, runner)?;
+            }
+            if let Err(e) = tmux::respawn_pane_running(&pane, &cwd, &argv, runner) {
+                if editor && !runs_editor {
+                    mark_content_logged(&pane, PANE_CONTENT_DIFF, runner);
+                }
+                return Err(e);
+            }
+            if !editor {
+                mark_content_logged(&pane, content, runner);
+            }
             pane
         }
         None => {
@@ -179,10 +195,19 @@ fn show_in_lower_pane(
                 runner,
             )?;
             mark_diff_pane(&pane, runner);
+            if editor {
+                if let Err(e) = mark_editor(&pane, runner) {
+                    if let Err(kill) = tmux::kill_pane(&pane, runner) {
+                        tracing::warn!(%pane, error = %kill, "failed to kill an editor pane that could not be marked");
+                    }
+                    return Err(e);
+                }
+            } else {
+                mark_content_logged(&pane, content, runner);
+            }
             pane
         }
     };
-    mark_content(&pane, content, runner);
     focus(&pane, runner);
     Ok(())
 }
@@ -223,11 +248,15 @@ fn mark_diff_pane(pane: &PaneId, runner: &dyn ProcessRunner) {
     }
 }
 
-/// Record what the pane runs, for the next renderer to read back. Logged on
-/// failure like [`mark_diff_pane`]: the pane is already open. The cost of a
-/// missed editor mark is that the pane reads as a diff, so keep this write
-/// right after the pane is created.
-fn mark_content(pane: &PaneId, content: &str, runner: &dyn ProcessRunner) {
+/// Record that the pane runs the editor, for the next renderer to read back.
+fn mark_editor(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
+    tmux::set_pane_option(pane, PANE_CONTENT_OPTION, PANE_CONTENT_EDITOR, runner)
+        .context("failed to mark the lower pane as running the editor")
+}
+
+/// Record what the pane runs where a failure is only logged: the mark left
+/// behind, if any, is the editor's, which keeps the pane rather than kills it.
+fn mark_content_logged(pane: &PaneId, content: &str, runner: &dyn ProcessRunner) {
     if let Err(e) = tmux::set_pane_option(pane, PANE_CONTENT_OPTION, content, runner) {
         tracing::warn!(%pane, content, error = %e, "failed to mark what the lower pane runs");
     }
@@ -581,15 +610,98 @@ mod tests {
         let calls = runner.flattened_calls();
         assert_eq!(calls.len(), 4, "{calls:?}");
         assert!(
-            calls[1].contains("respawn-pane -k") && calls[1].contains("-t %9"),
-            "{calls:?}"
+            calls[1].contains("@dispatch_pane_content") && calls[1].ends_with("editor"),
+            "the editor mark must be written before the editor starts; {calls:?}"
         );
-        assert!(calls[1].contains("vim -p"), "{calls:?}");
         assert!(
-            calls[2].contains("@dispatch_pane_content") && calls[2].ends_with("editor"),
+            calls[2].contains("respawn-pane -k") && calls[2].contains("-t %9"),
             "{calls:?}"
         );
+        assert!(calls[2].contains("vim -p"), "{calls:?}");
         assert_focus_moved_to_the_lower_pane(&runner);
+    }
+
+    /// A diff pane whose editor mark did not stick would read as the diff, and
+    /// the next close would kill the editor with its unsaved edits.
+    #[test]
+    fn v_whose_editor_mark_fails_leaves_the_diff_running_and_fails() {
+        let wt = worktree_with_file();
+        let runner = existing_pane(vec![MockProcessRunner::fail("unknown option")]);
+
+        let err = show_in_editor(
+            &test_pane_id("%2"),
+            wt.path(),
+            Path::new("a.rs"),
+            &editor(),
+            "Space",
+            &runner,
+        )
+        .unwrap_err();
+
+        assert!(format!("{err:#}").contains("mark"), "{err:#}");
+        let calls = runner.flattened_calls();
+        assert!(
+            !calls.iter().any(|c| c.contains("respawn-pane")),
+            "no editor may start under a diff mark; {calls:?}"
+        );
+    }
+
+    /// The pane still runs the diff, so it gets its diff mark back.
+    #[test]
+    fn v_whose_respawn_fails_puts_the_diff_mark_back() {
+        let wt = worktree_with_file();
+        let runner = existing_pane(vec![
+            MockProcessRunner::ok(),
+            MockProcessRunner::fail("no such pane"),
+            MockProcessRunner::ok(),
+        ]);
+
+        assert!(show_in_editor(
+            &test_pane_id("%2"),
+            wt.path(),
+            Path::new("a.rs"),
+            &editor(),
+            "Space",
+            &runner,
+        )
+        .is_err());
+
+        let calls = runner.flattened_calls();
+        assert!(
+            calls[3].contains("@dispatch_pane_content") && calls[3].ends_with("diff"),
+            "{calls:?}"
+        );
+    }
+
+    /// A fresh pane running an editor it could not mark is killed: left open
+    /// it would read as the diff, and the next close would take the edits.
+    #[test]
+    fn v_on_a_fresh_pane_whose_editor_mark_fails_kills_it_and_fails() {
+        let wt = worktree_with_file();
+        let runner = MockProcessRunner::new(vec![
+            MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n"),
+            MockProcessRunner::ok_with_stdout(b"%9\n"),
+            MockProcessRunner::ok(),
+            MockProcessRunner::fail("unknown option"),
+            MockProcessRunner::ok(),
+        ]);
+
+        assert!(show_in_editor(
+            &test_pane_id("%2"),
+            wt.path(),
+            Path::new("a.rs"),
+            &editor(),
+            "Space",
+            &runner,
+        )
+        .is_err());
+
+        let calls = runner.flattened_calls();
+        assert_eq!(
+            calls.last().map(String::as_str),
+            Some("tmux kill-pane -t %9"),
+            "{calls:?}"
+        );
     }
 
     #[test]
@@ -702,8 +814,8 @@ mod tests {
 
         let calls = runner.flattened_calls();
         assert!(
-            calls[1].contains("respawn-pane -k")
-                && calls[1].ends_with(&format!("vim -p {}", wt.path().join("a.rs").display())),
+            calls[2].contains("respawn-pane -k")
+                && calls[2].ends_with(&format!("vim -p {}", wt.path().join("a.rs").display())),
             "{calls:?}"
         );
         assert_focus_moved_to_the_lower_pane(&runner);

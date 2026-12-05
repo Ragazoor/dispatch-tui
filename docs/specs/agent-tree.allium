@@ -2149,6 +2149,17 @@ rule OpenAgentTreeFileInEditor {
         -- memory, so a renderer that restarts while an editor is open still
         -- knows the pane holds one. An unmarked pane counts as the diff.
         --
+        -- A pane read as the diff is killed when the open set empties
+        -- (CloseAgentTreeDiffPaneWhenEmpty, KillAgentTreeDiffPaneWithItsTree),
+        -- so an editor must never sit under a diff mark, while a diff under an
+        -- editor mark only leaves a pane running. The editor mark is therefore
+        -- written before the editor starts: the respawn waits for it, a mark
+        -- that cannot be written fails the open with the pane unchanged, and a
+        -- respawn that fails after it puts the old mark back. A freshly split
+        -- pane whose editor mark cannot be written is killed and the open
+        -- fails. The diff mark is written after the diff renderer starts, and
+        -- a failure there is only logged.
+        --
         -- Quitting the editor closes its pane and leaves diff_pane null
         -- exactly as a hand-killed diff pane does.
 }
