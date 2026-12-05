@@ -909,9 +909,39 @@ pub fn set_epic_group_by_repo(
     id: i64,
     group_by_repo: bool,
 ) -> Result<(), String> {
+    group_by_repo_rows(ctx, require_epic(ctx, id)?, group_by_repo)
+}
+
+/// The epic editor's save in one transaction: the fields, then the grouping,
+/// then the orchestrator switch, so a refused part leaves nothing applied
+/// (`epics.allium: EditEpicIsOneTransaction`). A missing epic is an error.
+#[spacetimedb::reducer]
+pub fn edit_epic(
+    ctx: &ReducerContext,
+    id: i64,
+    patch: EpicPatch,
+    group_by_repo: Option<bool>,
+    switch: Option<SwitchChange>,
+) -> Result<(), String> {
+    let row = require_epic(ctx, id)?;
+    if !patch.is_empty() {
+        patch_epic_row(ctx, row, patch)?;
+    }
+    if let Some(group_by_repo) = group_by_repo {
+        group_by_repo_rows(ctx, require_epic(ctx, id)?, group_by_repo)?;
+    }
+    if let Some(change) = switch {
+        crate::orchestration::apply_switch_change(ctx, id, &change)?;
+    }
+    Ok(())
+}
+
+/// [`set_epic_group_by_repo`]'s body, shared with [`edit_epic`].
+fn group_by_repo_rows(ctx: &ReducerContext, row: Epic, group_by_repo: bool) -> Result<(), String> {
+    let id = row.id;
     patch_epic_row(
         ctx,
-        require_epic(ctx, id)?,
+        row,
         EpicPatch {
             group_by_repo: Some(group_by_repo),
             ..EpicPatch::default()

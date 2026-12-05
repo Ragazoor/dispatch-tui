@@ -448,14 +448,22 @@ impl EpicService {
         Ok(self.db.flatten_epic(root).await?)
     }
 
-    /// Sets group-by-repo: the flag and, for a non-feed epic, the regroup
-    /// or flatten, in one store transaction.
-    pub async fn set_epic_group_by_repo(
+    /// The epic editor's save as one store call (`epics.allium:
+    /// EditEpicIsOneTransaction`): `params`' fields, then the grouping, then
+    /// the switch. The feed-interval floor is checked first, as in
+    /// [`Self::update_epic`].
+    pub async fn edit_epic(
         &self,
-        id: EpicId,
-        group_by_repo: bool,
+        params: UpdateEpicParams,
+        group_by_repo: Option<bool>,
+        switch: Option<crate::models::OrchestrationChange>,
     ) -> Result<(), ServiceError> {
-        Ok(self.db.set_epic_group_by_repo(id, group_by_repo).await?)
+        validate_feed_interval("feed_interval_secs", params.feed_interval_secs.flatten())?;
+        let patch = Self::base_patch(&params);
+        Ok(self
+            .db
+            .edit_epic(params.epic_id, &patch, group_by_repo, switch)
+            .await?)
     }
 
     /// `orchestrators.allium: SwitchOrchestratorOn`. Every refusal is the

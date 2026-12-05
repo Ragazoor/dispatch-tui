@@ -45,6 +45,7 @@ pub mod delete_task_reducer;
 pub mod delete_work_package_reducer;
 pub mod dispatch_request_timeout_type;
 pub mod dispatch_request_type;
+pub mod edit_epic_reducer;
 pub mod end_orchestrator_session_reducer;
 pub mod ensure_managed_epics_reducer;
 pub mod ensure_orchestrator_reducer;
@@ -183,6 +184,7 @@ pub mod subagent_start_reducer;
 pub mod subagent_stop_reducer;
 pub mod subscribe_to_epic_reducer;
 pub mod subscription_type;
+pub mod switch_change_type;
 pub mod switch_orchestrator_off_reducer;
 pub mod switch_orchestrator_on_reducer;
 pub mod task_change_type;
@@ -268,6 +270,7 @@ pub use delete_task_reducer::delete_task;
 pub use delete_work_package_reducer::delete_work_package;
 pub use dispatch_request_timeout_type::DispatchRequestTimeout;
 pub use dispatch_request_type::DispatchRequest;
+pub use edit_epic_reducer::edit_epic;
 pub use end_orchestrator_session_reducer::end_orchestrator_session;
 pub use ensure_managed_epics_reducer::ensure_managed_epics;
 pub use ensure_orchestrator_reducer::ensure_orchestrator;
@@ -406,6 +409,7 @@ pub use subagent_start_reducer::subagent_start;
 pub use subagent_stop_reducer::subagent_stop;
 pub use subscribe_to_epic_reducer::subscribe_to_epic;
 pub use subscription_type::Subscription;
+pub use switch_change_type::SwitchChange;
 pub use switch_orchestrator_off_reducer::switch_orchestrator_off;
 pub use switch_orchestrator_on_reducer::switch_orchestrator_on;
 pub use task_change_type::TaskChange;
@@ -562,6 +566,12 @@ pub enum Reducer {
     },
     DeleteWorkPackage {
         id: i64,
+    },
+    EditEpic {
+        id: i64,
+        patch: EpicPatch,
+        group_by_repo: Option<bool>,
+        switch: Option<SwitchChange>,
     },
     EndOrchestratorSession {
         id: i64,
@@ -1023,6 +1033,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::DeleteRepoPath { .. } => "delete_repo_path",
             Reducer::DeleteTask { .. } => "delete_task",
             Reducer::DeleteWorkPackage { .. } => "delete_work_package",
+            Reducer::EditEpic { .. } => "edit_epic",
             Reducer::EndOrchestratorSession { .. } => "end_orchestrator_session",
             Reducer::EnsureManagedEpics { .. } => "ensure_managed_epics",
             Reducer::EnsureOrchestrator { .. } => "ensure_orchestrator",
@@ -1309,6 +1320,17 @@ Reducer::ClearReadyMark{
                 id,
 }             => __sats::bsatn::to_vec(&delete_work_package_reducer::DeleteWorkPackageArgs {
                 id: id.clone(),
+}),
+            Reducer::EditEpic{
+                id,
+                patch,
+                group_by_repo,
+                switch,
+}             => __sats::bsatn::to_vec(&edit_epic_reducer::EditEpicArgs {
+                id: id.clone(),
+                patch: patch.clone(),
+                group_by_repo: group_by_repo.clone(),
+                switch: switch.clone(),
 }),
             Reducer::EndOrchestratorSession{
                 id,

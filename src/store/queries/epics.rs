@@ -153,9 +153,20 @@ impl super::super::EpicCrud for Store {
         self.caller.flatten_epic(root).await?.applied()
     }
 
-    async fn set_epic_group_by_repo(&self, id: EpicId, group_by_repo: bool) -> Result<()> {
+    async fn edit_epic(
+        &self,
+        id: EpicId,
+        patch: &EpicPatch<'_>,
+        group_by_repo: Option<bool>,
+        switch: Option<crate::models::OrchestrationChange>,
+    ) -> Result<()> {
         self.caller
-            .set_epic_group_by_repo(id, group_by_repo)
+            .edit_epic(
+                id,
+                encode::epic_patch(patch),
+                group_by_repo,
+                switch.map(encode::switch_change),
+            )
             .await?
             .applied()
     }

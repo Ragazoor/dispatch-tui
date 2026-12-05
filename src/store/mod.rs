@@ -961,9 +961,15 @@ pub trait EpicCrud: EpicRead {
     /// `epics.allium: FlattenEpic`, likewise: the tasks of every `repo-group`
     /// sub-epic move back onto `root` and the emptied sub-epics are deleted.
     async fn flatten_epic(&self, root: EpicId) -> Result<()>;
-    /// `epics.allium: SetEpicGroupByRepoIsOneTransaction`: the flag and
-    /// its regroup or flatten, in one transaction.
-    async fn set_epic_group_by_repo(&self, id: EpicId, group_by_repo: bool) -> Result<()>;
+    /// `epics.allium: EditEpicIsOneTransaction`: the epic editor's fields,
+    /// grouping and switch in one transaction. A missing epic is an error.
+    async fn edit_epic(
+        &self,
+        id: EpicId,
+        patch: &EpicPatch<'_>,
+        group_by_repo: Option<bool>,
+        switch: Option<crate::models::OrchestrationChange>,
+    ) -> Result<()>;
     /// `orchestrators.allium: SwitchOrchestratorOn`. `None` takes the
     /// default start rule, or the default limit.
     async fn switch_orchestrator_on(

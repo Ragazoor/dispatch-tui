@@ -82,6 +82,7 @@ enum Sent {
     Regroup(i64),
     Flatten(i64),
     SetGroupByRepo(i64, bool),
+    EditEpic(i64, Option<bool>, Option<String>),
     SaveRepoPath(String, String, String),
     AdoptRepoPath(String, String),
     DeleteRepoPath(String, String),
@@ -593,6 +594,16 @@ impl ReducerCaller for RecordingCaller {
         group_by_repo: bool,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::SetGroupByRepo(id.0, group_by_repo))
+    }
+
+    async fn edit_epic(
+        &self,
+        id: EpicId,
+        _patch: bindings::EpicPatch,
+        group_by_repo: Option<bool>,
+        switch: Option<bindings::SwitchChange>,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::EditEpic(id.0, group_by_repo, switch.map(|s| s.kind)))
     }
 
     async fn save_repo_path(

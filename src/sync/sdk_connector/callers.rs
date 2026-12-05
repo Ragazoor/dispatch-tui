@@ -27,7 +27,7 @@ use crate::spacetime::bindings::{
     clear_ready_mark as _, clear_setting as _, close_task as _, create_epic as _,
     create_learning as _, create_task as _, create_task_signalled as _, create_work_package as _,
     create_work_package_with_links as _, delete_epic as _, delete_learning as _,
-    delete_repo_path as _, delete_task as _, delete_work_package as _,
+    delete_repo_path as _, delete_task as _, delete_work_package as _, edit_epic as _,
     end_orchestrator_session as _, ensure_managed_epics as _, ensure_orchestrator as _,
     expire_background_wait as _, fail_interrupted_dispatch_requests as _,
     fail_interrupted_session_requests as _, flatten_epic as _, ingest_feed as _,
@@ -670,6 +670,20 @@ impl ReducerCaller for SdkReducerCaller {
             self,
             "setting group-by-repo",
             set_epic_group_by_repo_then(id.0, group_by_repo)
+        )
+    }
+
+    async fn edit_epic(
+        &self,
+        id: EpicId,
+        patch: bindings::EpicPatch,
+        group_by_repo: Option<bool>,
+        switch: Option<bindings::SwitchChange>,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the epic edit",
+            edit_epic_then(id.0, patch, group_by_repo, switch)
         )
     }
 

@@ -678,6 +678,16 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_set_epic_group_by_repo(id, group_by_repo)
     }
 
+    async fn edit_epic(
+        &self,
+        id: EpicId,
+        patch: bindings::EpicPatch,
+        group_by_repo: Option<bool>,
+        switch: Option<bindings::SwitchChange>,
+    ) -> Result<ReducerOutcome> {
+        self.apply_edit_epic(id, patch, group_by_repo, switch)
+    }
+
     async fn batch_delete(
         &self,
         task_ids: Vec<TaskId>,

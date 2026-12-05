@@ -524,20 +524,27 @@ impl TuiRuntime {
         // A change TO a non-empty command, for the take-over prompt below.
         let feed_command_changed = matches!(edit.feed_command, Some(Some(_)));
         let fields_sent = !params.updated_field_names().is_empty();
-        if fields_sent {
-            if let Err(e) = self.epic_svc.update_epic(params).await {
-                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
-                    Self::db_error("updating epic", e),
-                )));
-                // Return before the optimistic update below. The write was refused — a sub-floor feed_interval_secs is
-                // the reachable case (epics.allium: EditEpic) — so saying "Edit
-                // accepted" or applying it locally would report an error while
-                // showing the user evidence it succeeded.
-                return vec![];
-            }
+        if !fields_sent && grouping.is_none() && orchestration.is_none() {
+            return vec![];
         }
-        if let Some(group_by_repo) = grouping {
-            self.write_group_by_repo(app, epic_id, group_by_repo).await;
+        // One store call for the whole save (epics.allium:
+        // EditEpicIsOneTransaction).
+        if let Err(e) = self
+            .epic_svc
+            .edit_epic(params, grouping, orchestration)
+            .await
+        {
+            app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                Self::db_error("updating epic", e),
+            )));
+            // Return before the optimistic update below: applying a refused
+            // edit locally would report an error while showing the user
+            // evidence it succeeded.
+            return vec![];
+        }
+        if grouping.is_some() {
+            // The same transaction may have moved tasks between epics.
+            self.exec_refresh_epics_from_db(app).await;
         }
         let mut cmds = if fields_sent {
             app.update(Message::Epic(crate::tui::messages::EpicMessage::Edited(
@@ -546,8 +553,8 @@ impl TuiRuntime {
         } else {
             vec![]
         };
-        if let Some(change) = orchestration {
-            self.write_orchestration_change(app, epic_id, change).await;
+        if orchestration.is_some() {
+            drop(self.spawn_refresh_from_db());
         }
 
         // Take-over prompt (epics.allium: EditEpic, feeds.allium:
@@ -632,62 +639,6 @@ impl TuiRuntime {
             format!("Edit not saved — {summary}. Edit it again to fix your text."),
         )));
         false
-    }
-
-    /// The save's grouping write, after the epic's other fields and before
-    /// the switch (`epics.allium: GroupByRepoFromEditor`).
-    async fn write_group_by_repo(&self, app: &mut App, epic: models::EpicId, group_by_repo: bool) {
-        match self
-            .epic_svc
-            .set_epic_group_by_repo(epic, group_by_repo)
-            .await
-        {
-            Ok(()) => {
-                // The same transaction may have moved tasks between epics.
-                self.exec_refresh_epics_from_db(app).await;
-            }
-            Err(e) => {
-                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
-                    format!("Group by repo was not changed: {e}"),
-                )));
-            }
-        }
-    }
-
-    /// The save's switch write, after the epic's other fields. A refusal is
-    /// reported and leaves them saved (`epics.allium: EditEpic`).
-    async fn write_orchestration_change(
-        &self,
-        app: &mut App,
-        epic: models::EpicId,
-        change: crate::editor::OrchestrationChange,
-    ) {
-        use crate::editor::OrchestrationChange as C;
-        let result = match change {
-            C::On {
-                start_rule,
-                max_parallel,
-            } => {
-                self.epic_svc
-                    .switch_orchestrator_on(epic, start_rule, max_parallel)
-                    .await
-            }
-            C::Off => self.epic_svc.switch_orchestrator_off(epic).await,
-            C::Settings {
-                start_rule,
-                max_parallel,
-            } => {
-                self.epic_svc
-                    .change_orchestrator_settings(epic, start_rule, max_parallel)
-                    .await
-            }
-        };
-        if let Err(e) = result {
-            app.update(Message::System(crate::tui::messages::SystemMessage::Error(
-                format!("The orchestrator was not changed: {e}"),
-            )));
-        }
-        drop(self.spawn_refresh_from_db());
     }
 }
 

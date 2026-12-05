@@ -198,6 +198,15 @@ mirror!(
 );
 
 mirror!(
+    module::SwitchChange,
+    bindings::SwitchChange {
+        kind,
+        start_rule,
+        max_parallel,
+    }
+);
+
+mirror!(
     module::RepoPath,
     bindings::RepoPath {
         id,

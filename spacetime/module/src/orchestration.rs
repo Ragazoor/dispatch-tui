@@ -269,6 +269,71 @@ pub fn leaves_backlog(prior_status: &str, status: &str) -> bool {
     prior_status == BACKLOG && status != BACKLOG
 }
 
+/// [`SwitchChange::kind`] values.
+pub const SWITCH_ON: &str = "on";
+pub const SWITCH_OFF: &str = "off";
+pub const SWITCH_SETTINGS: &str = "settings";
+
+/// What an epic editor save asks of the epic's orchestrator switch
+/// (`epics.allium: EditEpicIsOneTransaction`): `kind` is [`SWITCH_ON`],
+/// [`SWITCH_OFF`] or [`SWITCH_SETTINGS`]; the rule and limit are those of
+/// [`switch_orchestrator_on`] or [`change_orchestrator_settings`].
+#[derive(spacetimedb::SpacetimeType, Clone, Debug, PartialEq, Eq)]
+pub struct SwitchChange {
+    pub kind: String,
+    pub start_rule: Option<String>,
+    pub max_parallel: Option<i64>,
+}
+
+/// The row write a [`SwitchChange`] makes once its checks pass.
+pub enum SwitchWrite {
+    Insert(EpicOrchestration),
+    Update(EpicOrchestration),
+    Delete,
+}
+
+/// A [`SwitchChange`]'s refusals, which are those of the reducer that makes
+/// the same change alone.
+pub fn check_switch_change(
+    r: &impl StoreReads,
+    epic_id: i64,
+    change: &SwitchChange,
+) -> Result<SwitchWrite, String> {
+    let rule = change.start_rule.as_deref();
+    match change.kind.as_str() {
+        SWITCH_ON => check_switch_orchestrator_on(r, epic_id, rule, change.max_parallel)
+            .map(SwitchWrite::Insert),
+        SWITCH_OFF => check_switch_orchestrator_off(r, epic_id).map(|()| SwitchWrite::Delete),
+        SWITCH_SETTINGS => {
+            check_change_orchestrator_settings(r, epic_id, rule, change.max_parallel)
+                .map(SwitchWrite::Update)
+        }
+        other => Err(format!(
+            "unknown switch change {other:?}: expected {SWITCH_ON}, {SWITCH_OFF} or {SWITCH_SETTINGS}"
+        )),
+    }
+}
+
+pub(crate) fn apply_switch_change(
+    ctx: &ReducerContext,
+    epic_id: i64,
+    change: &SwitchChange,
+) -> Result<(), String> {
+    match check_switch_change(ctx, epic_id, change)? {
+        SwitchWrite::Insert(row) => {
+            ctx.db.epic_orchestrations().insert(EpicOrchestration {
+                switched_on_at: now(ctx),
+                ..row
+            });
+        }
+        SwitchWrite::Update(row) => {
+            ctx.db.epic_orchestrations().epic_id().update(row);
+        }
+        SwitchWrite::Delete => delete_orchestration(ctx, epic_id),
+    }
+    Ok(())
+}
+
 #[spacetimedb::reducer]
 pub fn switch_orchestrator_on(
     ctx: &ReducerContext,

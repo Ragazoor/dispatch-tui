@@ -572,21 +572,7 @@ pub fn apply_task_editor_fields(task: &Task, fields: EditorFields) -> TaskEditAp
     }
 }
 
-/// The switch write an epic editor save makes (`epics.allium: EditEpic`,
-/// "The orchestrator section").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrchestrationChange {
-    On {
-        start_rule: Option<crate::models::StartRule>,
-        max_parallel: Option<i64>,
-    },
-    Off,
-    /// A limit of `Some(0)` sets it back to the default.
-    Settings {
-        start_rule: Option<crate::models::StartRule>,
-        max_parallel: Option<i64>,
-    },
-}
+pub use crate::models::OrchestrationChange;
 
 /// What the save's orchestrator section asks of `opened`, the epic's own
 /// switch as the editor opened it. `None` when it asks nothing.

@@ -370,9 +370,10 @@ async fn the_edit_form_resets_the_limit_and_switches_off() {
     assert!(db.epic_orchestration(epic.id).await.unwrap().is_none());
 }
 
-/// A refused switch is reported and leaves the other fields saved.
+/// A refused switch refuses the whole save (epics.allium:
+/// EditEpicIsOneTransaction).
 #[tokio::test]
-async fn a_refused_switch_keeps_the_rest_of_the_edit() {
+async fn a_refused_switch_refuses_the_rest_of_the_edit() {
     let (db, rt, mut app) = runtime_and_app().await;
     let above = db.create_epic("Above", "", None).await.unwrap();
     db.switch_orchestrator_on(above.id, None, None)
@@ -388,14 +389,46 @@ async fn a_refused_switch_keeps_the_rest_of_the_edit() {
     )
     .await;
 
-    assert_eq!(db.get_epic(epic.id).await.unwrap().title, "Renamed");
+    assert_eq!(db.get_epic(epic.id).await.unwrap().title, "E");
     assert!(db.epic_orchestration(epic.id).await.unwrap().is_none());
     assert!(
         app.error_popup()
-            .is_some_and(|m| m.contains("The orchestrator was not changed")),
+            .is_some_and(|m| m.contains("above this one has an orchestrator")),
         "{:?}",
         app.error_popup()
     );
+}
+
+/// A switch refused after a grouping that would move tasks leaves the
+/// grouping, the tasks and the fields as they were.
+#[tokio::test]
+async fn a_refused_switch_undoes_the_grouping_of_the_same_save() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let above = db.create_epic("Above", "", None).await.unwrap();
+    db.switch_orchestrator_on(above.id, None, None)
+        .await
+        .unwrap();
+    let epic = db.create_epic("E", "", Some(above.id)).await.unwrap();
+    task_on(&db, epic.id, "/x/alpha").await;
+    let text = "--- TITLE ---\nRenamed\n--- DESCRIPTION ---\n\n--- FEED_COMMAND ---\n\n\
+                --- FEED_INTERVAL_SECS ---\n\n--- GROUP_BY_REPO ---\non\n\
+                --- ORCHESTRATOR ---\non\n--- START_RULE ---\nmarked_only\n\
+                --- MAX_PARALLEL ---\n\n";
+
+    rt.finalize_epic_edit(
+        &mut app,
+        epic.clone(),
+        None,
+        EditorOutcome::Saved(text.into()),
+    )
+    .await;
+
+    let after = db.get_epic(epic.id).await.unwrap();
+    assert_eq!(after.title, "E");
+    assert!(!after.group_by_repo);
+    assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
+    assert!(db.list_sub_epics(epic.id).await.is_empty());
+    assert!(db.epic_orchestration(epic.id).await.unwrap().is_none());
 }
 
 // ---- the grouping section (epics.allium: EditEpic, GroupByRepoFromEditor) ----
@@ -522,10 +555,11 @@ async fn an_empty_or_unparseable_grouping_section_leaves_the_flag() {
     );
 }
 
-/// The reachable refusal: grouping an append-only epic. It is reported, the
-/// other fields stay saved, and the header never shows the refused value.
+/// The reachable refusal: grouping an append-only epic. It is reported, it
+/// refuses the other fields with it, and the header never shows the refused
+/// value.
 #[tokio::test]
-async fn a_refused_grouping_keeps_the_rest_of_the_edit_and_shows_the_stored_flag() {
+async fn a_refused_grouping_leaves_the_epic_fields_unchanged() {
     let (db, rt, mut app) = runtime_and_app().await;
     let epic = db.create_epic("Log", "", None).await.unwrap();
     db.patch_epic(
@@ -546,12 +580,12 @@ async fn a_refused_grouping_keeps_the_rest_of_the_edit_and_shows_the_stored_flag
     .await;
 
     let after = db.get_epic(epic.id).await.unwrap();
-    assert_eq!(after.title, "Renamed");
+    assert_eq!(after.title, "Log");
     assert!(!after.group_by_repo);
     assert!(!shown_group(&app, epic.id));
     assert!(
         app.error_popup()
-            .is_some_and(|m| m.contains("Group by repo was not changed")),
+            .is_some_and(|m| m.contains("updating epic")),
         "{:?}",
         app.error_popup()
     );

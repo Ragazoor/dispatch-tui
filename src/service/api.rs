@@ -558,10 +558,13 @@ macro_rules! epic_service_api {
                 root: $crate::models::EpicId
             ) -> Result<(), $crate::service::ServiceError>;
 
-            async fn set_epic_group_by_repo(
+            /// `epics.allium: EditEpicIsOneTransaction`. See
+            /// `EpicService::edit_epic`.
+            async fn edit_epic(
                 &self,
-                id: $crate::models::EpicId,
-                group_by_repo: bool
+                params: $crate::service::UpdateEpicParams,
+                group_by_repo: Option<bool>,
+                switch: Option<$crate::models::OrchestrationChange>
             ) -> Result<(), $crate::service::ServiceError>;
 
             /// `orchestrators.allium: SwitchOrchestratorOn`.

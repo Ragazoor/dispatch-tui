@@ -5,6 +5,7 @@
 use anyhow::Result;
 
 use super::bindings;
+use super::convert::Mirror;
 
 use dispatch_spacetime_module as module;
 
@@ -254,6 +255,68 @@ impl MemoryReducerCaller {
                 ReducerOutcome::Refused(why)
             }
         })
+    }
+
+    /// Mirrors `edit_epic`: the fields, the grouping and the switch, whole or
+    /// not at all.
+    ///
+    /// The module leans on its rolled-back transaction; this double has none,
+    /// so every part is checked before any is written: the fields with the
+    /// grouping flag folded in (`check_only`), then the switch, which neither
+    /// earlier part can change the answer of. The writes then reuse each
+    /// part's own twin.
+    pub(super) fn apply_edit_epic(
+        &self,
+        id: EpicId,
+        patch: bindings::EpicPatch,
+        group_by_repo: Option<bool>,
+        switch: Option<bindings::SwitchChange>,
+    ) -> Result<ReducerOutcome> {
+        if let Err(why) = self.lock().require_epic(id.0) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        let has_fields = !patch.clone().mirror().is_empty();
+        let mut checked = patch.clone();
+        checked.group_by_repo = group_by_repo.or(checked.group_by_repo);
+        let dry = self.patch_epic_row(id, checked, true)?;
+        if matches!(dry, ReducerOutcome::Refused(_)) {
+            return Ok(dry);
+        }
+        let switch_write = match switch {
+            None => None,
+            Some(change) => {
+                match module::check_switch_change(&*self.lock(), id.0, &change.mirror()) {
+                    Ok(write) => Some(write),
+                    Err(why) => return Ok(ReducerOutcome::Refused(why)),
+                }
+            }
+        };
+        if has_fields {
+            let written = self.patch_epic_row(id, patch, false)?;
+            if matches!(written, ReducerOutcome::Refused(_)) {
+                return Ok(written);
+            }
+        }
+        if let Some(group_by_repo) = group_by_repo {
+            let grouped = self.apply_set_epic_group_by_repo(id, group_by_repo)?;
+            if matches!(grouped, ReducerOutcome::Refused(_)) {
+                return Ok(grouped);
+            }
+        }
+        let mut tables = self.lock();
+        match switch_write {
+            None => {}
+            Some(module::SwitchWrite::Insert(row)) => {
+                let row = module::EpicOrchestration {
+                    switched_on_at: self.now(),
+                    ..row
+                };
+                self.write_orchestration(&mut tables, row);
+            }
+            Some(module::SwitchWrite::Update(row)) => self.write_orchestration(&mut tables, row),
+            Some(module::SwitchWrite::Delete) => self.delete_orchestration(&mut tables, id.0),
+        }
+        Ok(ReducerOutcome::Applied(vec![]))
     }
 
     /// Mirrors `flatten_epic`.

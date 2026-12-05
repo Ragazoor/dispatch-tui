@@ -114,7 +114,7 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    fn write_orchestration(&self, tables: &mut Tables, row: module::EpicOrchestration) {
+    pub(super) fn write_orchestration(&self, tables: &mut Tables, row: module::EpicOrchestration) {
         tables.epic_orchestrations.insert(row.epic_id, row.clone());
         self.rows.upsert_epic_orchestration(&row.mirror());
     }

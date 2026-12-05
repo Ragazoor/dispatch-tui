@@ -1338,3 +1338,181 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         wait_for!(memory_of(&rows_real, epic) == gone);
     });
 }
+
+/// `epics.allium: EditEpicIsOneTransaction`: the epic editor's save is one
+/// call on both sides. All three parts apply together, and a refused part,
+/// fields, grouping or switch, leaves the epic, its tasks and its switch as
+/// they were, refused in the same words.
+#[test]
+fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+
+    let instance = Instance::published("memory-caller-edit-epic");
+
+    let rows_real = Arc::new(SharedRows::new());
+    let rows_mem = Arc::new(SharedRows::new());
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    runtime.block_on(async move {
+        let connector = Arc::new(SpacetimeSdkConnector::new(
+            instance.database(),
+            rows_real.clone(),
+        ));
+        let accepted = connector
+            .connect(&instance.host(), None)
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        let mem = MemoryReducerCaller::new(rows_mem.clone(), clock)
+            .with_sender(accepted.identity.clone())
+            .with_identity_rules();
+        connector
+            .subscribe(&SubscriptionRequest::new(
+                accepted.identity.clone(),
+                "host-a",
+            ))
+            .await
+            .unwrap_or_else(|e| panic!("subscribe: {e}"));
+        let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
+        register_profiles(&real, &mem, &accepted.identity).await;
+        let identity = accepted.identity.clone();
+
+        let mut woken = rows_real.changed();
+        macro_rules! wait_for {
+            ($cond:expr) => {
+                tokio::time::timeout(Duration::from_secs(10), async {
+                    while !$cond {
+                        woken.changed().await.expect("subscription must deliver");
+                    }
+                })
+                .await
+                .unwrap_or_else(|_| panic!("real store never reached the expected state"))
+            };
+        }
+
+        macro_rules! both {
+            ($call:ident ( $($arg:expr),* )) => {{
+                let r = real.$call($($arg.clone()),*).await.unwrap();
+                let m = mem.$call($($arg.clone()),*).await.unwrap();
+                match (r, m) {
+                    (ReducerOutcome::Applied(_), ReducerOutcome::Applied(_)) => None,
+                    (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
+                        assert_eq!(r, m, "both sides must refuse in the same words");
+                        Some(r)
+                    }
+                    other => panic!("the two sides disagree: {other:?}"),
+                }
+            }};
+        }
+
+        let make_epic = |row: bindings::Epic| {
+            let real = &real;
+            let mem = &mem;
+            async move {
+                let id = real.create_epic(row.clone()).await.unwrap();
+                mem.align_next_epic_id(id.0);
+                assert_eq!(id, mem.create_epic(row).await.unwrap());
+                id
+            }
+        };
+        let epic = |title: &str, parent: EpicId| bindings::Epic {
+            title: title.into(),
+            parent_epic_id: parent.0,
+            created_by: identity.clone(),
+            ..blank_epic()
+        };
+        let above = make_epic(epic("Above", EpicId(0))).await;
+        let mid = make_epic(epic("Mid", above)).await;
+        let lonely = make_epic(epic("Lonely", EpicId(0))).await;
+        let log = make_epic(bindings::Epic {
+            feed_append_only: true,
+            ..epic("Log", EpicId(0))
+        })
+        .await;
+        let task_row = bindings::Task {
+            repo_path: "/x/alpha".into(),
+            created_by: identity.clone(),
+            ..blank_task_in_epic(mid.0)
+        };
+        let task = real
+            .create_task(task_row.clone(), "operator".to_string())
+            .await
+            .unwrap();
+        mem.align_next_task_id(task.0);
+        assert_eq!(
+            task,
+            mem.create_task(task_row, "operator".to_string())
+                .await
+                .unwrap()
+        );
+        wait_for!(rows_real.epic(log).is_some() && rows_real.task(task).is_some());
+        let none_rule: Option<String> = None;
+        let none_max: Option<i64> = None;
+        assert_eq!(
+            both!(switch_orchestrator_on(above, none_rule, none_max)),
+            None
+        );
+
+        let renamed = |title: &str| bindings::EpicPatch {
+            title: Some(title.into()),
+            ..blank_epic_patch()
+        };
+        let switch_on = Some(bindings::SwitchChange {
+            kind: "on".into(),
+            start_rule: Some("everything".into()),
+            max_parallel: Some(2),
+        });
+        let title_of = |rows: &SharedRows, id: EpicId| rows.epic(id).map(|e| e.title);
+        let grouped =
+            |rows: &SharedRows, id: EpicId| rows.epic(id).is_some_and(|e| e.group_by_repo);
+
+        // All three parts in one call.
+        assert_eq!(
+            both!(edit_epic(lonely, renamed("Lonely2"), Some(true), switch_on)),
+            None
+        );
+        wait_for!(switch_of(&rows_real, lonely).is_some());
+        for rows in [&rows_real, &rows_mem] {
+            assert_eq!(title_of(rows, lonely).as_deref(), Some("Lonely2"));
+            assert!(grouped(rows, lonely));
+            assert_eq!(switch_of(rows, lonely), Some(("everything".into(), 2)));
+        }
+
+        // The fields refused: a missing epic.
+        let why = both!(edit_epic(
+            EpicId(9_999_996),
+            renamed("Gone"),
+            None::<bool>,
+            switch_on
+        ))
+        .expect("a missing epic is refused");
+        assert!(why.contains("does not exist"), "{why}");
+
+        // The grouping refused: an append-only epic keeps its title.
+        assert!(both!(edit_epic(
+            log,
+            renamed("Renamed"),
+            Some(true),
+            None::<bindings::SwitchChange>
+        ))
+        .is_some());
+        for rows in [&rows_real, &rows_mem] {
+            assert_eq!(title_of(rows, log).as_deref(), Some("Log"));
+            assert!(!grouped(rows, log));
+        }
+
+        // The switch refused after a grouping that would move a task: the
+        // title, the flag and the task stay as they were.
+        let why = both!(edit_epic(mid, renamed("Mid2"), Some(true), switch_on))
+            .expect("an orchestrator above refuses");
+        assert!(why.contains("above this one"), "{why}");
+        for rows in [&rows_real, &rows_mem] {
+            assert_eq!(title_of(rows, mid).as_deref(), Some("Mid"));
+            assert!(!grouped(rows, mid));
+            assert_eq!(rows.task(task).unwrap().epic_id, Some(mid));
+            assert_eq!(switch_of(rows, mid), None);
+        }
+    });
+}

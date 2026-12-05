@@ -1349,7 +1349,8 @@ rule GroupByRepoFromEditor {
         -- SYNCHRONOUSLY from the save: repo-grouping is driven by the feed
         -- ingestion itself, so triggering a migration directly from the edit
         -- would duplicate that code path. The non-feed guard lives in the
-        -- set_epic_group_by_repo reducer, and nowhere else: it reads the epic
+        -- grouping write that set_epic_group_by_repo and edit_epic share, and
+        -- nowhere else: it reads the epic
         -- after the flag write and only runs RegroupEpic/FlattenEpic when
         -- feed_command = null. The two migration rules do not re-check it
         -- themselves (see their own guidance), so a feed epic is spared a

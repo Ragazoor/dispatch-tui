@@ -367,6 +367,27 @@ pub fn create_epic_row_with(
     }
 }
 
+/// Translate an epic editor's switch change into the module's.
+pub fn switch_change(change: crate::models::OrchestrationChange) -> bindings::SwitchChange {
+    use crate::models::OrchestrationChange as C;
+    let (kind, start_rule, max_parallel) = match change {
+        C::On {
+            start_rule,
+            max_parallel,
+        } => ("on", start_rule, max_parallel),
+        C::Off => ("off", None, None),
+        C::Settings {
+            start_rule,
+            max_parallel,
+        } => ("settings", start_rule, max_parallel),
+    };
+    bindings::SwitchChange {
+        kind: kind.to_string(),
+        start_rule: start_rule.map(|r| r.as_str().to_string()),
+        max_parallel,
+    }
+}
+
 /// Translate an epic patch into the module's.
 pub fn epic_patch(patch: &crate::models::EpicPatch<'_>) -> bindings::EpicPatch {
     bindings::EpicPatch {

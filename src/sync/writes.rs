@@ -323,6 +323,16 @@ pub trait ReducerCaller: Send + Sync {
         id: EpicId,
         group_by_repo: bool,
     ) -> Result<ReducerOutcome>;
+    /// `epics.allium: EditEpicIsOneTransaction`: the epic editor's save,
+    /// its fields, grouping and switch, in one reducer call. A missing epic
+    /// is refused.
+    async fn edit_epic(
+        &self,
+        id: EpicId,
+        patch: bindings::EpicPatch,
+        group_by_repo: Option<bool>,
+        switch: Option<bindings::SwitchChange>,
+    ) -> Result<ReducerOutcome>;
 
     /// `tasks.allium: BatchDelete`'s atomic call — see
     /// `spacetime/module/src/tasks_epics.rs::batch_delete`'s doc comment for why this
