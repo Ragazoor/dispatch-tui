@@ -346,6 +346,29 @@ async fn detached_in(
     id
 }
 
+/// core.allium: Task.is_unprovisioned, with a current agent: running, no
+/// worktree and no window, as a dispatch claim leaves it before provisioning.
+async fn unprovisioned_in(
+    state: &Arc<McpState>,
+    repo: &str,
+    epic_id: Option<crate::models::EpicId>,
+) -> crate::models::TaskId {
+    let id = state
+        .db_write()
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                epic_id,
+                ..CreateTaskRequest::fixture("Unprovisioned", repo)
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    state.db_write().give_agent(id);
+    id
+}
+
 /// The PR url [`close_session_via_mcp`] supplies for the `Pr` action.
 const TEST_PR_URL: &str = "https://github.com/acme/repo/pull/1";
 

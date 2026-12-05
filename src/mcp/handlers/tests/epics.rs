@@ -1588,19 +1588,7 @@ async fn get_epic_leaves_an_unprovisioned_task_out_of_the_paused_line() {
         .await
         .unwrap()
         .id;
-    let id = state
-        .db_write()
-        .create_task(
-            CreateTaskRequest {
-                status: TaskStatus::Running,
-                epic_id: Some(epic),
-                ..CreateTaskRequest::fixture("Unprovisioned", "/repo")
-            },
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    state.db_write().give_agent(id);
+    unprovisioned_in(&state, "/repo", Some(epic)).await;
 
     let text = epic_text(&state, epic).await;
     assert!(!text.contains("Paused agents"), "{text}");

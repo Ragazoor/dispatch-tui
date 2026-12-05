@@ -78,24 +78,6 @@ async fn kept_task(state: &Arc<McpState>) -> TaskId {
     id
 }
 
-/// core.allium: Task.is_unprovisioned, with a current agent: running, no
-/// worktree and no window.
-async fn unprovisioned_task(state: &Arc<McpState>) -> TaskId {
-    let id = state
-        .db_write()
-        .create_task(
-            CreateTaskRequest {
-                status: crate::models::TaskStatus::Running,
-                ..CreateTaskRequest::fixture("Unprovisioned", "/repo")
-            },
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    state.db_write().give_agent(id);
-    id
-}
-
 struct Board {
     not_started: TaskId,
     live: TaskId,
@@ -110,7 +92,7 @@ async fn board(state: &Arc<McpState>) -> Board {
         not_started: backlog_task(state, None).await,
         live: create_running_task_with_window_in(state, "/repo", None).await,
         paused: paused_task(state, None).await,
-        unprovisioned: unprovisioned_task(state).await,
+        unprovisioned: unprovisioned_in(state, "/repo", None).await,
         kept: kept_task(state).await,
         ended: ended_task(state).await,
     }
@@ -193,7 +175,7 @@ async fn a_done_task_with_its_worktree_reads_kept_and_never_matches_paused() {
 #[tokio::test]
 async fn a_running_task_with_no_worktree_reads_unprovisioned_and_never_matches_paused() {
     let state = test_state().await;
-    let bare = unprovisioned_task(&state).await;
+    let bare = unprovisioned_in(&state, "/repo", None).await;
     let running = paused_task(&state, None).await;
 
     let resp = tool(&state, json!({ "agent_state": "paused" })).await;
