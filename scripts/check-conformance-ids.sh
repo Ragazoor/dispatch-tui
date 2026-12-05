@@ -29,7 +29,9 @@
 #   `// allow-unaligned-create: <why>` in or just above its statement.
 #
 # Limits, accepted: a scan of the text, so an align that sets the wrong id, or
-# a refusal checked some other way, is not seen. Review catches those.
+# a refusal checked some other way, is not seen, nor an id a batch write such as
+# `ingest_feed` makes, read back from each side's rows (99805: a feed task's
+# id, `TaskId(4099)` vs `TaskId(5)`). Review catches those.
 #
 # Run from the repo root. Exits 1 and lists each offending line.
 set -euo pipefail

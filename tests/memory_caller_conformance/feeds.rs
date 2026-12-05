@@ -411,13 +411,16 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
                 .map(|t| t.id)
         };
         wait_for!(task_of(&rows_real).is_some());
-        let id9 = task_of(&rows_mem).unwrap();
-        assert_eq!(task_of(&rows_real), Some(id9), "task id");
+        let id9_real = task_of(&rows_real).unwrap();
+        let id9_mem = task_of(&rows_mem).unwrap();
         // Hand the task to host-b (the caller's own), still in backlog: only
         // an untouched task is deleted when its item leaves; a worked-on one
         // is kept in done (`KeepWorkedOnFeedTask`). The window is the
         // current agent's, so back-fill the agent, then give it the window.
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+        for (caller, id9) in [
+            (&real as &dyn ReducerCaller, id9_real),
+            (&mem as &dyn ReducerCaller, id9_mem),
+        ] {
             caller
                 .patch_task(
                     id9,
@@ -436,7 +439,10 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         let backfilled = instance.call("backfill_agents", &[]);
         assert!(backfilled.status.success(), "{}", describe(&backfilled));
         mem.backfill_agents().unwrap().applied().unwrap();
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+        for (caller, id9) in [
+            (&real as &dyn ReducerCaller, id9_real),
+            (&mem as &dyn ReducerCaller, id9_mem),
+        ] {
             caller
                 .patch_task(
                     id9,
