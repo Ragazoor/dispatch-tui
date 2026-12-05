@@ -276,6 +276,8 @@ Claims checked: `serve_dispatch_request` is called only from `src/runtime/dispat
 - **D15 (standing items).** O4 and Z5 are filed as one package. O6 is settled by a spec line: the operator's ready key may clear any mark, an agent's included; it closes with that line.
 - Routine call, mine: A9 gets a one-off trim at the rules stamp rather than a reworded invariant.
 
+**Filed:** epic #69739 (under Dispatch #314), plans in `docs/plans/review-2026-12-05/`: A1, A21, A5, A8, A11 → haneul (#99794); A2, A3, A19 → ajay (#99795); A9, A10, W1, Z5 → akash (#99796); H1–H10 → huseyin (#99797); A4, O4, O6 → isao (#99798); A6, A7 → akosua (#99799); P1–P5 → juliana (#99800); W2–W4 → alana (#99801); A12–A17, W5–W7 → hannu (#99802); A18, A20, A22, A23 → alberto (#99803). Not filed: none.
+
 ## 6. Areas read
 
 - Every code commit in `315e86b2..577af68d` (142), split by path among nine reviewers; coverage checked by script. Read in full or through all non-test hunks, except: test-only hunks of several fix commits (named per reviewer), the bindings renames of `2bdba9ac`, the allow-only hunks of `47ce6d59` (reviewed through the inventory), the 13 message-only edits of `3aa76f39`, and `5e8e1874`/`75c118c1` checked by `range-diff` against the commits they restore.
