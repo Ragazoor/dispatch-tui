@@ -22,6 +22,30 @@ async fn create_epic_defaults_origin_manual_and_patch_cannot_claim_repo_group() 
     assert_eq!(reloaded.origin, crate::models::EpicOrigin::Manual);
 }
 
+/// The store stamps `feed_command_set_by` with the creator when a feed
+/// command rides in the create, and the reply is the row the store holds.
+#[tokio::test]
+async fn the_created_epic_reply_names_who_set_its_feed_command() {
+    let db = in_memory_db().await;
+    let created = db
+        .create_epic_configured(
+            "Feed",
+            "why",
+            None,
+            &crate::store::EpicBirth {
+                feed_command: Some("gh api x"),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(created.feed_setter.is_some(), "{created:?}");
+    assert_eq!(
+        db.get_epic(created.id).await.unwrap().feed_setter,
+        created.feed_setter
+    );
+}
+
 #[tokio::test]
 async fn create_and_get_epic() {
     let db = in_memory_db().await;

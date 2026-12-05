@@ -538,7 +538,12 @@ impl ReducerCaller for RecordingCaller {
     }
 
     async fn create_epic(&self, row: bindings::Epic) -> anyhow::Result<EpicId> {
-        self.record(Sent::CreateEpic(Box::new(row)))?;
+        self.record(Sent::CreateEpic(Box::new(row.clone())))?;
+        // The SDK runs the row callbacks before the reducer's own, so a live
+        // create's row is in the view by the time its id comes back.
+        if let Some(rows) = &self.rows {
+            rows.upsert_epic(&bindings::Epic { id: 7, ..row });
+        }
         Ok(EpicId(7))
     }
 
@@ -1265,6 +1270,19 @@ fn writer_with(caller: RecordingCaller) -> (Store, Arc<RecordingCaller>) {
 }
 
 /// The twin of [`writer_with`], for the "nothing has settled yet" tests.
+/// A writer whose store's created epics arrive in its view, as a live
+/// store's do.
+fn writer_echoing_epics() -> (Store, Arc<RecordingCaller>) {
+    let rows = Arc::new(crate::sync::SharedRows::new());
+    writer_over(
+        rows.clone(),
+        RecordingCaller {
+            rows: Some(rows),
+            ..RecordingCaller::default()
+        },
+    )
+}
+
 fn writer_with_no_identity(caller: RecordingCaller) -> (Store, Arc<RecordingCaller>) {
     store_over(Arc::new(crate::sync::SharedRows::new()), None, caller)
 }

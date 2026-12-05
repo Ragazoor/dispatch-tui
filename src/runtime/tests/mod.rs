@@ -380,7 +380,7 @@ async fn teardown_refused_by_a_live_tmux_server_warns() {
     })
     .await;
     assert!(
-        log.contains("WARN") && log.contains("could not unbind prefix key Space"),
+        log.contains("WARN") && log.contains("could not unbind a prefix key: Space"),
         "{log}"
     );
     assert!(

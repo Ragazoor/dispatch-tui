@@ -398,7 +398,7 @@ async fn a_default_wrap_up_mode_sends_its_literal_and_a_clear_the_sentinel() {
 /// about what a new epic looks like.
 #[tokio::test]
 async fn a_new_epic_is_born_in_backlog() {
-    let (writer, caller) = writer_with(RecordingCaller::default());
+    let (writer, caller) = writer_echoing_epics();
 
     let created = writer.create_epic("New", "why", None).await.unwrap();
 
@@ -409,7 +409,7 @@ async fn a_new_epic_is_born_in_backlog() {
     assert!(!row.auto_dispatch);
     assert_eq!(row.origin, "manual");
     assert_eq!(row.parent_epic_id, 0);
-    // And the caller gets back the row it sent, with the store's id on it.
+    // And the caller gets back the row as the board's view holds it.
     assert_eq!(created.id, EpicId(7));
     assert_eq!(created.title, "New");
     assert_eq!(created.status, TaskStatus::Backlog);
@@ -420,7 +420,7 @@ async fn a_new_epic_is_born_in_backlog() {
 /// a retry cannot duplicate it.
 #[tokio::test]
 async fn an_epic_born_with_feed_fields_is_one_write() {
-    let (writer, caller) = writer_with(RecordingCaller::default());
+    let (writer, caller) = writer_echoing_epics();
 
     let created = writer
         .create_epic_configured(
@@ -456,7 +456,7 @@ async fn an_epic_born_with_feed_fields_is_one_write() {
 /// subscription can find an epic its creator just made.
 #[tokio::test]
 async fn an_epic_create_carries_the_creator() {
-    let (writer, caller) = writer_with(RecordingCaller::default());
+    let (writer, caller) = writer_echoing_epics();
 
     writer.create_epic("New", "why", None).await.unwrap();
 
@@ -466,26 +466,21 @@ async fn an_epic_create_carries_the_creator() {
     assert_eq!(row.created_by, "user-me");
 }
 
-/// The store stamps `feed_command_set_by` with the creator when a feed command
-/// rides in the create, so the reply names them too.
+/// The reply is the board's view of the new row, not a row the board
+/// rebuilds: a create whose row is not in the view is an error that says the
+/// epic was made, so a caller does not retry it into a duplicate.
 #[tokio::test]
-async fn the_created_epic_reply_names_who_set_its_feed_command() {
-    let (writer, _caller) = writer_with(RecordingCaller::default());
+async fn a_created_epic_missing_from_the_view_is_an_error_naming_it() {
+    let (writer, caller) = writer_with(RecordingCaller::default());
 
-    let created = writer
-        .create_epic_configured(
-            "Feed",
-            "why",
-            None,
-            &crate::store::EpicBirth {
-                feed_command: Some("gh api x"),
-                ..Default::default()
-            },
-        )
+    let err = writer
+        .create_epic("New", "why", None)
         .await
-        .unwrap();
+        .expect_err("no row to reply with");
 
-    assert_eq!(created.feed_setter.as_deref(), Some("user-me"));
+    assert_eq!(caller.sent().len(), 1);
+    let text = format!("{err:#}");
+    assert!(text.contains("created epic 7"), "{text}");
 }
 
 /// A board with no settled identity cannot create an epic either —

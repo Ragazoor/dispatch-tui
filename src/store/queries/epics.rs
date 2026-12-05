@@ -1,7 +1,6 @@
 use anyhow::Result;
 
 use crate::models::{Epic, EpicId, Task, TaskId};
-use crate::spacetime::bindings;
 use crate::sync::encode;
 
 use super::super::{EpicPatch, Store};
@@ -81,27 +80,17 @@ impl super::super::EpicCrud for Store {
             &identity,
             &now,
         );
-        let id = self.caller.create_epic(row.clone()).await?;
-        // The store rewrites `created_by` and `feed_command_set_by` on a
-        // create (`identity.rs::settle_new_epic`). The board's own
-        // view of the row is the truth when it has already arrived. This does
-        // not wait for the subscription: a board may never be subscribed to
-        // the row. Without it, the reply is the row as sent with the fields
-        // the store derives filled in the way it derives them.
-        if let Some(seen) = self.rows.epic(id) {
-            return Ok(seen);
-        }
-        let feed_command_set_by = if row.feed_command.is_empty() {
-            String::new()
-        } else {
-            row.created_by.clone()
-        };
-        crate::sync::decode::epic(&bindings::Epic {
-            id: id.0,
-            feed_command_set_by,
-            ..row
+        let id = self.caller.create_epic(row).await?;
+        // The SDK (2.12) runs a transaction's row callbacks before the
+        // reducer's own, and the id is read off the client cache, so the row
+        // is already in this view.
+        self.rows.epic(id).ok_or_else(|| {
+            anyhow::anyhow!(
+                "the shared store created epic {} but this board cannot see it, \
+                 so it cannot show it; do not create it again",
+                id.0
+            )
         })
-        .map_err(|e| anyhow::anyhow!("the created epic could not be read back: {e}"))
     }
 
     async fn ensure_managed_epics(
