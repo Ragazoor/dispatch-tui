@@ -1638,7 +1638,9 @@ impl Store {
                 kind: "wrap_up".into(),
                 action: "rebase".into(),
                 state: "teleporting".into(),
-                ..dispatch_spacetime_module::blank_session_request().into()
+                ..crate::sync::memory_caller::Mirror::mirror(
+                    dispatch_spacetime_module::blank_session_request(),
+                )
             });
     }
 
