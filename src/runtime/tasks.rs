@@ -42,26 +42,17 @@ impl TuiRuntime {
     /// "Repo-trust pre-gate"). A panic on that thread is reported as a failure
     /// too, so the flow always gets exactly one answer.
     fn spawn_grant_trust(&self, repo_path: String, flow: crate::tui::messages::TrustFlow) {
-        let repo_path = match self.expand_home(&repo_path) {
-            Ok(path) => path,
-            Err(e) => {
-                let _ = self.msg_tx.send(Message::Task(
-                    crate::tui::messages::TaskMessage::TrustGranted {
-                        flow,
-                        result: Err(e),
-                    },
-                ));
-                return;
-            }
-        };
+        let repo_path = self.expand_home(&repo_path);
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {
-            let result = std::panic::catch_unwind(|| {
-                crate::dispatch::trust_at(&claude_json_path, &repo_path)
-            })
-            .unwrap_or_else(|_| Err(anyhow::anyhow!("trust_at panicked")))
-            .map_err(|e| format!("{e:#}"));
+            let result = repo_path.and_then(|repo_path| {
+                std::panic::catch_unwind(|| {
+                    crate::dispatch::trust_at(&claude_json_path, &repo_path)
+                })
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("trust_at panicked")))
+                .map_err(|e| format!("{e:#}"))
+            });
             let _ = tx.send(Message::Task(
                 crate::tui::messages::TaskMessage::TrustGranted { flow, result },
             ));
@@ -71,26 +62,17 @@ impl TuiRuntime {
     /// Whether `repo_path` is already trusted, reported to the board as
     /// `TaskMessage::TrustChecked`. Off the drain, like [`Self::spawn_grant_trust`].
     fn spawn_check_trusted(&self, repo_path: String, flow: crate::tui::messages::TrustFlow) {
-        let repo_path = match self.expand_home(&repo_path) {
-            Ok(path) => path,
-            Err(e) => {
-                let _ = self.msg_tx.send(Message::Task(
-                    crate::tui::messages::TaskMessage::TrustChecked {
-                        flow,
-                        result: Err(e),
-                    },
-                ));
-                return;
-            }
-        };
+        let repo_path = self.expand_home(&repo_path);
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {
-            let result = std::panic::catch_unwind(|| {
-                crate::dispatch::is_trusted_at(&claude_json_path, &repo_path)
-            })
-            .unwrap_or_else(|_| Err(anyhow::anyhow!("is_trusted_at panicked")))
-            .map_err(|e| e.to_string());
+            let result = repo_path.and_then(|repo_path| {
+                std::panic::catch_unwind(|| {
+                    crate::dispatch::is_trusted_at(&claude_json_path, &repo_path)
+                })
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("is_trusted_at panicked")))
+                .map_err(|e| e.to_string())
+            });
             let _ = tx.send(Message::Task(
                 crate::tui::messages::TaskMessage::TrustChecked { flow, result },
             ));
@@ -849,14 +831,8 @@ impl TuiRuntime {
         branch: String,
     ) {
         // Keyed like the saved repo path (exec_save_repo_path below).
-        let repo_path = match self.expand_home(&repo_path) {
-            Ok(path) => path,
-            Err(e) => {
-                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
-                    e,
-                )));
-                return;
-            }
+        let Some(repo_path) = self.expand_home_or_report(app, &repo_path) else {
+            return;
         };
         if let Err(e) = self.database.record_base_branch(&repo_path, &branch).await {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
@@ -874,15 +850,20 @@ impl TuiRuntime {
         models::expand_tilde(path, self.home.to_str())
     }
 
-    pub(super) async fn exec_save_repo_path(&self, app: &mut App, path: String) {
-        let path = match self.expand_home(&path) {
-            Ok(path) => path,
-            Err(e) => {
+    /// [`Self::expand_home`], showing a failure on the board.
+    fn expand_home_or_report(&self, app: &mut App, path: &str) -> Option<String> {
+        self.expand_home(path)
+            .map_err(|e| {
                 app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                     e,
-                )));
-                return;
-            }
+                )))
+            })
+            .ok()
+    }
+
+    pub(super) async fn exec_save_repo_path(&self, app: &mut App, path: String) {
+        let Some(path) = self.expand_home_or_report(app, &path) else {
+            return;
         };
         if let Err(e) = self.database.save_repo_path(&path).await {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(

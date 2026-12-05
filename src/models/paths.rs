@@ -18,11 +18,7 @@
 /// `std::env::set_var` is `unsafe` in edition 2024 and races the test
 /// harness's threads regardless (see `crate::editor::resolve_editor`).
 pub fn expand_tilde(path: &str, home: Option<&str>) -> Result<String, String> {
-    let rest = match path.strip_prefix("~/") {
-        Some(rest) => Some(rest),
-        None => (path == "~").then_some(""),
-    };
-    let Some(rest) = rest else {
+    let Some(rest) = tilde_rest(path) else {
         return Ok(path.to_string());
     };
     let Some(home) = crate::usable_home(home) else {
@@ -38,11 +34,19 @@ pub fn expand_tilde(path: &str, home: Option<&str>) -> Result<String, String> {
     })
 }
 
+/// What follows `~/` (or nothing, for a bare `~`) when `path` starts with one.
+fn tilde_rest(path: &str) -> Option<&str> {
+    match path.strip_prefix("~/") {
+        Some(rest) => Some(rest),
+        None => (path == "~").then_some(""),
+    }
+}
+
 /// The refusal for a stored path that still starts with `~`, which predates
 /// expansion at every edge and is never expanded where it is used
 /// (`dispatch.allium: ProvisionDispatch`).
 pub fn unexpanded_stored_path(path: &str) -> Option<String> {
-    (path == "~" || path.starts_with("~/")).then(|| {
+    tilde_rest(path).map(|_| {
         format!(
             "The stored repo path {path} starts with ~, which is never expanded. Edit the task \
              (press 'e') and set it again as an absolute path."
