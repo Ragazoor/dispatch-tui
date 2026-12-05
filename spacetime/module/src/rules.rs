@@ -454,8 +454,12 @@ use super::*;
 /// path still spans every row of the path. A board on an older build mirrors
 /// the wider fan-out.
 ///
+/// Bumped: the epic editor saves through the new `edit_epic`, its fields,
+/// grouping and orchestrator switch in one transaction (`epics.allium:
+/// EditEpicIsOneTransaction`). A store on an older module lacks the reducer.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 82;
+pub const RULES_VERSION: i64 = 83;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings
