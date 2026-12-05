@@ -1201,8 +1201,7 @@ impl SpacetimeManagedStore {
 
 const PUBLISH_LOCK_FILE: &str = "publish.lock";
 
-/// How often a launch waiting for the publish lock says it is still waiting.
-pub const PUBLISH_LOCK_NOTICE_STEP: Duration = Duration::from_secs(30);
+const PUBLISH_LOCK_NOTICE_STEP: Duration = Duration::from_secs(30);
 
 /// An exclusive advisory lock on a file, released when dropped (or when the
 /// process dies).
@@ -1255,9 +1254,8 @@ impl std::fmt::Display for PublishLockError {
 }
 
 impl PublishLock {
-    /// Take the lock on `path`, polling until `timeout`. `on_wait` is told
-    /// how long the wait has run: once when the lock is first found held, and
-    /// again every [`PUBLISH_LOCK_NOTICE_STEP`] while it stays held.
+    /// Take the lock on `path`, polling until `timeout`; `on_wait` gets how
+    /// long the wait has run.
     pub fn acquire(
         path: &Path,
         timeout: Duration,
@@ -1417,10 +1415,8 @@ impl ManagedStore {
         self.bring_up_as(Holder::Import)
     }
 
-    /// Stop what an abort inside bring-up leaves this process holding
-    /// (`StopTheManagedStoreWhenStartupAborts`). `published` says whether a
-    /// publish was sent before the abort; until one was, an adopted store is
-    /// let go of rather than stopped.
+    /// `StopTheManagedStoreWhenStartupAborts` for an abort inside bring-up;
+    /// `published`: whether a publish was sent before it.
     fn stop_after_abort(&self, holder: Holder, published: bool) -> bool {
         match (holder, published) {
             (Holder::Board, true) => self.stop_once(|| self.ports.stop_managed_store()),

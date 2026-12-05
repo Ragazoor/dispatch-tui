@@ -2296,7 +2296,7 @@ rule StopTheManagedStoreWhenStartupAborts {
     @guidance
         -- The abort is an exit like any other, so the same rule applies: a
         -- store this launch started or adopted is stopped before the launch
-        -- reports. It covers every abort that can follow the managed store
+        -- reports, save the early aborts below. It covers every abort that can follow the managed store
         -- coming up — the start timing out, either publish failure, the
         -- first connection failing (AbortWhenTheStoreCannotBeReached) — so a
         -- failed launch never leaves a detached store behind it.
@@ -2724,7 +2724,9 @@ rule AbortWhenTheAgentPortIsTaken {
 
 -- TheManagedStoreStopsWithItsBoard: every exit this board can run —
 -- a confirmed quit, being retired by a later launch, and every startup abort
--- after ManagedStoreRequested — stops a managed store this board holds. The
+-- after ManagedStoreRequested — stops a managed store this board holds. An
+-- abort before this launch published anything lets go of an adopted store
+-- first, so it is no longer held (StopTheManagedStoreWhenStartupAborts). The
 -- store is never left running by a board that could run its exit, so there is
 -- one lifetime to reason about — the board's — and the only store found
 -- already serving the managed address is one a board could not stop, or one

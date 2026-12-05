@@ -80,6 +80,40 @@ async fn create_task_without_base_branch_detects_the_repo_default() {
 }
 
 #[tokio::test]
+async fn create_task_whose_default_branch_git_cannot_read_asks_for_base_branch() {
+    // dispatch.allium: DefaultBaseBranchIsDetectedNotAssumed — a repo absent
+    // on this host is the caller's to resolve, not an internal error.
+    let (state, _db) = test_state_with_overrides(
+        Arc::new(MockProcessRunner::new(vec![
+            MockProcessRunner::fail_with_code(128, "fatal: not a git repository"),
+        ])),
+        None,
+        None,
+    )
+    .await;
+
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({
+            "name": "task_create",
+            "arguments": {
+                "title": "Elsewhere",
+                "repo_path": "/elsewhere/repo",
+                "epic_id": null,
+            }
+        })),
+    )
+    .await;
+
+    assert!(is_error(&resp), "{resp:?}");
+    let message = error_message(&resp);
+    assert!(message.contains("/elsewhere/repo"), "{message}");
+    assert!(message.contains("not a git repository"), "{message}");
+    assert!(message.contains("pass base_branch"), "{message}");
+}
+
+#[tokio::test]
 async fn create_task_without_base_branch_falls_back_to_main_when_the_repo_names_no_default() {
     // config.default_branch is the detection helper's own last resort, for a
     // repo git says names no default (`symbolic-ref -q` exits 1).

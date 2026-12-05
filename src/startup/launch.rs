@@ -320,8 +320,9 @@ impl StartupAbort {
             ),
             Self::ModulePublishFailed { reason } => format!(
                 "dispatch could not publish its database module to the local store: {reason}. \
-                 The board has not started, and a local store this launch started was \
-                 stopped. Run `dispatch tui` again once the cause is fixed."
+                 The board has not started. A local store this launch started, or had \
+                 already sent the module to, was stopped; one it found running and left \
+                 unchanged is still running. Run `dispatch tui` again once the cause is fixed."
             ),
             Self::ManagedDatabaseNotOwned { cli, owner } => format!(
                 "The `spacetime` CLI is logged in as {cli}, but the `dispatch` database in the \
