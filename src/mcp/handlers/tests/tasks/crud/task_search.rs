@@ -374,6 +374,9 @@ fn state_with_clock() -> (Arc<McpState>, crate::clock::FixedClock) {
     use chrono::TimeZone;
     const HOST: &str = "search-host";
     let rows = Arc::new(crate::sync::SharedRows::new());
+    // Every memory write lands in the rows at once: the subscription is
+    // applied from the start.
+    rows.mark_seeded();
     let clock =
         crate::clock::FixedClock::new(chrono::Utc.with_ymd_and_hms(2026, 11, 1, 12, 0, 0).unwrap());
     let caller = Arc::new(

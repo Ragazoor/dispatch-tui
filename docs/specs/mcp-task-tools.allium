@@ -171,6 +171,29 @@ rule OldToolNameRedirects {
         -- calling_a_renamed_write_tool_names_its_replacement.
 }
 
+rule ToolsWaitForCompleteRows {
+    when: McpToolsCall(client, name)
+    -- Applies when `name` is a registered tool that reads or writes the
+    -- shared store, which is every tool but usage-limit_read,
+    -- keybinding_search and keybinding_set (they read this machine's own
+    -- files), and the board's rows are not complete (sync.allium:
+    -- board_rows_complete(): not connected, a reconnect, or a seed under
+    -- way). The call is refused as a tool error (isError true) saying the
+    -- shared store is not connected or its rows have not all arrived, that
+    -- nothing was read or changed, and to call again shortly. No handler
+    -- runs, so no read answers from rows that are not there: task_search
+    -- would otherwise call a task "not found" (and an agent create a
+    -- duplicate) or show no verify command (and an agent wrap up
+    -- unverified). A tool that needs no store answers as usual.
+    ensures: StoreNotConnectedError()
+
+    @guidance
+        -- The store-free tools are listed by name in the MCP dispatch, so a
+        -- new tool waits for complete rows unless it is added there.
+        -- Asserted by a_store_tool_is_refused_while_the_rows_are_incomplete
+        -- and a_store_free_tool_answers_while_the_rows_are_incomplete.
+}
+
 -- == MCP Task Tools ==
 
 -- UpdateTaskViaMcp is the per-task rule behind the one update tool,

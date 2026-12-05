@@ -645,6 +645,50 @@ async fn tools_call_unknown_tool_returns_is_error_result() {
     assert!(text.contains("Unknown tool"), "got: {text}");
 }
 
+/// A state over a store whose connection was lost: its rows are not complete.
+fn state_with_incomplete_rows() -> (Arc<McpState>, crate::models::TaskId) {
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let db: Arc<dyn store::TaskStore> = store.clone();
+    let (state, _) = state_over(
+        db,
+        Arc::new(MockProcessRunner::new(vec![])),
+        None,
+        None,
+        None,
+    );
+    store.lose_the_connection();
+    (state, crate::models::TaskId(1))
+}
+
+/// `mcp-task-tools.allium: ToolsWaitForCompleteRows`: a read that would
+/// answer "not found" from rows that have not arrived is refused instead.
+#[tokio::test]
+async fn a_store_tool_is_refused_while_the_rows_are_incomplete() {
+    let (state, task) = state_with_incomplete_rows();
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({ "name": "task_search", "arguments": { "task_id": task.0 } })),
+    )
+    .await;
+    assert!(is_error(&resp), "{resp:?}");
+    let text = error_message(&resp);
+    assert!(text.contains("not connected"), "{text}");
+    assert!(!text.contains("not found"), "{text}");
+}
+
+#[tokio::test]
+async fn a_store_free_tool_answers_while_the_rows_are_incomplete() {
+    let (state, _) = state_with_incomplete_rows();
+    let resp = call(
+        &state,
+        "tools/call",
+        Some(json!({ "name": "keybinding_search", "arguments": {} })),
+    )
+    .await;
+    assert!(!is_error(&resp), "{resp:?}");
+}
+
 /// Tool handler failures (e.g. NotFound from the service layer) likewise
 /// surface as `result.isError == true` rather than a JSON-RPC protocol error.
 #[tokio::test]

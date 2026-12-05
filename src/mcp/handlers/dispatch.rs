@@ -1274,6 +1274,9 @@ async fn handle_tools_call(
     // (`AgentNameResolvesToTask`); swap it for the id before any handler
     // parses the arguments. The agent list is read only when a call actually
     // names one.
+    if needs_complete_rows(tool_name) && !state.db.rows_complete().await {
+        return tool_error(id, ROWS_INCOMPLETE);
+    }
     let resolution = if super::task_refs::holds_name(&args) {
         let agents = state.db.list_agents().await;
         let orchestrators = super::task_refs::orchestrator_refs(state).await;
@@ -1395,6 +1398,17 @@ fn list_read_kinds(tool_name: &str) -> &'static [&'static str] {
         ],
         _ => &[],
     }
+}
+
+/// The registered tools that read only this machine's own files, never the
+/// shared store (`mcp-task-tools.allium: ToolsWaitForCompleteRows`).
+const STORE_FREE_TOOLS: &[&str] = &["usage-limit_read", "keybinding_search", "keybinding_set"];
+
+const ROWS_INCOMPLETE: &str = "The shared store is not connected, or its rows have not all \
+arrived yet, so this call was not run: nothing was read or changed. Call it again shortly.";
+
+fn needs_complete_rows(tool_name: &str) -> bool {
+    TOOL_NAMES.contains(&tool_name) && !STORE_FREE_TOOLS.contains(&tool_name)
 }
 
 /// Add a content block naming the unreadable rows of the kinds `tool_name`

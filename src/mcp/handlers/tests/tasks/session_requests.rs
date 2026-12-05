@@ -591,6 +591,9 @@ fn faultable_state() -> (
     Arc<MemoryReducerCaller>,
 ) {
     let rows = Arc::new(SharedRows::new());
+    // Every memory write lands in the rows at once: the subscription is
+    // applied from the start.
+    rows.mark_seeded();
     let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
     let caller = Arc::new(
         MemoryReducerCaller::new(rows.clone(), clock.clone())
