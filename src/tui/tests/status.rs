@@ -465,6 +465,19 @@ fn terminal_resized_returns_no_commands() {
     );
 }
 
+/// startup.allium: ALostTerminalEndsTheBoard — the board leaves on its own,
+/// with nothing to show afterwards.
+#[test]
+fn a_lost_terminal_quits_the_board_with_nothing_to_report() {
+    let mut app = make_app();
+    app.update(Message::System(
+        crate::tui::messages::SystemMessage::TerminalLost,
+    ));
+    assert!(app.should_quit(), "no confirmation: nobody can answer one");
+    assert_eq!(app.fatal_exit(), None);
+    assert!(app.status.error_popup.is_empty());
+}
+
 // ---------------------------------------------------------------------------
 // Sticky dispatching status (Task #500)
 // ---------------------------------------------------------------------------

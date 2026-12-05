@@ -13,6 +13,8 @@ pub enum SystemMessage {
     Tick,
     /// Terminal was resized.
     TerminalResized,
+    /// The board's terminal hung up (startup.allium: ALostTerminalEndsTheBoard).
+    TerminalLost,
     /// Window focus changed.
     FocusChanged(bool),
     /// User requested quit.
@@ -51,6 +53,7 @@ impl SystemMessage {
         match self {
             SystemMessage::Tick => app.handle_tick(),
             SystemMessage::TerminalResized => vec![],
+            SystemMessage::TerminalLost => app.request_quit(),
             SystemMessage::FocusChanged(focused) => app.handle_focus_changed(focused),
             SystemMessage::Quit => app.handle_quit(),
             SystemMessage::Error(text) => app.handle_error(text),

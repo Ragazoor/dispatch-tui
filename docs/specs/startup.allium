@@ -863,7 +863,7 @@ enum StartupAbortReason {
 -- which it needs. The checker reports it unused: its only uses are literals
 -- of a provided trigger's parameter, which it does not credit.
 enum BoardExitCause {
-    quit               -- the board left its run loop: the operator confirmed a quit (split-pane.allium: QuitExitsSplitMode and the rules after it), the store identified this install as somebody else (sync.allium: StopOnAUserIdentityConflict), or the loop failed, which exits the same way
+    quit               -- the board left its run loop: the operator confirmed a quit (split-pane.allium: QuitExitsSplitMode and the rules after it), the store identified this install as somebody else (sync.allium: StopOnAUserIdentityConflict), the board's terminal hung up (ALostTerminalEndsTheBoard), or the loop failed, which exits the same way
     | signalled        -- SIGHUP or SIGTERM: a later launch retired the board's window (RetireTheBoardWindow), or something killed it
     | startup_aborted  -- the launch aborted before the board drew (StartupAborted)
 }
@@ -3170,6 +3170,22 @@ surface BoardLifecycle {
         -- nothing, and a quit that starts after a signal was caught waits for
         -- the signalled exit to end the process. One teardown, one exit status,
         -- one set of BoardExited consumers.
+
+    @guarantee ALostTerminalEndsTheBoard
+        -- When the terminal the board reads its keys from hangs up (the pty
+        -- closed under it), the board stops reading it and leaves as a quit
+        -- it decides itself: no confirmation, since nobody can answer one,
+        -- nothing printed, since nobody can read it, and a success status.
+        -- A hung-up terminal answers every wait at once, so the board must
+        -- not keep waiting on it: once it has seen the hang-up it does not
+        -- read the terminal again. The kernel normally signals the board as
+        -- well (SIGHUP to the terminal's foreground group), so this exit and
+        -- the signalled one race, and OneExitPerBoard picks one. Only a
+        -- confirmed hang-up ends the board; any other failure to read the
+        -- terminal is logged, and the board waits a moment and reads again.
+        -- One gap is accepted: a hang-up that lands between the board's own
+        -- wait and the terminal library's read of the keys it found leaves
+        -- that read spinning until the signalled exit ends the process.
 
     @guarantee ADeadTerminalDoesNotStopTheExit
         -- Handing the terminal back can fail when the terminal is gone. The

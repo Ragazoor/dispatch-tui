@@ -11,8 +11,10 @@ use crossterm::{
 };
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// Take over the terminal: raw mode, alternate screen, focus events.
 pub(super) fn enter_tui_terminal() -> Result<Terminal<CrosstermBackend<io::Stdout>>> {
@@ -28,6 +30,64 @@ pub(super) fn hand_back_terminal(out: &mut impl Write) -> io::Result<()> {
     let raw = disable_raw_mode();
     execute!(out, DisableFocusChange, LeaveAlternateScreen, Show)?;
     raw
+}
+
+/// The terminal crossterm reads keys from: stdin when it is a terminal,
+/// else `/dev/tty`.
+// allow-phantom-symbol: a crossterm function, not this crate's
+/// That is crossterm's own rule (`terminal::sys::file_descriptor::tty_fd`).
+pub(super) fn input_terminal() -> io::Result<OwnedFd> {
+    let stdin = io::stdin();
+    if stdin.is_terminal() {
+        return stdin.as_fd().try_clone_to_owned();
+    }
+    Ok(std::fs::File::open("/dev/tty")?.into())
+}
+
+/// What the input thread's terminal did while it waited on it
+/// (`startup.allium: ALostTerminalEndsTheBoard`).
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum TerminalWait {
+    Ready,
+    Quiet,
+    HungUp,
+}
+
+/// Wait up to `timeout` for input on `tty`.
+pub(super) fn wait_for_terminal(
+    tty: BorrowedFd<'_>,
+    timeout: Duration,
+) -> io::Result<TerminalWait> {
+    let mut poll_fd = libc::pollfd {
+        fd: tty.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a timeout too long for poll waits as long as poll allows"
+    )]
+    let timeout_ms = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
+    // SAFETY: one pollfd, alive for the whole call, on a descriptor the
+    // borrow keeps open.
+    let ready = unsafe { libc::poll(&mut poll_fd, 1, timeout_ms) };
+    if ready < 0 {
+        let error = io::Error::last_os_error();
+        return if error.kind() == io::ErrorKind::Interrupted {
+            Ok(TerminalWait::Quiet)
+        } else {
+            Err(error)
+        };
+    }
+    Ok(
+        if poll_fd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+            TerminalWait::HungUp
+        } else if poll_fd.revents & libc::POLLIN != 0 {
+            TerminalWait::Ready
+        } else {
+            TerminalWait::Quiet
+        },
+    )
 }
 
 /// Whether the board holds its terminal, for the signalled exit to hand back.

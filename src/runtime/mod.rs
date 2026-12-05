@@ -482,10 +482,12 @@ fn input_loop_should_stop(key_tx: &mpsc::UnboundedSender<crossterm::event::KeyEv
 /// idles while `input_paused` is set (e.g. an external editor owns the
 /// terminal) and ends when `key_tx` is closed.
 fn spawn_input_thread(
+    tty: std::os::fd::OwnedFd,
     key_tx: mpsc::UnboundedSender<crossterm::event::KeyEvent>,
     msg_tx: mpsc::UnboundedSender<Message>,
     input_paused: Arc<AtomicBool>,
 ) {
+    use std::os::fd::AsFd;
     tokio::task::spawn_blocking(move || loop {
         // Quit drops the key receiver. Check it every pass, so the thread
         // leaves on its own instead of waiting for one more keypress.
@@ -496,11 +498,31 @@ fn spawn_input_thread(
             std::thread::sleep(INPUT_PAUSE_SLEEP);
             continue;
         }
-        match event::poll(EVENT_POLL_INTERVAL) {
+        // crossterm's own wait never returns on a hung-up terminal: its
+        // reader retries the failing read in a loop.
+        let crossterm_wait = match terminal::wait_for_terminal(tty.as_fd(), EVENT_POLL_INTERVAL) {
+            Ok(terminal::TerminalWait::HungUp) => {
+                tracing::info!("the board's terminal hung up; leaving");
+                notify(
+                    &msg_tx,
+                    Message::System(crate::tui::messages::SystemMessage::TerminalLost),
+                );
+                break;
+            }
+            Ok(terminal::TerminalWait::Ready) => EVENT_POLL_INTERVAL,
+            // Still asked: a resize reaches crossterm as a signal, not as input.
+            Ok(terminal::TerminalWait::Quiet) => Duration::ZERO,
+            Err(e) => {
+                tracing::warn!("could not wait on the board's terminal: {e}");
+                std::thread::sleep(EVENT_POLL_INTERVAL);
+                continue;
+            }
+        };
+        match event::poll(crossterm_wait) {
             Ok(true) => {}
             Ok(false) => continue,
-            // A terminal that is gone answers at once, every time.
-            Err(_) => {
+            Err(e) => {
+                tracing::warn!("could not read the board's terminal: {e}");
                 std::thread::sleep(EVENT_POLL_INTERVAL);
                 continue;
             }
@@ -622,8 +644,13 @@ pub async fn run_tui(
     )]
     let _ = store_connection.set(connector);
 
-    let mut terminal = match take_terminal(&terminal_slot, enter_tui_terminal) {
-        Ok(Some(terminal)) => terminal,
+    let take = || {
+        let input_tty = terminal::input_terminal()?;
+        let input_thread_tty = input_tty.try_clone()?;
+        Ok((enter_tui_terminal()?, input_tty, input_thread_tty))
+    };
+    let (mut terminal, input_tty, input_thread_tty) = match take_terminal(&terminal_slot, take) {
+        Ok(Some(taken)) => taken,
         // `OneExitPerBoard`: the signalled exit has run and ends the process.
         Ok(None) => return std::future::pending().await,
         // `OneExitPerBoard`: the drop guards run this exit, so it claims it.
@@ -670,7 +697,7 @@ pub async fn run_tui(
     // so they don't block the async runtime. The thread can be paused (e.g. when
     // opening an external editor) via the input_paused flag.
     let input_paused = Arc::new(AtomicBool::new(false));
-    spawn_input_thread(key_tx, runtime.msg_tx.clone(), input_paused);
+    spawn_input_thread(input_thread_tty, key_tx, runtime.msg_tx.clone(), input_paused);
     if let Some(store) = target.managed() {
         watch_managed_store(store.clone(), runtime.msg_tx.clone());
     }

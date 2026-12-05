@@ -506,7 +506,7 @@ Getting this wrong is not a style problem. `TuiRuntime::bootstrap` resolved `$HO
 
 Any `unsafe` block must have a `// SAFETY:` comment directly above it explaining why the invariant holds. Reviewer sign-off is required before merging. This policy is also stated in `CLAUDE.md`.
 
-The tree has one: `src/process.rs::detach_from_terminal`, which calls `setsid` in a pre-exec hook so every bounded child leads its own session with no controlling terminal. The standard library has no `setsid`, and macOS ships no `setsid` binary, so a wrapper command would not be portable. Its tests come in a pair on purpose: `run_bounded_children_have_no_controlling_terminal` passes trivially when the test run itself has no terminal, so `run_bounded_children_lead_their_own_session` checks the session directly.
+Outside tests the tree has four. `src/spacetime/managed_store.rs::acquire` and `src/host_file/mod.rs::with_write_lock` take an advisory `flock`. `src/runtime/terminal.rs::wait_for_terminal` calls `poll` on the board's terminal, because crossterm's own wait never returns once that terminal hangs up (`startup.allium: ALostTerminalEndsTheBoard`) and the standard library has no `poll`. `src/process.rs::detach_from_terminal` calls `setsid` in a pre-exec hook so every bounded child leads its own session with no controlling terminal. The standard library has no `setsid`, and macOS ships no `setsid` binary, so a wrapper command would not be portable. Its tests come in a pair on purpose: `run_bounded_children_have_no_controlling_terminal` passes trivially when the test run itself has no terminal, so `run_bounded_children_lead_their_own_session` checks the session directly.
 
 ## Sub-status validation TOCTOU
 
