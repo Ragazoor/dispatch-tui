@@ -2,6 +2,7 @@ use crate::notify::notify;
 use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
 use crossterm::event::{self, Event};
+use std::os::fd::AsFd;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -487,68 +488,80 @@ fn spawn_input_thread(
     msg_tx: mpsc::UnboundedSender<Message>,
     input_paused: Arc<AtomicBool>,
 ) {
-    use std::os::fd::AsFd;
-    tokio::task::spawn_blocking(move || loop {
-        // Quit drops the key receiver. Check it every pass, so the thread
-        // leaves on its own instead of waiting for one more keypress.
-        if input_loop_should_stop(&key_tx) {
-            break;
-        }
-        if input_paused.load(Ordering::Relaxed) {
-            std::thread::sleep(INPUT_PAUSE_SLEEP);
-            continue;
-        }
-        // crossterm's own wait never returns on a hung-up terminal: its
-        // reader retries the failing read in a loop.
-        let crossterm_wait = match terminal::wait_for_terminal(tty.as_fd(), EVENT_POLL_INTERVAL) {
-            Ok(terminal::TerminalWait::HungUp) => {
-                tracing::info!("the board's terminal hung up; leaving");
-                notify(
-                    &msg_tx,
-                    Message::System(crate::tui::messages::SystemMessage::TerminalLost),
-                );
+    let back_off = |what: &str, e: &std::io::Error| {
+        tracing::warn!("could not {what} the board's terminal: {e}");
+        std::thread::sleep(EVENT_POLL_INTERVAL);
+    };
+    tokio::task::spawn_blocking(move || {
+        let mut crossterm_may_hold_events = false;
+        loop {
+            // Quit drops the key receiver. Check it every pass, so the thread
+            // leaves on its own instead of waiting for one more keypress.
+            if input_loop_should_stop(&key_tx) {
                 break;
             }
-            Ok(terminal::TerminalWait::Ready) => EVENT_POLL_INTERVAL,
-            // Still asked: a resize reaches crossterm as a signal, not as input.
-            Ok(terminal::TerminalWait::Quiet) => Duration::ZERO,
-            Err(e) => {
-                tracing::warn!("could not wait on the board's terminal: {e}");
-                std::thread::sleep(EVENT_POLL_INTERVAL);
+            if input_paused.load(Ordering::Relaxed) {
+                std::thread::sleep(INPUT_PAUSE_SLEEP);
                 continue;
             }
-        };
-        match event::poll(crossterm_wait) {
-            Ok(true) => {}
-            Ok(false) => continue,
-            Err(e) => {
-                tracing::warn!("could not read the board's terminal: {e}");
-                std::thread::sleep(EVENT_POLL_INTERVAL);
-                continue;
+            // crossterm's own wait never returns on a hung-up terminal: its
+            // reader retries the failing read in a loop.
+            let crossterm_wait = if crossterm_may_hold_events {
+                Duration::ZERO
+            } else {
+                match terminal::wait_for_terminal(tty.as_fd(), EVENT_POLL_INTERVAL) {
+                    Ok(terminal::TerminalWait::HungUp) => {
+                        tracing::info!("the board's terminal hung up; leaving");
+                        notify(
+                            &msg_tx,
+                            Message::System(crate::tui::messages::SystemMessage::TerminalLost),
+                        );
+                        break;
+                    }
+                    Ok(terminal::TerminalWait::Ready) => EVENT_POLL_INTERVAL,
+                    // Still asked: a resize reaches crossterm as a signal, not as input.
+                    Ok(terminal::TerminalWait::Quiet) => Duration::ZERO,
+                    Err(e) => {
+                        back_off("wait on", &e);
+                        continue;
+                    }
+                }
+            };
+            crossterm_may_hold_events = false;
+            match event::poll(crossterm_wait) {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(e) => {
+                    back_off("read", &e);
+                    continue;
+                }
             }
-        }
-        match event::read() {
-            Ok(Event::Key(key)) if key_tx.send(key).is_err() => break,
-            Ok(Event::Key(_)) => {}
-            Ok(Event::Resize(..)) => {
-                notify(
-                    &msg_tx,
-                    Message::System(crate::tui::messages::SystemMessage::TerminalResized),
-                );
+            // One read of the terminal can queue several events in crossterm,
+            // where the terminal's own wait cannot see them.
+            crossterm_may_hold_events = true;
+            match event::read() {
+                Ok(Event::Key(key)) if key_tx.send(key).is_err() => break,
+                Ok(Event::Key(_)) => {}
+                Ok(Event::Resize(..)) => {
+                    notify(
+                        &msg_tx,
+                        Message::System(crate::tui::messages::SystemMessage::TerminalResized),
+                    );
+                }
+                Ok(Event::FocusGained) => {
+                    notify(
+                        &msg_tx,
+                        Message::System(crate::tui::messages::SystemMessage::FocusChanged(true)),
+                    );
+                }
+                Ok(Event::FocusLost) => {
+                    notify(
+                        &msg_tx,
+                        Message::System(crate::tui::messages::SystemMessage::FocusChanged(false)),
+                    );
+                }
+                _ => {}
             }
-            Ok(Event::FocusGained) => {
-                notify(
-                    &msg_tx,
-                    Message::System(crate::tui::messages::SystemMessage::FocusChanged(true)),
-                );
-            }
-            Ok(Event::FocusLost) => {
-                notify(
-                    &msg_tx,
-                    Message::System(crate::tui::messages::SystemMessage::FocusChanged(false)),
-                );
-            }
-            _ => {}
         }
     });
 }
@@ -717,7 +730,7 @@ pub async fn run_tui(
         &mut runtime,
     )
     .await;
-    let result = terminal::excuse_a_lost_terminal(result, std::os::fd::AsFd::as_fd(&input_tty));
+    let result = terminal::excuse_a_lost_terminal(result, input_tty.as_fd());
 
     // `OneExitPerBoard`: a signal caught first owns the exit and ends the
     // process itself.

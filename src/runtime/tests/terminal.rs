@@ -38,9 +38,8 @@ fn a_pty_closed_under_the_board_reads_as_hung_up_at_once() {
 #[test]
 fn a_hung_up_pty_stays_hung_up_with_its_input_unread() {
     let (master, slave) = open_pty();
-    std::fs::File::from(master.try_clone().unwrap())
-        .write_all(b"a")
-        .unwrap();
+    let mut master = std::fs::File::from(master);
+    master.write_all(b"a").unwrap();
     drop(master);
     let wait = wait_for_terminal(slave.as_fd(), Duration::from_secs(5)).unwrap();
     assert_eq!(wait, TerminalWait::HungUp);
@@ -56,9 +55,8 @@ fn a_quiet_terminal_waits_out_its_timeout() {
 #[test]
 fn a_key_on_a_live_terminal_is_ready_to_read() {
     let (master, slave) = open_pty();
-    std::fs::File::from(master.try_clone().unwrap())
-        .write_all(b"a\n")
-        .unwrap();
+    let mut master = std::fs::File::from(master);
+    master.write_all(b"a\n").unwrap();
     let wait = wait_for_terminal(slave.as_fd(), Duration::from_secs(5)).unwrap();
     assert_eq!(wait, TerminalWait::Ready);
 }
