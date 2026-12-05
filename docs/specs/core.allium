@@ -1177,9 +1177,11 @@ entity SavedRepoPath {
                              -- Same authority as set-verify-command.
     github_path: String?     -- the repository's GitHub path ("org/repo"), read by the saving host from its clone's
                              -- origin remote; null when the clone has no origin or a non-GitHub one, or git
-                             -- says the path is not a repository. When git cannot answer (it cannot start,
-                             -- times out, or fails another way) the save is refused with that error and
-                             -- writes nothing: a failed read is not "no GitHub path". Rows with the same
+                             -- refuses the path as a repository (exit 128: it does not exist, is not a git
+                             -- directory, or is one git will not use). When git cannot answer (it cannot
+                             -- start, times out, or fails another way) the save is refused with that error
+                             -- and writes nothing: a failed read is not "no GitHub path". A re-save that
+                             -- reads none keeps the github_path the row already holds. Rows with the same
                              -- non-null github_path are one repository on several machines, so they share
                              -- verify_command and base-branch history (SavedRepoBranch) even though their paths
                              -- differ. A row without one is a repository of its own: it shares its verify

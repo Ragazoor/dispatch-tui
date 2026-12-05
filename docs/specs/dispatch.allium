@@ -865,7 +865,8 @@ rule ProvisionDispatch {
     -- Every edge expands "~" before it stores a path, so a stored repo_path
     -- that still starts with "~" predates that rule. It is refused and
     -- reported failed with a reason that names the path and says to set it
-    -- again as an absolute path, not read as a missing directory.
+    -- again as an absolute path, not read as a missing directory. The rebase
+    -- wrap-up refuses it the same way, before any git call.
     -- A stored worktree outside this task's id scope in this repo is refused
     -- and reported failed (StoredWorktreeOutsideItsScopeIsRefused).
     requires: task.worktree = null or is_id_scoped_worktree(task.worktree, task.repo_path, task.id)

@@ -1814,11 +1814,12 @@ rule UpsertFeedTasks {
     --      dispatch. A path matches by directory name, narrowed by the
     --      clone's origin remote: a clone whose remote is positively a
     --      different owner/repo is rejected (orgA/api is not orgB/api), a
-    --      remote equal to org/repo wins, and a clone with no origin, or
-    --      one whose remote git could not read for another reason (a
-    --      timeout), keeps the name match. A saved path that is not a git
-    --      repository (its clone was deleted, a non-git directory of the
-    --      same name, a path stored as "~/x") is no candidate at all, so
+    --      remote equal to org/repo wins, and a clone with no origin or a
+    --      non-GitHub one, or one whose remote git could not read for
+    --      another reason (a timeout), keeps the name match. A saved path
+    --      git refuses as a repository (its clone was deleted, a non-git
+    --      directory of the same name, a path stored as "~/x") is no
+    --      candidate at all, so
     --      a stale saved path cannot make the item withheld and the post
     --      additive (DegradedNonEmptyEmission). Returns Some(local_path)
     --      on match, None otherwise.

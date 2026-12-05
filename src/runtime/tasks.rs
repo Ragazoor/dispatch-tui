@@ -644,12 +644,17 @@ impl TuiRuntime {
         due: Vec<(TaskId, String)>,
     ) -> tokio::task::JoinHandle<()> {
         let task_svc = Arc::clone(&self.task_svc);
+        let database = self.database.clone();
         let tx = self.msg_tx.clone();
         tokio::spawn(async move {
             for (id, repo_path) in due {
                 if let Some(why) = models::unexpanded_stored_path(&repo_path) {
+                    let label = match database.get_task(id).await {
+                        Some(task) => task.label(),
+                        None => "A scheduled task".to_string(),
+                    };
                     let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
-                        format!("Scheduled task #{} was not launched: {why}", id.0),
+                        format!("{label} was not launched on its schedule: {why}"),
                     )));
                     continue;
                 }
