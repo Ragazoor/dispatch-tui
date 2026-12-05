@@ -1128,6 +1128,15 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
+        // A write goes out only once the subscription has applied
+        // (`sync.allium: AWriteWithNoConnectionIsRefused`).
+        connector2
+            .subscribe(&SubscriptionRequest::new(
+                accepted2.identity.clone(),
+                "host-other",
+            ))
+            .await
+            .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let other_real = SdkReducerCaller::new(connector2, Arc::new(SettledIdentity::default()));
         let other_mem = mem.as_user(accepted2.identity.clone());
         other_mem.register_user_profile();
