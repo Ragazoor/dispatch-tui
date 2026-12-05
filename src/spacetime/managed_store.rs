@@ -1289,12 +1289,12 @@ impl PublishLock {
                     })
                 }
             }
-            let waited = started.elapsed();
-            if waited >= next_notice {
+            let now = Instant::now();
+            if now - started >= next_notice {
                 on_wait(next_notice);
                 next_notice += PUBLISH_LOCK_NOTICE_STEP;
             }
-            if Instant::now() >= deadline {
+            if now >= deadline {
                 return Err(PublishLockError::Held {
                     path: path.to_path_buf(),
                     waited: timeout,
@@ -1415,12 +1415,12 @@ impl ManagedStore {
         self.bring_up_as(Holder::Import)
     }
 
-    /// `StopTheManagedStoreWhenStartupAborts` for an abort inside bring-up;
-    /// `published`: whether a publish was sent before it.
-    fn stop_after_abort(&self, holder: Holder, published: bool) -> bool {
-        match (holder, published) {
-            (Holder::Board, true) => self.stop_once(|| self.ports.stop_managed_store()),
-            _ => self.stop_spawned_on_exit(),
+    /// `StopTheManagedStoreWhenStartupAborts` for an abort inside bring-up
+    /// after a publish was sent. Before one, only `stop_spawned_on_exit`.
+    fn stop_after_publish_abort(&self, holder: Holder) -> bool {
+        match holder {
+            Holder::Board => self.stop_once(|| self.ports.stop_managed_store()),
+            Holder::Import => self.stop_spawned_on_exit(),
         }
     }
 
@@ -1453,7 +1453,7 @@ impl ManagedStore {
             self.ports.cli_identity(),
         ) {
             if owner != cli {
-                self.stop_after_abort(holder, false);
+                self.stop_spawned_on_exit();
                 return Err(StartupAbort::ManagedDatabaseNotOwned { cli, owner });
             }
         }
@@ -1488,7 +1488,7 @@ impl ManagedStore {
     /// the publish lock. `Ok(true)` when it published.
     fn publish_if_due(&self, holder: Holder) -> Result<bool, StartupAbort> {
         let abort = |reason: String| {
-            self.stop_after_abort(holder, false);
+            self.stop_spawned_on_exit();
             StartupAbort::ModulePublishFailed { reason }
         };
         if !self.publish_due().map_err(abort)? {
@@ -1504,7 +1504,7 @@ impl ManagedStore {
         self.held.store(true, Ordering::SeqCst);
         let outcome = self.ports.publish_embedded_module();
         if let Err(abort) = after_publish(&outcome) {
-            self.stop_after_abort(holder, true);
+            self.stop_after_publish_abort(holder);
             return Err(abort);
         }
         // A hash names only a module the store runs, so it is recorded after
