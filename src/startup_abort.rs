@@ -21,8 +21,8 @@ pub enum StartupAbort {
     LaunchRejected,
     /// The launch came from a pane inside the board's own window.
     BoardAlreadyInThisWindow,
-    /// The previous board's window would not close.
-    PreviousBoardNotRetired,
+    /// The previous board's window in `session` would not close.
+    PreviousBoardNotRetired { session: String },
     /// A window in `session` carries the board's name without the board's mark.
     BoardWindowNotOwned { session: String },
     /// tmux would not say which session this process is in.

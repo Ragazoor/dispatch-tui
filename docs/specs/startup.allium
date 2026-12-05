@@ -810,7 +810,7 @@ enum SessionLaunchFailure {
 enum RetireOutcome {
     session_ready          -- the session is there and holds no board window
     | session_discarded    -- the board's window was its last; tmux dropped the session
-    | board_window_survived -- the window is still there and could not be closed
+    | board_window_survived -- the window is still there and could not be closed, or tmux would not say whether it carries the board's mark
     | board_window_not_owned -- a window carries the board's name without the board's mark, and was left alone
 }
 
@@ -959,6 +959,10 @@ config {
     -- clears it before it puts back the window's old name, and also where it
     -- keeps the name because the window's panes could not be listed. A window
     -- still holding a pinned agent keeps both, for the next launch to retire.
+    -- So does a window created for the board, already carrying
+    -- config.board_window_name: it is the board's from its creation, and a
+    -- shell split into it dies with it on the next retire
+    -- (RetiringReturnsPinnedAgentsFirst).
     -- A retire that gives the window to its last pinned agent clears it too.
     board_window_marker: String = "@dispatch_board"
 

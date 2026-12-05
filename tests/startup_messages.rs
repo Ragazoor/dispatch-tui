@@ -23,7 +23,12 @@ fn every_startup_abort_message_reads_as_prose() {
         TmuxUnavailable,
         LaunchRejected,
         BoardAlreadyInThisWindow,
-        PreviousBoardNotRetired,
+        PreviousBoardNotRetired {
+            session: "work".to_string(),
+        },
+        BoardWindowNotOwned {
+            session: "work".to_string(),
+        },
         SessionUnidentified,
         AgentPortUnavailable { port: 8888 },
         HostUnnamed,

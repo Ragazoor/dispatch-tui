@@ -897,7 +897,9 @@ fn host_unnamed_is_worded_distinctly_and_names_the_remedy() {
         StartupAbort::TmuxUnavailable,
         StartupAbort::LaunchRejected,
         StartupAbort::BoardAlreadyInThisWindow,
-        StartupAbort::PreviousBoardNotRetired,
+        StartupAbort::PreviousBoardNotRetired {
+            session: "work".to_string(),
+        },
         StartupAbort::SessionUnidentified,
         StartupAbort::AgentPortUnavailable { port: 1234 },
         StartupAbort::HostIdentityUnavailable,
@@ -929,7 +931,9 @@ fn host_identity_unavailable_is_worded_distinctly_and_names_the_remedy() {
         StartupAbort::TmuxUnavailable,
         StartupAbort::LaunchRejected,
         StartupAbort::BoardAlreadyInThisWindow,
-        StartupAbort::PreviousBoardNotRetired,
+        StartupAbort::PreviousBoardNotRetired {
+            session: "work".to_string(),
+        },
         StartupAbort::SessionUnidentified,
         StartupAbort::AgentPortUnavailable { port: 1234 },
         StartupAbort::HostUnnamed,
@@ -1104,6 +1108,16 @@ fn a_started_board_marks_its_window() {
         calls[0].1,
         vec!["set-option", "-w", "-t", "%4", "@dispatch_board", "1"]
     );
+}
+
+#[test]
+fn a_board_window_that_would_not_close_is_named_in_its_own_session() {
+    let message = StartupAbort::PreviousBoardNotRetired {
+        session: "work".to_string(),
+    }
+    .message();
+    assert!(message.contains("`work` session"), "{message}");
+    assert!(message.contains("=work:=TUI"), "{message}");
 }
 
 #[test]

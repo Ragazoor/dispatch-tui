@@ -264,11 +264,11 @@ impl StartupAbort {
                  inside it would close the shell you are typing in. Run `dispatch tui` \
                  from another tmux window, or from outside tmux.",
             ),
-            Self::PreviousBoardNotRetired => format!(
-                "The board already running in the `{SESSION_NAME}` session could not be \
+            Self::PreviousBoardNotRetired { session } => format!(
+                "The board already running in the `{session}` session could not be \
                  closed, so a new one was not started — two boards in one session would \
                  fight over the agent port and the tmux keybindings. Close the `{name}` \
-                 window by hand (`tmux kill-window -t {SESSION_NAME}:{name}`) and try again.",
+                 window by hand (`tmux kill-window -t ={session}:={name}`) and try again.",
                 name = BOARD_WINDOW_NAME.as_str(),
             ),
             Self::BoardWindowNotOwned { session } => format!(
@@ -623,7 +623,11 @@ pub fn restart_in_session(
     match retire_board_window(session, runner) {
         RetireOutcome::SessionReady => {}
         RetireOutcome::SessionDiscarded => return enter_session(session, argv).into(),
-        RetireOutcome::BoardWindowSurvived => return StartupAbort::PreviousBoardNotRetired,
+        RetireOutcome::BoardWindowSurvived => {
+            return StartupAbort::PreviousBoardNotRetired {
+                session: session.to_string(),
+            }
+        }
         RetireOutcome::BoardWindowNotOwned => {
             return StartupAbort::BoardWindowNotOwned {
                 session: session.to_string(),

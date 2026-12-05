@@ -746,6 +746,26 @@ async fn a_signalled_board_after_the_tmux_server_is_gone_does_not_warn() {
     assert!(!log.contains("WARN"), "{log}");
 }
 
+// startup.allium: config.board_window_marker — a window created for the board
+// stays the board's, so a shell split into it does not stop the next launch.
+#[tokio::test]
+async fn a_window_created_for_the_board_keeps_its_name_and_mark() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                                // unbind_key (space)
+        MockProcessRunner::ok(),                                // unbind_key (agent-tree toggle)
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n%8\t\t\n"), // list-panes: a split shell
+    ]);
+    teardown_tmux_for_tui(
+        "work",
+        Some(&test_pane_id("%7")),
+        Some(&TUI_WINDOW_NAME),
+        &all_bound(&moved_keys()),
+        &mock,
+    );
+    let calls = mock.recorded_calls();
+    assert_eq!(calls.len(), 3, "no rename and no mark change: {calls:?}");
+}
+
 #[tokio::test]
 async fn teardown_tmux_for_tui_skips_rename_when_no_original_name_but_drops_the_mark() {
     // A name tmux reported that `TmuxWindow::parse` rejects leaves no name to

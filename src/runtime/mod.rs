@@ -235,6 +235,9 @@ fn teardown_tmux_for_tui(
         return;
     };
     match tmux::panes_with_home_in_window_of(pane, runner) {
+        Ok(_) if original_name == Some(&TUI_WINDOW_NAME) => {
+            tracing::debug!("this window was created for the board: it stays the board's");
+        }
         Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => {
             clear_board_window_mark(pane, runner);
             if let Some(name) = original_name {
@@ -247,6 +250,7 @@ fn teardown_tmux_for_tui(
         Err(e) if tmux::is_no_server_error(&e) => {
             tracing::debug!("this window's name and mark went with the tmux server: {e:#}");
         }
+        Err(_) if original_name == Some(&TUI_WINDOW_NAME) => {}
         Err(e) => {
             clear_board_window_mark(pane, runner);
             tracing::warn!(
@@ -618,9 +622,17 @@ pub async fn run_tui(
     )]
     let _ = store_connection.set(connector);
 
-    let Some(mut terminal) = take_terminal(&terminal_slot, enter_tui_terminal)? else {
+    let mut terminal = match take_terminal(&terminal_slot, enter_tui_terminal) {
+        Ok(Some(terminal)) => terminal,
         // `OneExitPerBoard`: the signalled exit has run and ends the process.
-        return std::future::pending().await;
+        Ok(None) => return std::future::pending().await,
+        // `OneExitPerBoard`: the drop guards run this exit, so it claims it.
+        Err(e) => {
+            if !claim_exit(&exit_claim, ExitCause::StartupAborted) {
+                return std::future::pending().await;
+            }
+            return Err(e);
+        }
     };
     let tmux_runner = runtime.runner.clone();
     let (prefix_keys, key_problems) = PrefixKeys::from_table(app.key_table());

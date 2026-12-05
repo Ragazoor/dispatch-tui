@@ -298,7 +298,9 @@ pub fn retire_before_drawing(
         // Grouped with the ready case rather than argued about, so this stays
         // correct if that ever changes.
         RetireOutcome::SessionReady | RetireOutcome::SessionDiscarded => Ok(()),
-        RetireOutcome::BoardWindowSurvived => Err(StartupAbort::PreviousBoardNotRetired),
+        RetireOutcome::BoardWindowSurvived => Err(StartupAbort::PreviousBoardNotRetired {
+            session: session.to_string(),
+        }),
         RetireOutcome::BoardWindowNotOwned => Err(StartupAbort::BoardWindowNotOwned {
             session: session.to_string(),
         }),
