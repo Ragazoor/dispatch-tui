@@ -21,7 +21,9 @@
 --     collaborator of the repo or a bot the operator named; anyone else's
 --     comment goes to the operator, since the agent pushes as the operator.
 --     Every trusted comment gets an answer except one that asks to be
---     ignored, in its rendered text or in a hidden HTML comment. The agent's own replies carry the hidden
+--     ignored, in its rendered text or in a hidden HTML comment, and one
+--     that only praises, which the operator does not answer either
+--     (operator-voice-skill.allium: NoReplyToPraise). The agent's own replies carry the hidden
 --     ignore marker, so it never answers itself. An inline thread is
 --     handled when a marked reply follows it in its thread; a review body or a
 --     conversation comment when a marked reply links it. A marked reply
