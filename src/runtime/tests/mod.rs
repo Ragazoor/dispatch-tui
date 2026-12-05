@@ -553,13 +553,15 @@ async fn a_signal_caught_mid_wiring_tears_down_the_finished_wiring() {
     let claim = Arc::new(OnceLock::new());
     let exit = signalled_exit_for(TmuxWiredSlot::default(), mock.clone());
     let slot = exit.tmux.clone();
-    let mut wiring = slot.lock_unpoisoned();
-    let signal = tokio::spawn({
-        let claim = claim.clone();
-        async move { signalled_exit(&claim, exit).await }
-    });
-    *wiring = Some(teardown_from(None));
-    drop(wiring);
+    let signal = {
+        let mut wiring = slot.lock_unpoisoned();
+        let signal = tokio::spawn({
+            let claim = claim.clone();
+            async move { signalled_exit(&claim, exit).await }
+        });
+        *wiring = Some(teardown_from(None));
+        signal
+    };
     assert!(signal.await.unwrap());
     assert_eq!(mock.recorded_calls().len(), 2, "the keys were unbound");
 }
