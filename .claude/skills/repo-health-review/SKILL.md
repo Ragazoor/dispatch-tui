@@ -78,7 +78,12 @@ Also sweep the whole range for silent reverts. For each commit and each file it
 touches, flag the file when its blob equals the blob 2–10 commits back but not
 its parent's. Read every hit. On 2026-12-04 this found `558d96f2`, a fix
 commit that put back the old state of four earlier commits, their specs and
-tests included, so every gate stayed green.
+tests included, so every gate stayed green. Run the sweep as one shell
+script (`git diff-tree --raw` gives the new blob; one `git log -n 10` per file):
+on 2026-12-05 one REPL call per git command took over 40 minutes, the shell
+loop 75 seconds. The sweep cannot see a guard removed inside a larger edit: on
+2026-12-05 `94fef1a9`, labelled a refactor, deleted an exit check a spec line
+named. Read the deleted lines of refactor and style commits too.
 
 Name a regression's chain ("fix for X → regression Y") so the next run can see it.
 
