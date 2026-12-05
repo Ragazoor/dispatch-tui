@@ -90,8 +90,7 @@ impl MemoryReducerCaller {
                 } else {
                     github_path
                 };
-                let repository =
-                    module::repository_verify_command(&all, row.id, &path, &github_path);
+                let repository = module::repository_verify_command(&all, row.id, &github_path);
                 let verify_command =
                     module::resaved_verify_command(&row, &github_path, &repository);
                 module::RepoPath {
@@ -103,8 +102,7 @@ impl MemoryReducerCaller {
                 }
             }
             None => {
-                let verify_command =
-                    module::repository_verify_command(&all, 0, &path, &github_path);
+                let verify_command = module::repository_verify_command(&all, 0, &github_path);
                 module::RepoPath {
                     id: 0,
                     path,

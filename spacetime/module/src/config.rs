@@ -4,30 +4,21 @@ use super::*;
 
 // -- Repo configuration -----------------------------------------------------
 
-/// The verify command of the repository `path`/`github_path` belongs to, read
-/// off its rows other than `except` (`0` for a row not stored yet). A row with
-/// the same non-empty `github_path` wins, because that is the repository
-/// itself; failing one, a sibling by local path (either side has no
-/// `github_path`); else empty.
+/// The verify command of the repository `github_path` names, read off its rows
+/// other than `except` (`0` for a row not stored yet); empty when none has
+/// one, or when `github_path` is empty: such a row is a repository of its own.
 pub fn repository_verify_command<'a>(
     rows: impl IntoIterator<Item = &'a RepoPath>,
     except: i64,
-    path: &str,
     github_path: &str,
 ) -> String {
-    let mut by_path = None;
-    for r in rows {
-        if r.id == except || r.verify_command.is_empty() {
-            continue;
-        }
-        if !github_path.is_empty() && r.github_path == github_path {
-            return r.verify_command.clone();
-        }
-        if by_path.is_none() && is_sibling(&r.path, &r.github_path, path, github_path) {
-            by_path = Some(r.verify_command.clone());
-        }
+    if github_path.is_empty() {
+        return String::new();
     }
-    by_path.unwrap_or_default()
+    rows.into_iter()
+        .find(|r| r.id != except && !r.verify_command.is_empty() && r.github_path == github_path)
+        .map(|r| r.verify_command.clone())
+        .unwrap_or_default()
 }
 
 /// `core.allium: VerifyCommandIsPerRepository`: the command a re-saved row
@@ -51,41 +42,18 @@ pub fn resaved_verify_command(existing: &RepoPath, github_path: &str, repository
 pub fn rows_of_the_repository_at<'a>(rows: &'a [RepoPath], path: &str) -> Vec<&'a RepoPath> {
     let named: Vec<&RepoPath> = rows.iter().filter(|r| r.path == path).collect();
     rows.iter()
-        .filter(|r| {
-            named
-                .iter()
-                .any(|n| is_sibling(&r.path, &r.github_path, &n.path, &n.github_path))
-        })
+        .filter(|r| named.iter().any(|n| is_sibling(r, n)))
         .collect()
 }
 
-/// Every row of the repository `named` belongs to: its siblings and the whole
-/// GitHub group of each, so a row with no GitHub path still reaches the rest of
-/// its group (`core.allium: VerifyCommandIsPerRepository`).
+/// Every row of the repository `named` belongs to (`core.allium:
+/// VerifyCommandIsPerRepository`).
 pub fn rows_of_the_repository_of<'a>(rows: &'a [RepoPath], named: &RepoPath) -> Vec<&'a RepoPath> {
-    let sibling =
-        |r: &RepoPath| is_sibling(&r.path, &r.github_path, &named.path, &named.github_path);
-    let groups: Vec<&str> = rows
-        .iter()
-        .filter(|r| sibling(r))
-        .map(|r| r.github_path.as_str())
-        .chain(std::iter::once(named.github_path.as_str()))
-        .filter(|g| !g.is_empty())
-        .collect();
-    rows.iter()
-        .filter(|r| {
-            sibling(r) || (!r.github_path.is_empty() && groups.contains(&r.github_path.as_str()))
-        })
-        .collect()
+    rows.iter().filter(|r| is_sibling(r, named)).collect()
 }
 
 /// The rows of `row`'s repository that hold no verify command and must take
 /// `row`'s, so every row of one repository agrees.
-///
-/// The repository is `row`'s siblings and the WHOLE GitHub group of each of
-/// them: a row with no GitHub path is a sibling of every row at its local
-/// path, and stopping at those rows would leave the rest of their groups
-/// behind (`core.allium: VerifyCommandIsPerRepository`).
 pub fn rows_without_the_repository_command<'a>(
     rows: &'a [RepoPath],
     row: &RepoPath,
@@ -93,29 +61,15 @@ pub fn rows_without_the_repository_command<'a>(
     if row.verify_command.is_empty() {
         return Vec::new();
     }
-    let sibling = |r: &RepoPath| is_sibling(&r.path, &r.github_path, &row.path, &row.github_path);
-    let groups: Vec<&str> = rows
-        .iter()
-        .filter(|r| sibling(r))
-        .map(|r| r.github_path.as_str())
-        .chain(std::iter::once(row.github_path.as_str()))
-        .filter(|g| !g.is_empty())
-        .collect();
     rows.iter()
-        .filter(|r| r.id != row.id && r.verify_command.is_empty())
-        .filter(|r| sibling(r) || groups.contains(&r.github_path.as_str()))
+        .filter(|r| r.id != row.id && r.verify_command.is_empty() && is_sibling(r, row))
         .collect()
 }
 
-/// Two rows are one repository when they share a non-empty GitHub path, or
-/// share a local path and at least one of them has no GitHub path to say
-/// otherwise.
-pub fn is_sibling(path_a: &str, gh_a: &str, path_b: &str, gh_b: &str) -> bool {
-    if !gh_a.is_empty() && !gh_b.is_empty() {
-        gh_a == gh_b
-    } else {
-        path_a == path_b
-    }
+/// Two rows are one repository when they are the same row or share a
+/// non-empty GitHub path (`core.allium: SavedRepoPath.github_path`).
+pub fn is_sibling(a: &RepoPath, b: &RepoPath) -> bool {
+    a.id == b.id || (!a.github_path.is_empty() && a.github_path == b.github_path)
 }
 
 /// Record a repo path for `host`, or touch the row it already has.
@@ -155,7 +109,7 @@ pub fn save_repo_path(
             } else {
                 github_path
             };
-            let repository = repository_verify_command(&all, existing.id, &path, &github_path);
+            let repository = repository_verify_command(&all, existing.id, &github_path);
             let verify_command = resaved_verify_command(&existing, &github_path, &repository);
             ctx.db.repo_paths().id().update(RepoPath {
                 last_used,
@@ -166,7 +120,7 @@ pub fn save_repo_path(
             })
         }
         None => {
-            let verify_command = repository_verify_command(&all, 0, &path, &github_path);
+            let verify_command = repository_verify_command(&all, 0, &github_path);
             ctx.db.repo_paths().insert(RepoPath {
                 id: 0,
                 path,
@@ -261,7 +215,8 @@ pub fn delete_repo_path(ctx: &ReducerContext, path: String, host: String) -> Res
 /// before linked rows shared a command can differ; no later save repairs them,
 /// because a save only fills an empty command. Run once by
 /// `stamp_rules_version_on_connect` (`REPO_PATH_VERIFY_RULES_VERSION`). A row
-/// with no `github_path` is its own repository by path, as `is_sibling` says.
+/// with no `github_path` is grouped with the other rows of its path, as rules
+/// before 82 had it.
 pub fn unify_repo_verify_commands(ctx: &ReducerContext) {
     let rows: Vec<RepoPath> = ctx.db.repo_paths().iter().collect();
     let key = |r: &RepoPath| {

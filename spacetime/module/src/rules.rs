@@ -447,8 +447,13 @@ use super::*;
 /// `TASK_CHANGES_KEPT` others (`core.allium: TaskChangesKeepTheNewest`); a
 /// board on an older build would mirror changes the store dropped.
 ///
+/// Bumped: a repo path with no `github_path` is a repository of its own
+/// (`is_sibling`; `core.allium: SavedRepoPath.github_path`), so a verify
+/// command or wrap-up default no longer crosses to another host's row of the
+/// same path. A board on an older build mirrors the wider fan-out.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 81;
+pub const RULES_VERSION: i64 = 82;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

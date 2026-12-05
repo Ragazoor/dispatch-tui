@@ -232,20 +232,49 @@ fn a_new_row_starts_with_its_repositorys_verify_command() {
     assert_eq!(repo_rows(&store, "/home/b/api")[0].2, "make ci");
 }
 
-/// Without a GitHub path the path itself is the repository.
+/// `core.allium: SavedRepoPath.github_path` — without a GitHub path a row is
+/// its own repository: another host's row of the same path may hold another
+/// repository, so a command set through one does not reach the other.
 #[test]
-fn a_row_without_a_github_path_shares_only_with_its_own_path() {
+fn a_row_without_a_github_path_is_its_own_repository() {
     let store = repo_store();
     save(&store, "/repo", "host-a", "");
     save(&store, "/repo", "host-b", "");
-    save(&store, "/elsewhere", "host-a", "");
     store
         .call("alice", |ctx| {
             set_verify_command(ctx, "/repo".into(), "host-a".into(), "make".into())
         })
         .expect("set");
-    assert!(repo_rows(&store, "/repo").iter().all(|r| r.2 == "make"));
-    assert_eq!(repo_rows(&store, "/elsewhere")[0].2, "");
+    assert_eq!(
+        repo_rows(&store, "/repo"),
+        vec![
+            ("host-a".into(), String::new(), "make".into()),
+            ("host-b".into(), String::new(), String::new()),
+        ]
+    );
+}
+
+/// Nor does a row without a GitHub path join, or widen into, the repository of
+/// a row at its path that has one.
+#[test]
+fn a_row_without_a_github_path_does_not_join_a_repository_at_its_path() {
+    let store = repo_store();
+    save(&store, "/repo", "host-b", "org/b");
+    save(&store, "/elsewhere", "host-b", "org/b");
+    store
+        .call("alice", |ctx| {
+            set_verify_command(ctx, "/repo".into(), "host-b".into(), "make b".into())
+        })
+        .expect("set b");
+    save(&store, "/repo", "host-a", "");
+    assert_eq!(repo_rows(&store, "/repo")[0].2, "", "a new row takes nothing");
+    store
+        .call("alice", |ctx| {
+            set_verify_command(ctx, "/repo".into(), "host-a".into(), "make a".into())
+        })
+        .expect("set a");
+    assert_eq!(repo_rows(&store, "/repo")[1].2, "make b");
+    assert_eq!(repo_rows(&store, "/elsewhere")[0].2, "make b");
 }
 
 /// `cli.allium: PruneRepoPathsViaCli` — adoption stamps only an unowned row.

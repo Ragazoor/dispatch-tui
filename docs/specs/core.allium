@@ -1182,8 +1182,9 @@ entity SavedRepoPath {
                              -- writes nothing: a failed read is not "no GitHub path". Rows with the same
                              -- non-null github_path are one repository on several machines, so they share
                              -- verify_command and base-branch history (SavedRepoBranch) even though their paths
-                             -- differ. A row without one shares a repository with every row at its path,
-                             -- and so bridges their groups (a verify command shared through it reaches each).
+                             -- differ. A row without one is a repository of its own: it shares its verify
+                             -- command with no other row, not even a row of the same path on another host,
+                             -- which may hold a different repository there.
     host: Host?              -- the install that owns this row; null when no host is recorded.
                              -- A path is a place on ONE machine's disk, so only that host can say it is gone:
                              -- prune-repo-paths (cli.allium: PruneRepoPathsViaCli) touches only its own host's rows.

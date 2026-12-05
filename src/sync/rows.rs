@@ -2138,15 +2138,10 @@ fn retire_raw<K: Ord, R: PartialEq, D>(
     removed
 }
 
-/// Two rows are one repository when they share a non-empty GitHub path, or
-/// share a local path and at least one of them has no GitHub path. Mirrors the
-/// module's `is_sibling`.
+/// Two rows are one repository when they are the same row or share a
+/// non-empty GitHub path. Mirrors the module's `is_sibling`.
 fn is_sibling(a: &RepoPathRow, b: &RepoPathRow) -> bool {
-    if !a.github_path.is_empty() && !b.github_path.is_empty() {
-        a.github_path == b.github_path
-    } else {
-        a.path == b.path
-    }
+    a.id == b.id || (!a.github_path.is_empty() && a.github_path == b.github_path)
 }
 
 /// The default wrap-up mode of the repository at `path`: the one held by the

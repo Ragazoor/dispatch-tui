@@ -875,6 +875,35 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
             Some("make ci")
         );
 
+        // -- a row with no GitHub path is its own repository (SavedRepoPath) --
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            for (host, github) in [("host-a", ""), ("host-b", "org/z")] {
+                caller
+                    .save_repo_path(
+                        "/home/z/api".into(),
+                        ts("2026-01-05 00:00:00.000"),
+                        host.into(),
+                        github.into(),
+                    )
+                    .await
+                    .unwrap();
+            }
+            caller
+                .set_verify_command("/home/z/api".into(), "host-b".into(), "make z".into())
+                .await
+                .unwrap();
+        }
+        wait_for!(
+            rows_real
+                .verify_command("/home/z/api", "host-b")
+                .unwrap()
+                .as_deref()
+                == Some("make z")
+        );
+        for rows in [&rows_real, &rows_mem] {
+            assert_eq!(rows.verify_command("/home/z/api", "host-a").unwrap(), None);
+        }
+
         // -- an epic's own patch never re-derives it (RecalculateEpicStatus) ----
         let placed = bindings::Epic {
             created_by: identity.clone(),

@@ -744,10 +744,11 @@ async fn a_new_row_prefers_its_github_siblings_command() {
     );
 }
 
-/// A new row whose repository has no command yet gives its own nothing to
-/// lose, and a row of that repository that later gets one shares it.
+/// `core.allium: SavedRepoPath.github_path`: a row with no GitHub path is a
+/// repository of its own, so a new row of a repository at the same path takes
+/// nothing from it, and the repository's rows still agree.
 #[tokio::test]
-async fn a_new_row_with_a_path_command_shares_it_with_its_repository() {
+async fn a_new_row_takes_nothing_from_a_row_at_its_path_without_a_github_path() {
     let (caller, _rows) = many_hosts_caller();
     caller
         .save_repo_path("/p".into(), at(TEST_STAMP), "h1".into(), String::new())
@@ -761,7 +762,6 @@ async fn a_new_row_with_a_path_command_shares_it_with_its_repository() {
         .save_repo_path("/q".into(), at(TEST_STAMP), "h3".into(), "org/g".into())
         .await
         .unwrap();
-    // C joins org/g carrying x from its path sibling; B has none and takes it.
     caller
         .save_repo_path("/p".into(), at(TEST_STAMP), "h2".into(), "org/g".into())
         .await
@@ -773,18 +773,18 @@ async fn a_new_row_with_a_path_command_shares_it_with_its_repository() {
         .filter(|r| r.github_path == "org/g")
         .map(|r| r.verify_command.clone())
         .collect();
-    assert_eq!(of_g, ["x", "x"]);
+    assert_eq!(of_g, ["", ""]);
 }
 
-/// A command shared from a row with no GitHub path reaches the whole
-/// repository of every row at its path, not only the rows at that path.
+/// A command set through a row with no GitHub path stays on that row: it
+/// reaches neither another host's row of the path nor that row's repository.
 #[tokio::test]
-async fn a_command_shared_from_a_path_row_reaches_whole_repositories() {
-    let (caller, _rows) = many_hosts_caller();
+async fn a_command_set_through_a_row_without_a_github_path_stays_on_it() {
+    let (caller, rows) = many_hosts_caller();
     for (path, host, github) in [
         ("/x", "h1", "org/a"),
         ("/y", "h2", "org/a"),
-        ("/w", "h6", "org/b"),
+        ("/x", "h3", ""),
     ] {
         caller
             .save_repo_path(path.into(), at(TEST_STAMP), host.into(), github.into())
@@ -792,24 +792,15 @@ async fn a_command_shared_from_a_path_row_reaches_whole_repositories() {
             .unwrap();
     }
     caller
-        .set_verify_command("/w".into(), "h6".into(), "c".into())
+        .set_verify_command("/x".into(), "h3".into(), "c".into())
         .await
         .unwrap();
-    for (host, github) in [("h5", "org/b"), ("h3", "")] {
-        caller
-            .save_repo_path("/x".into(), at(TEST_STAMP), host.into(), github.into())
-            .await
-            .unwrap();
-    }
-    let t = caller.lock();
-    let of_a: Vec<String> = t
-        .repo_paths
-        .values()
-        .filter(|r| r.github_path == "org/a")
-        .map(|r| r.verify_command.clone())
-        .collect();
-    assert_eq!(of_a.len(), 2);
-    assert!(of_a[0] == of_a[1], "org/a rows disagree: {of_a:?}");
+    assert_eq!(
+        rows.verify_command("/x", "h3").unwrap().as_deref(),
+        Some("c")
+    );
+    assert_eq!(rows.verify_command("/x", "h1").unwrap(), None);
+    assert_eq!(rows.verify_command("/y", "h2").unwrap(), None);
 }
 
 /// `core.allium: SavedRepoPath.default_wrap_up_mode` reaches every row of the
