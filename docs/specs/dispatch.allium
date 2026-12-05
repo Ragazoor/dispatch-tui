@@ -141,6 +141,25 @@ contract DispatchRequestServing {
         -- the failure. A retry that also gets no answer leaves the outcome
         -- unknown; the host tears down and reports the failure, which the
         -- module accepts while the row is still provisioning.
+        --
+        -- A report this board refused to send is not one that got no answer
+        -- (ALocallyRefusedReportWaitsForTheStore below), and does not use up
+        -- the one resend.
+
+    @invariant ALocallyRefusedReportWaitsForTheStore
+        -- == A report this board refused to send ==
+        -- A dispatched report that this board refused itself, because it was
+        -- not connected or its rows were not seeded (sync.allium:
+        -- AWriteWithNoConnectionIsRefused), certainly did not reach the
+        -- module. Provisioning takes seconds, and a reconnect in that time is
+        -- ordinary, so the refusal never tears the agent down. The host waits
+        -- until the rows are seeded again and sends the report once more, as
+        -- often as it is refused this way, until the row's deadline. Only an
+        -- answer from the module (above) or the deadline passing ends it; at
+        -- the deadline the host tears down and reports "deadline passed",
+        -- which the module's backstop records if that report is refused too.
+        -- The done report of a rebase (pr-workflow.allium: WrapUpRebase)
+        -- follows the same rule.
 
     @invariant ARefusedReportTearsDown
         -- == A refused dispatched report ==

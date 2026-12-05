@@ -1119,3 +1119,114 @@ async fn a_report_that_fails_twice_is_torn_down_and_failed() {
         TaskStatus::Backlog
     );
 }
+
+/// `dispatch.allium: ALocallyRefusedReportWaitsForTheStore`: a report this
+/// board refused to send did not reach the module, so it does not use up the
+/// one resend a report that got no answer has. Two local refusals and one
+/// unsent send still end with the agent kept.
+#[tokio::test]
+async fn a_report_refused_locally_does_not_use_up_the_resend() {
+    let fx = fx();
+    fx.rows.mark_seeded();
+    let (task, _repo) = fx.backlog_task(None).await;
+
+    let (outcome, id, runner) = serve_with_report_faults(
+        &fx,
+        &task,
+        &[
+            InjectedFault::NotConnected,
+            InjectedFault::NotConnected,
+            InjectedFault::Unsent,
+        ],
+    )
+    .await;
+
+    assert!(
+        matches!(outcome, ServedDispatch::Dispatched(_)),
+        "a local refusal keeps the agent, got {outcome:?}"
+    );
+    assert_eq!(fx.row(id).await.state, DispatchRequestState::Dispatched);
+    assert!(!killed_a_window(&runner), "{:?}", runner.flattened_calls());
+}
+
+/// Serve `id` on a spawned task with one local refusal queued on the
+/// dispatched report, and come back once that refusal has been answered: the
+/// host is then waiting for the rows (the in-memory caller never suspends, so
+/// nothing runs between the refusal and the wait).
+async fn serve_until_refused_locally(
+    fx: &Fx,
+    task: &Task,
+) -> (
+    tokio::task::JoinHandle<ServedDispatch>,
+    DispatchRequestId,
+    Arc<MockProcessRunner>,
+) {
+    let id = requested(
+        fx.svc(MockProcessRunner::unused())
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap(),
+    );
+    fx.caller
+        .fail_next("report_dispatch_provisioned", InjectedFault::NotConnected);
+    let runner = Arc::new(script_with_spare_teardown());
+    let svc = fx.svc(runner.clone());
+    let row = fx.row(id).await;
+    let served = tokio::spawn(async move { svc.serve_dispatch_request(row).await });
+    while fx.caller.fault_pending("report_dispatch_provisioned") {
+        tokio::task::yield_now().await;
+    }
+    (served, id, runner)
+}
+
+/// A reconnect while the agent was provisioned: the report is refused
+/// locally, the host waits for the rows to be seeded, sends it again, and
+/// keeps the agent.
+#[tokio::test]
+async fn a_report_refused_during_a_reconnect_is_sent_once_the_rows_are_seeded() {
+    let fx = fx();
+    let (task, _repo) = fx.backlog_task(None).await;
+
+    let (served, id, runner) = serve_until_refused_locally(&fx, &task).await;
+    assert_eq!(
+        fx.row(id).await.state,
+        DispatchRequestState::Provisioning,
+        "nothing is sent while the rows are not seeded"
+    );
+    fx.rows.mark_seeded();
+    let outcome = served.await.unwrap();
+
+    assert!(
+        matches!(outcome, ServedDispatch::Dispatched(_)),
+        "the resent report lands, got {outcome:?}"
+    );
+    assert_eq!(fx.row(id).await.state, DispatchRequestState::Dispatched);
+    assert!(!killed_a_window(&runner), "{:?}", runner.flattened_calls());
+}
+
+/// The store does not come back before the row's deadline: the host stops
+/// waiting, tears down what it made and reports "deadline passed".
+#[tokio::test]
+async fn a_report_refused_until_the_deadline_is_torn_down() {
+    let fx = fx();
+    let (task, _repo) = fx.backlog_task(None).await;
+
+    let (served, id, runner) = serve_until_refused_locally(&fx, &task).await;
+    let deadline = fx.row(id).await.deadline;
+    fx.clock
+        .advance(deadline - crate::clock::Clock::now(&fx.clock) + chrono::Duration::seconds(1));
+    // Waking the host: it reads the clock before the rows.
+    fx.rows.mark_seeded();
+    let outcome = served.await.unwrap();
+
+    assert!(
+        matches!(&outcome, ServedDispatch::Failed(r) if r == crate::dispatch::DEADLINE_PASSED),
+        "expected deadline passed, got {outcome:?}"
+    );
+    assert!(killed_a_window(&runner), "{:?}", runner.flattened_calls());
+}

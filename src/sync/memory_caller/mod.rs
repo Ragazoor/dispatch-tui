@@ -225,6 +225,9 @@ pub enum InjectedFault {
     Unsent,
     /// The module applied the call, but its reply was lost on the way back.
     ReplyLost,
+    /// This board refused to send the call: it was not connected, or its rows
+    /// were not seeded (`crate::sync::NotConnected`).
+    NotConnected,
 }
 
 /// The native in-process stand-in for a real SpacetimeDB reducer call.
@@ -272,6 +275,15 @@ impl MemoryReducerCaller {
         self.faults.lock_unpoisoned().push((reducer, fault));
     }
 
+    /// Whether a fault is still queued for `reducer`: a test's sign that the
+    /// call it faults has not been made yet.
+    pub fn fault_pending(&self, reducer: &str) -> bool {
+        self.faults
+            .lock_unpoisoned()
+            .iter()
+            .any(|(r, _)| *r == reducer)
+    }
+
     /// The first fault queued for `call`, removed from the queue.
     fn take_fault(&self, call: &str) -> Option<InjectedFault> {
         let mut faults = self.faults.lock_unpoisoned();
@@ -291,6 +303,11 @@ impl MemoryReducerCaller {
             None => apply(),
             Some(InjectedFault::Unsent) => {
                 anyhow::bail!("injected transport failure: {reducer} was never sent")
+            }
+            Some(InjectedFault::NotConnected) => {
+                Err(anyhow::Error::new(super::writes::NotConnected(format!(
+                    "injected: the shared store is not connected, so {reducer} was not sent"
+                ))))
             }
             Some(InjectedFault::ReplyLost) => {
                 #[allow(

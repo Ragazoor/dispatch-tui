@@ -80,6 +80,28 @@ impl std::fmt::Display for StoreRefusal {
 
 impl std::error::Error for StoreRefusal {}
 
+/// This board refused a call itself: it holds no connection, or the current
+/// subscription has not applied yet (`sync.allium:
+/// AWriteWithNoConnectionIsRefused`). Nothing reached the module, so the call
+/// certainly did not apply, unlike a transport error after sending.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotConnected(pub String);
+
+impl std::fmt::Display for NotConnected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NotConnected {}
+
+impl NotConnected {
+    /// Whether `error` is this board's own refusal to send.
+    pub fn is(error: &anyhow::Error) -> bool {
+        error.downcast_ref::<Self>().is_some()
+    }
+}
+
 impl ReducerOutcome {
     /// Turn a refusal into an error. The right reading for every mutation whose
     /// refusal means something went wrong, which is all of them except a claim.

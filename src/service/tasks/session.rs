@@ -307,22 +307,20 @@ impl TaskService {
         }
     }
 
-    /// Report a finished rebase. A report that got no answer is sent once more:
-    /// the module accepts a repeat of a report that already landed and changes
-    /// nothing (`HostRepeatsSessionRequestDone`), so an accepted retry means
-    /// the token exists.
+    /// Report a finished rebase. The module accepts a repeat of a report that
+    /// already landed and changes nothing (`HostRepeatsSessionRequestDone`),
+    /// so an accepted resend means the token exists.
     async fn report_rebase_done(&self, request: &SessionRequest) -> ServedSession {
         let id = request.id;
-        let report = match self.db.report_session_request_done(id).await {
-            Err(first) => {
-                tracing::warn!(
-                    request = id.0,
-                    "the done report got no answer, sending it again: {first:#}"
-                );
-                self.db.report_session_request_done(id).await
-            }
-            answered => answered,
-        };
+        let report = self
+            .send_report(
+                "done report",
+                id.0,
+                self.session_deadline(request),
+                self.db.session_request_changes(),
+                || self.db.report_session_request_done(id),
+            )
+            .await;
         let reason = match report {
             Ok(true) => return ServedSession::plain(SessionOutcome::Done),
             // Refused: the row failed under this host, or its deadline passed
@@ -330,6 +328,7 @@ impl TaskService {
             // stays in git and no token was issued.
             Ok(false) if self.session_deadline_passed(request) => DEADLINE_PASSED.to_string(),
             Ok(false) => "the done report was refused".to_string(),
+            Err(_) if self.session_deadline_passed(request) => DEADLINE_PASSED.to_string(),
             Err(e) => format!("could not report the rebase: {e:#}"),
         };
         self.report_session_failure(request, &reason, SessionFailure::Fault)
@@ -438,18 +437,19 @@ impl TaskService {
     /// a late one, so a refusal only needs logging.
     async fn report_session_done(&self, request: &SessionRequest) -> ServedSession {
         let id = request.id;
-        match self.db.report_session_request_done(id).await {
+        let report = self
+            .send_report(
+                "teardown report",
+                id.0,
+                self.session_deadline(request),
+                self.db.session_request_changes(),
+                || self.db.report_session_request_done(id),
+            )
+            .await;
+        match report {
             Ok(true) => {}
             Ok(false) => tracing::info!(request = id.0, "the teardown report was refused"),
-            Err(first) => {
-                tracing::warn!(
-                    request = id.0,
-                    "the teardown report got no answer, sending it again: {first:#}"
-                );
-                if let Err(e) = self.db.report_session_request_done(id).await {
-                    tracing::warn!(request = id.0, "could not report the teardown: {e:#}");
-                }
-            }
+            Err(e) => tracing::warn!(request = id.0, "could not report the teardown: {e:#}"),
         }
         ServedSession::plain(SessionOutcome::Done)
     }

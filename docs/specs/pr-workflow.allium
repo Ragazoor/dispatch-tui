@@ -747,7 +747,10 @@ rule WrapUpRebase {
         -- deadline passed before the report landed) leaves the rebase in
         -- git and issues no token; nothing is rolled back. A done report that
         -- gets no answer is sent once more (store-split.allium:
-        -- HostRepeatsSessionRequestDone).
+        -- HostRepeatsSessionRequestDone). A done report this board refused to
+        -- send while it was not connected waits for the rows to be seeded and
+        -- is sent again until the deadline (dispatch.allium:
+        -- ALocallyRefusedReportWaitsForTheStore).
         --
         -- Steps (all via finish_task in src/dispatch/finish.rs, run by this
         -- host's board when it serves the row; the MCP handler only waits on

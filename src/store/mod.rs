@@ -16,7 +16,7 @@ pub use crate::models::{
     UsageQuery,
 };
 pub use crate::sync::{HostStore, IdentityCredentialStore, SubscriptionStore};
-pub use board_reads::BoardReads;
+pub use board_reads::{BoardReads, RowsComplete};
 
 #[cfg(test)]
 mod tests;
@@ -1461,6 +1461,7 @@ pub trait TaskReadStore:
     + SessionRequestRead
     + AgentRead
     + OrchestratorStore
+    + RowsComplete
 {
 }
 
@@ -1479,7 +1480,8 @@ impl<
             + DispatchRequestRead
             + SessionRequestRead
             + AgentRead
-            + OrchestratorStore,
+            + OrchestratorStore
+            + RowsComplete,
     > TaskReadStore for T
 {
 }

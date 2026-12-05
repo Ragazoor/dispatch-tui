@@ -947,6 +947,9 @@ rule HostReportsDispatched {
         -- A REPEATED REPORT IS ACCEPTED AND CHANGES NOTHING (see
         -- HostRepeatsDispatchedReport): a host whose report got no answer
         -- sends it again, and must hear "accepted" if the first one landed.
+        -- A report the host's own board refused to send while not connected
+        -- is sent again once the rows are seeded (dispatch.allium:
+        -- ALocallyRefusedReportWaitsForTheStore).
         --
         -- A REPORT FOR A TASK IN BACKLOG OR DONE IS REFUSED. The claim moved
         -- the task to running before anything was provisioned, so the

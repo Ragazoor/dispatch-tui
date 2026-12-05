@@ -947,6 +947,30 @@ async fn an_unanswered_done_report_is_sent_again() {
     assert_eq!(fx.row(id).await.state, SessionRequestState::Done);
 }
 
+/// `dispatch.allium: ALocallyRefusedReportWaitsForTheStore`, for the done
+/// report of a rebase: a report this board refused to send waits for seeded
+/// rows and does not use up the one resend.
+#[tokio::test]
+async fn a_done_report_refused_locally_is_sent_again() {
+    let fx = fx();
+    fx.rows.mark_seeded();
+    let task = fx.running_task().await;
+    let svc = fx.svc(DispatchScript::finish().no_remote().shared_runner());
+    let id = asked(svc.request_wrap_up(task, WrapUpMode::Rebase).await.unwrap());
+    for fault in [
+        InjectedFault::NotConnected,
+        InjectedFault::NotConnected,
+        InjectedFault::Unsent,
+    ] {
+        fx.caller.fail_next("report_session_request_done", fault);
+    }
+
+    let served = svc.serve_session_request(fx.row(id).await).await;
+
+    assert!(matches!(served.outcome, SessionOutcome::Done), "{served:?}");
+    assert_eq!(fx.row(id).await.state, SessionRequestState::Done);
+}
+
 /// A runner that runs `action` once, just before the first call whose command
 /// line contains `needle`, then answers from `inner`: how a test makes the row
 /// fail mid-rebase (the module's backstop firing) at a known point.

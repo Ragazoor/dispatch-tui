@@ -13,6 +13,13 @@ use super::super::Store;
 /// state to report (`sync.allium`'s `ConnectionIndicator`) and reporting it
 /// again per read would put the same outage on screen eight times.
 #[async_trait]
+impl crate::store::RowsComplete for Store {
+    async fn rows_complete(&self) -> bool {
+        self.rows.is_seeded()
+    }
+}
+
+#[async_trait]
 impl crate::store::BoardReads for Store {
     async fn poll_owner(&self, target: PollScopeId) -> Option<String> {
         self.rows.poll_owner(target).map(|row| row.host)
@@ -28,10 +35,6 @@ impl crate::store::BoardReads for Store {
 
     async fn revision(&self) -> u64 {
         self.rows.generation()
-    }
-
-    async fn rows_complete(&self) -> bool {
-        self.rows.is_seeded()
     }
 
     async fn orchestration_board(&self) -> crate::models::OrchestrationBoard {

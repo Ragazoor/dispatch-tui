@@ -28,6 +28,7 @@ use crate::models::{
 };
 use crate::service::ServiceError;
 use crate::store::RequestDispatchAnswer;
+use crate::sync::NotConnected;
 
 use super::crud::TaskService;
 
@@ -189,20 +190,18 @@ impl TaskService {
             }
         };
 
-        // A report that got no answer is sent once more: the module accepts a
-        // repeat of a report that already landed and changes nothing
-        // (`store-split.allium: HostRepeatsDispatchedReport`), so whichever
-        // send landed, an accepted retry means the agent is kept.
-        let report = match self.report_provisioned(id, &provisioned).await {
-            Err(first) => {
-                tracing::warn!(
-                    request = id.0,
-                    "the dispatched report got no answer, sending it again: {first:#}"
-                );
-                self.report_provisioned(id, &provisioned).await
-            }
-            answered => answered,
-        };
+        // The module accepts a repeat of a report that already landed and
+        // changes nothing (`store-split.allium: HostRepeatsDispatchedReport`),
+        // so whichever send landed, an accepted resend means the agent is kept.
+        let report = self
+            .send_report(
+                "dispatched report",
+                id.0,
+                request.deadline,
+                self.db.dispatch_request_changes(),
+                || self.report_provisioned(id, &provisioned),
+            )
+            .await;
         let reason = match report {
             Ok(true) => return ServedDispatch::Dispatched(provisioned),
             // Refused: the row failed under this host, or its deadline passed
@@ -216,7 +215,9 @@ impl TaskService {
                 .await
                 .unwrap_or("the dispatched report was refused")
                 .to_string(),
-            // Still unknown after the retry. The failure report below lands
+            // The store stayed away until the deadline.
+            Err(_) if self.deadline_passed(&request) => DEADLINE_PASSED.to_string(),
+            // Still unknown after the resend. The failure report below lands
             // while the row is still provisioning and releases the claim now,
             // rather than when the backstop fires.
             Err(e) => format!("could not report the dispatch: {e:#}"),
@@ -227,6 +228,74 @@ impl TaskService {
         // keeps the module's reason.
         self.tear_down(&repo_path, &provisioned).await;
         self.report_failure(&request, &reason, false).await
+    }
+
+    /// `dispatch.allium: AnUnansweredReportIsSentOnceMore` and
+    /// `ALocallyRefusedReportWaitsForTheStore`: send a host report until the
+    /// module answers it. A send that got no answer is repeated once; a send
+    /// this board refused itself waits for the rows to be seeded and is
+    /// repeated until `deadline`. `changes` wakes the wait; take it before
+    /// the first send.
+    pub(super) async fn send_report<F, Fut>(
+        &self,
+        what: &str,
+        request: i64,
+        deadline: chrono::DateTime<chrono::Utc>,
+        mut changes: tokio::sync::watch::Receiver<u64>,
+        send: F,
+    ) -> anyhow::Result<bool>
+    where
+        F: Fn() -> Fut,
+        Fut: std::future::Future<Output = anyhow::Result<bool>>,
+    {
+        let mut resent_unanswered = false;
+        loop {
+            let error = match send().await {
+                Err(error) => error,
+                answered => return answered,
+            };
+            if NotConnected::is(&error) {
+                tracing::info!(
+                    request,
+                    "the {what} was not sent; waiting for the store: {error:#}"
+                );
+                if !self.wait_for_seeded_rows(deadline, &mut changes).await {
+                    return Err(error);
+                }
+            } else if resent_unanswered {
+                return Err(error);
+            } else {
+                resent_unanswered = true;
+                tracing::warn!(
+                    request,
+                    "the {what} got no answer, sending it again: {error:#}"
+                );
+            }
+        }
+    }
+
+    /// Wait until the rows are seeded: `true`, or `false` once `deadline`
+    /// has passed first.
+    async fn wait_for_seeded_rows(
+        &self,
+        deadline: chrono::DateTime<chrono::Utc>,
+        changes: &mut tokio::sync::watch::Receiver<u64>,
+    ) -> bool {
+        loop {
+            let Ok(left) = (deadline - self.clock.now()).to_std() else {
+                return false;
+            };
+            if left.is_zero() {
+                return false;
+            }
+            if self.db.rows_complete().await {
+                return true;
+            }
+            match tokio::time::timeout(left, changes.changed()).await {
+                Ok(Ok(())) => {}
+                Ok(Err(_)) | Err(_) => return false,
+            }
+        }
     }
 
     async fn report_provisioned(

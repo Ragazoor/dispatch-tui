@@ -396,6 +396,10 @@ mod unconnected {
         let text = error.to_string();
         assert!(text.contains("not connected"), "{text}");
         assert!(text.contains("nothing was queued"), "{text}");
+        assert!(
+            crate::sync::NotConnected::is(&error),
+            "a local refusal is typed, so a caller can tell it from no answer"
+        );
     }
 
     #[tokio::test]
@@ -405,6 +409,7 @@ mod unconnected {
         let caller = SdkReducerCaller::new(connector(), status);
         let error = caller.delete_task(TaskId(1)).await.unwrap_err();
         assert!(error.to_string().contains("connection refused"), "{error}");
+        assert!(crate::sync::NotConnected::is(&error), "{error}");
     }
 
     #[tokio::test]

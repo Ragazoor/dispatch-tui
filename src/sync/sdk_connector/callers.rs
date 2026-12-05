@@ -60,7 +60,7 @@ use crate::spacetime::bindings::{
     VisibleWaitingItemsTableAccess as _,
 };
 use crate::sync::encode;
-use crate::sync::writes::{DrainReadBack, ReducerCaller, ReducerOutcome};
+use crate::sync::writes::{DrainReadBack, NotConnected, ReducerCaller, ReducerOutcome};
 use crate::sync::SettledIdentity;
 
 /// [`ReducerCaller`] over this connector's live connection.
@@ -95,20 +95,21 @@ impl SdkReducerCaller {
     /// the operator reads this string, and `EveryFailureNamesItself` says it
     /// has to be actionable.
     fn connection(&self) -> anyhow::Result<Arc<DbConnection>> {
-        match self.connector.current_and_seeded() {
-            Some((connection, true)) => Ok(connection),
-            Some((_, false)) => Err(anyhow!(NOT_CONNECTED)),
-            None => Err(match self.status.last_error() {
-                Some(why) => anyhow!(
+        let refusal = match self.connector.current_and_seeded() {
+            Some((connection, true)) => return Ok(connection),
+            Some((_, false)) => NOT_CONNECTED.to_string(),
+            None => match self.status.last_error() {
+                Some(why) => format!(
                     "the shared store is unreachable ({why}), so the change was not made \
                      and nothing was queued"
                 ),
                 // Before the first connection has failed there is nothing to
                 // quote, and inventing a cause would be worse than saying only
                 // what is certain.
-                None => anyhow!(NOT_CONNECTED),
-            }),
-        }
+                None => NOT_CONNECTED.to_string(),
+            },
+        };
+        Err(anyhow::Error::new(NotConnected(refusal)))
     }
 }
 

@@ -83,5 +83,6 @@ pub use session::{
     HostStore, IdentityCredentialStore, StepOutcome, SubscriptionStore, SyncSession, SyncStore,
 };
 pub use writes::{
-    push_host_registration, ReducerCaller, ReducerOutcome, SettledIdentity, WriterIdentity,
+    push_host_registration, NotConnected, ReducerCaller, ReducerOutcome, SettledIdentity,
+    WriterIdentity,
 };
