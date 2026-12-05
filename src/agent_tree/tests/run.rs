@@ -254,3 +254,47 @@ fn leaving_the_tree_after_the_editor_took_over_does_not_touch_tmux() {
 
     assert!(runner.flattened_calls().is_empty());
 }
+
+/// A failed write of the selection is retried on the refresh tick until the
+/// recorded source matches the tree's, and the retry's success clears the
+/// failure's notice. Without it the diff pane compares against a different
+/// fork point than the tree.
+#[test]
+fn a_failed_source_write_is_retried_until_it_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (worktree, admin) =
+        crate::worktree_admin::tests::make_linked_worktree(dir.path(), "42-fix");
+    let worktree = PathBuf::from(worktree);
+    let blocker = admin.join("dispatch-agent-tree-source.json");
+    std::fs::create_dir_all(blocker.join("in-the-way")).unwrap();
+    let mut state = browse_state();
+    let mut tree = build_tree(&worktree, &[]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let fork = "9999999999999999999999999999999999999999";
+    tx.send(Ok(BranchRead {
+        fork_point: fork.to_string(),
+        commits: vec![],
+    }))
+    .unwrap();
+
+    assert!(drain_commit_reads(&rx, &worktree, &mut tree, &mut state));
+    assert!(state.notice.is_some(), "the failed write is shown");
+
+    republish_stale_source(&worktree, &mut state);
+    assert!(state.notice.is_some(), "still failing, still shown");
+
+    std::fs::remove_dir_all(&blocker).unwrap();
+    republish_stale_source(&worktree, &mut state);
+
+    assert_eq!(
+        crate::agent_tree::open_set::read_selected_source(&worktree.to_string_lossy()).unwrap(),
+        ChangeSource::Branch {
+            fork_point: Some(fork.to_string())
+        }
+    );
+    assert!(state.notice.is_none(), "got {:?}", state.notice);
+    assert!(
+        !drain_commit_reads(&rx, &worktree, &mut tree, &mut state),
+        "a retry is not a move"
+    );
+}

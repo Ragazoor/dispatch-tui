@@ -231,13 +231,35 @@ pub(crate) fn adopt_selected_source(root: &Path, tree: &mut TreeNode, state: &mu
 /// Record the selection, resolved to its baseline, where the diff pane reads
 /// it. A failure shows in the notice like a failed diff-pane split.
 fn publish_selected_source(root: &Path, state: &mut RenderState) {
-    if let Err(e) = crate::agent_tree::open_set::write_selected_source(
-        &root.to_string_lossy(),
-        &state.change_source(),
-    ) {
-        tracing::warn!(root = %root.display(), error = %format!("{e:#}"), "failed to record the selected source");
-        state.notice = Some(Notice::diff(format!("{e:#}")));
+    if let Err(failure) = write_selected_source(root, state) {
+        tracing::warn!(root = %root.display(), error = %failure, "failed to record the selected source");
+        state.notice = Some(Notice::diff(failure.clone()));
+        state.publish_failure = Some(failure);
     }
+}
+
+/// The refresh tick's retry of a write that did not land
+/// (`AgentTreeSourceIsOneSelection`). A repeat failure is already on
+/// screen, so it is not logged or shown again; a write that lands clears the
+/// failure's notice.
+pub(crate) fn republish_stale_source(root: &Path, state: &mut RenderState) {
+    if state.published_source.as_ref() == Some(&state.change_source()) {
+        return;
+    }
+    let _ = write_selected_source(root, state);
+}
+
+fn write_selected_source(root: &Path, state: &mut RenderState) -> Result<(), String> {
+    let source = state.change_source();
+    crate::agent_tree::open_set::write_selected_source(&root.to_string_lossy(), &source)
+        .map_err(|e| format!("{e:#}"))?;
+    state.published_source = Some(source);
+    if let Some(failure) = state.publish_failure.take() {
+        if state.notice == Some(Notice::diff(failure)) {
+            state.notice = None;
+        }
+    }
+    Ok(())
 }
 
 /// Take a freshly built tree as the one on screen, re-syncing expansion only
@@ -476,6 +498,7 @@ fn run_loop<B: Backend>(
         // Due on elapsed time, key or no key: held keys must not starve the
         // refresh.
         if schedule.due(Instant::now()) {
+            republish_stale_source(root, &mut state);
             refresh(root, runner, &mut tree, &mut state);
             schedule.mark(Instant::now());
         }

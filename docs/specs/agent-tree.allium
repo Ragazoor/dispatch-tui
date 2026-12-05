@@ -2622,7 +2622,11 @@ rule SelectAgentTreeSource {
         -- The selection is recorded where the diff pane reads it
         -- (OpenSetIsNotWorktreeState), with the fork point beside it when it
         -- is the whole branch. A failed write of it is shown like a
-        -- failed diff-pane split (AgentTreeDiffPaneFailureIsVisible).
+        -- failed diff-pane split (AgentTreeDiffPaneFailureIsVisible), and
+        -- every refresh tick writes it again while the record differs from
+        -- the selection, so the two panes never stay on different fork
+        -- points. A repeat failure is not shown again; the write that lands
+        -- clears the failure's notice.
         --
         -- Selecting changes only what the pane shows. Nothing is checked out,
         -- reset or staged, and the worktree and HEAD are exactly as they were

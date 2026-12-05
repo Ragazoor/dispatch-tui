@@ -201,6 +201,13 @@ pub struct RenderState {
     /// List reads that showed `pending_jump`'s row still detached; the wait
     /// ends at [`RESUME_JUMP_MAX_READS`] (`ResumeJumpWaitEnds`).
     pending_jump_reads: u32,
+    /// The source last written where the diff pane reads it; `None` until a
+    /// write lands. While it differs from [`Self::change_source`] the
+    /// refresh tick writes again.
+    pub(super) published_source: Option<ChangeSource>,
+    /// The notice text of the last failed write of the source, so the retry
+    /// that lands can clear that notice and no other.
+    pub(super) publish_failure: Option<String>,
 }
 
 /// How many list reads a resumed agent may stay detached before the pane stops
@@ -230,6 +237,8 @@ impl RenderState {
             usage: Vec::new(),
             pending_jump: None,
             pending_jump_reads: 0,
+            published_source: None,
+            publish_failure: None,
         }
     }
 
