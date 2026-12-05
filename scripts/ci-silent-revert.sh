@@ -17,19 +17,19 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 FALLBACK=20
 
-fallback() {
-    base="$(git rev-list --first-parent --max-count=$((FALLBACK + 1)) HEAD | tail -n 1)"
-    echo "ci-silent-revert: $1; falling back to the last $FALLBACK commits on main (base ${base:0:8})"
-}
-
 if [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; then
     before="${BEFORE:-}"
+    reason=""
     if [ -z "$before" ]; then
-        fallback "the push names no previous commit"
+        reason="the push names no previous commit"
     elif [ -z "${before//0/}" ]; then
-        fallback "the push's previous commit is all zeros (a new branch)"
+        reason="the push's previous commit is all zeros (a new branch)"
     elif ! git rev-parse -q --verify "$before^{commit}" >/dev/null; then
-        fallback "the push's previous commit ${before:0:8} is not in this clone (a force push?)"
+        reason="the push's previous commit ${before:0:8} is not in this clone (a force push?)"
+    fi
+    if [ -n "$reason" ]; then
+        base="$(git rev-list --first-parent --max-count=$((FALLBACK + 1)) HEAD | tail -n 1)"
+        echo "ci-silent-revert: $reason; falling back to the last $FALLBACK commits on main (base ${base:0:8})"
     else
         base="$before"
         echo "ci-silent-revert: push to main, checking from ${base:0:8}, the commit before the push"

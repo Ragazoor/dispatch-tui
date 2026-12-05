@@ -105,9 +105,9 @@ fn only_verify_lets_the_gates_skip_an_unchanged_module() {
 fn gates_script_runs_every_argumentless_check() {
     let gates = script("gates.sh");
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts");
+    let not_a_gate = ["check-commit-msg.sh", "check-silent-revert.sh"];
     for entry in std::fs::read_dir(dir).unwrap() {
         let name = entry.unwrap().file_name().to_string_lossy().into_owned();
-        let not_a_gate = ["check-commit-msg.sh", "check-silent-revert.sh"];
         if name.starts_with("check-")
             && name.ends_with(".sh")
             && !not_a_gate.contains(&name.as_str())
