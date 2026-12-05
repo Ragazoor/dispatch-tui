@@ -454,9 +454,9 @@ Because the record is one more `Command` in the returned vec, a test that assert
 
 ## Intentional `let _ =`
 
-`let _ = expr` silences the `#[must_use]` warning on a result or value. `clippy::let_underscore_must_use` is on, so outside test code every `let _ =` on a `#[must_use]` value carries `#[allow(clippy::let_underscore_must_use, reason = "...")]`, and the reason says why nothing is lost.
+`let _ = expr` silences the `#[must_use]` warning on a result or value. `clippy::let_underscore_must_use` is on, so outside test code every `let _ =` on a `#[must_use]` value carries `#[expect(clippy::let_underscore_must_use, reason = "...")]`, and the reason says why nothing is lost.
 
-- **Channel sends** go through `src/notify.rs::notify` for a tokio `UnboundedSender`: a send fails only once the receiver has shut down. Oneshot, `watch` and `std` senders keep a reasoned allow at the site.
+- **Channel sends** go through `src/notify.rs::notify` for a tokio `UnboundedSender`: a send fails only once the receiver has shut down. Oneshot, `watch` and `std` senders keep a reasoned expect at the site.
 
 **Do not use it to discard a DB write's `Result`.** A second write that completes an entity (e.g. the follow-up `patch_epic` in `EpicService::create_epic` that applies `sort_order` / `feed_command` / `feed_interval_secs`) is part of the operation, not a "non-critical" extra: swallowing its error returns a success the caller can't trust. Propagate with `?`, and re-read (or otherwise refresh) so the returned entity reflects the write rather than the pre-patch insert result.
 
@@ -464,19 +464,18 @@ Because the record is one more `Command` in the returned vec, a test that assert
 
 If you see `let _ =` and are unsure whether it's intentional, check the surrounding comment or commit message. Add a comment when adding a new one.
 
-## `#[allow(dead_code)]`
+## `#[expect(dead_code)]`
 
-Avoid `#[allow(dead_code)]` — dead code should be removed, not suppressed. The default answer to an unused item is to delete it.
+Avoid `#[expect(dead_code)]` — dead code should be removed, not suppressed. The default answer to an unused item is to delete it.
 
-**The one exception is a genuinely not-yet-called item in a multi-step change**, e.g. a helper landed by step N whose first caller arrives in step N+1. Here the comment-instead-of-allow advice is not available: the pre-push hook runs `cargo clippy --all-targets -- -D warnings`, so an unused item is a hard error and a comment does not make it compile. Use a **temporary allow** carrying its own justification:
+**The one exception is a genuinely not-yet-called item in a multi-step change**, e.g. a helper landed by step N whose first caller arrives in step N+1. Here the comment-instead-of-allow advice is not available: the pre-push hook runs `cargo clippy --all-targets -- -D warnings`, so an unused item is a hard error and a comment does not make it compile. Use a **temporary expect** carrying its own justification:
 
 ```rust
-// Called by <the step that wires it up>; the allow goes when that lands.
-#[allow(dead_code)]
+#[expect(dead_code, reason = "called by <the step that wires it up>")]
 pub(crate) fn cleanup_removed_feed_tasks(/* … */) { /* … */ }
 ```
 
-Two rules make it temporary rather than permanent: the comment must name the specific caller that will remove the need for it, and the step that adds that caller must delete the attribute in the same commit. An allow whose comment says only "unused for now" is the thing this section is warning against. Note that a plain local `cargo build` or `cargo clippy` will not fail on the unused item — only the hook's `-D warnings` does — so the attribute is easy to forget and easy to leave behind.
+The reason must name the specific caller that will remove the need for it. Once that caller lands the expectation is unfulfilled and the hook's `-D warnings` fails, so the step that adds the caller deletes the attribute in the same commit. An expect whose reason says only "unused for now" is the thing this section is warning against.
 
 ## Prod-vs-test LOC split
 
@@ -538,11 +537,24 @@ The service keeps only the existence check on the proposed parent (a `NotFound` 
 
 Custom lint rules are configured in `[lints.clippy]` in `Cargo.toml`. The pre-push hook enforces them via `cargo clippy --all-targets -- -D warnings` — note there is **no** `--fix`; the hook checks, it does not rewrite your source. When you discover a pattern worth enforcing, add a new entry with a structured comment explaining why. Consult the `/lint` skill for the full workflow.
 
-**A clean incremental `cargo clippy` is not evidence a lint stopped firing.** Clippy does not re-emit warnings for crates it did not recompile, so after removing an `#[allow]` — or making any change whose whole point is that a lint no longer fires — an incremental run prints nothing whether or not the lint would still fire. Run `cargo clean -p dispatch-tui` first when the clean result *is* the thing you are asserting. (Editing the file usually recompiles the crate, but "usually" is not a verification strategy; the failure mode here is a confidently wrong conclusion, not an error.)
+**A clean incremental `cargo clippy` is not evidence a lint stopped firing.** Clippy does not re-emit warnings for crates it did not recompile, so after removing an `#[expect]` — or making any change whose whole point is that a lint no longer fires — an incremental run prints nothing whether or not the lint would still fire. Run `cargo clean -p dispatch-tui` first when the clean result *is* the thing you are asserting. (Editing the file usually recompiles the crate, but "usually" is not a verification strategy; the failure mode here is a confidently wrong conclusion, not an error.)
 
 ### Dropped errors: `disallowed-methods` on `Result`
 
-`clippy.toml` bans `Result::ok`, `unwrap_or`, `unwrap_or_default` and `unwrap_or_else`: each turns an error into a value with no trace. Handle the error, or put `#[allow(clippy::disallowed_methods, reason = "...")]` on the narrowest `let` or function, saying where the error goes or why it carries nothing (a parser whose `None` is its answer, a saturating cast, a closure that logs). `Option`'s methods are not covered. An environment read goes through `src/env.rs::env_var`, a regex literal through `src/patterns.rs::hardcoded_regex`, and a size cast for drawing through `src/text.rs::saturating_u16`, each holding the one allow. A lock goes through `src/unpoisoned.rs::Unpoisoned` (`lock_unpoisoned`, and `RwUnpoisoned` for an `RwLock`), not `lock().unwrap_or_else(PoisonError::into_inner)`. One `disallowed_methods` allow covers every banned method in its scope, a child wait as well as `.ok()`, so keep it on a `let` or a short function, and give a second banned call inside an existing allow its own `#[allow]` with its reason. Test code is exempt, as for the child-wait bans: `src/lib.rs` allows both lints under `cfg(test)`. The `spacetime/module` crate is not linted by clippy in any gate, so the ban does not reach it yet.
+`clippy.toml` bans `Result::ok`, `unwrap_or`, `unwrap_or_default`, `unwrap_or_else`, `map_or` and `map_or_else`: each turns an error into a value with no trace. Handle the error, or put `#[expect(clippy::disallowed_methods, reason = "...")]` on the narrowest `let` or function, saying where the error goes or why it carries nothing (a parser whose `None` is its answer, a saturating cast, a closure that logs). Do not write the same drop by hand (`.is_err()` on a probe, `.err().map(..)`, `Err(_) => None`) to step around the ban: match the error and say where it goes. `Option`'s methods are not covered. An environment read goes through `src/env.rs::env_var`, a regex literal through `src/patterns.rs::hardcoded_regex`, and a size cast for drawing through `src/text.rs::saturating_u16`, each holding the one expect. A lock goes through `src/unpoisoned.rs::Unpoisoned` (`lock_unpoisoned`, and `RwUnpoisoned` for an `RwLock`), not `lock().unwrap_or_else(PoisonError::into_inner)`. One `disallowed_methods` expect covers every banned method in its scope, a child wait as well as `.ok()`, so keep it on a `let` or a short function, and give a second banned call inside an existing expect its own `#[expect]` with its reason. Test code is exempt as "Lint exemptions" below says. The `spacetime/module` crate is not linted by clippy in any gate, so the ban does not reach it yet.
+
+### Lint exemptions
+
+An exemption is `#[expect(lint, reason = "...")]` on the narrowest item or statement. `clippy::allow_attributes` turns an `#[allow]` into an error and `clippy::allow_attributes_without_reason` one with no reason, and an `#[expect]` whose lint stopped firing fails `-D warnings` as an unfulfilled expectation, so a stale exemption cannot stay. Two places keep an `#[allow]`: a macro body where only some expansions trip the lint (`src/mcp/handlers/args.rs::mcp_args`, with `#[expect(clippy::allow_attributes, reason = ...)]` beside it), and `dead_code` in the modules every integration test crate shares (`tests/common/mod.rs`, `tests/tmux_harness/mod.rs`), which some crates use whole and others in part.
+
+Test code is exempt in one way at each level:
+
+- `clippy.toml`'s `allow-unwrap-in-tests` and `allow-expect-in-tests` cover a `#[test]` function and anything in a `#[cfg(test)]` module.
+- `src/lib.rs` carries `#![cfg_attr(test, expect(clippy::disallowed_methods, clippy::let_underscore_must_use, reason = ...))]` for the library's test code.
+- Each `tests/*.rs` crate root carries one `#![expect(...)]` listing the lints that crate trips; a crate that trips none has none.
+- `src/main.rs`'s test module trips none, so it has none; add the same `#[expect]` on `mod tests` when it does.
+
+The `Cargo.toml` lints on dropped errors, `map_err_ignore` and the one on `Result::ok` results left unused, are exempt nowhere: no test code trips them. A helper gated by `cfg(any(test, feature = "test-support"))` is not test code to clippy in the non-test build, so it carries its own expect.
 
 ## Visibility convention
 
@@ -574,10 +586,10 @@ keeps the spread under the threshold while the total doubles. The
 `assert_no_entity_inline` tests in `src/tui/types/tests.rs` assert the invariant
 directly and run under `cargo test`.
 
-An `#[allow(clippy::large_enum_variant)]` anywhere in this plumbing is a smell,
-and its stated cause is not to be trusted — Rust has no lint for a *redundant*
-allow, so they outlive their reason and their comments rot. Task #4231 removed
-seven of them at once; only five were still doing anything.
+An `#[expect(clippy::large_enum_variant)]` anywhere in this plumbing is a smell,
+and its stated cause is not to be trusted: an unfulfilled expect fails the gate,
+but one still fulfilled can outlive the reason it gives. Task #4231 removed
+seven of them at once, when they were allows; only five were still doing anything.
 
 ## One bounded-child primitive: `run_bounded`
 
@@ -587,7 +599,7 @@ A bounded child that can spawn children of its own (git over ssh or https) must 
 
 The own group has a second cost: a child in a background group that reads `/dev/tty` (an ssh passphrase, an https credential prompt) is stopped by SIGTTIN and hangs until the deadline. `run_bounded` therefore sets `GIT_TERMINAL_PROMPT=0` and keeps ssh in batch mode **without overriding the user's ssh config**: `GIT_SSH_COMMAND` outranks `core.sshCommand`, so it is set only when the caller already set it (with `-o BatchMode=yes` appended). Otherwise, for a `git` child, `run_bounded` reads the repo's `core.sshCommand` (one extra `git config --get`) and passes `-c core.sshCommand="<value> -o BatchMode=yes"`; unset means no ssh change. The feed runner (`src/feed/exec.rs::run_feed_command_bounded`) shares `process::non_interactive_env`; its `sh -c` command is not git, so it gets no `-c`. Git then fails with its real error instead of "timed out".
 
-**Which call sites must be bounded**, since "must not be allowed to hang" is the part that needs judgement: any subprocess that touches the network, and any that takes a git index or repository lock — a rebase, a merge, an abort, or the `status --porcelain` read beside them. The lock case is the one that gets missed: a human working in the same checkout while an agent wraps up is routine, not exotic. The git-writing path is fully bounded and has a test that says so — `finish_task_bounds_every_subprocess_it_runs` (`src/dispatch/finish.rs`) asserts that *every* call the path issues carries a timeout, so adding an unbounded one there fails the suite rather than shipping. One deliberately unbounded call remains: `teardown_task`'s `git worktree remove` (`src/git.rs::git_in_unbounded`), which a killed remove would leave half done. `clippy.toml` bans `ProcessRunner::run` and every std and tokio `Child` wait outside sites that carry an `#[allow]` with the reason, so a new unbounded call fails the gate.
+**Which call sites must be bounded**, since "must not be allowed to hang" is the part that needs judgement: any subprocess that touches the network, and any that takes a git index or repository lock — a rebase, a merge, an abort, or the `status --porcelain` read beside them. The lock case is the one that gets missed: a human working in the same checkout while an agent wraps up is routine, not exotic. The git-writing path is fully bounded and has a test that says so — `finish_task_bounds_every_subprocess_it_runs` (`src/dispatch/finish.rs`) asserts that *every* call the path issues carries a timeout, so adding an unbounded one there fails the suite rather than shipping. One deliberately unbounded call remains: `teardown_task`'s `git worktree remove` (`src/git.rs::git_in_unbounded`), which a killed remove would leave half done. `clippy.toml` bans `ProcessRunner::run` and every std and tokio `Child` wait outside sites that carry an `#[expect]` with the reason, so a new unbounded call fails the gate.
 
 A program that may hand off to a long-lived process of its own (`xdg-open` running the browser in the foreground) does not go through `run_bounded`, whose deadline would kill the operator's browser with it. It goes through `ProcessRunner::launch`: output discarded, waited for up to a bound, then left running and reaped on its own thread, never killed.
 

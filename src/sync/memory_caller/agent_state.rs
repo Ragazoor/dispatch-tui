@@ -661,9 +661,10 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    /// No recalculation and no `write_task` stamping: `sub_status` is derived
-    /// board state, not a status/epic-linkage change — mirrors the module's
-    /// own `batch_patch_sub_status` exactly, including bypassing `write_task`.
+    /// No recalculation: `sub_status` is derived board state, not a
+    /// status/epic-linkage change. Mirrors the module's own
+    /// `batch_patch_sub_status`: each entry goes through `write_task`, and one
+    /// the status does not allow is skipped.
     pub(super) fn apply_batch_patch_sub_status(
         &self,
         updates: Vec<(TaskId, SubStatus)>,
@@ -680,7 +681,7 @@ impl MemoryReducerCaller {
             let Some(row) = tables.tasks.get(&update.task_id).cloned() else {
                 continue;
             };
-            #[allow(
+            #[expect(
                 clippy::let_underscore_must_use,
                 reason = "as the module: an entry the status does not allow is skipped"
             )]
