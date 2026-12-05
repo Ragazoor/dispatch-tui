@@ -294,6 +294,13 @@ user) — in a reply, a question, a waiting item, an outcome report or a summary
 orchestrator relays — name it by its agent name first, then its id, as in \"ifeoma3 (#99472)\", \
 never by its id alone.";
 
+/// What an agent does when auto mode refuses a call it needs
+/// (`ARefusedCallIsReportedNotWorkedAround` in
+/// `docs/specs/dispatch-prompt.allium`).
+const REFUSED_CALL: &str = "If auto mode refuses a tool call you need and no other way gets \
+the work done, stop trying variants of it: say which call was refused and why you need it, \
+and let whoever you report to decide.";
+
 /// Standard task identification block shared by all task agent prompts.
 ///
 /// `agent_name` is the agent's own name (`PromptNamesTheAgent`); a block built
@@ -313,7 +320,7 @@ pub(super) fn task_block(
     };
     format!(
         "Task:\n  ID: {task_id}{agent_line}\n  Title: {title}\n  Description: {description}\
-         {epic_id_line}{epic_section}\n\n{NAME_TASKS_BY_AGENT}"
+         {epic_id_line}{epic_section}\n\n{NAME_TASKS_BY_AGENT}\n\n{REFUSED_CALL}"
     )
 }
 

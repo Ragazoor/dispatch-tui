@@ -533,6 +533,16 @@ fn every_prompt_includes_shared_trailing_metadata() {
 }
 
 #[test]
+fn every_prompt_says_to_report_a_call_auto_mode_refused() {
+    for (name, prompt) in all_aligned_prompts() {
+        assert!(
+            prompt.contains("If auto mode refuses a tool call you need"),
+            "{name} prompt should say what to do about a refused call\n{prompt}"
+        );
+    }
+}
+
+#[test]
 fn every_prompt_uses_task_block_format() {
     for (name, prompt) in all_aligned_prompts() {
         assert!(

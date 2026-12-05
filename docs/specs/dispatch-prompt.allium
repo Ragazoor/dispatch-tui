@@ -631,6 +631,9 @@ surface AgentPrompt {
         --   {name_tasks_by_agent}          (always, every mode; see
         --                                    TasksAreNamedByTheirAgentName)
         --   <blank>
+        --   {refused_call_instruction}     (always, every mode; see
+        --                                    ARefusedCallIsReportedNotWorkedAround)
+        --   <blank>
         --   {mode_addendum}                (mode-specific block)
         --   <blank>
         --   {description_is_dated_instruction}
@@ -696,9 +699,25 @@ surface AgentPrompt {
         -- safe direction, and the board shows the unreadable row
         -- (observability.allium: UnreadableRowsIndicator).
 
+    @guarantee ARefusedCallIsReportedNotWorkedAround
+        -- Every task-agent prompt, in every mode and on every review runbook,
+        -- ends the shared task block with one line: when auto mode refuses
+        -- a tool call the agent needs and no other way gets the work done,
+        -- it stops trying variants, and says which call was refused and why
+        -- it needs it. Who decides is the rest of the prompt's to say: the
+        -- covering orchestrator (CoveredTaskAsksItsOrchestrator) or the
+        -- operator.
+        -- Why: every agent runs in auto mode (dispatch.allium:
+        -- EveryTaskAgentLaunchesInAutoMode), where a refused call ends no
+        -- turn and raises no notification. An agent that keeps working
+        -- around refusals reads as active on the board, and one that stops
+        -- without naming the refusal leaves its orchestrator to guess why.
+        -- The line costs a sentence; counting refusals on the board would
+        -- cost a store column and a wake event.
+
     @guarantee TasksAreNamedByTheirAgentName
         -- Every task-agent prompt, in every mode and on every review runbook,
-        -- carries one line, the last part of the shared task block: when the
+        -- carries one line in the shared task block: when the
         -- agent mentions a task to the operator (the session's user) in a
         -- reply, a question, a waiting item, an outcome report or a summary,
         -- it names the task by its agent name first and then its id, as in
