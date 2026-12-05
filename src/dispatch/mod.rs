@@ -275,25 +275,29 @@ pub fn check_pr_status(
 /// head branch lives on the fork, not `origin`, so it cannot be fetched by name;
 /// basing on it would fail `git worktree add`, hence the fork fall-back.
 pub fn pr_head_branch(pr_url: &str, runner: &dyn ProcessRunner) -> Option<String> {
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "a failed gh call answers None, and callers fall back to the task's base branch"
-    )]
-    let output = runner
-        .run_with_timeout(
-            "gh",
-            &[
-                "pr",
-                "view",
+    let output = match runner.run_with_timeout(
+        "gh",
+        &[
+            "pr",
+            "view",
+            pr_url,
+            "--json",
+            "headRefName,isCrossRepository",
+            "-q",
+            r#"[.headRefName, (.isCrossRepository|tostring)] | join("\n")"#,
+        ],
+        SUBPROCESS_TIMEOUT,
+    ) {
+        Ok(output) => output,
+        Err(e) => {
+            tracing::warn!(
                 pr_url,
-                "--json",
-                "headRefName,isCrossRepository",
-                "-q",
-                r#"[.headRefName, (.isCrossRepository|tostring)] | join("\n")"#,
-            ],
-            SUBPROCESS_TIMEOUT,
-        )
-        .ok()?;
+                error = %format!("{e:#}"),
+                "gh pr view headRefName could not run; falling back to base branch"
+            );
+            return None;
+        }
+    };
     if !output.status.success() {
         tracing::warn!(
             pr_url,

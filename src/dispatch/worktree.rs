@@ -1059,19 +1059,44 @@ fn remove_worktree_and_branch(
     }
 
     if let Some(branch) = branch_from_worktree(worktree_path) {
-        #[allow(
-            clippy::let_underscore_must_use,
-            reason = "the branch may not exist, and the worktree is already gone"
-        )]
-        let _ = git_in(
-            runner,
-            repo_path,
-            &["branch", "-D", &branch],
-            SUBPROCESS_TIMEOUT,
-        );
+        delete_task_branch(runner, repo_path, &branch);
     }
 
     Ok(())
+}
+
+/// Step 3 of `TaskTeardown`. The worktree is already gone, so a failure is
+/// logged, not returned; a branch that no longer exists is not a failure.
+fn delete_task_branch(runner: &dyn ProcessRunner, repo_path: &str, branch: &str) {
+    let failure = match git_in(
+        runner,
+        repo_path,
+        &["branch", "-D", branch],
+        SUBPROCESS_TIMEOUT,
+    ) {
+        Ok(output) if output.status.success() => return,
+        Ok(output) => String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        Err(e) => format!("{e:#}"),
+    };
+    let reference = format!("refs/heads/{branch}");
+    let probe = git_in(
+        runner,
+        repo_path,
+        &["show-ref", "--verify", "--quiet", &reference],
+        SUBPROCESS_TIMEOUT,
+    );
+    // `show-ref --verify --quiet` exits 1 for a missing ref and only for that.
+    if let Ok(output) = &probe {
+        if output.status.code() == Some(1) {
+            return;
+        }
+    }
+    tracing::warn!(
+        repo_path,
+        branch,
+        error = %failure,
+        "teardown could not delete the task's branch"
+    );
 }
 
 /// Step 2b of `TaskTeardown`: make the worktree path not exist.

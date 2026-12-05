@@ -153,3 +153,16 @@ fn pr_head_branch_is_bounded_by_subprocess_timeout() {
     pr_head_branch("https://github.com/org/repo/pull/7", &mock);
     assert_eq!(mock.recorded_timeouts(), vec![Some(SUBPROCESS_TIMEOUT)]);
 }
+
+#[tokio::test]
+async fn pr_head_branch_warns_when_gh_cannot_run() {
+    let mock = MockProcessRunner::new(vec![Err(anyhow::anyhow!("gh timed out after 30s"))]);
+    let mut branch = Some(String::new());
+    let log = crate::test_log::logged_during(|| async {
+        branch = pr_head_branch("https://github.com/org/repo/pull/7", &mock);
+    })
+    .await;
+    assert_eq!(branch, None);
+    assert!(log.contains("WARN"), "{log}");
+    assert!(log.contains("gh timed out after 30s"), "{log}");
+}

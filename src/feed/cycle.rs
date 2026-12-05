@@ -55,12 +55,25 @@ pub(crate) enum FeedCycleOutcome {
     Failed(String),
 }
 
-/// Whether the module wrote a teardown request for a removed task held by a
-/// host whose owner is `holder_owner`, as seen by the board whose identity is
-/// `own`. It writes one only when the caller owns the holding host; an owner or
-/// identity not known yet is not proof of a row.
-pub(crate) fn teardown_request_was_written(holder_owner: Option<&str>, own: Option<&str>) -> bool {
-    matches!((holder_owner, own), (Some(holder), Some(own)) if holder == own)
+/// Whether the module wrote a teardown request for a removed task another host
+/// holds, read from that host's owner and the board's own identity
+/// (store-split.allium: StaleDeleteRequestsTeardownOnTheHoldingHost).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ForeignTeardown {
+    /// The board's own person owns the holding host: a request was written.
+    Requested,
+    /// Another person owns it: no request was written (KNOWN GAP).
+    AnotherPersonsHost,
+    /// The host's owner or the board's identity is not known yet.
+    Unknown,
+}
+
+pub(crate) fn foreign_teardown(holder_owner: Option<&str>, own: Option<&str>) -> ForeignTeardown {
+    match (holder_owner, own) {
+        (Some(holder), Some(own)) if holder == own => ForeignTeardown::Requested,
+        (Some(_), Some(_)) => ForeignTeardown::AnotherPersonsHost,
+        _ => ForeignTeardown::Unknown,
+    }
 }
 
 /// One feed cycle for one epic.
@@ -161,25 +174,27 @@ impl FeedCycle {
             let host = task.host.as_deref().unwrap_or_default();
             let holder_owner = self.board_reads.host_owner(host).await;
             let own = self.db.own_identity().await;
-            if teardown_request_was_written(holder_owner.as_deref(), own.as_deref()) {
-                // The module wrote a teardown request for the holding host in
-                // the same transaction as the delete (store-split.allium:
-                // StaleDeleteRequestsTeardownOnTheHoldingHost); that host's
+            match foreign_teardown(holder_owner.as_deref(), own.as_deref()) {
+                // Written in the same transaction as the delete; that host's
                 // feed runner serves it.
-                tracing::debug!(
+                ForeignTeardown::Requested => tracing::debug!(
                     task_id = task.id.0,
                     host,
                     "feed cleanup: task was dispatched on another host; a teardown request was written for it"
-                );
-            } else {
-                // KNOWN GAP (store-split.allium: StaleDeleteRequestsTeardownOnTheHoldingHost):
-                // the module writes no row for a host of another person, so
-                // nobody tears this task's worktree and window down.
-                tracing::warn!(
+                ),
+                // KNOWN GAP: nobody tears this task's worktree and window down.
+                ForeignTeardown::AnotherPersonsHost => tracing::warn!(
                     task_id = task.id.0,
                     host,
                     "feed cleanup: task was dispatched on a host of another person; no teardown request was written, so its worktree and window stay on that host"
-                );
+                ),
+                ForeignTeardown::Unknown => tracing::warn!(
+                    task_id = task.id.0,
+                    host,
+                    holder_owner_known = holder_owner.is_some(),
+                    own_identity_known = own.is_some(),
+                    "feed cleanup: task was dispatched on another host whose owner or this board's identity is not known yet; a teardown request was written only if this board's person owns that host"
+                ),
             }
         }
         super::cleanup_removed_feed_tasks(self.runner.clone(), local).await;

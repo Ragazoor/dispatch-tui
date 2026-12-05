@@ -2636,3 +2636,33 @@ fn resume_agent_names_the_launch_task_in_the_window_env() {
         "got: {new_window_args:?}"
     );
 }
+
+#[tokio::test]
+async fn teardown_says_nothing_when_the_branch_to_delete_is_already_gone() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(), // git worktree remove
+        MockProcessRunner::fail("error: branch '42-fix-bug' not found"),
+        MockProcessRunner::fail_with_code(1, ""), // git show-ref: no such branch
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_task("/repo", Some("/repo/.worktrees/42-fix-bug"), None, &mock).unwrap();
+    })
+    .await;
+    assert!(!log.contains("WARN"), "{log}");
+    assert!(mock.recorded_calls()[2].1.contains(&"show-ref".to_string()));
+}
+
+#[tokio::test]
+async fn teardown_warns_when_the_branch_survives_its_delete() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(), // git worktree remove
+        MockProcessRunner::fail("error: cannot lock ref 'refs/heads/42-fix-bug'"),
+        MockProcessRunner::ok(), // git show-ref: the branch is still there
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_task("/repo", Some("/repo/.worktrees/42-fix-bug"), None, &mock).unwrap();
+    })
+    .await;
+    assert!(log.contains("WARN"), "{log}");
+    assert!(log.contains("cannot lock ref"), "{log}");
+}

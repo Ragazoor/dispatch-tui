@@ -330,11 +330,16 @@ async fn an_append_only_epic_still_reports_a_degraded_emission() {
 }
 
 /// Review Q6: a foreign task's teardown request exists only when the board's
-/// own person owns the holding host; anything else is stranded, not "written".
+/// own person owns the holding host. An owner or identity not known yet says
+/// nothing either way, so it is not read as another person's host.
 #[test]
 fn a_teardown_request_was_written_only_for_a_host_the_board_owner_owns() {
-    assert!(teardown_request_was_written(Some("me"), Some("me")));
-    assert!(!teardown_request_was_written(Some("you"), Some("me")));
-    assert!(!teardown_request_was_written(None, Some("me")));
-    assert!(!teardown_request_was_written(Some("me"), None));
+    use ForeignTeardown::*;
+    assert_eq!(foreign_teardown(Some("me"), Some("me")), Requested);
+    assert_eq!(
+        foreign_teardown(Some("you"), Some("me")),
+        AnotherPersonsHost
+    );
+    assert_eq!(foreign_teardown(None, Some("me")), Unknown);
+    assert_eq!(foreign_teardown(Some("me"), None), Unknown);
 }
