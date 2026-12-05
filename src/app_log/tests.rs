@@ -89,8 +89,11 @@ async fn a_task_that_panicked_is_logged_when_joined() {
     })
     .await;
     assert_eq!(joined, None);
-    assert!(log.contains("the probe task"), "{log}");
-    assert!(log.contains("ERROR"), "{log}");
+    assert!(
+        log.contains("a task panicked; its panic is logged above"),
+        "{log}"
+    );
+    assert!(log.contains("task=\"the probe task\""), "{log}");
 }
 
 #[tokio::test]

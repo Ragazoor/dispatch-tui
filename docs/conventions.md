@@ -545,7 +545,7 @@ Custom lint rules are configured in `[lints.clippy]` in `Cargo.toml`. The pre-pu
 
 ### Lint exemptions
 
-An exemption is `#[expect(lint, reason = "...")]` on the narrowest item or statement. `clippy::allow_attributes` turns an `#[allow]` into an error and `clippy::allow_attributes_without_reason` one with no reason, and an `#[expect]` whose lint stopped firing fails `-D warnings` as an unfulfilled expectation, so a stale exemption cannot stay. Two places keep an `#[allow]`: a macro body where only some expansions trip the lint (`src/mcp/handlers/args.rs::mcp_args`, with `#[expect(clippy::allow_attributes, reason = ...)]` beside it), and `dead_code` in the modules every integration test crate shares (`tests/common/mod.rs`, `tests/tmux_harness/mod.rs`), which some crates use whole and others in part.
+An exemption is `#[expect(lint, reason = "...")]` on the narrowest item or statement. `clippy::allow_attributes` turns an `#[allow]` into an error and `clippy::allow_attributes_without_reason` one with no reason, and an `#[expect]` whose lint stopped firing fails `-D warnings` as an unfulfilled expectation, so a stale exemption cannot stay. Clippy does not check an inner `#![allow]` that way, so write an inner exemption as `#![expect]` too. Two places keep an `#[allow]`: a macro body where only some expansions trip the lint (`src/mcp/handlers/args.rs::mcp_args`, with `#[expect(clippy::allow_attributes, reason = ...)]` beside it), and `dead_code` in the modules every integration test crate shares (`tests/common/mod.rs`, `tests/tmux_harness/mod.rs`), which some crates use whole and others in part.
 
 Test code is exempt in one way at each level:
 

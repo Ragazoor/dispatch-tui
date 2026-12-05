@@ -1,5 +1,5 @@
 //! Locks that keep working after a thread panicked while holding them.
-#![allow(
+#![expect(
     clippy::disallowed_methods,
     reason = "a poisoned lock still guards the data the panicking thread left"
 )]

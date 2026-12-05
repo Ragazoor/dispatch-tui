@@ -184,11 +184,11 @@ fn pull_base(
     }
 }
 
-/// `message`, plus the `git merge --abort` failure when there was one: the
-/// checkout is then still mid-merge, which the operator must be told.
+/// `message`, plus why the merge was not aborted when it was not: the
+/// checkout may then still be mid-merge, which the operator must be told.
 fn with_abort_failure(message: String, abort_failure: Option<String>) -> String {
     match abort_failure {
-        Some(failure) => format!("{message}; `git merge --abort` also failed: {failure}"),
+        Some(failure) => format!("{message}; {failure}"),
         None => message,
     }
 }

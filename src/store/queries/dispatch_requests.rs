@@ -52,7 +52,7 @@ impl DispatchRequestRead for Store {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "callers treat an unreadable identity as unsettled: they warn and hold the work for the next reload"
+        reason = "an unreadable identity reads as unsettled: session and dispatch serving hold the work for the next reload, and the feed cycle reports a foreign teardown as unknown"
     )]
     async fn own_identity(&self) -> Option<String> {
         self.identity.user().await.ok().flatten()

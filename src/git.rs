@@ -162,13 +162,16 @@ pub(crate) fn abort_merge_if_in_progress(
         Err(GitFailure::Exit(_)) => return None,
         Err(GitFailure::Spawn(e)) => {
             return Some(format!(
-                "could not tell whether a merge is in progress: {e:#}"
+                "could not tell whether a merge is in progress, so none was aborted: {e:#}"
             ))
         }
     }
     match git_checked(runner, dir, &["merge", "--abort"], timeout) {
         Ok(_) => None,
-        Err(failure) => Some(failure.detail()),
+        Err(failure) => Some(format!(
+            "`git merge --abort` also failed: {}",
+            failure.detail()
+        )),
     }
 }
 

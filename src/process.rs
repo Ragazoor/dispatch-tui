@@ -182,8 +182,10 @@ fn take(buf: &Mutex<Vec<u8>>) -> Vec<u8> {
 /// is done; any other failure is logged, since it leaves the group running.
 pub(crate) fn kill_process_group(pgid: u32, signal: libc::c_int) {
     let group = match libc::pid_t::try_from(pgid) {
-        Ok(0) => {
-            tracing::warn!("refusing to signal process group 0, the board's own");
+        // POSIX leaves both undefined: 0 is the board's own group, and glibc
+        // sends 1 to every process the user owns.
+        Ok(0 | 1) => {
+            tracing::warn!(pgid, "refusing to signal process group 0 or 1");
             return;
         }
         Ok(group) => group,

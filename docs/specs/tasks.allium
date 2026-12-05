@@ -54,7 +54,8 @@ given {
 contract TaskTeardown {
     -- In order: 1. kill the task's tmux window if it has one; 2. remove the
     -- task's worktree if it has one; 3. delete the task's branch, best
-    -- effort. Answers the worktree path still on disk when step 2 failed or
+    -- effort: a branch already gone is not a failure, and any other failure
+    -- is warned (observability.allium: TeardownFailureIsWarned). Answers the worktree path still on disk when step 2 failed or
     -- did not run because step 1 failed, and null when there was none to
     -- release or it was released.
     teardown: (worktree: String?, tmux_window: String?) -> String?

@@ -798,10 +798,16 @@ async fn a_failed_group_kill_is_warned() {
 }
 
 #[tokio::test]
-async fn group_zero_is_refused_rather_than_signalling_the_board() {
+async fn groups_zero_and_one_are_refused() {
     let log = crate::test_log::logged_during(|| async {
         kill_process_group(0, 0);
+        kill_process_group(1, 0);
     })
     .await;
-    assert!(log.contains("refusing to signal process group 0"), "{log}");
+    assert_eq!(
+        log.matches("refusing to signal process group 0 or 1")
+            .count(),
+        2,
+        "{log}"
+    );
 }

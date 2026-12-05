@@ -299,6 +299,41 @@ rule TheStoreClientsCloseEchoIsNotLogged {
         -- this rule and its filter once the client handles a Close frame.
 }
 
+rule APanicIsLogged {
+    -- The board and the pane renderers own the alternate screen, so what a
+    -- panicking thread prints to stderr is drawn over by the next frame. A
+    -- process that writes app.log writes every panic there first, as an
+    -- error naming the message, the place and the thread, and then prints it
+    -- as before.
+    when: ThreadPanicked(message, location, thread)
+
+    ensures: PanicLogged(message: message, location: location, thread: thread)
+
+    @guidance
+        -- src/app_log.rs::log_panics, installed by src/app_log.rs::init and
+        -- chained to the default hook. A task whose handle is awaited goes
+        -- through src/app_log.rs::join_logged, which adds one line naming
+        -- the task that panicked or was cancelled; the panic's own line is
+        -- the hook's. A poisoned lock is taken anyway
+        -- (src/unpoisoned.rs::Unpoisoned): this log line is its report.
+}
+
+rule ProcessGroupKillFailureIsWarned {
+    -- A group kill (a timed-out child, a feed command, a stopping store)
+    -- that fails leaves the group running. A group already gone is the kill
+    -- done, not a failure; any other refusal is warned. Group 0 (the
+    -- board's own) and group 1 are never signalled.
+    when: ProcessGroupKillFailed(group, error)
+
+    requires: error != group_already_gone
+
+    ensures: ProcessGroupKillWarning(group: group, error: error)
+
+    @guidance
+        -- src/process.rs::kill_process_group, through libc killpg; ESRCH is
+        -- the group already gone.
+}
+
 rule TeardownFailureIsWarned {
     -- The other direction of AlreadyDoneTeardownIsNotAFailure: a teardown that
     -- was actually attempted and failed. The window is still there, or the rows
