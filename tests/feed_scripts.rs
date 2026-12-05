@@ -127,7 +127,7 @@ fn log_warning_feed_script_defaults_wrap_up_mode_to_rebase() {
 /// one head can cover several warn sites, flags discard-port samples as local
 /// launches, hands the archive to the operator, since an agent has no tool that
 /// deletes a task, and keeps a live head's card from being deleted once only
-/// its cause is fixed.
+/// its cause is fixed, while saying that done silences the head as a delete does.
 #[test]
 fn log_warning_cards_check_the_head_first_and_hand_the_archive_to_the_operator() {
     let body = feed_script_code("scripts/fetch-log-warnings.sh");
@@ -137,6 +137,8 @@ fn log_warning_cards_check_the_head_first_and_hand_the_archive_to_the_operator()
         "ask the operator to delete it from the TUI",
         "merge several warn sites",
         "wrap up as done",
+        "Like a delete, done silences this head",
+        "nothing reopens it or alerts anyone",
         "127.0.0.1:9 (the discard port)",
     ] {
         assert!(

@@ -528,7 +528,11 @@ contract FetchReviews {
 -- first two are a small change to the repo the log came from, with no
 -- upstream to open a PR against and no third party to review a level change.
 -- A fourth outcome lands nothing: a cause a later commit already fixed,
--- under a head still live in the code, wraps up as done.
+-- under a head still live in the code, wraps up as done. Done silences the
+-- head as surely as a delete: the feed's match arm leaves a done card's
+-- status alone (feeds.allium: UpsertFeedTasks), so a later failure there only
+-- refreshes the done card's text and nothing alerts on it. What done adds is
+-- that the card stays, so the head, its count and the verdict can be found.
 --
 -- WHY THIS IS A TEMPLATE AND NOT A RUNTIME FEATURE. Both halves are policy:
 -- which log file, and what counts as one problem. The runtime knows only
@@ -590,13 +594,15 @@ contract FetchLogWarnings {
         -- verdict and evidence and ask the operator to delete the card.
 
     @invariant AFixedCauseUnderALiveHeadIsNotDeleted
-        -- Deleting retires the head's id for good, so a later real failure at
-        -- that line would make no card. When only the cause behind a card is
-        -- gone (a later commit fixed it) and the head still logs other
-        -- failures, the instructions tell the agent to wrap up as done
-        -- without asking for the delete. The delete stays the outcome for a
-        -- stale card (head removed or demoted) and for a real but transient
-        -- cause.
+        -- When only the cause behind a card is gone (a later commit fixed
+        -- it) and the head still logs other failures, the instructions tell
+        -- the agent to wrap up as done without asking for the delete, so the
+        -- card stays where it can be found. They also say what done does:
+        -- like a delete, it silences the head. A later real failure at that
+        -- line only refreshes the done card (feeds.allium: UpsertFeedTasks
+        -- leaves its status alone), and nothing reopens it or alerts. The
+        -- delete stays the outcome for a stale card (head removed or demoted)
+        -- and for a real but transient cause.
 
     @invariant DiscardPortSamplesAreLocalLaunches
         -- A sample naming server 127.0.0.1:9 (the discard port) comes from a

@@ -30,7 +30,11 @@
 #                            ARCHIVE the card.
 #
 # Archiving is the TUI's delete: it retires the card's external id under this
-# epic (tasks.allium: RetiredFeedItem), so no later poll recreates it. No MCP
+# epic (tasks.allium: RetiredFeedItem), so no later poll recreates it.
+# A card whose cause a later commit fixed, under a head still in the code,
+# wraps up as done instead, so it stays findable. Done silences the head as
+# surely as a delete: a later poll only refreshes a done card's text, and
+# nothing reopens it or alerts on a recurrence. No MCP
 # tool deletes a task, so the card asks the agent to hand that step to the
 # operator.
 #
@@ -211,11 +215,14 @@ END {
               + "and ask the operator to delete it from the TUI.\n"
               + "\nDo not ask for the delete when only the cause is gone: a later\n"
               + "commit fixed it, but the head is still in the code and logs other\n"
-              + "failures. Deleting retires the id of that head, so a later real\n"
-              + "failure there would make no card. Give your evidence and then\n"
-              + "wrap up as done instead: pass done to the wrap-up skill, since\n"
-              + "there is nothing to land. The delete stays right for the cases\n"
-              + "above: a stale card, a reworded line and a REAL BUT TRANSIENT cause.\n"
+              + "failures. Give your evidence and then wrap up as done instead:\n"
+              + "pass done to the wrap-up skill, since there is nothing to land.\n"
+              + "Done keeps the card, so the head, its count and your verdict can\n"
+              + "still be found. Like a delete, done silences this head: a later\n"
+              + "failure there only refreshes the text of this done card, and\n"
+              + "nothing reopens it or alerts anyone. The delete stays right for\n"
+              + "the cases above: a stale card, a reworded line and a REAL BUT\n"
+              + "TRANSIENT cause.\n"
               + "\nSample lines:\n"
               + ($f.samples | split("\u001f") | join("\n"))
             ),

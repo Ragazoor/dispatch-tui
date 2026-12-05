@@ -504,28 +504,36 @@ fn dispatch_request_line(request: &crate::models::DispatchRequest) -> String {
 pub(super) enum ShownAgentState {
     Live,
     Paused,
+    Unprovisioned,
     Kept,
     NotStarted,
     Ended,
 }
 
 impl ShownAgentState {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Live,
         Self::Paused,
+        Self::Unprovisioned,
         Self::Kept,
         Self::NotStarted,
         Self::Ended,
     ];
 
-    pub(super) fn of(agent: &Agent, status: TaskStatus) -> Self {
+    pub(super) fn of(agent: &Agent, task: &Task) -> Self {
         use crate::models::AgentState;
         match agent.state {
             AgentState::Assigned => Self::NotStarted,
             AgentState::Ended => Self::Ended,
             AgentState::Current if agent.is_live() => Self::Live,
-            AgentState::Current if matches!(status, TaskStatus::Running | TaskStatus::Review) => {
-                Self::Paused
+            AgentState::Current
+                if matches!(task.status, TaskStatus::Running | TaskStatus::Review) =>
+            {
+                if task.worktree.is_some() {
+                    Self::Paused
+                } else {
+                    Self::Unprovisioned
+                }
             }
             AgentState::Current => Self::Kept,
         }
@@ -542,6 +550,7 @@ impl ShownAgentState {
         match self {
             Self::Live => "live",
             Self::Paused => "paused",
+            Self::Unprovisioned => "unprovisioned",
             Self::Kept => "kept",
             Self::NotStarted => "not_started",
             Self::Ended => "ended",
@@ -615,7 +624,7 @@ pub(super) async fn paused_agents_line(state: &McpState, epic: EpicId) -> String
     let mut paused: Vec<(TaskId, &str)> = tasks
         .iter()
         .filter_map(|t| shown.get(&t.id).map(|a| (t, *a)))
-        .filter(|(t, a)| ShownAgentState::of(a, t.status) == ShownAgentState::Paused)
+        .filter(|(t, a)| ShownAgentState::of(a, t) == ShownAgentState::Paused)
         .map(|(t, a)| (t.id, a.name.as_str()))
         .collect();
     if paused.is_empty() {
@@ -659,7 +668,7 @@ fn format_task_detail(
         text.push_str(&format!(
             "\nAgent: {} ({})",
             agent.name,
-            ShownAgentState::of(agent, task.status).label()
+            ShownAgentState::of(agent, task).label()
         ));
     }
     text.push_str(&format!("\nSub-status: {}", task.sub_status.as_str()));
@@ -789,11 +798,7 @@ fn format_task_line(
         None => String::new(),
     };
     let agent_indicator = agent.map_or(String::new(), |a| {
-        format!(
-            " agent:{} ({})",
-            a.name,
-            ShownAgentState::of(a, t.status).label()
-        )
+        format!(" agent:{} ({})", a.name, ShownAgentState::of(a, t).label())
     });
     let epic_indicator = match t.epic_id {
         Some(eid) => match epic_titles.get(&eid) {
@@ -915,34 +920,53 @@ mod tests {
     #[test]
     fn the_agent_state_label_covers_every_state() {
         use crate::models::{AgentState, TaskStatus};
-        let running = TaskStatus::Running;
+        let with = |status: TaskStatus| {
+            TaskBuilder::new(1)
+                .status(status)
+                .worktree(Some("/wt"))
+                .build()
+        };
+        let bare = |status: TaskStatus| TaskBuilder::new(1).status(status).build();
+        let running = with(TaskStatus::Running);
         let mut agent = make_agent(None);
         agent.state = AgentState::Assigned;
         assert_eq!(
-            super::ShownAgentState::of(&agent, running).label(),
+            super::ShownAgentState::of(&agent, &running).label(),
             "not started"
         );
         agent.state = AgentState::Ended;
-        assert_eq!(super::ShownAgentState::of(&agent, running).label(), "ended");
+        assert_eq!(
+            super::ShownAgentState::of(&agent, &running).label(),
+            "ended"
+        );
         agent.state = AgentState::Current;
         assert_eq!(
-            super::ShownAgentState::of(&agent, running).label(),
+            super::ShownAgentState::of(&agent, &running).label(),
             "paused"
         );
         assert_eq!(
-            super::ShownAgentState::of(&agent, TaskStatus::Review).label(),
+            super::ShownAgentState::of(&agent, &with(TaskStatus::Review)).label(),
             "paused"
         );
         assert_eq!(
-            super::ShownAgentState::of(&agent, TaskStatus::Done).label(),
+            super::ShownAgentState::of(&agent, &bare(TaskStatus::Running)).label(),
+            "unprovisioned"
+        );
+        assert_eq!(
+            super::ShownAgentState::of(&agent, &bare(TaskStatus::Review)).label(),
+            "unprovisioned"
+        );
+        assert_eq!(
+            super::ShownAgentState::of(&agent, &with(TaskStatus::Done)).label(),
             "kept"
         );
         assert_eq!(
-            super::ShownAgentState::of(&agent, TaskStatus::Backlog).label(),
+            super::ShownAgentState::of(&agent, &with(TaskStatus::Backlog)).label(),
             "kept"
         );
         assert_eq!(
-            super::ShownAgentState::of(&make_agent(Some("task-1")), TaskStatus::Done).label(),
+            super::ShownAgentState::of(&make_agent(Some("task-1")), &with(TaskStatus::Done))
+                .label(),
             "live"
         );
     }
@@ -967,6 +991,7 @@ mod tests {
         let agent = make_agent(None);
         let mut task = make_task("main");
         task.status = crate::models::TaskStatus::Running;
+        task.worktree = Some("/repo/.worktrees/1-test-task".into());
         let output =
             format_task_detail(&task, Some(&agent), &HashMap::new(), None, None, false, "");
         assert!(output.contains("\nAgent: ada (paused)"), "{output}");

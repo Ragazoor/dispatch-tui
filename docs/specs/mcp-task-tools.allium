@@ -1160,7 +1160,11 @@ rule GetTaskViaMcp {
         -- line, "Agent: <name> (<state>)", straight after the Description line.
         -- The state is `live` when the agent holds a tmux window, `paused`
         -- when it is current and holds none and the task is running or
-        -- review, `kept` when it is current and holds none and the task
+        -- review with a worktree (core.allium: Task.is_detached),
+        -- `unprovisioned` when it is current and holds none and the task is
+        -- running or review with no worktree, so there is nothing to resume
+        -- (core.allium: Task.is_unprovisioned), `kept` when it is current
+        -- and holds none and the task
         -- is done or backlog (agents.allium: AgentIdentity), `not started`
         -- while it is
         -- assigned and has never launched, and `ended` once it has ended. The
@@ -1450,17 +1454,20 @@ rule ListTasksViaMcp {
         -- == each row names the display agent ==
         -- A row for a task with an agent carries " agent:<name> (<state>)"
         -- after the title, with the same states as the detail form's Agent
-        -- line (live, paused, kept, not started, ended). A task with no
+        -- line (live, paused, unprovisioned, kept, not started, ended). A task with no
         -- agent shows nothing.
         -- == agent_state narrows by the display agent's state ==
         -- agent_state, when set, is one state or a list of them: live,
-        -- paused, kept, not_started, ended (not_started is the row's "not
+        -- paused, unprovisioned, kept, not_started, ended (not_started is the row's "not
         -- started"). It keeps only tasks whose display agent is in one of
         -- those states, by the same reading the row prints, so every row
         -- returned shows a state that was asked for. A task with no agent
         -- matches no value. paused is the state the board and task_resume
         -- also call detached (core.allium: Task.is_detached): current,
-        -- holding no tmux window, on a running or review task. A done task
+        -- holding no tmux window, on a running or review task that has a
+        -- worktree. The same agent on a task with no worktree reads
+        -- unprovisioned and matches unprovisioned, never paused: there is
+        -- nothing for task_resume to wake. A done task
         -- keeps its agent until its worktree goes (agents.allium:
         -- EndAgentWhenWorktreeGoes), and so may a task moved back to
         -- backlog; with no window either reads kept and matches kept,

@@ -145,8 +145,12 @@ async fn get_task_shows_the_current_agent_and_that_it_is_not_live() {
     )
     .await;
     let text = extract_response_text(&resp);
-    // The claim creates the agent before the host has made a window for it.
-    assert!(text.contains(&format!("Agent: {name} (paused)")), "{text}");
+    // The claim creates the agent before the host has made a worktree or a
+    // window for it.
+    assert!(
+        text.contains(&format!("Agent: {name} (unprovisioned)")),
+        "{text}"
+    );
 }
 
 #[tokio::test]
@@ -165,7 +169,10 @@ async fn list_tasks_shows_the_current_agent_beside_the_title() {
         .lines()
         .find(|l| l.starts_with(&format!("- [{}]", id.0)))
         .unwrap_or_else(|| panic!("no row for the task in {text}"));
-    assert!(line.contains(&format!(" agent:{name} (paused)")), "{line}");
+    assert!(
+        line.contains(&format!(" agent:{name} (unprovisioned)")),
+        "{line}"
+    );
 }
 
 #[tokio::test]
