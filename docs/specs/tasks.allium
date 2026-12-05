@@ -2388,16 +2388,25 @@ rule EditTask {
     -- WRAP_UP_MODE sections mean. The wide spelling set is the mitigation for
     -- that: it makes an unparseable PHOENIX section, and so an accidentally
     -- cleared recurrence, something a human has to work at. As with the other
-    -- enum-ish sections, unparseable input additionally records a parse error
-    -- and the edit still applies.
+    -- enum-ish sections, unparseable input is a parse error, and a parse error
+    -- refuses the whole save (below).
     -- The enum-ish sections (STATUS, TAG, WRAP_UP_MODE, MODEL, URL_TYPE) all share
     -- one parse rule: an empty section and an unparseable section are
     -- treated identically — the section yields no value. Unparseable input
-    -- additionally records a parse error, and all accumulated errors are
-    -- surfaced together as a status message ("Edit accepted with parse
-    -- errors — ..."); the edit is still applied. What "no value" means is
+    -- is also a parse error, and a parse error refuses the save (below), so
+    -- "no value" is only ever applied for an EMPTY section. What it means is
     -- per-field: STATUS retains the previous status, TAG, WRAP_UP_MODE and
     -- MODEL clear the field, and URL_TYPE falls back as described below.
+    --
+    -- A save with any parse error is refused whole (EditorParseErrorsRefuseTheSave):
+    -- nothing is written, the board shows no change, and every error is
+    -- reported together as one error message that says the edit was not
+    -- saved. The saved text is kept, so the next EditTask of the same task
+    -- opens the kept text, not fresh text, and its save is compared with the
+    -- snapshot the FIRST editor opened with. A save whose text is exactly the
+    -- text its editor opened with writes nothing and drops the kept text:
+    -- closing the reopened editor untouched is how the operator gives the
+    -- kept text up. The board keeps one kept text, the latest refused one.
     --
     -- url is computed from the URL and URL_TYPE sections, then diffed
     -- against the task's prior url; the field is only touched when it
@@ -2411,10 +2420,8 @@ rule EditTask {
     --     downgraded); otherwise the type is inferred from the url
     --     string (".../pull/..." -> pr, ".../issues/..." -> issue,
     --     else other).
-    --   - URL non-empty with an unparseable URL_TYPE -> a parse error
-    --     is recorded (surfaced as a status message) and the same
-    --     empty-URL_TYPE fallback applies (preserve prior type if the
-    --     url string is unchanged, else infer from the string).
+    --   - URL non-empty with an unparseable URL_TYPE -> a parse error,
+    --     which refuses the save.
 
     -- Only fields the user changed are written. The save compares each
     -- parsed field with the snapshot the editor opened with and sends the
@@ -2428,6 +2435,10 @@ rule EditTask {
     -- not as the opened snapshot; a save that sends nothing changes nothing
     -- on the board. The epic editor follows the same rule for title,
     -- description, feed command and interval.
+
+    -- A save with a parse error is EditorParseErrorsRefuseTheSave's, not this
+    -- rule's.
+    requires: not has_parse_errors(EditorSession(task))
 
     let prior = task.status
     -- The task as the editor opened it. The change guards below compare with
@@ -2537,6 +2548,27 @@ rule EditTask {
         -- epics.allium. It is computed once from (prior, next) by the
         -- module's patch_task, the reducer every board status write passes
         -- through, so the editor gets it without asking.
+}
+
+rule EditorParseErrorsRefuseTheSave {
+    when: EditorSavedWithParseErrors(target, text)
+
+    -- target is the task of an EditTask or the epic of an EditEpic whose
+    -- saved text has at least one parse error. The save writes nothing: no
+    -- field, no grouping, no switch.
+    ensures: EditorRefusalReported(target, parse_errors(text))
+    ensures: EditorTextKept(target, text)
+
+    @guidance
+        -- The message says the edit was not saved and lists every error, so
+        -- the operator fixes them all in one reopen. "Edit accepted with
+        -- parse errors" is gone: a typo such as TAG: bgu or MODEL: opuss used
+        -- to save and clear the field.
+        -- The kept text replaces any text kept before. Opening the editor on
+        -- the same target opens it with the snapshot the refused editor
+        -- opened with, so a field an agent changed meanwhile and the text
+        -- leaves alone is not reverted. A save of that editor that changes
+        -- nothing, or any save of the target without a parse error, drops it.
 }
 
 -- == Module Write Rules ==
@@ -2886,6 +2918,9 @@ surface Board {
         CopyTask(source)
         -- [e] on a task card, confirmed (EditTask).
         EditTask(task)
+        -- The task or epic editor saved with a parse error
+        -- (EditorParseErrorsRefuseTheSave).
+        EditorSavedWithParseErrors(target, text)
         -- [D] (QuickDispatchTrustGate), and its trust prompt answered y
         -- (TrustRepoForQuickDispatch).
         QuickDispatch(repo_path, epic_id?)

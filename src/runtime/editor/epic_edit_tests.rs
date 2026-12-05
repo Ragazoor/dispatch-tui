@@ -224,55 +224,50 @@ async fn an_epic_edit_writes_only_the_fields_the_user_changed() {
     assert_eq!(after.title, "Renamed meanwhile", "title was reverted");
 }
 
-/// A refused save never also says "Edit accepted": the parse errors are
-/// reported only once the store accepts (epics.allium: EditEpic).
+/// A save with any parse error writes nothing and keeps its text
+/// (tasks.allium: EditorParseErrorsRefuseTheSave).
 #[tokio::test]
-async fn a_refused_epic_edit_does_not_report_its_parse_errors_as_accepted() {
-    let (db, rt, mut app) = runtime_and_app().await;
-    let epic = db.create_epic("Original", "", None).await.unwrap();
-    // The epic is gone by the time the editor saves: the store refuses the
-    // whole save.
-    db.delete_epic(epic.id).await.unwrap();
+async fn an_epic_save_with_any_parse_error_writes_nothing() {
+    let cases = [
+        ("FEED_INTERVAL_SECS", "sideways"),
+        ("GROUP_BY_REPO", "maybe"),
+        ("ORCHESTRATOR", "perhaps"),
+        ("START_RULE", "whenever"),
+        ("MAX_PARALLEL", "lots"),
+        ("ORCHESTRATOR_MODEL", "opuss"),
+    ];
+    for (section, value) in cases {
+        let (db, rt, mut app) = runtime_and_app().await;
+        let epic = db.create_epic("Original", "", None).await.unwrap();
+        let text = epic_text_with(&epic, section, value);
 
-    // FEED_INTERVAL_SECS is unparseable (a parse error).
-    let outcome = EditorOutcome::Saved(
-        "--- TITLE ---\nRenamed\n--- DESCRIPTION ---\n\n--- FEED_COMMAND ---\n\n\
-         --- FEED_INTERVAL_SECS ---\nsideways\n"
-            .to_string(),
-    );
-    rt.finalize_epic_edit(&mut app, epic.clone(), None, outcome)
+        rt.finalize_epic_edit(
+            &mut app,
+            epic.clone(),
+            None,
+            EditorOutcome::Saved(text.clone()),
+        )
         .await;
 
-    assert!(app.error_popup().is_some(), "the refusal is reported");
-    assert!(
-        !app.status_message()
-            .is_some_and(|m| m.contains("Edit accepted")),
-        "a refused save must not say it was accepted, got {:?}",
-        app.status_message()
-    );
+        let after = db.get_epic(epic.id).await.unwrap();
+        assert_eq!(after.title, "Original", "{section}: the save was applied");
+        let shown = app.error_popup().unwrap_or_default().to_string();
+        assert!(
+            shown.contains("not saved") && shown.contains(section),
+            "{section}: the refusal names the section, got {shown:?}"
+        );
+        let (_, _, content) = rt.editor_opening(EditKind::EpicEdit(Box::new(epic.clone()), None));
+        assert_eq!(content, text, "{section}: the text was not kept");
+    }
 }
 
-/// The accepting half: the parse errors are still reported.
-#[tokio::test]
-async fn an_accepted_epic_edit_reports_its_parse_errors() {
-    let (db, rt, mut app) = runtime_and_app().await;
-    let epic = db.create_epic("Original", "", None).await.unwrap();
-
-    let outcome = EditorOutcome::Saved(
-        "--- TITLE ---\nRenamed\n--- DESCRIPTION ---\n\n--- FEED_COMMAND ---\n\n\
-         --- FEED_INTERVAL_SECS ---\nsideways\n"
-            .to_string(),
-    );
-    rt.finalize_epic_edit(&mut app, epic.clone(), None, outcome)
-        .await;
-
-    assert_eq!(db.get_epic(epic.id).await.unwrap().title, "Renamed");
-    assert!(
-        app.status_message()
-            .is_some_and(|m| m.contains("Edit accepted with parse errors")),
-        "got {:?}",
-        app.status_message()
-    );
+fn epic_text_with(epic: &models::Epic, section: &str, value: &str) -> String {
+    let text = crate::editor::format_epic_for_editor(epic, None)
+        .replace("--- TITLE ---\nOriginal\n", "--- TITLE ---\nRenamed\n");
+    let header = format!("--- {section} ---\n");
+    let start = text.find(&header).expect("section present") + header.len();
+    let end = text[start..].find("--- ").map_or(text.len(), |i| start + i);
+    format!("{}{value}\n{}", &text[..start], &text[end..])
 }
 
 /// An accepted save changes only the sent fields on the board's current row,
@@ -492,7 +487,7 @@ async fn grouping_off_pulls_the_tasks_back_to_the_epic() {
 }
 
 #[tokio::test]
-async fn an_empty_or_unparseable_grouping_section_changes_nothing() {
+async fn an_empty_or_unparseable_grouping_section_leaves_the_flag() {
     let (db, rt, mut app) = runtime_and_app().await;
     let epic = db.create_epic("Root", "", None).await.unwrap();
     db.patch_epic(epic.id, &crate::store::EpicPatch::new().group_by_repo(true))
@@ -518,12 +513,12 @@ async fn an_empty_or_unparseable_grouping_section_changes_nothing() {
     .await;
     let after = db.get_epic(epic.id).await.unwrap();
     assert!(after.group_by_repo, "a typo must not turn grouping off");
-    assert_eq!(after.title, "Renamed");
+    assert_eq!(after.title, "Root", "a typo refuses the whole save");
     assert!(
-        app.status_message()
+        app.error_popup()
             .is_some_and(|m| m.contains("GROUP_BY_REPO")),
         "got {:?}",
-        app.status_message()
+        app.error_popup()
     );
 }
 

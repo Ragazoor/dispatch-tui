@@ -281,6 +281,7 @@ pub(super) fn editor_runtime_on_host(
         msg_tx,
         runner,
         editor_session: Arc::new(Mutex::new(None)),
+        kept_edit: Mutex::new(None),
         keep_awake: Mutex::new(None),
         last_change_count: Arc::new(std::sync::atomic::AtomicI64::new(-1)),
         budget_snapshot_path: std::path::PathBuf::from("/nonexistent-test-path/rate-limits.json"),
@@ -862,43 +863,6 @@ async fn finalize_description_kind_is_noop() {
 }
 
 #[tokio::test]
-async fn finalize_task_edit_does_not_report_parse_errors_of_a_refused_edit() {
-    // A refused save never also says "Edit accepted" (tasks.allium: EditTask).
-    let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
-    let db = Arc::new(Store::open_in_memory().unwrap());
-    let task = seed_task(&*db).await;
-
-    let (tx, _rx) = unbounded_channel();
-    let rt = editor_runtime(db.clone(), runner.clone(), tx);
-    rt.task_svc
-        .update_task(
-            UpdateTaskParams::for_task(task.id).status(TaskStatus::Done),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    rt.task_svc.delete_task(task.id).await.unwrap();
-    let mut app = App::new(vec![task.clone()]);
-
-    let text = crate::editor::format_editor_content(&task)
-        .replace("Original title", "Refused title")
-        .replace("--- TAG ---\n", "--- TAG ---\nnot-a-tag\n");
-    rt.exec_finalize_editor_result(
-        &mut app,
-        EditKind::TaskEdit(Box::new(task.clone())),
-        EditorOutcome::Saved(text),
-    )
-    .await;
-
-    assert!(
-        !app.status_message()
-            .is_some_and(|m| m.contains("Edit accepted")),
-        "a refused save must not say it was accepted, got {:?}",
-        app.status_message()
-    );
-}
-
-#[tokio::test]
 async fn finalize_task_edit_keeps_newer_board_data_it_did_not_send() {
     // An accepted save changes only the sent fields on the board's current
     // row: a status that arrived while the editor was open stays on the card.
@@ -934,4 +898,182 @@ async fn finalize_task_edit_keeps_newer_board_data_it_did_not_send() {
         TaskStatus::Review,
         "status was reverted"
     );
+}
+
+// --- A save with a parse error is refused whole (tasks.allium:
+// EditorParseErrorsRefuseTheSave) ---
+
+fn task_text_with(task: &models::Task, section: &str, value: &str) -> String {
+    let text = crate::editor::format_editor_content(task).replace("Original title", "Retitled");
+    task_text_with_on(&text, section, value)
+}
+
+async fn refusing_runtime() -> (Arc<Store>, TuiRuntime, models::Task, App) {
+    let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let task = seed_task(&*db).await;
+    let (tx, _rx) = unbounded_channel();
+    let rt = editor_runtime(db.clone(), runner, tx);
+    let app = App::new(vec![task.clone()]);
+    (db, rt, task, app)
+}
+
+#[tokio::test]
+async fn a_task_save_with_any_parse_error_writes_nothing() {
+    let cases = [
+        ("STATUS", "sideways"),
+        ("TAG", "bgu"),
+        ("WRAP_UP_MODE", "eventually"),
+        ("MODEL", "opuss"),
+        ("PHOENIX", "ture"),
+    ];
+    for (section, value) in cases {
+        let (db, rt, task, mut app) = refusing_runtime().await;
+        let text = task_text_with(&task, section, value);
+        rt.exec_finalize_editor_result(
+            &mut app,
+            EditKind::TaskEdit(Box::new(task.clone())),
+            EditorOutcome::Saved(text),
+        )
+        .await;
+
+        let after = db.get_task(task.id).await.unwrap();
+        assert_eq!(
+            after.title, "Original title",
+            "{section}: the save was applied"
+        );
+        assert_eq!(
+            app.tasks()[0].title,
+            "Original title",
+            "{section}: the board shows it"
+        );
+        let shown = app.error_popup().unwrap_or_default().to_string();
+        assert!(
+            shown.contains("not saved") && shown.contains(section),
+            "{section}: the refusal names the section, got {shown:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_task_save_with_an_unparseable_url_type_writes_nothing() {
+    let (db, rt, task, mut app) = refusing_runtime().await;
+    let text = task_text_with(&task, "URL", "https://github.com/o/r/pull/1");
+    let text = task_text_with_on(&text, "URL_TYPE", "nope");
+    rt.exec_finalize_editor_result(
+        &mut app,
+        EditKind::TaskEdit(Box::new(task.clone())),
+        EditorOutcome::Saved(text),
+    )
+    .await;
+
+    let after = db.get_task(task.id).await.unwrap();
+    assert_eq!(after.title, "Original title");
+    assert_eq!(after.url, None);
+}
+
+fn task_text_with_on(text: &str, section: &str, value: &str) -> String {
+    let header = format!("--- {section} ---\n");
+    let start = text.find(&header).expect("section present") + header.len();
+    let end = text[start..].find("--- ").map_or(text.len(), |i| start + i);
+    format!("{}{value}\n{}", &text[..start], &text[end..])
+}
+
+#[tokio::test]
+async fn a_refused_task_save_keeps_its_text_for_the_next_open() {
+    let (_db, rt, task, mut app) = refusing_runtime().await;
+    let text = task_text_with(&task, "TAG", "bgu");
+    rt.exec_finalize_editor_result(
+        &mut app,
+        EditKind::TaskEdit(Box::new(task.clone())),
+        EditorOutcome::Saved(text.clone()),
+    )
+    .await;
+
+    let (_, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(task.clone())));
+    assert_eq!(content, text);
+}
+
+#[tokio::test]
+async fn a_task_save_without_parse_errors_keeps_no_text() {
+    let (_db, rt, task, mut app) = refusing_runtime().await;
+    let text = task_text_with(&task, "TAG", "bug");
+    rt.exec_finalize_editor_result(
+        &mut app,
+        EditKind::TaskEdit(Box::new(task.clone())),
+        EditorOutcome::Saved(text),
+    )
+    .await;
+
+    let (_, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(task.clone())));
+    assert_eq!(content, crate::editor::format_editor_content(&task));
+}
+
+#[tokio::test]
+async fn kept_text_opens_only_for_its_own_task() {
+    let (db, rt, task, mut app) = refusing_runtime().await;
+    let other = seed_task(&*db).await;
+    rt.exec_finalize_editor_result(
+        &mut app,
+        EditKind::TaskEdit(Box::new(task.clone())),
+        EditorOutcome::Saved(task_text_with(&task, "TAG", "bgu")),
+    )
+    .await;
+
+    let (_, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(other.clone())));
+    assert_eq!(content, crate::editor::format_editor_content(&other));
+}
+
+/// The reopened editor diffs against the snapshot the refused one opened
+/// with, so a status an agent moved meanwhile, which the text leaves alone,
+/// is not reverted.
+#[tokio::test]
+async fn a_reopened_save_compares_with_the_first_snapshot() {
+    let (db, rt, task, mut app) = refusing_runtime().await;
+    let refused = task_text_with(&task, "TAG", "bgu");
+    rt.exec_finalize_editor_result(
+        &mut app,
+        EditKind::TaskEdit(Box::new(task.clone())),
+        EditorOutcome::Saved(refused.clone()),
+    )
+    .await;
+    rt.task_svc
+        .update_task(
+            UpdateTaskParams::for_task(task.id).status(TaskStatus::Review),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    let fresh = db.get_task(task.id).await.unwrap();
+
+    let (kind, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(fresh)));
+    let fixed = task_text_with_on(&content, "TAG", "bug");
+    rt.exec_finalize_editor_result(&mut app, kind, EditorOutcome::Saved(fixed))
+        .await;
+
+    let after = db.get_task(task.id).await.unwrap();
+    assert_eq!(after.title, "Retitled");
+    assert_eq!(after.tag, Some(models::TaskTag::Bug));
+    assert_eq!(after.status, TaskStatus::Review, "status was reverted");
+}
+
+/// Closing the reopened editor untouched gives the kept text up.
+#[tokio::test]
+async fn an_untouched_reopened_save_drops_the_kept_text() {
+    let (db, rt, task, mut app) = refusing_runtime().await;
+    let refused = task_text_with(&task, "TAG", "bgu");
+    rt.exec_finalize_editor_result(
+        &mut app,
+        EditKind::TaskEdit(Box::new(task.clone())),
+        EditorOutcome::Saved(refused.clone()),
+    )
+    .await;
+
+    let (kind, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(task.clone())));
+    rt.exec_finalize_editor_result(&mut app, kind, EditorOutcome::Saved(content))
+        .await;
+
+    assert_eq!(db.get_task(task.id).await.unwrap().title, "Original title");
+    let (_, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(task.clone())));
+    assert_eq!(content, crate::editor::format_editor_content(&task));
 }

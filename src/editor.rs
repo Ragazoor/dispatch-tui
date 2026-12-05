@@ -525,14 +525,12 @@ pub fn apply_task_editor_fields(task: &Task, fields: EditorFields) -> TaskEditAp
     let title = keep_prior_if_empty(fields.title, &task.title);
     let description = keep_prior_if_empty(fields.description, &task.description);
     let repo_path = keep_prior_if_empty(fields.repo_path, &task.repo_path);
-    // None covers both empty-section and unparseable input — both fall back
-    // to the prior value. Unparseable input is also surfaced via
-    // `fields.errors` for the runtime to render as a status message.
+    // The runtime refuses a save with any `fields.errors` before this runs,
+    // so a `None` here is an empty section.
     let status = fields.status.unwrap_or(task.status);
     // Clearable plan: empty section clears, filled section sets.
     let plan_path = FieldUpdate::from_string(fields.plan);
-    // Clearable tag/wrap_up_mode/model: `None` (empty/unparseable section)
-    // clears.
+    // Clearable tag/wrap_up_mode/model: an empty section clears.
     let tag = fields.tag;
     let wrap_up_mode = fields.wrap_up_mode;
     let model = fields.model;
@@ -553,7 +551,7 @@ pub fn apply_task_editor_fields(task: &Task, fields: EditorFields) -> TaskEditAp
     } else {
         Some(crate::service::UrlUpdate::Clear)
     };
-    // Non-nullable boolean: `None` (empty/unparseable section) means false, the
+    // Non-nullable boolean: `None` (an empty section) means false, the
     // same "clear it" tag and wrap_up_mode take from a missing section.
     let phoenix = fields.phoenix.unwrap_or(false);
     let resolved_plan_path = plan_path.as_option().map(str::to_string);
@@ -727,11 +725,9 @@ pub fn parse_editor_content(input: &str) -> EditorFields {
 
 /// The PHOENIX section's value grammar.
 ///
-/// Deliberately wider than `true`/`false`. The section shares the enum-ish
-/// sections' one parse rule — empty and unparseable are treated identically, so
-/// an unparseable value CLEARS the flag — and accepting every spelling a human
-/// would reach for is what stops that rule quietly ending a recurrence. See
-/// EditTask in `docs/specs/tasks.allium`.
+/// Deliberately wider than `true`/`false`: an unparseable value refuses the
+/// save, and accepting every spelling a human would reach for keeps that
+/// rare. See EditTask in `docs/specs/tasks.allium`.
 fn parse_editor_bool(raw: &str) -> Option<bool> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "true" | "yes" | "on" | "1" => Some(true),

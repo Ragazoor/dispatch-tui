@@ -130,6 +130,22 @@ where
     }
 }
 
+/// A save refused for a parse error: its text and the editor it came from,
+/// whose snapshot the reopened save is compared with.
+pub(super) struct KeptEdit {
+    kind: EditKind,
+    text: String,
+}
+
+/// Whether two editor kinds edit the same task or epic.
+fn same_target(a: &EditKind, b: &EditKind) -> bool {
+    match (a, b) {
+        (EditKind::TaskEdit(x), EditKind::TaskEdit(y)) => x.id == y.id,
+        (EditKind::EpicEdit(x, _), EditKind::EpicEdit(y, _)) => x.id == y.id,
+        _ => false,
+    }
+}
+
 /// Build the initial content and tempfile prefix for a given [`EditKind`].
 ///
 /// For `GithubQueries` / `SecurityQueries` variants this reads from the
@@ -198,7 +214,7 @@ impl TuiRuntime {
             return None;
         }
 
-        let (prefix, content) = initial_content_for(&kind);
+        let (kind, prefix, content) = self.editor_opening(kind);
 
         // Write tempfile.
         let mut tmp = match TempfileBuilder::new()
@@ -341,8 +357,11 @@ impl TuiRuntime {
         let Some(text) = saved_text(outcome) else {
             return vec![];
         };
-        let mut fields = parse_editor_content(&text);
-        let parse_errors = std::mem::take(&mut fields.errors);
+        let fields = parse_editor_content(&text);
+        let kind = EditKind::TaskEdit(Box::new(task.clone()));
+        if !self.screen_save(app, kind, &text, &fields.errors) {
+            return vec![];
+        }
         let applied = apply_task_editor_fields(&task, fields);
 
         let task_id = task.id;
@@ -427,7 +446,6 @@ impl TuiRuntime {
 
         if params.updated_field_names().is_empty() {
             // Nothing sent: nothing changes on the board either.
-            emit_parse_errors(app, &parse_errors);
             return vec![];
         }
         if let Err(e) = self
@@ -438,13 +456,11 @@ impl TuiRuntime {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("updating task", e),
             )));
-            // Return before the parse-error report, the optimistic update and
-            // the repo-path save. The write was refused, so saying "Edit
-            // accepted" or showing the edit would report an error beside
-            // evidence that it worked.
+            // Return before the optimistic update and the repo-path save:
+            // showing the edit would report an error beside evidence that it
+            // worked.
             return vec![];
         }
-        emit_parse_errors(app, &parse_errors);
 
         // Persist non-empty edited repo_path to the known list so sibling
         // feed items (e.g. other Dependabot PRs in the same repo) can be
@@ -468,8 +484,11 @@ impl TuiRuntime {
         let Some(text) = saved_text(outcome) else {
             return vec![];
         };
-        let mut fields = parse_epic_editor_output(&text);
-        let parse_errors = std::mem::take(&mut fields.errors);
+        let fields = parse_epic_editor_output(&text);
+        let kind = EditKind::EpicEdit(Box::new(epic.clone()), switch.clone().map(Box::new));
+        if !self.screen_save(app, kind, &text, &fields.errors) {
+            return vec![];
+        }
         let orchestration = crate::editor::orchestration_change(switch.as_ref(), &fields);
         let grouping = fields.group_by_repo.filter(|g| *g != epic.group_by_repo);
         let applied = apply_epic_editor_fields(&epic, fields);
@@ -510,15 +529,13 @@ impl TuiRuntime {
                 app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                     Self::db_error("updating epic", e),
                 )));
-                // Return before the parse-error report and the optimistic update
-                // below. The write was refused — a sub-floor feed_interval_secs is
+                // Return before the optimistic update below. The write was refused — a sub-floor feed_interval_secs is
                 // the reachable case (epics.allium: EditEpic) — so saying "Edit
                 // accepted" or applying it locally would report an error while
                 // showing the user evidence it succeeded.
                 return vec![];
             }
         }
-        emit_parse_errors(app, &parse_errors);
         if let Some(group_by_repo) = grouping {
             self.write_group_by_repo(app, epic_id, group_by_repo).await;
         }
@@ -562,6 +579,61 @@ impl TuiRuntime {
 }
 
 impl TuiRuntime {
+    /// What an editor for `kind` opens with: the kept text and its editor's
+    /// snapshot when a save of the same target was refused, else fresh text.
+    pub(super) fn editor_opening(&self, kind: EditKind) -> (EditKind, String, String) {
+        let kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(k) = kept.as_ref().filter(|k| same_target(&k.kind, &kind)) {
+            let (prefix, _) = initial_content_for(&k.kind);
+            return (k.kind.clone(), prefix, k.text.clone());
+        }
+        drop(kept);
+        let (prefix, content) = initial_content_for(&kind);
+        (kind, prefix, content)
+    }
+
+    /// Screens a saved editor text before it is parsed into a write. A text
+    /// equal to what the editor opened with stops the save and gives up any
+    /// kept text. A text with parse errors stops it too: the errors are
+    /// reported and the text kept. Otherwise the kept text is dropped and the
+    /// save goes on with the parsed fields.
+    fn screen_save(
+        &self,
+        app: &mut App,
+        kind: EditKind,
+        text: &str,
+        errors: &[crate::editor::EditorParseError],
+    ) -> bool {
+        let (_, _, opened_with) = self.editor_opening(kind.clone());
+        let mut kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
+        if text == opened_with {
+            if kept.as_ref().is_some_and(|k| same_target(&k.kind, &kind)) {
+                *kept = None;
+            }
+            return false;
+        }
+        if errors.is_empty() {
+            if kept.as_ref().is_some_and(|k| same_target(&k.kind, &kind)) {
+                *kept = None;
+            }
+            return true;
+        }
+        *kept = Some(KeptEdit {
+            kind,
+            text: text.to_owned(),
+        });
+        drop(kept);
+        let summary = errors
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; ");
+        app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+            format!("Edit not saved — {summary}. Edit it again to fix your text."),
+        )));
+        false
+    }
+
     /// The save's grouping write, after the epic's other fields and before
     /// the switch (`epics.allium: GroupByRepoFromEditor`).
     async fn write_group_by_repo(&self, app: &mut App, epic: models::EpicId, group_by_repo: bool) {
@@ -617,24 +689,6 @@ impl TuiRuntime {
         }
         drop(self.spawn_refresh_from_db());
     }
-}
-
-/// Surface accumulated editor parse errors as a status message. No-op when
-/// the slice is empty so callers don't need to guard the call themselves.
-fn emit_parse_errors(app: &mut App, errors: &[crate::editor::EditorParseError]) {
-    if errors.is_empty() {
-        return;
-    }
-    let summary = errors
-        .iter()
-        .map(|e| e.to_string())
-        .collect::<Vec<_>>()
-        .join("; ");
-    app.update(Message::System(
-        crate::tui::messages::SystemMessage::StatusInfo(format!(
-            "Edit accepted with parse errors — {summary}"
-        )),
-    ));
 }
 
 /// Extract the saved text from an [`EditorOutcome`], returning `None` if

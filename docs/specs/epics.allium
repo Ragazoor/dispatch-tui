@@ -86,9 +86,9 @@ rule EditEpic {
     -- FEED_INTERVAL_SECS otherwise follows the same parse rule as EditTask's
     -- enum-ish sections: an empty section and an unparseable section are
     -- treated identically — the section yields no value, so the field
-    -- is cleared. Unparseable input additionally records a parse error, and
-    -- all accumulated errors are surfaced together as a status message
-    -- ("Edit accepted with parse errors — ..."); the edit is still applied.
+    -- is cleared. Unparseable input is a parse error, and a parse error
+    -- refuses the whole save, every section of it, and keeps the text,
+    -- exactly as EditTask states (tasks.allium: EditorParseErrorsRefuseTheSave).
     -- Only fields the user changed are written, exactly as EditTask states;
     -- a save that changes nothing sends nothing.
     -- Status, plan_path and sort_order are not editable via the epic
@@ -98,17 +98,17 @@ rule EditEpic {
     -- One more section: GROUP_BY_REPO (on | off), opened with the epic's
     -- group_by_repo as it stands. It is the board's only way to set the
     -- flag (GroupByRepoFromEditor); no key toggles it. An empty, missing or
-    -- unparseable value leaves the flag as it was, and an unparseable one is
-    -- a parse error reported with the others: "off" on a non-feed epic moves
+    -- missing value leaves the flag as it was, and an unparseable one is a
+    -- parse error, which refuses the save: "off" on a non-feed epic moves
     -- every task out of its repo sub-epics, so only a written on or off
-    -- changes the flag. A changed value is its own write, sent after the
-    -- fields above are accepted (so a FEED_COMMAND changed in the same save
-    -- is already stored when the grouping write decides whether to migrate)
-    -- and before the orchestrator section's write. A save whose fields write
-    -- is refused sends no grouping write. A refused grouping write (an
-    -- append-only epic) is reported as an error and leaves the fields above
-    -- saved; the board shows the stored flag throughout, never the edited
-    -- value before the store accepted it.
+    -- changes the flag. A changed value goes in the save's one store call
+    -- (EditEpicIsOneTransaction), applied after the fields above (so a
+    -- FEED_COMMAND changed in the same save is already stored when the
+    -- grouping decides whether to migrate) and before the orchestrator
+    -- section. A refused grouping (an append-only epic) refuses the whole
+    -- save: the fields above and the switch stay as they were. The board
+    -- shows the stored flag throughout, never the edited value before the
+    -- store accepted it.
     --
     -- == The orchestrator section ==
     -- Three more sections: ORCHESTRATOR (on | off), START_RULE
@@ -116,16 +116,17 @@ rule EditEpic {
     -- 1; empty is the default limit). A fourth, ORCHESTRATOR_MODEL, is
     -- not part of the switch: see "The orchestrator's model" below. They open with the epic's switch as
     -- it stands: off with the default rule and an empty limit when the epic
-    -- has no orchestrator of its own. A save that changes them writes the
-    -- switch after the fields above, as its own write: on from off is
+    -- has no orchestrator of its own. A save that changes them changes the
+    -- switch in the same one store call, after the fields and the grouping:
+    -- on from off is
     -- orchestrators.allium's OrchestratorSwitchedOn, off from on its
     -- OrchestratorSwitchedOff, and a changed rule or limit on an epic that
     -- stays on its OrchestratorSettingsChanged (an emptied limit is sent as
     -- 0, back to the default). The rule and limit of an epic that stays off
-    -- are not sent. A refused switch write (an orchestrator above or below)
-    -- is reported as an error and leaves the fields above saved. An
-    -- unparseable value is a parse error, reported with the others, and
-    -- leaves the switch as it was. This section is the only way the board
+    -- are not sent. A refused switch (an orchestrator above or below)
+    -- refuses the whole save: the fields and the grouping stay as they
+    -- were. An unparseable value is a parse error, which refuses the save.
+    -- This section is the only way the board
     -- switches an orchestrator off (orchestrators.allium:
     -- SwitchingOffIsNotAKey).
     --
@@ -137,8 +138,7 @@ rule EditEpic {
     -- it as it was, as GROUP_BY_REPO's does. It is one of the fields
     -- above: sent with them in the one update, only when it differs from
     -- the opened value, and refused with them. An unparseable value is a
-    -- parse error, reported with the others, and leaves the model as it
-    -- was. It is the board's control for the setting; the epic's creation
+    -- parse error, which refuses the save. It is the board's control for the setting; the epic's creation
     -- form has no model step.
     --
     -- The interval grammar and the interval FLOOR are enforced in different
@@ -146,18 +146,16 @@ rule EditEpic {
     -- only parses, so "10s" is a SUCCESSFUL parse — no parse error is
     -- recorded — and is then refused on save by the floor
     -- (core.allium: "Interval literals", CLAIM 2). A refusal is not the
-    -- parse-error path above: the save goes through UpdateEpic as one
-    -- validated call, so a refused interval rejects the WHOLE edit. No field
-    -- is applied, not even an unrelated title change in the same session, and
-    -- the validation error is surfaced as an error status message rather than
-    -- the "Edit accepted with parse errors" one.
+    -- parse-error path above: the save goes through EditEpicIsOneTransaction
+    -- as one validated call, so a refused interval rejects the WHOLE edit. No
+    -- field is applied, not even an unrelated title change in the same
+    -- session, and the store's error is surfaced as an error status message.
+    -- A store refusal keeps no text.
     --
     -- A refused edit MUST leave the board showing the stored epic. Reporting
     -- an error and then rendering the refused value is the worst of both: the
     -- user is told the save failed while looking at evidence it succeeded, and
     -- the display only self-corrects on the next DB refresh.
-    -- The parse errors are reported only once the save is accepted (or sends
-    -- nothing), so a refused save never also says "Edit accepted".
     -- An accepted save shows on the board as the board's current epic with
     -- only the sent fields changed, never as the opened snapshot: a rename,
     -- or a status the store wrote, that arrived while the editor was open
@@ -167,6 +165,10 @@ rule EditEpic {
     -- The epic as the editor opened it. The change guards below compare with
     -- it, not with the row as it stands at save time, so a rename an agent
     -- made while the editor was open is not reverted by a feed-only save.
+    -- A save with a parse error is tasks.allium's
+    -- EditorParseErrorsRefuseTheSave, not this rule's.
+    requires: not has_parse_errors(EditorSession(epic))
+
     let opened = editor_snapshot(epic)
 
     ensures:
@@ -181,10 +183,11 @@ rule EditEpic {
         -- guarded on acceptance: when it is refused NO field changes, and the
         -- epic the board shows is the stored one. An interval the save leaves
         -- as opened is not sent, so it is never refused.
-        -- store_refuses(epic, edited) is a black box: the store's update_epic
-        -- refuses the sent fields for a reason other than the floor: a
-        -- repo-group sub-epic renamed to a sibling's title, or an epic that
-        -- is gone.
+        -- store_refuses(epic, edited) is a black box: the store's edit_epic
+        -- refuses some part of the save for a reason other than the floor: a
+        -- repo-group sub-epic renamed to a sibling's title, an epic that is
+        -- gone, grouping an append-only epic, or a switch an orchestrator
+        -- above or below refuses.
         let interval_fits = interval = opened.feed_interval_secs
                             or interval = null
                             or seconds(interval) >= core/config.min_feed_interval
@@ -216,8 +219,8 @@ rule EditEpic {
         -- prompt this sits behind and feeds.allium: OverrideFeedOwner for
         -- what accepting it does.
         -- GROUP_BY_REPO: only a parsed on or off that differs from the opened
-        -- flag is sent, after the fields above and only when they were
-        -- accepted (or nothing above was sent).
+        -- flag is sent, in the same call as the fields above, and it applies
+        -- only when the whole call is accepted.
         if accepted and edited.group_by_repo != null
            and edited.group_by_repo != opened.group_by_repo:
             GroupByRepoFromEditor(epic, edited.group_by_repo)
@@ -1316,7 +1319,9 @@ rule GroupByRepoFromEditor {
     when: GroupByRepoFromEditor(epic, group_by_repo)
 
     -- The epic editor's GROUP_BY_REPO section, saved with a value that
-    -- differs from the one it opened with (EditEpic).
+    -- differs from the one it opened with (EditEpic). It is one part of the
+    -- save's one store call (EditEpicIsOneTransaction), so its refusal is
+    -- the whole save's.
     ensures: EpicGroupByRepoSetRequested(epic, group_by_repo)
     ensures:
         if accepted_by_store(epic, group_by_repo):
@@ -1362,11 +1367,12 @@ rule GroupByRepoFromEditor {
 rule SetEpicGroupByRepoIsOneTransaction {
     when: EpicGroupByRepoSetRequested(epic, group_by_repo)
 
-    -- The board's group-by-repo write (GroupByRepoFromEditor) is ONE
-    -- reducer, set_epic_group_by_repo: it writes the flag and, for a non-feed
-    -- epic, runs RegroupEpic (flag on) or FlattenEpic (flag off) in the same
+    -- A group-by-repo write writes the flag and, for a non-feed epic, runs
+    -- RegroupEpic (flag on) or FlattenEpic (flag off) in the same
     -- transaction, so a failure never leaves the flag set and the tasks
-    -- unmoved.
+    -- unmoved. The reducer set_epic_group_by_repo is this write alone; the
+    -- board's (GroupByRepoFromEditor) runs inside edit_epic
+    -- (EditEpicIsOneTransaction).
     requires: exists epic
 
     ensures: EpicPatchAccepted(epic: epic, patch: { group_by_repo: group_by_repo })
@@ -1383,6 +1389,39 @@ rule SetEpicGroupByRepoIsOneTransaction {
         -- they were. A missing epic is an error, as in update_epic.
         -- regroup_epic and flatten_epic stay as reducers: ingest paths and the
         -- MCP surface call them directly.
+}
+
+rule EditEpicIsOneTransaction {
+    when: EpicEditRequested(epic, patch, group_by_repo?, switch?)
+
+    -- The epic editor's save (EditEpic) is ONE reducer, edit_epic: the
+    -- fields, then the grouping, then the orchestrator switch, in one
+    -- transaction, so a refused part leaves nothing applied. switch is one of
+    -- on (with a start rule and limit), off, or new settings.
+    requires: exists epic
+
+    ensures:
+        if patch != {}:
+            EpicPatchAccepted(epic: epic, patch: patch)
+    ensures:
+        if group_by_repo != null:
+            EpicGroupByRepoSetRequested(epic, group_by_repo)
+    ensures:
+        if switch = on:
+            OrchestratorSwitchedOn(epic, switch_start_rule(switch), switch_limit(switch))
+    ensures:
+        if switch = off:
+            OrchestratorSwitchedOff(epic)
+    ensures:
+        if switch = settings:
+            OrchestratorSettingsChanged(epic, switch_start_rule(switch), switch_limit(switch))
+
+    @guidance
+        -- Each part's checks and refusals are those of the reducer that does
+        -- that part alone (update_epic, set_epic_group_by_repo and the three
+        -- switch reducers, orchestrators.allium); only their sum is one
+        -- transaction. The feed-interval floor is checked before the call, as
+        -- for update_epic. A missing epic is an error.
 }
 
 rule UpdateEpicIsOneTransaction {
@@ -1975,11 +2014,12 @@ surface EpicBoard {
 }
 
 -- The module's epic-write reducers this spec guards, which any store client
--- may call (set_epic_group_by_repo, update_epic).
+-- may call (set_epic_group_by_repo, update_epic, edit_epic).
 surface EpicWriteReducers {
     facing _: core/StoreClient
 
     provides:
+        EpicEditRequested(epic, patch, group_by_repo?, switch?)
         EpicGroupByRepoSetRequested(epic, group_by_repo)
         EpicUpdateRequested(epic, patch)
 

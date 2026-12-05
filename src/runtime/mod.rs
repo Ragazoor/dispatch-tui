@@ -882,6 +882,10 @@ struct TuiRuntime {
     /// editor is currently open. We enforce "at most one editor at a time"
     /// by refusing to start a new one while this slot is populated.
     editor_session: Arc<std::sync::Mutex<Option<editor::EditorSession>>>,
+    /// The latest editor save refused for a parse error, reopened by the next
+    /// edit of the same task or epic (`tasks.allium:
+    /// EditorParseErrorsRefuseTheSave`).
+    kept_edit: std::sync::Mutex<Option<editor::KeptEdit>>,
     /// The keep-awake hold, while one is requested or held
     /// (docs/specs/keep-awake.allium). Dropping it releases the hold, so the
     /// runtime's own drop releases it on exit (ReleaseKeepAwakeOnExit).
@@ -1251,6 +1255,7 @@ impl TuiRuntime {
             msg_tx,
             runner: runner.clone(),
             editor_session: Arc::new(std::sync::Mutex::new(None)),
+            kept_edit: std::sync::Mutex::new(None),
             keep_awake: std::sync::Mutex::new(None),
             last_change_count: Arc::new(AtomicI64::new(-1)),
             // Deliberately not derived from `data_dir`: the subscription windows
