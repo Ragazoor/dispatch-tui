@@ -1580,6 +1580,33 @@ async fn get_epic_with_no_paused_agent_has_no_paused_line() {
 }
 
 #[tokio::test]
+async fn get_epic_leaves_an_unprovisioned_task_out_of_the_paused_line() {
+    let state = test_state().await;
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    let id = state
+        .db_write()
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                epic_id: Some(epic),
+                ..CreateTaskRequest::fixture("Unprovisioned", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    state.db_write().give_agent(id);
+
+    let text = epic_text(&state, epic).await;
+    assert!(!text.contains("Paused agents"), "{text}");
+}
+
+#[tokio::test]
 async fn get_epic_names_ten_paused_agents_and_points_at_task_search_for_the_rest() {
     let state = test_state().await;
     let epic = state

@@ -192,7 +192,7 @@ END {
               + "\nA sample that names server 127.0.0.1:9 (the discard port) comes\n"
               + "from a hand-run or test launch writing into the real app.log, not\n"
               + "from an outage. Find the commit made within minutes of its\n"
-              + "timestamp with git log -S127.0.0.1:9. Its head stays live for real\n"
+              + "timestamp with git log -S127.0.0.1:9. Its head still logs real\n"
               + "outages, so such a card wraps up as done, not deleted (see below).\n"
               + "\nThen triage the record. A cause that is still live is exactly one\n"
               + "of three things.\n"
