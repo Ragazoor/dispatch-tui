@@ -28,6 +28,7 @@ lifecycle (`managed_store.rs`), generated `bindings/` and snapshot tooling.
 | `src/cli/statusline.rs` | `dispatch statusline` decorator: records the subscription rate-limit windows from Claude Code's statusLine hook payload to a snapshot file, then runs the user's previous statusLine command and prints its output verbatim. Never fails (always exits 0) and never opens the database — see the module doc comment |
 | `src/runtime/mod.rs` | `run_tui`, `TuiRuntime` and startup wiring; bridges TUI ↔ MCP ↔ shell commands; `TICK_INTERVAL` |
 | `src/runtime/event_loop.rs` | Async event loop (`tokio::select!` over `LoopEvent`), `apply_loop_event`, `run_loop`, `execute_commands`, frame-rate cap |
+| `src/runtime/terminal.rs` | The board's terminal: taking it over, handing it back on a quit or a signalled exit, and the slot that keeps a signalled board from taking it after the hand-back |
 | `src/runtime/store_target.rs` | Which store the board connects to (`StoreTarget`: named or managed), first connection, managed-store health watch, and the guards that stop the store or forget its record on exit |
 | `src/runtime/commands.rs` | `Command` side-effect dispatcher (called by `execute_commands`) |
 | `src/runtime/tasks.rs` | Per-command runtime handlers for tasks (refresh, dispatch requests, finish, etc.) |
