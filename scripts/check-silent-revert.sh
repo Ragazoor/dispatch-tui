@@ -16,8 +16,6 @@
 # caught, since its blob matches no older version. Merge commits are skipped.
 # A file C adds or deletes is not looked at.
 #
-# CI runs it, through ci-silent-revert.sh; the gates do not.
-#
 # Usage:  ./scripts/check-silent-revert.sh [base] [head]   (main, HEAD)
 # Self-test: scripts/test-check-silent-revert.sh
 set -euo pipefail

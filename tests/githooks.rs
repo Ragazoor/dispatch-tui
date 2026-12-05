@@ -107,7 +107,6 @@ fn gates_script_runs_every_argumentless_check() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts");
     for entry in std::fs::read_dir(dir).unwrap() {
         let name = entry.unwrap().file_name().to_string_lossy().into_owned();
-        // check-silent-revert.sh runs in CI only: ci_gates.rs pins that.
         let not_a_gate = ["check-commit-msg.sh", "check-silent-revert.sh"];
         if name.starts_with("check-")
             && name.ends_with(".sh")

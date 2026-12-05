@@ -412,9 +412,7 @@ jobs:
   # is inert until a clone runs `git config core.hooksPath .githooks` and any
   # push can bypass it with `--no-verify`, so CI is the only place these are
   # guaranteed to run. `tests/ci_gates.rs` asserts the two lists stay in sync:
-  # a script added to the hook fails that test until it is added here too.
-  # The silent-revert check runs here only, not in the hook or verify.
-  #
+  # a script added to the hook fails that test until it is added here too.  #
   # Every one of these is a shell script over the checkout — no toolchain, no
   # cargo cache — so they share a single runner rather than a job each.
   gates:
