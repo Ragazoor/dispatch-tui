@@ -755,9 +755,7 @@ entity AgentTreePane {
     -- How many of the agents the board's filter left out the current agents
     -- filter would draw: the attached ones alone under `running`, every one
     -- under `all` (AgentListNamesHiddenAgents).
-    shown_hidden_count:
-        if agent_filter = running: hidden_agent_count - hidden_detached_agent_count
-        else: hidden_agent_count
+    shown_hidden_count: if agent_filter = running: hidden_agent_count - hidden_detached_agent_count else: hidden_agent_count
 
     -- The task row has become readable while a renderer is waiting for it.
     -- board_task(task) is the renderer's own read of the task from the board
