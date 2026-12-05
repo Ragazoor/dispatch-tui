@@ -52,7 +52,7 @@ fn unstaged_work_is_diffed_against_the_index_naming_no_revision() {
 
     assert_eq!(
         runner.flattened_calls(),
-        vec!["git -C /wt diff --no-renames -- main".to_string()]
+        vec!["git -C /wt --literal-pathspecs diff --no-renames -- main".to_string()]
     );
 }
 
@@ -101,7 +101,9 @@ fn the_whole_branchs_diff_names_the_fork_point_and_the_path() {
 
     assert_eq!(
         runner.flattened_calls(),
-        vec![format!("git -C /wt diff --no-renames {COMMIT} -- main")]
+        vec![format!(
+            "git -C /wt --literal-pathspecs diff --no-renames {COMMIT} -- main"
+        )]
     );
 }
 
@@ -253,7 +255,7 @@ fn the_untracked_listing_is_taken_once_and_bounded_by_the_open_paths() {
     assert_eq!(
         runner.flattened_calls(),
         vec![concat!(
-            "git -C /wt ls-files --others --exclude-standard -z -- ",
+            "git -C /wt --literal-pathspecs ls-files --others --exclude-standard -z -- ",
             // In the order published, not sorted — the listing is bounded
             // by the open paths and does not care which order they come in.
             "new.rs docs/my notes.md tracked.rs"

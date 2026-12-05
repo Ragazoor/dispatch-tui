@@ -178,3 +178,57 @@ fn the_whole_branchs_diff_spans_commits_and_the_working_tree() {
     let new = body(diff_of(&repo, &branch, "new.rs", &["new.rs"]));
     assert!(new.contains("+brand new"), "{new}");
 }
+
+/// An open path is a literal path, never a pathspec: brackets are not a
+/// glob and a leading `:` is not magic. Without that, `app/[id]/page.tsx`
+/// also matches `app/i/page.tsx`, and `:x.rs` names `x.rs`.
+#[test]
+fn an_open_path_is_read_literally_not_as_a_pathspec() {
+    let repo = TestRepo::new();
+    for path in ["app/[id]/page.tsx", "app/i/page.tsx", "x.rs", ":x.rs"] {
+        repo.write(path, "before\n");
+    }
+    repo.commit_all("add");
+    for path in ["app/[id]/page.tsx", "app/i/page.tsx", "x.rs", ":x.rs"] {
+        repo.append(path, "after\n");
+    }
+
+    let bracketed = body(diff_of(
+        &repo,
+        &ChangeSource::Unstaged,
+        "app/[id]/page.tsx",
+        &[],
+    ));
+    assert!(bracketed.contains("app/[id]/page.tsx"), "{bracketed}");
+    assert!(!bracketed.contains("app/i/page.tsx"), "{bracketed}");
+
+    let colon = body(diff_of(&repo, &ChangeSource::Unstaged, ":x.rs", &[]));
+    assert!(colon.contains("a/:x.rs"), "{colon}");
+    assert!(!colon.contains("a/x.rs"), "{colon}");
+
+    let fingerprint = open_files_fingerprint(
+        repo.root(),
+        &ChangeSource::Unstaged,
+        &[PathBuf::from("app/[id]/page.tsx")],
+        &RealProcessRunner::default(),
+    )
+    .expect("fingerprint");
+    assert!(!fingerprint.contains("app/i/page.tsx"), "{fingerprint:?}");
+}
+
+/// The untracked listing reads the open paths literally too: an untracked
+/// `app/i/page.tsx` is not the open `app/[id]/page.tsx`.
+#[test]
+fn the_untracked_listing_reads_open_paths_literally() {
+    let repo = TestRepo::new();
+    repo.write("app/i/page.tsx", "new\n");
+
+    let untracked = untracked_paths(
+        repo.root(),
+        &[PathBuf::from("app/[id]/page.tsx")],
+        &RealProcessRunner::default(),
+    )
+    .expect("untracked");
+
+    assert!(untracked.is_empty(), "{untracked:?}");
+}

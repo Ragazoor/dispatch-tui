@@ -2393,6 +2393,11 @@ rule RefreshAgentTreeDiff {
         -- it, never both and never neither. For an untracked path under the
         -- whole-branch or unstaged source the body is the whole file as
         -- additions (see "Untracked files" above).
+        --
+        -- An open path is a file name, read literally by every query that
+        -- names it: the diff, the steady-state fingerprint and the untracked
+        -- listing. Brackets are not a glob and a leading ":" is not pathspec
+        -- magic, so an open app/[id]/page.tsx never shows app/i/page.tsx.
 }
 
 rule ClearAgentTreeErrorNotice {

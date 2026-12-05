@@ -175,7 +175,7 @@ pub fn file_diff(
         // like a ref ("main", "HEAD") is still read as a path.
         _ => {
             args.extend(["--", &path_arg]);
-            run_git(runner, &root, &args, GIT_TIMEOUT)?
+            run_git(runner, &root, &literal_paths(args), GIT_TIMEOUT)?
         }
     };
 
@@ -190,6 +190,15 @@ pub fn file_diff(
         FileDiffContent::Shown(diff)
     };
     Ok(Some(FileDiff::new(path, content)))
+}
+
+/// `args` with every path after `--` read as itself: an open path is a file
+/// name, and git would otherwise read `[id]` as a glob and a leading `:` as
+/// pathspec magic.
+fn literal_paths(args: Vec<&str>) -> Vec<&str> {
+    let mut literal = vec!["--literal-pathspecs"];
+    literal.extend(args);
+    literal
 }
 
 /// Which of `open` git considers untracked, as paths relative to `root`.
@@ -220,7 +229,7 @@ pub fn untracked_paths(
         .collect();
     let mut args: Vec<&str> = vec!["ls-files", "--others", "--exclude-standard", "-z", "--"];
     args.extend(paths.iter().map(String::as_str));
-    let listing = run_git(runner, &root, &args, GIT_TIMEOUT)?;
+    let listing = run_git(runner, &root, &literal_paths(args), GIT_TIMEOUT)?;
     Ok(parse_untracked(&listing)
         .into_iter()
         .map(|change| change.path)
@@ -566,7 +575,7 @@ fn open_files_fingerprint(
     };
     args.push("--");
     args.extend(paths.iter().map(String::as_str));
-    let mut fingerprint = run_git(runner, &root_arg, &args, GIT_TIMEOUT)?;
+    let mut fingerprint = run_git(runner, &root_arg, &literal_paths(args), GIT_TIMEOUT)?;
 
     if source.includes_untracked() {
         // The counts never see an untracked path. Which open paths are
