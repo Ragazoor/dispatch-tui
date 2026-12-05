@@ -97,8 +97,8 @@ rule EditEpic {
     -- == The grouping section ==
     -- One more section: GROUP_BY_REPO (on | off), opened with the epic's
     -- group_by_repo as it stands. It is the board's only way to set the
-    -- flag (GroupByRepoFromEditor); no key toggles it. An empty, missing or
-    -- missing value leaves the flag as it was, and an unparseable one is a
+    -- flag (GroupByRepoFromEditor); no key toggles it. An empty or missing
+    -- value leaves the flag as it was, and an unparseable one is a
     -- parse error, which refuses the save: "off" on a non-feed epic moves
     -- every task out of its repo sub-epics, so only a written on or off
     -- changes the flag. A changed value goes in the save's one store call
