@@ -206,7 +206,8 @@ impl StoreConnector for SpacetimeSdkConnector {
         let handle: SubscriptionHandle = connection
             .subscription_builder()
             .on_applied(move |ctx| {
-                if watch_applied.applied() {
+                watch_applied.mark_applied();
+                if watch_applied.is_current() {
                     super::wiring::seed_rows(&rows, &ctx.db);
                     rows.mark_seeded();
                 }
@@ -258,19 +259,19 @@ pub(super) struct SubscriptionWatch {
 }
 
 impl SubscriptionWatch {
-    /// Whether this subscription is still the connector's current one, so
-    /// its rows may be taken in.
-    pub(super) fn applied(&self) -> bool {
+    pub(super) fn mark_applied(&self) {
         self.applied.store(true, Ordering::SeqCst);
+    }
+
+    /// No later subscribe, install or disconnect has superseded it.
+    pub(super) fn is_current(&self) -> bool {
         self.current.load(Ordering::SeqCst) == self.generation
     }
 
     /// Records the error as a drop only for an applied subscription that is
     /// still the connector's current one.
     pub(super) fn errored(&self, reason: &str) {
-        if !self.applied.load(Ordering::SeqCst)
-            || self.current.load(Ordering::SeqCst) != self.generation
-        {
+        if !self.applied.load(Ordering::SeqCst) || !self.is_current() {
             return;
         }
         let mut slot = self.dropped.lock().unwrap_or_else(|e| e.into_inner());

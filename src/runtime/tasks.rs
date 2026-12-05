@@ -938,8 +938,9 @@ impl TuiRuntime {
     ) -> tokio::task::JoinHandle<()> {
         let tx = self.msg_tx.clone();
         tokio::spawn(async move {
-            let mut registration =
-                RegistrationRetry::first(registration, std::time::Instant::now(), &tx);
+            let first_registration = registration;
+            let mut registration = RegistrationRetry::default();
+            registration.record(first_registration, std::time::Instant::now(), &tx);
             let mut ticks = tokio::time::interval(super::TICK_INTERVAL);
             // `Delay`, not the default `Burst`. A connect attempt can run up to
             // CONNECT_TIMEOUT, which leaves ticks owed that `Burst` then fires
@@ -1437,25 +1438,14 @@ fn store_connection_status(
 /// again, backed off on the reconnect schedule.
 #[derive(Default)]
 pub(super) struct RegistrationRetry {
-    pending: bool,
     failures: u32,
+    /// Set while the last attempt failed.
     due_at: Option<std::time::Instant>,
 }
 
 impl RegistrationRetry {
-    /// The state after the first connection's attempt, reported to the board.
-    fn first(
-        outcome: anyhow::Result<()>,
-        now: std::time::Instant,
-        tx: &tokio::sync::mpsc::UnboundedSender<Message>,
-    ) -> Self {
-        let mut retry = Self::default();
-        retry.record(outcome, now, tx);
-        retry
-    }
-
     fn is_due(&self, now: std::time::Instant) -> bool {
-        self.pending && self.due_at.is_none_or(|due| now >= due)
+        self.due_at.is_some_and(|due| now >= due)
     }
 
     /// A new connection sends the row anyway, so the backoff starts over.
@@ -1473,8 +1463,7 @@ impl RegistrationRetry {
     ) {
         let message = match outcome {
             Ok(()) => {
-                let was_pending = std::mem::take(self).pending;
-                if !was_pending {
+                if std::mem::take(self).due_at.is_none() {
                     return;
                 }
                 crate::tui::messages::SystemMessage::StatusInfo(
@@ -1483,8 +1472,8 @@ impl RegistrationRetry {
             }
             Err(e) => {
                 self.failures = self.failures.saturating_add(1);
-                self.due_at = Some(now + crate::sync::connection::backoff(self.failures));
-                if std::mem::replace(&mut self.pending, true) {
+                let due_at = now + crate::sync::connection::backoff(self.failures);
+                if self.due_at.replace(due_at).is_some() {
                     return;
                 }
                 crate::tui::messages::SystemMessage::Error(format!(

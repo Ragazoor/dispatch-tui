@@ -179,6 +179,15 @@ impl SpacetimeSdkConnector {
         self.subscription_generation.fetch_add(1, Ordering::SeqCst) + 1
     }
 
+    /// The live connection and whether its subscription has applied, read
+    /// under the lock `install` clears the rows under, so the flag belongs
+    /// to the connection it comes with.
+    pub(super) fn current_and_seeded(&self) -> Option<(Arc<DbConnection>, bool)> {
+        let slot = self.connection.lock().unwrap_or_else(|e| e.into_inner());
+        slot.clone()
+            .map(|connection| (connection, self.rows.is_seeded()))
+    }
+
     pub(super) fn current(&self) -> Option<Arc<DbConnection>> {
         self.connection
             .lock()

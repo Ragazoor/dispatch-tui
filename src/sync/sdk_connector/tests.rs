@@ -317,10 +317,10 @@ mod unconnected {
         let connector = connector();
         let stale = connector.watch_subscription();
         let current = connector.watch_subscription();
-        assert!(!stale.applied());
-        assert!(current.applied());
+        assert!(!stale.is_current());
+        assert!(current.is_current());
         connector.disconnect().await;
-        assert!(!current.applied(), "a disconnect supersedes it too");
+        assert!(!current.is_current(), "a disconnect supersedes it too");
     }
 
     #[tokio::test]
@@ -346,7 +346,7 @@ mod unconnected {
         assert_eq!(connector.take_drop().await, None);
 
         let watch = connector.watch_subscription();
-        watch.applied();
+        watch.mark_applied();
         watch.errored("subscription dropped");
         assert_eq!(
             connector.take_drop().await.as_deref(),
@@ -360,13 +360,13 @@ mod unconnected {
     async fn a_superseded_subscriptions_error_is_not_a_drop() {
         let connector = connector();
         let replaced = connector.watch_subscription();
-        replaced.applied();
+        replaced.mark_applied();
         let _current = connector.watch_subscription();
         replaced.errored("late");
         assert_eq!(connector.take_drop().await, None);
 
         let closed = connector.watch_subscription();
-        closed.applied();
+        closed.mark_applied();
         connector.disconnect().await;
         closed.errored("late");
         assert_eq!(connector.take_drop().await, None);

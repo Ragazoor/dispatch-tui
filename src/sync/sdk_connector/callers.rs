@@ -94,32 +94,20 @@ impl SdkReducerCaller {
     /// the operator reads this string, and `EveryFailureNamesItself` says it
     /// has to be actionable.
     fn connection(&self) -> anyhow::Result<Arc<DbConnection>> {
-        let installed = {
-            // Read under the lock `install` clears the rows under, so the flag
-            // belongs to the connection it is read with.
-            let slot = self
-                .connector
-                .connection
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            slot.clone()
-                .map(|connection| (connection, self.connector.rows.is_seeded()))
-        };
-        match installed {
-            Some((connection, true)) => return Ok(connection),
-            Some((_, false)) => return Err(anyhow!(NOT_CONNECTED)),
-            None => {}
-        }
-        Err(match self.status.last_error() {
-            Some(why) => anyhow!(
-                "the shared store is unreachable ({why}), so the change was not made \
+        match self.connector.current_and_seeded() {
+            Some((connection, true)) => Ok(connection),
+            Some((_, false)) => Err(anyhow!(NOT_CONNECTED)),
+            None => Err(match self.status.last_error() {
+                Some(why) => anyhow!(
+                    "the shared store is unreachable ({why}), so the change was not made \
                      and nothing was queued"
-            ),
-            // Before the first connection has failed there is nothing to
-            // quote, and inventing a cause would be worse than saying only
-            // what is certain.
-            None => anyhow!(NOT_CONNECTED),
-        })
+                ),
+                // Before the first connection has failed there is nothing to
+                // quote, and inventing a cause would be worse than saying only
+                // what is certain.
+                None => anyhow!(NOT_CONNECTED),
+            }),
+        }
     }
 }
 
