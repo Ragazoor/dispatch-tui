@@ -71,6 +71,10 @@ entity ReviewComment {
     -- True when the comment asks to be ignored, in its text or in a hidden
     -- HTML comment. Every reply the agent posts is ignore-marked.
     asks_to_be_ignored: Boolean
+    -- True when the comment only praises and asks for nothing; the
+    -- operator does not answer those (operator-voice-skill.allium:
+    -- NoReplyToPraise).
+    praise_only: Boolean
     -- True when the agent already answered it: for an inline comment, an
     -- ignore-marked reply comes after it in its thread; for a review body
     -- or a conversation comment, an ignore-marked reply links its html_url.
@@ -84,6 +88,7 @@ entity ReviewComment {
     needs_answer:
         author_trusted
         and not asks_to_be_ignored
+        and not praise_only
         and not followed_by_marked_reply
         and not thread_resolved
         and outcome = unanswered
@@ -204,7 +209,7 @@ surface PrMonitoringSession {
 
     @guarantee AnswersEverythingNotMarked
         -- Every comment from a trusted author (ActsOnlyOnTrustedAuthors)
-        -- gets an answer unless it asks to be ignored, the
+        -- gets an answer unless it asks to be ignored, it only praises, the
         -- agent already answered it (an inline comment followed by a marked
         -- reply in its thread, or a marked reply linking a review body or conversation
         -- comment, written by the operator's login), or its thread is

@@ -23,6 +23,10 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
         ("ReadsAllThreeKinds", "--paginate"),
         ("AnswersEverythingNotMarked", "unless it asks to be ignored"),
         ("AnswersEverythingNotMarked", "Read the thread again"),
+        (
+            "AnswersEverythingNotMarked",
+            "A comment that only praises gets no reply",
+        ),
         ("RepliesAreIgnoreMarked", "<!-- pr-monitoring: ignore -->"),
         ("AnswersInTheCommentsThread", "/replies"),
         ("AnswersInTheCommentsThread", "first comment"),

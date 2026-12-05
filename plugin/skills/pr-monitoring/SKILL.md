@@ -13,7 +13,7 @@ You own an open PR. Reviewers, people and bots, leave comments on it. Your job i
 
 ## What needs an answer
 
-Every comment from a trusted author gets an answer, unless it asks to be ignored, in its text or in a hidden HTML comment. Read three kinds, and every page of each (pass `--paginate`; a list stops at 30 otherwise):
+Every comment from a trusted author gets an answer, unless it asks to be ignored, in its text or in a hidden HTML comment. A comment that only praises gets no reply, as /dispatch:operator-voice's step 2 says. Read three kinds, and every page of each (pass `--paginate`; a list stops at 30 otherwise):
 
 - inline review comments: `gh api --paginate repos/<owner>/<repo>/pulls/<n>/comments`
 - review bodies: `gh api --paginate repos/<owner>/<repo>/pulls/<n>/reviews` (a review with an empty body only carries inline comments)
