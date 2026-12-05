@@ -150,6 +150,14 @@ pub enum TaskMessage {
         id: TaskId,
         follow_up: CleanupFollowUp,
     },
+    /// A teardown could not close `window`, and the task owned no worktree
+    /// for the failure to hold back. The follow-up still applies; the window
+    /// is left for the operator (`tasks.allium: WorktreeReleaseIsGated`).
+    WindowKillFailed {
+        id: TaskId,
+        window: crate::models::TmuxWindow,
+        error: String,
+    },
     /// A background `TaskCommand::Cleanup` could NOT release the worktree. The
     /// pointer stays where it is (and the row, on the delete path), so the
     /// leftover directory is still reachable and the teardown can be retried.
@@ -264,6 +272,9 @@ impl TaskMessage {
                 error,
                 follow_up,
             } => app.handle_cleanup_failed(id, worktree, error, follow_up),
+            TaskMessage::WindowKillFailed { id, window, error } => {
+                app.handle_window_kill_failed(id, &window, &error)
+            }
             TaskMessage::DeleteRefused { error } => app.handle_delete_refused(error),
             TaskMessage::BatchMoved { refused } => {
                 app.select.keep_only_tasks(&refused);

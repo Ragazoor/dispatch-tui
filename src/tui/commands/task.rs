@@ -92,22 +92,35 @@ impl PersistFields {
         self
     }
 
-    /// Send only what a detach changes: the window release and, when
-    /// `reset_sub_status` is set, the sub_status reset. The board's `status`,
-    /// worktree, host, URL and ordering keys are never sent: each can be older
-    /// than the store's (`DetachTmux` in `docs/specs/split-pane.allium`).
-    pub fn detaching(mut self, reset_sub_status: bool) -> Self {
-        self.release_tmux_window = true;
+    /// Send only the window release and, when `reset_sub_status` is set, the
+    /// sub_status reset: a detach, a window gone under a stopped task, an epic
+    /// releasing its subtasks' windows. The board's `status`, worktree, host,
+    /// URL and ordering keys are never sent: each can be older than the store's
+    /// (`DetachTmux` in `docs/specs/split-pane.allium`;
+    /// `tasks.allium: AWindowReleaseWritesNoStatus`).
+    pub fn detaching(self, reset_sub_status: bool) -> Self {
+        let mut this = self.without_board_copies();
+        this.release_tmux_window = true;
+        this.status_write = if reset_sub_status {
+            StatusWrite::SubStatusOnly
+        } else {
+            StatusWrite::Neither
+        };
+        this
+    }
+
+    /// Send the status, sub_status and window a resume sets, and none of the
+    /// board's other fields, which can be older than the store's.
+    pub fn resuming(self) -> Self {
+        self.without_board_copies()
+    }
+
+    fn without_board_copies(mut self) -> Self {
         self.worktree = None;
         self.host = None;
         self.url = None;
         self.sort_order = None;
         self.completed_at = None;
-        self.status_write = if reset_sub_status {
-            StatusWrite::SubStatusOnly
-        } else {
-            StatusWrite::Neither
-        };
         self
     }
 
@@ -346,6 +359,11 @@ pub enum TaskCommand {
     /// Ask the store to end `id`'s wait on background work once the cap has
     /// passed (`agent-health.allium: ExpireBackgroundWait`).
     ExpireBackgroundWait {
+        id: TaskId,
+    },
+    /// `agent-health.allium: DetectCrashedAgent`: the store forgets `id`'s
+    /// window and marks it crashed only while its row is still running.
+    MarkAgentCrashed {
         id: TaskId,
     },
     RefreshFromDb,

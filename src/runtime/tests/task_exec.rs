@@ -980,9 +980,9 @@ async fn exec_cleanup_kills_the_window_of_a_task_with_no_worktree() {
 }
 
 /// The gate is keyed on step 2 and only on step 2 (`WorktreeReleaseIsGated`).
-/// With no worktree there is nothing to release and nothing to retry, so a failed
-/// window kill is warn-logged and the follow-up still applies — withholding it
-/// would strand the row instead of the resource.
+/// With no worktree there is nothing to release and nothing to retry, so the
+/// follow-up still applies — withholding it would strand the row instead of the
+/// resource. The window that would not close is reported first (X5).
 #[tokio::test]
 async fn exec_cleanup_window_only_kill_failure_still_applies_the_follow_up() {
     let (rt, id, mut rx, _runner) = cleanup_fixture_owning(
@@ -1006,6 +1006,15 @@ async fn exec_cleanup_window_only_kill_failure_still_applies_the_follow_up() {
     .await
     .unwrap();
 
+    let reported = rx.recv().await.unwrap();
+    assert!(
+        matches!(
+            reported,
+            Message::Task(crate::tui::messages::TaskMessage::WindowKillFailed { ref window, .. })
+                if *window == test_tmux_window("task-1")
+        ),
+        "the failed kill is reported, got: {reported:?}"
+    );
     let msg = rx.recv().await.unwrap();
     assert!(
         matches!(

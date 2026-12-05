@@ -779,7 +779,7 @@ fn a_swap_that_stayed_exchanged_settles_on_the_new_task_and_reports_the_error() 
     assert_eq!(app.board.split.pinned_task_id, Some(TaskId(4)));
     assert_eq!(app.board.split.right_pane_id, Some(test_pane_id("%77")));
     assert_eq!(
-        app.status.error_popup.as_deref(),
+        app.error_popup().as_deref(),
         Some("Swap incomplete: left in window task-4")
     );
 }
@@ -871,7 +871,7 @@ fn a_failed_swap_leaves_the_previous_task_pinned_and_reports_it() {
     assert_eq!(app.board.split.right_pane_id, Some(test_pane_id("%42")));
     assert!(!swap_in_flight(&app.board.split));
     assert_eq!(
-        app.status.error_popup.as_deref(),
+        app.error_popup().as_deref(),
         Some("Swap failed: rename window failed")
     );
 }
@@ -1307,7 +1307,7 @@ fn a_failed_entry_reports_the_tmux_error() {
         },
     ));
     assert_eq!(
-        app.status.error_popup.as_deref(),
+        app.error_popup().as_deref(),
         Some("Split failed: no space for a new pane")
     );
     assert_eq!(entry_holds(&app), (false, false, false));
@@ -1344,7 +1344,7 @@ fn an_entry_outside_tmux_reports_a_status_hint_not_an_error() {
         app.status.message.as_deref(),
         Some("Split mode requires tmux")
     );
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
 }
 
 #[test]

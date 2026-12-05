@@ -572,6 +572,30 @@ pub fn expire_background_wait(ctx: &ReducerContext, id: i64) -> Result<(), Strin
     Ok(())
 }
 
+/// `DetectCrashedAgent` in `docs/specs/agent-health.allium`, decided on the
+/// stored row: the board saw a window go under a task it read as running, and
+/// its copy may be stale (`tasks.allium: AWindowReleaseWritesNoStatus`). The
+/// window is cleared either way; `crashed` is set only while the row is still
+/// running, since a HookStop or a merge may have moved it on.
+#[spacetimedb::reducer]
+pub fn mark_agent_crashed(ctx: &ReducerContext, id: i64, actor: String) -> Result<(), String> {
+    validate_actor(ctx, &actor)?;
+    let Some(row) = ctx.db.tasks().id().find(id) else {
+        return Err(format!("task {id} not found"));
+    };
+    patch_task_row(ctx, id, crash_patch(&row.status), false, None, &actor)
+}
+
+/// What [`mark_agent_crashed`] writes to a row in `status`; shared with the
+/// board's in-memory twin.
+pub fn crash_patch(status: &str) -> TaskPatch {
+    TaskPatch {
+        tmux_window: Some(String::new()),
+        sub_status: (status == RUNNING).then(|| "crashed".to_string()),
+        ..TaskPatch::default()
+    }
+}
+
 /// The condition [`expire_background_wait`] applies the Stop under; shared
 /// with the board's in-memory twin. Both clocks must have passed `cutoff`: a
 /// turn that started without voiding the Stop is not waiting.

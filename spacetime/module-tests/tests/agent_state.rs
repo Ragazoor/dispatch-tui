@@ -113,6 +113,44 @@ fn try_expire_as(store: &Store, who: &str, task: i64) -> Result<(), String> {
     store.call(who, |ctx| expire_background_wait(ctx, task))
 }
 
+fn crash(store: &Store, task: i64) {
+    store
+        .call("alice", |ctx| mark_agent_crashed(ctx, task, "system:health".into()))
+        .expect("mark_agent_crashed");
+}
+
+/// `DetectCrashedAgent`: a running task whose window went is crashed, and its
+/// window is forgotten.
+#[test]
+fn mark_agent_crashed_crashes_a_running_task_and_clears_its_window() {
+    let (store, id) = running_task();
+
+    crash(&store, id);
+
+    let task = store.task(id);
+    assert_eq!(task.status, "running");
+    assert_eq!(task.sub_status, "crashed");
+    assert_eq!(current(&store, id).tmux_window, "");
+}
+
+/// `AWindowReleaseWritesNoStatus`: a HookStop moved the task to review
+/// before the board saw its window go. The store keeps review and only the
+/// window is forgotten.
+#[test]
+fn mark_agent_crashed_leaves_a_task_that_left_running_in_its_status() {
+    let (store, id) = running_task();
+    try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
+    let before = store.task(id);
+    assert_eq!(before.status, "review");
+
+    crash(&store, id);
+
+    let task = store.task(id);
+    assert_eq!(task.status, "review");
+    assert_eq!(task.sub_status, before.sub_status);
+    assert_eq!(current(&store, id).tmux_window, "");
+}
+
 /// `HookStop`: a Stop whose list holds background work defers like one with
 /// live subagents, and records the counts it saw.
 #[test]

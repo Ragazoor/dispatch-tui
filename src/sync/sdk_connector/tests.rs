@@ -461,6 +461,13 @@ mod unconnected {
             caller.expire_background_wait(TaskId(1)).await.unwrap_err(),
         );
         refused(
+            "mark_agent_crashed",
+            caller
+                .mark_agent_crashed(TaskId(1), "operator".to_string())
+                .await
+                .unwrap_err(),
+        );
+        refused(
             "ensure_managed_epics",
             caller
                 .ensure_managed_epics("cmd".into(), 60, "".into(), 0)

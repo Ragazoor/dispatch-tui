@@ -450,7 +450,7 @@ fn a_failed_space_resume_does_not_jump_on_a_later_resume() {
         id: TaskId(4),
         error: "tmux is gone".to_string(),
     }));
-    app.status.error_popup = None;
+    app.status.error_popup.clear();
     mcp_resume(&mut app);
 
     let cmds = report_resumed(&mut app);

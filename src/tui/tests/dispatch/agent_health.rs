@@ -49,25 +49,18 @@ fn window_gone_on_running_task_marks_crashed() {
     assert!(app.is_crashed(TaskId(4)));
     // tmux_window should be cleared — the window is gone by definition
     assert!(app.board.tasks[0].tmux_window.is_none());
-    // Should emit PersistTask with cleared tmux_window
-    assert!(cmds.iter().any(
-        |c| matches!(c, Command::Task(TaskCommand::Persist(t)) if t.id == TaskId(4) && t.tmux_window.is_none())
-    ));
-}
-
-/// `tasks.allium: ActorOfAClientWrite`: a crash the board detects is the
-/// health check's write, not the operator's.
-#[test]
-fn a_detected_crash_names_the_health_check() {
-    use crate::models::{ChangeActor, SystemComponent};
-    let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-
-    let cmds = app.update(Message::Task(TaskMessage::WindowGone(TaskId(4))));
+    // The store decides the crash on its own row (AWindowReleaseWritesNoStatus);
+    // the board writes no status of its own.
     assert!(cmds.iter().any(|c| matches!(
         c,
-        Command::Task(TaskCommand::Persist(t))
-            if t.id == TaskId(4) && t.actor == ChangeActor::System(SystemComponent::Health)
+        Command::Task(TaskCommand::MarkAgentCrashed { id }) if *id == TaskId(4)
     )));
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, Command::Task(TaskCommand::Persist(_)))),
+        "{cmds:?}"
+    );
 }
 
 /// A resume names who asked for it: `task_resume` hands the caller on, and
@@ -96,6 +89,69 @@ fn a_resume_names_who_asked_for_it() {
     )));
 }
 
+/// A resume writes running, active and its window, and none of the board's
+/// other fields, which can be older than the store's.
+#[test]
+fn a_resume_sends_only_what_it_sets() {
+    use crate::models::{TaskUrl, UrlType};
+    let mut task = make_task(4, TaskStatus::Review);
+    task.worktree = Some("/repo/.worktrees/4-task-4".to_string());
+    task.tmux_window = None;
+    task.url = Some(TaskUrl::new("https://example.com/pr/1", UrlType::Pr));
+    task.sort_order = Some(7);
+    let mut app = App::new(vec![task]);
+
+    app.update(Message::Task(TaskMessage::ResumeRequested {
+        id: TaskId(4),
+        message: None,
+        actor: crate::models::ChangeActor::Operator,
+    }));
+    let cmds = app.update(Message::Task(TaskMessage::Resumed {
+        id: TaskId(4),
+        tmux_window: test_tmux_window("task-4"),
+    }));
+    let fields = cmds
+        .iter()
+        .find_map(|c| match c {
+            Command::Task(TaskCommand::Persist(f)) => Some(f),
+            _ => None,
+        })
+        .expect("a persist");
+    assert_eq!(fields.status, TaskStatus::Running);
+    assert_eq!(fields.tmux_window, Some(test_tmux_window("task-4")));
+    assert!(fields.worktree.is_none() && fields.host.is_none());
+    assert!(fields.url.is_none() && fields.sort_order.is_none());
+    assert!(fields.completed_at.is_none());
+}
+
+/// `AWindowReleaseWritesNoStatus`: an epic moved to done releases its
+/// subtasks' windows and writes none of their statuses.
+#[test]
+fn an_epic_moved_to_done_releases_subtask_windows_without_a_status() {
+    use crate::tui::commands::StatusWrite;
+    let mut sub = make_task(4, TaskStatus::Review);
+    sub.epic_id = Some(crate::models::EpicId(1));
+    sub.tmux_window = Some(test_tmux_window("task-4"));
+    let mut app = App::new(vec![sub]);
+    let mut epic = crate::tui::tests::helpers::make_epic(1);
+    epic.status = TaskStatus::Review;
+    app.board.epics.push(epic);
+
+    let cmds = app.handle_move_epic_status(
+        crate::models::EpicId(1),
+        crate::tui::types::MoveDirection::Forward,
+    );
+    let fields = cmds
+        .iter()
+        .find_map(|c| match c {
+            Command::Task(TaskCommand::Persist(f)) if f.id == TaskId(4) => Some(f),
+            _ => None,
+        })
+        .expect("the subtask's window release");
+    assert_eq!(fields.status_write, StatusWrite::Neither);
+    assert!(fields.release_tmux_window);
+}
+
 #[test]
 fn window_gone_on_review_task_clears_window() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Review)]);
@@ -103,7 +159,13 @@ fn window_gone_on_review_task_clears_window() {
     let cmds = app.update(Message::Task(TaskMessage::WindowGone(TaskId(4))));
     assert!(!app.is_crashed(TaskId(4)));
     assert!(app.board.tasks[0].tmux_window.is_none());
-    assert!(matches!(&cmds[0], Command::Task(TaskCommand::Persist(_))));
+    match &cmds[0] {
+        Command::Task(TaskCommand::Persist(f)) => {
+            assert_eq!(f.status_write, crate::tui::commands::StatusWrite::Neither);
+            assert!(f.release_tmux_window);
+        }
+        other => panic!("expected a window release, got {other:?}"),
+    }
 }
 
 #[test]
@@ -176,9 +238,10 @@ fn crashed_detection_sets_substatus_and_persists() {
     let cmds = app.update(Message::Task(TaskMessage::AgentCrashed(TaskId(3))));
     let task = app.board.find_task(TaskId(3)).unwrap();
     assert_eq!(task.sub_status, SubStatus::Crashed);
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Command::Task(TaskCommand::Persist(t)) if t.id == TaskId(3))));
+    assert!(cmds.iter().any(|c| matches!(
+        c,
+        Command::Task(TaskCommand::MarkAgentCrashed { id }) if *id == TaskId(3)
+    )));
 }
 
 #[test]

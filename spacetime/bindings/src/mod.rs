@@ -73,6 +73,7 @@ pub mod learning_verdict_input_type;
 pub mod learning_verdict_type;
 pub mod link_work_package_item_reducer;
 pub mod list_archived_tasks_procedure;
+pub mod mark_agent_crashed_reducer;
 pub mod mark_learnings_sorted_reducer;
 pub mod mark_pr_learnings_gate_shown_reducer;
 pub mod mark_task_ready_reducer;
@@ -298,6 +299,7 @@ pub use learning_verdict_input_type::LearningVerdictInput;
 pub use learning_verdict_type::LearningVerdict;
 pub use link_work_package_item_reducer::link_work_package_item;
 pub use list_archived_tasks_procedure::list_archived_tasks;
+pub use mark_agent_crashed_reducer::mark_agent_crashed;
 pub use mark_learnings_sorted_reducer::mark_learnings_sorted;
 pub use mark_pr_learnings_gate_shown_reducer::mark_pr_learnings_gate_shown;
 pub use mark_task_ready_reducer::mark_task_ready;
@@ -611,6 +613,10 @@ pub enum Reducer {
         work_package_id: i64,
         kind: String,
         item_id: i64,
+    },
+    MarkAgentCrashed {
+        id: i64,
+        actor: String,
     },
     MarkLearningsSorted {
         ids: Vec<i64>,
@@ -1043,6 +1049,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::FlattenEpic { .. } => "flatten_epic",
             Reducer::IngestFeed { .. } => "ingest_feed",
             Reducer::LinkWorkPackageItem { .. } => "link_work_package_item",
+            Reducer::MarkAgentCrashed { .. } => "mark_agent_crashed",
             Reducer::MarkLearningsSorted { .. } => "mark_learnings_sorted",
             Reducer::MarkPrLearningsGateShown { .. } => "mark_pr_learnings_gate_shown",
             Reducer::MarkTaskReady { .. } => "mark_task_ready",
@@ -1400,6 +1407,13 @@ Reducer::ClearReadyMark{
                 work_package_id: work_package_id.clone(),
                 kind: kind.clone(),
                 item_id: item_id.clone(),
+}),
+            Reducer::MarkAgentCrashed{
+                id,
+                actor,
+}             => __sats::bsatn::to_vec(&mark_agent_crashed_reducer::MarkAgentCrashedArgs {
+                id: id.clone(),
+                actor: actor.clone(),
 }),
             Reducer::MarkLearningsSorted{
                 ids,

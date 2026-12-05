@@ -605,6 +605,12 @@ surface NamesForPeople {
         -- nevena2", not "Bookmarked #99056". Exact wording is each
         -- message's own spec.
 
+    @guarantee ErrorPopupKeepsEachErrorWhole
+        -- The error popup holds the last three distinct errors, oldest
+        -- first, each whole: an error with a blank line in it is still one
+        -- error, and a repeat of one already shown adds nothing. Any key
+        -- dismisses them all.
+
     @guarantee McpRepliesNameWhatTheyTouch
         -- An MCP reply that names a task keeps its id, as the key, and adds
         -- the task's display name and title beside it; one that names an

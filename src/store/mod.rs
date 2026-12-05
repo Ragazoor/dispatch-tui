@@ -312,6 +312,9 @@ pub trait TaskCrud: TaskRead {
     /// decides against committed state; a row that does not qualify is left
     /// alone.
     async fn expire_background_wait(&self, id: TaskId) -> Result<()>;
+    /// `DetectCrashedAgent`: clear `id`'s window, and mark it crashed only
+    /// while the store's row is running. The board's copy can be stale.
+    async fn mark_agent_crashed(&self, id: TaskId, actor: &ChangeActor) -> Result<()>;
     /// Apply a `PreToolUse`/`PostToolUse` hook to `id`: stamp
     /// `last_pre_tool_use_at` and set `sub_status`, only while the task is
     /// still running.

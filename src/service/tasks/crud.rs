@@ -765,6 +765,14 @@ impl TaskService {
         Ok(())
     }
 
+    /// `DetectCrashedAgent`: the store clears the window and marks the task
+    /// crashed only while its row is still running.
+    pub async fn mark_agent_crashed(&self, id: TaskId) -> Result<(), ServiceError> {
+        let actor = ChangeActor::System(crate::models::SystemComponent::Health);
+        self.db.mark_agent_crashed(id, &actor).await?;
+        Ok(())
+    }
+
     /// Record an observed native Claude Code `SendMessage` call from
     /// `sender_id`'s agent, addressed to session `target_name` (task #4098).
     /// Called from the `dispatch hook <id> peer-message` CLI subcommand, which

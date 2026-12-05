@@ -1545,6 +1545,12 @@ impl SharedRows {
         self.write(|rows| !std::mem::replace(&mut rows.seeded, true));
     }
 
+    /// `sync.allium: board_rows_complete()`: the current subscription is
+    /// applied and its initial rows are in.
+    pub fn is_seeded(&self) -> bool {
+        self.read(|rows| rows.seeded)
+    }
+
     // -- Reading -----------------------------------------------------------
 
     /// What the orchestrator tick reads, taken under one lock so no row can

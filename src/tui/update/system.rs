@@ -184,7 +184,7 @@ impl App {
     /// Dismiss the error popup's message: the latest error, else what the
     /// key-table load refused.
     pub(in crate::tui) fn handle_dismiss_error(&mut self) -> Vec<Command> {
-        if self.status.error_popup.take().is_none() {
+        if std::mem::take(&mut self.status.error_popup).is_empty() {
             self.status.key_load_notice = None;
         }
         vec![]

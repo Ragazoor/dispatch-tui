@@ -5,6 +5,7 @@ mod backlog_search;
 mod batch_marks;
 mod board_hides;
 mod board_lens;
+mod board_list;
 mod budget;
 mod build_output;
 mod card_key_paths;

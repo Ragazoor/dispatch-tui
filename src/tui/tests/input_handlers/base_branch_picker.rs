@@ -335,9 +335,9 @@ fn esc_clears_selection_and_exits_toggle() {
 #[test]
 fn handle_key_dismisses_error_popup() {
     let mut app = make_app();
-    app.status.error_popup = Some("something went wrong".to_string());
+    app.status.error_popup = vec!["something went wrong".to_string()];
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('q'))));
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
     assert!(cmds.is_empty());
 }
 
@@ -1768,10 +1768,10 @@ fn handle_key_confirm_quit_routes_correctly() {
 #[test]
 fn handle_key_error_popup_dismisses_first() {
     let mut app = make_app();
-    app.status.error_popup = Some("Some error".to_string());
+    app.status.error_popup = vec!["Some error".to_string()];
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('x'))));
     assert!(cmds.is_empty());
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
 }
 
 #[test]

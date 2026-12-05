@@ -1704,6 +1704,18 @@ rule UnsubscribeFromEpic {
 -- There is no install without a connection to except from this: the
 -- store is mandatory (see this file's header).
 
+-- AnIncompleteReadPrunesNothing:
+-- While board_rows_complete() is false (after a drop, until the next
+-- subscription is applied) the board still draws only the rows it holds,
+-- often none, as ADisconnectedBoardDrawsNoSharedRows says. But an id
+-- missing from that read is not gone: the board keeps its own marks on it,
+-- the multi-selection and the dispatching marks (dispatch.allium:
+-- DispatchingFeedback), and prunes them only on a read with every row in.
+-- Without this a reconnect blink would drop the operator's selection and
+-- the spinner of a dispatch still in flight. Each board read first says
+-- whether its rows are complete (src/runtime/tasks.rs::TuiRuntime::read_board),
+-- from the same flag the host loops read (AnAbsentRowDrivesNoDestructiveAction).
+
 -- NoWriteIsEverQueued:
 -- No write waits anywhere for a store to come back.
 --

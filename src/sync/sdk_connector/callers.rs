@@ -31,9 +31,9 @@ use crate::spacetime::bindings::{
     end_orchestrator_session as _, ensure_managed_epics as _, ensure_orchestrator as _,
     expire_background_wait as _, fail_interrupted_dispatch_requests as _,
     fail_interrupted_session_requests as _, flatten_epic as _, ingest_feed as _,
-    link_work_package_item as _, list_archived_tasks as _, mark_learnings_sorted as _,
-    mark_pr_learnings_gate_shown as _, mark_task_ready as _, mark_task_seen as _,
-    orchestrator_close_task as _, orchestrator_request_dispatch as _,
+    link_work_package_item as _, list_archived_tasks as _, mark_agent_crashed as _,
+    mark_learnings_sorted as _, mark_pr_learnings_gate_shown as _, mark_task_ready as _,
+    mark_task_seen as _, orchestrator_close_task as _, orchestrator_request_dispatch as _,
     orchestrator_turn_completed as _, override_poll_owner as _, own_usage_summary as _,
     patch_epic as _, patch_learning as _, patch_task as _, patch_work_package as _,
     raise_orchestrator_down_item as _, raise_waiting_item as _, read_archived_task as _,
@@ -1122,6 +1122,14 @@ impl ReducerCaller for SdkReducerCaller {
             "the background wait",
             expire_background_wait_then(id.0)
         )
+    }
+
+    async fn mark_agent_crashed(
+        &self,
+        id: TaskId,
+        actor: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(self, "the crash", mark_agent_crashed_then(id.0, actor))
     }
 
     async fn record_pre_tool_use(

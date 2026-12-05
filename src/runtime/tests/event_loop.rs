@@ -668,6 +668,10 @@ mod host_reactor {
 
         rt.spawn_refresh_from_db().await.unwrap();
 
+        assert!(matches!(
+            recv_msg(&mut rx).await,
+            Message::System(crate::tui::messages::SystemMessage::BoardRowsComplete(true))
+        ));
         match recv_msg(&mut rx).await {
             Message::Task(crate::tui::messages::TaskMessage::Refresh(tasks)) => {
                 assert_eq!(tasks.len(), 1);

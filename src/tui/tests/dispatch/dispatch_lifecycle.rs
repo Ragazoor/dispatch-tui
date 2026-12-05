@@ -666,8 +666,7 @@ fn a_failed_resume_ends_the_in_flight_resume_and_says_why() {
 
     assert!(again.iter().any(is_resume), "got: {again:?}");
     assert!(app
-        .status
-        .error_popup
+        .error_popup()
         .as_deref()
         .is_some_and(|m| m.contains("tmux is gone")));
 }
@@ -728,6 +727,41 @@ fn retry_fresh_does_not_redispatch_when_its_teardown_fails() {
         .iter()
         .any(|c| matches!(c, Command::Task(TaskCommand::DispatchAgent { .. }))));
     assert!(!app.is_dispatching(TaskId(4)), "the spinner must not stay");
+}
+
+/// X5: a batch or epic delete removed the row before its teardown failed, so
+/// "delete again" cannot retry. The message names the path left on disk.
+#[test]
+fn a_teardown_failing_after_its_row_was_deleted_names_the_leftover_path() {
+    let mut app = App::new(vec![]);
+
+    app.update(Message::Task(TaskMessage::CleanupFailed {
+        id: TaskId(4),
+        worktree: "/repo/.worktrees/4-task".into(),
+        error: "locked".into(),
+        follow_up: CleanupFollowUp::Nothing,
+    }));
+
+    let shown = app.error_popup().unwrap_or_default();
+    assert!(shown.contains("/repo/.worktrees/4-task"), "{shown}");
+    assert!(shown.contains("remove it by hand"), "{shown}");
+    assert!(!shown.contains("Delete the task again"), "{shown}");
+}
+
+/// X5: a window the teardown could not close is reported, not only logged.
+#[test]
+fn a_window_the_teardown_could_not_close_is_reported() {
+    let mut app = App::new(vec![]);
+
+    app.update(Message::Task(TaskMessage::WindowKillFailed {
+        id: TaskId(4),
+        window: test_tmux_window("task-4"),
+        error: "protocol version mismatch".into(),
+    }));
+
+    let shown = app.error_popup().unwrap_or_default();
+    assert!(shown.contains("task-4"), "{shown}");
+    assert!(shown.contains("protocol version mismatch"), "{shown}");
 }
 
 #[test]

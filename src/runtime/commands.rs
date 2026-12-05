@@ -302,6 +302,10 @@ async fn dispatch_task(
             rt.exec_expire_background_wait(app, id).await;
             vec![]
         }
+        MarkAgentCrashed { id } => {
+            rt.exec_mark_agent_crashed(app, id).await;
+            vec![]
+        }
         RefreshFromDb => rt.exec_refresh_from_db(app).await,
     }
 }

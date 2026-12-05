@@ -303,10 +303,7 @@ fn error_sets_error_popup() {
     app.update(Message::System(crate::tui::messages::SystemMessage::Error(
         "Something went wrong".to_string(),
     )));
-    assert_eq!(
-        app.status.error_popup.as_deref(),
-        Some("Something went wrong")
-    );
+    assert_eq!(app.error_popup().as_deref(), Some("Something went wrong"));
 }
 
 #[test]
@@ -384,7 +381,14 @@ fn single_move_to_done_records_the_task_in_pending_done() {
         direction: MoveDirection::Forward,
     }));
 
-    assert_eq!(app.select.pending_done, vec![TaskId(5)]);
+    assert_eq!(
+        app.select
+            .pending_done
+            .iter()
+            .map(|p| p.id)
+            .collect::<Vec<_>>(),
+        vec![TaskId(5)]
+    );
 }
 
 #[test]
@@ -399,7 +403,14 @@ fn move_forward_to_done_with_live_window_enters_confirm_mode() {
     // Should enter confirmation mode, not move immediately
     assert!(cmds.is_empty());
     assert_eq!(app.input.mode, InputMode::ConfirmDone);
-    assert_eq!(app.select.pending_done, vec![TaskId(5)]);
+    assert_eq!(
+        app.select
+            .pending_done
+            .iter()
+            .map(|p| p.id)
+            .collect::<Vec<_>>(),
+        vec![TaskId(5)]
+    );
 }
 
 #[test]

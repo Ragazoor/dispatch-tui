@@ -47,14 +47,14 @@ impl App {
                 return self.handle_agent_crashed(id);
             }
         }
-        // Non-running task: existing behavior
+        // `ForgetWindowOfStoppedAgent`: the window only.
         if let Some(task) = self.find_task_mut(id) {
             task.tmux_window = None;
             let fields = crate::tui::commands::PersistFields::from_task(
                 task,
                 crate::models::ChangeActor::System(crate::models::SystemComponent::Health),
             )
-            .releasing_tmux_window();
+            .detaching(false);
             vec![Command::Task(crate::tui::commands::TaskCommand::Persist(
                 fields,
             ))]
@@ -69,10 +69,14 @@ impl App {
             cmds.extend(self.detect_task_transition_notifications(new_task));
         }
 
-        // Prune selections for tasks that no longer exist.
+        // Prune selections for tasks that no longer exist. A read of rows not
+        // all in says nothing about a missing id (AnIncompleteReadPrunesNothing).
         let valid_ids: HashSet<TaskId> = new_tasks.iter().map(|t| t.id).collect();
-        self.select.tasks.retain(|id| valid_ids.contains(id));
-        self.select.parked_tasks.retain(|id| valid_ids.contains(id));
+        self.deleted_here.tasks.retain(|id| !valid_ids.contains(id));
+        if self.rows_complete {
+            self.select.tasks.retain(|id| valid_ids.contains(id));
+            self.select.parked_tasks.retain(|id| valid_ids.contains(id));
+        }
 
         // Skip expensive re-layout when the task list hasn't changed.
         if !Self::tasks_changed(&self.board.tasks, &new_tasks) {
@@ -111,11 +115,8 @@ impl App {
     /// with a matching id or appending if it's a newly-created task.
     pub(in crate::tui) fn handle_task_updated(&mut self, new_task: Task) -> Vec<Command> {
         let mut cmds = self.detect_task_transition_notifications(&new_task);
-        if let Some(slot) = self.board.tasks.iter_mut().find(|t| t.id == new_task.id) {
-            *slot = new_task;
-        } else {
-            self.board.tasks.push(new_task);
-        }
+        let add = !self.deleted_here.tasks.contains(&new_task.id);
+        self.board.upsert_task(new_task, add);
         cmds.extend(self.move_skipped_epic_folds());
         self.sync_board_selection();
         cmds
@@ -286,12 +287,15 @@ impl App {
         if self.dispatching.is_empty() && self.dispatch_requests.open.is_empty() {
             return;
         }
-        // Drop dispatching IDs whose task has been deleted from the list.
-        let live_ids: HashSet<TaskId> = self.board.tasks.iter().map(|t| t.id).collect();
-        let before = self.dispatching.len();
-        self.dispatching.retain(|id| live_ids.contains(id));
-        if self.dispatching.len() != before {
-            self.refresh_dispatching_status();
+        // Drop dispatching IDs whose task has been deleted from the list, once
+        // the list is a complete read.
+        if self.rows_complete {
+            let live_ids: HashSet<TaskId> = self.board.tasks.iter().map(|t| t.id).collect();
+            let before = self.dispatching.len();
+            self.dispatching.retain(|id| live_ids.contains(id));
+            if self.dispatching.len() != before {
+                self.refresh_dispatching_status();
+            }
         }
 
         self.spinner_tick = (self.spinner_tick + 1) % DISPATCH_SPINNER_FRAMES;
@@ -621,15 +625,9 @@ impl App {
             // write in the store does, and the no-drain clear raises none.
             task.stop_pending = false;
         }
-        if let Some(task) = self.board.find_task(id) {
-            cmds.push(Command::Task(crate::tui::commands::TaskCommand::Persist(
-                crate::tui::commands::PersistFields::from_task(
-                    task,
-                    crate::models::ChangeActor::System(crate::models::SystemComponent::Health),
-                )
-                .releasing_tmux_window(),
-            )));
-        }
+        cmds.push(Command::Task(
+            crate::tui::commands::TaskCommand::MarkAgentCrashed { id },
+        ));
         // No-drain: the task is already going to `Crashed`, and draining here
         // would race that with a Review flip, leaving it Crashed-and-in-Review.
         cmds.push(Command::Task(
@@ -803,7 +801,7 @@ impl App {
             // cannot clobber a hook-written stamp.
             let seed_at = chrono::Utc::now();
             task.last_pre_tool_use_at = Some(seed_at);
-            let fields = crate::tui::commands::PersistFields::from_task(task, actor);
+            let fields = crate::tui::commands::PersistFields::from_task(task, actor).resuming();
             self.sync_board_selection();
             self.status
                 .set(format!("{} resumed", self.board.task_label(id)));
@@ -890,7 +888,7 @@ mod tick_tests {
             app.dispatching.contains(&id),
             "the row's deadline, not the board, ends a stuck dispatch"
         );
-        assert!(app.status.error_popup.is_none());
+        assert!(app.status.error_popup.is_empty());
     }
 
     #[test]

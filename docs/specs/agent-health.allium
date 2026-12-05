@@ -200,6 +200,15 @@ rule DetectCrashedAgent {
         -- Conflict so the human-actionable state is not silently masked
         -- by stale hook timestamps.
         -- A task that is not running is ForgetWindowOfStoppedAgent's.
+        --
+        -- WHO WRITES. The board reads running on its own copy, which can be
+        -- stale: a HookStop may have moved the row to review, or a merge to
+        -- done, before the refresh (tasks.allium: AWindowReleaseWritesNoStatus).
+        -- So the board writes no status here. It asks the store
+        -- (the module's mark_agent_crashed), which re-reads the row: it clears
+        -- the window either way and sets crashed only while the row is still
+        -- running. A row that moved on keeps its status and sub_status.
+        -- Implementation: src/tui/update/agent.rs::App::handle_agent_crashed.
 }
 
 -- A window that closes under a task that is not running is the normal end of
@@ -218,7 +227,8 @@ rule ForgetWindowOfStoppedAgent {
 
     @guidance
         -- src/tui/update/agent.rs::handle_window_gone persists the task with
-        -- its window released. A stopped task holds no deferred Stop
+        -- its window released and no status or sub_status
+        -- (tasks.allium: AWindowReleaseWritesNoStatus). A stopped task holds no deferred Stop
         -- (core.allium: PendingStopOnlyWhileRunning), so there is none to
         -- clear.
 }

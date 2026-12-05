@@ -61,6 +61,10 @@ pub trait BoardReads:
     /// it always has an answer.
     async fn revision(&self) -> u64;
 
+    /// `sync.allium: board_rows_complete()`: every row of the current
+    /// subscription is in. While false an absent row says nothing.
+    async fn rows_complete(&self) -> bool;
+
     /// The tasks this person has not yet seen (`core.allium: UnseenTask`),
     /// ascending. Drives the board's new-task signal.
     async fn unseen_task_ids(&self) -> Vec<TaskId>;

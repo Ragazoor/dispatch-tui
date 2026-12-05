@@ -140,7 +140,7 @@ mod load_init_helpers {
         let mut app = empty_app();
         load_notifications_pref(&db, &mut app).await;
         assert!(!app.notifications_enabled());
-        let shown = app.error_popup().map(str::to_string).unwrap_or_default();
+        let shown = app.error_popup().unwrap_or_default();
         assert!(shown.contains("notifications_enabled"), "{shown:?}");
     }
 

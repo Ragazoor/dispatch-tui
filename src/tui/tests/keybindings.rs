@@ -428,7 +428,7 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
         }
         N::BoardError => {
             let mut app = make_app();
-            app.status.error_popup = Some("boom".to_string());
+            app.status.error_popup = vec!["boom".to_string()];
             one(app)
         }
         N::BoardDescriptionEditor => [InputMode::InputDescription, InputMode::InputEpicDescription]
@@ -1120,7 +1120,11 @@ fn the_board_answers_a_key_from_the_override_file() {
     assert_eq!(by_default.input.mode, InputMode::ConfirmDone);
 
     let (mut app, _dir) = app_loaded_from(DELETE_ON_O);
-    assert_eq!(app.error_popup(), None, "a good file reports nothing");
+    assert_eq!(
+        app.error_popup().as_deref(),
+        None,
+        "a good file reports nothing"
+    );
     let cmds = press(&mut app, "V");
     assert_eq!(
         recorded(&cmds),
@@ -1162,7 +1166,11 @@ fn a_refused_entry_is_shown_and_the_rest_of_the_file_applies() {
     assert_eq!(last.keys, default.keys, "the refused row keeps its keys");
 
     press(&mut app, "q");
-    assert_eq!(app.error_popup(), None, "any key dismisses the error");
+    assert_eq!(
+        app.error_popup().as_deref(),
+        None,
+        "any key dismisses the error"
+    );
     press(&mut app, "V");
     assert_eq!(
         app.input.mode,
@@ -1222,11 +1230,11 @@ fn a_later_error_does_not_hide_the_key_load_errors() {
         r#"[{"namespace": "board.normal", "action": "navigate_row_last", "keys": ["ctrl+e"]}]"#,
     );
     app.handle_error("dispatch failed".to_string());
-    assert_eq!(app.error_popup(), Some("dispatch failed"));
+    assert_eq!(app.error_popup().as_deref(), Some("dispatch failed"));
     press(&mut app, "q");
     assert!(app.error_popup().unwrap().contains("Ctrl+E"));
     press(&mut app, "q");
-    assert_eq!(app.error_popup(), None);
+    assert_eq!(app.error_popup().as_deref(), None);
 }
 
 #[test]

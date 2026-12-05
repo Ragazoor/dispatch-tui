@@ -23,7 +23,15 @@ mod spawn_refresh_from_db_via_msg_tx {
 
         rt.spawn_refresh_from_db().await.unwrap();
 
-        // First message should be a task Refresh.
+        // A board read opens by saying whether its rows are all in.
+        assert!(matches!(
+            tokio::time::timeout(TEST_TIMEOUT, rx.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            Message::System(crate::tui::messages::SystemMessage::BoardRowsComplete(true))
+        ));
+        // Then the task Refresh.
         let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
             .await
             .unwrap()
@@ -121,6 +129,14 @@ mod spawn_refresh_task {
 
         rt.spawn_refresh_task(id).await.unwrap();
 
+        // A board read opens by saying whether its rows are all in.
+        assert!(matches!(
+            tokio::time::timeout(TEST_TIMEOUT, rx.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            Message::System(crate::tui::messages::SystemMessage::BoardRowsComplete(true))
+        ));
         // The fallback sends a Refresh message with an empty list.
         let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
             .await
@@ -179,6 +195,14 @@ mod spawn_refresh_epic {
 
         rt.spawn_refresh_epic(epic.id).await.unwrap();
 
+        // A board read opens by saying whether its rows are all in.
+        assert!(matches!(
+            tokio::time::timeout(TEST_TIMEOUT, rx.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            Message::System(crate::tui::messages::SystemMessage::BoardRowsComplete(true))
+        ));
         let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
             .await
             .unwrap()

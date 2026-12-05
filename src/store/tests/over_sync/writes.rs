@@ -97,6 +97,7 @@ enum Sent {
     SubagentClearAndVoidPendingStop(i64),
     TryRecordStop(i64, String),
     ExpireBackgroundWait(i64),
+    MarkAgentCrashed(i64),
     RecordPreToolUse(i64, String, String),
     RecordNotification(i64, String, String),
     RecordUserPromptSubmit(i64, String, String),
@@ -869,6 +870,14 @@ impl ReducerCaller for RecordingCaller {
 
     async fn expire_background_wait(&self, id: TaskId) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::ExpireBackgroundWait(id.0))
+    }
+
+    async fn mark_agent_crashed(
+        &self,
+        id: TaskId,
+        _actor: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::MarkAgentCrashed(id.0))
     }
 
     async fn record_pre_tool_use(

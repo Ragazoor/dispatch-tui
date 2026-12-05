@@ -233,8 +233,11 @@ impl App {
     pub(in crate::tui) fn handle_refresh_epics(&mut self, epics: Vec<Epic>) -> Vec<Command> {
         self.board.epics = epics;
         let valid_ids: HashSet<EpicId> = self.board.epics.iter().map(|e| e.id).collect();
-        self.select.epics.retain(|id| valid_ids.contains(id));
-        self.select.parked_epics.retain(|id| valid_ids.contains(id));
+        self.deleted_here.epics.retain(|id| !valid_ids.contains(id));
+        if self.rows_complete {
+            self.select.epics.retain(|id| valid_ids.contains(id));
+            self.select.parked_epics.retain(|id| valid_ids.contains(id));
+        }
         self.invalidate_layout_cache();
         self.move_skipped_epic_folds()
     }
@@ -242,17 +245,14 @@ impl App {
     /// Splice a single fresh epic into the in-memory list, replacing the row
     /// with a matching id or appending if it's newly-created.
     pub(in crate::tui) fn handle_epic_updated(&mut self, epic: Epic) -> Vec<Command> {
-        if let Some(slot) = self.board.epics.iter_mut().find(|e| e.id == epic.id) {
-            *slot = epic;
-        } else {
-            self.board.epics.push(epic);
-        }
+        let add = !self.deleted_here.epics.contains(&epic.id);
+        self.board.upsert_epic(epic, add);
         self.invalidate_layout_cache();
         self.move_skipped_epic_folds()
     }
 
     pub(in crate::tui) fn handle_epic_created(&mut self, epic: Epic) -> Vec<Command> {
-        self.board.epics.push(epic);
+        self.board.upsert_epic(epic, true);
         self.invalidate_layout_cache();
         vec![]
     }
@@ -342,6 +342,7 @@ impl App {
             .filter(|t| in_subtree(t))
             .map(|t| t.id)
             .collect();
+        self.deleted_here.tasks.extend(subtask_ids.iter().copied());
         for task_id in subtask_ids {
             if let Some(task) = self.find_task_mut(task_id) {
                 // DeleteEpic is exempt from the pointer gate: the epic delete
@@ -366,6 +367,7 @@ impl App {
             // pointing at a row that no longer exists.
             cmds.extend(self.maybe_respawn_split_pane(task_id));
         }
+        self.deleted_here.epics.extend(subtree.iter().copied());
         self.board.epics.retain(|e| !subtree.contains(&e.id));
         self.board.tasks.retain(|t| !in_subtree(t));
         cmds.extend(self.move_skipped_epic_folds());
@@ -464,7 +466,7 @@ impl App {
                     task,
                     crate::models::ChangeActor::Operator,
                 )
-                .releasing_tmux_window(),
+                .detaching(false),
             )));
         }
         cmds

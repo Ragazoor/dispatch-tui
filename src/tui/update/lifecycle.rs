@@ -102,26 +102,37 @@ impl App {
             }
             _ => format!("Move {} tasks to Done? {keys}", ids.len()),
         };
-        self.select.pending_done = ids;
+        self.select.pending_done = ids
+            .iter()
+            .filter_map(|id| self.board.find_task(*id))
+            .map(|t| PendingDone {
+                id: t.id,
+                status: t.status,
+                window: t.tmux_window.clone(),
+            })
+            .collect();
         self.input.mode = InputMode::ConfirmDone;
         self.status.set(status);
     }
 
     pub(in crate::tui) fn handle_confirm_done(&mut self) -> Vec<Command> {
-        let ids = std::mem::take(&mut self.select.pending_done);
-        if ids.is_empty() {
+        let pending = std::mem::take(&mut self.select.pending_done);
+        if pending.is_empty() {
             return vec![];
         }
         self.input.mode = InputMode::Normal;
         self.status.clear();
 
         let mut cmds = Vec::new();
-        for id in ids {
+        let mut changed = Vec::new();
+        for named in pending {
+            let id = named.id;
             if let Some(task) = self.find_task_mut(id) {
-                // Stale-state guard: callers already filter out terminal
-                // tasks, but a background refresh between the prompt and the
-                // confirmation can move one under us.
                 if task.status == TaskStatus::Done {
+                    continue;
+                }
+                if task.status != named.status || task.tmux_window != named.window {
+                    changed.push(task.label());
                     continue;
                 }
                 let detach = Self::take_detach(task);
@@ -142,6 +153,12 @@ impl App {
                 )));
                 cmds.extend(self.maybe_respawn_split_pane(id));
             }
+        }
+        if !changed.is_empty() {
+            self.status.set(format!(
+                "Not moved to Done, changed since the prompt: {}",
+                changed.join(", ")
+            ));
         }
         self.select.clear();
         self.sync_board_selection();
@@ -391,7 +408,7 @@ impl App {
     }
 
     pub(in crate::tui) fn handle_task_created(&mut self, task: Task) -> Vec<Command> {
-        self.board.tasks.push(task);
+        self.board.upsert_task(task, true);
         self.sync_board_selection();
         vec![]
     }
@@ -458,6 +475,7 @@ impl App {
             .find_task_mut(id)
             .and_then(|t| Self::take_cleanup(t, follow_up, guard));
         self.clear_agent_tracking(id);
+        self.deleted_here.tasks.insert(id);
         self.board.tasks.retain(|t| t.id != id);
         let mut respawn = self.move_skipped_epic_folds();
         self.sync_board_selection();
@@ -522,6 +540,13 @@ impl App {
                 "Retry failed for {label}: {worktree} was left on disk ({error}). \
                  The task is back in Backlog; remove the directory, then dispatch it."
             )
+        } else if follow_up == CleanupFollowUp::Nothing {
+            // A batch or epic delete removed the row first: there is nothing
+            // left to delete again.
+            format!(
+                "Cleanup failed after the delete: {worktree} was left on disk ({error}). \
+                 Its task is gone, so remove it by hand."
+            )
         } else {
             format!(
                 "Cleanup failed for {label}: {worktree} was left on disk ({error}). \
@@ -533,6 +558,20 @@ impl App {
             crate::tui::commands::TaskCommand::RefreshFromDb,
         ));
         cmds
+    }
+
+    /// The teardown could not close a window-only task's window. Its follow-up
+    /// went ahead; the window is left for the operator to close.
+    pub(in crate::tui) fn handle_window_kill_failed(
+        &mut self,
+        id: TaskId,
+        window: &crate::models::TmuxWindow,
+        error: &str,
+    ) -> Vec<Command> {
+        let label = self.board.task_label(id);
+        self.handle_error(format!(
+            "Could not close window {window} of {label} ({error}). Close it by hand."
+        ))
     }
 
     /// A delete's pre-check refused (`DeleteTask` pre-check, tasks.allium):

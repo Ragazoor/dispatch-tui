@@ -40,6 +40,9 @@ pub enum SystemMessage {
     /// How many rows the board holds but cannot decode
     /// (observability.allium: UnreadableRowsIndicator).
     UnreadableRowsRefreshed(usize),
+    /// Whether the board read that follows had every row of the current
+    /// subscription (`sync.allium: AnIncompleteReadPrunesNothing`).
+    BoardRowsComplete(bool),
 }
 
 impl SystemMessage {
@@ -65,6 +68,10 @@ impl SystemMessage {
             }
             SystemMessage::StoreIdentityConflict(reason) => {
                 app.handle_store_identity_conflict(reason)
+            }
+            SystemMessage::BoardRowsComplete(complete) => {
+                app.rows_complete = complete;
+                vec![]
             }
         }
     }

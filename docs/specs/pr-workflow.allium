@@ -424,17 +424,19 @@ rule PrMerged {
 
     -- The module has already moved the task to done (ReportPrStatus); the
     -- store's row can reach the board before this does, so a task the board
-    -- already shows as done is still served.
-    requires: task.status in { review, done }
+    -- already shows as done is still served. The board's copy can also lag
+    -- the other way (still running) or be gone; that gates only the notice.
+    let board_agrees = task.status in { review, done }
 
     -- The window the task had before the report: the module cleared it from
-    -- the task, and only this host can kill it. TmuxWindowKilled and
-    -- DesktopNotification are observable output; no rule listens.
+    -- the task, and only this host can kill it, so it is killed whatever the
+    -- board's copy says. TmuxWindowKilled and DesktopNotification are
+    -- observable output; no rule listens.
     ensures:
         if window != null:
             TmuxWindowKilled(window: window)
     ensures:
-        if notifications_enabled:
+        if board_agrees and notifications_enabled:
             DesktopNotification(task: task, urgency: normal, about: pr_merged)
 
     @guidance

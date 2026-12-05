@@ -82,9 +82,13 @@ fn an_unreadable_snapshot_hides_the_indicator_and_is_shown_once() {
     let shown = app.error_popup().unwrap_or_default().to_string();
     assert!(shown.contains("parsing rate-limits.json: bad"), "{shown}");
 
-    app.status.error_popup = None;
+    app.status.error_popup.clear();
     app.handle_budget_updated(Err("parsing rate-limits.json: bad".to_string()));
-    assert_eq!(app.error_popup(), None, "the same error is shown once");
+    assert_eq!(
+        app.error_popup().as_deref(),
+        None,
+        "the same error is shown once"
+    );
 
     app.handle_budget_updated(Ok(None));
     app.handle_budget_updated(Err("parsing rate-limits.json: bad".to_string()));
@@ -500,7 +504,7 @@ mod identity_conflict_exit {
         )));
         assert!(app.should_quit(), "the board does not go on running");
         assert_eq!(app.fatal_exit(), Some("stored user-a, store says user-b"));
-        assert!(app.status.error_popup.is_none(), "not a dismissible popup");
+        assert!(app.status.error_popup.is_empty(), "not a dismissible popup");
     }
 }
 

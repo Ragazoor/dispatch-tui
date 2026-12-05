@@ -98,7 +98,7 @@ fn unsupported_platform_shows_an_error_and_stays_off() {
     let cmds = toggle(&mut app);
     assert!(requested_generation(&cmds).is_none(), "got {cmds:?}");
     assert_eq!(app.keep_awake.status, KeepAwakeStatus::Off);
-    let err = app.status.error_popup.clone().unwrap_or_default();
+    let err = app.error_popup().unwrap_or_default();
     assert!(err.contains("only supported on Linux"), "got {err:?}");
 }
 
@@ -110,7 +110,7 @@ fn toggle_while_requesting_cancels_the_request() {
     let cmds = toggle(&mut app);
     assert!(releases(&cmds), "got {cmds:?}");
     assert_eq!(app.keep_awake.status, KeepAwakeStatus::Off);
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn refused_turns_it_off_with_an_error() {
         HoldEvent::Refused("no session bus".into()),
     );
     assert_eq!(app.keep_awake.status, KeepAwakeStatus::Off);
-    let err = app.status.error_popup.clone().unwrap_or_default();
+    let err = app.error_popup().unwrap_or_default();
     assert!(err.contains("Keep-awake failed"), "got {err:?}");
     assert!(err.contains("no session bus"), "got {err:?}");
     assert!(!top_row(&mut app).contains("awake"));
@@ -177,7 +177,7 @@ fn hold_ending_while_on_turns_it_off_with_an_error() {
     );
     assert_eq!(app.keep_awake.status, KeepAwakeStatus::Off);
     assert!(requested_generation(&cmds).is_none(), "no retry: {cmds:?}");
-    let err = app.status.error_popup.clone().unwrap_or_default();
+    let err = app.error_popup().unwrap_or_default();
     assert!(err.contains("Keep-awake stopped"), "got {err:?}");
     assert!(err.contains("helper exited"), "got {err:?}");
     assert!(!top_row(&mut app).contains("awake"));
@@ -190,7 +190,7 @@ fn toggle_while_on_releases_the_hold() {
     let cmds = toggle(&mut app);
     assert!(releases(&cmds), "got {cmds:?}");
     assert_eq!(app.keep_awake.status, KeepAwakeStatus::Off);
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
     assert!(!top_row(&mut app).contains("awake"));
 }
 
@@ -201,7 +201,7 @@ fn the_end_of_a_released_hold_shows_no_error() {
     toggle(&mut app);
     answer(&mut app, generation, HoldEvent::Ended("released".into()));
     assert_eq!(app.keep_awake.status, KeepAwakeStatus::Off);
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn an_answer_from_an_earlier_request_changes_nothing() {
     assert_eq!(app.keep_awake.status, KeepAwakeStatus::Requesting);
     answer(&mut app, old, HoldEvent::Granted);
     assert_eq!(app.keep_awake.status, KeepAwakeStatus::Requesting);
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
 
     answer(&mut app, new, HoldEvent::Granted);
     assert_eq!(app.keep_awake.status, KeepAwakeStatus::On);

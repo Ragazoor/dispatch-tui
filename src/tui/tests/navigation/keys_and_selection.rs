@@ -12,18 +12,18 @@ fn typing_appends_to_input_buffer() {
 #[test]
 fn any_key_clears_error_popup() {
     let mut app = App::new(vec![]);
-    app.status.error_popup = Some("boom".to_string());
+    app.status.error_popup = vec!["boom".to_string()];
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('a'))));
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
     assert!(cmds.is_empty());
 }
 
 #[test]
 fn error_popup_blocks_normal_key_handling() {
     let mut app = make_app();
-    app.status.error_popup = Some("boom".to_string());
+    app.status.error_popup = vec!["boom".to_string()];
     app.handle_key(make_key(KeyCode::Char('q'))); // would normally quit
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
     assert!(!app.should_quit); // quit was NOT processed
 }
 
@@ -135,11 +135,11 @@ fn refresh_tasks_empty_clamps_all_rows_to_zero() {
 #[test]
 fn dismiss_error_clears_popup() {
     let mut app = App::new(vec![]);
-    app.status.error_popup = Some("boom".to_string());
+    app.status.error_popup = vec!["boom".to_string()];
     app.update(Message::System(
         crate::tui::messages::SystemMessage::DismissError,
     ));
-    assert!(app.status.error_popup.is_none());
+    assert!(app.status.error_popup.is_empty());
 }
 
 #[test]
@@ -450,7 +450,14 @@ fn move_review_to_done_enters_confirm_mode() {
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('L'))));
     assert!(cmds.is_empty());
     assert_eq!(app.input.mode, InputMode::ConfirmDone);
-    assert_eq!(app.select.pending_done, vec![TaskId(1)]);
+    assert_eq!(
+        app.select
+            .pending_done
+            .iter()
+            .map(|p| p.id)
+            .collect::<Vec<_>>(),
+        vec![TaskId(1)]
+    );
     assert!(app.status.message.as_deref().unwrap().contains("Done"));
 }
 
@@ -499,7 +506,14 @@ fn batch_move_mixed_statuses_moves_non_review_immediately() {
     let t2 = app.board.tasks.iter().find(|t| t.id == TaskId(2)).unwrap();
     assert_eq!(t2.status, TaskStatus::Review); // not moved yet
     assert_eq!(app.input.mode, InputMode::ConfirmDone);
-    assert_eq!(app.select.pending_done, vec![TaskId(2)]);
+    assert_eq!(
+        app.select
+            .pending_done
+            .iter()
+            .map(|p| p.id)
+            .collect::<Vec<_>>(),
+        vec![TaskId(2)]
+    );
 }
 
 #[test]

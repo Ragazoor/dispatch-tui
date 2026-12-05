@@ -223,7 +223,7 @@ fn a_failure_is_reported_once() {
     )]));
     app.update(refreshed(vec![failed(1, 1, "timed out")]));
     assert!(app.error_popup().is_some());
-    app.status.error_popup = None;
+    app.status.error_popup.clear();
 
     app.update(refreshed(vec![failed(1, 1, "timed out")]));
 
@@ -383,5 +383,5 @@ fn a_failed_old_epic_chain_row_raises_only_the_popup() {
     ))]));
 
     assert!(cmds.is_empty(), "{cmds:?}");
-    assert!(app.status.error_popup.is_some());
+    assert!(app.error_popup().is_some());
 }

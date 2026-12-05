@@ -23,7 +23,7 @@ impl App {
     /// The namespace a key press is looked up in right now.
     pub(in crate::tui) fn key_namespace(&self) -> KeyNamespace {
         use KeyNamespace as N;
-        if self.error_popup().is_some() {
+        if !self.status.error_popup.is_empty() || self.status.key_load_notice.is_some() {
             return N::BoardError;
         }
         match &self.input.mode {

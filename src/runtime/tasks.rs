@@ -462,6 +462,17 @@ impl TuiRuntime {
         }
     }
 
+    pub(super) async fn exec_mark_agent_crashed(&self, app: &mut App, id: models::TaskId) {
+        match self.task_svc.mark_agent_crashed(id).await {
+            Ok(()) => app.dirty_since_refresh = true,
+            Err(e) => {
+                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                    Self::db_error("recording the crash", e),
+                )));
+            }
+        }
+    }
+
     /// Move a task to a different epic (or detach it when `new_epic` is None),
     /// then refresh the board so the new membership and recalculated epic
     /// statuses are reflected. Returns the refresh follow-on commands.
@@ -1045,6 +1056,7 @@ impl TuiRuntime {
         db: &dyn crate::store::BoardReads,
     ) -> (Vec<Message>, Vec<crate::models::DispatchRequest>) {
         use crate::tui::messages::{EpicMessage, TaskMessage, WorkPackageMessage};
+        let complete = db.rows_complete().await;
         let tasks = db.list_all().await;
         let unseen = db.unseen_task_ids().await;
         let bookmarks = db.bookmarked_task_ids().await;
@@ -1060,6 +1072,9 @@ impl TuiRuntime {
         let orchestration = db.orchestration_board().await;
         let unreadable = db.unreadable_count().await;
         let messages = vec![
+            Message::System(crate::tui::messages::SystemMessage::BoardRowsComplete(
+                complete,
+            )),
             Message::Task(TaskMessage::Refresh(tasks)),
             Message::Task(TaskMessage::UnseenRefreshed(unseen)),
             Message::Task(TaskMessage::BookmarksRefreshed(bookmarks)),
@@ -1257,8 +1272,9 @@ impl TuiRuntime {
                 tmux_window.as_ref(),
                 &*runner,
             );
-            let msg = cleanup_outcome(id, result, follow_up);
-            let _ = tx.send(Message::Task(msg));
+            for msg in cleanup_outcome(id, tmux_window.as_ref(), result, follow_up) {
+                let _ = tx.send(Message::Task(msg));
+            }
         })
     }
 
@@ -1292,12 +1308,14 @@ impl TuiRuntime {
                             t.tmux_window.as_ref(),
                             &*runner,
                         );
-                        let msg = cleanup_outcome(
+                        for msg in cleanup_outcome(
                             t.id,
+                            t.tmux_window.as_ref(),
                             result,
                             crate::tui::commands::CleanupFollowUp::Nothing,
-                        );
-                        let _ = tx.send(Message::Task(msg));
+                        ) {
+                            let _ = tx.send(Message::Task(msg));
+                        }
                     }
                 })
             })
@@ -1512,25 +1530,37 @@ pub(super) fn repo_queue_key(repo_path: &str) -> String {
     }
 }
 
-/// The message a finished [`TuiRuntime::exec_cleanup`] teardown reports.
+/// The messages a finished [`TuiRuntime::exec_cleanup`] teardown reports, in
+/// the order they apply.
 fn cleanup_outcome(
     id: TaskId,
+    window: Option<&TmuxWindow>,
     result: Result<(), dispatch::TeardownFailure>,
     follow_up: crate::tui::commands::CleanupFollowUp,
-) -> crate::tui::messages::TaskMessage {
+) -> Vec<crate::tui::messages::TaskMessage> {
+    use crate::tui::messages::TaskMessage;
     let failure = match result {
-        Ok(()) => return crate::tui::messages::TaskMessage::CleanupSucceeded { id, follow_up },
+        Ok(()) => return vec![TaskMessage::CleanupSucceeded { id, follow_up }],
         Err(failure) => failure,
     };
     let Some(worktree) = failure.worktree_left else {
         // Nothing was left on disk, so the gate has nothing to protect
         // and the follow-up still stands — withholding it would strand
-        // the row instead. Warn-logged, matching the feed wrapper.
+        // the row instead. The window that would not close is reported.
         tracing::warn!(
             task_id = id.0,
             "tmux window teardown failed, no worktree to release: {failure}"
         );
-        return crate::tui::messages::TaskMessage::CleanupSucceeded { id, follow_up };
+        let mut messages: Vec<TaskMessage> = window
+            .map(|window| TaskMessage::WindowKillFailed {
+                id,
+                window: window.clone(),
+                error: failure.to_string(),
+            })
+            .into_iter()
+            .collect();
+        messages.push(TaskMessage::CleanupSucceeded { id, follow_up });
+        return messages;
     };
     let error = format!("{:#}", failure.error);
     // The only durable record of a failed teardown. Without it
@@ -1543,12 +1573,12 @@ fn cleanup_outcome(
         %error,
         "worktree cleanup failed, worktree left on disk"
     );
-    crate::tui::messages::TaskMessage::CleanupFailed {
+    vec![TaskMessage::CleanupFailed {
         id,
         worktree,
         error,
         follow_up,
-    }
+    }]
 }
 
 #[cfg(test)]

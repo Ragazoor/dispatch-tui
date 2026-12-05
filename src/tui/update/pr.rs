@@ -41,8 +41,9 @@ impl App {
     /// the module cleared it), tell the user and free the split pane. The task
     /// keeps its worktree.
     ///
-    /// Acts on a Review task, or a Done one: the store's row can reach the board
-    /// before this message does.
+    /// The window is killed whatever the board's copy says: the module cleared
+    /// it, so nothing else names it. The rest acts on a Review task, or a Done
+    /// one: the store's row can reach the board before this message does.
     pub(in crate::tui) fn handle_pr_merged(
         &mut self,
         id: TaskId,
@@ -50,6 +51,12 @@ impl App {
     ) -> Vec<Command> {
         let mut cmds = Vec::new();
         self.clear_pr_poll_failures(id);
+
+        if let Some(window) = window {
+            cmds.push(Command::Task(
+                crate::tui::commands::TaskCommand::KillTmuxWindow { window },
+            ));
+        }
 
         if let Some(task) = self.find_task_mut(id) {
             if !matches!(task.status, TaskStatus::Review | TaskStatus::Done) {
@@ -59,12 +66,6 @@ impl App {
             let pr_label = task.url.as_ref().map_or("PR".to_string(), |u| u.label());
             let task_title = task.title.clone();
             let task_label = task.label();
-
-            if let Some(window) = window {
-                cmds.push(Command::Task(
-                    crate::tui::commands::TaskCommand::KillTmuxWindow { window },
-                ));
-            }
 
             self.clear_agent_tracking(id);
             self.sync_board_selection();

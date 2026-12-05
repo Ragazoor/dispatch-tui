@@ -62,6 +62,43 @@ fn pr_merged_ignores_a_task_still_running() {
     assert!(cmds.is_empty());
 }
 
+/// The module cleared the window on merge, so only this message still names
+/// it: a board copy that is stale (still running) or gone kills it anyway.
+#[test]
+fn pr_merged_kills_the_window_when_the_board_copy_is_stale() {
+    let mut app = App::new(vec![make_task(1, TaskStatus::Running)]);
+    app.set_notifications_enabled(true);
+
+    let cmds = app.update(Message::Pr(PrMessage::Merged {
+        id: TaskId(1),
+        window: Some(test_tmux_window("task-1")),
+    }));
+
+    assert!(cmds
+        .iter()
+        .any(|c| matches!(c, Command::Task(TaskCommand::KillTmuxWindow { .. }))));
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, Command::System(SystemCommand::SendNotification { .. }))),
+        "the notice follows the board's state: {cmds:?}"
+    );
+}
+
+#[test]
+fn pr_merged_kills_the_window_of_a_task_not_on_the_board() {
+    let mut app = App::new(vec![]);
+
+    let cmds = app.update(Message::Pr(PrMessage::Merged {
+        id: TaskId(1),
+        window: Some(test_tmux_window("task-1")),
+    }));
+
+    assert!(cmds
+        .iter()
+        .any(|c| matches!(c, Command::Task(TaskCommand::KillTmuxWindow { .. }))));
+}
+
 #[test]
 fn pr_merged_preserves_worktree() {
     let mut task = make_task(1, TaskStatus::Review);

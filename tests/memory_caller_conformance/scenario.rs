@@ -1411,6 +1411,48 @@ fn memory_caller_matches_the_real_reducers() {
         mem.expire_background_wait(task_id_mem).await.unwrap();
         compare_task(task_id_real.0);
 
+        // `DetectCrashedAgent` on a row the Stop already moved to review: both
+        // keep review and forget the window.
+        real.mark_agent_crashed(task_id_real, "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.tmux_window.is_none()));
+        mem.mark_agent_crashed(task_id_mem, "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        assert_eq!(
+            rows_real.task(task_id_real).map(|t| t.status),
+            Some(dispatch_tui::models::TaskStatus::Review)
+        );
+        compare_task(task_id_real.0);
+
+        // And on a running row: both mark it crashed.
+        real.patch_task(task_id_real, run(), "operator".to_string()).await.unwrap().applied().unwrap();
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.status == TaskStatus::Running));
+        mem.patch_task(task_id_mem, run(), "operator".to_string()).await.unwrap().applied().unwrap();
+        real.mark_agent_crashed(task_id_real, "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.sub_status == dispatch_tui::models::SubStatus::Crashed));
+        mem.mark_agent_crashed(task_id_mem, "operator".to_string())
+            .await
+            .unwrap()
+            .applied()
+            .unwrap();
+        compare_task(task_id_real.0);
+
         // Every hook write requires the caller to act for the task's host
         // (`agent-health.allium`, "Hook-Based Status Transitions"). A host
         // nobody registered has no owner, so both sides refuse every hook

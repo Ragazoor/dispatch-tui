@@ -313,6 +313,13 @@ macro_rules! task_service_api {
                 id: $crate::models::TaskId
             ) -> Result<(), $crate::service::ServiceError>;
 
+            /// `agent-health.allium: DetectCrashedAgent`: clear `id`'s
+            /// window, crashing it only while the store's row is running.
+            async fn mark_agent_crashed(
+                &self,
+                id: $crate::models::TaskId
+            ) -> Result<(), $crate::service::ServiceError>;
+
             /// Mark the PR-learnings gate as shown, answering whether this
             /// was the first attempt for the task — the one that gets the
             /// reminder. The write carries its own condition, so a task that

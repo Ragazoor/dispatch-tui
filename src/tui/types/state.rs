@@ -114,6 +114,25 @@ impl BoardState {
         self.epics.iter().find(|e| e.id == id)
     }
 
+    /// Replace the card with `task`'s id; push it when there is none and
+    /// `add_if_missing` holds.
+    pub(in crate::tui) fn upsert_task(&mut self, task: Task, add_if_missing: bool) {
+        match self.tasks.iter_mut().find(|t| t.id == task.id) {
+            Some(slot) => *slot = task,
+            None if add_if_missing => self.tasks.push(task),
+            None => {}
+        }
+    }
+
+    /// [`Self::upsert_task`] for epics.
+    pub(in crate::tui) fn upsert_epic(&mut self, epic: Epic, add_if_missing: bool) {
+        match self.epics.iter_mut().find(|e| e.id == epic.id) {
+            Some(slot) => *slot = epic,
+            None if add_if_missing => self.epics.push(epic),
+            None => {}
+        }
+    }
+
     /// `epics.allium: ConfirmDeleteEpic`'s guard — every task anywhere in
     /// `id`'s subtree, at any depth, is done. An epic with no tasks at all
     /// (an empty subtree) qualifies vacuously.
@@ -157,7 +176,8 @@ impl BoardState {
 pub struct StatusState {
     pub(in crate::tui) message: Option<String>,
     pub(in crate::tui) message_set_at: Option<Instant>,
-    pub(in crate::tui) error_popup: Option<String>,
+    /// The errors the popup shows, oldest first.
+    pub(in crate::tui) error_popup: Vec<String>,
     /// What the key-table load refused (keybindings.allium:
     /// BoardShowsKeyLoadErrors). Kept apart from `error_popup` so a later
     /// error cannot replace it unseen: the error popup shows `error_popup`
@@ -173,17 +193,17 @@ pub struct StatusState {
 impl StatusState {
     /// Adds `msg` to the error popup below what it already shows.
     pub(in crate::tui) fn show_error(&mut self, msg: String) {
-        const SEPARATOR: &str = "\n\n";
         const KEPT: usize = 3;
-        let mut shown: Vec<String> = self
-            .error_popup
-            .take()
-            .map(|s| s.split(SEPARATOR).map(str::to_string).collect())
-            .unwrap_or_default();
+        let shown = &mut self.error_popup;
         shown.retain(|m| *m != msg);
         shown.push(msg);
         let skip = shown.len().saturating_sub(KEPT);
-        self.error_popup = Some(shown[skip..].join(SEPARATOR));
+        shown.drain(..skip);
+    }
+
+    /// The popup's text: each error shown, a blank line between them.
+    pub(in crate::tui) fn error_text(&self) -> Option<String> {
+        (!self.error_popup.is_empty()).then(|| self.error_popup.join("\n\n"))
     }
 
     /// Set a transient status message with auto-clear timestamp.
@@ -651,6 +671,22 @@ impl Default for SplitState {
     }
 }
 
+/// What this board deleted; see `App::deleted_here`.
+#[derive(Debug, Default)]
+pub struct DeletedHere {
+    pub tasks: HashSet<TaskId>,
+    pub epics: HashSet<EpicId>,
+}
+
+/// A task the Done prompt names, with the status and window it read when the
+/// prompt opened (`tasks.allium: ConfirmDoneActsOnlyOnWhatThePromptNamed`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingDone {
+    pub id: TaskId,
+    pub status: TaskStatus,
+    pub window: Option<crate::models::TmuxWindow>,
+}
+
 // ---------------------------------------------------------------------------
 // SelectionState — multi-select state for batch operations
 // ---------------------------------------------------------------------------
@@ -659,7 +695,7 @@ impl Default for SplitState {
 pub struct SelectionState {
     pub tasks: HashSet<TaskId>,
     pub epics: HashSet<EpicId>,
-    pub pending_done: Vec<TaskId>,
+    pub pending_done: Vec<PendingDone>,
     /// Selected cards the only-active filter hides, held apart from
     /// `tasks` and `epics` so no key acts on them; see
     /// `App::park_hidden_selection`.

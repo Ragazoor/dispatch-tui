@@ -580,6 +580,149 @@ async fn dispatch_task_batch_patch_sub_status_updates_every_task() {
     );
 }
 
+/// The board's copy of a task the store has moved on, still showing `id` as
+/// running with `window`.
+fn stale_running_copy(app: &mut App, id: models::TaskId, window: models::TmuxWindow) {
+    let mut stale = app.tasks().iter().find(|t| t.id == id).unwrap().clone();
+    stale.status = models::TaskStatus::Running;
+    stale.sub_status = models::SubStatus::Active;
+    stale.tmux_window = Some(window);
+    app.update(Message::Task(crate::tui::messages::TaskMessage::Updated(
+        Box::new(stale),
+    )));
+}
+
+async fn run_task_commands(rt: &TuiRuntime, app: &mut App, cmds: Vec<Command>) {
+    for cmd in cmds {
+        if matches!(cmd, Command::Task(_)) {
+            dispatch_one(rt, app, cmd).await;
+        }
+    }
+}
+
+/// `tasks.allium: AWindowReleaseWritesNoStatus`: a HookStop moved the task to
+/// review in the store; the board, still reading it as running, sees its window
+/// go and reports a crash. The store keeps review and forgets the window.
+#[tokio::test]
+async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Review)
+                .sub_status(models::SubStatus::AwaitingReview),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    stale_running_copy(&mut app, id, window);
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.status, models::TaskStatus::Review);
+    assert_eq!(stored.sub_status, models::SubStatus::AwaitingReview);
+    assert_eq!(stored.tmux_window, None);
+    assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
+}
+
+/// The crash itself still lands on a task the store has running.
+#[tokio::test]
+async fn a_crash_on_a_running_task_marks_it_crashed_in_the_store() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Running)
+                .sub_status(models::SubStatus::Active),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    stale_running_copy(&mut app, id, window);
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.status, models::TaskStatus::Running);
+    assert_eq!(stored.sub_status, models::SubStatus::Crashed);
+    assert_eq!(stored.tmux_window, None);
+    // `tasks.allium: ActorOfAClientWrite`: the health check's write.
+    let changes = rt.database.task_changes_of(&[id]).await;
+    let crash = changes
+        .iter()
+        .find(|c| c.to.as_deref() == Some("crashed"))
+        .expect("the crash is recorded");
+    assert_eq!(
+        crash.actor,
+        models::ChangeActor::System(models::SystemComponent::Health)
+    );
+}
+
+/// A window gone under a task the board reads as review, which a merged PR
+/// moved to done in the store: the release writes no status.
+#[tokio::test]
+async fn a_window_gone_on_a_stale_review_copy_keeps_the_stores_done() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    let mut stale = app.tasks()[0].clone();
+    stale.status = models::TaskStatus::Review;
+    stale.sub_status = models::SubStatus::AwaitingReview;
+    stale.tmux_window = Some(window);
+    app.update(Message::Task(crate::tui::messages::TaskMessage::Updated(
+        Box::new(stale),
+    )));
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Done)
+                .sub_status(models::SubStatus::None),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.status, models::TaskStatus::Done);
+    assert_eq!(stored.tmux_window, None);
+}
+
+/// `sync.allium: AnIncompleteReadPrunesNothing`: a refresh read while the
+/// rows are gone (a dropped connection) draws no cards but keeps the selection.
+#[tokio::test]
+async fn a_refresh_of_rows_not_all_in_keeps_the_selection() {
+    let db = super::test_db().await;
+    let (rt, mut app) = super::test_runtime_over(db.clone()).await;
+    let a = seed(&rt, "A", models::TaskStatus::Backlog).await;
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    app.update(Message::Task(
+        crate::tui::messages::TaskMessage::ToggleSelect(a.id),
+    ));
+    assert!(app.selected_tasks().contains(&a.id));
+
+    db.lose_the_connection();
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+
+    assert!(app.tasks().is_empty());
+    assert!(app.selected_tasks().contains(&a.id));
+}
+
 /// `ExpireBackgroundWait` reaches the store and asks it to end the wait. A
 /// task that is not waiting is left alone, and a refusal is not an error.
 #[tokio::test]

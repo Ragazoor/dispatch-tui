@@ -16,6 +16,7 @@ pub(in crate::tui::ui::kanban) fn render_error_popup(frame: &mut Frame, app: &Ap
     let Some(error_msg) = app.error_popup() else {
         return;
     };
+    let error_msg = error_msg.as_str();
 
     // A message of several lines (a key-table load's refusals) is a list:
     // each line its own row, left-aligned, the popup as tall as it needs.

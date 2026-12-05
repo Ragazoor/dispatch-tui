@@ -30,6 +30,10 @@ impl crate::store::BoardReads for Store {
         self.rows.generation()
     }
 
+    async fn rows_complete(&self) -> bool {
+        self.rows.is_seeded()
+    }
+
     async fn orchestration_board(&self) -> crate::models::OrchestrationBoard {
         use super::decoded;
         use crate::sync::decode;

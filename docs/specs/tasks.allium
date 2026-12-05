@@ -74,8 +74,8 @@ contract TaskTeardown {
         -- before step 2: an agent may still be live in that window, so its
         -- worktree is not removed from under it. The worktree is reported
         -- left, so WorktreeReleaseIsGated applies and the operator can retry.
-        -- A failed step 1 on a window-only task is warn-logged (see
-        -- WorktreeReleaseIsGated).
+        -- A failed step 1 on a window-only task is warn-logged and reported
+        -- (see WorktreeReleaseIsGated).
         -- Step 3 is: a task that never had a worktree never had a branch.
         -- Branch deletion lives inside the worktree arm, which is the only
         -- thing that deletes a branch. One primitive performs all three
@@ -110,15 +110,20 @@ contract TaskTeardown {
         -- immediate re-dispatch derives the same worktree path), DeleteEpic
         -- (epics.allium; it removes the subtask rows in one operation, leaving
         -- nothing to hold a pointer), and BatchDelete, for the same reason over
-        -- every item it deletes. The feed path owes none of (a), (b) or (c):
+        -- every item it deletes. Their rows are already gone when the teardown
+        -- fails, so their (a) names the path left on disk and says to remove it
+        -- by hand, never to delete again. The feed path owes none of (a), (b)
+        -- or (c):
         -- the stale delete has already removed the row, and its failures are
         -- warn-logged only (FeedTeardownsAreSerialPerRepo).
         --
         -- The gate is keyed on step 2 ONLY. A task with no worktree has
         -- nothing to release, so the requesting operation's follow-up (the
-        -- row delete) applies even if step 1 failed. Such a failure is
-        -- warn-logged and not surfaced: withholding the follow-up would gate a
-        -- row delete on a tmux call and strand the row instead of a resource.
+        -- row delete) applies even if step 1 failed: withholding it would gate
+        -- a row delete on a tmux call and strand the row instead of a
+        -- resource. Such a failure is warn-logged and reported to the
+        -- operator, naming the window still open, since nothing else will
+        -- close it.
         --
         -- The outcome of step 2 is reported by the teardown (the path still on
         -- disk), never inferred by the caller from the arguments it passed.
@@ -766,7 +771,9 @@ rule ConfirmDone {
         -- Confirmation prompt for the transition into Done. Used by
         -- single-task forward moves, BatchMoveForward, and the 'x' key.
         -- Each task is individually guarded before transitioning: tasks
-        -- already in Done are skipped rather than re-moved.
+        -- already in Done are skipped rather than re-moved, and so is a task
+        -- whose status or window changed since the prompt opened
+        -- (ConfirmDoneActsOnlyOnWhatThePromptNamed on the Board surface).
         -- The tmux window is killed but the worktree is preserved —
         -- unlike DeleteTask, which removes it along with the row. Only its
         -- build output goes (ClearBuildOutputOfDoneTask). As with MoveTaskForward,
@@ -3022,6 +3029,32 @@ surface Board {
         -- "clear". The operations that do mean to clear say so: RetryFresh
         -- releases the worktree (its host and window with it), and a
         -- detach, a window-gone or a crash clears the window only.
+
+    @guarantee AWindowReleaseWritesNoStatus
+        -- The same staleness reaches status. A HookStop can move a task to
+        -- review, or a merged PR to done, in the store between two board
+        -- refreshes. A write that only releases a window (a window that went
+        -- away under a stopped task, an epic moved to done releasing its
+        -- subtasks' windows) sends neither status nor sub_status. A crash
+        -- (agent-health.allium: DetectCrashedAgent) is the store's to apply:
+        -- it marks the row crashed only while the row is running.
+
+    @guarantee EachCardOnceAndNoneBack
+        -- The board's list holds each task and epic id once: a create the
+        -- board already has (its own write's echo arrived first) replaces the
+        -- card. A task or epic this board deleted does not come back through
+        -- a single-row update read before the delete landed; only a full
+        -- refresh that still holds the row (a refused delete,
+        -- DeleteTaskRefused) puts it back, and from then on it is an ordinary
+        -- card again.
+
+    @guarantee ConfirmDoneActsOnlyOnWhatThePromptNamed
+        -- The Done prompt records, for each task it names, the status and
+        -- window it read when it opened. A y applies ConfirmDone only to a
+        -- task whose board copy still has that status and that window; one
+        -- that changed meanwhile (an orchestrator's task_resume gave it a
+        -- live window, a refresh moved it) is skipped and named on the status
+        -- line, so the y never kills a session the prompt did not show.
 }
 
 -- The board lays its columns out again whenever its tasks or epics change,

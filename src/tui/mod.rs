@@ -353,6 +353,14 @@ pub struct App {
     /// host for clearing (`tasks.allium: ClearBuildOutputOfDoneTask`). A task
     /// leaves the set when it leaves Done, so a later return clears it again.
     pub(in crate::tui) build_output_cleared: HashSet<TaskId>,
+    /// Tasks and epics this board deleted, so a late single-row update does
+    /// not put the card back (`tasks.allium: EachCardOnceAndNoneBack`). A full
+    /// refresh that still holds one takes it off: the delete did not happen.
+    pub(in crate::tui) deleted_here: DeletedHere,
+    /// Whether the last board read had every row of the current
+    /// subscription (`sync.allium: board_rows_complete`). While it is false a
+    /// missing id says nothing, so nothing is pruned for it.
+    pub(in crate::tui) rows_complete: bool,
     /// This install's opaque Host id (`core/Host.id` in `docs/specs/core.allium`),
     /// used to evaluate `Task::is_locally_owned` in board handlers that cannot
     /// reach the database (they act on `board.tasks` synchronously). `None`
@@ -450,6 +458,8 @@ impl App {
             broken_repo_paths: HashSet::new(),
             last_stale_cleanup_at: None,
             build_output_cleared: HashSet::new(),
+            deleted_here: DeletedHere::default(),
+            rows_complete: true,
             local_host_id: None,
             home: None,
             keep_awake: KeepAwakeState::default(),
@@ -573,11 +583,10 @@ impl App {
     }
     /// The message the error popup shows: the latest error, else what the
     /// key-table load refused (`StatusState::key_load_notice`).
-    pub fn error_popup(&self) -> Option<&str> {
+    pub fn error_popup(&self) -> Option<String> {
         self.status
-            .error_popup
-            .as_deref()
-            .or(self.status.key_load_notice.as_deref())
+            .error_text()
+            .or_else(|| self.status.key_load_notice.clone())
     }
     pub fn repo_paths(&self) -> &[String] {
         &self.board.repo_paths

@@ -91,5 +91,20 @@ fn the_error_popup_keeps_the_three_newest_distinct_errors() {
             msg.to_string(),
         )));
     }
-    assert_eq!(app.error_popup(), Some("b2\n\nc3\n\nd4"));
+    assert_eq!(app.error_popup().as_deref(), Some("b2\n\nc3\n\nd4"));
+}
+
+/// An error whose own text holds a blank line is still one of the three.
+#[test]
+fn an_error_with_a_blank_line_in_it_counts_as_one_error() {
+    let mut app = App::new(vec![]);
+    for msg in ["first\n\nmore of first", "second", "third"] {
+        app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+            msg.to_string(),
+        )));
+    }
+    assert_eq!(
+        app.error_popup().as_deref(),
+        Some("first\n\nmore of first\n\nsecond\n\nthird")
+    );
 }

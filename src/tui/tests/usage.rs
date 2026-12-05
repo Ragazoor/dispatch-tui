@@ -517,6 +517,6 @@ fn move_to_epic_picker_records_navigation_confirm_and_cancel() {
 #[test]
 fn error_popup_dismissal_records() {
     let mut app = make_app();
-    app.status.error_popup = Some("boom".to_string());
+    app.status.error_popup = vec!["boom".to_string()];
     assert_records(&mut app, KeyCode::Enter, "dismiss_error", "Enter");
 }

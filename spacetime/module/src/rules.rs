@@ -463,8 +463,13 @@ use super::*;
 /// (`tasks.allium: BaseBranchIsABranchName`, `check_base_branch_write`). A
 /// board on an older build mirrors writes the store refuses.
 ///
+/// Bumped: a crash seen by the board goes through `mark_agent_crashed`, which
+/// marks the store's row crashed only while it is running
+/// (`agent-health.allium: DetectCrashedAgent`). A board on an older build
+/// writes its own copy's status over the store's.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 84;
+pub const RULES_VERSION: i64 = 85;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

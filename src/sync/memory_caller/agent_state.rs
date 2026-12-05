@@ -379,6 +379,30 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
+    /// Mirrors the module's `mark_agent_crashed`: the same patch,
+    /// `module::crash_patch`, read off the stored row's status.
+    pub(super) fn apply_mark_agent_crashed(
+        &self,
+        id: TaskId,
+        actor: String,
+    ) -> Result<ReducerOutcome> {
+        if let Err(why) = self.check_actor(&actor) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        let mut tables = self.lock();
+        let Some(status) = tables.tasks.get(&id.0).map(|t| t.status.clone()) else {
+            return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
+        };
+        self.patch_task_row_in(
+            &mut tables,
+            id,
+            module::crash_patch(&status),
+            false,
+            None,
+            &actor,
+        )
+    }
+
     pub(super) fn apply_record_pre_tool_use(
         &self,
         id: TaskId,
