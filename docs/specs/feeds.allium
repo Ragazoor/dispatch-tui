@@ -1814,9 +1814,14 @@ rule UpsertFeedTasks {
     --      dispatch. A path matches by directory name, narrowed by the
     --      clone's origin remote: a clone whose remote is positively a
     --      different owner/repo is rejected (orgA/api is not orgB/api), a
-    --      remote equal to org/repo wins, and a remote git cannot read
-    --      keeps the name match. Returns Some(local_path) on match, None
-    --      otherwise.
+    --      remote equal to org/repo wins, and a clone with no origin, or
+    --      one whose remote git could not read for another reason (a
+    --      timeout), keeps the name match. A saved path that is not a git
+    --      repository (its clone was deleted, a non-git directory of the
+    --      same name, a path stored as "~/x") is no candidate at all, so
+    --      a stale saved path cannot make the item withheld and the post
+    --      additive (DegradedNonEmptyEmission). Returns Some(local_path)
+    --      on match, None otherwise.
     --   3. If either step yields None, the item's resolved path is the
     --      empty-string sentinel "". An empty repo_path is a valid
     --      stored state but blocks dispatch (dispatch.allium: ProvisioningNeedsARepoPath).

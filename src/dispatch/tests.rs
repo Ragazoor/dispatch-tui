@@ -234,16 +234,22 @@ fn resolve_repo_path_handles_empty_paths() {
     assert_eq!(resolve_repo_path("org/repo", &[]), None);
 }
 
-/// Answers `git -C <dir> remote get-url origin` from a fixed table; a dir not in
-/// the table has no readable remote.
+/// Answers `git -C <dir> remote get-url origin` from a fixed table. A url of
+/// `NOT_A_REPOSITORY` answers as git does for such a path; a dir not in the
+/// table is one git could not read (a timeout).
 struct RemoteTable(Vec<(&'static str, &'static str)>);
+
+const NOT_A_REPOSITORY: &str = "fatal: not a git repository";
 
 impl ProcessRunner for RemoteTable {
     fn run(&self, _: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
         let dir = args.get(1).copied().unwrap_or_default();
         match self.0.iter().find(|(d, _)| *d == dir) {
+            Some((_, url)) if *url == NOT_A_REPOSITORY => {
+                MockProcessRunner::fail_with_code(128, NOT_A_REPOSITORY)
+            }
             Some((_, url)) => MockProcessRunner::ok_with_stdout(format!("{url}\n").as_bytes()),
-            None => MockProcessRunner::fail("fatal: not a git repository"),
+            None => Err(anyhow::anyhow!("git timed out")),
         }
     }
 }
@@ -296,6 +302,27 @@ fn feed_item_repo_path_falls_back_to_the_name_when_the_remote_is_unreadable() {
     assert_eq!(
         resolve_feed_item_repo_paths(&items, &paths, &RemoteTable(vec![])),
         vec!["/work/api".to_string()],
+    );
+}
+
+/// Y7: a saved path whose clone is gone (or that is no repository) is no
+/// candidate, so the item resolves to the real clone, or to none.
+#[test]
+fn feed_item_repo_path_skips_a_saved_path_that_is_not_a_repository() {
+    let paths = vec!["/old/api".to_string(), "/work/api".to_string()];
+    let runner = RemoteTable(vec![
+        ("/old/api", NOT_A_REPOSITORY),
+        ("/work/api", "https://github.com/org/api.git"),
+    ]);
+    let items = [item_for("https://github.com/org/api/pull/3")];
+    assert_eq!(
+        resolve_feed_item_repo_paths(&items, &paths, &runner),
+        vec!["/work/api".to_string()],
+    );
+    let only_stale = RemoteTable(vec![("/old/api", NOT_A_REPOSITORY)]);
+    assert_eq!(
+        resolve_feed_item_repo_paths(&items, &["/old/api".to_string()], &only_stale),
+        vec![String::new()],
     );
 }
 

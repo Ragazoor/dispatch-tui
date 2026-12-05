@@ -224,28 +224,61 @@ pub fn detect_default_branch(
     }
 }
 
-/// The `owner/repo` of a clone's `origin` remote, when it is a GitHub remote
-/// git can read. `None` for no remote, a non-GitHub host or a failed git call.
+/// Why [`origin_github_repo`] has no answer.
+#[derive(Debug)]
+pub(crate) enum OriginReadError {
+    /// git refused the path as a repository (exit 128): it does not exist, is
+    /// not a git directory, or is one git will not use. The text is git's.
+    NotARepository(String),
+    /// git did not answer: it could not start, timed out, or failed otherwise.
+    Failed(anyhow::Error),
+}
+
+impl std::fmt::Display for OriginReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotARepository(why) => write!(f, "not a git repository: {why}"),
+            Self::Failed(e) => write!(f, "{COULD_NOT_RUN_GIT} to read the origin remote: {e:#}"),
+        }
+    }
+}
+
+impl std::error::Error for OriginReadError {}
+
+/// The `owner/repo` of a clone's `origin` remote. `Ok(None)` for a clone with
+/// no `origin` or a non-GitHub one; an error when git cannot answer.
 ///
 /// Handles `https://github.com/o/r[.git]` and `git@github.com:o/r[.git]`.
-pub(crate) fn origin_github_repo(repo_path: &str, runner: &dyn ProcessRunner) -> Option<String> {
+pub(crate) fn origin_github_repo(
+    repo_path: &str,
+    runner: &dyn ProcessRunner,
+) -> Result<Option<String>, OriginReadError> {
     let output = git_in(
         runner,
         repo_path,
         &["remote", "get-url", "origin"],
         SUBPROCESS_TIMEOUT,
     )
-    .ok()?;
-    if !output.status.success() {
-        return None;
+    .map_err(OriginReadError::Failed)?;
+    // git's exit codes: 2 is "no such remote", 128 a path it cannot use.
+    match output.status.code() {
+        Some(0) => {}
+        Some(2) => return Ok(None),
+        Some(128) => return Err(OriginReadError::NotARepository(stderr_str(&output))),
+        _ => {
+            return Err(OriginReadError::Failed(anyhow!(
+                "git remote get-url origin in {repo_path} failed: {}",
+                stderr_str(&output)
+            )))
+        }
     }
     let url = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let https = match url.strip_prefix("git@github.com:") {
         Some(rest) => format!("https://github.com/{rest}"),
         None => url,
     };
-    let repo = crate::models::extract_github_repo(&https)?;
-    Some(repo.strip_suffix(".git").unwrap_or(repo).to_string())
+    Ok(crate::models::extract_github_repo(&https)
+        .map(|repo| repo.strip_suffix(".git").unwrap_or(repo).to_string()))
 }
 
 /// [`detect_default_branch`] off the async event loop.

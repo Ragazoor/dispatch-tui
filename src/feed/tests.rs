@@ -1618,6 +1618,88 @@ async fn an_item_whose_repo_cannot_be_read_is_withheld_and_keeps_its_card() {
     );
 }
 
+/// A runner where the saved repo-b path is stale: its clone is gone, so git
+/// refuses it for every command.
+struct StaleRepoBRunner;
+
+impl ProcessRunner for StaleRepoBRunner {
+    fn run(&self, _program: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
+        if args.get(1).copied() == Some("/home/user/code/repo-b") {
+            return crate::process::MockProcessRunner::fail_with_code(
+                128,
+                "fatal: cannot change to '/home/user/code/repo-b': No such file or directory",
+            );
+        }
+        if args.get(2).copied() == Some("remote") {
+            return crate::process::MockProcessRunner::fail_with_code(2, "No such remote");
+        }
+        crate::process::MockProcessRunner::ok_with_stdout(b"refs/remotes/origin/main\n")
+    }
+}
+
+/// Y7, feeds.allium: UpsertFeedTasks (repo_path resolution). A saved path that is no longer a
+/// repository is no candidate, so its item is not withheld and the cycle
+/// still removes the card of a PR that left the feed.
+#[tokio::test]
+async fn a_stale_saved_path_does_not_stop_the_feed_removing_cards() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let repo_a = "/home/user/code/repo-a";
+    let repo_b = "/home/user/code/repo-b";
+    let epic = db.create_epic("Feed Epic", "", None).await.unwrap();
+    let merged = crate::models::FeedItem {
+        external_id: "b1".to_string(),
+        title: "Merged".to_string(),
+        description: String::new(),
+        url: String::new(),
+        url_type: None,
+        status: TaskStatus::Backlog,
+        tag: TaskTag::Bug,
+        labels: Vec::new(),
+        sort_order: None,
+        signals: vec![],
+        wrap_up_mode: None,
+    };
+    db.ingest_feed(
+        epic.id,
+        &[merged],
+        &[String::new()],
+        &["main".to_string()],
+        false,
+    )
+    .await
+    .unwrap();
+    let cmd = r#"echo '[
+            {"external_id":"a1","title":"A1","description":"","url":"https://github.com/org/repo-a/pull/1","status":"backlog","tag":"bug"},
+            {"external_id":"b2","title":"B2","description":"","url":"https://github.com/org/repo-b/pull/2","status":"backlog","tag":"bug"}
+        ]'"#;
+    db.patch_epic(epic.id, &EpicPatch::new().feed_command(Some(cmd)))
+        .await
+        .unwrap();
+
+    let outcome = crate::feed::FeedCycle {
+        db: db.clone(),
+        board_reads: db.clone(),
+        runner: Arc::new(StaleRepoBRunner),
+        guard: Arc::new(crate::feed::guard::FeedSyncGuard::default()),
+        epic_id: epic.id,
+        epic_title: "Feed Epic".into(),
+        known_paths: Some(Arc::new(vec![repo_a.to_string(), repo_b.to_string()])),
+        command_timeout: crate::feed::FEED_COMMAND_TIMEOUT,
+    }
+    .run()
+    .await;
+
+    let crate::feed::FeedCycleOutcome::Synced { degraded, .. } = outcome else {
+        panic!("the cycle syncs");
+    };
+    assert_eq!(degraded, None, "nothing is withheld");
+    let tasks = db.list_tasks_for_epic(epic.id).await;
+    let by_id = |id: &str| tasks.iter().find(|t| t.external_id.as_deref() == Some(id));
+    assert!(by_id("b1").is_none(), "the merged PR's card is removed");
+    assert_eq!(by_id("b2").map(|t| t.repo_path.as_str()), Some(""));
+    assert_eq!(by_id("a1").map(|t| t.repo_path.as_str()), Some(repo_a));
+}
+
 #[tokio::test]
 async fn tick_falls_back_to_main_when_origin_head_missing() {
     let db = Arc::new(Store::open_in_memory().unwrap());

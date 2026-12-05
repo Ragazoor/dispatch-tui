@@ -487,3 +487,66 @@ fn ahead_behind_bounds_the_rev_list_with_the_subprocess_timeout() {
         "rev-list must be bounded like every other subprocess here"
     );
 }
+
+// --- origin_github_repo ---
+
+#[test]
+fn origin_github_repo_reads_a_github_origin_as_owner_and_repo() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
+        b"git@github.com:org/api.git\n",
+    )]);
+    assert_eq!(
+        origin_github_repo("/repo", &runner).unwrap(),
+        Some("org/api".to_string())
+    );
+}
+
+#[test]
+fn origin_github_repo_is_none_for_a_non_github_origin() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
+        b"https://gitlab.com/org/api.git\n",
+    )]);
+    assert_eq!(origin_github_repo("/repo", &runner).unwrap(), None);
+}
+
+#[test]
+fn origin_github_repo_is_none_for_a_clone_without_an_origin() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
+        2,
+        "error: No such remote 'origin'",
+    )]);
+    assert_eq!(origin_github_repo("/repo", &runner).unwrap(), None);
+}
+
+#[test]
+fn origin_github_repo_says_a_path_that_is_not_a_repository_is_not_one() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
+        128,
+        "fatal: not a git repository",
+    )]);
+    let err = origin_github_repo("/gone", &runner).unwrap_err();
+    assert!(
+        matches!(&err, OriginReadError::NotARepository(why) if why.contains("not a git repository")),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn origin_github_repo_is_an_error_when_git_does_not_answer() {
+    let runner = MockProcessRunner::new(vec![Err(anyhow!("git timed out after 10s"))]);
+    let err = origin_github_repo("/repo", &runner).unwrap_err();
+    assert!(matches!(err, OriginReadError::Failed(_)), "{err:?}");
+    assert!(err.to_string().contains("timed out"), "{err}");
+}
+
+#[test]
+fn origin_github_repo_is_an_error_for_an_unexpected_git_exit() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
+        1,
+        "error: something else",
+    )]);
+    assert!(matches!(
+        origin_github_repo("/repo", &runner),
+        Err(OriginReadError::Failed(_))
+    ));
+}

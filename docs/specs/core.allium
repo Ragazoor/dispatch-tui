@@ -1176,7 +1176,10 @@ entity SavedRepoPath {
                              -- that hold different repositories at one path share one default.
                              -- Same authority as set-verify-command.
     github_path: String?     -- the repository's GitHub path ("org/repo"), read by the saving host from its clone's
-                             -- origin remote; null when unknown (no origin, not GitHub). Rows with the same
+                             -- origin remote; null when the clone has no origin or a non-GitHub one, or git
+                             -- says the path is not a repository. When git cannot answer (it cannot start,
+                             -- times out, or fails another way) the save is refused with that error and
+                             -- writes nothing: a failed read is not "no GitHub path". Rows with the same
                              -- non-null github_path are one repository on several machines, so they share
                              -- verify_command and base-branch history (SavedRepoBranch) even though their paths
                              -- differ. A row without one shares a repository with every row at its path,
@@ -1205,7 +1208,7 @@ entity SavedRepoPath {
                              -- At startup the board re-saves this host's rows that have no github_path, so such
                              -- a row learns its repository from the clone's origin
                              -- (src/store/queries/settings.rs::stamp_github_paths_of_this_host); a clone with no
-                             -- GitHub origin is skipped.
+                             -- GitHub origin is skipped, and one whose origin git cannot read is logged and skipped.
 
     invariant VerifyCommandSingleLine {
         verify_command = null or is_single_line(verify_command)  -- black box: no "\n" or "\r"; short-circuits, so it is only evaluated when verify_command != null

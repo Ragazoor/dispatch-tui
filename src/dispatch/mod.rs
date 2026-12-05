@@ -322,7 +322,7 @@ pub fn resolve_feed_item_repo_paths(
     known_paths: &[String],
     runner: &dyn ProcessRunner,
 ) -> Vec<String> {
-    let mut remotes: std::collections::HashMap<String, Option<String>> = Default::default();
+    let mut remotes: std::collections::HashMap<String, CandidateRemote> = Default::default();
     items
         .iter()
         .map(|item| {
@@ -331,7 +331,7 @@ pub fn resolve_feed_item_repo_paths(
                     resolve_repo_path_with(r, known_paths, |path| {
                         remotes
                             .entry(path.to_string())
-                            .or_insert_with(|| crate::git::origin_github_repo(path, runner))
+                            .or_insert_with(|| candidate_remote(path, runner))
                             .clone()
                     })
                 })
@@ -340,24 +340,47 @@ pub fn resolve_feed_item_repo_paths(
         .collect()
 }
 
+/// What a saved path's `origin` says about it as a clone for a feed item.
+#[derive(Clone)]
+enum CandidateRemote {
+    /// The clone's GitHub `owner/repo`.
+    Is(String),
+    /// No GitHub origin, or git could not answer: the name match stands.
+    Unknown,
+    /// git says the path is not a repository: it is no candidate.
+    NotARepository,
+}
+
+fn candidate_remote(path: &str, runner: &dyn ProcessRunner) -> CandidateRemote {
+    match crate::git::origin_github_repo(path, runner) {
+        Ok(Some(remote)) => CandidateRemote::Is(remote),
+        Ok(None) => CandidateRemote::Unknown,
+        Err(crate::git::OriginReadError::NotARepository(_)) => CandidateRemote::NotARepository,
+        Err(e) => {
+            tracing::warn!(path, "feed: matching a saved repo path by name only: {e}");
+            CandidateRemote::Unknown
+        }
+    }
+}
+
 /// Resolve a GitHub repo name (e.g. `"org/repo"`) to a local filesystem path
 /// by matching against known repo paths.  Returns the first path whose
 /// directory name equals the short repo name. Name only: see
 /// [`resolve_repo_path_with`] for matching on the owner too.
 pub fn resolve_repo_path(github_repo: &str, known_paths: &[String]) -> Option<String> {
-    resolve_repo_path_with(github_repo, known_paths, |_| None)
+    resolve_repo_path_with(github_repo, known_paths, |_| CandidateRemote::Unknown)
 }
 
 /// [`resolve_repo_path`], then narrowed by each candidate's `origin` remote
-/// (`remote_of`, as `owner/repo`): a candidate whose remote is positively a
-/// different repository is rejected, so `orgA/api` and `orgB/api` do not share
-/// a clone; a candidate whose remote is unknown still matches by name; and a
-/// candidate whose remote equals `github_repo` (case-insensitively) wins over
-/// one that is merely unknown.
+/// (`remote_of`): a candidate that is not a repository, or whose remote is
+/// positively a different repository, is rejected, so `orgA/api` and
+/// `orgB/api` do not share a clone; a candidate whose remote is unknown still
+/// matches by name; and a candidate whose remote equals `github_repo`
+/// (case-insensitively) wins over one that is merely unknown.
 fn resolve_repo_path_with(
     github_repo: &str,
     known_paths: &[String],
-    mut remote_of: impl FnMut(&str) -> Option<String>,
+    mut remote_of: impl FnMut(&str) -> CandidateRemote,
 ) -> Option<String> {
     let repo_short = github_repo.split('/').next_back().unwrap_or(github_repo);
     let mut unknown: Option<&String> = None;
@@ -368,9 +391,11 @@ fn resolve_repo_path_with(
             .is_some_and(|dir| dir == repo_short)
     }) {
         match remote_of(path) {
-            Some(remote) if remote.eq_ignore_ascii_case(github_repo) => return Some(path.clone()),
-            Some(_) => {}
-            None => {
+            CandidateRemote::Is(remote) if remote.eq_ignore_ascii_case(github_repo) => {
+                return Some(path.clone())
+            }
+            CandidateRemote::Is(_) | CandidateRemote::NotARepository => {}
+            CandidateRemote::Unknown => {
                 unknown.get_or_insert(path);
             }
         }

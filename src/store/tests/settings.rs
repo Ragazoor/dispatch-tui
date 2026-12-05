@@ -409,3 +409,49 @@ async fn startup_resave_stamps_a_legacy_rows_github_path_once() {
     assert_eq!(db.stamp_github_paths_of_this_host().await, 1);
     assert_eq!(db.stamp_github_paths_of_this_host().await, 0, "once");
 }
+
+/// `core.allium: SavedRepoPath`: a git read that fails is not "no GitHub
+/// path". The save is refused and writes no row, so nothing is stamped empty.
+#[tokio::test]
+async fn save_repo_path_is_refused_when_git_cannot_read_the_origin() {
+    let runner = crate::process::MockProcessRunner::new(vec![Err(anyhow::anyhow!(
+        "git timed out after 10s"
+    ))]);
+    let db = in_memory_db()
+        .await
+        .with_runner(std::sync::Arc::new(runner));
+    let err = db.save_repo_path("/home/me/repo").await.unwrap_err();
+    assert!(format!("{err:#}").contains("timed out"), "{err:#}");
+    assert!(db.list_repo_paths().await.is_empty());
+}
+
+/// A path git says is not a repository has no GitHub path; the save stands.
+#[tokio::test]
+async fn save_repo_path_of_a_path_that_is_not_a_repository_saves_no_github_path() {
+    let runner = crate::process::MockProcessRunner::new(vec![
+        crate::process::MockProcessRunner::fail_with_code(128, "fatal: not a git repository"),
+    ]);
+    let db = in_memory_db()
+        .await
+        .with_runner(std::sync::Arc::new(runner));
+    db.save_repo_path("/home/me/notes").await.unwrap();
+    assert_eq!(
+        db.list_repo_paths().await,
+        vec!["/home/me/notes".to_string()]
+    );
+}
+
+/// The startup re-save skips a row whose origin git cannot read, and stamps
+/// nothing for it.
+#[tokio::test]
+async fn startup_resave_skips_a_row_whose_origin_git_cannot_read() {
+    let runner = crate::process::MockProcessRunner::new(vec![
+        crate::process::MockProcessRunner::fail_with_code(2, "error: No such remote 'origin'"),
+        Err(anyhow::anyhow!("git timed out after 10s")),
+    ]);
+    let db = in_memory_db()
+        .await
+        .with_runner(std::sync::Arc::new(runner));
+    db.save_repo_path("/home/me/repo").await.unwrap();
+    assert_eq!(db.stamp_github_paths_of_this_host().await, 0);
+}

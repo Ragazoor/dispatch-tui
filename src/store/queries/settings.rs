@@ -1,4 +1,8 @@
+use std::sync::Arc;
+
 use anyhow::{Context, Result};
+
+use crate::process::ProcessRunner;
 
 use super::super::{EpicId, Store};
 
@@ -131,15 +135,20 @@ impl super::super::RepoConfigRead for Store {
 }
 
 /// The repository's GitHub path, read from this host's clone; `None` when it
-/// has no GitHub origin (or the path is not a clone).
-async fn github_path_of(path: &str) -> Option<String> {
+/// has no GitHub origin or the path is not a clone, and an error when git
+/// could not answer.
+async fn github_path_of(path: &str, runner: &Arc<dyn ProcessRunner>) -> Result<Option<String>> {
     let owned = path.to_string();
-    tokio::task::spawn_blocking(move || {
-        crate::git::origin_github_repo(&owned, &crate::process::RealProcessRunner::default())
-    })
-    .await
-    .ok()
-    .flatten()
+    let runner = Arc::clone(runner);
+    let read =
+        tokio::task::spawn_blocking(move || crate::git::origin_github_repo(&owned, &*runner))
+            .await
+            .map_err(|e| anyhow::anyhow!("reading the origin of {path} did not finish: {e}"))?;
+    match read {
+        Ok(github_path) => Ok(github_path),
+        Err(crate::git::OriginReadError::NotARepository(_)) => Ok(None),
+        Err(e) => Err(anyhow::Error::new(e).context(format!("reading the GitHub path of {path}"))),
+    }
 }
 
 impl Store {
@@ -151,8 +160,13 @@ impl Store {
     pub async fn stamp_github_paths_of_this_host(&self) -> usize {
         let mut stamped = 0;
         for path in self.rows.repo_paths_saved_by_without_github(&self.host) {
-            let Some(github_path) = github_path_of(&path).await else {
-                continue;
+            let github_path = match github_path_of(&path, &self.runner).await {
+                Ok(Some(github_path)) => github_path,
+                Ok(None) => continue,
+                Err(e) => {
+                    tracing::warn!("Re-saving a repo path skipped: {e:#}");
+                    continue;
+                }
             };
             let saved = self
                 .caller
@@ -179,7 +193,9 @@ fn normalised_verify_command(command: Option<&str>) -> String {
 #[async_trait::async_trait]
 impl super::super::RepoConfigStore for Store {
     async fn save_repo_path(&self, path: &str) -> Result<()> {
-        let github_path = github_path_of(path).await.unwrap_or_default();
+        let github_path = github_path_of(path, &self.runner)
+            .await?
+            .unwrap_or_default();
         self.caller
             .save_repo_path(
                 path.to_string(),

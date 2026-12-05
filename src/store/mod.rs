@@ -1497,6 +1497,8 @@ pub struct Store {
     /// construction — see [`crate::sync::WriterIdentity`].
     identity: Arc<dyn crate::sync::WriterIdentity>,
     clock: Arc<dyn crate::clock::Clock>,
+    /// Runs the git read a repo-path save stamps its GitHub path from.
+    runner: Arc<dyn crate::process::ProcessRunner>,
     /// This machine's `Host` id, resolved once at bootstrap.
     ///
     /// Unlike the user identity this is known before any connection — it is
@@ -1555,6 +1557,7 @@ impl Store {
             caller,
             identity,
             clock,
+            runner: Arc::new(crate::process::RealProcessRunner::default()),
             host,
             host_file_dir: data_dir.to_path_buf(),
             #[cfg(any(test, feature = "test-support"))]
@@ -1591,6 +1594,13 @@ impl Store {
         let mut db = Self::in_memory_with_host_file(host_dir.path());
         db._memory_host_dir = Some(host_dir);
         Ok(db)
+    }
+
+    /// This handle, running git through `runner`.
+    #[cfg(test)]
+    pub(crate) fn with_runner(mut self, runner: Arc<dyn crate::process::ProcessRunner>) -> Self {
+        self.runner = runner;
+        self
     }
 
     /// Plant task `id` as a row this board cannot decode (a status a newer
