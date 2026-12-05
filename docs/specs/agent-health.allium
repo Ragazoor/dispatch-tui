@@ -339,6 +339,9 @@ rule NotifyNeedsInput {
         -- only rule that stamps last_notification_at -- though the writer that
         -- produces the observed transition can be ClassifyAgentActivity, which
         -- re-derives the same state from that stamp on every tick.
+        -- interrupt raises it too, the operator's own Esc included: the
+        -- operator chose to keep the desktop notification and the
+        -- orchestrator's wake for it (HookInterrupt).
         -- Four kinds never take that raise path, and so never originate a
         -- needs_input here: auth_success (ignored outright), the two
         -- elicitation-resolution kinds (which clear instead), and idle_prompt

@@ -648,7 +648,8 @@ pub fn record_pre_tool_use(
 /// evaluated HERE rather than on the client: it must read the row's committed
 /// `live_subagents` at write time, not a snapshot that could be
 /// stale by the time this reducer runs (`agent-health.allium: HookNotification`'s
-/// "Evaluation time" guidance). `at` is the client's clock (second precision).
+/// "Evaluation time" guidance). `at` is the client's clock (millisecond
+/// precision, `encode::stamp`).
 #[spacetimedb::reducer]
 pub fn record_notification(
     ctx: &ReducerContext,
@@ -737,10 +738,10 @@ pub fn record_session_state(ctx: &ReducerContext, id: i64, busy: bool) -> Result
 /// — see this file's "Agent session state" section header for why that is
 /// what lets the client read `Resumed` vs. `Refreshed` back unambiguously.
 ///
-/// `activity_at` (second precision) is what `last_pre_tool_use_at` takes;
-/// `prompt_at` (millisecond precision) is compared against `stop_pending_at`
-/// to decide whether to void it — mirroring `tasks.rs::record_user_prompt_submit`'s
-/// own two-precision split of a single client `now`. Ties (equal timestamps)
+/// `activity_at` is what `last_pre_tool_use_at` takes; `prompt_at` is
+/// compared against `stop_pending_at` to decide whether to void it. The board
+/// passes the same client `now` for both, at millisecond precision
+/// (`encode::stamp`). Ties (equal timestamps)
 /// preserve the bit; a `stop_pending_at` predating the field (the module's
 /// empty-string sentinel) reads as "fired before any prompt" and is voided.
 /// Both are EVENT times, not this write's commit time — see this file's
