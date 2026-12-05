@@ -301,7 +301,8 @@ rule EpicPaneLeavesWithItsSession {
 }
 
 rule EpicPaneCannotTellItsSession {
-    -- The pane's question to tmux about its own window failed.
+    -- The pane's question to tmux about its own window failed, or the pane
+    -- has no pane id ($TMUX_PANE) to ask it by.
     when: EpicPaneSessionUnknown(pane)
 
     requires: pane.status = shown

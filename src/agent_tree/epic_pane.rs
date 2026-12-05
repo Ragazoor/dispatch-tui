@@ -65,10 +65,11 @@ pub(crate) fn adopt_epic_read(
 /// gone from the window `pane` is in, leaving this pane alone there. The
 /// board reads a session as ended when its window closes, and tmux closes a
 /// window only with its last pane, so this pane must not be that last pane.
-/// A pane outside tmux is not alone; a tmux that cannot answer is an error.
+/// A pane with no id cannot ask, and that is an error like a tmux that
+/// cannot answer, so `session_gone` shows its notice.
 pub(crate) fn alone_in_window(pane: Option<&PaneId>, runner: &dyn ProcessRunner) -> Result<bool> {
     let Some(pane) = pane else {
-        return Ok(false);
+        anyhow::bail!("this pane has no tmux pane id to ask about its window");
     };
     Ok(crate::tmux::current_window_context(Some(pane), runner)?.window_panes <= 1)
 }
@@ -302,7 +303,7 @@ mod tests {
         assert!(alone_in_window(Some(&pane), &failing).is_err());
 
         let outside = MockProcessRunner::new(vec![]);
-        assert!(!alone_in_window(None, &outside).unwrap());
+        assert!(alone_in_window(None, &outside).is_err());
         assert!(outside.recorded_calls().is_empty());
     }
 
