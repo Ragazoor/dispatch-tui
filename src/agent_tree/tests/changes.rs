@@ -474,8 +474,8 @@ fn the_commit_list_resolves_the_fork_point_from_both_base_refs() {
     assert_eq!(
         &calls[..2],
         [
-            "git -C /wt merge-base HEAD main".to_string(),
-            "git -C /wt merge-base HEAD origin/main".to_string(),
+            "git -C /wt merge-base --end-of-options HEAD main".to_string(),
+            "git -C /wt merge-base --end-of-options HEAD origin/main".to_string(),
         ]
     );
     assert_eq!(calls.len(), 3, "one listing after the probes: {calls:?}");
@@ -494,8 +494,8 @@ fn the_commit_list_uses_the_tasks_own_base_branch() {
     assert_eq!(
         &runner.flattened_calls()[..2],
         [
-            "git -C /wt merge-base HEAD develop".to_string(),
-            "git -C /wt merge-base HEAD origin/develop".to_string(),
+            "git -C /wt merge-base --end-of-options HEAD develop".to_string(),
+            "git -C /wt merge-base --end-of-options HEAD origin/develop".to_string(),
         ]
     );
 }
@@ -794,4 +794,18 @@ fn the_whole_branch_shows_committed_staged_unstaged_and_untracked_work() {
             added("untracked.rs"),
         ]
     );
+}
+
+/// A base branch is a ref, never an option: `--octopus` would make the fork
+/// point HEAD and the whole-branch view silently empty. git is told where its
+/// options end, so the name fails to resolve like any unknown ref.
+#[test]
+fn a_base_branch_that_looks_like_an_option_is_not_read_as_one() {
+    let repo = TestRepo::new();
+    repo.write("a.rs", "a\n");
+    repo.commit_all("add a");
+
+    let read = git_branch_commits(repo.root(), "--octopus", &RealProcessRunner::default());
+
+    assert!(read.is_err(), "{read:?}");
 }

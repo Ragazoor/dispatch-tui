@@ -191,6 +191,45 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         );
         assert!(why.contains("unknown status \"archived\""), "{why}");
         same_task(task.0);
+
+        // -- a base branch is a branch name (tasks.allium: BaseBranchIsABranchName)
+        let option_as_base = bindings::TaskPatch {
+            base_branch: Some("--octopus".into()),
+            ..blank_task_patch()
+        };
+        let why = refused(
+            real.patch_task(task, option_as_base.clone(), "operator".to_string())
+                .await
+                .unwrap(),
+            mem.patch_task(task, option_as_base, "operator".to_string())
+                .await
+                .unwrap(),
+        );
+        assert!(
+            why.contains("'--octopus' is not a valid branch name"),
+            "{why}"
+        );
+        same_task(task.0);
+        let option_as_base_insert = bindings::Task {
+            base_branch: "--octopus".into(),
+            ..in_root("/x/alpha")
+        };
+        let real_why = real
+            .create_task(option_as_base_insert.clone(), "operator".to_string())
+            .await
+            .expect_err("the store refuses an option as a base branch")
+            .to_string();
+        let mem_why = mem
+            .create_task(option_as_base_insert, "operator".to_string())
+            .await
+            .expect_err("the memory caller refuses it too")
+            .to_string();
+        for why in [&real_why, &mem_why] {
+            assert!(
+                why.contains("'--octopus' is not a valid branch name"),
+                "{why}"
+            );
+        }
         let unknown_epic_status = bindings::EpicPatch {
             status: Some("archived".into()),
             ..blank_epic_patch()

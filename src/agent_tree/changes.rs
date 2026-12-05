@@ -108,9 +108,14 @@ pub struct BranchRead {
 /// The commit where this worktree forked from `git_ref`, or git's own error if
 /// the ref does not resolve.
 fn merge_base(root: &str, git_ref: &str, runner: &dyn ProcessRunner) -> Result<String> {
-    let sha = run_git(runner, root, &["merge-base", "HEAD", git_ref], GIT_TIMEOUT)?
-        .trim()
-        .to_string();
+    let sha = run_git(
+        runner,
+        root,
+        &["merge-base", "--end-of-options", "HEAD", git_ref],
+        GIT_TIMEOUT,
+    )?
+    .trim()
+    .to_string();
     // Git prints a commit id whenever it exits zero, so this is defensive
     // rather than reachable — but an empty string would be handed to `git log`
     // as the range start, where it means something else entirely. Soft-fail into

@@ -48,6 +48,11 @@ fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Ta
     // THE ONE SEAM FOR SUB-STATUS LEGALITY. Every writer that moves a task's
     // sub_status — the patch, the batch, the hook reducers — arrives here.
     check_sub_status_write(prior.as_ref(), &row)?;
+    // A restore brings its rows back as they were; every other write is held
+    // to the rule.
+    if actor.is_some() {
+        check_base_branch_write(prior.as_ref(), &row)?;
+    }
     // A TASK BORN IN DONE IS A COMPLETED TASK. `stamps_completion` covers every
     // TRANSITION into done, but a create is not a transition, and a Done card
     // with no `completed_at` sorts to the bottom of the column forever
@@ -172,6 +177,43 @@ pub fn validate_task_ownership(epic_id: i64, owner: &str) -> Result<(), String> 
         )),
         _ => Ok(()),
     }
+}
+
+/// `tasks.allium: BaseBranchIsABranchName`: a written base branch is a name
+/// `git check-ref-format --branch` accepts, and never one git would read as
+/// an option or as HEAD. Checked only when the value is new or changed, so a
+/// row stored before the rule stays writable.
+pub fn check_base_branch_write(prior: Option<&Task>, row: &Task) -> Result<(), String> {
+    if prior.is_some_and(|prior| prior.base_branch == row.base_branch)
+        || is_valid_branch_name(&row.base_branch)
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "task {}: base branch '{}' is not a valid branch name",
+        row.id, row.base_branch
+    ))
+}
+
+/// git's branch-name rules (`git check-ref-format --branch`), written out
+/// because the module cannot run git. Stricter in one place: `@`, which git
+/// accepts only by expanding it to the current branch.
+pub fn is_valid_branch_name(name: &str) -> bool {
+    let forbidden_char = |c: char| c.is_ascii_control() || " ~^:?*[\\".contains(c);
+    !(name.is_empty()
+        || name == "HEAD"
+        || name == "@"
+        || name.starts_with('-')
+        || name.starts_with('/')
+        || name.ends_with('/')
+        || name.ends_with('.')
+        || name.contains("..")
+        || name.contains("//")
+        || name.contains("@{")
+        || name.chars().any(forbidden_char)
+        || name
+            .split('/')
+            .any(|part| part.starts_with('.') || part.ends_with(".lock")))
 }
 
 // Mutations (Phase 6)

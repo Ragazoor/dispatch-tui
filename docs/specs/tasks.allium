@@ -2636,6 +2636,35 @@ rule InsertedTaskSubStatusMustFit {
         -- restore never fails half-way on it.
 }
 
+rule BaseBranchIsABranchName {
+    -- Every task write that inserts a row or changes its base_branch: a
+    -- create, a patch, a feed ingest, a respawn. A restore (a seed) brings
+    -- its rows back as they were and is not judged.
+    -- base_branch_changed is true for an insert and for a write whose
+    -- base_branch differs from the stored row's.
+    when: TaskBaseBranchWriteRequested(written, base_branch_changed)
+
+    requires: not base_branch_changed or is_valid_branch_name(written.base_branch)
+
+    ensures: TaskRowWritten(task: written, written: written)
+
+    @guidance
+        -- is_valid_branch_name is git's own rule (git check-ref-format
+        -- --branch), stricter only in refusing "@", which git accepts by
+        -- expanding it to the current branch. A name starting with "-" fails
+        -- it, so git never reads a base branch as an option: "--octopus"
+        -- would make the agent tree's fork point HEAD and its whole-branch
+        -- view silently empty (agent-tree.allium:
+        -- AgentTreeBaselineIsTaskBaseBranch). "HEAD" and the empty name fail
+        -- it too.
+        --
+        -- Refused, not repaired: the write leaves the task as it was and
+        -- reads "task <id>: base branch '<name>' is not a valid branch
+        -- name", which reaches an MCP caller as invalid params. An unchanged
+        -- stored value is not re-judged, so a row stored before the rule
+        -- stays writable.
+}
+
 rule BatchSubStatusPatchSkipsIllegalEntries {
     when: SubStatusBatchPatched(updates)
 

@@ -90,6 +90,7 @@ impl MemoryReducerCaller {
             .map_err(|why| format!("task {}: {why}", row.id))?;
         module::validate_status("task", row.id, &row.status)?;
         module::check_sub_status_write(tables.tasks.get(&row.id), row)?;
+        module::check_base_branch_write(tables.tasks.get(&row.id), row)?;
         if row.id == 0 {
             module::arm_created_task(row.clone(), now)?;
         }

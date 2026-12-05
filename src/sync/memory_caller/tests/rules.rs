@@ -671,3 +671,97 @@ async fn a_refused_patch_leaves_no_phoenix_successor_behind() {
         "the flag is still the receipt"
     );
 }
+
+// -- base branch (tasks.allium: BaseBranchIsABranchName) ----------------------
+
+/// The module cannot run git, so its branch-name check is git's rules written
+/// out. Every verdict here is git's own, but `@`, which git accepts only by
+/// expanding it to the current branch.
+#[test]
+fn the_branch_name_check_agrees_with_git() {
+    let dir = tempfile::tempdir().unwrap();
+    crate::test_git::git(dir.path(), &["init", "-q"]);
+    let names = [
+        "main",
+        "feature/x",
+        "release-1.2",
+        "#x",
+        "é",
+        "a@b",
+        "-x",
+        "--octopus",
+        "HEAD",
+        "",
+        "a b",
+        "a..b",
+        "x.lock",
+        "a/.b",
+        ".a",
+        "a//b",
+        "a/",
+        "/a",
+        "a.",
+        "x@{y",
+        "a~1",
+        "a^",
+        "a:b",
+        "a?",
+        "a*",
+        "a[b",
+        "a\\b",
+        "a\tb",
+        "a/b.lock/c",
+    ];
+    for name in names {
+        let git_accepts =
+            crate::test_git::try_git(dir.path(), &["check-ref-format", "--branch", name])
+                .status
+                .success();
+        assert_eq!(
+            dispatch_spacetime_module::is_valid_branch_name(name),
+            git_accepts,
+            "{name:?}"
+        );
+    }
+    assert!(!dispatch_spacetime_module::is_valid_branch_name("@"));
+}
+
+#[tokio::test]
+async fn an_option_is_refused_as_a_base_branch_on_create_and_patch() {
+    let (caller, _rows) = caller();
+    let created = caller
+        .create_task(
+            bindings::Task {
+                base_branch: "--octopus".into(),
+                ..blank_task()
+            },
+            "operator".to_string(),
+        )
+        .await
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        created.contains("'--octopus' is not a valid branch name"),
+        "{created}"
+    );
+
+    let root = grouped_root(&caller).await;
+    let task = task_in(&caller, root, "/x/alpha").await;
+    let why = refusal(
+        caller
+            .patch_task(
+                task,
+                bindings::TaskPatch {
+                    base_branch: Some("--octopus".into()),
+                    ..blank_task_patch()
+                },
+                "operator".to_string(),
+            )
+            .await
+            .unwrap(),
+    );
+    assert!(
+        why.contains("'--octopus' is not a valid branch name"),
+        "{why}"
+    );
+}

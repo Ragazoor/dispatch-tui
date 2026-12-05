@@ -458,8 +458,13 @@ use super::*;
 /// grouping and orchestrator switch in one transaction (`epics.allium:
 /// EditEpicIsOneTransaction`). A store on an older module lacks the reducer.
 ///
+/// Bumped: a task write that inserts a row or changes its base branch is
+/// refused unless the name is one git accepts as a branch
+/// (`tasks.allium: BaseBranchIsABranchName`, `check_base_branch_write`). A
+/// board on an older build mirrors writes the store refuses.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 83;
+pub const RULES_VERSION: i64 = 84;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

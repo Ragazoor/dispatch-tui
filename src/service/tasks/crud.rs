@@ -448,7 +448,9 @@ impl TaskService {
             // A named branch is honoured verbatim, including one the repo does
             // not have yet — naming a branch that does not exist is legitimate,
             // and provisioning is where an unusable one gets caught
-            // (dispatch.allium: UnresolvableBaseIsRefusedByName).
+            // (dispatch.allium: UnresolvableBaseIsRefusedByName). A name git
+            // would not accept as a branch is the store's to refuse
+            // (tasks.allium: BaseBranchIsABranchName).
             Some(named) => named.to_string(),
             // Nothing to ask when the task is not pointed at a repo.
             None if repo_path.is_empty() => DEFAULT_BASE_BRANCH.to_string(),
