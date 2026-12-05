@@ -666,6 +666,7 @@ pub(crate) fn agent_list_from(
         epic: agent.epic,
     };
     let hidden = view.hidden_agents;
+    let hidden_detached = view.hidden_detached_agents;
     let live = view.live_agents.into_iter().filter_map(|agent| {
         let window = TmuxWindow::parse(agent.tmux_window.as_deref()?)?;
         Some(row(agent, Some(window)))
@@ -683,7 +684,11 @@ pub(crate) fn agent_list_from(
     // Grouped by epic and laid out as the compact epic tree; epicless last,
     // tasks by id inside a group (RefreshAgentTreeAgentList's grouped_by_epic).
     crate::agent_tree::render::agents::order_rows(&mut rows);
-    AgentList { rows, hidden }
+    AgentList {
+        rows,
+        hidden,
+        hidden_detached,
+    }
 }
 
 /// Read the board's task list on its own timer and send each read, reduced to

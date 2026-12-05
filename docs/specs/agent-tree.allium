@@ -236,6 +236,10 @@ value PaneView {
     -- the two lists above. Zero from a board that predates the filter, which
     -- left none out.
     hidden_agents: Integer
+    -- How many of hidden_agents are detached. Zero from a board that
+    -- predates it: the pane then counts every hidden agent under either
+    -- agents filter (AgentListNamesHiddenAgents).
+    hidden_detached_agents: Integer
     -- This machine's live orchestrators whose epic the board's epic hide-list
     -- admits (OrchestratorsAreThisMachinesLiveOnes). Empty from a board that
     -- predates them: the pane then lists task agents alone.
@@ -335,7 +339,9 @@ contract BoardPaneView {
         -- tasks), and not which task is asking — a pane's own task is held
         -- to the same filter. hidden_agents counts exactly the tasks this
         -- left out that LiveIsTheBoardsOwnDefinition or
-        -- DetachedIsTheBoardsOwnDefinition would otherwise have listed.
+        -- DetachedIsTheBoardsOwnDefinition would otherwise have listed, and
+        -- hidden_detached_agents those of them DetachedIsTheBoardsOwnDefinition
+        -- would have listed.
         --
         -- The filter is the one this host's board last saved (settings.allium:
         -- SaveSetting): the board saves it when its filter overlay closes, so
@@ -631,6 +637,9 @@ entity AgentTreePane {
     -- same successful read reported it (PaneView.hidden_agents). Zero before
     -- the first read; a failed read leaves it alone with the list.
     hidden_agent_count: Integer
+    -- How many of hidden_agent_count are detached, from the same read
+    -- (PaneView.hidden_detached_agents), kept and left alone the same way.
+    hidden_detached_agent_count: Integer
 
     -- The detached agent the board accepted a resume for, whose window the
     -- pane jumps to once a list read shows it attached
@@ -743,6 +752,12 @@ entity AgentTreePane {
     -- draw; CycleAgentListFilter reads it for the filter it moves to.
     shown_under(f): if f = running: filter(listed_agents, t => is_live_agent(t)) else: listed_agents
     shown_agents: shown_under(agent_filter)
+    -- How many of the agents the board's filter left out the current agents
+    -- filter would draw: the attached ones alone under `running`, every one
+    -- under `all` (AgentListNamesHiddenAgents).
+    shown_hidden_count:
+        if agent_filter = running: hidden_agent_count - hidden_detached_agent_count
+        else: hidden_agent_count
 
     -- The task row has become readable while a renderer is waiting for it.
     -- board_task(task) is the renderer's own read of the task from the board
@@ -1037,6 +1052,7 @@ rule SplitAgentTreePaneOnAgentLaunch {
         listed_agents: [],
         agent_filter: running,
         hidden_agent_count: 0,
+        hidden_detached_agent_count: 0,
         selected_agent: null,
         pending_jump: null,
         pending_jump_reads: 0,
@@ -1258,6 +1274,7 @@ rule ShowAgentTreePane {
     -- view is for. Every listed agent is one Tab away (CycleAgentListFilter).
     ensures: pane.agent_filter = running
     ensures: pane.hidden_agent_count = 0
+    ensures: pane.hidden_detached_agent_count = 0
     ensures: pane.last_agents_listed_at = now - config.agent_tree_agents_refresh_interval
     ensures: pane.selected_agent = null
     ensures: pane.pending_jump = null
@@ -2665,6 +2682,7 @@ rule RefreshAgentTreeAgentList {
     ensures: pane.last_agents_listed_at = now
     ensures: pane.listed_agents = grouped_by_epic(listed)
     ensures: pane.hidden_agent_count = board_hidden_agents()
+    ensures: pane.hidden_detached_agent_count = board_hidden_detached_agents()
     ensures: pane.listed_orchestrators = board_orchestrators()
 
     -- A resumed agent that now has a window: jump to it, and stop waiting.
@@ -2724,7 +2742,8 @@ rule RefreshAgentTreeAgentList {
         -- not in the list, while the tree and commits sections still show
         -- its work. A pending resume jump whose task the board's filter now hides
         -- has left the list, so it is forgotten like any other.
-        -- board_hidden_agents() is the same answer's hidden_agents, and
+        -- board_hidden_agents() is the same answer's hidden_agents,
+        -- board_hidden_detached_agents() its hidden_detached_agents, and
         -- board_orchestrators() its orchestrators
         -- (OrchestratorsAreThisMachinesLiveOnes).
         --
@@ -2790,7 +2809,8 @@ rule AgentTreeAgentListFailureKeepsLastList {
 
     -- Stamped anyway, so an absent board does not spin.
     ensures: pane.last_agents_listed_at = now
-    -- listed_agents and hidden_agent_count are left as they were.
+    -- listed_agents, hidden_agent_count and hidden_detached_agent_count are
+    -- left as they were.
     ensures: pane.error_notice = board_tasks_failure_reason()
     ensures: pane.notice_source = agent_list
 
@@ -2892,7 +2912,8 @@ rule CycleAgentListFilter {
         -- it at once, and a resume the user is waiting on is not lost when
         -- its row is hidden (ForgetPendingResumeJump). The filter is not the
         -- board's filter: it never changes hidden_agent_count, which counts
-        -- only what the board left out (AgentListNamesHiddenAgents).
+        -- only what the board left out. It does choose how many of those the
+        -- section names (shown_hidden_count, AgentListNamesHiddenAgents).
         --
         -- Moving the cursor here is not a cursor motion: it raises no
         -- AgentTreeAgentCursorMoved, so it does not end a resume wait.
@@ -3355,7 +3376,7 @@ surface AgentTreeCompanionPane {
         pane.selected_commit when pane.source = commit
         pane.shown_agents
         pane.agent_filter
-        pane.hidden_agent_count
+        pane.shown_hidden_count
         pane.listed_orchestrators
         pane.task_resolution
         pane.startup_failure when pane.task_resolution = unresolved
@@ -3699,10 +3720,17 @@ surface AgentTreeCompanionPane {
         -- row is listed like any other and jumps to the window already shown.
 
     @guarantee AgentListNamesHiddenAgents
-        -- When pane.hidden_agent_count is above zero, the agents section ends
+        -- When pane.shown_hidden_count is above zero, the agents section ends
         -- with one muted line, `<n> agents hidden by board filter` (`1 agent`
-        -- for one), below every agent row and below the epicless agents'
-        -- dashed rule. It plays the part the board's own hidden badge plays
+        -- for one), n being shown_hidden_count, below every agent row and
+        -- below the epicless agents' dashed rule. The count follows the agents
+        -- filter: under `running` it leaves out the hidden detached agents,
+        -- which `running` would not draw with the board's filter cleared
+        -- either, so a list of running agents does not report dozens of
+        -- stopped ones as missing. A hidden agent can still be running: the
+        -- repo filter detaches nothing, and an epic hide detaches only on a
+        -- yes, only this machine's agents, and only those running when it is
+        -- made (board-layout.allium, "Hidden Epics and Work Packages"). It plays the part the board's own hidden badge plays
         -- (board-layout.allium, "Hidden Epics and Work Packages"): a
         -- forgotten hide must not read as agents that are missing. At zero
         -- the line is not drawn. Like the headers and the rule it is

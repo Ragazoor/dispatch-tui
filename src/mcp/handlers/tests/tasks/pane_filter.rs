@@ -38,6 +38,7 @@ async fn with_nothing_saved_the_pane_view_lists_every_agent_and_hides_none() {
     assert_eq!(ids(&view.live_agents), vec![a]);
     assert_eq!(ids(&view.detached_agents), vec![b]);
     assert_eq!(view.hidden_agents, 0);
+    assert_eq!(view.hidden_detached_agents, 0);
 }
 
 #[tokio::test]
@@ -69,6 +70,7 @@ async fn a_hidden_epic_hides_its_agents_and_its_sub_epics_agents() {
     assert_eq!(ids(&view.live_agents), vec![in_other, epicless]);
     assert!(view.detached_agents.is_empty());
     assert_eq!(view.hidden_agents, 2);
+    assert_eq!(view.hidden_detached_agents, 1);
     let _ = (in_root, in_sub);
 }
 
@@ -109,6 +111,7 @@ async fn an_include_repo_filter_lists_only_the_included_repos_agents() {
     assert_eq!(ids(&view.live_agents), vec![kept]);
     assert!(view.detached_agents.is_empty());
     assert_eq!(view.hidden_agents, 2);
+    assert_eq!(view.hidden_detached_agents, 1);
 }
 
 #[tokio::test]

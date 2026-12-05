@@ -201,9 +201,10 @@ fn the_agents_filter_never_changes_the_board_hidden_count() {
         .adopt_agent_read(Ok(crate::agent_tree::render::agents::AgentList {
             rows: vec![agent(1, false), detached(2)],
             hidden: 3,
+            hidden_detached: 1,
         }));
     rig.press(KeyCode::Tab);
-    assert_eq!(rig.state.agents.hidden(), 3);
+    assert_eq!(rig.state.agents.hidden(), (3, 1));
 }
 
 fn accept(state: &mut RenderState, id: i64) {
@@ -729,6 +730,7 @@ async fn detached_agents_are_listed_beside_attached_ones_without_a_window() {
         live_agents: vec![pane_agent(9), pane_agent(4)],
         detached_agents: vec![detached_pane_agent(6)],
         hidden_agents: 0,
+        hidden_detached_agents: 0,
         orchestrators: vec![],
     }));
 
@@ -764,6 +766,7 @@ async fn the_agent_list_groups_agents_by_epic_with_epicless_last() {
         task: None,
         detached_agents: vec![],
         hidden_agents: 0,
+        hidden_detached_agents: 0,
         orchestrators: vec![],
         live_agents: vec![
             crate::hooks::wire::PaneAgent {
@@ -808,6 +811,7 @@ async fn the_boards_agent_name_reaches_the_agent_row() {
         task: None,
         detached_agents: vec![],
         hidden_agents: 0,
+        hidden_detached_agents: 0,
         orchestrators: vec![],
         live_agents: vec![crate::hooks::wire::PaneAgent {
             agent_name: "scar".into(),
@@ -832,6 +836,7 @@ async fn the_agent_list_is_the_boards_live_agents_by_id_with_own_marked() {
         task: None,
         detached_agents: vec![],
         hidden_agents: 0,
+        hidden_detached_agents: 0,
         orchestrators: vec![],
         live_agents: vec![pane_agent(9), pane_agent(4), pane_agent(7)],
     }));
@@ -882,6 +887,7 @@ async fn the_agent_list_lays_its_groups_out_as_the_epic_tree() {
         task: None,
         detached_agents: vec![],
         hidden_agents: 0,
+        hidden_detached_agents: 0,
         orchestrators: vec![],
         live_agents: vec![with(1, &twenty), with(2, &thirty), with(3, &ten)],
     }));
@@ -915,6 +921,7 @@ async fn the_boards_orchestrators_lead_their_epic_groups() {
         task: None,
         detached_agents: vec![],
         hidden_agents: 0,
+        hidden_detached_agents: 0,
         live_agents: vec![crate::hooks::wire::PaneAgent {
             epic: Some(three.clone()),
             ..pane_agent(1)
@@ -950,12 +957,14 @@ async fn the_agent_read_carries_the_boards_hidden_count() {
         live_agents: vec![pane_agent(4)],
         detached_agents: vec![],
         hidden_agents: 3,
+        hidden_detached_agents: 2,
         orchestrators: vec![],
     }));
 
     let list = read_agent_list(&board, TaskId(4)).await.unwrap();
 
     assert_eq!(list.hidden, 3);
+    assert_eq!(list.hidden_detached, 2);
     assert_eq!(list.rows.len(), 1);
 }
 
@@ -968,12 +977,13 @@ fn a_failed_read_keeps_the_last_hidden_count() {
     state.adopt_agent_read(Ok(AgentList {
         rows: vec![agent(1, false)],
         hidden: 2,
+        hidden_detached: 1,
     }));
-    assert_eq!(state.agents.hidden(), 2);
+    assert_eq!(state.agents.hidden(), (2, 1));
 
     state.adopt_agent_read(Err("board gone".into()));
 
-    assert_eq!(state.agents.hidden(), 2);
+    assert_eq!(state.agents.hidden(), (2, 1));
     assert_eq!(state.agents.rows().len(), 1);
 }
 
@@ -987,6 +997,7 @@ async fn the_agent_list_poller_sends_an_unchanged_list_again() {
         live_agents: vec![pane_agent(4)],
         detached_agents: vec![detached_pane_agent(6)],
         hidden_agents: 0,
+        hidden_detached_agents: 0,
         orchestrators: vec![],
     })));
     let (reads, poller) =

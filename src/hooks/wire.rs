@@ -222,6 +222,11 @@ pub struct PaneView {
     /// Zero from a board that predates the filter, which left none out.
     #[serde(default)]
     pub hidden_agents: usize,
+    /// How many of `hidden_agents` are detached (`ListsFollowTheBoardFilter`).
+    /// Zero from a board that predates it, so such a pane names every hidden
+    /// agent under either agents filter.
+    #[serde(default)]
+    pub hidden_detached_agents: usize,
     /// This machine's live orchestrators the epic hide-list admits
     /// (`OrchestratorsAreThisMachinesLiveOnes`). Empty from a board that
     /// predates them, and ignored by a pane that does.

@@ -210,10 +210,11 @@ async fn agents_view(state: &McpState) -> PaneView {
     // The board's saved repo filter and epic hide-list narrow both lists, and
     // the answer says how many they left out (ListsFollowTheBoardFilter).
     let hidden = crate::models::hidden_epic_closure(&filter.hidden_epics, &epics);
-    let listed_before = live_tasks.len() + detached_tasks.len();
+    let (live_before, detached_before) = (live_tasks.len(), detached_tasks.len());
     live_tasks.retain(|t| filter.admits(t, &hidden));
     detached_tasks.retain(|t| filter.admits(t, &hidden));
-    let hidden_agents = listed_before - live_tasks.len() - detached_tasks.len();
+    let hidden_detached_agents = detached_before - detached_tasks.len();
+    let hidden_agents = live_before - live_tasks.len() + hidden_detached_agents;
     let orchestrators = listed_orchestrators(orchestrators, &state.host_id, &hidden);
     // Each epic once, however many of its agents are listed.
     let by_id = crate::models::epics::epic_id_lookup(&epics);
@@ -274,6 +275,7 @@ async fn agents_view(state: &McpState) -> PaneView {
         live_agents,
         detached_agents,
         hidden_agents,
+        hidden_detached_agents,
         orchestrators,
     }
 }

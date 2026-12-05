@@ -152,6 +152,7 @@ entity EpicPane {
     listed_orchestrators: [core/Orchestrator]
     agent_filter: tree/AgentListFilter
     hidden_agent_count: Integer
+    hidden_detached_agent_count: Integer
     selected_agent: core/Task?
     pending_jump: core/Task?
     pending_jump_reads: Integer
@@ -192,6 +193,7 @@ rule SplitEpicPaneOnOrchestratorLaunch {
         listed_orchestrators: [],
         agent_filter: running,
         hidden_agent_count: 0,
+        hidden_detached_agent_count: 0,
         selected_agent: null,
         pending_jump: null,
         pending_jump_reads: 0,
@@ -250,6 +252,7 @@ rule ShowEpicPane {
     ensures: pane.listed_agents = []
     ensures: pane.agent_filter = running
     ensures: pane.hidden_agent_count = 0
+    ensures: pane.hidden_detached_agent_count = 0
     ensures: pane.selected_agent = null
     ensures: pane.pending_jump = null
     ensures: pane.pending_jump_reads = 0

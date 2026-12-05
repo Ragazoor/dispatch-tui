@@ -85,6 +85,8 @@ impl AgentRow {
 pub struct AgentList {
     pub rows: Vec<AgentRow>,
     pub hidden: usize,
+    /// How many of `hidden` are detached.
+    pub hidden_detached: usize,
 }
 
 /// Which listed agents the section shows — the spec's `AgentListFilter`
@@ -124,9 +126,11 @@ pub struct AgentsSection {
     offset: usize,
     /// Rows drawn at the last render — the half-page motions' page.
     viewport_rows: usize,
-    /// Agents the board's filter left out, named on the section's last line
+    /// Agents the board's filter left out, and how many of them are
+    /// detached; `shown_hidden` names the part the filter would draw
     /// (`AgentListNamesHiddenAgents`).
     hidden: usize,
+    hidden_detached: usize,
     /// What the title calls the pane's other view: an orchestrator's pane
     /// flips to its Epic view, a task's to browsing. `None` is a task's.
     other_view: Option<&'static str>,
@@ -196,13 +200,24 @@ impl AgentsSection {
             .min(self.last());
     }
 
-    /// How many agents the board's filter left out of the last good read.
-    pub fn hidden(&self) -> usize {
-        self.hidden
+    /// How many agents the board's filter left out of the last good read,
+    /// and how many of those are detached.
+    pub fn hidden(&self) -> (usize, usize) {
+        (self.hidden, self.hidden_detached)
     }
 
-    pub fn set_hidden(&mut self, hidden: usize) {
+    pub fn set_hidden(&mut self, hidden: usize, detached: usize) {
         self.hidden = hidden;
+        self.hidden_detached = detached;
+    }
+
+    /// The spec's `shown_hidden_count`: the hidden agents the current filter
+    /// would draw.
+    fn shown_hidden(&self) -> usize {
+        match self.filter {
+            AgentFilter::All => self.hidden,
+            AgentFilter::Running => self.hidden.saturating_sub(self.hidden_detached),
+        }
     }
 
     /// Name the pane's other view in the title (an orchestrator's pane).
@@ -468,7 +483,8 @@ pub fn render_agents(
     section.viewport_rows = visible;
     let paths = compact_paths(&section.rows);
     let mut drawn = drawn_lines_with(&section.rows, paths.clone());
-    if section.hidden > 0 {
+    let hidden = section.shown_hidden();
+    if hidden > 0 {
         drawn.push(DrawnLine::HiddenByFilter);
     }
     if let Some(cursor_line) = drawn
@@ -540,7 +556,7 @@ pub fn render_agents(
                 DrawnLine::EndOfEpics => return Some(crate::epic_header::end_of_epics_line(width)),
                 DrawnLine::HiddenByFilter => {
                     return Some(Line::from(Span::styled(
-                        hidden_agents_text(section.hidden),
+                        hidden_agents_text(hidden),
                         Style::default().fg(MUTED),
                     )))
                 }
@@ -640,11 +656,39 @@ mod tests {
     fn hidden_agents_are_named_on_a_muted_last_line() {
         let mut section = on_all();
         section.set_rows(vec![in_epic(7, 3, &["Three"]), row(4, false)]);
-        section.set_hidden(3);
+        section.set_hidden(3, 0);
         let out = rendered(&mut section, true, 8);
         let hint = line_of(&out, "3 agents hidden by board");
         assert!(hint > line_of(&out, "task 4"), "{out}");
         assert!(hint > line_of(&out, "╌"), "{out}");
+    }
+
+    #[test]
+    fn under_running_the_hint_counts_only_the_hidden_attached_agents() {
+        let mut section = AgentsSection::new();
+        section.set_rows(vec![row(4, false)]);
+        section.set_hidden(18, 17);
+        let out = rendered_at(&mut section, true, 40, 6);
+        assert!(out.contains("1 agent hidden by board filter"), "{out}");
+    }
+
+    #[test]
+    fn under_running_only_hidden_detached_agents_draw_no_hint() {
+        let mut section = AgentsSection::new();
+        section.set_rows(vec![row(4, false)]);
+        section.set_hidden(3, 3);
+        let out = rendered_at(&mut section, true, 40, 6);
+        assert!(!out.contains("hidden by board"), "{out}");
+    }
+
+    #[test]
+    fn under_all_the_hint_counts_every_hidden_agent() {
+        let mut section = AgentsSection::new();
+        section.set_rows(vec![row(4, false)]);
+        section.set_hidden(18, 17);
+        section.cycle_filter();
+        let out = rendered_at(&mut section, true, 40, 6);
+        assert!(out.contains("18 agents hidden by board filter"), "{out}");
     }
 
     #[test]
@@ -663,7 +707,7 @@ mod tests {
     #[test]
     fn a_list_whose_every_agent_is_hidden_shows_the_hint_alone() {
         let mut section = on_all();
-        section.set_hidden(2);
+        section.set_hidden(2, 0);
         let out = rendered(&mut section, true, 5);
         assert!(out.contains("2 agents hidden by board"), "{out}");
         assert_eq!(section.space_action(), None);
@@ -673,7 +717,7 @@ mod tests {
     fn the_cursor_on_the_last_agent_brings_the_hint_into_view() {
         let mut section = on_all();
         section.set_rows((1..=6).map(|id| row(id, false)).collect());
-        section.set_hidden(1);
+        section.set_hidden(1, 0);
         rendered(&mut section, true, 5);
         section.bottom();
         let out = rendered(&mut section, true, 5);
