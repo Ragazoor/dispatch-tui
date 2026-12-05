@@ -2943,10 +2943,11 @@ surface OperatorConfigurationLocations {
         --
         -- An empty home directory counts as unavailable, not as the root: a
         -- shell spells "unset" both by omitting the variable and by setting
-        -- it to nothing. The same rule holds for tilde expansion, which has
-        -- no way to report an absence and so keeps its input unexpanded; it
-        -- matters because the trust store keys on it, and without the rule
-        -- the store's path and its key would disagree.
+        -- it to nothing. The same rule holds for tilde expansion: a typed
+        -- path that starts with `~` and has no usable home directory to
+        -- expand against is refused, naming the home directory, rather than
+        -- kept as typed. A kept `~` would be stored, keyed in the trust
+        -- store, and later read as a directory that does not exist.
         --
         -- A board launch checks the home directory first, on the operator's
         -- own terminal, before it enters tmux or writes anything. The default

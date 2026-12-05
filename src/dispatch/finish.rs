@@ -105,6 +105,9 @@ pub fn finish_task_with_abort_runner(
         timeout,
     } = *ctx;
 
+    if let Some(why) = crate::models::unexpanded_stored_path(repo_path) {
+        return Err(FinishError::Other(why));
+    }
     check_primary_worktree(repo_path, base_branch, runner)?;
     pull_base(repo_path, base_branch, runner, abort_runner, timeout)?;
     rebase_branch(worktree, branch, base_branch, runner, abort_runner, timeout)?;

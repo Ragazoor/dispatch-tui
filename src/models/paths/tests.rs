@@ -181,38 +181,49 @@ fn repo_name_from_path_uses_basename() {
 #[test]
 fn expand_tilde_expands_against_the_home_it_is_handed() {
     assert_eq!(
-        expand_tilde("~/projects/foo", Some("/h")),
+        expand_tilde("~/projects/foo", Some("/h")).unwrap(),
         "/h/projects/foo"
     );
-    assert_eq!(expand_tilde("~", Some("/h")), "/h");
+    assert_eq!(expand_tilde("~", Some("/h")).unwrap(), "/h");
 }
 
-/// docs/specs/startup.allium: OperatorConfigurationLocations,
-/// `AnUnavailableHomeDirectoryIsAFailureNotAPath`.
-///
-/// `~` has no meaning without a home directory, so it must stay literal
-/// rather than expand to the filesystem root. `/repo` is a well-formed
-/// path that nothing downstream can tell from a real one, and this
-/// expansion is what `dispatch::trust::project_key` keys the trust store
-/// on and what the repo-path migrations write back to the database.
-///
-/// The home directory is a parameter, so both spellings of "unavailable"
-/// are reachable without mutating the process environment.
+/// docs/specs/startup.allium: `AnUnavailableHomeDirectoryIsAFailureNotAPath`.
+/// The home directory is a parameter, so every spelling of "unavailable" is
+/// reachable without mutating the process environment.
 #[test]
-fn expand_tilde_leaves_the_path_alone_when_there_is_no_home_directory() {
-    for absent in [None, Some("")] {
-        assert_eq!(expand_tilde("~/repo", absent), "~/repo");
-        assert_eq!(expand_tilde("~", absent), "~");
+fn expand_tilde_refuses_a_tilde_path_when_there_is_no_usable_home_directory() {
+    for absent in [None, Some(""), Some("rel")] {
+        for path in ["~/repo", "~"] {
+            let err = expand_tilde(path, absent).unwrap_err();
+            assert!(err.contains("no usable home directory"), "{err}");
+            assert!(err.contains(path), "{err}");
+        }
     }
-    // A relative home is as unavailable as an empty one: expanding against it
-    // would compose a path under the working directory.
-    assert_eq!(expand_tilde("~/repo", Some("rel")), "~/repo");
-    assert_eq!(expand_tilde("~", Some("rel")), "~");
 }
 
 #[test]
 fn expand_tilde_absolute_unchanged() {
-    assert_eq!(expand_tilde("/home/user/foo", Some("/h")), "/home/user/foo");
+    assert_eq!(
+        expand_tilde("/home/user/foo", Some("/h")).unwrap(),
+        "/home/user/foo"
+    );
+    assert_eq!(
+        expand_tilde("/home/user/foo", None).unwrap(),
+        "/home/user/foo"
+    );
+}
+
+/// `dispatch.allium: ProvisionDispatch`: a stored path that still starts with
+/// `~` is refused for what it is, not read as a missing directory.
+#[test]
+fn validate_repo_path_refuses_a_stored_tilde_path() {
+    let err = validate_repo_path("~/code/x").unwrap_err();
+    assert!(
+        err.contains("~/code/x") && err.contains("absolute path"),
+        "{err}"
+    );
+    assert!(!err.contains("does not exist"), "{err}");
+    assert!(unexpanded_stored_path("/home/u/~x").is_none());
 }
 
 // --- validate_repo_path tests ---

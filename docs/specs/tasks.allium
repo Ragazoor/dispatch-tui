@@ -223,7 +223,7 @@ contract TaskTeardown {
         -- exempt from the retry pointer (WorktreeReleaseIsGated). DeleteEpic's
         -- subtree teardowns follow the same rule: its delete goes first, then
         -- its teardowns run through the same per-repo queues. A repo is one
-        -- queue however its path is spelled (`~/x` and `/home/u/x`).
+        -- queue however its path is spelled (`/home/u/x` and `/home/u/x/`).
 
     @invariant FeedTeardownsAreSerialPerRepo
         -- The feed path tears down the tasks a stale delete removed. A repo's

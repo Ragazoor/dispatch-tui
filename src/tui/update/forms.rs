@@ -149,7 +149,13 @@ pub(in crate::tui) fn submit_repo_path(
     // read or parse, on the low-frequency repo-path submit path.
     // The draft keeps the expanded path, the key the saved repo path and its
     // base-branch history are stored under (dispatch.allium: RecordRepoPath).
-    let value = crate::models::expand_tilde(&value, home);
+    let value = match crate::models::expand_tilde(&value, home) {
+        Ok(value) => value,
+        Err(msg) => {
+            status.set(msg);
+            return vec![];
+        }
+    };
     if let Err(msg) = crate::models::validate_repo_path(&value) {
         status.set(msg);
         return vec![];

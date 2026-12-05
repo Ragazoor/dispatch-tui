@@ -207,6 +207,11 @@ rule FireDueTask {
         -- after config.schedule_refire_after, and only while it is still due.
         -- The record is the board's memory, not a stored field: a refused
         -- request writes no row (src/tui/update/agent.rs::tick_due_schedules).
+        -- A skipped repo is silent, so another board can fire the task, with
+        -- one exception: a stored repo_path that still starts with "~" can
+        -- be fired by no board (dispatch.allium: ProvisionDispatch), so the
+        -- board shows it as an error naming the task and the path, once per
+        -- ask.
         -- mode is left to RequestDispatch's own derivation (D3).
 }
 

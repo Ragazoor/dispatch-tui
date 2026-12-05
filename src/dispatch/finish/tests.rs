@@ -24,6 +24,26 @@ fn finish_task_issues_no_tmux_command() {
     );
 }
 
+/// `dispatch.allium: ProvisionDispatch`'s rule for a stored `~` path holds for
+/// the rebase too: refused for what it is, before any git call.
+#[test]
+fn finish_task_refuses_a_stored_tilde_repo_path() {
+    let runner = crate::process::MockProcessRunner::new(vec![]);
+    let ctx = FinishContext {
+        repo_path: "~/code/x",
+        worktree: "~/code/x/.worktrees/1-t",
+        branch: "1-t",
+        base_branch: "main",
+        timeout: FINISH_TIMEOUT,
+    };
+    let err = finish_task_with_abort_runner(&ctx, &runner, &runner).unwrap_err();
+    assert!(
+        matches!(err, FinishError::Other(ref m) if m.contains("~/code/x") && m.contains("absolute")),
+        "{err}"
+    );
+    assert!(runner.recorded_calls().is_empty());
+}
+
 // Pull runner returns Err (process could not be spawned) rather than a
 // non-zero exit — maps to FinishError::Other via map_err.
 #[test]

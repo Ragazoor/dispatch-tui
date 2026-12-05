@@ -23,7 +23,7 @@ pub async fn set_verify(
     command: &str,
     out: &mut dyn Write,
 ) -> Result<()> {
-    let path = expand_tilde(path, home);
+    let path = expand_tilde(path, home).map_err(anyhow::Error::msg)?;
     // Checked before any write: the module refuses these too, but by then the
     // path row below would already exist.
     if command.contains('\n') || command.contains('\r') {
@@ -82,7 +82,7 @@ pub async fn set_wrap_up(
     mode: WrapUpMode,
     out: &mut dyn Write,
 ) -> Result<()> {
-    let path = expand_tilde(path, home);
+    let path = expand_tilde(path, home).map_err(anyhow::Error::msg)?;
     save_own_row(database, &path).await?;
     database.set_default_wrap_up_mode(&path, Some(mode)).await?;
     writeln!(out, "default wrap-up mode {mode} set for {path}")?;
@@ -96,7 +96,7 @@ pub async fn clear_wrap_up(
     path: &str,
     out: &mut dyn Write,
 ) -> Result<()> {
-    let path = expand_tilde(path, home);
+    let path = expand_tilde(path, home).map_err(anyhow::Error::msg)?;
     require_actable_row(database, &path).await?;
     database.set_default_wrap_up_mode(&path, None).await?;
     writeln!(out, "default wrap-up mode cleared for {path}")?;
@@ -111,7 +111,7 @@ pub async fn clear_verify(
     path: &str,
     out: &mut dyn Write,
 ) -> Result<()> {
-    let path = expand_tilde(path, home);
+    let path = expand_tilde(path, home).map_err(anyhow::Error::msg)?;
     require_actable_row(database, &path).await?;
     database.set_verify_command(&path, None).await?;
     writeln!(out, "verify_command cleared for {path}")?;

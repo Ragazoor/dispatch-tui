@@ -862,6 +862,10 @@ rule ProvisionDispatch {
     -- A task with no repo_path has nothing to make a worktree from
     -- (ProvisioningNeedsARepoPath).
     requires: task.repo_path != ""
+    -- Every edge expands "~" before it stores a path, so a stored repo_path
+    -- that still starts with "~" predates that rule. It is refused and
+    -- reported failed with a reason that names the path and says to set it
+    -- again as an absolute path, not read as a missing directory.
     -- A stored worktree outside this task's id scope in this repo is refused
     -- and reported failed (StoredWorktreeOutsideItsScopeIsRefused).
     requires: task.worktree = null or is_id_scoped_worktree(task.worktree, task.repo_path, task.id)

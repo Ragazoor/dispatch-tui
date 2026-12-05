@@ -42,7 +42,18 @@ impl TuiRuntime {
     /// "Repo-trust pre-gate"). A panic on that thread is reported as a failure
     /// too, so the flow always gets exactly one answer.
     fn spawn_grant_trust(&self, repo_path: String, flow: crate::tui::messages::TrustFlow) {
-        let repo_path = models::expand_tilde(&repo_path, self.home.to_str());
+        let repo_path = match self.expand_home(&repo_path) {
+            Ok(path) => path,
+            Err(e) => {
+                let _ = self.msg_tx.send(Message::Task(
+                    crate::tui::messages::TaskMessage::TrustGranted {
+                        flow,
+                        result: Err(e),
+                    },
+                ));
+                return;
+            }
+        };
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {
@@ -60,7 +71,18 @@ impl TuiRuntime {
     /// Whether `repo_path` is already trusted, reported to the board as
     /// `TaskMessage::TrustChecked`. Off the drain, like [`Self::spawn_grant_trust`].
     fn spawn_check_trusted(&self, repo_path: String, flow: crate::tui::messages::TrustFlow) {
-        let repo_path = models::expand_tilde(&repo_path, self.home.to_str());
+        let repo_path = match self.expand_home(&repo_path) {
+            Ok(path) => path,
+            Err(e) => {
+                let _ = self.msg_tx.send(Message::Task(
+                    crate::tui::messages::TaskMessage::TrustChecked {
+                        flow,
+                        result: Err(e),
+                    },
+                ));
+                return;
+            }
+        };
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {
@@ -153,7 +175,6 @@ impl TuiRuntime {
         use crate::service::CreateTaskParams;
         let repo_path = draft.repo_path.clone();
         let work_package = draft.work_package;
-        let expanded = models::expand_tilde(&repo_path, self.home.to_str());
         let Some(task) = self
             .create_task(
                 app,
@@ -188,7 +209,7 @@ impl TuiRuntime {
         app.update(Message::Task(
             crate::tui::messages::TaskMessage::MarkDispatching(task.id),
         ));
-        self.exec_save_repo_path(app, expanded.clone()).await;
+        self.exec_save_repo_path(app, repo_path).await;
         // A request like every other launch path (tasks.allium:
         // CreateQuickTask): origin `quick`, and the `quick` mode the module
         // never derives on its own, so this host's provisioning launches the
@@ -613,7 +634,8 @@ impl TuiRuntime {
     /// the repo leaves the task due for one that has it, so it never fails a
     /// schedule. A refusal is ordinary — another board fired it first, or the
     /// store's clock says it is not due yet — and is logged, not shown: no one
-    /// asked for this dispatch at this moment.
+    /// asked for this dispatch at this moment. A stored `~` path no board can
+    /// fire is shown.
     ///
     /// Off the event loop: nothing comes back to the App, and a burst of tasks
     /// due at the same minute is one store round trip each.
@@ -622,8 +644,15 @@ impl TuiRuntime {
         due: Vec<(TaskId, String)>,
     ) -> tokio::task::JoinHandle<()> {
         let task_svc = Arc::clone(&self.task_svc);
+        let tx = self.msg_tx.clone();
         tokio::spawn(async move {
             for (id, repo_path) in due {
+                if let Some(why) = models::unexpanded_stored_path(&repo_path) {
+                    let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
+                        format!("Scheduled task #{} was not launched: {why}", id.0),
+                    )));
+                    continue;
+                }
                 if let Err(why) = models::validate_repo_path(&repo_path) {
                     tracing::debug!(task = id.0, %why, "scheduled task due, repo not on this machine");
                     continue;
@@ -781,12 +810,15 @@ impl TuiRuntime {
         repo_path: String,
         replacing: String,
     ) -> tokio::task::JoinHandle<()> {
-        let expanded = crate::models::expand_tilde(&repo_path, self.home.to_str());
+        let expanded = self.expand_home(&repo_path);
         let tx = self.msg_tx.clone();
         let runner = Arc::clone(&self.runner);
 
         tokio::task::spawn_blocking(move || {
-            let message = match crate::git::detect_default_branch(&expanded, &*runner) {
+            let read = expanded
+                .map_err(anyhow::Error::msg)
+                .and_then(|path| crate::git::detect_default_branch(&path, &*runner));
+            let message = match read {
                 Ok(branch) => {
                     Message::Input(crate::tui::messages::InputMessage::DefaultBranchDetected {
                         branch,
@@ -812,7 +844,15 @@ impl TuiRuntime {
         branch: String,
     ) {
         // Keyed like the saved repo path (exec_save_repo_path below).
-        let repo_path = models::expand_tilde(&repo_path, self.home.to_str());
+        let repo_path = match self.expand_home(&repo_path) {
+            Ok(path) => path,
+            Err(e) => {
+                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                    e,
+                )));
+                return;
+            }
+        };
         if let Err(e) = self.database.record_base_branch(&repo_path, &branch).await {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("saving base branch", e),
@@ -824,8 +864,21 @@ impl TuiRuntime {
         ));
     }
 
+    /// `path` with `~` expanded against this board's home directory.
+    fn expand_home(&self, path: &str) -> Result<String, String> {
+        models::expand_tilde(path, self.home.to_str())
+    }
+
     pub(super) async fn exec_save_repo_path(&self, app: &mut App, path: String) {
-        let path = models::expand_tilde(&path, self.home.to_str());
+        let path = match self.expand_home(&path) {
+            Ok(path) => path,
+            Err(e) => {
+                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                    e,
+                )));
+                return;
+            }
+        };
         if let Err(e) = self.database.save_repo_path(&path).await {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("saving repo path", e),
@@ -1232,10 +1285,9 @@ impl TuiRuntime {
         &self,
         teardowns: Vec<crate::tui::commands::TeardownTarget>,
     ) -> Vec<tokio::task::JoinHandle<()>> {
-        let home = self.home.to_str();
         let mut by_repo: Vec<(String, Vec<crate::tui::commands::TeardownTarget>)> = Vec::new();
         for t in teardowns {
-            let key = repo_queue_key(&t.repo_path, home);
+            let key = repo_queue_key(&t.repo_path);
             match by_repo.iter_mut().find(|(repo, _)| *repo == key) {
                 Some((_, queue)) => queue.push(t),
                 None => by_repo.push((key, vec![t])),
@@ -1464,13 +1516,12 @@ pub(super) struct CleanupRequest {
     pub(super) follow_up: crate::tui::commands::CleanupFollowUp,
 }
 
-/// The key a batch's teardowns queue on: the repo's expanded path, so `~/x`
-/// and `/home/u/x` are one repo and never contend on its git index lock from
-/// two queues (`BatchTeardownsAreSerialPerRepo` in docs/specs/tasks.allium).
-pub(super) fn repo_queue_key(repo_path: &str, home: Option<&str>) -> String {
-    let expanded = models::expand_tilde(repo_path, home);
-    match expanded.trim_end_matches('/') {
-        "" => expanded,
+/// The key a batch's teardowns queue on, so one repo never contends on its
+/// git index lock from two queues (`BatchTeardownsAreSerialPerRepo` in
+/// docs/specs/tasks.allium).
+pub(super) fn repo_queue_key(repo_path: &str) -> String {
+    match repo_path.trim_end_matches('/') {
+        "" => repo_path.to_string(),
         trimmed => trimmed.to_string(),
     }
 }

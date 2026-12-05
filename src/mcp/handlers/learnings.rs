@@ -157,12 +157,16 @@ pub(super) struct DeleteLearningArgs {
 /// the one its `scope` implies for `task`.
 /// A repo `scope_ref` as stored: `~` expanded and no trailing `/`, so it
 /// compares equal to the task's `repo_path`.
-fn normalise_repo_scope_ref(raw: &str, home: Option<&str>) -> String {
-    let expanded = crate::models::expand_tilde(raw.trim(), home);
-    match expanded.trim_end_matches('/') {
+fn normalise_repo_scope_ref(
+    raw: &str,
+    home: Option<&str>,
+) -> Result<String, crate::service::ServiceError> {
+    let expanded = crate::models::expand_tilde(raw.trim(), home)
+        .map_err(crate::service::ServiceError::Validation)?;
+    Ok(match expanded.trim_end_matches('/') {
         "" if expanded.starts_with('/') => "/".to_string(),
         trimmed => trimmed.to_string(),
-    }
+    })
 }
 
 fn resolve_scope_ref(
@@ -173,7 +177,7 @@ fn resolve_scope_ref(
 ) -> Result<Option<String>, crate::service::ServiceError> {
     if let Some(explicit) = explicit {
         return Ok(Some(match scope {
-            LearningScope::Repo => normalise_repo_scope_ref(&explicit, home),
+            LearningScope::Repo => normalise_repo_scope_ref(&explicit, home)?,
             _ => explicit,
         }));
     }
@@ -202,7 +206,7 @@ fn orchestrator_scope_ref(
             "an orchestrator records at repo or user scope; keep an epic fact as an epic note",
         ),
         (LearningScope::Repo, None) => refuse("an orchestrator has no repo: pass scope_ref"),
-        (LearningScope::Repo, Some(r)) => Ok(Some(normalise_repo_scope_ref(&r, home))),
+        (LearningScope::Repo, Some(r)) => normalise_repo_scope_ref(&r, home).map(Some),
         (LearningScope::User, explicit) => Ok(explicit),
     }
 }
@@ -689,10 +693,21 @@ mod scope_ref_tests {
 
     #[test]
     fn a_repo_scope_ref_loses_its_trailing_slash_and_expands_tilde() {
+        let norm = |raw, home| norm(raw, home).unwrap();
         assert_eq!(norm("/a/repo/", Some("/home/u")), "/a/repo");
         assert_eq!(norm("~/a/repo", Some("/home/u")), "/home/u/a/repo");
         assert_eq!(norm("~/a/repo/", Some("/home/u")), "/home/u/a/repo");
         assert_eq!(norm("/a/repo", Some("/home/u")), "/a/repo");
         assert_eq!(norm("/", Some("/home/u")), "/");
+    }
+
+    /// A non-UTF-8 home reaches here as no home: a `~` scope_ref is refused,
+    /// not filed under a literal `~`.
+    #[test]
+    fn a_tilde_scope_ref_without_a_usable_home_is_refused() {
+        assert!(matches!(
+            norm("~/a/repo", None),
+            Err(crate::service::ServiceError::Validation(why)) if why.contains("~/a/repo")
+        ));
     }
 }

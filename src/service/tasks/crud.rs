@@ -181,7 +181,9 @@ impl TaskService {
         let expanded_repo_path = params
             .repo_path
             .as_deref()
-            .map(|p| crate::models::expand_tilde(p, self.home.as_deref()));
+            .map(|p| crate::models::expand_tilde(p, self.home.as_deref()))
+            .transpose()
+            .map_err(ServiceError::Validation)?;
 
         // The sub-status goes through as given: the store refuses one that is
         // illegal for the status the row will hold (`UpdateTaskViaMcp`,
@@ -362,14 +364,15 @@ impl TaskService {
         repo_path: &str,
         plan_path: Option<&str>,
         home: Option<&str>,
-    ) -> (String, Option<String>) {
-        let repo_path = crate::models::expand_tilde(repo_path, home);
+    ) -> Result<(String, Option<String>), ServiceError> {
+        let repo_path =
+            crate::models::expand_tilde(repo_path, home).map_err(ServiceError::Validation)?;
         let plan = plan_path.map(|p| {
             std::fs::canonicalize(p)
                 .map(|abs| abs.to_string_lossy().into_owned())
                 .unwrap_or_else(|_| p.to_string())
         });
-        (repo_path, plan)
+        Ok((repo_path, plan))
     }
 
     /// Attach a plan file (by absolute path) to a task. Used by the `plan`
@@ -427,7 +430,7 @@ impl TaskService {
             &params.repo_path,
             params.plan_path.as_deref(),
             self.home.as_deref(),
-        );
+        )?;
 
         // DefaultBaseBranchIsDetectedNotAssumed (docs/specs/dispatch.allium):
         // an omitted base branch is resolved from the repository, never taken

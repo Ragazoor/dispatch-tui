@@ -10,30 +10,44 @@
 
 /// Expand a leading `~` or `~/` against a home directory *value*.
 ///
-/// Returns the path unchanged if it doesn't start with `~`, or if the home
-/// directory is unavailable. An empty value counts as unavailable rather than
-/// as the filesystem root — otherwise `~/repo` becomes `/repo`, a well-formed
-/// path that nothing downstream can tell from a real one, and this expansion
-/// feeds durable state (repo paths recorded in the database, and the v18/v31
-/// migrations that rewrite them). Same rule as `crate::setup::home_dir`; see
-/// docs/specs/startup.allium:
-/// `AnUnavailableHomeDirectoryIsAFailureNotAPath`.
+/// A path that doesn't start with `~` comes back unchanged. One that does is
+/// refused when the home directory is unavailable (docs/specs/startup.allium:
+/// `AnUnavailableHomeDirectoryIsAFailureNotAPath`).
 ///
 /// Takes the value as a parameter so the unavailable cases are testable:
 /// `std::env::set_var` is `unsafe` in edition 2024 and races the test
 /// harness's threads regardless (see `crate::editor::resolve_editor`).
-pub fn expand_tilde(path: &str, home: Option<&str>) -> String {
-    let home = crate::usable_home(home);
-    if let Some(rest) = path.strip_prefix("~/") {
-        if let Some(home) = home {
-            return format!("{home}/{rest}");
-        }
-    } else if path == "~" {
-        if let Some(home) = home {
-            return home.to_string();
-        }
-    }
-    path.to_string()
+pub fn expand_tilde(path: &str, home: Option<&str>) -> Result<String, String> {
+    let rest = match path.strip_prefix("~/") {
+        Some(rest) => Some(rest),
+        None => (path == "~").then_some(""),
+    };
+    let Some(rest) = rest else {
+        return Ok(path.to_string());
+    };
+    let Some(home) = crate::usable_home(home) else {
+        return Err(format!(
+            "cannot expand ~ in {path}: there is no usable home directory (it must be an \
+             absolute UTF-8 path)"
+        ));
+    };
+    Ok(if rest.is_empty() {
+        home.to_string()
+    } else {
+        format!("{home}/{rest}")
+    })
+}
+
+/// The refusal for a stored path that still starts with `~`, which predates
+/// expansion at every edge and is never expanded where it is used
+/// (`dispatch.allium: ProvisionDispatch`).
+pub fn unexpanded_stored_path(path: &str) -> Option<String> {
+    (path == "~" || path.starts_with("~/")).then(|| {
+        format!(
+            "The stored repo path {path} starts with ~, which is never expanded. Edit the task \
+             (press 'e') and set it again as an absolute path."
+        )
+    })
 }
 
 /// Validate that a repo path points to an existing directory.
@@ -43,6 +57,9 @@ pub fn expand_tilde(path: &str, home: Option<&str>) -> String {
 /// what the user typed with it, and the dispatch adapter checks the task's
 /// path before it provisions.
 pub fn validate_repo_path(path: &str) -> Result<(), String> {
+    if let Some(why) = unexpanded_stored_path(path) {
+        return Err(why);
+    }
     let p = std::path::Path::new(path);
     if !p.exists() {
         return Err(format!("Directory does not exist: {path}"));
