@@ -763,7 +763,9 @@ pub struct OrchestratorTickInputs {
     pub ready: std::collections::HashSet<crate::models::TaskId>,
     /// The changes of `tasks`.
     pub changes: Vec<crate::models::TaskChange>,
-    pub log: Vec<crate::models::OrchestratorLogEntry>,
+    /// The log, by epic, each oldest first.
+    pub log:
+        std::collections::BTreeMap<crate::models::EpicId, Vec<crate::models::OrchestratorLogEntry>>,
     pub requests: Vec<crate::models::DispatchRequest>,
 }
 

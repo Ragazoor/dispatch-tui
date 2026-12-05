@@ -42,13 +42,8 @@ struct HeldWake {
 }
 
 /// The log entries of `epic` in the tick's snapshot, oldest first.
-fn log_of(snapshot: &store::OrchestratorTickInputs, epic: EpicId) -> Vec<OrchestratorLogEntry> {
-    snapshot
-        .log
-        .iter()
-        .filter(|e| e.epic_id == epic)
-        .cloned()
-        .collect()
+fn log_of(snapshot: &store::OrchestratorTickInputs, epic: EpicId) -> &[OrchestratorLogEntry] {
+    snapshot.log.get(&epic).map_or(&[], Vec::as_slice)
 }
 
 /// The errors the last tick told the board, and the ones this tick has.
@@ -503,7 +498,7 @@ impl OrchestratorHost {
             .get(&o.epic_id)
             .and_then(|s| s.summary_ask);
         let log = log_of(snapshot, o.epic_id);
-        match wake::summary_step(asked, &log, now) {
+        match wake::summary_step(asked, log, now) {
             SummaryStep::End => true,
             SummaryStep::Wait => false,
             SummaryStep::Ask => {
@@ -513,7 +508,7 @@ impl OrchestratorHost {
                 }
                 self.wake_states().entry(o.epic_id).or_default().summary_ask = Some(SummaryAsk {
                     at: now,
-                    log_then: wake::newest_entry(&log),
+                    log_then: wake::newest_entry(log),
                 });
                 false
             }
@@ -559,7 +554,7 @@ impl OrchestratorHost {
                 tasks: mine,
                 ready,
                 items: items.iter().filter(|i| i.epic_id == o.epic_id).collect(),
-                log: &log,
+                log,
                 requests,
                 changes: &changes,
             };
@@ -582,10 +577,11 @@ impl OrchestratorHost {
                 continue;
             }
             let line = wake::wake_line(o.epic_id, &events);
-            if self.still_held(o.epic_id, &line, now) {
+            let held_at = self.held_at(o.epic_id, &line);
+            if held_at.is_some_and(|at| now < at + wake::held_wake_retry_wait()) {
                 continue;
             }
-            let held_before = self.held_line(o.epic_id).as_deref() == Some(line.as_str());
+            let held_before = held_at.is_some();
             let sent = self.start_send(o, line.clone());
             sends.push((o, seen, line, held_before, sent));
         }
@@ -602,20 +598,13 @@ impl OrchestratorHost {
         }
     }
 
-    /// `line` is the wake the session last held, and the retry wait since
-    /// that send has not passed.
-    fn held_line(&self, epic: EpicId) -> Option<String> {
+    /// When the session held `line`, if it is the line it last held.
+    fn held_at(&self, epic: EpicId, line: &str) -> Option<chrono::DateTime<chrono::Utc>> {
         self.wake_states()
             .get(&epic)
             .and_then(|s| s.held.as_ref())
-            .map(|h| h.line.clone())
-    }
-
-    fn still_held(&self, epic: EpicId, line: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
-        self.wake_states()
-            .get(&epic)
-            .and_then(|s| s.held.as_ref())
-            .is_some_and(|h| h.line == line && now < h.at + wake::held_wake_retry_wait())
+            .filter(|h| h.line == line)
+            .map(|h| h.at)
     }
 
     fn commit_seen(&self, epic: EpicId, seen: Seen) {
@@ -2229,52 +2218,9 @@ mod tests {
     /// could not be sent wakes again at the next tick.
     #[tokio::test]
     async fn a_review_reminder_that_could_not_be_sent_is_sent_later() {
-        let db = crate::runtime::tests::test_db().await;
-        let epic = db.create_epic("E", "", None).await.unwrap();
-        db.switch_orchestrator_on(epic.id, None, None)
-            .await
-            .unwrap();
-        let task = db
-            .create_task(
-                crate::models::CreateTaskRequest {
-                    epic_id: Some(epic.id),
-                    ..crate::models::CreateTaskRequest::fixture("t", "/repo")
-                },
-                &crate::models::ChangeActor::Operator,
-            )
-            .await
-            .unwrap();
-        db.patch_task(
-            task,
-            &crate::models::TaskPatch::new().status(TaskStatus::Review),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
-        db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
-        let row = db.list_orchestrators().await.remove(0);
-        db.start_orchestrator_session(row.id, &host_id, false)
-            .await
-            .unwrap();
-        let row = db.list_orchestrators().await.remove(0);
         let tmp = tempfile::tempdir().unwrap();
-        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
-        let host = OrchestratorHost::new(
-            db.clone(),
-            Arc::new(MockProcessRunner::new(vec![])),
-            tmp.path().join("data"),
-            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
-            tmp.path().join("sessions"),
-        )
-        .reporting_to(board);
-        host.wake_states().insert(
-            epic.id,
-            WakeState {
-                started_here: true,
-                ..WakeState::default()
-            },
-        );
+        let (db, _, row, host, mut heard) = reviewed_epic_host(tmp.path()).await;
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
         let reads = snapshot(&db).await;
         let later = chrono::Utc::now() + chrono::Duration::hours(25);
 
@@ -2436,7 +2382,6 @@ mod tests {
         assert_eq!(items[0].about, dispatch_spacetime_module::DOWN_ABOUT);
     }
 
-    /// The errors a tick told the board.
     /// The tick's one read of the board's rows.
     async fn snapshot(db: &crate::store::Store) -> store::OrchestratorTickInputs {
         match db.orchestrator_tick_reads().await {
@@ -2676,6 +2621,7 @@ mod tests {
         assert!(host.summary_lets_it_end(&row, &reads, now).await);
     }
 
+    /// The errors a tick told the board.
     fn errors(
         heard: &mut tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>,
     ) -> Vec<String> {

@@ -97,6 +97,7 @@ pub struct PollOwnerRow {
 
 /// What the orchestrator tick reads, from one moment of the rows
 /// ([`SharedRows::orchestrator_tick`]).
+#[derive(Default)]
 pub struct OrchestratorTickRows {
     pub unreadable: Vec<crate::models::UnreadableRow>,
     pub orchestrations: Vec<bindings::EpicOrchestration>,
@@ -424,6 +425,14 @@ impl Rows {
             .collect();
         out.sort_by_key(|t| (t.epic_id.map(|e| e.0), t.sort_key()));
         out.into_iter().map(|t| self.view(t)).collect()
+    }
+
+    fn task_changes_of(&self, tasks: &std::collections::HashSet<i64>) -> Vec<bindings::TaskChange> {
+        self.task_changes
+            .values()
+            .filter(|c| tasks.contains(&c.task_id))
+            .cloned()
+            .collect()
     }
 
     /// The tasks with a ready mark that decodes, ascending.
@@ -981,13 +990,7 @@ impl SharedRows {
         &self,
         tasks: &std::collections::HashSet<i64>,
     ) -> Vec<bindings::TaskChange> {
-        self.read(|rows| {
-            rows.task_changes
-                .values()
-                .filter(|c| tasks.contains(&c.task_id))
-                .cloned()
-                .collect()
-        })
+        self.read(|rows| rows.task_changes_of(tasks))
     }
 
     pub fn upsert_epic_note(&self, row: &bindings::EpicNote) {
@@ -1582,24 +1585,14 @@ impl SharedRows {
                 orchestrations: rows.epic_orchestrations.values().cloned().collect(),
                 orchestrators: rows.orchestrators.values().cloned().collect(),
                 epics: rows.epics_sorted(),
-                tasks_with_epic: Vec::new(),
                 setting: rows.setting(settings_key),
-                waiting_items: Vec::new(),
-                ready_task_ids: Vec::new(),
-                task_changes: Vec::new(),
-                orchestrator_log: Vec::new(),
-                dispatch_requests: Vec::new(),
+                ..OrchestratorTickRows::default()
             };
             if orchestrated {
                 tick.tasks_with_epic = rows.tasks_with_epic();
                 let ids: std::collections::HashSet<i64> =
                     tick.tasks_with_epic.iter().map(|t| t.id.0).collect();
-                tick.task_changes = rows
-                    .task_changes
-                    .values()
-                    .filter(|c| ids.contains(&c.task_id))
-                    .cloned()
-                    .collect();
+                tick.task_changes = rows.task_changes_of(&ids);
                 tick.waiting_items = rows.waiting_items.values().cloned().collect();
                 tick.ready_task_ids = rows.ready_task_ids();
                 tick.orchestrator_log = rows.orchestrator_log.values().cloned().collect();

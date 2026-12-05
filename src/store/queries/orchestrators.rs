@@ -17,6 +17,16 @@ fn one_id(ids: &[i64], what: &str) -> Result<i64> {
     }
 }
 
+fn by_epic(
+    log: Vec<OrchestratorLogEntry>,
+) -> std::collections::BTreeMap<EpicId, Vec<OrchestratorLogEntry>> {
+    let mut out: std::collections::BTreeMap<EpicId, Vec<_>> = std::collections::BTreeMap::new();
+    for entry in log {
+        out.entry(entry.epic_id).or_default().push(entry);
+    }
+    out
+}
+
 #[async_trait::async_trait]
 impl super::super::OrchestratorStore for Store {
     async fn list_orchestrators(&self) -> Vec<Orchestrator> {
@@ -47,10 +57,10 @@ impl super::super::OrchestratorStore for Store {
             items: decoded(rows.waiting_items, crate::sync::decode::waiting_item),
             ready: rows.ready_task_ids.into_iter().collect(),
             changes: decoded(rows.task_changes, crate::sync::decode::task_change),
-            log: decoded(
+            log: by_epic(decoded(
                 rows.orchestrator_log,
                 crate::sync::decode::orchestrator_log_entry,
-            ),
+            )),
             requests: rows.dispatch_requests,
         }))
     }
