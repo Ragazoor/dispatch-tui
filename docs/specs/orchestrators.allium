@@ -407,10 +407,13 @@ rule BoardRunsItsOrchestrators {
 
     -- observability.allium: AnUnreadableRowDrivesNoDestructiveAction. A tick
     -- reads tasks, epics, switches, orchestrators and the ready marks its
-    -- prompts show; while the board holds an unreadable row of any of them,
-    -- the tick plans nothing.
+    -- prompts show, and its wakes read the waiting items, task changes and
+    -- log entries; while the board holds an unreadable row of any of them,
+    -- the tick plans nothing (a wake that left an open item out would send
+    -- the reminder it must skip).
     requires: not exists row in board_unreadable_rows()
-        where row.entity_kind in {"task", "epic", "epic orchestration", "orchestrator", "ready mark"}
+        where row.entity_kind in {"task", "epic", "epic orchestration", "orchestrator", "ready mark",
+                                  "waiting item", "task change", "orchestrator log entry"}
 
     -- observability.allium: AnAbsentRowDrivesNoDestructiveAction. During an
     -- outage, a reseed or mid-seed the board holds no rows, and no row is

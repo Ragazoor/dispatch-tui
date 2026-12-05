@@ -1646,6 +1646,29 @@ mod tests {
         assert!(db.list_orchestrators().await.is_empty(), "no row created");
     }
 
+    /// The wakes read waiting items, task changes and log entries: one the
+    /// board cannot decode holds the tick too, or a wake would act on a read
+    /// that left it out (a reminder for an item that is open).
+    #[tokio::test]
+    async fn undecodable_rows_the_wakes_read_hold_the_tick() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.plant_undecodable_wake_rows(epic.id.0);
+
+        let store::OrchestratorTickReads::Held(held) = db.orchestrator_tick_reads().await else {
+            panic!("expected the tick to be held");
+        };
+        let mut kinds: Vec<&str> = held.iter().map(|r| r.kind).collect();
+        kinds.sort_unstable();
+        assert_eq!(
+            kinds,
+            ["orchestrator log entry", "task change", "waiting item"]
+        );
+    }
+
     /// An open the operator asks for during a held tick is answered, not lost.
     #[tokio::test]
     async fn an_open_asked_during_a_held_tick_is_answered() {

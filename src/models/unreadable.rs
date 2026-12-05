@@ -47,12 +47,15 @@ pub fn cannot_decode(row: impl std::fmt::Display, reason: impl std::fmt::Display
 
 /// The kinds the orchestrator tick reads, so the ones that hold it
 /// (`orchestrators.allium: BoardRunsItsOrchestrators`).
-pub const ORCHESTRATOR_TICK_KINDS: [&str; 5] = [
+pub const ORCHESTRATOR_TICK_KINDS: [&str; 8] = [
     row_kind::TASK,
     row_kind::EPIC,
     row_kind::EPIC_ORCHESTRATION,
     row_kind::ORCHESTRATOR,
     row_kind::READY_MARK,
+    row_kind::WAITING_ITEM,
+    row_kind::TASK_CHANGE,
+    row_kind::ORCHESTRATOR_LOG_ENTRY,
 ];
 
 /// The rows of `kinds` among `rows`, one line each, for an MCP answer

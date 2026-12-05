@@ -1715,6 +1715,48 @@ impl Store {
         self.rows.upsert_epic(&row);
     }
 
+    /// Plant a waiting item and a log entry of `epic_id`, and a task change,
+    /// as rows this board cannot decode (a timestamp a newer binary wrote).
+    #[cfg(test)]
+    pub(crate) fn plant_undecodable_wake_rows(&self, epic_id: i64) {
+        let bad = "not a timestamp".to_string();
+        self.rows
+            .upsert_waiting_item(&crate::spacetime::bindings::WaitingItem {
+                id: 71,
+                epic_id,
+                host: String::new(),
+                task_id: 0,
+                about: "a".into(),
+                tried: String::new(),
+                recommendation: String::new(),
+                raised_at: bad.clone(),
+                resolved_at: String::new(),
+            });
+        self.rows
+            .upsert_task_change(&crate::spacetime::bindings::TaskChange {
+                id: 72,
+                task_id: 1,
+                at: bad.clone(),
+                field: "status".into(),
+                from_value: String::new(),
+                to_value: String::new(),
+                actor: String::new(),
+            });
+        self.rows.upsert_orchestrator_log_entry(
+            &crate::spacetime::bindings::OrchestratorLogEntry {
+                id: 73,
+                epic_id,
+                host: String::new(),
+                at: bad,
+                kind: "note".into(),
+                task_id: 0,
+                text: String::new(),
+                question: String::new(),
+                trouble: String::new(),
+            },
+        );
+    }
+
     /// [`Self::plant_undecodable_task`], filed under `epic_id`: the board's
     /// copy of a subtree task it cannot decode, while the store still holds
     /// the readable row.
