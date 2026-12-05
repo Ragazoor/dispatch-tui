@@ -868,14 +868,22 @@ rule RegisterHostOnConnect {
         -- SILENCE. Building the row reads this host's own identity: its id
         -- and label, and the settled UserIdentity. When one of those reads
         -- fails, or the label is missing, nothing is sent. The board shows
-        -- the error once and asks again on each tick while the connection
-        -- stays up, and says so when the row has been sent. The first
-        -- connection is no exception: the failure does not stop the board
-        -- starting, and the same retry runs from its first tick. A send the
-        -- store refuses, or that fails on the way, is treated the same way:
-        -- shown once, asked again on each tick while connected, and reported
-        -- when it lands, since until then the store refuses this host's hook
-        -- writes. Neither blocks the connection or the board drawing, so the
+        -- the error once and asks again while the connection stays up, and
+        -- says so when the row has been sent. The first connection is no
+        -- exception: the failure does not stop the board starting, and the
+        -- same retry runs from its first tick. A send the store refuses, or
+        -- that fails on the way, is treated the same way: shown once, asked
+        -- again while connected, and reported when it lands, since until then
+        -- the store refuses this host's hook writes.
+        --
+        -- THE RETRY BACKS OFF ON THE RECONNECT SCHEDULE: the n-th failure in a
+        -- row waits as long as the n-th failed connection attempt would
+        -- (config.reconnect_backoff_base, doubling, capped at
+        -- config.reconnect_backoff_max). A refusal that never clears, a store
+        -- that does not accept this host's owner say, is asked again about
+        -- once a minute rather than once a tick. A new connection starts the
+        -- count over, since it sends the row anyway
+        -- (src/runtime/tasks.rs::RegistrationRetry). Neither blocks the connection or the board drawing, so the
         -- send stays best-effort in that sense. A one-shot CLI command whose
         -- user identity cannot be read stops with that error instead.
 }
@@ -1154,12 +1162,11 @@ rule CreatesRequireASettledIdentity {
         -- answers it — which is the whole reason a create can read back the
         -- id it was given.
         --
-        -- EVERYTHING ELSE GOES OUT ON A CONNECTED TRANSPORT. A mutation that
-        -- supplies no person (a patch, a delete, a claim, an unsubscribe)
-        -- waits on nothing past a connected transport. The window
-        -- between acceptance and the identity verdict is real for them too,
-        -- but harmless: nothing in the written row could later read as
-        -- belonging to the wrong person.
+        -- EVERYTHING ELSE NEEDS ONLY A CONNECTION. A mutation that supplies no
+        -- person (a patch, a delete, a claim, an unsubscribe) waits on nothing
+        -- but the connection AWriteWithNoConnectionIsRefused asks for, which
+        -- is not up until the initial subscription is applied, and so not
+        -- before the identity has settled either.
 }
 
 rule AWriteWithNoConnectionIsRefused {
@@ -1169,7 +1176,7 @@ rule AWriteWithNoConnectionIsRefused {
 
     requires:
         connection != null
-        and connection.status != connected
+        and (connection.status != connected or not board_rows_complete())
         and not (mutation.is_a_seen_mark and not connection.is_identified)
 
     ensures:
@@ -1182,13 +1189,23 @@ rule AWriteWithNoConnectionIsRefused {
         -- learns it did not happen, at the moment it did not happen, and the
         -- operator sees the refusal rather than discovering it later.
         --
-        -- THE REFUSAL FOLLOWS THE INSTALLED TRANSPORT. The transport is
-        -- installed when the store accepts, one local read (this install's
-        -- stored identity) before the board records ConnectionAccepted, so in
-        -- that window a write that supplies no person is sent on the live
-        -- transport and answered, not refused
+        -- CONNECTED MEANS SUBSCRIBED, FOR A WRITE. The transport is installed
+        -- when the store accepts, before the identity is settled and the
+        -- initial subscription applied, and a write sent in that window would
+        -- land while its answer is read against rows that have not arrived. A
+        -- create would commit and then report that it could not find the id
+        -- it was given, and a caller that retried would make a duplicate. So
+        -- until board_rows_complete() a write is refused like any other write
+        -- with no connection, and it says only that the store is not
+        -- connected: the outage it is coming back from is over, and quoting
+        -- it would misstate why
         -- (src/sync/sdk_connector/callers.rs::SdkReducerCaller::connection).
-        -- Nothing waits or is queued, so NoWriteIsEverQueued holds.
+        -- The refusal window is one subscription round trip after each
+        -- connect. A one-shot command does not meet it: its first connection
+        -- returns only once the subscription is applied
+        -- (src/store_connection/mod.rs::connect_first), and the hook commands
+        -- write through the board, not a connection of their own. Nothing
+        -- waits or is queued, so NoWriteIsEverQueued holds.
         --
         -- WHY NOT A QUEUE, stated once so nobody has to relitigate it. A queued
         -- write is an intent formed against a board state that no longer holds

@@ -69,7 +69,8 @@ use crate::sync::SettledIdentity;
 /// Holds the connector rather than a connection, because the connection is
 /// replaced on every reconnect and a caller that captured one would go on
 /// talking to a socket that is closed. Every call reads the current one, and
-/// finding none is the refusal `AWriteWithNoConnectionIsRefused` demands.
+/// finding none, or one whose subscription has not applied yet, is the
+/// refusal `AWriteWithNoConnectionIsRefused` demands.
 pub struct SdkReducerCaller {
     connector: Arc<SpacetimeSdkConnector>,
     /// Where the session publishes why the connection is down.
@@ -93,26 +94,37 @@ impl SdkReducerCaller {
     /// the operator reads this string, and `EveryFailureNamesItself` says it
     /// has to be actionable.
     fn connection(&self) -> anyhow::Result<Arc<DbConnection>> {
-        self.connector
-            .connection
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .ok_or_else(|| match self.status.last_error() {
-                Some(why) => anyhow!(
-                    "the shared store is unreachable ({why}), so the change was not made \
+        let installed = {
+            // Read under the lock `install` clears the rows under, so the flag
+            // belongs to the connection it is read with.
+            let slot = self
+                .connector
+                .connection
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            slot.clone()
+                .map(|connection| (connection, self.connector.rows.is_seeded()))
+        };
+        match installed {
+            Some((connection, true)) => return Ok(connection),
+            Some((_, false)) => return Err(anyhow!(NOT_CONNECTED)),
+            None => {}
+        }
+        Err(match self.status.last_error() {
+            Some(why) => anyhow!(
+                "the shared store is unreachable ({why}), so the change was not made \
                      and nothing was queued"
-                ),
-                // Before the first connection has failed there is nothing to
-                // quote, and inventing a cause would be worse than saying only
-                // what is certain.
-                None => anyhow!(
-                    "the shared store is not connected, so the change was not made \
-                     and nothing was queued"
-                ),
-            })
+            ),
+            // Before the first connection has failed there is nothing to
+            // quote, and inventing a cause would be worse than saying only
+            // what is certain.
+            None => anyhow!(NOT_CONNECTED),
+        })
     }
 }
+
+const NOT_CONNECTED: &str =
+    "the shared store is not connected, so the change was not made and nothing was queued";
 
 /// One reducer call whose only answer is "did it work?".
 ///

@@ -938,8 +938,8 @@ impl TuiRuntime {
     ) -> tokio::task::JoinHandle<()> {
         let tx = self.msg_tx.clone();
         tokio::spawn(async move {
-            let mut registration_pending = false;
-            report_registration(registration, &mut registration_pending, &tx);
+            let mut registration =
+                RegistrationRetry::first(registration, std::time::Instant::now(), &tx);
             let mut ticks = tokio::time::interval(super::TICK_INTERVAL);
             // `Delay`, not the default `Burst`. A connect attempt can run up to
             // CONNECT_TIMEOUT, which leaves ticks owed that `Burst` then fires
@@ -956,7 +956,8 @@ impl TuiRuntime {
                     &settled_identity,
                     &*reducer_caller,
                     &tx,
-                    &mut registration_pending,
+                    &mut registration,
+                    std::time::Instant::now(),
                 )
                 .await;
                 report_connection(&session, &tx, &mut reported);
@@ -1431,46 +1432,84 @@ fn store_connection_status(
     }
 }
 
-/// Tell the board how this host's registration went (`sync.allium:
-/// RegisterHostOnConnect`): a failure once, when it starts, and the send that
-/// ends it. `pending` is whether the last attempt failed.
-fn report_registration(
-    outcome: anyhow::Result<()>,
-    pending: &mut bool,
-    tx: &tokio::sync::mpsc::UnboundedSender<Message>,
-) {
-    let message = match outcome {
-        Ok(()) if *pending => {
-            *pending = false;
-            crate::tui::messages::SystemMessage::StatusInfo(
-                "This host is registered with the shared store again.".to_string(),
-            )
-        }
-        Ok(()) => return,
-        Err(_) if *pending => return,
-        Err(e) => {
-            *pending = true;
-            crate::tui::messages::SystemMessage::Error(format!(
-                "This host could not register with the shared store, and is retrying: {e:#}"
-            ))
-        }
-    };
-    let _ = tx.send(Message::System(message));
+/// This host's registration with the store (`sync.allium:
+/// RegisterHostOnConnect`): whether the last attempt failed, and when to ask
+/// again, backed off on the reconnect schedule.
+#[derive(Default)]
+pub(super) struct RegistrationRetry {
+    pending: bool,
+    failures: u32,
+    due_at: Option<std::time::Instant>,
+}
+
+impl RegistrationRetry {
+    /// The state after the first connection's attempt, reported to the board.
+    fn first(
+        outcome: anyhow::Result<()>,
+        now: std::time::Instant,
+        tx: &tokio::sync::mpsc::UnboundedSender<Message>,
+    ) -> Self {
+        let mut retry = Self::default();
+        retry.record(outcome, now, tx);
+        retry
+    }
+
+    fn is_due(&self, now: std::time::Instant) -> bool {
+        self.pending && self.due_at.is_none_or(|due| now >= due)
+    }
+
+    /// A new connection sends the row anyway, so the backoff starts over.
+    fn restart(&mut self) {
+        self.failures = 0;
+    }
+
+    /// Tell the board how the attempt went: a failure once, when it starts,
+    /// and the send that ends it.
+    fn record(
+        &mut self,
+        outcome: anyhow::Result<()>,
+        now: std::time::Instant,
+        tx: &tokio::sync::mpsc::UnboundedSender<Message>,
+    ) {
+        let message = match outcome {
+            Ok(()) => {
+                let was_pending = std::mem::take(self).pending;
+                if !was_pending {
+                    return;
+                }
+                crate::tui::messages::SystemMessage::StatusInfo(
+                    "This host is registered with the shared store again.".to_string(),
+                )
+            }
+            Err(e) => {
+                self.failures = self.failures.saturating_add(1);
+                self.due_at = Some(now + crate::sync::connection::backoff(self.failures));
+                if std::mem::replace(&mut self.pending, true) {
+                    return;
+                }
+                crate::tui::messages::SystemMessage::Error(format!(
+                    "This host could not register with the shared store, and is retrying: {e:#}"
+                ))
+            }
+        };
+        let _ = tx.send(Message::System(message));
+    }
 }
 
 /// One tick of the shared-store connection loop. Returns `true` when the loop
 /// must end: the store identified this install as somebody else, which is fatal.
-/// `registration_pending` carries a registration that failed, retried on each
-/// tick while connected.
+/// `registration` carries a registration that failed, asked again while
+/// connected once its backoff has passed.
 async fn step_shared_store(
     session: &mut crate::sync::SyncSession,
     store: &dyn crate::sync::SyncStore,
     settled_identity: &crate::sync::SettledIdentity,
     reducer_caller: &dyn crate::sync::ReducerCaller,
     tx: &tokio::sync::mpsc::UnboundedSender<Message>,
-    registration_pending: &mut bool,
+    registration: &mut RegistrationRetry,
+    now: std::time::Instant,
 ) -> bool {
-    match session.step(store, std::time::Instant::now()).await {
+    match session.step(store, now).await {
         crate::sync::StepOutcome::Conflicted => {
             // The connection already carries the composed message —
             // `identity_conflict_message` wrote it when the event
@@ -1493,12 +1532,15 @@ async fn step_shared_store(
         }
         step @ (crate::sync::StepOutcome::Connected | crate::sync::StepOutcome::Idle)
             if step == crate::sync::StepOutcome::Connected
-                || (*registration_pending
+                || (registration.is_due(now)
                     && session.connection().status()
                         == crate::sync::ConnectionStatus::Connected) =>
         {
+            if step == crate::sync::StepOutcome::Connected {
+                registration.restart();
+            }
             let outcome = on_store_connected(store, settled_identity, reducer_caller).await;
-            report_registration(outcome, registration_pending, tx);
+            registration.record(outcome, now, tx);
         }
         _ => {
             // Publish why the connection is down, so a write made
@@ -1583,7 +1625,7 @@ fn cleanup_outcome(
 
 #[cfg(test)]
 mod step_shared_store_tests {
-    use super::{report_connection, step_shared_store};
+    use super::{report_connection, step_shared_store, RegistrationRetry};
     use crate::store::{IdentityCredentialStore, Store};
     use crate::sync::memory_caller::MemoryReducerCaller;
     use crate::sync::tests::{accepted, ScriptedConnector};
@@ -1592,6 +1634,7 @@ mod step_shared_store_tests {
     use crate::tui::types::Message;
     use crate::tui::StoreConnectionStatus as ConnectionStatus;
     use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     fn caller() -> MemoryReducerCaller {
         let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
@@ -1621,8 +1664,16 @@ mod step_shared_store_tests {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let mut reported = None;
 
-        let stop =
-            step_shared_store(&mut session, &db, &identity, &caller(), &tx, &mut false).await;
+        let stop = step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller(),
+            &tx,
+            &mut RegistrationRetry::default(),
+            Instant::now(),
+        )
+        .await;
         report_connection(&session, &tx, &mut reported);
 
         assert!(stop, "the loop ends on a conflict");
@@ -1663,9 +1714,19 @@ mod step_shared_store_tests {
         let caller = MemoryReducerCaller::new(rows.clone(), clock).with_sender("user-a");
         caller.fail_next("register_host", InjectedFault::Unsent);
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut pending = false;
+        let mut retry = RegistrationRetry::default();
+        let start = Instant::now();
 
-        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut pending).await;
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut retry,
+            start,
+        )
+        .await;
         let first = drain(&mut rx);
         assert!(
             first
@@ -1673,9 +1734,21 @@ mod step_shared_store_tests {
                 .any(|m| matches!(m, SystemMessage::Error(e) if e.contains("register"))),
             "{first:?}"
         );
-        assert!(pending);
+        assert!(
+            retry.is_due(start + Duration::from_secs(3600)),
+            "still pending"
+        );
 
-        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut pending).await;
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut retry,
+            start + Duration::from_secs(1),
+        )
+        .await;
         let after = drain(&mut rx);
         assert!(
             after
@@ -1683,7 +1756,10 @@ mod step_shared_store_tests {
                 .any(|m| matches!(m, SystemMessage::StatusInfo(s) if s.contains("registered"))),
             "{after:?}"
         );
-        assert!(!pending);
+        assert!(
+            !retry.is_due(start + Duration::from_secs(3600)),
+            "nothing pending"
+        );
         let (host_id, _) = db.ensure_host_identity().await.unwrap();
         assert_eq!(rows.host_owner(&host_id).as_deref(), Some("user-a"));
     }
@@ -1702,9 +1778,19 @@ mod step_shared_store_tests {
         let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
         let caller = MemoryReducerCaller::new(rows.clone(), clock).with_sender("user-a");
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut pending = false;
+        let mut retry = RegistrationRetry::default();
+        let start = Instant::now();
 
-        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut pending).await;
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut retry,
+            start,
+        )
+        .await;
         let first = drain(&mut rx);
         assert!(
             first
@@ -1712,13 +1798,50 @@ mod step_shared_store_tests {
                 .any(|m| matches!(m, SystemMessage::Error(e) if e.contains("label"))),
             "{first:?}"
         );
-        assert!(pending);
+        assert!(
+            retry.is_due(start + Duration::from_secs(3600)),
+            "still pending"
+        );
 
-        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut pending).await;
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut retry,
+            start + Duration::from_millis(500),
+        )
+        .await;
         assert!(drain(&mut rx).is_empty(), "the error is shown once");
 
         db.rename_host("laptop").await.unwrap();
-        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut pending).await;
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut retry,
+            start + Duration::from_millis(900),
+        )
+        .await;
+        let (host_id, _) = db.ensure_host_identity().await.unwrap();
+        assert_eq!(
+            rows.host_owner(&host_id),
+            None,
+            "not asked again before the backoff"
+        );
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut retry,
+            start + Duration::from_secs(1),
+        )
+        .await;
         let after = drain(&mut rx);
         assert!(
             after
@@ -1726,9 +1849,77 @@ mod step_shared_store_tests {
                 .any(|m| matches!(m, SystemMessage::StatusInfo(s) if s.contains("registered"))),
             "{after:?}"
         );
-        assert!(!pending);
+        assert!(
+            !retry.is_due(start + Duration::from_secs(3600)),
+            "nothing pending"
+        );
         let (host_id, _) = db.ensure_host_identity().await.unwrap();
         assert_eq!(rows.host_owner(&host_id).as_deref(), Some("user-a"));
+    }
+
+    /// `sync.allium: RegisterHostOnConnect` — a registration that keeps
+    /// failing is asked again on the reconnect backoff schedule, each wait
+    /// double the last, not on every tick.
+    #[tokio::test]
+    async fn a_registration_that_keeps_failing_is_asked_again_less_often() {
+        use crate::sync::HostStore;
+        let db = Store::open_in_memory().unwrap();
+        let connector = ScriptedConnector::new(vec![accepted("user-a", "token-a")]);
+        let mut session = SyncSession::open("store.example", connector);
+        let identity = SettledIdentity::default();
+        let rows = Arc::new(SharedRows::new());
+        let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
+        let caller = MemoryReducerCaller::new(rows.clone(), clock).with_sender("user-a");
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut retry = RegistrationRetry::default();
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+
+        // No label: fails at 0, asked again at 1s (fails), next due at 3s.
+        for ms in [0, 1_000] {
+            step_shared_store(
+                &mut session,
+                &db,
+                &identity,
+                &caller,
+                &tx,
+                &mut retry,
+                at(ms),
+            )
+            .await;
+        }
+        db.rename_host("laptop").await.unwrap();
+        let (host_id, _) = db.ensure_host_identity().await.unwrap();
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut retry,
+            at(2_900),
+        )
+        .await;
+        assert_eq!(
+            rows.host_owner(&host_id),
+            None,
+            "the second wait is two seconds"
+        );
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut retry,
+            at(3_000),
+        )
+        .await;
+        assert_eq!(rows.host_owner(&host_id).as_deref(), Some("user-a"));
+        assert!(
+            !retry.is_due(start + Duration::from_secs(3600)),
+            "nothing pending"
+        );
     }
 
     /// `sync.allium: ConnectionIndicator` — the board hears each state once,
@@ -1743,7 +1934,16 @@ mod step_shared_store_tests {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let mut reported = None;
 
-        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut false).await;
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut RegistrationRetry::default(),
+            Instant::now(),
+        )
+        .await;
         report_connection(&session, &tx, &mut reported);
         let first = drain(&mut rx);
         assert!(
@@ -1754,7 +1954,16 @@ mod step_shared_store_tests {
             "{first:?}"
         );
 
-        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut false).await;
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut RegistrationRetry::default(),
+            Instant::now(),
+        )
+        .await;
         report_connection(&session, &tx, &mut reported);
         assert!(
             drain(&mut rx).is_empty(),
@@ -1762,7 +1971,16 @@ mod step_shared_store_tests {
         );
 
         session.report_drop("connection reset", std::time::Instant::now());
-        step_shared_store(&mut session, &db, &identity, &caller, &tx, &mut false).await;
+        step_shared_store(
+            &mut session,
+            &db,
+            &identity,
+            &caller,
+            &tx,
+            &mut RegistrationRetry::default(),
+            Instant::now(),
+        )
+        .await;
         report_connection(&session, &tx, &mut reported);
         let after = drain(&mut rx);
         let state = after

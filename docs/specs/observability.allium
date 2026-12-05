@@ -593,8 +593,8 @@ rule ReadByKeyReportsAnUnreadableOrchestrationRow {
 }
 
 rule ReadByIdReportsAnUnreadableRequestRow {
-    -- A read that names one request row — a dispatch, session or feed
-    -- request by its id, or a task's most recent dispatch request — when the
+    -- A read that names one request row — a dispatch or session request by
+    -- its id, or a task's most recent dispatch request — when the
     -- board holds that row but cannot decode it, fails naming the row and
     -- the reason. It never answers "there is none", and never falls back to
     -- an older request of the same task: a wait on the row would otherwise

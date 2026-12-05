@@ -38,9 +38,9 @@ use std::sync::RwLock;
 use tokio::sync::watch;
 
 use crate::models::{
-    Agent, AgentId, DispatchRequest, DispatchRequestId, Epic, EpicId, FeedRequest, FeedRequestId,
-    Learning, LearningFilter, LearningId, LearningRetrieval, PollScopeId, SessionRequest,
-    SessionRequestId, Task, TaskId, WorkPackage, WorkPackageId, WorkPackageLink,
+    Agent, AgentId, DispatchRequest, DispatchRequestId, Epic, EpicId, FeedRequest, Learning,
+    LearningFilter, LearningId, LearningRetrieval, PollScopeId, SessionRequest, SessionRequestId,
+    Task, TaskId, WorkPackage, WorkPackageId, WorkPackageLink,
 };
 use crate::spacetime::bindings;
 
@@ -1331,11 +1331,6 @@ impl SharedRows {
     /// state — oldest first (by id).
     pub fn feed_requests(&self) -> Vec<FeedRequest> {
         self.read(|rows| rows.feed_requests.values().cloned().collect())
-    }
-
-    /// One feed request row by id; an error when it is unreadable.
-    pub fn feed_request(&self, id: FeedRequestId) -> anyhow::Result<Option<FeedRequest>> {
-        self.read(|rows| rows.by_id(row_kind::FEED_REQUEST, id.0, &rows.feed_requests))
     }
 
     pub fn remove_session_request(&self, id: i64) {

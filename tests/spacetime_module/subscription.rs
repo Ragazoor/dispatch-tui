@@ -171,6 +171,65 @@ fn an_applied_subscription_completes_the_rows_and_a_disconnect_undoes_it() {
     });
 }
 
+/// `sync.allium: AWriteWithNoConnectionIsRefused`, against a real server: a
+/// write is refused while the connection is installed but its subscription
+/// not yet applied, sent once it is, and refused again after a disconnect.
+#[test]
+fn a_write_waits_for_the_applied_subscription_not_the_installed_transport() {
+    use dispatch_tui::models::TaskId;
+    use dispatch_tui::sync::{ReducerCaller, SdkReducerCaller, SettledIdentity};
+
+    if !spacetime_available_or_skip() {
+        return;
+    }
+    let instance = published_instance();
+
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    runtime.block_on(async {
+        let connector = Arc::new(SpacetimeSdkConnector::new(
+            instance.database(),
+            Arc::new(SharedRows::new()),
+        ));
+        let status = Arc::new(SettledIdentity::default());
+        // An outage the session recorded before this attempt: a refusal while
+        // the subscription comes up must not quote it.
+        status.set_last_error(Some("connection refused".into()));
+        let caller = SdkReducerCaller::new(connector.clone(), status);
+        let accepted = connector
+            .connect(&instance.host(), None)
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+
+        let refused = caller
+            .delete_task(TaskId(1))
+            .await
+            .expect_err("installed, not applied");
+        let text = refused.to_string();
+        assert!(text.contains("not connected"), "{text}");
+        assert!(text.contains("nothing was queued"), "{text}");
+        assert!(!text.contains("connection refused"), "{text}");
+
+        connector
+            .subscribe(&SubscriptionRequest::new(
+                accepted.identity,
+                "host-write-gate",
+            ))
+            .await
+            .unwrap_or_else(|e| panic!("subscribe: {e}"));
+        caller
+            .delete_task(TaskId(1))
+            .await
+            .unwrap_or_else(|e| panic!("applied, so the write is sent: {e}"));
+
+        connector.disconnect().await;
+        let after = caller
+            .delete_task(TaskId(1))
+            .await
+            .expect_err("disconnected");
+        assert!(after.to_string().contains("nothing was queued"), "{after}");
+    });
+}
+
 /// The loose ceiling for the cold-start measurement above.
 ///
 /// Set well above anything a healthy run produces, because the failure worth

@@ -104,7 +104,7 @@ async fn the_owning_host_claims_and_reports_a_request() {
         .applied()
         .unwrap();
     assert_eq!(
-        rows.feed_request(id).unwrap().unwrap().state,
+        feed_request(&rows, id).expect("the row").state,
         FeedRequestState::Running
     );
     caller
@@ -114,7 +114,7 @@ async fn the_owning_host_claims_and_reports_a_request() {
         .applied()
         .unwrap();
     assert_eq!(
-        rows.feed_request(id).unwrap().unwrap().state,
+        feed_request(&rows, id).expect("the row").state,
         FeedRequestState::Done
     );
     let missing = caller
@@ -391,7 +391,7 @@ async fn only_a_feed_write_prunes_an_old_finished_feed_request() {
         .applied()
         .unwrap();
     assert!(
-        rows.feed_request(old).unwrap().is_some(),
+        feed_request(&rows, old).is_some(),
         "a dispatch request does not sweep feed_requests"
     );
 
@@ -402,7 +402,11 @@ async fn only_a_feed_write_prunes_an_old_finished_feed_request() {
         .applied()
         .unwrap();
     assert!(
-        rows.feed_request(old).unwrap().is_none(),
+        feed_request(&rows, old).is_none(),
         "the next feed write sweeps the 15-day-old finished row"
     );
+}
+
+fn feed_request(rows: &SharedRows, id: FeedRequestId) -> Option<crate::models::FeedRequest> {
+    rows.feed_requests().into_iter().find(|r| r.id == id)
 }

@@ -274,6 +274,55 @@ mod unconnected {
         assert!(error.to_string().contains("before connecting"), "{error}");
     }
 
+    /// `startup.allium: CloseTheStoreConnectionWhenTheBoardExits`: a second
+    /// release, from another exit path, waits for the close the first one is
+    /// waiting on rather than returning while the connection is still open.
+    #[tokio::test]
+    async fn a_second_release_waits_for_the_first_ones_close() {
+        let connector = connector();
+        let (acknowledge, closed) = tokio::sync::oneshot::channel::<()>();
+        *connector.closed.lock().unwrap() = Some(closed);
+
+        let first = tokio::spawn({
+            let connector = connector.clone();
+            async move { connector.release().await }
+        });
+        let second = tokio::spawn({
+            let connector = connector.clone();
+            async move { connector.release().await }
+        });
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!first.is_finished(), "the first waits for the close");
+        assert!(!second.is_finished(), "the second waits with it");
+
+        acknowledge.send(()).unwrap();
+        first.await.unwrap();
+        second.await.unwrap();
+        let refused = connector.connect("http://127.0.0.1:1", None).await;
+        assert!(
+            matches!(&refused, Err(e) if e.to_string().contains("released")),
+            "a released connector does not connect again"
+        );
+    }
+
+    /// A subscription that a later subscribe, install or disconnect has
+    /// superseded does not seed the rows when its `on_applied` lands late:
+    /// `sync.allium: board_rows_complete()` would read as true for a
+    /// connection whose own subscription has not applied, and writes would go
+    /// out (`AWriteWithNoConnectionIsRefused`).
+    #[tokio::test]
+    async fn only_the_current_subscription_applies_its_rows() {
+        let connector = connector();
+        let stale = connector.watch_subscription();
+        let current = connector.watch_subscription();
+        assert!(!stale.applied());
+        assert!(current.applied());
+        connector.disconnect().await;
+        assert!(!current.applied(), "a disconnect supersedes it too");
+    }
+
     #[tokio::test]
     async fn a_reported_drop_is_handed_over_once() {
         let connector = connector();

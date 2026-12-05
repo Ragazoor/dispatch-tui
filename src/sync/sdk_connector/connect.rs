@@ -206,9 +206,10 @@ impl StoreConnector for SpacetimeSdkConnector {
         let handle: SubscriptionHandle = connection
             .subscription_builder()
             .on_applied(move |ctx| {
-                super::wiring::seed_rows(&rows, &ctx.db);
-                rows.mark_seeded();
-                watch_applied.applied();
+                if watch_applied.applied() {
+                    super::wiring::seed_rows(&rows, &ctx.db);
+                    rows.mark_seeded();
+                }
                 answer(Ok(()))
             })
             .on_error(move |_ctx, error| {
@@ -257,8 +258,11 @@ pub(super) struct SubscriptionWatch {
 }
 
 impl SubscriptionWatch {
-    pub(super) fn applied(&self) {
+    /// Whether this subscription is still the connector's current one, so
+    /// its rows may be taken in.
+    pub(super) fn applied(&self) -> bool {
         self.applied.store(true, Ordering::SeqCst);
+        self.current.load(Ordering::SeqCst) == self.generation
     }
 
     /// Records the error as a drop only for an applied subscription that is
