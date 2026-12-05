@@ -13,6 +13,7 @@
 #   --module-base      skip the spacetime module check and the bindings lint
 #                      when nothing each reads changed against <base>
 #                      (spacetime-module-changed.sh, spacetime-bindings-changed.sh).
+#                      It is also check-silent-revert.sh's base (else main).
 #                      Only verify.sh passes it; the hook and CI always run both.
 #
 # The toolchain check is a hard failure, not a skip: a distro cargo without

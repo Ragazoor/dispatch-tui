@@ -37,20 +37,23 @@ g() { git -c core.quotePath=false --literal-pathspecs "$@"; }
 commits="$(g rev-list --no-merges --reverse "$base..$head")"
 failed=0
 for c in $commits; do
-    msg="$(g log -1 --format=%B "$c")"
-    files="$(g diff-tree --no-commit-id -r --diff-filter=M --name-only "$c")"
-    [ -n "$files" ] || continue
-    while IFS= read -r f; do
-        cur="$(g rev-parse "$c:$f")"
-        [ "$cur" != "$(g rev-parse "$c^:$f")" ] || continue
-        versions="$(g log -n "$DEPTH" --format=%H "$c^" -- "$f")"
+    # --raw lines: ":<mode> <mode> <old blob> <new blob> <status>\t<path>"
+    changes="$(g diff-tree --no-commit-id -r --raw --no-abbrev --diff-filter=M "$c")"
+    msg=""
+    while read -r _ _ par cur _ f; do
+        [ -n "$f" ] && [ "$cur" != "$par" ] || continue
+        versions="$(g log -n "$DEPTH" --raw --no-abbrev --format=%H "$c^" -- "$f")"
         newer=""
-        for v in $versions; do
-            old="$(g ls-tree "$v" -- "$f")"
-            old="${old#* blob }"
-            old="${old%%$'\t'*}"
-            if [ -n "$newer" ] && [ "$old" = "$cur" ]; then
+        v=""
+        while read -r first _ _ blob _; do
+            case "$first" in
+                :*) ;;
+                ?*) v="$first"; continue ;;
+                *) continue ;;
+            esac
+            if [ -n "$newer" ] && [ "$blob" = "$cur" ]; then
                 short="${newer:0:7}"
+                [ -n "$msg" ] || msg="$(g log -1 --format=%B "$c")"
                 if ! grep -qiF "$short" <<<"$msg"; then
                     echo "${c:0:8} puts $f back to its version before ${newer:0:8}," \
                         "and its message does not name $short"
@@ -59,8 +62,8 @@ for c in $commits; do
                 break
             fi
             newer="$v"
-        done
-    done <<<"$files"
+        done <<<"$versions"
+    done <<<"$changes"
 done
 
 if [ "$failed" -ne 0 ]; then

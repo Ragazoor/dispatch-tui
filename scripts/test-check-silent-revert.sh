@@ -16,6 +16,7 @@ git init -q -b main "$f"
 cd "$f"
 git config user.email t@example.com
 git config user.name t
+git config commit.gpgsign false
 commit() { printf '%s\n' "$1" >a.txt; git add a.txt; git commit -q -m "$2"; git rev-parse HEAD; }
 commit one "feat: one" >/dev/null
 two="$(commit two "feat: two")"
