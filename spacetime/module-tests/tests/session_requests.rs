@@ -1041,7 +1041,7 @@ fn a_feed_ingest_that_keeps_a_stale_task_fails_its_open_session_request() {
             repo_path: "/repo".into(),
             status: "backlog".into(),
             sub_status: "none".into(),
-            base_branch: String::new(),
+            base_branch: "main".into(),
             tag: String::new(),
             labels: String::new(),
             sort_order: None,
