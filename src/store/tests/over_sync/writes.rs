@@ -1242,8 +1242,9 @@ const AT_STORED: &str = "2026-09-19 12:34:56.789";
 fn store_over(
     rows: Arc<crate::sync::SharedRows>,
     identity: Option<&str>,
-    caller: RecordingCaller,
+    mut caller: RecordingCaller,
 ) -> (Store, Arc<RecordingCaller>) {
+    caller.rows.get_or_insert_with(|| rows.clone());
     let caller = Arc::new(caller);
     let clock = FixedClock::new(
         chrono::DateTime::parse_from_rfc3339(AT)
@@ -1270,19 +1271,6 @@ fn writer_with(caller: RecordingCaller) -> (Store, Arc<RecordingCaller>) {
 }
 
 /// The twin of [`writer_with`], for the "nothing has settled yet" tests.
-/// A writer whose store's created epics arrive in its view, as a live
-/// store's do.
-fn writer_echoing_epics() -> (Store, Arc<RecordingCaller>) {
-    let rows = Arc::new(crate::sync::SharedRows::new());
-    writer_over(
-        rows.clone(),
-        RecordingCaller {
-            rows: Some(rows),
-            ..RecordingCaller::default()
-        },
-    )
-}
-
 fn writer_with_no_identity(caller: RecordingCaller) -> (Store, Arc<RecordingCaller>) {
     store_over(Arc::new(crate::sync::SharedRows::new()), None, caller)
 }

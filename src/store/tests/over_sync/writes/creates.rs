@@ -398,7 +398,7 @@ async fn a_default_wrap_up_mode_sends_its_literal_and_a_clear_the_sentinel() {
 /// about what a new epic looks like.
 #[tokio::test]
 async fn a_new_epic_is_born_in_backlog() {
-    let (writer, caller) = writer_echoing_epics();
+    let (writer, caller) = writer_with(RecordingCaller::default());
 
     let created = writer.create_epic("New", "why", None).await.unwrap();
 
@@ -420,7 +420,7 @@ async fn a_new_epic_is_born_in_backlog() {
 /// a retry cannot duplicate it.
 #[tokio::test]
 async fn an_epic_born_with_feed_fields_is_one_write() {
-    let (writer, caller) = writer_echoing_epics();
+    let (writer, caller) = writer_with(RecordingCaller::default());
 
     let created = writer
         .create_epic_configured(
@@ -456,7 +456,7 @@ async fn an_epic_born_with_feed_fields_is_one_write() {
 /// subscription can find an epic its creator just made.
 #[tokio::test]
 async fn an_epic_create_carries_the_creator() {
-    let (writer, caller) = writer_echoing_epics();
+    let (writer, caller) = writer_with(RecordingCaller::default());
 
     writer.create_epic("New", "why", None).await.unwrap();
 
@@ -471,7 +471,11 @@ async fn an_epic_create_carries_the_creator() {
 /// epic was made, so a caller does not retry it into a duplicate.
 #[tokio::test]
 async fn a_created_epic_missing_from_the_view_is_an_error_naming_it() {
-    let (writer, caller) = writer_with(RecordingCaller::default());
+    // The created row lands in a view that is not this board's.
+    let (writer, caller) = writer_with(RecordingCaller {
+        rows: Some(Arc::new(crate::sync::SharedRows::new())),
+        ..RecordingCaller::default()
+    });
 
     let err = writer
         .create_epic("New", "why", None)

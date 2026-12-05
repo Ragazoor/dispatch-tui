@@ -124,8 +124,7 @@ fn return_pinned_agents(
             )
             .with_context(|| format!("could not return {agent} to {}", home.window))?;
             if let crate::dispatch::HomeTag::Stale(e) = tag {
-                // allow-warn-head: the head is clear_home_tag's context, its pane id folds to N
-                tracing::warn!("{e:#}");
+                tracing::warn!("a returned agent kept a stale home tag: {e:#}");
             }
         }
     }

@@ -68,11 +68,11 @@ for my $f (@ARGV) {
         next if join("", @lines[$from .. $line - 1]) =~ /allow-warn-head:/;
         (my $t = $msg) =~ s/\{\{|\}\}//g;
         my ($level, $head) = (0, $t);
-        for my $i (0 .. length($t) - 1) {
-            my $c = substr($t, $i, 1);
+        for my $k (0 .. length($t) - 1) {
+            my $c = substr($t, $k, 1);
             if ($c eq "{") { $level++ }
             elsif ($c eq "}") { $level-- }
-            elsif ($c eq ":" && $level == 0) { $head = substr($t, 0, $i); last }
+            elsif ($c eq ":" && $level == 0) { $head = substr($t, 0, $k); last }
         }
         $head =~ s/ [a-z_]+=.*//;
         print "$f:$line: \"$msg\"\n" if $head =~ /\{/;

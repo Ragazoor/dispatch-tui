@@ -77,10 +77,10 @@ fn names_gnome(desktop: &str) -> bool {
 /// The helpers to try, in order. The GNOME session manager is preferred on
 /// GNOME, because GNOME honours its inhibitors for screen lock and blanking;
 /// the generic systemd inhibitor is the fallback everywhere else. `desktops`
-/// holds the values of [`DESKTOP_VARS`] that are set. The GNOME helper (when it is the choice)
-/// comes first and `systemd-inhibit` behind it, so a refusal of the first
-/// (an ssh-started tmux server with the helper installed but no desktop
-/// session) is not the end (keep-awake.allium: RequestKeepAwake).
+/// holds the values of [`DESKTOP_VARS`] that are set. The GNOME helper (when
+/// it is the choice) comes first and `systemd-inhibit` behind it, so a refusal
+/// of the first (an ssh-started tmux server with the helper installed but no
+/// desktop session) is not the end (keep-awake.allium: RequestKeepAwake).
 pub fn hold_commands<S: AsRef<str>>(
     desktops: &[S],
     gnome_inhibit_on_path: bool,
@@ -334,12 +334,12 @@ fn describe_exit(stderr: &str, status: std::io::Result<std::process::ExitStatus>
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use tokio::sync::mpsc;
+
     fn first_choice<S: AsRef<str>>(desktops: &[S], gnome_inhibit_on_path: bool) -> HoldCommand {
         hold_commands(desktops, gnome_inhibit_on_path).swap_remove(0)
     }
-
-    use super::*;
-    use tokio::sync::mpsc;
 
     fn inner() -> Vec<String> {
         INNER.iter().map(|s| s.to_string()).collect()

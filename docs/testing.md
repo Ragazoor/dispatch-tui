@@ -329,7 +329,7 @@ The onboarding guide (`docs/guide/index.html`) is checked only on its keys: `src
 
 ## The embedding stub
 
-Every test, unit and integration alike, gets an embedding service that returns fixed vectors (`src/embeddings.rs::EmbeddingService`, `new_test` and `new_noop`). So a green `cargo test` proves nothing about loading and downloading the real model: a change to the `fastembed` version, its features or its TLS backend can break startup with the suite green. The same holds for any dependency whose only real use is at process startup.
+Every test, unit and integration alike, gets an embedding service that returns fixed vectors (`src/embeddings.rs::EmbeddingService::serving`: `new_test` in unit tests, `fixed_embeddings` in `tests/common/mod.rs`). So a green `cargo test` proves nothing about loading and downloading the real model: a change to the `fastembed` version, its features or its TLS backend can break startup with the suite green. The same holds for any dependency whose only real use is at process startup.
 
 To exercise the real path, add a temporary test under `tests/`. Integration tests compile the library without `cfg(test)`, so `EmbeddingService::new` is reachable there. Change into a fresh temporary directory before you construct it: the model cache (`.fastembed_cache/`) is relative to the working directory, and a warm cache skips the download. Assert that the vector has 384 values. Delete the test afterwards; it needs the network and takes about ten seconds. If it fails in a way that looks like the environment (a proxy, a corporate CA, no network) rather than your change, ask before you revert anything.
 

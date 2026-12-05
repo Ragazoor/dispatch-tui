@@ -476,9 +476,7 @@ async fn every_store_mutation_reaches_the_transport() {
         db.fail_interrupted_session_requests().await.unwrap();
     }
 
-    // The default caller's created epic never reaches the view: the call
-    // reached the transport.
-    let _ = db.create_epic("E", "", None).await;
+    db.create_epic("E", "", None).await.unwrap();
     db.patch_epic(EpicId(1), &crate::models::EpicPatch::new().title("e"))
         .await
         .unwrap();

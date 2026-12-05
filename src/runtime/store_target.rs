@@ -334,8 +334,7 @@ pub(super) fn watch_managed_store(
                     format!("The local store stopped saving and could not be restarted: {reason}")
                 }
             };
-            // allow-warn-head: both texts above have a static head
-            tracing::warn!("{text}");
+            tracing::warn!("the local store stopped saving: {text}");
             let _ = msg_tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
                 text,
             )));
