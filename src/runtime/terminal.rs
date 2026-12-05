@@ -68,7 +68,7 @@ pub(super) fn wait_for_terminal(
         events: libc::POLLIN,
         revents: 0,
     };
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "a timeout too long for poll waits as long as poll allows"
     )]
