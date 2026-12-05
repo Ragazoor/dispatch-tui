@@ -183,6 +183,10 @@ impl ProcessRunner for DeadlineRunner {
     fn agent_scope(&self) -> Option<crate::process::AgentScope> {
         // Past the deadline the launch goes unwrapped rather than spend the
         // probe and the cap read outside it.
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "past the deadline the launch goes unwrapped, as the comment above says"
+        )]
         let left = self.left("systemd-run").ok()?;
         // A decided answer costs nothing. The first probe can run three
         // subprocesses of 10 s each; with less time than that left it is

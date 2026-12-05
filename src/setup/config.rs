@@ -179,6 +179,10 @@ fn dispatch_entry(root: &Value) -> Option<&Value> {
 /// ask "is there a stale legacy entry?" without writing, and the two must agree
 /// about the answer (`startup.allium`'s `OneDefinitionOfOutOfDate`). An
 /// unreadable or absent file carries nothing to remove.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "an unreadable or absent file carries nothing to remove, as the doc says"
+)]
 pub fn has_dispatch_entry(mcp_path: &std::path::Path) -> bool {
     read_json_file(mcp_path)
         .ok()

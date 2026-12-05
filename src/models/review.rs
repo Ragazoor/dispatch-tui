@@ -64,6 +64,10 @@ impl ReviewDecision {
 // PR URL helpers
 // ---------------------------------------------------------------------------
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a parser: an input that does not parse answers None, which is this function's result"
+)]
 pub fn pr_number_from_url(url: &str) -> Option<i64> {
     url.split(['?', '#'])
         .next()

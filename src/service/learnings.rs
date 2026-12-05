@@ -32,11 +32,19 @@ use super::ServiceError;
 // it reports the whole citation as the offending substring, and an agent that
 // is told `src/feed/cycle.rs::run_feed_cycle` fixes the right thing faster than
 // one told `src/feed/cycle.rs`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static PATHSYM_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[A-Za-z0-9_./-]+\.rs::[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*")
         .unwrap_or_else(|e| unreachable!("PATHSYM_RE is a hardcoded pattern: {e}"))
 });
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static TYPESYM_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[A-Z][A-Za-z0-9]*(?:::[A-Za-z_][A-Za-z0-9_]*)+")
         .unwrap_or_else(|e| unreachable!("TYPESYM_RE is a hardcoded pattern: {e}"))
@@ -45,6 +53,10 @@ static TYPESYM_RE: LazyLock<Regex> = LazyLock::new(|| {
 // At least four underscores (five word segments) — the same threshold
 // check-doc-symbols.sh measured as the lowest value with zero false positives
 // across the docs/specs/ corpus.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static BARE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[a-z][a-z0-9]*(?:_[a-z0-9]+){4,}")
         .unwrap_or_else(|e| unreachable!("BARE_RE is a hardcoded pattern: {e}"))
@@ -53,6 +65,10 @@ static BARE_RE: LazyLock<Regex> = LazyLock::new(|| {
 // A call site: an identifier immediately followed by empty parentheses. Prose
 // does not produce this shape, so no carve-out is needed — not even for the
 // MCP tool names the bare-identifier rule deliberately lets through.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static CALL_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[A-Za-z_][A-Za-z0-9_]*\(\)")
         .unwrap_or_else(|e| unreachable!("CALL_RE is a hardcoded pattern: {e}"))
@@ -65,11 +81,19 @@ static CALL_RE: LazyLock<Regex> = LazyLock::new(|| {
 // They stay two patterns because the regex crate has no lookaround, so the
 // bracket has to be consumed rather than looked ahead at. Folding them into one
 // alternation with an optional bracket would reject a bare `main!` in prose.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static MACRO_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+!")
         .unwrap_or_else(|e| unreachable!("MACRO_RE is a hardcoded pattern: {e}"))
 });
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static MACRO_BRACKET_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[a-z_][a-z0-9_]*![\(\[\{]")
         .unwrap_or_else(|e| unreachable!("MACRO_BRACKET_RE is a hardcoded pattern: {e}"))
@@ -78,6 +102,10 @@ static MACRO_BRACKET_RE: LazyLock<Regex> = LazyLock::new(|| {
 // A candidate file reference: a token carrying an extension, optionally with
 // directory separators. Whether it is *rejected* depends on the two tests in
 // `find_file_reference` — this only finds the candidates.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static FILEISH_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[A-Za-z0-9_][A-Za-z0-9_./+-]*\.[A-Za-z][A-Za-z0-9]{0,9}")
         .unwrap_or_else(|e| unreachable!("FILEISH_RE is a hardcoded pattern: {e}"))
@@ -614,6 +642,10 @@ fn learning_epics<'a>(
     l: &'a Learning,
     tasks: &'a HashMap<TaskId, &crate::models::Task>,
 ) -> impl Iterator<Item = EpicId> + 'a {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a scope_ref that is not an epic id names no epic"
+    )]
     let scoped = (l.scope == LearningScope::Epic)
         .then(|| l.scope_ref.as_deref()?.parse().ok().map(EpicId))
         .flatten();

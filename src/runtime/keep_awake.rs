@@ -3,6 +3,7 @@
 use crate::notify::notify;
 use crate::tui::messages::KeepAwakeMessage;
 use crate::tui::types::Message;
+use crate::unpoisoned::Unpoisoned;
 
 impl super::TuiRuntime {
     /// Start the hold for request `generation`, replacing any earlier one.
@@ -20,14 +21,11 @@ impl super::TuiRuntime {
                 );
             },
         );
-        *self.keep_awake.lock().unwrap_or_else(|e| e.into_inner()) = Some(hold);
+        *self.keep_awake.lock_unpoisoned() = Some(hold);
     }
 
     /// Drop the hold, which releases it (ReleaseKeepAwake).
     pub(super) fn exec_release_keep_awake(&self) {
-        self.keep_awake
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
+        self.keep_awake.lock_unpoisoned().take();
     }
 }

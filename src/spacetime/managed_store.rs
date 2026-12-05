@@ -37,6 +37,7 @@
 //! a store it spawned, and stops it (or an adopted one, found through
 //! `ss`/`lsof`) with SIGTERM -- the CLI has no stop command.
 
+use crate::unpoisoned::Unpoisoned;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
@@ -252,7 +253,15 @@ enum HttpReply {
 /// with what status", and a client crate for one request would be the larger
 /// change. Reads only as far as the status line, so a server that keeps the
 /// connection open is still decided within `timeout`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a status line without a numeric code is not an HTTP reply"
+)]
 fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an address that does not resolve is not listening"
+    )]
     let Some(target) = address.to_socket_addrs().ok().and_then(|mut a| a.next()) else {
         return HttpReply::NotListening;
     };
@@ -302,8 +311,20 @@ fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
 /// (capped). `None` for anything else. The database's description is small, so
 /// the cap is generous; the body is searched, not decoded, so a chunked reply
 /// reads the same as a plain one.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a probe: any failure answers None, \"no body\""
+)]
 fn http_get_body(address: &str, path: &str, timeout: Duration) -> Option<String> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a probe: any failure answers None, \"no body\""
+    )]
     let target = address.to_socket_addrs().ok()?.next()?;
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a probe: any failure answers None, \"no body\""
+    )]
     let mut stream = TcpStream::connect_timeout(&target, timeout).ok()?;
     stream.set_read_timeout(Some(timeout)).ok()?;
     stream.set_write_timeout(Some(timeout)).ok()?;
@@ -312,6 +333,10 @@ fn http_get_body(address: &str, path: &str, timeout: Duration) -> Option<String>
     let mut seen = Vec::new();
     stream.take(64 * 1024).read_to_end(&mut seen).ok()?;
     let text = String::from_utf8_lossy(&seen).into_owned();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a probe: any failure answers None, \"no body\""
+    )]
     let code = text.split_whitespace().nth(1)?.parse::<u16>().ok()?;
     (code == 200).then_some(text)
 }
@@ -639,7 +664,15 @@ pub fn listener_pids(runner: &dyn ProcessRunner, address: &str) -> Result<Vec<u3
 }
 
 /// The process group `pid` is in, from `ps`; `None` when `ps` cannot say.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a parser: an input that does not parse answers None, which is this function's result"
+)]
 pub fn process_group_of(runner: &dyn ProcessRunner, pid: u32) -> Option<u32> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a failed helper answers None, the caller's \"unknown\""
+    )]
     let out = runner
         .run_with_timeout(
             "ps",
@@ -886,6 +919,10 @@ impl SpacetimeManagedStore {
 
     /// `kill` with `args`: whether it succeeded, `None` when it could not be
     /// run or timed out.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a kill that could not run did not succeed, which is what None-to-false says"
+    )]
     fn kill(&self, args: &[&str]) -> Option<bool> {
         self.runner
             .run_with_timeout("kill", args, HELPER_TIMEOUT)
@@ -909,6 +946,10 @@ pub fn parse_ss_pids(output: &str) -> Vec<u32> {
 }
 
 /// The pids in `lsof -t` output: one per line.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "lsof prints a header and other lines that are not pids"
+)]
 pub fn parse_lsof_pids(output: &str) -> Vec<u32> {
     let mut pids: Vec<u32> = Vec::new();
     for pid in output.lines().filter_map(|l| l.trim().parse::<u32>().ok()) {
@@ -1016,6 +1057,10 @@ impl ManagedStorePorts for SpacetimeManagedStore {
         }
         argv.extend(["login", "show"].map(String::from));
         let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "a failed spacetime call answers None, the caller's \"unknown\""
+        )]
         let output = self
             .runner
             .run_with_timeout("spacetime", &args, SUBPROCESS_TIMEOUT)
@@ -1336,9 +1381,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    mutex.lock_unpoisoned()
 }
 
 // ---------------------------------------------------------------------------
@@ -1586,6 +1629,10 @@ impl ManagedStore {
     /// `StopTheManagedStoreWhenTheBoardExits`: `close` releases the board's
     /// own connection, and the stop follows once it finishes or `bound`
     /// passes, whichever is first. Returns what [`Self::stop_on_exit`] does.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a stop that panicked did not stop the store, which is what false says"
+    )]
     pub async fn stop_on_exit_after_closing(
         self: &Arc<Self>,
         close: impl std::future::Future<Output = ()>,

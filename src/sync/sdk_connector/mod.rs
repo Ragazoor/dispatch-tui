@@ -37,6 +37,7 @@ mod tests;
 pub use callers::SdkReducerCaller;
 pub(in crate::sync) use queries::subscription_queries;
 
+use crate::unpoisoned::Unpoisoned;
 use spacetimedb_sdk::{DbContext as _, SubscriptionHandle as _};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -122,7 +123,7 @@ impl SpacetimeSdkConnector {
         connection: Arc<DbConnection>,
         closed: oneshot::Receiver<()>,
     ) -> bool {
-        let mut slot = self.connection.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = self.connection.lock_unpoisoned();
         if self.released.load(Ordering::SeqCst) {
             #[allow(
                 clippy::let_underscore_must_use,
@@ -149,7 +150,7 @@ impl SpacetimeSdkConnector {
         // succeeded — which would take the board down one step after it came up.
         self.take_dropped();
         self.supersede_subscription();
-        *self.closed.lock().unwrap_or_else(|e| e.into_inner()) = Some(closed);
+        *self.closed.lock_unpoisoned() = Some(closed);
         *slot = Some(connection);
         true
     }
@@ -159,11 +160,7 @@ impl SpacetimeSdkConnector {
     /// Unsubscribing consumes the handle, which is why the previous one has to
     /// be kept rather than dropped — see the field's own comment.
     pub(super) fn replace_subscription(&self, handle: SubscriptionHandle) {
-        let previous = self
-            .subscription
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .replace(handle);
+        let previous = self.subscription.lock_unpoisoned().replace(handle);
         if let Some(previous) = previous {
             #[allow(
                 clippy::let_underscore_must_use,
@@ -180,10 +177,7 @@ impl SpacetimeSdkConnector {
     /// clearing a stale one on install and on disconnect — because each was
     /// otherwise four lines with its own `#[allow]`.
     pub(super) fn take_dropped(&self) -> Option<String> {
-        self.dropped
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
+        self.dropped.lock_unpoisoned().take()
     }
 
     /// No subscription watched so far is current any more.
@@ -195,15 +189,12 @@ impl SpacetimeSdkConnector {
     /// under the lock `install` clears the rows under, so the flag belongs
     /// to the connection it comes with.
     pub(super) fn current_and_seeded(&self) -> Option<(Arc<DbConnection>, bool)> {
-        let slot = self.connection.lock().unwrap_or_else(|e| e.into_inner());
+        let slot = self.connection.lock_unpoisoned();
         slot.clone()
             .map(|connection| (connection, self.rows.is_seeded()))
     }
 
     pub(super) fn current(&self) -> Option<Arc<DbConnection>> {
-        self.connection
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.connection.lock_unpoisoned().clone()
     }
 }

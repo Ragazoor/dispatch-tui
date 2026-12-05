@@ -113,6 +113,10 @@ pub(in crate::tui::ui::kanban) fn render_work_package_picker_overlay(
     };
 
     let ceiling = area.height.saturating_sub(4).max(BORDER_ROWS + 2);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "saturates: a count past the type's range draws at its maximum"
+    )]
     let wanted = u16::try_from(rows.len() + footer.len() + 1)
         .unwrap_or(u16::MAX)
         .saturating_add(BORDER_ROWS);

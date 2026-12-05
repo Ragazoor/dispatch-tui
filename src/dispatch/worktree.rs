@@ -296,6 +296,10 @@ fn ensure_local_base_resolves(
     // a commit can be reached under this name, which is exactly what
     // `git worktree add` is about to ask.
     let peeled = format!("{base}^{{commit}}");
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a probe that could not be spawned defers to git worktree add, which fails clearly on a real absence"
+    )]
     let resolves = git_in(
         runner,
         repo_path,
@@ -625,7 +629,14 @@ pub(super) fn ensure_worktrees_excluded(repo_path: &str) {
     };
     let info = common_dir.join("info");
     let exclude = info.join("exclude");
-    let existing = fs::read_to_string(&exclude).unwrap_or_default();
+    let existing = match fs::read_to_string(&exclude) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => {
+            tracing::warn!(%error, repo_path, "could not read info/exclude; leaving it as it is");
+            return;
+        }
+    };
     if existing.lines().any(|line| line.trim() == RULE) {
         return;
     }
@@ -1128,7 +1139,15 @@ fn delete_leftover_worktree_dir(repo: &str, worktree_path: &str, git_reported: b
     // resolves no symlinks (nor, on Unix, `..` — which is what `lexical_path`
     // is for). With no working directory to resolve against, comparing the
     // paths as given is the narrow answer, so the bound never widens.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "with no working directory the paths are compared as given, which never widens the bound"
+    )]
     let target = std::path::absolute(&target).unwrap_or(target);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "with no working directory the paths are compared as given, which never widens the bound"
+    )]
     let root = std::path::absolute(&root).unwrap_or(root);
     if !target.starts_with(&root) || target == root {
         anyhow::bail!(

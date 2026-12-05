@@ -46,6 +46,16 @@ fn ensure_worktrees_excluded_is_idempotent() {
 }
 
 #[test]
+fn an_exclude_file_that_cannot_be_read_keeps_its_rules() {
+    let (_dir, repo) = repo();
+    let exclude = format!("{repo}/.git/info/exclude");
+    let not_utf8 = b"own-rule/\n\xff\xfe\n".to_vec();
+    std::fs::write(&exclude, &not_utf8).unwrap();
+    ensure_worktrees_excluded(&repo);
+    assert_eq!(std::fs::read(&exclude).unwrap(), not_utf8);
+}
+
+#[test]
 fn add_worktree_refuses_to_reset_a_branch_holding_unpushed_commits() {
     let (_dir, repo) = repo();
     git(Path::new(&repo), &["branch", "1-x"]);

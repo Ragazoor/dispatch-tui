@@ -21,4 +21,8 @@ disallowed-methods = [
     { path = "tokio::process::Child::wait_with_output", reason = "unbounded wait: wrap it in tokio::time::timeout" },
     { path = "tokio::process::Command::output", reason = "unbounded wait: wrap it in tokio::time::timeout" },
     { path = "tokio::process::Command::status", reason = "unbounded wait: wrap it in tokio::time::timeout" },
+    { path = "core::result::Result::ok", reason = "drops the error: handle it, or say why it carries nothing in an #[allow(.., reason)]" },
+    { path = "core::result::Result::unwrap_or", reason = "drops the error: handle it, or say why it carries nothing in an #[allow(.., reason)]" },
+    { path = "core::result::Result::unwrap_or_default", reason = "drops the error: handle it, or say why it carries nothing in an #[allow(.., reason)]" },
+    { path = "core::result::Result::unwrap_or_else", reason = "the fallback must handle the error: say where it goes in an #[allow(.., reason)]" },
 ]

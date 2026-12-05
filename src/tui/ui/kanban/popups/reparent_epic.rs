@@ -218,6 +218,10 @@ pub(in crate::tui) fn tree_state_at(
     state
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "an epic whose children collide is drawn without them"
+)]
 fn build_epic_nodes(
     epics: &[&Epic],
     eligible_ids: &HashSet<EpicId>,

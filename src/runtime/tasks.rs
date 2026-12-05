@@ -47,6 +47,10 @@ impl TuiRuntime {
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "the panic becomes the error returned"
+            )]
             let result = repo_path.and_then(|repo_path| {
                 std::panic::catch_unwind(|| {
                     crate::dispatch::trust_at(&claude_json_path, &repo_path)
@@ -68,6 +72,10 @@ impl TuiRuntime {
         let claude_json_path = self.claude_json_path.clone();
         let tx = self.msg_tx.clone();
         tokio::task::spawn_blocking(move || {
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "the panic becomes the error returned"
+            )]
             let result = repo_path.and_then(|repo_path| {
                 std::panic::catch_unwind(|| {
                     crate::dispatch::is_trusted_at(&claude_json_path, &repo_path)
@@ -873,6 +881,10 @@ impl TuiRuntime {
     }
 
     /// [`Self::expand_home`], showing a failure on the board.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the map_err above shows the error on the board"
+    )]
     fn expand_home_or_report(&self, app: &mut App, path: &str) -> Option<String> {
         self.expand_home(path)
             .map_err(|e| {

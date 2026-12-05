@@ -69,6 +69,10 @@ pub fn pin_store_identity(data_dir: &Path, identity: &str) -> bool {
 
 /// The database identity in the store's reply to `GET /v1/database/<name>`.
 pub fn parse_database_identity(body: &str) -> Option<String> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     let value: serde_json::Value = serde_json::from_str(body).ok()?;
     let identity = value
         .get("database_identity")?
@@ -82,6 +86,10 @@ pub fn parse_database_identity(body: &str) -> Option<String> {
 /// nothing listening, no such database, a certificate the board does not
 /// trust, or a reply without an identity. Blocking; bounded by `timeout` for
 /// the whole exchange. `StoreIdentityPin.store_database_identity`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a probe: an unreadable body answers None"
+)]
 pub fn fetch_store_database_identity(
     server: &str,
     database: &str,
@@ -96,6 +104,10 @@ pub fn fetch_store_database_identity(
         .http_status_as_error(false)
         .build()
         .into();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a probe: an unreachable store answers None"
+    )]
     let mut reply = agent
         .get(format!("{server}/v1/database/{database}"))
         .call()

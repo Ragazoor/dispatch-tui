@@ -1,6 +1,7 @@
 //! Opening, installing and tearing down the connection, and the
 //! [`StoreConnector`] impl over it.
 
+use crate::unpoisoned::Unpoisoned;
 use async_trait::async_trait;
 use spacetimedb_sdk::{DbContext, Identity, SubscriptionHandle as _, Table as _};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -60,7 +61,7 @@ impl SpacetimeSdkConnector {
                         || "the store closed the connection".to_string(),
                         |e| e.to_string(),
                     );
-                    let mut slot = on_drop.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut slot = on_drop.lock_unpoisoned();
                     // First writer wins. A reconnect clears the slot, so a
                     // value already here is this same outage — and the first
                     // reason is the one that explains it.
@@ -146,11 +147,7 @@ impl StoreConnector for SpacetimeSdkConnector {
 
     async fn disconnect(&self) {
         self.supersede_subscription();
-        let previous = self
-            .connection
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
+        let previous = self.connection.lock_unpoisoned().take();
         if let Some(connection) = previous {
             #[allow(
                 clippy::let_underscore_must_use,
@@ -175,7 +172,7 @@ impl StoreConnector for SpacetimeSdkConnector {
                 self.disconnect().await;
                 // Taken after the disconnect, which waits out an install in
                 // flight, so it is the closed signal of what was disconnected.
-                let closed = self.closed.lock().unwrap_or_else(|e| e.into_inner()).take();
+                let closed = self.closed.lock_unpoisoned().take();
                 if let Some(closed) = closed {
                     #[allow(
                         clippy::let_underscore_must_use,
@@ -190,10 +187,7 @@ impl StoreConnector for SpacetimeSdkConnector {
     }
 
     async fn take_drop(&self) -> Option<String> {
-        self.dropped
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
+        self.dropped.lock_unpoisoned().take()
     }
 
     async fn subscribe(&self, request: &SubscriptionRequest) -> Result<(), ConnectError> {
@@ -280,7 +274,7 @@ impl SubscriptionWatch {
         if !self.applied.load(Ordering::SeqCst) || !self.is_current() {
             return;
         }
-        let mut slot = self.dropped.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = self.dropped.lock_unpoisoned();
         slot.get_or_insert_with(|| {
             format!("the store dropped this board's subscription: {reason}")
         });

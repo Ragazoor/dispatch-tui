@@ -536,6 +536,10 @@ impl FeedRunner {
     /// The epics to consider this tick, or `None` when there is nothing to poll
     /// (no epic has a feed command, or the epics could not be listed). Keeps the
     /// "any feed commands" cache and `last_run` in step with the board.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a closed channel re-queries rather than trust a cache nothing can invalidate"
+    )]
     async fn list_epics_for_tick(&mut self) -> Option<Vec<crate::models::Epic>> {
         // Invalidate the cache if an EpicChanged signal arrived since last tick.
         if self.epic_changed_rx.has_changed().unwrap_or(true) {

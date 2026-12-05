@@ -397,6 +397,10 @@ pub(crate) fn drain_commit_reads(
 /// Read the agent's commits on their own timer from a worker thread and send
 /// each read to the render loop. Only news is sent, and a failure always is.
 /// The thread ends when the loop drops its receiver.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "remembers only the last good read; the error itself is sent on the next line"
+)]
 fn spawn_commit_list_poller(root: PathBuf, base_branch: String) -> CommitReads {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {

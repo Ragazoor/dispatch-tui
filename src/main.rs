@@ -836,6 +836,10 @@ fn write_snapshot(out: &str, snapshot: &dispatch_tui::spacetime::Snapshot) -> Re
 
 /// The home directory `~` in a command's path argument expands against.
 /// `None` when `$HOME` is unusable, which leaves `~` as typed.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "an unusable $HOME leaves ~ as typed"
+)]
 fn cli_home() -> Option<String> {
     dispatch_tui::setup::home_dir()
         .ok()
@@ -980,9 +984,17 @@ fn cmd_toggle_agent_tree_pane(data_dir: Option<&std::path::Path>, window: String
 /// Everything else falls through to the multi-thread runtime and [`run_async`].
 /// A subcommand added later therefore lands on the general path by default —
 /// correct, merely unoptimised.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a command that does not need the data directory runs without it"
+)]
 fn main() -> Result<()> {
     use clap::{CommandFactory, FromArgMatches};
     let matches = Cli::command().get_matches();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "clap prints its own error and exits"
+    )]
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     if is_pane_command(&cli.command) {
         cli.data_dir = pane_data_dir(

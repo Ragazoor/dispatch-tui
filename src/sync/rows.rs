@@ -32,6 +32,7 @@
 //! otherwise idle — the connection loop still wakes on its own interval to
 //! collect a reported drop — but nothing re-reads these rows speculatively.)
 
+use crate::unpoisoned::RwUnpoisoned;
 use std::collections::BTreeMap;
 use std::sync::RwLock;
 
@@ -557,7 +558,7 @@ impl SharedRows {
     /// connect and every disconnect, so on a board with no rows that was a
     /// guaranteed spurious redraw per reconnect.
     fn write(&self, f: impl FnOnce(&mut Rows) -> bool) {
-        let mut rows = self.rows.write().unwrap_or_else(|e| e.into_inner());
+        let mut rows = self.rows.write_unpoisoned();
         let moved = f(&mut rows);
         drop(rows);
         if moved {
@@ -586,7 +587,7 @@ impl SharedRows {
     }
 
     fn read<T>(&self, f: impl FnOnce(&Rows) -> T) -> T {
-        let rows = self.rows.read().unwrap_or_else(|e| e.into_inner());
+        let rows = self.rows.read_unpoisoned();
         f(&rows)
     }
 

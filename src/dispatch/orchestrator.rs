@@ -57,6 +57,10 @@ pub struct OrchestratorLaunch<'a> {
 ///
 /// A window of the same name left from an earlier session is closed first:
 /// the store says no session is live, so nothing in it is wanted.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "an unreadable trust answer re-trusts the directory, and trust_at reports its own failure"
+)]
 pub fn launch_orchestrator(
     launch: &OrchestratorLaunch<'_>,
     runner: &dyn ProcessRunner,

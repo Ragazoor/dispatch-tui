@@ -210,6 +210,10 @@ impl ConfigArtefact {
     /// An artefact that cannot be read is not current. The writer's own error
     /// is a better report than a read error here, and reporting drift costs the
     /// operator a prompt rather than a silently skipped update.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an unreadable plugin directory reads as needing the update, which reinstalls it"
+    )]
     fn is_current(self, ctx: &ConfigContext<'_>) -> bool {
         let paths = ctx.paths;
         match self {

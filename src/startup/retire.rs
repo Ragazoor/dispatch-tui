@@ -173,6 +173,10 @@ pub(super) fn pane_process_alive(pid: u32) -> bool {
         };
         let mut fields = rest.split_whitespace();
         let state = fields.next();
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "a malformed stat line is not this session"
+        )]
         let session = fields.nth(2).and_then(|f| f.parse::<u32>().ok());
         session == Some(pid) && state != Some("Z")
     })
@@ -227,6 +231,10 @@ fn session_state_after_retire(
 /// Bounded and best-effort: anything still there at the deadline is left to the
 /// window read-back, which reports `BoardWindowSurvived` for a pane and
 /// otherwise lets the launch's own port claim speak.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "an unreadable pane list assumes the pane is still listed, so the wait goes on to the pid check"
+)]
 fn await_pane_gone(
     pane: &PaneId,
     pid: Option<u32>,

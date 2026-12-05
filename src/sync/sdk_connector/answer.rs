@@ -1,6 +1,7 @@
 //! Waiting on the store's answer: the shared one-shot, the send, and the
 //! timeout.
 
+use crate::unpoisoned::Unpoisoned;
 use anyhow::anyhow;
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
@@ -24,7 +25,7 @@ pub(super) fn answer_once<T: Send + 'static>() -> (
     let (tx, rx) = oneshot::channel();
     let slot = Arc::new(Mutex::new(Some(tx)));
     let answer = move |value: T| {
-        let sender = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let sender = slot.lock_unpoisoned().take();
         if let Some(tx) = sender {
             fire(tx, value);
         }

@@ -143,6 +143,10 @@ pub(crate) fn abort(runner: &dyn ProcessRunner, dir: &str, operation: &str, time
 ///
 /// Returns a description of the abort's failure, if it ran and failed, for the
 /// caller to report beside the error that made the abort necessary.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a failed probe means no merge to abort"
+)]
 pub(crate) fn abort_merge_if_in_progress(
     runner: &dyn ProcessRunner,
     dir: &str,
@@ -476,6 +480,10 @@ pub(crate) fn count_left_right(
     range: &str,
     timeout: Duration,
 ) -> Option<AheadBehind> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a failed rev-list answers None, the caller's \"unknown\""
+    )]
     let output = git_checked(
         runner,
         dir,
@@ -485,7 +493,15 @@ pub(crate) fn count_left_right(
     .ok()?;
     let stdout = crate::process::stdout_str(&output);
     let mut fields = stdout.split_whitespace();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     let ahead = fields.next()?.parse().ok()?;
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     let behind = fields.next()?.parse().ok()?;
     if fields.next().is_some() {
         // More than two counts is not output this command produces; refusing to

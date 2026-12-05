@@ -103,6 +103,10 @@ pub fn resolve_host_label_interactively(
 /// variable, then to a fixed placeholder — this must never fail startup, and
 /// must never be empty, since an empty default would make the prompt's
 /// accept-with-enter path indistinguishable from a blank answer.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "an unreadable hostname file falls back to the next source; an unset or non-UTF-8 variable counts as unset"
+)]
 pub(crate) fn machine_hostname() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .ok()

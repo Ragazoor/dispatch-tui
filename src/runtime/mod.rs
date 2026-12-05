@@ -729,6 +729,10 @@ fn wire_tmux_for_tui(
     // calls would be described by neither answer. See
     // `tmux::current_window_context`.
     let here = tmux::current_window_context(self_pane.as_ref(), tmux_runner);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the error is pushed to setup_errors below"
+    )]
     let original_window_name = here
         .as_ref()
         .ok()
@@ -737,6 +741,10 @@ fn wire_tmux_for_tui(
         .as_ref()
         .map_or(String::new(), |c| c.session_name.clone());
     // A rename scoped to an unknown session has nothing to scope it.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the error is pushed to setup_errors below"
+    )]
     let rename_pane = here.as_ref().ok().and(self_pane.as_ref());
     let (prefix_keys, mut setup_errors) =
         setup_tmux_for_tui(&session, rename_pane, keys, tmux_runner);
@@ -1329,6 +1337,10 @@ impl TuiRuntime {
 
 impl Drop for TuiRuntime {
     fn drop(&mut self) {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "a poisoned task list has nothing left to abort"
+        )]
         let tasks = self
             .background_tasks
             .get_mut()
@@ -1500,6 +1512,10 @@ async fn load_board_filter(db: &dyn store::SettingsStore, app: &mut App) {
     let saved = store::load_saved_board_filter(db).await;
     app.set_repo_filter(saved.repos);
     app.set_repo_filter_mode(saved.mode);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a malformed saved hide-list hides nothing (board-layout.allium); the next save rewrites it"
+    )]
     let packages: Vec<i64> = match db.get_setting_string(HIDDEN_PACKAGES_KEY).await {
         Ok(Some(val)) => serde_json::from_str(&val).unwrap_or_default(),
         _ => vec![],

@@ -13,6 +13,7 @@
 //! the restart sweep.
 
 use super::*;
+use crate::unpoisoned::Unpoisoned;
 
 /// What the reactor needs, cloned into the row pump so a pushed row is served
 /// without going through the event loop.
@@ -114,7 +115,7 @@ impl SessionHost {
     }
 
     fn observer(&self) -> std::sync::MutexGuard<'_, crate::dispatch::SessionRequestObserver> {
-        self.observer.lock().unwrap_or_else(|e| e.into_inner())
+        self.observer.lock_unpoisoned()
     }
 
     async fn serve_one(self, row: models::SessionRequest) {

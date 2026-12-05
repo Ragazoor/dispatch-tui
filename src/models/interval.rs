@@ -85,6 +85,10 @@ pub fn parse_interval_secs(raw: &str) -> Option<i64> {
     if !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     let value: i64 = digits.parse().ok()?;
     // Overflow is a parse failure, not a saturation: `"9999999999999999999d"`
     // must be refused rather than quietly becoming i64::MAX seconds.

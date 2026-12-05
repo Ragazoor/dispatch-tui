@@ -587,6 +587,7 @@ fn open_files_fingerprint(
             fingerprint.push_str(&format!("\0untracked {}", path.display()));
             match std::fs::metadata(root.join(path)) {
                 Ok(meta) => {
+                    #[allow(clippy::disallowed_methods, reason = "a clock before 1970 counts as 0")]
                     let mtime = meta
                         .modified()
                         .ok()

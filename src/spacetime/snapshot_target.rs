@@ -8,6 +8,7 @@
 //! Spec: `docs/specs/spacetime-seed.allium` — `IdSequence` and the
 //! `BurnIdSequences` rule.
 
+use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
 use async_trait::async_trait;
 use std::collections::BTreeMap;
@@ -285,7 +286,7 @@ impl MemoryStore {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, MemoryState> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        self.state.lock_unpoisoned()
     }
 }
 

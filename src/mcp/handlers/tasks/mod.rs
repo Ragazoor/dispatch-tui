@@ -437,6 +437,10 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
         state.db.orchestrator_log_of_task(task.id),
         state.db.task_changes_of(&one_task)
     );
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the read error is shown by the caller from the same result"
+    )]
     let covering_orchestrators: Vec<_> = covered_by
         .as_ref()
         .ok()

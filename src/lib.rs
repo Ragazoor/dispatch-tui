@@ -52,6 +52,7 @@ mod test_log;
 pub(crate) mod text;
 pub mod tmux;
 pub mod tui;
+mod unpoisoned;
 pub mod worktree_admin;
 
 /// A `$HOME` *value* that names a home directory: non-empty and absolute.
@@ -67,6 +68,10 @@ pub(crate) fn usable_home(home: Option<&str>) -> Option<&str> {
 /// `storage.allium: DataDirectory`'s default, or an error naming the home
 /// directory when there is none. Resolve it at the edge of a command that
 /// needs it and pass the result inward.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "an unset or non-UTF-8 variable counts as unset"
+)]
 pub fn default_data_dir() -> anyhow::Result<std::path::PathBuf> {
     data_dir_from(
         std::env::var_os("XDG_DATA_HOME"),

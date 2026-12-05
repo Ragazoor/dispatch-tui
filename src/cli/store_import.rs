@@ -78,6 +78,10 @@ pub fn data_dir_in_use(
 
 /// The canonical spelling of `path` when it exists, else the path without a
 /// trailing slash.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a path that cannot be resolved is compared as typed"
+)]
 fn canonical_or_raw(path: &str) -> String {
     std::fs::canonicalize(path)
         .map(|p| p.to_string_lossy().into_owned())
@@ -93,6 +97,10 @@ fn default_spacetime_data_dir() -> Result<PathBuf> {
         .unwrap_or_else(|| PathBuf::from("spacetime/data")))
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a process that exits while being listed has no command line to match"
+)]
 fn running_command_lines() -> Vec<String> {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return Vec::new();

@@ -19,6 +19,7 @@
 //! these two subcommands, in the same way `gh` already is for PR polling. It is
 //! not needed to run the board.
 
+use crate::unpoisoned::Unpoisoned;
 use anyhow::{anyhow, bail, Context, Result};
 use async_trait::async_trait;
 use std::collections::HashMap;
@@ -118,12 +119,7 @@ impl SpacetimeCliStore {
     /// this costs a round trip rather than a table scan — and works on the empty
     /// table a restore is usually aimed at.
     fn column_shapes(&self, table: SharedTable) -> Result<Arc<Vec<ColumnShape>>> {
-        if let Some(shapes) = self
-            .shapes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&table)
-        {
+        if let Some(shapes) = self.shapes.lock_unpoisoned().get(&table) {
             return Ok(Arc::clone(shapes));
         }
         let stdout = self.spacetime(&[
@@ -138,8 +134,7 @@ impl SpacetimeCliStore {
                 .with_context(|| format!("failed to read {}'s schema", table.name()))?,
         );
         self.shapes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .lock_unpoisoned()
             .insert(table, Arc::clone(&shapes));
         Ok(shapes)
     }
@@ -389,8 +384,7 @@ impl SnapshotTarget for SpacetimeCliStore {
                 .with_context(|| format!("failed to read {}'s schema", table.name()))?,
         );
         self.shapes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .lock_unpoisoned()
             .insert(table, Arc::clone(&shapes));
 
         let raw_rows = result

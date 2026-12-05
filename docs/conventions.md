@@ -454,9 +454,9 @@ Because the record is one more `Command` in the returned vec, a test that assert
 
 ## Intentional `let _ =`
 
-`let _ = expr` silences the `#[must_use]` warning on a result or value. The one sanctioned pattern is:
+`let _ = expr` silences the `#[must_use]` warning on a result or value. `clippy::let_underscore_must_use` is on, so outside test code every `let _ =` on a `#[must_use]` value carries `#[allow(clippy::let_underscore_must_use, reason = "...")]`, and the reason says why nothing is lost.
 
-- **Fire-and-forget channel sends** — `let _ = tx.send(BoardEvent::Refresh)` in `src/mcp/mod.rs`: the send can only fail if the receiver has dropped (TUI exited), which is fine to ignore
+- **Channel sends** go through `src/notify.rs::notify` for a tokio `UnboundedSender`: a send fails only once the receiver has shut down. Oneshot, `watch` and `std` senders keep a reasoned allow at the site.
 
 **Do not use it to discard a DB write's `Result`.** A second write that completes an entity (e.g. the follow-up `patch_epic` in `EpicService::create_epic` that applies `sort_order` / `feed_command` / `feed_interval_secs`) is part of the operation, not a "non-critical" extra: swallowing its error returns a success the caller can't trust. Propagate with `?`, and re-read (or otherwise refresh) so the returned entity reflects the write rather than the pre-patch insert result.
 
@@ -539,6 +539,10 @@ The service keeps only the existence check on the proposed parent (a `NotFound` 
 Custom lint rules are configured in `[lints.clippy]` in `Cargo.toml`. The pre-push hook enforces them via `cargo clippy --all-targets -- -D warnings` — note there is **no** `--fix`; the hook checks, it does not rewrite your source. When you discover a pattern worth enforcing, add a new entry with a structured comment explaining why. Consult the `/lint` skill for the full workflow.
 
 **A clean incremental `cargo clippy` is not evidence a lint stopped firing.** Clippy does not re-emit warnings for crates it did not recompile, so after removing an `#[allow]` — or making any change whose whole point is that a lint no longer fires — an incremental run prints nothing whether or not the lint would still fire. Run `cargo clean -p dispatch-tui` first when the clean result *is* the thing you are asserting. (Editing the file usually recompiles the crate, but "usually" is not a verification strategy; the failure mode here is a confidently wrong conclusion, not an error.)
+
+### Dropped errors: `disallowed-methods` on `Result`
+
+`clippy.toml` bans `Result::ok`, `unwrap_or`, `unwrap_or_default` and `unwrap_or_else`: each turns an error into a value with no trace. Handle the error, or put `#[allow(clippy::disallowed_methods, reason = "...")]` on the narrowest `let` or function, saying where the error goes or why it carries nothing (a parser whose `None` is its answer, a saturating cast, a closure that logs). `Option`'s methods are not covered. A lock goes through `src/unpoisoned.rs::Unpoisoned` (`lock_unpoisoned`, and `RwUnpoisoned` for an `RwLock`), not `lock().unwrap_or_else(PoisonError::into_inner)`. Test code is exempt, as for the child-wait bans: `src/lib.rs` allows both lints under `cfg(test)`. The `spacetime/module` crate is not linted by clippy in any gate, so the ban does not reach it yet.
 
 ## Visibility convention
 

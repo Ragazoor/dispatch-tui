@@ -1,5 +1,6 @@
 use super::*;
 use crate::notify::notify;
+use crate::unpoisoned::Unpoisoned;
 
 use crate::tui::messages::{EnterFailure, SplitMessage};
 
@@ -10,10 +11,7 @@ impl TuiRuntime {
     ///
     /// See `SplitPane.restores_in_flight` in `docs/specs/split-pane.allium`.
     pub(super) fn track_split_restore(&self, handle: tokio::task::JoinHandle<()>) {
-        let mut slot = self
-            .split_restores
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut slot = self.split_restores.lock_unpoisoned();
         slot.retain(|h| !h.is_finished());
         slot.push(handle);
     }
@@ -21,10 +19,7 @@ impl TuiRuntime {
     /// Take the outstanding split-pane restores. Called once, by shutdown, on
     /// its way to `await_split_restores`.
     pub(super) fn take_split_restores(&self) -> Vec<tokio::task::JoinHandle<()>> {
-        let mut slot = self
-            .split_restores
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut slot = self.split_restores.lock_unpoisoned();
         std::mem::take(&mut *slot)
     }
 

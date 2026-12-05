@@ -179,7 +179,15 @@ pub(crate) fn build_command(snapshot_path: &Path, chain: Option<&str>) -> String
 /// `dispatch statusline` invocation. Chaining to ourselves would loop; the
 /// honest outcome is an empty status line, with the reporter still running.
 pub(crate) fn discover_chain(claude_dir: &Path) -> Option<String> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "no readable settings means no chain to discover; the status line still reports"
+    )]
     let text = std::fs::read_to_string(claude_dir.join("settings.json")).ok()?;
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "no readable settings means no chain to discover; the status line still reports"
+    )]
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;
     let command = value
         .get("statusLine")?

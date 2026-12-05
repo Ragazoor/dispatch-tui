@@ -31,6 +31,10 @@ fn serve_requests<F>(rx: std::sync::mpsc::Receiver<EmbedMsg>, mut embed_texts: F
 where
     F: FnMut(Vec<&str>) -> Result<Vec<Vec<f32>>>,
 {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the panic becomes the error returned"
+    )]
     let mut run = |texts: Vec<&str>| -> Result<Vec<Vec<f32>>> {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| embed_texts(texts)))
             .unwrap_or_else(|_| Err(anyhow::anyhow!("embedding model panicked")))

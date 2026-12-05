@@ -29,6 +29,10 @@ pub(super) struct KeybindingSearchArgs {
     pub(super) query: Option<String>,
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "serializing plain JSON values cannot fail"
+)]
 pub(crate) async fn handle_keybinding_search(
     state: &McpState,
     id: Option<Value>,
@@ -63,6 +67,10 @@ pub(crate) async fn handle_keybinding_search(
                 })
             })
             .collect();
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "serializing plain JSON values cannot fail"
+        )]
         let mut text = serde_json::to_string(&index).unwrap_or_else(|_| "[]".to_string());
         let errors = &state.key_table.errors;
         if errors.is_empty() {
@@ -171,6 +179,10 @@ pub(crate) async fn handle_keybinding_search(
         );
         return JsonRpcResponse::ok(id, json!({ "content": [{ "type": "text", "text": text }] }));
     }
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "serializing plain JSON values cannot fail"
+    )]
     let mut text = serde_json::to_string(&groups).unwrap_or_else(|_| "[]".to_string());
     let pending_shown = groups.iter().any(|g| {
         g["bindings"]
@@ -283,6 +295,10 @@ pub(crate) async fn handle_keybinding_set(
         format!("{} already says this; nothing was written:", file.display())
     };
     for row in &outcome.rows {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "serializing plain JSON values cannot fail"
+        )]
         let keys = serde_json::to_string(&row.keys).unwrap_or_default();
         if row.restored {
             text.push_str(&format!("\n- {}: default keys {keys}", row.label));

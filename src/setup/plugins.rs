@@ -313,6 +313,10 @@ fn already_declined(
 /// manifest, the declined-overwrite record). MISSING, UNREADABLE OR MALFORMED
 /// reads as EMPTY and never raises: each is a cache of consent, so losing one
 /// costs a question, never a write.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a malformed consent record reads as empty, as the doc says: losing one costs a question, never a write"
+)]
 fn read_scripts_record<T: serde::de::DeserializeOwned + Default>(data_dir: &Path, name: &str) -> T {
     let path = installed_script_path(data_dir, name);
     let Ok(raw) = fs::read_to_string(&path) else {
@@ -651,6 +655,10 @@ fn install_one_shipped_script(
     // AND when the file changed, so one test covers both meanings
     // of unknown provenance. An unreadable file has no digest at
     // all and lands here too.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an unreadable file has no digest and takes the unknown-provenance path, as the comment says"
+    )]
     let current = current.ok();
     let recorded = manifest.get(name);
     let proven = current

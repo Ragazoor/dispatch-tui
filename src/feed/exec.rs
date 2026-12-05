@@ -139,6 +139,10 @@ pub async fn run_feed_command_bounded(
     // prompt (ssh passphrase) fails at once instead of reading as a timeout.
     crate::process::detach_from_terminal(&mut command);
     let mut command = tokio::process::Command::from(command);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an unset or non-UTF-8 variable counts as unset"
+    )]
     let spawned = command
         // Same non-interactive environment as `run_bounded`.
         .envs(crate::process::non_interactive_env(

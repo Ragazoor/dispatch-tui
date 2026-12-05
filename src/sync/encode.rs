@@ -217,6 +217,10 @@ pub fn create_task_row(
 /// counters — is absent here too: those have dedicated writers on purpose, so
 /// no handler can desync a count, and giving them a patch route would undo
 /// that.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "serializing plain JSON values cannot fail"
+)]
 pub fn task_patch(patch: &TaskPatch<'_>) -> bindings::TaskPatch {
     bindings::TaskPatch {
         title: patch.title.map(str::to_string),
@@ -447,6 +451,10 @@ pub fn create_work_package_row(
 /// does not name one explicitly — so the reducer itself never has to know a
 /// feed item's domain defaults; see the module's `FeedTaskUpsertItem` doc
 /// comment for why that boundary is drawn here rather than there.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "serializing plain JSON values cannot fail"
+)]
 pub fn feed_task_upsert_item(
     item: &crate::models::FeedItem,
     repo_path: &str,
@@ -480,6 +488,10 @@ pub fn feed_task_upsert_item(
 
 /// The wire form of one parsed feed item for `ingest_feed`: the task fields
 /// of [`feed_task_upsert_item`] plus the signals the module routes by.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a signal serializes to a JSON string; one that does not is not a name"
+)]
 pub fn feed_ingest_item(
     item: &crate::models::FeedItem,
     repo_path: &str,
@@ -505,6 +517,10 @@ pub fn feed_ingest_item(
 /// No `owner`/`created_by` to stamp: which dispatches receive a learning is
 /// decided by its own `scope`/`scope_ref`, not by who created it — see
 /// `docs/specs/learnings.allium`'s Storage Backend section.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "serializing plain JSON values cannot fail"
+)]
 pub fn create_learning_row(
     row: &crate::models::CreateLearningRow<'_>,
     now: &str,

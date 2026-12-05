@@ -16,6 +16,7 @@
 //! pipe the same way when the board process dies for any reason, so no
 //! cleanup step can be skipped (keep-awake.allium: HoldDiesWithTheBoard).
 
+use crate::unpoisoned::Unpoisoned;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 
@@ -128,6 +129,10 @@ pub fn hold_commands<S: AsRef<str>>(
 pub fn hold_commands_for_this_machine() -> &'static [HoldCommand] {
     static CACHED: std::sync::OnceLock<Vec<HoldCommand>> = std::sync::OnceLock::new();
     CACHED.get_or_init(|| {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "an unset or non-UTF-8 variable counts as unset"
+        )]
         let desktops = desktop_vars(|name| std::env::var(name).ok());
         hold_commands(
             &desktops,
@@ -152,7 +157,7 @@ pub struct Hold {
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = self.slot.lock_unpoisoned();
         slot.released = true;
         slot.stdin.take();
     }
@@ -201,7 +206,7 @@ fn launch(
         let (commands, slot, on_event) = (commands.clone(), slot.clone(), on_event.clone());
         move |event: HoldEvent| match event {
             HoldEvent::Refused(_) if index + 1 < commands.len() => {
-                let released = slot.lock().unwrap_or_else(|e| e.into_inner()).released;
+                let released = slot.lock_unpoisoned().released;
                 if !released {
                     launch(commands.clone(), index + 1, slot.clone(), on_event.clone());
                 }
@@ -211,7 +216,7 @@ fn launch(
     };
     let stdin = spawn_helper(command, next);
     if stdin.is_some() {
-        let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = slot.lock_unpoisoned();
         if !guard.released {
             guard.stdin = stdin;
         }
@@ -299,6 +304,10 @@ async fn now_or_never<T>(fut: impl std::future::Future<Output = T>) -> Option<T>
 
 /// The next stdout line, or `None` at the end of the stream, on a read error
 /// or when there is no stream.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a read error ends the stream like EOF; the helper's exit is what gets reported"
+)]
 async fn next_line(lines: &mut Option<Lines<BufReader<ChildStdout>>>) -> Option<String> {
     lines.as_mut()?.next_line().await.ok().flatten()
 }

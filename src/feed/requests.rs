@@ -10,6 +10,7 @@
 //! served from the feed runner's tick, so a refresh needs no interval to
 //! elapse and the one runner owns the per-process cycle guard.
 
+use crate::unpoisoned::Unpoisoned;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
@@ -27,7 +28,7 @@ pub(super) struct ServedRequests(Arc<Mutex<HashSet<i64>>>);
 impl ServedRequests {
     fn ids(&self) -> std::sync::MutexGuard<'_, HashSet<i64>> {
         // A poisoned set is still a set of ids: keep serving.
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.0.lock_unpoisoned()
     }
 
     /// Hand `id` back: its claim or report never reached the store, so the row

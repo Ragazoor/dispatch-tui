@@ -31,6 +31,10 @@ use super::Store;
 /// Every row that decodes. A row that does not is left out here and listed
 /// by `SharedRows::unreadable_rows` (observability.allium:
 /// `BulkReadSkipsUndecodableRow`).
+#[allow(
+    clippy::disallowed_methods,
+    reason = "BulkReadSkipsUndecodableRow: the row is left out here and listed by SharedRows::unreadable_rows"
+)]
 fn decoded<R, T, E>(rows: Vec<R>, decode: impl Fn(&R) -> std::result::Result<T, E>) -> Vec<T> {
     rows.iter().filter_map(|row| decode(row).ok()).collect()
 }
@@ -172,6 +176,10 @@ impl Store {
         // shared store. An unsettled identity stamps an honestly empty
         // `created_by` (`feeds.allium: IngestFeedEmission`); pinned by
         // `feed_upsert_with_no_settled_identity_still_applies_with_an_empty_created_by`.
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "IngestFeedEmission: an unsettled identity stamps an empty created_by, as the comment says"
+        )]
         let created_by = self
             .identity
             .user()

@@ -1964,12 +1964,24 @@ impl Store {
 /// ListsFollowTheBoardFilter`). An absent or unreadable row filters nothing.
 pub async fn load_saved_board_filter(db: &dyn SettingsStore) -> crate::models::SavedBoardFilter {
     use crate::models::{HIDDEN_EPICS_KEY, REPO_FILTER_KEY, REPO_FILTER_MODE_KEY};
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an absent or unreadable row filters nothing, as the doc says"
+    )]
     let repos = db.get_setting_string(REPO_FILTER_KEY).await.ok().flatten();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an absent or unreadable row filters nothing, as the doc says"
+    )]
     let mode = db
         .get_setting_string(REPO_FILTER_MODE_KEY)
         .await
         .ok()
         .flatten();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an absent or unreadable row filters nothing, as the doc says"
+    )]
     let hidden = db.get_setting_string(HIDDEN_EPICS_KEY).await.ok().flatten();
     crate::models::SavedBoardFilter::parse(repos.as_deref(), mode.as_deref(), hidden.as_deref())
 }

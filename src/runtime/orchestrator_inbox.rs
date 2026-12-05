@@ -98,6 +98,10 @@ impl std::error::Error for Held {}
 /// What a `peer_message_hold` answer says happened to a message that was
 /// not delivered, or `None` for any other line.
 fn not_delivered(line: &str) -> Option<anyhow::Error> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     let frame: serde_json::Value = serde_json::from_str(line).ok()?;
     if frame["subtype"] != "peer_message_hold" {
         return None;

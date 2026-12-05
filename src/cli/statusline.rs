@@ -42,6 +42,10 @@ pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
     let snapshot = if snapshot.has_windows() {
         snapshot
     } else {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "the status line promises exit 0; without a readable previous snapshot it carries no windows over"
+        )]
         let previous = BudgetSnapshot::load(snapshot_path).ok().flatten();
         snapshot.carrying_windows_from(previous.as_ref())
     };
@@ -86,6 +90,10 @@ fn write_atomically(path: &Path, text: &str) -> bool {
 /// [`crate::process::run_bounded`]'s, and documented there. All this adds is the
 /// translation of every failure into an empty string: a blank status line rather
 /// than a broken one.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the lossy decode keeps what the chain printed"
+)]
 fn run_chain(chain: &str, stdin: &str, timeout: Duration) -> String {
     match run_bounded("sh", &["-c", chain], Some(stdin), timeout) {
         // Deliberately not conditioned on the exit status: a chain that exits

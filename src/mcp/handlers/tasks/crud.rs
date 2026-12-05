@@ -988,6 +988,10 @@ pub(crate) async fn handle_usage_read(
                     })
                 })
                 .collect();
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "serializing plain JSON values cannot fail"
+            )]
             let text =
                 serde_json::to_string_pretty(&json_rows).unwrap_or_else(|_| "[]".to_string());
             JsonRpcResponse::ok(

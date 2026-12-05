@@ -52,6 +52,10 @@ pub async fn prune_older_than(data_dir: &Path, max_age: std::time::Duration) {
         if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
             continue;
         }
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "an entry whose age cannot be read is not stale, so it is kept"
+        )]
         let stale = entry
             .metadata()
             .await

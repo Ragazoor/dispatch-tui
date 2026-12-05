@@ -98,6 +98,10 @@ pub(in crate::tui::ui::kanban) fn render_task_detail_overlay(
     let body_width = overlay_area.width.saturating_sub(2) as usize;
 
     let desc_wrapped = wrapped_line_count(&task.description, body_width);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "saturates: a count past the type's range draws at its maximum"
+    )]
     let new_max_scroll =
         u16::try_from(desc_wrapped.saturating_sub(body_height as usize)).unwrap_or(u16::MAX);
     // Zoom or resize can shrink the range under the current scroll: clamp it,

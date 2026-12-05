@@ -42,6 +42,10 @@ pub fn run_uninstall(yes: bool, purge: bool, data_dir: &Path) -> Result<()> {
 
 /// A prompt that could not be answered (closed stdin, Ctrl-D) is a decline:
 /// nothing is removed on no answer, and that is not an error of the uninstall.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure prints the error and declines"
+)]
 fn answer_or_decline(answer: Result<bool>) -> bool {
     answer.unwrap_or_else(|error| {
         eprintln!("{error:#}; treating it as no.");

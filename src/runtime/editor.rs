@@ -2,6 +2,7 @@
 //! keeps running, then apply the edit when the editor window closes.
 
 use crate::notify::notify;
+use crate::unpoisoned::Unpoisoned;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -188,6 +189,7 @@ fn new_window_name() -> TmuxWindow {
     // Nanoseconds since the process began are plenty unique for a single
     // dispatch run; collisions would require the same nanosecond tick.
     use std::time::{SystemTime, UNIX_EPOCH};
+    #[allow(clippy::disallowed_methods, reason = "a clock before 1970 counts as 0")]
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -613,7 +615,7 @@ impl TuiRuntime {
     /// What an editor for `kind` opens with: the kept text and its editor's
     /// snapshot when a save of the same target was refused, else fresh text.
     pub(super) fn editor_opening(&self, kind: EditKind) -> (EditKind, String, String) {
-        let kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
+        let kept = self.kept_edit.lock_unpoisoned();
         if let Some(k) = kept.as_ref().filter(|k| same_target(&k.kind, &kind)) {
             return (k.kind.clone(), prefix_for(&k.kind), k.text.clone());
         }
@@ -634,7 +636,7 @@ impl TuiRuntime {
         text: &str,
         errors: &[crate::editor::EditorParseError],
     ) -> bool {
-        let kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
+        let kept = self.kept_edit.lock_unpoisoned();
         let unchanged = match kept.as_ref().filter(|k| same_target(&k.kind, &kind)) {
             Some(k) => k.text == text,
             None => initial_content_for(&kind).1 == text,
@@ -661,7 +663,7 @@ impl TuiRuntime {
 
     /// Keeps a refused save's text for the next edit of its target.
     fn keep_edit(&self, kind: EditKind, text: &str) {
-        *self.kept_edit.lock().unwrap_or_else(|p| p.into_inner()) = Some(KeptEdit {
+        *self.kept_edit.lock_unpoisoned() = Some(KeptEdit {
             kind,
             text: text.to_owned(),
         });
@@ -669,7 +671,7 @@ impl TuiRuntime {
 
     /// Gives up the kept text of `kind`'s target, if any.
     fn drop_kept(&self, kind: &EditKind) {
-        let mut kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
+        let mut kept = self.kept_edit.lock_unpoisoned();
         if kept.as_ref().is_some_and(|k| same_target(&k.kind, kind)) {
             *kept = None;
         }
@@ -689,7 +691,7 @@ fn saved_text(outcome: EditorOutcome) -> Option<String> {
 /// keeps going so the watcher doesn't leave the slot stuck populated.
 /// Stop the session in `slot` killing its tmux window on drop.
 fn disarm_window_cleanup(slot: &Arc<Mutex<Option<EditorSession>>>) {
-    let mut g = slot.lock().unwrap_or_else(|p| p.into_inner());
+    let mut g = slot.lock_unpoisoned();
     if let Some(session) = g.as_mut() {
         session.cleanup_runner = None;
     }

@@ -6,6 +6,10 @@ use super::key_event;
 
 /// The repo a `repo_filter_toggle_repo_<n>` row toggles: its 1-based place
 /// in the Repos tab's list, read from the row's action id.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a parser: an input that does not parse answers None, which is this function's result"
+)]
 fn repo_filter_number(action: &str) -> Option<usize> {
     action
         .strip_prefix("repo_filter_toggle_repo_")

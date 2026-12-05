@@ -1,3 +1,4 @@
+use crate::unpoisoned::Unpoisoned;
 use anyhow::{Context, Result};
 #[cfg(any(test, feature = "test-support"))]
 use std::collections::VecDeque;
@@ -159,10 +160,7 @@ fn drain(
         loop {
             match pipe.read(&mut chunk) {
                 Ok(0) | Err(_) => break,
-                Ok(n) => sink
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .extend_from_slice(&chunk[..n]),
+                Ok(n) => sink.lock_unpoisoned().extend_from_slice(&chunk[..n]),
             }
         }
         #[allow(
@@ -176,11 +174,7 @@ fn drain(
 
 /// Everything [`drain`] has read into `buf` so far.
 fn take(buf: &Mutex<Vec<u8>>) -> Vec<u8> {
-    std::mem::take(
-        &mut *buf
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    )
+    std::mem::take(&mut *buf.lock_unpoisoned())
 }
 
 /// Send `signal` (`"KILL"`, `"TERM"`) to every process in the group `pgid`
@@ -343,7 +337,15 @@ pub(crate) fn run_bounded(
     stdin: Option<&str>,
     timeout: Duration,
 ) -> Result<Output> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an unset or non-UTF-8 variable counts as unset"
+    )]
     let ambient_ssh = std::env::var("GIT_SSH_COMMAND").ok();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an unset or non-UTF-8 variable counts as unset"
+    )]
     let ambient_askpass = std::env::var("SSH_ASKPASS_REQUIRE").ok();
     use std::io::Write;
 
@@ -608,6 +610,10 @@ fn program_in_dirs(name: &str, mut dirs: impl Iterator<Item = std::path::PathBuf
 }
 
 #[cfg(unix)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "an unreadable file is not an executable to run"
+)]
 fn is_executable_file(path: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path)
@@ -702,6 +708,10 @@ impl ProcessRunner for RealProcessRunner {
         Ok(None)
     }
 
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an unset or non-UTF-8 variable counts as unset"
+    )]
     fn board_cargo_build_jobs(&self) -> Option<String> {
         std::env::var("CARGO_BUILD_JOBS")
             .ok()
@@ -937,10 +947,7 @@ impl MockProcessRunner {
     /// How many times a launch asked this runner to start the sccache server.
     /// The `limit` of the last `start_sccache_server_within` call.
     pub fn sccache_start_limit(&self) -> Option<Duration> {
-        *self
-            .sccache_start_limit
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+        *self.sccache_start_limit.lock_unpoisoned()
     }
 
     pub fn sccache_server_starts(&self) -> usize {
@@ -1265,10 +1272,7 @@ impl ProcessRunner for MockProcessRunner {
     }
 
     fn start_sccache_server_within(&self, limit: Duration) {
-        *self
-            .sccache_start_limit
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(limit);
+        *self.sccache_start_limit.lock_unpoisoned() = Some(limit);
         self.start_sccache_server();
     }
 }

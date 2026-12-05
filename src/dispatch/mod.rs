@@ -275,6 +275,10 @@ pub fn check_pr_status(
 /// head branch lives on the fork, not `origin`, so it cannot be fetched by name;
 /// basing on it would fail `git worktree add`, hence the fork fall-back.
 pub fn pr_head_branch(pr_url: &str, runner: &dyn ProcessRunner) -> Option<String> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a failed gh call answers None, the caller's \"unknown\""
+    )]
     let output = runner
         .run_with_timeout(
             "gh",

@@ -200,6 +200,10 @@ impl TaskService {
 
     /// The row's deadline, or one a fresh row of its kind would have if the row
     /// carries none (a host-work row always does).
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the timeout constants fit a chrono::Duration"
+    )]
     fn session_deadline(&self, request: &SessionRequest) -> chrono::DateTime<chrono::Utc> {
         request.deadline.unwrap_or_else(|| {
             let budget = match request.kind {
@@ -452,6 +456,10 @@ impl TaskService {
 
     /// Report `reason` and answer with the reason the row ends up recording —
     /// the module's own when the row had already failed under this host.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the closure above logs the error"
+    )]
     async fn report_session_failure(
         &self,
         request: &SessionRequest,

@@ -25,6 +25,7 @@
 //! formed against a board state that no longer holds, and the operator was told
 //! it had already worked.
 
+use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -883,27 +884,24 @@ pub struct SettledIdentity {
 impl SettledIdentity {
     /// Record who the store said we are. Called once per successful connection.
     pub fn settle(&self, user: impl Into<String>) {
-        *self.user.lock().unwrap_or_else(|e| e.into_inner()) = Some(user.into());
-        *self.last_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.user.lock_unpoisoned() = Some(user.into());
+        *self.last_error.lock_unpoisoned() = None;
     }
 
     /// Record why the connection is down, or clear it with `None`.
     pub fn set_last_error(&self, reason: Option<String>) {
-        *self.last_error.lock().unwrap_or_else(|e| e.into_inner()) = reason;
+        *self.last_error.lock_unpoisoned() = reason;
     }
 
     /// Why the connection is down, if it is and the session said so.
     pub fn last_error(&self) -> Option<String> {
-        self.last_error
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.last_error.lock_unpoisoned().clone()
     }
 }
 
 #[async_trait]
 impl WriterIdentity for SettledIdentity {
     async fn user(&self) -> Result<Option<String>> {
-        Ok(self.user.lock().unwrap_or_else(|e| e.into_inner()).clone())
+        Ok(self.user.lock_unpoisoned().clone())
     }
 }

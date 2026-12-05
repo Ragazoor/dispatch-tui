@@ -37,7 +37,15 @@ pub fn resolve_editor(visual: Option<&str>, editor: Option<&str>) -> Vec<String>
 
 /// [`resolve_editor`] against the real process environment.
 pub fn editor_from_env() -> Vec<String> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an unset or non-UTF-8 variable counts as unset"
+    )]
     let visual = std::env::var("VISUAL").ok();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an unset or non-UTF-8 variable counts as unset"
+    )]
     let editor = std::env::var("EDITOR").ok();
     resolve_editor(visual.as_deref(), editor.as_deref())
 }
@@ -334,6 +342,10 @@ fn interval_parse_failure_message(raw: &str) -> String {
     )
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a parser: an input that does not parse answers None, which is this function's result"
+)]
 pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
     let mut s = parse_sections_in(input, EPIC_SECTIONS);
     let mut errors = Vec::new();

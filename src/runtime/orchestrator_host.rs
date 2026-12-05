@@ -9,6 +9,7 @@
 //! change to a row; this runner only opens and closes windows around it.
 
 use crate::notify::notify;
+use crate::unpoisoned::Unpoisoned;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -232,11 +233,11 @@ impl OrchestratorOpener {
     }
 
     fn pending(&self) -> std::sync::MutexGuard<'_, BTreeSet<EpicId>> {
-        self.open.lock().unwrap_or_else(|e| e.into_inner())
+        self.open.lock_unpoisoned()
     }
 
     fn this_tick(&self) -> std::sync::MutexGuard<'_, BTreeSet<EpicId>> {
-        self.taken.lock().unwrap_or_else(|e| e.into_inner())
+        self.taken.lock_unpoisoned()
     }
 
     /// A tick begins: it serves the opens asked before it.
@@ -299,11 +300,7 @@ impl OrchestratorHost {
 
     /// An error on the board, unless the last tick already showed it.
     fn tell_error(&self, text: String) {
-        let first = self
-            .errors
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .first_time(&text);
+        let first = self.errors.lock_unpoisoned().first_time(&text);
         if first {
             self.tell_board(crate::tui::Message::System(
                 crate::tui::messages::SystemMessage::Error(text),
@@ -330,10 +327,7 @@ impl OrchestratorHost {
     /// One `BoardRunsItsOrchestrators` check.
     pub(super) async fn tick(&self) {
         self.opener.take_for_tick();
-        self.errors
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .rotate();
+        self.errors.lock_unpoisoned().rotate();
         let db = &self.database;
         let host = db.host_id().to_string();
         let snapshot = match db.orchestrator_tick_reads().await {
@@ -381,10 +375,7 @@ impl OrchestratorHost {
             .filter(|o| o.host == host)
             .map(|o| (o.epic_id, o.tmux_window.clone()))
             .collect();
-        let seen_here = std::mem::replace(
-            &mut *self.seen_here.lock().unwrap_or_else(|e| e.into_inner()),
-            mine,
-        );
+        let seen_here = std::mem::replace(&mut *self.seen_here.lock_unpoisoned(), mine);
         let here = orchestrators.iter().any(|o| o.host == host);
         if orchestrations.is_empty() && !here && seen_here.is_empty() {
             self.report_no_open_work(epics);
@@ -475,7 +466,7 @@ impl OrchestratorHost {
     fn wake_states(
         &self,
     ) -> std::sync::MutexGuard<'_, std::collections::HashMap<EpicId, WakeState>> {
-        self.wakes.lock().unwrap_or_else(|e| e.into_inner())
+        self.wakes.lock_unpoisoned()
     }
 
     /// `BoardWaitsForTheSummary`: on a finished epic, ask for the closing

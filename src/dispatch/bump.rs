@@ -134,6 +134,10 @@ impl Bump {
 // Dependabot's title form. Anchored on ` from ` / ` to ` around two
 // version-shaped tokens, so the trailing ` in /some/path` a monorepo bump
 // carries is simply not matched rather than needing to be stripped.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static DEPENDABOT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\bbumps?\s+\[?([^\]\s]+)\]?(?:\([^)]*\))?\s+from\s+v?([0-9][^\s]*)\s+to\s+v?([0-9][^\s]*)")
         .unwrap_or_else(|e| unreachable!("DEPENDABOT_RE is a hardcoded pattern: {e}"))
@@ -150,6 +154,10 @@ fn trim_version(v: &str) -> String {
 // Renovate's single-package form: `update dependency <pkg> to v9`,
 // `update <pkg> action to v7`, `update <pkg> to v1.2.3`. The optional noun
 // before `to` is Renovate's datasource word (action, docker, image, …).
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static RENOVATE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\bupdate\s+(?:dependency\s+)?([^\s]+)(?:\s+[a-z]+)?\s+to\s+v?([0-9][^\s]*)")
         .unwrap_or_else(|e| unreachable!("RENOVATE_RE is a hardcoded pattern: {e}"))
@@ -157,6 +165,10 @@ static RENOVATE_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 // Renovate's grouped form: `update python (non-major)`, `update all minor
 // dependencies (minor)`. The parenthesised word is the group's declared kind.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static RENOVATE_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\bupdate\s+(.+?)\s*\((non-major|major|minor|patch)\)")
         .unwrap_or_else(|e| unreachable!("RENOVATE_GROUP_RE is a hardcoded pattern: {e}"))
@@ -176,6 +188,10 @@ static RENOVATE_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| {
 // Update column at all — so for most of the queue this cell is absent by
 // construction, not by truncation, and `CHANGE_CELL_RE` below is what actually
 // reads those bodies.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static UPDATE_CELL_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\|\s*(major|minor|patch|pindigest|digest)\s*\|")
         .unwrap_or_else(|e| unreachable!("UPDATE_CELL_RE is a hardcoded pattern: {e}"))
@@ -190,6 +206,10 @@ const ARROW: &str = r"\s*(?:->|→)\s*";
 // `` `==8.6.2` → `==9.1.0` ``. Each side is a whole backticked token, so the
 // constraint operator Renovate prefixes (`==`, `^`, `v`) is skipped rather
 // than parsed, and a prerelease suffix is kept for `component` to ignore.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static CHANGE_CELL_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"`[^`\n]*?([0-9][^`\s]*)`{ARROW}`[^`\n]*?([0-9][^`\s]*)`"
@@ -201,6 +221,10 @@ static CHANGE_CELL_RE: LazyLock<Regex> = LazyLock::new(|| {
 // The BEFORE side is optional because a first pin has none — Renovate writes
 // `` → `3cbaa47` `` with the left of the arrow empty. Hex, not version-shaped:
 // a digest routinely begins with a letter, which `CHANGE_CELL_RE` would skip.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static DIGEST_PAIR_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"(?i)(?:`([0-9a-f]{{6,}})`)?{ARROW}`([0-9a-f]{{6,}})`"
@@ -210,6 +234,10 @@ static DIGEST_PAIR_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 // A markdown link's text, used to read the package out of a table row whose
 // first cell links to the source. A bare cell has no link and is taken whole.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the closure panics: a hardcoded pattern that does not compile is a bug"
+)]
 static LINK_TEXT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\[([^\]]+)\]\(")
         .unwrap_or_else(|e| unreachable!("LINK_TEXT_RE is a hardcoded pattern: {e}"))
@@ -444,6 +472,10 @@ fn table_kind(description: &str) -> Option<BumpKind> {
 /// The leading integer of a version component, ignoring any suffix — `3` from
 /// `3-rc1`, `0` from `0+build2`. A component with no leading digit reads as 0,
 /// which makes a malformed version compare equal rather than panic.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a version part with no leading digits counts as 0"
+)]
 fn component(v: &str, index: usize) -> u64 {
     v.split('.')
         .nth(index)

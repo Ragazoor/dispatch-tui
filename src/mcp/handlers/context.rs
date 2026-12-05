@@ -157,6 +157,10 @@ fn is_plain_segment(s: &str) -> bool {
 
 /// A canonical decimal id: digits only, no leading zeros, so every readable
 /// URI is one the listing (or a task's own link) emits.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a parser: an input that does not parse answers None, which is this function's result"
+)]
 fn parse_canonical_id(id: &str) -> Option<i64> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) || id.starts_with('0') {
         return None;
@@ -220,6 +224,10 @@ fn encode_cursor(uri: &str) -> String {
 }
 
 fn decode_cursor(cursor: &str) -> Option<SortKey> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     let uri = String::from_utf8(hex::decode(cursor)?).ok()?;
     parse_context_uri(&uri).map(|u| u.sort_key())
 }

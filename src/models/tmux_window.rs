@@ -187,6 +187,10 @@ impl TmuxWindow {
     /// and a pane ID (see [`is_pane_id`]). A `None` here is a soft failure at
     /// the DB boundary — the task reads back as owning no window — never an
     /// `unwrap()`.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the None is the soft failure at the DB boundary the doc names"
+    )]
     pub fn parse(s: &str) -> Option<Self> {
         Self::from_owned(s.to_string()).ok()
     }
@@ -218,6 +222,10 @@ impl TmuxWindow {
     /// The task this window belongs to, or `None` for any window that isn't a
     /// task-agent window (the board's own TUI window, an editor window, or
     /// anything else).
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     pub fn task_id(&self) -> Option<TaskId> {
         self.0.strip_prefix(TASK_WINDOW_PREFIX)?.parse().ok()
     }
@@ -239,6 +247,10 @@ impl TmuxWindow {
 
     /// The epic whose orchestrator this window belongs to, or `None` for any
     /// other window.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     pub fn orchestrated_epic(&self) -> Option<super::EpicId> {
         self.0
             .strip_prefix(ORCHESTRATOR_WINDOW_PREFIX)?

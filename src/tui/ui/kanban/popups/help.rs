@@ -81,6 +81,10 @@ fn body_lines(
     lines
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    reason = "saturates: a count past the type's range draws at its maximum"
+)]
 pub(in crate::tui::ui::kanban) fn render_help_overlay(frame: &mut Frame, app: &App, area: Rect) {
     if app.input.mode != InputMode::Help {
         return;

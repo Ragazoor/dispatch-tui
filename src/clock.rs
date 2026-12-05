@@ -8,6 +8,7 @@
 //! advances the clock instead of `tokio::time::sleep`. See `docs/conventions.md`
 //! ("No `tokio::time::sleep` in tests").
 
+use crate::unpoisoned::Unpoisoned;
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Duration, Utc};
@@ -46,13 +47,13 @@ impl FixedClock {
 
     /// Advance the clock by `delta`.
     pub fn advance(&self, delta: Duration) {
-        let mut guard = self.now.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = self.now.lock_unpoisoned();
         *guard += delta;
     }
 }
 
 impl Clock for FixedClock {
     fn now(&self) -> DateTime<Utc> {
-        *self.now.lock().unwrap_or_else(|e| e.into_inner())
+        *self.now.lock_unpoisoned()
     }
 }

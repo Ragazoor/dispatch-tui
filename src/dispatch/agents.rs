@@ -384,6 +384,7 @@ fn discard_agent_tree_panes(
         // An editor pane may hold unsaved edits and outlives its tree
         // (`EditorPaneOutlivesItsTree`). When the lookup fails the
         // pane is kept: a stray pane costs less than lost work.
+        #[allow(clippy::disallowed_methods, reason = "the closure logs the error")]
         let editors = editor_panes.get_or_insert_with(|| {
             tmux::pane_ids_with_option_value(
                 window.as_str(),

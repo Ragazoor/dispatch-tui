@@ -39,6 +39,10 @@ use std::path::{Path, PathBuf};
 /// `None` for anything that is not a linked worktree, which is also the answer
 /// for a `MockProcessRunner` dispatch that never really ran `git worktree add`.
 pub fn worktree_admin_dir(worktree_path: &str) -> Option<PathBuf> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a worktree without a .git pointer file has no admin directory, as the doc says"
+    )]
     let pointer = std::fs::read_to_string(Path::new(worktree_path).join(".git")).ok()?;
     let dir = pointer.trim().strip_prefix("gitdir:")?.trim();
     if dir.is_empty() {

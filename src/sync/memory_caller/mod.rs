@@ -31,6 +31,7 @@
 //! store: nothing downstream of `SharedRows` can tell the difference between a
 //! row that arrived over a subscription and one this caller just wrote.
 
+use crate::unpoisoned::Unpoisoned;
 pub(crate) use convert::Mirror;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -268,15 +269,12 @@ impl MemoryReducerCaller {
     /// `check_deletable` and `read_archived_task`; queue it twice
     /// to fail two calls.
     pub fn fail_next(&self, reducer: &'static str, fault: InjectedFault) {
-        self.faults
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push((reducer, fault));
+        self.faults.lock_unpoisoned().push((reducer, fault));
     }
 
     /// The first fault queued for `call`, removed from the queue.
     fn take_fault(&self, call: &str) -> Option<InjectedFault> {
-        let mut faults = self.faults.lock().unwrap_or_else(|e| e.into_inner());
+        let mut faults = self.faults.lock_unpoisoned();
         faults
             .iter()
             .position(|(r, _)| *r == call)
@@ -419,7 +417,7 @@ impl MemoryReducerCaller {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Tables> {
-        self.tables.lock().unwrap_or_else(|e| e.into_inner())
+        self.tables.lock_unpoisoned()
     }
 
     /// A row's given id if it brought one, otherwise the next value off

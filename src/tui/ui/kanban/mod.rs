@@ -267,6 +267,10 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     let header_rows = (board_rows / 3).min(board_rows.saturating_sub(6));
     let header =
         orchestrator_header::orchestrator_header_lines(app, area.width, usize::from(header_rows));
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the header is capped at header_rows, far below u16::MAX"
+    )]
     let header_h = u16::try_from(header.len()).unwrap_or(0);
     let vertical = Layout::default()
         .direction(Direction::Vertical)

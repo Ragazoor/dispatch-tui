@@ -368,6 +368,10 @@ impl TaskService {
     ) -> Result<(String, Option<String>), ServiceError> {
         let repo_path =
             crate::models::expand_tilde(repo_path, home).map_err(ServiceError::Validation)?;
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "a path that cannot be resolved is stored as typed"
+        )]
         let plan = plan_path.map(|p| {
             std::fs::canonicalize(p)
                 .map(|abs| abs.to_string_lossy().into_owned())

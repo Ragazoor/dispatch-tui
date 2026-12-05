@@ -343,7 +343,9 @@ contract WorktreeProvisioner {
         --
         -- Creating the `.worktrees` root also adds `.worktrees/` to the repo's
         -- `info/exclude` (idempotently), so the worktrees never make the
-        -- primary checkout read as dirty. A fresh add uses `-b`: an existing
+        -- primary checkout read as dirty. An existing exclude file that cannot
+        -- be read (unreadable, not UTF-8) is left as it is and the skip is
+        -- warned: rewriting it would drop the rules it holds. A fresh add uses `-b`: an existing
         -- branch is reset (`-B`) only when the start point already contains it,
         -- and otherwise the dispatch aborts rather than lose unpushed commits.
         --
