@@ -3399,7 +3399,12 @@ rule DegradedNonEmptyEmission {
     -- is withheld from the post, the cycle reports it, and the rest of the
     -- emission posts additively, as this rule's does: the withheld item is
     -- absent from the post for a reason that is not the source's, so its card
-    -- must not be removed. The other items still reach the board.
+    -- must not be removed. The other items still reach the board. Exempting
+    -- only the withheld item's card, and still removing the others, was
+    -- weighed on 2026-12-05 and declined: it needs an ingest_feed argument,
+    -- and after stale saved paths stopped being candidates (UpsertFeedTasks,
+    -- repo_path resolution) only a real clone whose default branch cannot be
+    -- read withholds an item.
     --
     -- RESIDUAL RISK, stated honestly: this rule keys on stderr, so a feed
     -- script that degrades SILENTLY — soft-failing a sub-query without
