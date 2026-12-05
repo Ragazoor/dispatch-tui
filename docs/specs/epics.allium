@@ -202,7 +202,7 @@ rule EditEpic {
             epic.feed_interval_secs = interval
         -- ORCHESTRATOR_MODEL: edited.orchestrator_model is the parsed alias,
         -- null for an empty section, and the opened value when the section
-        -- is missing or unparseable.
+        -- is missing (an unparseable one refuses the save).
         let model = edited.orchestrator_model
         if accepted and model != opened.orchestrator_model:
             epic.orchestrator_model = model

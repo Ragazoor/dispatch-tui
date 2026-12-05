@@ -1411,3 +1411,109 @@ fn an_unparseable_orchestrator_model_is_a_parse_error_and_keeps_the_model() {
         Some(crate::models::TaskModel::Fable)
     );
 }
+
+// --- Every value the editors write parses back without an error, so the
+// refusal of a save with parse errors never locks a row out
+// (tasks.allium: EditorParseErrorsRefuseTheSave) ---
+
+#[test]
+fn every_task_value_the_editor_writes_parses_back_cleanly() {
+    use crate::models::{TaskModel, TaskTag, TaskUrl, UrlType, WrapUpMode};
+    let base = make_task("T", "D", "/repo", TaskStatus::Backlog, None);
+    let mut tasks = Vec::new();
+    for status in TaskStatus::ALL {
+        tasks.push(crate::models::Task {
+            status: *status,
+            ..base.clone()
+        });
+    }
+    for tag in TaskTag::ALL {
+        tasks.push(crate::models::Task {
+            tag: Some(*tag),
+            ..base.clone()
+        });
+    }
+    for mode in WrapUpMode::ALL {
+        tasks.push(crate::models::Task {
+            wrap_up_mode: Some(*mode),
+            ..base.clone()
+        });
+    }
+    for model in TaskModel::ALL {
+        tasks.push(crate::models::Task {
+            model: Some(*model),
+            ..base.clone()
+        });
+    }
+    for url_type in UrlType::ALL {
+        tasks.push(crate::models::Task {
+            url: Some(TaskUrl {
+                url: "https://example.com/x".into(),
+                url_type: *url_type,
+            }),
+            ..base.clone()
+        });
+    }
+    tasks.push(crate::models::Task {
+        phoenix: true,
+        ..base.clone()
+    });
+    for task in tasks {
+        let fields = parse_editor_content(&format_editor_content(&task));
+        assert!(
+            fields.errors.is_empty(),
+            "{:?}",
+            fields
+                .errors
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn every_epic_value_the_editor_writes_parses_back_cleanly() {
+    use crate::models::{StartRule, TaskModel};
+    let base = make_epic("E", "D");
+    let mut cases = Vec::new();
+    for rule in StartRule::ALL {
+        for limit in [None, Some(2)] {
+            let switch = crate::models::EpicOrchestration {
+                epic_id: base.id,
+                start_rule: *rule,
+                max_parallel: limit,
+                switched_on_at: chrono::Utc::now(),
+            };
+            cases.push((base.clone(), Some(switch)));
+        }
+    }
+    for model in TaskModel::ALL {
+        let epic = Epic {
+            orchestrator_model: Some(*model),
+            ..base.clone()
+        };
+        cases.push((epic, None));
+    }
+    cases.push((
+        Epic {
+            group_by_repo: true,
+            feed_command: Some("true".into()),
+            feed_interval_secs: Some(600),
+            ..base.clone()
+        },
+        None,
+    ));
+    for (epic, switch) in cases {
+        let fields = parse_epic_editor_output(&format_epic_for_editor(&epic, switch.as_ref()));
+        assert!(
+            fields.errors.is_empty(),
+            "{:?}",
+            fields
+                .errors
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        );
+    }
+}

@@ -262,9 +262,14 @@ impl MemoryReducerCaller {
     ///
     /// The module leans on its rolled-back transaction; this double has none,
     /// so every part is checked before any is written: the fields with the
-    /// grouping flag folded in (`check_only`), then the switch, which neither
-    /// earlier part can change the answer of. The writes then reuse each
-    /// part's own twin.
+    /// grouping flag folded in (`check_only`), then the switch against the
+    /// rows as they stand. The writes then reuse each part's own twin.
+    ///
+    /// The switch check before the writes answers as the module's after them
+    /// unless an earlier part moves an orchestrator: a patch naming
+    /// `parent_epic_id`, or a flatten deleting a repo-group sub-epic that has
+    /// its own switch. The epic editor sends neither, and the conformance
+    /// scenario does not reach them.
     pub(super) fn apply_edit_epic(
         &self,
         id: EpicId,
