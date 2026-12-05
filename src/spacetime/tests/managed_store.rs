@@ -141,6 +141,7 @@ impl ManagedStorePorts for FakePorts {
         crate::spacetime::managed_store::PublishLock::acquire(
             &self.lock_dir.path().join("publish.lock"),
             Duration::from_secs(1),
+            |_| {},
         )
         .map_err(|e| e.to_string())
     }
@@ -636,7 +637,7 @@ fn the_owner_and_the_cli_identity_are_read_from_their_outputs() {
 }
 
 #[test]
-fn a_cli_logged_in_as_someone_else_aborts_before_publishing_and_stops_the_store() {
+fn a_cli_logged_in_as_someone_else_aborts_before_publishing_and_leaves_an_adopted_store() {
     let ports = owned_by(Some("aaaa"), Some("bbbb"));
     let hashes = Arc::new(FakeHashes::new(Some(OLDER)));
 
@@ -649,7 +650,7 @@ fn a_cli_logged_in_as_someone_else_aborts_before_publishing_and_stops_the_store(
     );
     assert_eq!(ports.count(Call::Publish), 0);
     assert!(hashes.writes().is_empty());
-    assert_eq!(ports.count(Call::Stop), 1);
+    assert_eq!(stops(&ports), 0);
 }
 
 // startup.allium: ImportBringsUpTheManagedStore — an import leaves a store it
@@ -708,7 +709,7 @@ fn the_ownership_check_runs_even_when_no_publish_is_due() {
             owner: "aaaa".into()
         })
     );
-    assert_eq!(ports.count(Call::Stop), 1);
+    assert_eq!(stops(&ports), 0, "an adopted store is left running");
 }
 
 #[test]
@@ -986,8 +987,9 @@ proptest! {
     }
 
     /// TheManagedStoreStopsWithItsBoard: every abort bring_up returns has
-    /// stopped a store this board holds, exactly once, and a store it does not
-    /// hold is never stopped.
+    /// stopped, exactly once, a store this launch started or one it published
+    /// to; an adopted store an abort before any publish lets go of, and a
+    /// store it does not hold, are never stopped.
     #[test]
     fn the_managed_store_stops_with_its_board(
         state in any_state(),
@@ -995,18 +997,38 @@ proptest! {
         recorded in prop_oneof![Just(None), Just(Some(EMBEDDED)), Just(Some(OLDER))],
         database_exists in any::<bool>(),
         outcome in any_outcome(),
+        lock_ok in any::<bool>(),
+        foreign_owner in any::<bool>(),
     ) {
         let mut fake = FakePorts::new(state);
         fake.start = if start_ok { Ok(()) } else { Err("no".into()) };
         fake.database_exists = database_exists;
         fake.publish = outcome;
+        if !lock_ok {
+            fake.lock = Err("held".into());
+        }
+        if foreign_owner {
+            fake.owner = Some("aaaa".into());
+            fake.cli_identity = Some("bbbb".into());
+        }
         let ports = Arc::new(fake);
         let hashes = Arc::new(FakeHashes::new(recorded));
         let managed = store(&ports, &hashes);
 
+        let started = state == ManagedAddressState::NothingListening;
+        let adopted = state == ManagedAddressState::StoreAnswering;
         match managed.bring_up() {
-            Err(_) if managed.held_by_this_board() => prop_assert_eq!(stops(&ports), 1),
-            Err(_) => prop_assert_eq!(stops(&ports), 0),
+            Err(abort) => {
+                // StopTheManagedStoreWhenStartupAborts: before a publish was
+                // sent, only a store this launch started is stopped.
+                let published = ports.count(Call::Publish) > 0;
+                let expected = usize::from(started || (adopted && published));
+                prop_assert_eq!(stops(&ports), expected);
+                prop_assert_eq!(managed.held_by_this_board(), started || published);
+                managed.abort_startup(abort);
+                managed.stop_on_exit();
+                prop_assert_eq!(stops(&ports), expected);
+            }
             Ok(_) => {
                 prop_assert!(managed.held_by_this_board());
                 prop_assert_eq!(stops(&ports), 0);
@@ -1014,10 +1036,6 @@ proptest! {
                 prop_assert_eq!(stops(&ports), 1);
             }
         }
-        prop_assert_eq!(
-            managed.held_by_this_board(),
-            state != ManagedAddressState::HeldBySomethingElse
-        );
     }
 }
 
@@ -1456,7 +1474,60 @@ fn a_publish_lock_that_cannot_be_taken_aborts_without_publishing() {
     assert!(reason.contains("held the publish lock"), "{reason}");
     assert_eq!(ports.count(Call::Publish), 0);
     assert!(hashes.writes().is_empty());
-    assert_eq!(stops(&ports), 1);
+    assert_eq!(stops(&ports), 0, "an adopted store is left running");
+}
+
+// startup.allium: StopTheManagedStoreWhenStartupAborts — an abort before this
+// launch published anything stops only a store it started.
+#[test]
+fn a_publish_lock_that_cannot_be_taken_stops_only_a_store_this_launch_started() {
+    let mut fake = FakePorts::new(ManagedAddressState::NothingListening);
+    fake.lock = Err("another launch has held the publish lock for 300s".to_string());
+    let ports = Arc::new(fake);
+    let result = store(&ports, &Arc::new(FakeHashes::new(None))).bring_up();
+
+    assert!(matches!(
+        result,
+        Err(StartupAbort::ModulePublishFailed { .. })
+    ));
+    assert_eq!(ports.count(Call::Stop), 0);
+    assert_eq!(ports.count(Call::StopSpawned), 1);
+}
+
+#[test]
+fn an_adopted_store_let_go_by_an_early_abort_survives_every_later_exit() {
+    let mut fake = FakePorts::new(ManagedAddressState::StoreAnswering);
+    fake.lock = Err("another launch has held the publish lock for 300s".to_string());
+    let ports = Arc::new(fake);
+    let managed = store(&ports, &Arc::new(FakeHashes::new(None)));
+    let abort = managed.bring_up().unwrap_err();
+
+    assert!(!managed.held_by_this_board());
+    managed.abort_startup(abort);
+    assert!(managed.stop_on_exit());
+    assert_eq!(stops(&ports), 0);
+}
+
+#[test]
+fn a_publish_lock_held_elsewhere_is_reported_while_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("publish.lock");
+    let _held = crate::spacetime::managed_store::PublishLock::acquire(
+        &path,
+        Duration::from_secs(1),
+        |_| panic!("a free lock is taken without waiting"),
+    )
+    .unwrap();
+
+    let mut notices = Vec::new();
+    let result = crate::spacetime::managed_store::PublishLock::acquire(
+        &path,
+        Duration::from_millis(50),
+        |waited| notices.push(waited),
+    );
+
+    assert!(result.is_err());
+    assert_eq!(notices.first(), Some(&Duration::ZERO), "{notices:?}");
 }
 
 #[test]
@@ -1479,7 +1550,7 @@ fn a_module_another_launch_published_while_this_one_waited_is_not_published_agai
 }
 
 #[test]
-fn an_unreadable_hash_record_aborts_without_publishing_and_stops_the_store() {
+fn an_unreadable_hash_record_aborts_without_publishing_and_leaves_an_adopted_store() {
     let ports = Arc::new(FakePorts::new(ManagedAddressState::StoreAnswering));
     let hashes = Arc::new(FakeHashes::new(None));
     hashes.reads.lock().unwrap().push_back(Err(
@@ -1492,7 +1563,24 @@ fn an_unreadable_hash_record_aborts_without_publishing_and_stops_the_store() {
     };
     assert!(reason.contains("permission denied"), "{reason}");
     assert_eq!(ports.count(Call::Publish), 0);
-    assert_eq!(stops(&ports), 1);
+    assert_eq!(stops(&ports), 0, "an adopted store is left running");
+}
+
+#[test]
+fn an_unreadable_hash_record_stops_only_a_store_this_launch_started() {
+    let ports = Arc::new(FakePorts::new(ManagedAddressState::NothingListening));
+    let hashes = Arc::new(FakeHashes::new(None));
+    hashes.reads.lock().unwrap().push_back(Err(
+        "could not read managed-module.sha256: permission denied".into(),
+    ));
+    let result = store(&ports, &hashes).bring_up();
+
+    assert!(matches!(
+        result,
+        Err(StartupAbort::ModulePublishFailed { .. })
+    ));
+    assert_eq!(ports.count(Call::Stop), 0);
+    assert_eq!(ports.count(Call::StopSpawned), 1);
 }
 
 #[test]

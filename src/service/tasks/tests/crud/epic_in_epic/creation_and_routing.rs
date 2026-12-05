@@ -351,6 +351,86 @@ async fn create_task_falls_back_to_main_when_the_repo_names_no_default() {
 }
 
 #[tokio::test]
+async fn create_task_whose_default_branch_git_cannot_read_is_a_bad_request() {
+    // A repo that lives on another host: git cannot read it here, so the
+    // caller is told to name the branch rather than handed an internal error.
+    let db = test_db().await;
+    let runner = Arc::new(crate::process::MockProcessRunner::new(vec![
+        crate::process::MockProcessRunner::fail_with_code(
+            128,
+            "fatal: cannot change to '/elsewhere/repo': No such file or directory",
+        ),
+    ]));
+    let svc = task_svc_with_runner(&db, runner);
+
+    let err = svc
+        .create_task(
+            make_task_params("/elsewhere/repo"),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap_err();
+
+    let ServiceError::Validation(msg) = err else {
+        panic!("expected a validation error, got {err:?}");
+    };
+    assert!(msg.contains("/elsewhere/repo"), "{msg}");
+    assert!(msg.contains("No such file or directory"), "{msg}");
+    assert!(
+        msg.contains("pass base_branch to create it without detection"),
+        "{msg}"
+    );
+}
+
+// tasks.allium: CreateTask, APlanPathFromAnotherHostIsKeptAsGiven.
+#[tokio::test]
+async fn a_plan_path_missing_on_this_host_is_stored_as_given() {
+    let db = test_db().await;
+    let svc = task_svc(&db);
+    let id = svc
+        .create_task(
+            CreateTaskParams {
+                plan_path: Some("/other-host/plans/../plan.md".to_string()),
+                ..make_task_params_on_branch("/repo", "main")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        svc.get_task(id).await.unwrap().plan_path.as_deref(),
+        Some("/other-host/plans/../plan.md")
+    );
+}
+
+#[tokio::test]
+async fn a_plan_path_that_exists_here_is_stored_canonical() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("plans")).unwrap();
+    std::fs::write(dir.path().join("plan.md"), "plan").unwrap();
+    let given = dir.path().join("plans/../plan.md");
+    let db = test_db().await;
+    let svc = task_svc(&db);
+    let id = svc
+        .create_task(
+            CreateTaskParams {
+                plan_path: Some(given.to_string_lossy().into_owned()),
+                ..make_task_params_on_branch("/repo", "main")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+    let canonical = std::fs::canonicalize(dir.path().join("plan.md")).unwrap();
+    assert_eq!(
+        svc.get_task(id).await.unwrap().plan_path.as_deref(),
+        Some(canonical.to_string_lossy().as_ref())
+    );
+}
+
+#[tokio::test]
 async fn create_task_with_no_repo_path_does_not_probe_and_defaults_to_main() {
     // There is no repository to ask. An empty repo_path is a task the user has
     // not pointed anywhere yet, not a reason to shell out.

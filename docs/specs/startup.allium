@@ -517,7 +517,23 @@ contract ManagedStoreHost {
     -- fires or StartTheManagedStoreWhenNothingAnswers attempts a start —
     -- including a start that then failed — and false on every launch that
     -- named a store. It is what decides whether an exit stops the store.
+    -- An adopted store is let go of again (false) when the launch aborts
+    -- before it published anything (StopTheManagedStoreWhenStartupAborts).
     managed_store_held_by_this_board: () -> Boolean
+
+    -- Whether this launch started the managed store itself: true from the
+    -- moment StartTheManagedStoreWhenNothingAnswers attempts a start, false
+    -- for a store AdoptAStoreAlreadyOnTheManagedAddress adopted.
+    managed_store_started_by_this_launch: () -> Boolean
+
+    -- Whether this launch aborted before it published anything to the
+    -- managed store: the ownership check refused
+    -- (AbortWhenTheCliDoesNotOwnTheManagedDatabase), the module hash record
+    -- could not be read (AbortWhenTheModuleHashRecordIsUnreadable, or the
+    -- same read under the publish lock), or the publish lock could not be
+    -- taken. False once a publish was sent, and for every abort after the
+    -- store was chosen (StoreChosenAtStartup).
+    aborted_before_publishing: () -> Boolean
 
     -- Stop the store serving config.managed_store_address. The `spacetime`
     -- CLI has no stop command, so this asks the store process to terminate
@@ -1705,7 +1721,9 @@ rule AdoptAStoreAlreadyOnTheManagedAddress {
         -- ADOPTING IT MAKES IT THIS BOARD'S. From here managed_store_held_by_this_board()
         -- is true, the module check that follows may publish to it, and this
         -- board's exit stops it — exactly as though this board had started
-        -- it. One rule for every managed store, whoever started it, was the
+        -- it. The one exception is an abort before this launch published
+        -- anything, which lets go of an adopted store and leaves it running
+        -- (StopTheManagedStoreWhenStartupAborts). One rule for every managed store, whoever started it, was the
         -- operator's decision: a store that sometimes survives the board and
         -- sometimes does not, depending on history the operator cannot see, is
         -- worse than one that always goes. The operator who wants a store that
@@ -1879,9 +1897,9 @@ rule AbortWhenTheCliDoesNotOwnTheManagedDatabase {
         -- abort: nothing shows a mismatch, so the launch goes on and a publish
         -- that then fails reaches AbortWhenTheModulePublishFails as before.
         --
-        -- The store is stopped with the abort
-        -- (StopTheManagedStoreWhenStartupAborts). Nothing is published and
-        -- nothing is connected to.
+        -- Nothing is published and nothing is connected to, so the abort
+        -- stops only a store this launch started and leaves an adopted one
+        -- running (StopTheManagedStoreWhenStartupAborts).
 }
 
 rule AbortWhenTheModuleHashRecordIsUnreadable {
@@ -1893,8 +1911,8 @@ rule AbortWhenTheModuleHashRecordIsUnreadable {
     @guidance
         -- Whether the store runs this binary's module cannot be told, so
         -- nothing is published and nothing is connected to; the abort names
-        -- the file and its error, and stops the store as any abort does
-        -- (StopTheManagedStoreWhenStartupAborts). Reading it as "nothing
+        -- the file and its error, and stops only a store this launch started
+        -- (StopTheManagedStoreWhenStartupAborts: nothing was published). Reading it as "nothing
         -- recorded" would republish over a store the operator may have been
         -- told is current.
 }
@@ -1976,14 +1994,19 @@ rule PublishTheEmbeddedModuleWhenTheStoreDiffers {
         -- ONE LAUNCH PUBLISHES AT A TIME. A launch that finds a publish due
         -- takes a lock beside the hash record, shared by every launch on the
         -- managed store, and holds it until the hash is recorded. A lock held
-        -- elsewhere is waited for, at most as long as a publish may take. Under
+        -- elsewhere is waited for, at most as long as a publish may take, and
+        -- the wait is shown: the launch says on the operator's terminal that
+        -- it is waiting for another launch's publish the moment it finds the
+        -- lock held, and says so again while it keeps waiting. A launch that
+        -- sat silent for minutes would read as hung. Under
         -- the lock the record is read and the database asked about again: a
         -- launch that held the lock may just have made the store current, and
         -- then nothing is published. A lock that cannot be taken aborts the
         -- launch with module_publish_failed saying why; the launch never
-        -- publishes without the lock. Like any abort, it stops what this
-        -- process holds (StopTheManagedStoreWhenStartupAborts): a board stops
-        -- the store, an import only a store it started. The wait is as long as
+        -- publishes without the lock. Nothing was published, so the abort
+        -- stops only a store this launch started; an adopted one, which the
+        -- board holding the lock may be publishing to, is left running
+        -- (StopTheManagedStoreWhenStartupAborts). The wait is as long as
         -- a publish may take, so a lock still held after it belongs to a
         -- publish that is itself stuck.
 }
@@ -2265,6 +2288,8 @@ rule ReportASessionFailureAbort {
 rule StopTheManagedStoreWhenStartupAborts {
     when: StartupAborted(reason)
     requires: managed_store_held_by_this_board()
+    requires: managed_store_started_by_this_launch()
+        or not aborted_before_publishing()
 
     ensures: ManagedStoreStopRequested()
 
@@ -2275,6 +2300,22 @@ rule StopTheManagedStoreWhenStartupAborts {
         -- coming up — the start timing out, either publish failure, the
         -- first connection failing (AbortWhenTheStoreCannotBeReached) — so a
         -- failed launch never leaves a detached store behind it.
+        --
+        -- AN ABORT BEFORE THIS LAUNCH PUBLISHED ANYTHING STOPS ONLY A STORE
+        -- IT STARTED (aborted_before_publishing): the ownership check
+        -- refusing, the hash record unreadable, the publish lock not taken.
+        -- An adopted store is let go of instead — no longer held, so no
+        -- later exit path stops it either — and left running. It is most
+        -- often another board's store: a lock held past the wait belongs to
+        -- that board's publish, and killing every listener on the managed
+        -- address would take its store down for a launch that changed
+        -- nothing. A store this launch started is its own child and is
+        -- stopped, and only that child (stop_spawned_store), as a failed
+        -- start does. An import already behaves this way for every abort
+        -- (ImportBringsUpTheManagedStore).
+        --
+        -- An abort after a publish was sent stops the store as before,
+        -- adopted or not: the publish may have changed what the store runs.
         --
         -- Aborts that come before ManagedStoreRequested need no stop: nothing
         -- was held yet.

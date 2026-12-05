@@ -335,6 +335,14 @@ rule CreateTask {
     )
 
     @guidance
+        -- APlanPathFromAnotherHostIsKeptAsGiven. plan is stored as the
+        -- absolute, symlink-free path of the file when that file exists on
+        -- the host doing the create, and exactly as given when it does not.
+        -- The path may name a file on another host: an agent there may create
+        -- the task with its own plan path, and the host that dispatches the
+        -- task is where it must resolve. The create is never refused for a
+        -- plan that this host cannot see.
+        --
         -- tag is chosen in the TUI creation form's tag-picker step, a
         -- single-keypress picker. The accepted keys are: b -> Bug,
         -- f -> Feature, c -> Chore, v -> PrReview, r -> Research,

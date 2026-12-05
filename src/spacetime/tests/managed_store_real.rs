@@ -1085,14 +1085,14 @@ fn the_publish_lock_is_exclusive_until_it_is_dropped() {
     use crate::spacetime::managed_store::{PublishLock, PublishLockError};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("publish.lock");
-    let first = PublishLock::acquire(&path, Duration::from_millis(200)).unwrap();
-    let held = PublishLock::acquire(&path, Duration::from_millis(150)).err();
+    let first = PublishLock::acquire(&path, Duration::from_millis(200), |_| {}).unwrap();
+    let held = PublishLock::acquire(&path, Duration::from_millis(150), |_| {}).err();
     assert!(
         matches!(held, Some(PublishLockError::Held { .. })),
         "{held:?}"
     );
     drop(first);
-    assert!(PublishLock::acquire(&path, Duration::from_millis(200)).is_ok());
+    assert!(PublishLock::acquire(&path, Duration::from_millis(200), |_| {}).is_ok());
 }
 
 #[test]
@@ -1101,8 +1101,12 @@ fn a_publish_lock_whose_file_cannot_be_opened_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let not_a_dir = dir.path().join("a-file");
     std::fs::write(&not_a_dir, "x").unwrap();
-    let error =
-        PublishLock::acquire(&not_a_dir.join("publish.lock"), Duration::from_millis(50)).err();
+    let error = PublishLock::acquire(
+        &not_a_dir.join("publish.lock"),
+        Duration::from_millis(50),
+        |_| {},
+    )
+    .err();
     assert!(
         matches!(error, Some(PublishLockError::Open { .. })),
         "{error:?}"

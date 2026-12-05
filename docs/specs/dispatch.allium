@@ -1618,6 +1618,14 @@ rule RetryFresh {
 -- dispatched at all, because no such ref exists to cut a worktree from
 -- (UnresolvableBaseIsRefusedByName above).
 --
+-- A DETECTION THAT FAILS REFUSES THE CREATE AS A BAD REQUEST. When git cannot
+-- read the repository's default (the path does not exist on this host, say,
+-- because the repo lives on another host), CreateTask and CreateTaskViaMcp
+-- are refused with a validation error (MCP invalid params, not an internal
+-- error) that names the repository and git's own error and says to pass
+-- base_branch to create the task without detection. A repo that simply names
+-- no default is not a failed read: it gets core/config.default_branch as above.
+--
 -- The invariant governs only the ABSENT case. A base branch a human or a
 -- caller named explicitly is honoured verbatim, including one the repository
 -- does not have -- naming a branch that does not exist yet is legitimate, and

@@ -1061,7 +1061,27 @@ impl ManagedStorePorts for SpacetimeManagedStore {
                 self.layout.data_dir.display()
             )
         })?;
-        PublishLock::acquire(&path, PUBLISH_TIMEOUT).map_err(|e| e.to_string())
+        // Bring-up runs before the board takes the screen, so stderr is still
+        // the operator's terminal.
+        PublishLock::acquire(&path, PUBLISH_TIMEOUT, |waited| {
+            let line = if waited.is_zero() {
+                format!(
+                    "Waiting for another dispatch launch to finish publishing to the local \
+                     store (lock {}, up to {}s)...",
+                    path.display(),
+                    PUBLISH_TIMEOUT.as_secs()
+                )
+            } else {
+                format!(
+                    "Still waiting for the publish lock ({}s of {}s)...",
+                    waited.as_secs(),
+                    PUBLISH_TIMEOUT.as_secs()
+                )
+            };
+            tracing::info!("{line}");
+            eprintln!("{line}");
+        })
+        .map_err(|e| e.to_string())
     }
 
     fn managed_store_failed_to_save(&self) -> bool {
@@ -1181,6 +1201,9 @@ impl SpacetimeManagedStore {
 
 const PUBLISH_LOCK_FILE: &str = "publish.lock";
 
+/// How often a launch waiting for the publish lock says it is still waiting.
+pub const PUBLISH_LOCK_NOTICE_STEP: Duration = Duration::from_secs(30);
+
 /// An exclusive advisory lock on a file, released when dropped (or when the
 /// process dies).
 pub struct PublishLock {
@@ -1232,8 +1255,14 @@ impl std::fmt::Display for PublishLockError {
 }
 
 impl PublishLock {
-    /// Take the lock on `path`, polling until `timeout`.
-    pub fn acquire(path: &Path, timeout: Duration) -> Result<Self, PublishLockError> {
+    /// Take the lock on `path`, polling until `timeout`. `on_wait` is told
+    /// how long the wait has run: once when the lock is first found held, and
+    /// again every [`PUBLISH_LOCK_NOTICE_STEP`] while it stays held.
+    pub fn acquire(
+        path: &Path,
+        timeout: Duration,
+        mut on_wait: impl FnMut(Duration),
+    ) -> Result<Self, PublishLockError> {
         use std::os::unix::io::AsRawFd;
         let file = std::fs::OpenOptions::new()
             .create(true)
@@ -1244,7 +1273,9 @@ impl PublishLock {
                 path: path.to_path_buf(),
                 error,
             })?;
-        let deadline = Instant::now() + timeout;
+        let started = Instant::now();
+        let deadline = started + timeout;
+        let mut next_notice = Duration::ZERO;
         loop {
             // SAFETY: `file` owns a valid open descriptor for the whole call.
             if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
@@ -1259,6 +1290,11 @@ impl PublishLock {
                         error,
                     })
                 }
+            }
+            let waited = started.elapsed();
+            if waited >= next_notice {
+                on_wait(next_notice);
+                next_notice += PUBLISH_LOCK_NOTICE_STEP;
             }
             if Instant::now() >= deadline {
                 return Err(PublishLockError::Held {
@@ -1381,11 +1417,19 @@ impl ManagedStore {
         self.bring_up_as(Holder::Import)
     }
 
-    /// Stop what an abort inside bring-up leaves this process holding.
-    fn stop_after_abort(&self, holder: Holder) -> bool {
-        match holder {
-            Holder::Board => self.stop_once(|| self.ports.stop_managed_store()),
-            Holder::Import => self.stop_spawned_on_exit(),
+    /// Stop what an abort inside bring-up leaves this process holding
+    /// (`StopTheManagedStoreWhenStartupAborts`). `published` says whether a
+    /// publish was sent before the abort; until one was, an adopted store is
+    /// let go of rather than stopped.
+    fn stop_after_abort(&self, holder: Holder, published: bool) -> bool {
+        match (holder, published) {
+            (Holder::Board, true) => self.stop_once(|| self.ports.stop_managed_store()),
+            _ => {
+                if !self.spawned.load(Ordering::SeqCst) {
+                    self.held.store(false, Ordering::SeqCst);
+                }
+                self.stop_spawned_on_exit()
+            }
         }
     }
 
@@ -1416,7 +1460,7 @@ impl ManagedStore {
             self.ports.cli_identity(),
         ) {
             if owner != cli {
-                self.stop_after_abort(holder);
+                self.stop_after_abort(holder, false);
                 return Err(StartupAbort::ManagedDatabaseNotOwned { cli, owner });
             }
         }
@@ -1450,7 +1494,7 @@ impl ManagedStore {
     /// the publish lock. `Ok(true)` when it published.
     fn publish_if_due(&self, holder: Holder) -> Result<bool, StartupAbort> {
         let abort = |reason: String| {
-            self.stop_after_abort(holder);
+            self.stop_after_abort(holder, false);
             StartupAbort::ModulePublishFailed { reason }
         };
         if !self.publish_due().map_err(abort)? {
@@ -1465,7 +1509,7 @@ impl ManagedStore {
         }
         let outcome = self.ports.publish_embedded_module();
         if let Err(abort) = after_publish(&outcome) {
-            self.stop_after_abort(holder);
+            self.stop_after_abort(holder, true);
             return Err(abort);
         }
         // A hash names only a module the store runs, so it is recorded after

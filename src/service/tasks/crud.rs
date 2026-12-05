@@ -358,7 +358,8 @@ impl TaskService {
         Ok(())
     }
 
-    /// Expand `~` in a repo path and canonicalise a plan path, the
+    /// Expand `~` in a repo path and canonicalise a plan path this host can
+    /// see (`tasks.allium`: `APlanPathFromAnotherHostIsKeptAsGiven`), the
     /// operator-supplied-path pre-processing every task creation does.
     fn normalize_repo_and_plan(
         repo_path: &str,
@@ -457,7 +458,11 @@ impl TaskService {
             None => {
                 crate::git::detect_default_branch_async(repo_path.clone(), Arc::clone(&self.runner))
                     .await
-                    .map_err(ServiceError::Internal)?
+                    .map_err(|e| {
+                        ServiceError::Validation(format!(
+                            "{e:#}; pass base_branch to create it without detection"
+                        ))
+                    })?
             }
         };
 
