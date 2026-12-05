@@ -489,7 +489,7 @@ fn spawn_input_thread(
     input_paused: Arc<AtomicBool>,
 ) {
     let back_off = |what: &str, e: &std::io::Error| {
-        tracing::warn!("could not {what} the board's terminal: {e}");
+        tracing::warn!("could not use the board's terminal: {what}: {e}");
         std::thread::sleep(EVENT_POLL_INTERVAL);
     };
     tokio::task::spawn_blocking(move || {
@@ -522,7 +522,7 @@ fn spawn_input_thread(
                     // Still asked: a resize reaches crossterm as a signal, not as input.
                     Ok(terminal::TerminalWait::Quiet) => Duration::ZERO,
                     Err(e) => {
-                        back_off("wait on", &e);
+                        back_off("wait", &e);
                         continue;
                     }
                 }
