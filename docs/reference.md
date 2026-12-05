@@ -849,7 +849,8 @@ before the board draws — see `docs/specs/startup.allium`.
 Run outside tmux with no `dispatch` session yet, it replaces itself with the
 same invocation running inside a session it creates (`tmux new-session -A`). If
 that session is already there, it closes the board's window — the one named
-`TUI` — starts a fresh board in a new window of that same session, and attaches
+`TUI` that the board marked as its own with the `@dispatch_board` window
+option — starts a fresh board in a new window of that same session, and attaches
 you to it. The agent, editor and shell windows beside the board are untouched.
 The database path and port you passed are carried through either way.
 
@@ -865,9 +866,12 @@ it would close its own window. And run from a pane *inside* the board's own
 window, it refuses, because closing that window would close the shell you typed
 into.
 
-Four conditions abort before the board draws: no tmux on `PATH`; a tmux that
-refuses; a board window that will not close; and a `--port` another process
-already holds. A session tmux will not name counts as the second. Everything
+Five conditions abort before the board draws: no tmux on `PATH`; a tmux that
+refuses; a board window that will not close; a window named `TUI` without the
+board's mark; and a `--port` another process already holds. The unmarked
+window is never closed for you, because it may be your own shell. The first
+launch after upgrading from a dispatch without the mark meets it once: quit the
+old board and run `dispatch tui` again. A session tmux will not name counts as the second. Everything
 else at startup degrades and the board still draws.
 
 **2. It checks Claude Code configuration, and offers to update it.** The check

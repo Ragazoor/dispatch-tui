@@ -315,10 +315,15 @@ fn teardown_from(original: Option<&str>) -> TmuxTeardown {
 // board removes the key bindings it made, and none it did not.
 #[tokio::test]
 async fn a_signalled_board_unbinds_the_keys_it_bound() {
-    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
+    ]);
     tear_down_tmux_on_termination(&wired(None), &mock);
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 2);
+    assert_eq!(calls.len(), 4);
     assert_eq!(calls[0].1, vec!["unbind-key", "j"]);
     assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
 }
@@ -549,6 +554,8 @@ async fn a_signal_caught_mid_wiring_tears_down_the_finished_wiring() {
     let mock: Arc<MockProcessRunner> = Arc::new(MockProcessRunner::new(vec![
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
     ]));
     let claim = Arc::new(OnceLock::new());
     let exit = signalled_exit_for(TmuxWiredSlot::default(), mock.clone());
@@ -563,7 +570,11 @@ async fn a_signal_caught_mid_wiring_tears_down_the_finished_wiring() {
         signal
     };
     assert!(signal.await.unwrap());
-    assert_eq!(mock.recorded_calls().len(), 2, "the keys were unbound");
+    assert_eq!(
+        mock.recorded_calls().len(),
+        4,
+        "the keys were unbound and the mark cleared"
+    );
 }
 
 // startup.allium: OneExitPerBoard — a signal caught while a quit runs
@@ -590,11 +601,17 @@ async fn a_signal_first_owns_the_exit() {
     let mock: Arc<MockProcessRunner> = Arc::new(MockProcessRunner::new(vec![
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
     ]));
     let claim = OnceLock::new();
     let ran = signalled_exit(&claim, signalled_exit_for(wired(None), mock.clone())).await;
     assert!(ran);
-    assert_eq!(mock.recorded_calls().len(), 2, "the keys were unbound");
+    assert_eq!(
+        mock.recorded_calls().len(),
+        4,
+        "the keys were unbound and the mark cleared"
+    );
     assert!(!claim_exit(&claim, ExitCause::Quit));
     assert_eq!(claim.get(), Some(&ExitCause::Signalled));
 }
@@ -719,6 +736,7 @@ async fn a_signalled_board_after_the_tmux_server_is_gone_does_not_warn() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::fail(NO_SERVER),
         MockProcessRunner::fail(NO_SERVER),
+        MockProcessRunner::fail(NO_SERVER), // list-panes
     ]);
     let wired = wired(None);
     let log = crate::test_log::logged_during(|| async {
@@ -729,10 +747,15 @@ async fn a_signalled_board_after_the_tmux_server_is_gone_does_not_warn() {
 }
 
 #[tokio::test]
-async fn teardown_tmux_for_tui_skips_rename_when_no_original_name() {
+async fn teardown_tmux_for_tui_skips_rename_when_no_original_name_but_drops_the_mark() {
+    // A name tmux reported that `TmuxWindow::parse` rejects leaves no name to
+    // put back, but the window was still renamed and marked: the mark goes, so
+    // the next launch does not close the window.
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::ok(), // unbind_key (space)
-        MockProcessRunner::ok(), // unbind_key (agent-tree toggle)
+        MockProcessRunner::ok(),                        // unbind_key (space)
+        MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
     ]);
     teardown_tmux_for_tui(
         "work",
@@ -742,9 +765,13 @@ async fn teardown_tmux_for_tui_skips_rename_when_no_original_name() {
         &mock,
     );
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 2);
+    assert_eq!(calls.len(), 4, "no rename: {calls:?}");
     assert_eq!(calls[0].1, vec!["unbind-key", "j"]);
     assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
+    assert_eq!(
+        calls[3].1,
+        vec!["set-option", "-wu", "-t", "%7", "@dispatch_board"]
+    );
 }
 
 #[tokio::test]

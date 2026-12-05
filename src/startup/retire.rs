@@ -5,7 +5,7 @@ use crate::models::PaneId;
 use crate::process::ProcessRunner;
 use crate::tmux;
 
-/// The three states retiring the board's window can leave a session in.
+/// The states retiring the board's window can leave a session in.
 /// `startup.allium`'s `RetireOutcome`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RetireOutcome {
@@ -26,7 +26,7 @@ pub enum RetireOutcome {
 /// carrying its mark (`tmux::BOARD_WINDOW_OPTION`) — whatever it holds.
 /// `startup.allium`'s `RetireTheBoardWindow`.
 ///
-/// The outcome distinguishes the three states the session can be left in, each
+/// The outcome distinguishes the states the session can be left in, each
 /// of which the launch path follows differently — see [`RetireOutcome`].
 ///
 /// A session with no board window is already in the state this aims at
@@ -284,9 +284,10 @@ fn await_pane_gone(
 /// `startup.allium`'s `LaunchBoardInsideExistingSession`.
 ///
 /// The inside-tmux counterpart of [`restart_in_session`](crate::startup::launch::restart_in_session): this process already
-/// has a window, so there is nothing to enter and nothing to attach to. Only
-/// one retire outcome stops it — a board window that would not close, which
-/// would leave two boards in one session.
+/// has a window, so there is nothing to enter and nothing to attach to. Two
+/// retire outcomes stop it: a board window that would not close, which would
+/// leave two boards in one session, and a window under the board's name that
+/// the board did not mark.
 pub fn retire_before_drawing(
     session: &str,
     runner: &dyn ProcessRunner,
@@ -298,6 +299,8 @@ pub fn retire_before_drawing(
         // correct if that ever changes.
         RetireOutcome::SessionReady | RetireOutcome::SessionDiscarded => Ok(()),
         RetireOutcome::BoardWindowSurvived => Err(StartupAbort::PreviousBoardNotRetired),
-        RetireOutcome::BoardWindowNotOwned => Err(StartupAbort::BoardWindowNotOwned),
+        RetireOutcome::BoardWindowNotOwned => Err(StartupAbort::BoardWindowNotOwned {
+            session: session.to_string(),
+        }),
     }
 }

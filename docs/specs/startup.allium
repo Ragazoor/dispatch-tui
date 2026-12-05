@@ -801,9 +801,10 @@ enum SessionLaunchFailure {
     | launch_rejected -- tmux was reached and refused to start or attach
 }
 
--- The three states retiring the board's window can leave a session in. Named
--- apart because the launch that follows differs in each: one starts the
--- replacement board, one recreates the session, and one aborts. The checker
+-- The states retiring the board's window can leave a session in. Named apart
+-- because the launch that follows differs in each: one starts the
+-- replacement board, one recreates the session, and two abort, each with its
+-- own remedy. The checker
 -- reports it unused: its only uses are as a contract return type and as
 -- literals of BoardWindowRetired's outcome, neither of which it credits.
 enum RetireOutcome {
@@ -1200,7 +1201,8 @@ rule AbortWhenThePreviousBoardWillNotClose {
     ensures: StartupAborted(reason: previous_board_not_retired)
 
     @guidance
-        -- The one retire outcome that stops the launch. Carrying on would start
+        -- One of the two retire outcomes that stop the launch, with
+        -- AbortWhenTheBoardWindowIsNotOwned. Carrying on would start
         -- a second board beside a live one, which is the state
         -- `ExactlyOneBoardPerSession` exists to prevent — and the operator would
         -- meet it as the agent port already being taken, a message that names

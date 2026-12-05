@@ -271,12 +271,13 @@ impl StartupAbort {
                  window by hand (`tmux kill-window -t {SESSION_NAME}:{name}`) and try again.",
                 name = BOARD_WINDOW_NAME.as_str(),
             ),
-            Self::BoardWindowNotOwned => format!(
-                "A window named `{name}` in this session is not marked as a dispatch board's, so \
-                 it was left alone rather than closed. Most likely it is a board started by a \
-                 dispatch from before an upgrade, or a window whose board left its name behind. \
-                 Either close it (`tmux kill-window -t <session>:{name}`) or rename it, then run \
-                 `dispatch tui` again.",
+            Self::BoardWindowNotOwned { session } => format!(
+                "A window named `{name}` in the `{session}` session is not marked as a dispatch \
+                 board's, so it was left alone rather than closed. Most likely it is a board \
+                 started by a dispatch from before an upgrade: quit that board, then run \
+                 `dispatch tui` again. Otherwise rename that window \
+                 (`tmux rename-window -t ={session}:={name} <new-name>`), or close it \
+                 (`tmux kill-window -t ={session}:={name}`), which also ends any agent pinned in it.",
                 name = BOARD_WINDOW_NAME.as_str(),
             ),
             Self::SessionUnidentified => String::from(
@@ -541,9 +542,10 @@ pub fn session_argv(session: &str, argv: &[String]) -> Vec<String> {
         "-s".to_string(),
         session.to_string(),
         // The board's window carries its name from creation rather than
-        // adopting it later. A board that dies before `setup_tmux_for_tui`
-        // renames anything still leaves a window the next launch can find and
-        // retire; without this, that launch retires nothing and starts a rival.
+        // adopting it later, and the board marks it as it starts
+        // (`mark_started_board_window`), so a board still starting up leaves a
+        // window the next launch can find and retire; without this, that
+        // launch retires nothing and starts a rival.
         "-n".to_string(),
         BOARD_WINDOW_NAME.as_str().to_string(),
     ];
@@ -622,7 +624,11 @@ pub fn restart_in_session(
         RetireOutcome::SessionReady => {}
         RetireOutcome::SessionDiscarded => return enter_session(session, argv).into(),
         RetireOutcome::BoardWindowSurvived => return StartupAbort::PreviousBoardNotRetired,
-        RetireOutcome::BoardWindowNotOwned => return StartupAbort::BoardWindowNotOwned,
+        RetireOutcome::BoardWindowNotOwned => {
+            return StartupAbort::BoardWindowNotOwned {
+                session: session.to_string(),
+            }
+        }
     }
     let command: Vec<&str> = argv.iter().map(String::as_str).collect();
     if let Err(e) =

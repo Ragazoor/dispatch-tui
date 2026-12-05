@@ -1116,12 +1116,24 @@ fn an_unowned_board_window_stops_the_launch_and_says_what_to_do() {
 
     let abort = retire_before_drawing("work", &mock).unwrap_err();
 
-    assert_eq!(abort, StartupAbort::BoardWindowNotOwned);
+    assert_eq!(
+        abort,
+        StartupAbort::BoardWindowNotOwned {
+            session: "work".to_string()
+        }
+    );
     let message = abort.message();
     assert!(message.contains("TUI"), "{message}");
     assert!(
         message.contains("rename") && message.contains("close"),
         "{message}"
     );
-    assert!(message.contains("upgrade"), "{message}");
+    assert!(
+        message.contains("upgrade") && message.contains("quit"),
+        "{message}"
+    );
+    assert!(
+        message.contains("=work:=TUI"),
+        "the command is ready to paste: {message}"
+    );
 }

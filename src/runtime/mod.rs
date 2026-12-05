@@ -224,25 +224,28 @@ fn teardown_tmux_for_tui(
     runner: &dyn ProcessRunner,
 ) {
     unbind_prefix_keys(keys, runner);
-    let Some(name) = original_name else { return };
     // Targets this board's own pane, like the outbound rename. A lookup of
     // the name `TUI` is server-wide: with two boards in two sessions it
     // fails on the duplicate, or renames the other board's window. Without
-    // `$TMUX_PANE` there is no safe target, so the name is left alone.
+    // `$TMUX_PANE` there is no safe target, and nothing was renamed or marked.
     let Some(pane) = self_pane else {
-        tracing::warn!("no $TMUX_PANE: not restoring this window's name");
+        if original_name.is_some() {
+            tracing::warn!("no $TMUX_PANE: not restoring this window's name");
+        }
         return;
     };
     match tmux::panes_with_home_in_window_of(pane, runner) {
         Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => {
             clear_board_window_mark(pane, runner);
-            restore_window_name(session, pane, name, runner);
+            if let Some(name) = original_name {
+                restore_window_name(session, pane, name, runner);
+            }
         }
         Ok(_) => {
             tracing::debug!("a pinned agent shares this window: it stays TUI for the next launch");
         }
         Err(e) if tmux::is_no_server_error(&e) => {
-            tracing::debug!("this window's name {name} went with the tmux server: {e:#}");
+            tracing::debug!("this window's name and mark went with the tmux server: {e:#}");
         }
         Err(e) => {
             clear_board_window_mark(pane, runner);

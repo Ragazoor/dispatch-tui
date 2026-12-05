@@ -622,8 +622,9 @@ fn refuse_duplicate_window_name_in_session(
 /// front of whatever window happened to be current instead of the board.
 ///
 /// The window is named up front rather than left for the board to rename
-/// itself. A board that dies before it renames anything still leaves a window
-/// the next launch can find and retire.
+/// itself, and the board marks it as it starts
+/// (`startup::mark_started_board_window`), so a board still starting up
+/// leaves a window the next launch can find and retire.
 pub fn new_window_in_session_running(
     session: &str,
     name: &TmuxWindow,
