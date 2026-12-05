@@ -12,7 +12,7 @@ const WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// How long the board listens, after its line, for the session to answer
 /// that it held or dropped the message. Claude Code answers nothing for a
-/// message it delivers.
+/// message it delivers and closes the connection at once.
 const ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// The only peer protocol whose message line this module writes.
@@ -70,7 +70,8 @@ pub(super) fn send(sessions: &Path, name: &str, text: &str) -> Result<()> {
                     std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                 ) =>
             {
-                return Ok(())
+                return Err(anyhow::Error::new(NoAnswer)
+                    .context(format!("{name}'s inbox did not deliver the message")))
             }
             Err(e) => {
                 return Err(e).with_context(|| format!("cannot read {name}'s inbox's answer"))
@@ -94,6 +95,27 @@ impl std::fmt::Display for Held {
 }
 
 impl std::error::Error for Held {}
+
+/// The session took the line but neither answered nor closed the connection
+/// within the answer wait. Claude Code closes it at once for a message it
+/// delivers, so the message may arrive later or never
+/// (`agent-health.allium: WakeGoesToTheInbox`).
+#[derive(Debug)]
+pub(super) struct NoAnswer;
+
+impl std::fmt::Display for NoAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "no answer within {}s", ANSWER_WAIT.as_secs())
+    }
+}
+
+impl std::error::Error for NoAnswer {}
+
+/// Whether a failed send's message may still reach the session: it was held,
+/// or the session gave no answer.
+pub(super) fn may_still_arrive(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<Held>().is_some() || e.downcast_ref::<NoAnswer>().is_some()
+}
 
 /// What a `peer_message_hold` answer says happened to a message that was
 /// not delivered, or `None` for any other line.
@@ -208,7 +230,17 @@ pub(super) mod fake {
         )
     }
 
+    /// A live session named `name` whose inbox records every message and
+    /// keeps its connection open without a word.
+    pub(in crate::runtime) fn silent_session(sessions: &Path, name: &str) -> Inbox {
+        listen(sessions, name, None)
+    }
+
     fn serve(sessions: &Path, name: &str, reply: &'static str) -> Inbox {
+        listen(sessions, name, Some(reply))
+    }
+
+    fn listen(sessions: &Path, name: &str, reply: Option<&'static str>) -> Inbox {
         std::fs::create_dir_all(sessions).unwrap();
         let socket = sessions.join(format!("{name}.sock"));
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
@@ -222,6 +254,7 @@ pub(super) mod fake {
         let lines = Inbox::default();
         let into = lines.clone();
         std::thread::spawn(move || {
+            let mut kept_open = Vec::new();
             for stream in listener.incoming() {
                 let stream = stream.unwrap();
                 let mut line = String::new();
@@ -231,8 +264,12 @@ pub(super) mod fake {
                 let frame: serde_json::Value = serde_json::from_str(&line).unwrap();
                 let content = frame["message"]["content"].as_str().unwrap().to_owned();
                 into.lock().unwrap().push(content);
-                std::io::Write::write_all(&mut &stream, reply.as_bytes()).unwrap();
-                drop(stream);
+                match reply {
+                    Some(reply) => {
+                        std::io::Write::write_all(&mut &stream, reply.as_bytes()).unwrap()
+                    }
+                    None => kept_open.push(stream),
+                }
             }
         });
         lines
@@ -409,6 +446,34 @@ mod tests {
         peer.join().unwrap();
         assert!(format!("{err:#}").contains("refused"), "{err:#}");
         assert!(err.downcast_ref::<Held>().is_none(), "{err:#}");
+    }
+
+    #[test]
+    fn a_connection_left_open_with_no_answer_is_an_error_that_may_still_arrive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sessions = tmp.path().join("sessions");
+        let socket = tmp.path().join("s.sock");
+        register(&sessions, 83, "orch-ada", &socket, 1);
+        let listener = UnixListener::bind(&socket).unwrap();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let peer = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(&stream)
+                .read_line(&mut line)
+                .unwrap();
+            released.recv().unwrap();
+            drop(stream);
+        });
+
+        let err = send(&sessions, "orch-ada", "hello").unwrap_err();
+
+        release.send(()).unwrap();
+        peer.join().unwrap();
+        assert!(err.downcast_ref::<NoAnswer>().is_some(), "{err:#}");
+        assert!(err.downcast_ref::<Held>().is_none(), "{err:#}");
+        assert!(may_still_arrive(&err), "{err:#}");
+        assert!(format!("{err:#}").contains("no answer"), "{err:#}");
     }
 
     #[test]

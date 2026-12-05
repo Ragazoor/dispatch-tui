@@ -728,7 +728,11 @@ rule BoardWaitsForTheSummary {
         -- memory: a board that restarts while it waits asks again. When no
         -- session is live as the epic finishes there is no ask and no
         -- summary. An ask that cannot be sent is an error on the board, and
-        -- the session ends without a summary: the board cannot reach it.
+        -- the session ends without a summary: the board cannot reach it. An
+        -- ask the session holds or takes without an answer is an error on
+        -- the board too, but it may still arrive (agent-health.allium:
+        -- WakeGoesToTheInbox): the ask counts as made, it is not sent again,
+        -- and the board waits for the summary as above.
 }
 
 rule OrchestratorRecordsItsSummary {
@@ -1736,7 +1740,8 @@ surface OrchestratorInEpicView {
         -- real mark only, never counts_as_ready, so under start rule
         -- everything the header's start rule says why unmarked tasks start.
         -- The ready key, R, sets or clears the mark on a backlog task card
-        -- in any view, as the operator; on any other task card it changes
+        -- in any view, as the operator, and clears any mark, whoever set it
+        -- (tasks.allium: ClearReadyMark); on any other task card it changes
         -- nothing and says that only a backlog task can be marked ready.
         -- With cards selected it acts on the selected tasks instead
         -- (tasks.allium: BatchToggleReady).

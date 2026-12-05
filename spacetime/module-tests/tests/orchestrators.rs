@@ -350,6 +350,28 @@ fn the_marker_and_the_agent_name_go_together() {
     assert!(ready(&store, task).is_none());
 }
 
+/// tasks.allium: ClearReadyMark — the operator clears any mark, an agent's
+/// included.
+#[test]
+fn the_operator_clears_a_mark_an_agent_set() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+    store.db().agents().insert(Agent {
+        name: "folke3".into(),
+        ..blank_agent()
+    });
+    mark(&store, task, "agent", "folke3").expect("mark");
+
+    store
+        .call("alice", |ctx| {
+            clear_ready_mark(ctx, task, "operator".to_string())
+        })
+        .expect("clear");
+
+    assert!(ready(&store, task).is_none());
+}
+
 #[test]
 fn clearing_is_idempotent() {
     let store = Store::new();

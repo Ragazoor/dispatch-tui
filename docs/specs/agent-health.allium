@@ -29,8 +29,8 @@ config {
     -- (ExpireBackgroundWait).
     background_wait_cap: Duration = 30.minutes
     -- How long the board waits before it sends again a wake line that the
-    -- orchestrator's session held, while the line stays the same
-    -- (WakeTheOrchestrator).
+    -- orchestrator's session held or took without an answer, while the line
+    -- stays the same (WakeTheOrchestrator).
     held_wake_retry_wait: Duration = 5.minutes
 }
 
@@ -1651,12 +1651,14 @@ rule WakeTheOrchestrator {
         -- not lost. The summary ask is the exception (orchestrators.allium:
         -- BoardWaitsForTheSummary).
         --
-        -- A wake the session answers as held is such a failed send: Claude
-        -- Code may deliver it later or drop it, and never tells the board
-        -- which (WakeGoesToTheInbox). So the board keeps resending it, but
-        -- not every tick. While the line a tick would send is the line the
-        -- session last held, the board sends it again only once
-        -- config.held_wake_retry_wait has passed since that held send. A
+        -- A wake the session answers as held, or takes without an answer, is
+        -- such a failed send: Claude Code may deliver it later or drop it,
+        -- and never tells the board which (WakeGoesToTheInbox). So the board
+        -- keeps resending it, but not every tick, and a resend may reach the
+        -- session as a second copy. While the line a tick would send is the
+        -- line the session last held or left unanswered, the board sends it
+        -- again only once config.held_wake_retry_wait has passed since that
+        -- send. A
         -- line with other events goes out at once. Parked copies of one wake
         -- so grow by at most one per wait, and a copy Claude Code drops
         -- without a word is replaced within the wait. A resend of that line
@@ -1690,7 +1692,11 @@ rule WakeGoesToTheInbox {
         -- orchestrator does, takes it. Verified against Claude Code 2.1.332.
         -- After its line the board listens briefly for an answer: Claude
         -- Code answers a message it holds or drops with a
-        -- peer_message_hold line, and nothing for one it delivers.
+        -- peer_message_hold line, and closes the connection at once with no
+        -- line for one it delivers (observed against Claude Code 2.1.337). A
+        -- session that neither answers nor closes within the listen time
+        -- gave no answer: the message may arrive later or never, so it
+        -- counts as not delivered, as a held one does.
         --
         -- "held" means Claude Code's receive-side policy parked the message
         -- instead of queueing it: a crossSessionInbound hold setting, a
@@ -1708,8 +1714,8 @@ rule WakeGoesToTheInbox {
         -- There is no fallback: the board never types a wake into the
         -- window. No registered session of that name, a session with no
         -- socket or another peer protocol, a connect or write that fails,
-        -- and an answer that the message was held or dropped are each an
-        -- error: the board shows it in its status bar,
+        -- an answer that the message was held or dropped, and no answer at
+        -- all are each an error: the board shows it in its status bar,
         -- naming the orchestrator and the cause, and logs it. Decided by the
         -- operator.
 }

@@ -14,7 +14,6 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::orchestrator_inbox::Held;
 use super::orchestrator_wake::{self as wake, SummaryAsk, SummaryStep};
 use super::*;
 use crate::models::{
@@ -36,6 +35,15 @@ struct WakeState {
     /// The wake line the session last held, while no later send went
     /// through (`agent-health.allium: WakeTheOrchestrator`).
     held: Option<HeldWake>,
+}
+
+/// What became of one line sent to an orchestrator's inbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sent {
+    Yes,
+    /// Held, or taken without an answer (`WakeGoesToTheInbox`).
+    MayStillArrive,
+    No,
 }
 
 struct HeldWake {
@@ -498,7 +506,7 @@ impl OrchestratorHost {
             SummaryStep::Wait => false,
             SummaryStep::Ask => {
                 let line = wake::wake_line(o.epic_id, &[wake::summary_event(o.epic_id)]);
-                if !self.send_wake(o, line).await {
+                if self.send_wake(o, line).await == Sent::No {
                     return true;
                 }
                 self.wake_states().entry(o.epic_id).or_default().summary_ask = Some(SummaryAsk {
@@ -581,14 +589,13 @@ impl OrchestratorHost {
             sends.push((o, seen, line, held_before, sent));
         }
         for (o, seen, line, held_before, sent) in sends {
-            let sent = sent.await;
-            let held =
-                held_before || matches!(&sent, Ok(Err(e)) if e.downcast_ref::<Held>().is_some());
-            if self.report_send(o, sent) {
-                self.commit_seen(o.epic_id, seen);
-            } else {
-                self.wake_states().entry(o.epic_id).or_default().held =
-                    held.then_some(HeldWake { line, at: now });
+            match self.report_send(o, sent.await) {
+                Sent::Yes => self.commit_seen(o.epic_id, seen),
+                outcome => {
+                    let held = held_before || outcome == Sent::MayStillArrive;
+                    self.wake_states().entry(o.epic_id).or_default().held =
+                        held.then_some(HeldWake { line, at: now });
+                }
             }
         }
     }
@@ -611,8 +618,8 @@ impl OrchestratorHost {
     }
 
     /// Send one line to an orchestrator's inbox (`WakeGoesToTheInbox`); a
-    /// failure is an error on the board. `true` when it was sent.
-    async fn send_wake(&self, o: &Orchestrator, line: String) -> bool {
+    /// failure is an error on the board.
+    async fn send_wake(&self, o: &Orchestrator, line: String) -> Sent {
         let sent = self.start_send(o, line).await;
         self.report_send(o, sent)
     }
@@ -631,19 +638,22 @@ impl OrchestratorHost {
         })
     }
 
-    /// Turn a send's outcome into an error on the board; `true` when it was
-    /// sent.
+    /// Turn a send's outcome into an error on the board.
     fn report_send(
         &self,
         o: &Orchestrator,
         sent: Result<anyhow::Result<()>, tokio::task::JoinError>,
-    ) -> bool {
+    ) -> Sent {
         match sent.map_err(anyhow::Error::from).and_then(|r| r) {
-            Ok(()) => true,
+            Ok(()) => Sent::Yes,
             Err(e) => {
                 tracing::error!(orchestrator = %o.name, "could not wake the orchestrator: {e:#}");
                 self.tell_error(format!("Could not wake orchestrator {}: {e:#}", o.name));
-                false
+                if super::orchestrator_inbox::may_still_arrive(&e) {
+                    Sent::MayStillArrive
+                } else {
+                    Sent::No
+                }
             }
         }
     }
@@ -2637,6 +2647,117 @@ mod tests {
         db.lose_the_connection();
 
         assert!(host.summary_lets_it_end(&row, &reads, now).await);
+    }
+
+    /// The host of a live orchestrator whose epic is done, with no summary
+    /// asked for yet, and a snapshot of it.
+    async fn finished_epic_host(
+        tmp: &std::path::Path,
+    ) -> (
+        EpicId,
+        Orchestrator,
+        OrchestratorHost,
+        store::OrchestratorTickInputs,
+    ) {
+        let (db, epic, row, host, _heard) = reviewed_epic_host(tmp).await;
+        for t in snapshot(&db).await.tasks {
+            db.patch_task(
+                t.id,
+                &crate::models::TaskPatch::new().status(TaskStatus::Done),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap();
+        }
+        let reads = snapshot(&db).await;
+        (epic, row, host, reads)
+    }
+
+    /// orchestrators.allium: BoardWaitsForTheSummary — an ask the session
+    /// holds may still arrive, so the board keeps the window and waits.
+    #[tokio::test]
+    async fn a_held_summary_ask_keeps_the_session_waiting() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (epic, row, host, reads) = finished_epic_host(tmp.path()).await;
+        let parked = fake::holding_session(&tmp.path().join("sessions"), &row.name);
+        let now = chrono::Utc::now();
+
+        assert!(!host.summary_lets_it_end(&row, &reads, now).await);
+
+        assert_eq!(received(&parked).len(), 1);
+        assert!(host.wake_states()[&epic].summary_ask.is_some());
+        assert!(!host.summary_lets_it_end(&row, &reads, now).await);
+        assert!(received(&parked).is_empty(), "the ask is not sent again");
+    }
+
+    /// orchestrators.allium: BoardWaitsForTheSummary — an ask the session
+    /// takes without an answer may still arrive, as a held one may.
+    #[tokio::test]
+    async fn an_unanswered_summary_ask_keeps_the_session_waiting() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (epic, row, host, reads) = finished_epic_host(tmp.path()).await;
+        let silent = fake::silent_session(&tmp.path().join("sessions"), &row.name);
+
+        assert!(
+            !host
+                .summary_lets_it_end(&row, &reads, chrono::Utc::now())
+                .await
+        );
+
+        assert_eq!(received(&silent).len(), 1);
+        assert!(host.wake_states()[&epic].summary_ask.is_some());
+    }
+
+    /// orchestrators.allium: BoardWaitsForTheSummary — an ask that cannot
+    /// reach the session at all ends it without a summary.
+    #[tokio::test]
+    async fn a_summary_ask_with_no_session_to_take_it_ends_the_session() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (epic, row, host, reads) = finished_epic_host(tmp.path()).await;
+
+        assert!(
+            host.summary_lets_it_end(&row, &reads, chrono::Utc::now())
+                .await
+        );
+        assert!(host.wake_states()[&epic].summary_ask.is_none());
+    }
+
+    /// agent-health.allium: WakeTheOrchestrator — a wake the session takes
+    /// without an answer is not counted as seen: it goes again once the
+    /// retry wait has passed, as a held one does.
+    #[tokio::test]
+    async fn an_unanswered_wake_is_sent_again_after_the_retry_wait() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (db, epic, row, host, mut heard) = reviewed_epic_host(tmp.path()).await;
+        let host_id = crate::store::HostStore::host_id(&*db).to_string();
+        let silent = fake::silent_session(&tmp.path().join("sessions"), &row.name);
+        let reads = snapshot(&db).await;
+        let due = chrono::Utc::now() + chrono::Duration::hours(25);
+
+        host.wake_live(&host_id, &[&row], &reads, due).await;
+        assert_eq!(received(&silent).len(), 1);
+        assert!(errors(&mut heard).iter().any(|e| e.contains("no answer")));
+        assert!(host.wake_states()[&epic].held.is_some());
+
+        host.wake_live(
+            &host_id,
+            &[&row],
+            &reads,
+            due + chrono::Duration::minutes(4),
+        )
+        .await;
+        assert!(received(&silent).is_empty(), "no copy inside the wait");
+
+        host.wake_live(
+            &host_id,
+            &[&row],
+            &reads,
+            due + chrono::Duration::minutes(5),
+        )
+        .await;
+        let again = received(&silent);
+        assert_eq!(again.len(), 1, "{again:?}");
+        assert!(again[0].contains("has waited in review"), "{again:?}");
     }
 
     /// The errors a tick told the board.

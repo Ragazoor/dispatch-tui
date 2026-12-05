@@ -185,6 +185,24 @@ fn marked(task: i64, agent: Option<&str>) -> ReadyMark {
     }
 }
 
+/// tasks.allium: ClearReadyMark — the operator's ready key clears any mark,
+/// an agent's included.
+#[test]
+fn the_ready_key_clears_a_mark_an_agent_set() {
+    let mut board = on_ten(false);
+    board.ready_marks = vec![marked(1, Some("alina2"))];
+    let mut app = covered_app(board);
+    select_task(&mut app, 1);
+
+    let cmds = press(&mut app, EpicMessage::ToggleReady);
+
+    assert!(
+        matches!(cmds.as_slice(), [Command::Epic(EpicCommand::SetReady { task, ready: false })] if *task == TaskId(1)),
+        "{cmds:?}"
+    );
+    assert!(app.board.orchestration.ready_mark(TaskId(1)).is_none());
+}
+
 #[test]
 fn a_ready_backlog_card_says_so_and_names_the_agent_that_marked_it() {
     let mut board = on_ten(false);

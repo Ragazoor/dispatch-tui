@@ -1905,6 +1905,12 @@ rule ClearReadyMark {
 
     -- Clearing a task that is not ready changes nothing and is not an error.
     ensures: not exists core/ReadyMark{task: task}
+
+    @guidance
+        -- Whoever set the mark, anyone may clear it: the operator's ready
+        -- key (orchestrators.allium: ReadyShowsOnTheCard; BatchToggleReady)
+        -- clears an agent's or an orchestrator's mark as it clears its own.
+        -- Decided by the operator on 2026-12-05 (D15).
 }
 
 -- TaskLeftBacklog(task): a status write took the task out of backlog. Raised
