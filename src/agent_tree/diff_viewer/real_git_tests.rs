@@ -185,11 +185,12 @@ fn the_whole_branchs_diff_spans_commits_and_the_working_tree() {
 #[test]
 fn an_open_path_is_read_literally_not_as_a_pathspec() {
     let repo = TestRepo::new();
-    for path in ["app/[id]/page.tsx", "app/i/page.tsx", "x.rs", ":x.rs"] {
+    let paths = ["app/[id]/page.tsx", "app/i/page.tsx", "x.rs", ":x.rs"];
+    for path in paths {
         repo.write(path, "before\n");
     }
     repo.commit_all("add");
-    for path in ["app/[id]/page.tsx", "app/i/page.tsx", "x.rs", ":x.rs"] {
+    for path in paths {
         repo.append(path, "after\n");
     }
 

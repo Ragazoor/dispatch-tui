@@ -469,10 +469,11 @@ fn duplicate_window_names_are_refused_rather_than_resolved_arbitrarily() {
     );
 }
 
-/// dispatch.allium: AgentWindowsStayOffTheStatusBar — a board started in an
-/// agent's window lists that window again once it is the board's.
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar — hiding follows the
+/// name: a hidden agent window renamed to a board's name is listed, and hidden
+/// again when it takes an agent's name back.
 #[test]
-fn showing_a_hidden_window_lists_it_again() {
+fn a_renamed_window_follows_its_name_on_the_status_bar() {
     let Some(fx) = setup_or_skip(&[BOARD, "task-1"]) else {
         return;
     };
@@ -480,13 +481,11 @@ fn showing_a_hidden_window_lists_it_again() {
     assert_eq!(fx.server.status_entry("task-1"), "");
     let pane = fx.server.pane_ids("task-1").remove(0);
 
-    tmux::show_window_in_status_bar(
-        &dispatch_tui::models::PaneId::from_owned(pane).unwrap(),
-        &fx.runner(),
-    )
-    .unwrap();
+    tmux::rename_window_in_session("t", &pane, &w("mine"), &fx.runner()).unwrap();
+    assert_ne!(fx.server.status_entry("mine"), "");
 
-    assert_ne!(fx.server.status_entry("task-1"), "");
+    tmux::rename_window_in_session("t", &pane, &w("task-1"), &fx.runner()).unwrap();
+    assert_eq!(fx.server.status_entry("task-1"), "");
 }
 
 /// dispatch.allium: AgentWindowsStayOffTheStatusBar — the board hides, when it

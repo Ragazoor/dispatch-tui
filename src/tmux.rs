@@ -722,6 +722,7 @@ pub fn rename_window_in_session(
         &["rename-window", "-t", &target, new_name.as_str()],
         "rename-window",
     )?;
+    follow_name_on_status_bar(&target, new_name, runner);
     Ok(())
 }
 
@@ -905,7 +906,7 @@ pub fn ensure_split_hook(runner: &dyn ProcessRunner) -> Result<()> {
 /// Take `window` off the status bar while it is not the current window
 /// (dispatch.allium: `AgentWindowsStayOffTheStatusBar`).
 pub fn hide_window_from_status_bar(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
-    set_window_option(window, "window-status-format", "", runner)
+    hide_target(&window_target(window.as_str(), runner)?, runner)
 }
 
 /// Every window dispatch opens goes through here, so an agent window cannot
@@ -926,51 +927,53 @@ fn hide_if_agent_window(window: &TmuxWindow, runner: &dyn ProcessRunner) {
 /// share.
 pub fn hide_open_agent_windows(session: &str, runner: &dyn ProcessRunner) {
     let target = format!("={session}");
-    let listing = match list_all(
-        &["list-panes", "-s", "-t", &target, "-F", WINDOW_PANE_FORMAT],
+    let listing = match run_checked_stdout(
         runner,
+        &["list-panes", "-s", "-t", &target, "-F", WINDOW_PANE_FORMAT],
+        "list-panes",
     ) {
-        Ok(lines) => lines.join("\n"),
+        Ok(listing) => listing,
         Err(e) => {
             tracing::warn!(error = %e, "could not list tmux windows to hide agent windows");
             return;
         }
     };
-    let agent_panes = active_pane_rows(&listing)
-        .filter(|(_, name)| TmuxWindow::parse(name).is_some_and(|window| window.is_agent_window()));
-    for (pane, name) in agent_panes {
-        if let Err(e) = hide_window_of_pane(pane, runner) {
-            tracing::warn!(window = %name, error = %e, "could not hide the agent window from the status bar");
+    for (pane, name) in active_pane_rows(&listing) {
+        if TmuxWindow::parse(name).is_some_and(|window| window.is_agent_window()) {
+            if let Err(e) = hide_target(pane, runner) {
+                tracing::warn!(window = %name, error = %e, "could not hide the agent window from the status bar");
+            }
         }
     }
 }
 
-/// [`hide_window_from_status_bar`] for the window holding `pane`, which
-/// needs no name lookup.
-pub fn hide_window_of_pane(pane: &str, runner: &dyn ProcessRunner) -> Result<()> {
+fn hide_target(target: &str, runner: &dyn ProcessRunner) -> Result<()> {
     run_checked_timeout(
         runner,
-        &["set-option", "-w", "-t", pane, "window-status-format", ""],
+        &["set-option", "-w", "-t", target, "window-status-format", ""],
         "set-option",
-    )?;
-    Ok(())
+    )
+    .map(drop)
 }
 
-/// List the window holding `pane` on the status bar again: the board's own
-/// window, which may have been an agent window before the board renamed it.
-pub fn show_window_in_status_bar(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
-    run_checked_timeout(
-        runner,
-        &[
+/// Hide the window at `target` when `name` is an agent window's, and list it
+/// again when it is not (`AgentWindowsStayOffTheStatusBar`): a board started
+/// in an agent's window lists it as the board's, and hides it again when it
+/// gives the agent's name back. Cosmetic, so a failure is logged.
+fn follow_name_on_status_bar(target: &str, name: &TmuxWindow, runner: &dyn ProcessRunner) {
+    let outcome = if name.is_agent_window() {
+        hide_target(target, runner)
+    } else {
+        run_checked_timeout(
+            runner,
+            &["set-option", "-wu", "-t", target, "window-status-format"],
             "set-option",
-            "-wu",
-            "-t",
-            pane.as_str(),
-            "window-status-format",
-        ],
-        "set-option",
-    )?;
-    Ok(())
+        )
+        .map(drop)
+    };
+    if let Err(e) = outcome {
+        tracing::warn!(window = %name, error = %e, "could not set the window's status-bar entry");
+    }
 }
 
 /// Read back a window's `@dispatch_dir` — the worktree path

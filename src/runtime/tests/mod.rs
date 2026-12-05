@@ -118,7 +118,6 @@ async fn wire_tmux_for_tui_hides_the_agent_windows_of_its_own_session() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b"1 work TUI\n"), // display-message
         MockProcessRunner::ok_with_stdout(b"1 %7 TUI\n"),   // rename: list-panes -s
-        MockProcessRunner::ok(),                            // set-option -wu (list it)
         MockProcessRunner::ok(),                            // list-keys
         MockProcessRunner::ok(),                            // bind_key (space)
         MockProcessRunner::ok(),                            // bind_key (agent-tree toggle)
@@ -232,6 +231,7 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
         MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                        // rename_window: has_window("my-shell")
         MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok(),                        // set-option -wu (listed)
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
     // H6: the rename targets this board's own pane, not a server-wide lookup
@@ -245,7 +245,7 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
         &mock,
     );
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 5);
+    assert_eq!(calls.len(), 6);
     assert_eq!(calls[0].1, vec!["unbind-key", "Space"]);
     assert_eq!(calls[1].1, vec!["unbind-key", AGENT_TREE_TOGGLE_KEY]);
     // Only `my-shell`, the *new* name, stays a name; the target is the
@@ -322,11 +322,12 @@ async fn a_signalled_board_puts_back_its_windows_name_after_unbinding() {
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
         MockProcessRunner::ok(),                        // rename_window: has_window("my-shell")
         MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok(),                        // set-option -wu (listed)
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
     tear_down_tmux_on_termination(&wired(Some("my-shell")), &mock);
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 5);
+    assert_eq!(calls.len(), 6);
     assert_eq!(calls[0].1, vec!["unbind-key", "j"]);
     assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
     assert_eq!(calls[4].1, vec!["rename-window", "-t", "%7", "my-shell"]);
