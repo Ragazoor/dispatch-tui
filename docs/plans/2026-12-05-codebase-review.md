@@ -269,7 +269,12 @@ Claims checked: `serve_dispatch_request` is called only from `src/runtime/dispat
 - "Graduated checks miss cases", fifth run: A12, A15, A16. Each gate now catches its original bug and the 2026-12-04 variants (§3.5).
 - New class, first run: "a refactor commit removes a guard" (A2). The whole-file revert check cannot see it; the defence is a test for every guard a spec line names, which `d0eee6d1` lacked.
 
-**Decisions asked on 2026-12-05:** see the questions batch (D12–D15) recorded below once answered.
+**Decided 2026-12-05.**
+- **D12 (A3).** The board marks its window with a board-owned tmux option; the next launch retires only a window carrying that marker, not one found by the name TUI alone. Spec change in `startup.allium`.
+- **D13 (W1).** The module refuses an epic or task model name outside a list it holds; changing the list bumps `RULES_VERSION`/`BOARD_RULES_VERSION`. Twin and conformance.
+- **D14 (H2).** The diff pane's refresh fingerprint adds each open file's size and change time. Spec change in `RefreshAgentTreeDiff`.
+- **D15 (standing items).** O4 and Z5 are filed as one package. O6 is settled by a spec line: the operator's ready key may clear any mark, an agent's included; it closes with that line.
+- Routine call, mine: A9 gets a one-off trim at the rules stamp rather than a reworded invariant.
 
 ## 6. Areas read
 
