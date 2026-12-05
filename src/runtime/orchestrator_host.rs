@@ -2630,15 +2630,7 @@ mod tests {
             at: now,
             log_then: 0,
         });
-        for t in snapshot(&db).await.tasks {
-            db.patch_task(
-                t.id,
-                &crate::models::TaskPatch::new().status(TaskStatus::Done),
-                &crate::models::ChangeActor::Operator,
-            )
-            .await
-            .unwrap();
-        }
+        finish_all(&db).await;
         db.record_orchestrator_summary(&row.name, "all done")
             .await
             .unwrap();
@@ -2647,6 +2639,19 @@ mod tests {
         db.lose_the_connection();
 
         assert!(host.summary_lets_it_end(&row, &reads, now).await);
+    }
+
+    /// Move every task to done, which finishes their epics.
+    async fn finish_all(db: &crate::store::Store) {
+        for t in snapshot(db).await.tasks {
+            db.patch_task(
+                t.id,
+                &crate::models::TaskPatch::new().status(TaskStatus::Done),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap();
+        }
     }
 
     /// The host of a live orchestrator whose epic is done, with no summary
@@ -2660,15 +2665,7 @@ mod tests {
         store::OrchestratorTickInputs,
     ) {
         let (db, epic, row, host, _heard) = reviewed_epic_host(tmp).await;
-        for t in snapshot(&db).await.tasks {
-            db.patch_task(
-                t.id,
-                &crate::models::TaskPatch::new().status(TaskStatus::Done),
-                &crate::models::ChangeActor::Operator,
-            )
-            .await
-            .unwrap();
-        }
+        finish_all(&db).await;
         let reads = snapshot(&db).await;
         (epic, row, host, reads)
     }

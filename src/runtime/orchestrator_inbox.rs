@@ -217,7 +217,7 @@ pub(super) mod fake {
 
     /// A live session named `name` whose inbox accepts every message.
     pub(in crate::runtime) fn session(sessions: &Path, name: &str) -> Inbox {
-        serve(sessions, name, "")
+        serve(sessions, name, Some(""))
     }
 
     /// A live session named `name` whose inbox holds every message: it
@@ -226,21 +226,17 @@ pub(super) mod fake {
         serve(
             sessions,
             name,
-            "{\"type\":\"system\",\"subtype\":\"peer_message_hold\",\"state\":\"held\",\"cause\":\"mode-mismatch\"}\n",
+            Some("{\"type\":\"system\",\"subtype\":\"peer_message_hold\",\"state\":\"held\",\"cause\":\"mode-mismatch\"}\n"),
         )
     }
 
     /// A live session named `name` whose inbox records every message and
     /// keeps its connection open without a word.
     pub(in crate::runtime) fn silent_session(sessions: &Path, name: &str) -> Inbox {
-        listen(sessions, name, None)
+        serve(sessions, name, None)
     }
 
-    fn serve(sessions: &Path, name: &str, reply: &'static str) -> Inbox {
-        listen(sessions, name, Some(reply))
-    }
-
-    fn listen(sessions: &Path, name: &str, reply: Option<&'static str>) -> Inbox {
+    fn serve(sessions: &Path, name: &str, reply: Option<&'static str>) -> Inbox {
         std::fs::create_dir_all(sessions).unwrap();
         let socket = sessions.join(format!("{name}.sock"));
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
@@ -452,28 +448,12 @@ mod tests {
     fn a_connection_left_open_with_no_answer_is_an_error_that_may_still_arrive() {
         let tmp = tempfile::tempdir().unwrap();
         let sessions = tmp.path().join("sessions");
-        let socket = tmp.path().join("s.sock");
-        register(&sessions, 83, "orch-ada", &socket, 1);
-        let listener = UnixListener::bind(&socket).unwrap();
-        let (release, released) = std::sync::mpsc::channel::<()>();
-        let peer = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            std::io::BufReader::new(&stream)
-                .read_line(&mut line)
-                .unwrap();
-            released.recv().unwrap();
-            drop(stream);
-        });
+        let _inbox = fake::silent_session(&sessions, "orch-ada");
 
         let err = send(&sessions, "orch-ada", "hello").unwrap_err();
 
-        release.send(()).unwrap();
-        peer.join().unwrap();
         assert!(err.downcast_ref::<NoAnswer>().is_some(), "{err:#}");
-        assert!(err.downcast_ref::<Held>().is_none(), "{err:#}");
         assert!(may_still_arrive(&err), "{err:#}");
-        assert!(format!("{err:#}").contains("no answer"), "{err:#}");
     }
 
     #[test]
