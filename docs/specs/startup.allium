@@ -3092,8 +3092,18 @@ surface BoardLifecycle {
         -- a pinned agent beside the board: it keeps the name TUI, because that
         -- name is how the next launch finds the window and returns the agent
         -- home first (RetiringReturnsPinnedAgentsFirst). A window whose panes
-        -- cannot be listed keeps the name too. A signalled exit ends with a
-        -- success status.
+        -- cannot be listed keeps the name too.
+        -- Once the board has taken its terminal over, the signalled exit also
+        -- hands it back as a quit does: it leaves raw mode, stops focus
+        -- reporting, leaves the alternate screen and shows the cursor, so the
+        -- shell left in a live pane is usable again. It does this last, after
+        -- the managed store has stopped (bounded by
+        -- config.managed_store_stop_timeout), and from then on the board
+        -- draws nothing: its run loop is still drawing, and a frame drawn
+        -- after the hand-back would land on the shell's screen. A signal
+        -- caught before the board takes its terminal over leaves the terminal
+        -- alone, and the board then never takes it. A signalled exit ends
+        -- with a success status.
 
     @guarantee OneExitPerBoard
         -- The board runs one exit, with one cause, whichever way it ends. A
@@ -3109,9 +3119,11 @@ surface BoardLifecycle {
 
     @guarantee ADeadTerminalDoesNotStopTheExit
         -- Handing the terminal back can fail when the terminal is gone. The
-        -- exit carries on past that failure: it still closes the store
-        -- connection before it stops the managed store
-        -- (CloseTheStoreConnectionWhenTheBoardExits), as on any other exit.
+        -- exit carries on past that failure. A quit, which hands the terminal
+        -- back before it stops the managed store, still closes the store
+        -- connection before that stop
+        -- (CloseTheStoreConnectionWhenTheBoardExits). A signalled exit, which
+        -- hands it back last, still ends the process with its success status.
         -- An exit the process cannot run (SIGKILL, a crash, power loss)
         -- raises no BoardExited; see AnOrphanedManagedStoreIsAdoptedNotBounded.
 }

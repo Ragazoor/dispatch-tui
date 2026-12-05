@@ -3,8 +3,8 @@
 //! stopped (or its record forgotten) on every way out of `run_tui`.
 
 use crate::notify::notify;
+use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
-use crossterm::terminal::disable_raw_mode;
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -255,7 +255,11 @@ pub(super) async fn signalled_exit(
 /// and leave its managed store, a named board's store record, its tmux key
 /// bindings or its window's TUI name behind. Catch both and run the
 /// signalled exit, unless a quit already runs the board's one exit.
-pub(super) fn clean_up_on_termination(claim: ExitClaim, exit: SignalledExit) {
+pub(super) fn clean_up_on_termination(
+    claim: ExitClaim,
+    exit: SignalledExit,
+    terminal: TerminalSlot,
+) {
     use tokio::signal::unix::{signal, SignalKind};
     let (Ok(mut hangup), Ok(mut terminate)) = (
         signal(SignalKind::hangup()),
@@ -272,14 +276,54 @@ pub(super) fn clean_up_on_termination(claim: ExitClaim, exit: SignalledExit) {
             _ = terminate.recv() => {}
         }
         if signalled_exit(&claim, exit).await {
-            #[allow(
-                clippy::let_underscore_must_use,
-                reason = "the process exits on the next line"
-            )]
-            let _ = disable_raw_mode();
+            // Held to the exit: the run loop is still drawing, and blocks on
+            // stdout rather than draw over the shell's screen.
+            let mut stdout = std::io::stdout().lock();
+            release_terminal_on_termination(&terminal, &mut stdout);
             std::process::exit(0);
         }
     });
+}
+
+/// Whether the board holds its terminal, for the signalled exit to hand back.
+#[derive(Default)]
+pub(super) enum TerminalState {
+    #[default]
+    Untouched,
+    Taken,
+    Released,
+}
+
+pub(super) type TerminalSlot = Arc<std::sync::Mutex<TerminalState>>;
+
+/// Take the terminal over with `enter`, unless a signalled exit has already
+/// released it: then `None`, and the board leaves the process to that exit.
+pub(super) fn take_terminal<T>(
+    slot: &std::sync::Mutex<TerminalState>,
+    enter: impl FnOnce() -> Result<T>,
+) -> Result<Option<T>> {
+    let mut state = slot.lock_unpoisoned();
+    if matches!(*state, TerminalState::Released) {
+        return Ok(None);
+    }
+    let terminal = enter()?;
+    *state = TerminalState::Taken;
+    Ok(Some(terminal))
+}
+
+/// The signalled exit's last step: hand a taken terminal back to `out`, and
+/// keep the board from taking it afterwards.
+pub(super) fn release_terminal_on_termination(
+    slot: &std::sync::Mutex<TerminalState>,
+    out: &mut impl std::io::Write,
+) {
+    let mut state = slot.lock_unpoisoned();
+    if matches!(*state, TerminalState::Taken) {
+        if let Err(e) = super::hand_back_terminal(out) {
+            tracing::debug!("could not hand the terminal back: {e:#}");
+        }
+    }
+    *state = TerminalState::Released;
 }
 
 /// Pick the store this launch uses: the one the operator named, or dispatch's

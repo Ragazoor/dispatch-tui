@@ -2,13 +2,14 @@ use crate::notify::notify;
 use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
 use crossterm::{
+    cursor::Show,
     event::{self, DisableFocusChange, EnableFocusChange, Event},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -541,6 +542,7 @@ pub async fn run_tui(
     let _record_guard = StoreRecordGuard::for_target(&target, data_dir);
     let tmux_wired = Arc::new(OnceLock::new());
     let exit_claim: ExitClaim = Arc::new(OnceLock::new());
+    let terminal_slot = TerminalSlot::default();
     clean_up_on_termination(
         exit_claim.clone(),
         SignalledExit {
@@ -550,6 +552,7 @@ pub async fn run_tui(
             store_connection: store_connection.clone(),
             runner: Arc::new(RealProcessRunner::default()),
         },
+        terminal_slot.clone(),
     );
     let bootstrapped = TuiRuntime::bootstrap(BootstrapInputs {
         data_dir,
@@ -583,7 +586,10 @@ pub async fn run_tui(
     )]
     let _ = store_connection.set(connector);
 
-    let mut terminal = enter_tui_terminal()?;
+    let Some(mut terminal) = take_terminal(&terminal_slot, enter_tui_terminal)? else {
+        // `OneExitPerBoard`: the signalled exit has run and ends the process.
+        return std::future::pending().await;
+    };
     let tmux_runner = runtime.runner.clone();
     let (prefix_keys, key_problems) = PrefixKeys::from_table(app.key_table());
     let mut tmux_wiring = wire_tmux_for_tui(
@@ -697,14 +703,16 @@ fn enter_tui_terminal() -> Result<Terminal<CrosstermBackend<io::Stdout>>> {
 
 /// Hand the terminal back, undoing [`enter_tui_terminal`].
 fn leave_tui_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<()> {
-    disable_raw_mode()?;
-    execute!(
-        terminal.backend_mut(),
-        DisableFocusChange,
-        LeaveAlternateScreen
-    )?;
-    terminal.show_cursor()?;
+    hand_back_terminal(terminal.backend_mut())?;
     Ok(())
+}
+
+/// Undo [`enter_tui_terminal`] on `out`, for a quit and a signalled exit
+/// alike.
+fn hand_back_terminal(out: &mut impl Write) -> io::Result<()> {
+    let raw = disable_raw_mode();
+    execute!(out, DisableFocusChange, LeaveAlternateScreen, Show)?;
+    raw
 }
 
 /// What `run_tui` needs back from the tmux setup to undo it on exit.
@@ -1018,14 +1026,14 @@ use event_loop::{
 use event_loop::{await_split_restores, run_loop};
 #[cfg(test)]
 use store_target::record_store_server_for;
-#[cfg(test)]
-use store_target::signalled_exit;
 use store_target::{
     abort_managed_startup, claim_exit, clean_up_on_termination, connect_to_store,
-    forget_stale_store_record_for, select_store_target, stop_managed_store_on_exit,
+    forget_stale_store_record_for, select_store_target, stop_managed_store_on_exit, take_terminal,
     watch_managed_store, ExitCause, ExitClaim, ManagedStoreGuard, SignalledExit, StoreRecordGuard,
-    StoreTarget,
+    StoreTarget, TerminalSlot,
 };
+#[cfg(test)]
+use store_target::{release_terminal_on_termination, signalled_exit};
 
 impl TuiRuntime {
     fn db_error(action: &str, e: impl std::fmt::Display) -> String {

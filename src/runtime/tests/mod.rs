@@ -382,6 +382,68 @@ async fn a_signalled_board_whose_panes_cannot_be_listed_keeps_the_tui_name() {
     assert_eq!(mock.recorded_calls().len(), 3, "no rename");
 }
 
+const LEAVE_ALTERNATE_SCREEN: &str = "\x1b[?1049l";
+const STOP_FOCUS_REPORTING: &str = "\x1b[?1004l";
+const SHOW_CURSOR: &str = "\x1b[?25h";
+
+// startup.allium: ASignalledBoardRunsItsExit — a signalled board hands a
+// terminal it took over back to the shell in its pane.
+#[test]
+fn a_signalled_board_hands_back_the_terminal_it_took() {
+    let slot = TerminalSlot::default();
+    let taken = take_terminal(&slot, || Ok(()));
+    assert!(matches!(taken, Ok(Some(()))));
+    let mut out = Vec::new();
+    release_terminal_on_termination(&slot, &mut out);
+    let written = String::from_utf8_lossy(&out);
+    for sequence in [LEAVE_ALTERNATE_SCREEN, STOP_FOCUS_REPORTING, SHOW_CURSOR] {
+        assert!(
+            written.contains(sequence),
+            "{sequence:?} missing from {written:?}"
+        );
+    }
+}
+
+#[test]
+fn a_board_signalled_before_taking_the_terminal_leaves_it_alone() {
+    let slot = TerminalSlot::default();
+    let mut out = Vec::new();
+    release_terminal_on_termination(&slot, &mut out);
+    assert!(out.is_empty(), "wrote {:?}", String::from_utf8_lossy(&out));
+}
+
+#[test]
+fn a_board_signalled_before_taking_the_terminal_never_takes_it() {
+    let slot = TerminalSlot::default();
+    release_terminal_on_termination(&slot, &mut Vec::new());
+    let mut entered = false;
+    let taken = take_terminal(&slot, || {
+        entered = true;
+        Ok(())
+    });
+    assert!(matches!(taken, Ok(None)));
+    assert!(!entered);
+}
+
+// startup.allium: ADeadTerminalDoesNotStopTheExit — the hand-back swallows a
+// write to a terminal that is gone.
+#[test]
+fn a_dead_terminal_does_not_stop_the_hand_back() {
+    struct Gone;
+    impl std::io::Write for Gone {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from_raw_os_error(5))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::Error::from_raw_os_error(5))
+        }
+    }
+    let slot = TerminalSlot::default();
+    assert!(matches!(take_terminal(&slot, || Ok(())), Ok(Some(()))));
+    release_terminal_on_termination(&slot, &mut Gone);
+    assert!(matches!(take_terminal(&slot, || Ok(())), Ok(None)));
+}
+
 #[tokio::test]
 async fn a_board_signalled_before_binding_unbinds_nothing() {
     let mock = MockProcessRunner::new(vec![]);
