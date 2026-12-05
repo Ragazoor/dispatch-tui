@@ -205,6 +205,13 @@ entity BoardConnection {
     -- delivered. A host loop that acts on a missing row holds its
     -- destructive actions meanwhile (observability.allium:
     -- AnAbsentRowDrivesNoDestructiveAction).
+    --
+    -- Every refresh of the board's cards, the full read and the epic-only
+    -- one alike, carries whether its rows were complete, and a read counts
+    -- as complete only when they were complete under the same applied
+    -- subscription both before and after it. A drop or a reseed in the
+    -- middle of a read makes it incomplete, so the board prunes no
+    -- selection, parked epic or other remembered id on it.
 
     -- Whether startup has finished with this connection. False from creation
     -- until the first attempt has been answered and its subscription applied;

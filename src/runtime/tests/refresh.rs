@@ -263,3 +263,49 @@ mod spawn_refresh_epic {
         );
     }
 }
+
+/// `sync.allium: board_rows_complete`: the epic-only refresh carries whether
+/// its rows were complete, so an epic read during an outage prunes no
+/// selection.
+mod epic_refresh_carries_completeness {
+    use super::*;
+
+    #[tokio::test]
+    async fn an_epic_refresh_during_an_outage_keeps_the_selection() {
+        let db = test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
+        let rt = make_runtime(db.clone(), tx, runner).await;
+        let mut app = App::new(vec![]);
+        rt.exec_refresh_epics_from_db(&mut app).await;
+        app.update(Message::Epic(
+            crate::tui::messages::EpicMessage::ToggleSelect(epic.id),
+        ));
+        assert!(app.selected_epics().contains(&epic.id));
+
+        db.lose_the_connection();
+        rt.exec_refresh_epics_from_db(&mut app).await;
+
+        assert!(
+            app.selected_epics().contains(&epic.id),
+            "an absent epic is not a deleted one while the rows are incomplete"
+        );
+    }
+
+    /// A reconnect in the middle of a read: the rows were complete before
+    /// and after, but under another subscription, so the read is not.
+    #[tokio::test]
+    async fn a_read_across_a_reseed_is_not_complete() {
+        let db = test_db().await;
+        let (_, complete) = crate::runtime::TuiRuntime::read_whole(&*db, async {
+            let held = db.lose_the_connection();
+            db.finish_the_reseed(&held);
+        })
+        .await;
+        assert!(!complete);
+
+        let (_, complete) = crate::runtime::TuiRuntime::read_whole(&*db, async {}).await;
+        assert!(complete);
+    }
+}

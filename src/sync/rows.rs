@@ -516,6 +516,9 @@ pub struct SharedRows {
     /// no use for a delta, and a signal carrying one would invite a reader to
     /// apply it and drift.
     changed: watch::Sender<u64>,
+    /// How many times the rows have become seeded: the number of the current
+    /// seeding, so a reader can tell one applied subscription from the next.
+    seedings: std::sync::atomic::AtomicU64,
 }
 
 impl Default for SharedRows {
@@ -529,6 +532,7 @@ impl SharedRows {
         Self {
             rows: RwLock::new(Rows::default()),
             changed: watch::channel(0).0,
+            seedings: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -1554,7 +1558,24 @@ impl SharedRows {
     /// The subscription's initial rows are all here (`sync.allium:
     /// InitialSubscriptionApplied`).
     pub fn mark_seeded(&self) {
-        self.write(|rows| !std::mem::replace(&mut rows.seeded, true));
+        self.write(|rows| {
+            let newly = !std::mem::replace(&mut rows.seeded, true);
+            if newly {
+                self.seedings
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            newly
+        });
+    }
+
+    /// The number of the current seeding while the rows are complete
+    /// (`sync.allium: board_rows_complete()`), `None` otherwise. Equal
+    /// numbers before and after a read mean it read one applied subscription.
+    pub fn seeding(&self) -> Option<u64> {
+        self.read(|rows| {
+            rows.seeded
+                .then(|| self.seedings.load(std::sync::atomic::Ordering::SeqCst))
+        })
     }
 
     /// A drop was noticed: the rows stay until the next step clears them, but

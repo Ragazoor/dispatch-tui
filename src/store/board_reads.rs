@@ -49,13 +49,7 @@ pub trait RowsComplete {
 /// the same reload.
 #[async_trait]
 pub trait BoardReads:
-    TaskRead
-    + EpicRead
-    + WorkPackageRead
-    + RepoConfigRead
-    + DispatchRequestRead
-    + SessionRequestRead
-    + RowsComplete
+    TaskRead + EpicRead + WorkPackageRead + RepoConfigRead + DispatchRequestRead + SessionRequestRead
 {
     /// The `Host.id` allowed to run recurring background polling for
     /// `target`, or `None` if unclaimed (`core.allium: PollOwner`). See
@@ -74,6 +68,10 @@ pub trait BoardReads:
     /// The subscription's generation, read straight from the rows in memory, so
     /// it always has an answer.
     async fn revision(&self) -> u64;
+
+    /// [`crate::sync::SharedRows::seeding`]: the number of the current
+    /// seeding while the rows are complete, `None` otherwise.
+    async fn seeding(&self) -> Option<u64>;
 
     /// The tasks this person has not yet seen (`core.allium: UnseenTask`),
     /// ascending. Drives the board's new-task signal.

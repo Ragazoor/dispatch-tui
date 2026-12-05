@@ -37,6 +37,10 @@ impl crate::store::BoardReads for Store {
         self.rows.generation()
     }
 
+    async fn seeding(&self) -> Option<u64> {
+        self.rows.seeding()
+    }
+
     async fn orchestration_board(&self) -> crate::models::OrchestrationBoard {
         use super::decoded;
         use crate::sync::decode;

@@ -1081,21 +1081,30 @@ impl TuiRuntime {
         db: &dyn crate::store::BoardReads,
     ) -> (Vec<Message>, Vec<crate::models::DispatchRequest>) {
         use crate::tui::messages::{EpicMessage, TaskMessage, WorkPackageMessage};
-        let complete = db.rows_complete().await;
-        let tasks = db.list_all().await;
-        let unseen = db.unseen_task_ids().await;
-        let bookmarks = db.bookmarked_task_ids().await;
-        let epics = db.list_epics().await;
-        let packages = db.list_work_packages().await;
-        let links = db.list_work_package_links().await;
-        let paths = db.list_repo_paths().await;
-        let pairs = db.list_all_base_branches().await;
-        let wrap_up_defaults = db.list_repo_wrap_up_defaults().await;
-        // This host's dispatch requests, from the same read as the cards, so
-        // DispatchingFeedback follows the row (dispatch.allium).
-        let requests = db.dispatch_requests().await;
-        let orchestration = db.orchestration_board().await;
-        let unreadable = db.unreadable_count().await;
+        let ((cards, rest), complete) = Self::read_whole(db, async {
+            let cards = (
+                db.list_all().await,
+                db.unseen_task_ids().await,
+                db.bookmarked_task_ids().await,
+                db.list_epics().await,
+                db.list_work_packages().await,
+                db.list_work_package_links().await,
+            );
+            let rest = (
+                db.list_repo_paths().await,
+                db.list_all_base_branches().await,
+                db.list_repo_wrap_up_defaults().await,
+                // This host's dispatch requests, from the same read as the
+                // cards, so DispatchingFeedback follows the row (dispatch.allium).
+                db.dispatch_requests().await,
+                db.orchestration_board().await,
+                db.unreadable_count().await,
+            );
+            (cards, rest)
+        })
+        .await;
+        let (tasks, unseen, bookmarks, epics, packages, links) = cards;
+        let (paths, pairs, wrap_up_defaults, requests, orchestration, unreadable) = rest;
         let messages = vec![
             Message::System(crate::tui::messages::SystemMessage::BoardRowsComplete(
                 complete,
@@ -1115,6 +1124,18 @@ impl TuiRuntime {
             ),
         ];
         (messages, requests)
+    }
+
+    /// Run `read` and say whether it read complete rows: complete before and
+    /// after, under the same seeding (`sync.allium: board_rows_complete()`).
+    pub(crate) async fn read_whole<T>(
+        db: &dyn crate::store::BoardReads,
+        read: impl std::future::Future<Output = T>,
+    ) -> (T, bool) {
+        let before = db.seeding().await;
+        let value = read.await;
+        let complete = before.is_some() && db.seeding().await == before;
+        (value, complete)
     }
 
     /// Spawn a single-task reload. Sends `TaskMessage::Updated` on success.
