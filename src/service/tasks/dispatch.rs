@@ -287,7 +287,9 @@ impl TaskService {
             if self.db.rows_complete().await {
                 return true;
             }
-            let left = (deadline - now).to_std().unwrap_or_default();
+            let Ok(left) = (deadline - now).to_std() else {
+                return false;
+            };
             if !matches!(
                 tokio::time::timeout(left, changes.changed()).await,
                 Ok(Ok(()))
