@@ -253,7 +253,8 @@ pub(super) async fn signalled_exit(
 /// retires this board's window (`kill-window`), SIGTERM what `kill` sends --
 /// would otherwise die on the default disposition without running its exit,
 /// and leave its managed store, a named board's store record, its tmux key
-/// bindings or its window's TUI name behind. Catch both and run the
+/// bindings, its window's TUI name or its terminal on the alternate screen
+/// behind. Catch both and run the
 /// signalled exit, unless a quit already runs the board's one exit.
 pub(super) fn clean_up_on_termination(
     claim: ExitClaim,
@@ -278,8 +279,7 @@ pub(super) fn clean_up_on_termination(
         if signalled_exit(&claim, exit).await {
             // Held to the exit: the run loop is still drawing, and blocks on
             // stdout rather than draw over the shell's screen.
-            let mut stdout = std::io::stdout().lock();
-            release_terminal_on_termination(&terminal, &mut stdout);
+            let _stdout = release_terminal_on_termination(&terminal, || std::io::stdout().lock());
             std::process::exit(0);
         }
     });
@@ -311,19 +311,23 @@ pub(super) fn take_terminal<T>(
     Ok(Some(terminal))
 }
 
-/// The signalled exit's last step: hand a taken terminal back to `out`, and
-/// keep the board from taking it afterwards.
-pub(super) fn release_terminal_on_termination(
+/// The signalled exit's last step: hand a taken terminal back to the writer
+/// `open` returns, keep the board from taking it afterwards, and return that
+/// writer. `open` runs under the slot, the order `take_terminal` locks in, so
+/// the two cannot deadlock on the slot and stdout.
+pub(super) fn release_terminal_on_termination<W: std::io::Write>(
     slot: &std::sync::Mutex<TerminalState>,
-    out: &mut impl std::io::Write,
-) {
+    open: impl FnOnce() -> W,
+) -> W {
     let mut state = slot.lock_unpoisoned();
+    let mut out = open();
     if matches!(*state, TerminalState::Taken) {
-        if let Err(e) = super::hand_back_terminal(out) {
+        if let Err(e) = super::hand_back_terminal(&mut out) {
             tracing::debug!("could not hand the terminal back: {e:#}");
         }
     }
     *state = TerminalState::Released;
+    out
 }
 
 /// Pick the store this launch uses: the one the operator named, or dispatch's

@@ -3100,10 +3100,11 @@ surface BoardLifecycle {
         -- the managed store has stopped (bounded by
         -- config.managed_store_stop_timeout), and from then on the board
         -- draws nothing: its run loop is still drawing, and a frame drawn
-        -- after the hand-back would land on the shell's screen. A signal
-        -- caught before the board takes its terminal over leaves the terminal
-        -- alone, and the board then never takes it. A signalled exit ends
-        -- with a success status.
+        -- after the hand-back would land on the shell's screen. A board that
+        -- takes its terminal over while the signalled exit runs has it handed
+        -- back too; once the exit has handed back, or found the terminal never
+        -- taken and left it alone, the board never takes it. A signalled exit
+        -- ends with a success status.
 
     @guarantee OneExitPerBoard
         -- The board runs one exit, with one cause, whichever way it ends. A

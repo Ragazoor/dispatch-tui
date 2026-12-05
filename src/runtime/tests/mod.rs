@@ -393,8 +393,7 @@ fn a_signalled_board_hands_back_the_terminal_it_took() {
     let slot = TerminalSlot::default();
     let taken = take_terminal(&slot, || Ok(()));
     assert!(matches!(taken, Ok(Some(()))));
-    let mut out = Vec::new();
-    release_terminal_on_termination(&slot, &mut out);
+    let out = release_terminal_on_termination(&slot, Vec::new);
     let written = String::from_utf8_lossy(&out);
     for sequence in [LEAVE_ALTERNATE_SCREEN, STOP_FOCUS_REPORTING, SHOW_CURSOR] {
         assert!(
@@ -407,15 +406,14 @@ fn a_signalled_board_hands_back_the_terminal_it_took() {
 #[test]
 fn a_board_signalled_before_taking_the_terminal_leaves_it_alone() {
     let slot = TerminalSlot::default();
-    let mut out = Vec::new();
-    release_terminal_on_termination(&slot, &mut out);
+    let out = release_terminal_on_termination(&slot, Vec::new);
     assert!(out.is_empty(), "wrote {:?}", String::from_utf8_lossy(&out));
 }
 
 #[test]
 fn a_board_signalled_before_taking_the_terminal_never_takes_it() {
     let slot = TerminalSlot::default();
-    release_terminal_on_termination(&slot, &mut Vec::new());
+    release_terminal_on_termination(&slot, Vec::new);
     let mut entered = false;
     let taken = take_terminal(&slot, || {
         entered = true;
@@ -440,8 +438,24 @@ fn a_dead_terminal_does_not_stop_the_hand_back() {
     }
     let slot = TerminalSlot::default();
     assert!(matches!(take_terminal(&slot, || Ok(())), Ok(Some(()))));
-    release_terminal_on_termination(&slot, &mut Gone);
+    release_terminal_on_termination(&slot, || Gone);
     assert!(matches!(take_terminal(&slot, || Ok(())), Ok(None)));
+}
+
+// The signalled exit and the board both lock the slot before they touch
+// stdout, so neither can hold stdout while waiting for the other.
+#[test]
+fn the_slot_is_held_while_the_terminal_is_written() {
+    let slot = TerminalSlot::default();
+    let taken = take_terminal(&slot, || {
+        assert!(slot.try_lock().is_err());
+        Ok(())
+    });
+    assert!(matches!(taken, Ok(Some(()))));
+    release_terminal_on_termination(&slot, || {
+        assert!(slot.try_lock().is_err());
+        Vec::new()
+    });
 }
 
 #[tokio::test]
