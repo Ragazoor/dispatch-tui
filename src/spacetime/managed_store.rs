@@ -259,7 +259,15 @@ fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
     let Ok(mut stream) = TcpStream::connect_timeout(&target, timeout) else {
         return HttpReply::NotListening;
     };
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "a socket without a timeout still answers; the connect already had one"
+    )]
     let _ = stream.set_read_timeout(Some(timeout));
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "a socket without a timeout still answers; the connect already had one"
+    )]
     let _ = stream.set_write_timeout(Some(timeout));
     let request = format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
@@ -1041,6 +1049,10 @@ impl ManagedStorePorts for SpacetimeManagedStore {
         }
         let publisher = self.cli_publisher(wasm_path.clone());
         let outcome = publisher.publish();
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "the publish outcome is the result worth reporting; a leftover module file is harmless"
+        )]
         let _ = std::fs::remove_file(&wasm_path);
         if outcome == ModulePublishOutcome::Published {
             // A store published before the module recorded its publisher has
@@ -1315,6 +1327,10 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path).inspect_err(|_| {
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "the rename error is the one returned"
+        )]
         let _ = std::fs::remove_file(&tmp);
     })
 }

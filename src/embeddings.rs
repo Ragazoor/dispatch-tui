@@ -43,10 +43,18 @@ where
                         .next()
                         .ok_or_else(|| anyhow::anyhow!("embedding model returned no vectors"))
                 });
+                #[allow(
+                    clippy::let_underscore_must_use,
+                    reason = "a dropped reply receiver means the caller stopped waiting"
+                )]
                 let _ = reply.send(result);
             }
             EmbedMsg::Batch(EmbedBatch { texts, reply }) => {
                 let refs: Vec<&str> = texts.iter().map(|s| s.as_str()).collect();
+                #[allow(
+                    clippy::let_underscore_must_use,
+                    reason = "a dropped reply receiver means the caller stopped waiting"
+                )]
                 let _ = reply.send(run(refs));
             }
         }

@@ -79,6 +79,10 @@ impl PaneUsage {
         tokio::task::block_in_place(|| {
             self.handle.block_on(async {
                 for h in pending {
+                    #[allow(
+                        clippy::let_underscore_must_use,
+                        reason = "waits only for the send to end; the send logs its own failure, and a join error means it panicked"
+                    )]
                     let _ = h.await;
                 }
             })
@@ -440,6 +444,10 @@ struct RawModeGuard;
 
 impl Drop for RawModeGuard {
     fn drop(&mut self) {
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "a drop guard has no caller to report to, and the terminal is being torn down anyway"
+        )]
         let _ = disable_raw_mode();
     }
 }
@@ -449,6 +457,10 @@ struct AlternateScreenGuard;
 
 impl Drop for AlternateScreenGuard {
     fn drop(&mut self) {
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "a drop guard has no caller to report to, and the terminal is being torn down anyway"
+        )]
         let _ = execute!(io::stdout(), LeaveAlternateScreen);
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::notify::notify;
 
 impl TuiRuntime {
     pub(super) async fn exec_insert_task(
@@ -53,9 +54,10 @@ impl TuiRuntime {
                 .unwrap_or_else(|_| Err(anyhow::anyhow!("trust_at panicked")))
                 .map_err(|e| format!("{e:#}"))
             });
-            let _ = tx.send(Message::Task(
-                crate::tui::messages::TaskMessage::TrustGranted { flow, result },
-            ));
+            notify(
+                &tx,
+                Message::Task(crate::tui::messages::TaskMessage::TrustGranted { flow, result }),
+            );
         });
     }
 
@@ -73,9 +75,10 @@ impl TuiRuntime {
                 .unwrap_or_else(|_| Err(anyhow::anyhow!("is_trusted_at panicked")))
                 .map_err(|e| e.to_string())
             });
-            let _ = tx.send(Message::Task(
-                crate::tui::messages::TaskMessage::TrustChecked { flow, result },
-            ));
+            notify(
+                &tx,
+                Message::Task(crate::tui::messages::TaskMessage::TrustChecked { flow, result }),
+            );
         });
     }
 
@@ -575,9 +578,10 @@ impl TuiRuntime {
     /// A delete did not happen. The board dropped the card(s) optimistically,
     /// so the message both reports the error and pulls the board back.
     pub(super) fn report_delete_refused(&self, error: String) {
-        let _ = self.msg_tx.send(Message::Task(
-            crate::tui::messages::TaskMessage::DeleteRefused { error },
-        ));
+        notify(
+            &self.msg_tx,
+            Message::Task(crate::tui::messages::TaskMessage::DeleteRefused { error }),
+        );
     }
 
     /// `tasks.allium: BatchDelete`'s single atomic call — see
@@ -598,9 +602,10 @@ impl TuiRuntime {
         match self.task_svc.batch_delete(&task_ids, &epic_ids).await {
             Ok(()) => {
                 drop(self.exec_cleanup_queues(teardowns));
-                let _ = self.msg_tx.send(Message::Task(
-                    crate::tui::messages::TaskMessage::BatchDeleted,
-                ));
+                notify(
+                    &self.msg_tx,
+                    Message::Task(crate::tui::messages::TaskMessage::BatchDeleted),
+                );
             }
             Err(e) => self.report_delete_refused(Self::db_error("batch deleting", e)),
         }
@@ -646,9 +651,12 @@ impl TuiRuntime {
                         Some(task) => task.label(),
                         None => "A scheduled task".to_string(),
                     };
-                    let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
-                        format!("{label} was not launched on its schedule: {why}"),
-                    )));
+                    notify(
+                        &tx,
+                        Message::System(crate::tui::messages::SystemMessage::Error(format!(
+                            "{label} was not launched on its schedule: {why}"
+                        ))),
+                    );
                     continue;
                 }
                 if let Err(why) = models::validate_repo_path(&repo_path) {
@@ -711,9 +719,10 @@ impl TuiRuntime {
             }
             Err(e) => Self::db_error("requesting the dispatch", e),
         };
-        let _ = self.msg_tx.send(Message::Task(
-            crate::tui::messages::TaskMessage::DispatchAbandoned(id),
-        ));
+        notify(
+            &self.msg_tx,
+            Message::Task(crate::tui::messages::TaskMessage::DispatchAbandoned(id)),
+        );
         self.send_system_error(reason);
         false
     }
@@ -731,9 +740,10 @@ impl TuiRuntime {
             // `has_window_or_assume_present`) so a transient hiccup never
             // fires WindowGone and gets mistaken for a crashed agent.
             if !tmux::has_window_or_assume_present(&window, &*runner) {
-                let _ = tx.send(Message::Task(
-                    crate::tui::messages::TaskMessage::WindowGone(id),
-                ));
+                notify(
+                    &tx,
+                    Message::Task(crate::tui::messages::TaskMessage::WindowGone(id)),
+                );
             }
         })
     }
@@ -755,9 +765,10 @@ impl TuiRuntime {
                 };
             for (id, window) in windows {
                 if !live.contains(window.as_str()) {
-                    let _ = tx.send(Message::Task(
-                        crate::tui::messages::TaskMessage::WindowGone(id),
-                    ));
+                    notify(
+                        &tx,
+                        Message::Task(crate::tui::messages::TaskMessage::WindowGone(id)),
+                    );
                 }
             }
         })
@@ -827,7 +838,7 @@ impl TuiRuntime {
                     format!("{e:#}"),
                 )),
             };
-            let _ = tx.send(message);
+            notify(&tx, message);
         })
     }
 
@@ -1042,7 +1053,7 @@ impl TuiRuntime {
     ) -> Vec<crate::models::DispatchRequest> {
         let (messages, requests) = Self::read_board(&*db).await;
         for message in messages {
-            let _ = tx.send(message);
+            notify(&tx, message);
         }
         requests
     }
@@ -1105,9 +1116,10 @@ impl TuiRuntime {
         tokio::spawn(async move {
             match db.get_task(task_id).await {
                 Some(task) => {
-                    let _ = tx.send(Message::Task(crate::tui::messages::TaskMessage::Updated(
-                        Box::new(task),
-                    )));
+                    notify(
+                        &tx,
+                        Message::Task(crate::tui::messages::TaskMessage::Updated(Box::new(task))),
+                    );
                 }
                 None => {
                     TuiRuntime::reload_board(db, tx).await;
@@ -1127,15 +1139,17 @@ impl TuiRuntime {
             TuiRuntime::reload_board(db, tx).await;
             return;
         };
-        let _ = tx.send(Message::Epic(crate::tui::messages::EpicMessage::Updated(
-            Box::new(epic),
-        )));
+        notify(
+            &tx,
+            Message::Epic(crate::tui::messages::EpicMessage::Updated(Box::new(epic))),
+        );
 
         let tasks = db.list_tasks_for_epic(epic_id).await;
         for task in tasks {
-            let _ = tx.send(Message::Task(crate::tui::messages::TaskMessage::Updated(
-                Box::new(task),
-            )));
+            notify(
+                &tx,
+                Message::Task(crate::tui::messages::TaskMessage::Updated(Box::new(task))),
+            );
         }
     }
 
@@ -1275,7 +1289,7 @@ impl TuiRuntime {
                 &*runner,
             );
             for msg in cleanup_outcome(id, tmux_window.as_ref(), result, follow_up) {
-                let _ = tx.send(Message::Task(msg));
+                notify(&tx, Message::Task(msg));
             }
         })
     }
@@ -1316,7 +1330,7 @@ impl TuiRuntime {
                             result,
                             crate::tui::commands::CleanupFollowUp::Nothing,
                         ) {
-                            let _ = tx.send(Message::Task(msg));
+                            notify(&tx, Message::Task(msg));
                         }
                     }
                 })
@@ -1335,12 +1349,13 @@ impl TuiRuntime {
         let agent_name = match dispatch::current_agent_name(&*self.database, id).await {
             Ok(name) => name,
             Err(e) => {
-                let _ = tx.send(Message::Task(
-                    crate::tui::messages::TaskMessage::ResumeFailed {
+                notify(
+                    &tx,
+                    Message::Task(crate::tui::messages::TaskMessage::ResumeFailed {
                         id,
                         error: format!("Resume failed: {e:#}"),
-                    },
-                ));
+                    }),
+                );
                 return;
             }
         };
@@ -1352,12 +1367,13 @@ impl TuiRuntime {
             .await
             .map(|t| (t.launch_model(), t.tag))
         else {
-            let _ = tx.send(Message::Task(
-                crate::tui::messages::TaskMessage::ResumeFailed {
+            notify(
+                &tx,
+                Message::Task(crate::tui::messages::TaskMessage::ResumeFailed {
                     id,
                     error: "Resume failed: the task was not found".to_string(),
-                },
-            ));
+                }),
+            );
             return;
         };
         let worktree_path = worktree.unwrap_or_default();
@@ -1375,23 +1391,30 @@ impl TuiRuntime {
                 &*runner,
             ) {
                 Ok(result) => {
-                    let _ = tx.send(Message::Task(crate::tui::messages::TaskMessage::Resumed {
-                        id,
-                        tmux_window: result.tmux_window,
-                    }));
+                    notify(
+                        &tx,
+                        Message::Task(crate::tui::messages::TaskMessage::Resumed {
+                            id,
+                            tmux_window: result.tmux_window,
+                        }),
+                    );
                     if result.reattached && message.is_some() {
-                        let _ = tx.send(Message::Task(
-                            crate::tui::messages::TaskMessage::ResumeMessageDropped(id),
-                        ));
+                        notify(
+                            &tx,
+                            Message::Task(crate::tui::messages::TaskMessage::ResumeMessageDropped(
+                                id,
+                            )),
+                        );
                     }
                 }
                 Err(e) => {
-                    let _ = tx.send(Message::Task(
-                        crate::tui::messages::TaskMessage::ResumeFailed {
+                    notify(
+                        &tx,
+                        Message::Task(crate::tui::messages::TaskMessage::ResumeFailed {
                             id,
                             error: format!("Resume failed: {e:#}"),
-                        },
-                    ));
+                        }),
+                    );
                 }
             }
         });
@@ -1413,9 +1436,12 @@ fn report_connection(
     };
     if reported.as_ref() != Some(&state) {
         *reported = Some(state.clone());
-        let _ = tx.send(Message::System(
-            crate::tui::messages::SystemMessage::StoreConnectionChanged(state),
-        ));
+        notify(
+            tx,
+            Message::System(crate::tui::messages::SystemMessage::StoreConnectionChanged(
+                state,
+            )),
+        );
     }
 }
 
@@ -1481,7 +1507,7 @@ impl RegistrationRetry {
                 ))
             }
         };
-        let _ = tx.send(Message::System(message));
+        notify(tx, Message::System(message));
     }
 }
 
@@ -1514,9 +1540,12 @@ async fn step_shared_store(
             // Recorded first, so a write refused before the board has gone
             // quotes the conflict (sync.allium: AWriteWithNoConnectionIsRefused).
             settled_identity.set_last_error(Some(reason.clone()));
-            let _ = tx.send(Message::System(
-                crate::tui::messages::SystemMessage::StoreIdentityConflict(reason),
-            ));
+            notify(
+                tx,
+                Message::System(crate::tui::messages::SystemMessage::StoreIdentityConflict(
+                    reason,
+                )),
+            );
             return true;
         }
         step @ (crate::sync::StepOutcome::Connected | crate::sync::StepOutcome::Idle)

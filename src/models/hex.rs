@@ -8,7 +8,10 @@ pub fn encode(bytes: &[u8]) -> String {
     bytes
         .iter()
         .fold(String::with_capacity(bytes.len() * 2), |mut acc, b| {
-            // Writing to a String cannot fail.
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "writing to a String cannot fail"
+            )]
             let _ = write!(acc, "{b:02x}");
             acc
         })

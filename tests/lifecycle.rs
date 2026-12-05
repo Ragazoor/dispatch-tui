@@ -17,19 +17,19 @@ async fn execute(db: &Store, cmds: &[Command]) {
     for cmd in cmds {
         match cmd {
             Command::Task(dispatch_tui::tui::commands::TaskCommand::Persist(task)) => {
-                let _ = db
-                    .patch_task(
-                        task.id,
-                        &store::TaskPatch::new()
-                            .status(task.status)
-                            .worktree(task.worktree.as_deref())
-                            .tmux_window(task.tmux_window.as_ref()),
-                        &dispatch_tui::models::ChangeActor::Operator,
-                    )
-                    .await;
+                db.patch_task(
+                    task.id,
+                    &store::TaskPatch::new()
+                        .status(task.status)
+                        .worktree(task.worktree.as_deref())
+                        .tmux_window(task.tmux_window.as_ref()),
+                    &dispatch_tui::models::ChangeActor::Operator,
+                )
+                .await
+                .unwrap();
             }
             Command::Task(dispatch_tui::tui::commands::TaskCommand::Delete(id)) => {
-                let _ = db.delete_task(*id).await;
+                db.delete_task(*id).await.unwrap();
             }
             _ => {}
         }

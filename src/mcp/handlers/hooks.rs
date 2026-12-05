@@ -6,6 +6,7 @@
 //! its dependent write are serialised by this one process, rather than raced
 //! for across as many processes as there are live agent sessions.
 
+use crate::notify::notify;
 use std::sync::Arc;
 
 use axum::{
@@ -586,7 +587,7 @@ fn append_peer_message_trajectory(
     tokio::spawn(async move {
         trajectory::append_entry(&data_dir, &entry).await;
         if let Some(tx) = done {
-            let _ = tx.send(BackgroundWrite::Trajectory);
+            notify(&tx, BackgroundWrite::Trajectory);
         }
     });
 }

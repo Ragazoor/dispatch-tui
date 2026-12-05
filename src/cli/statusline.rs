@@ -100,6 +100,10 @@ fn run_chain(chain: &str, stdin: &str, timeout: Duration) -> String {
 pub fn run(stdin: &str, snapshot_path: &Path, chain: Option<&str>, now: i64) -> i32 {
     let out = run_capturing(stdin, snapshot_path, chain, now);
     // `print!` panics on a closed pipe, and this promises exit 0.
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "the status line promises exit 0, and a closed stdout leaves no one to tell"
+    )]
     let _ = std::io::Write::write_all(&mut std::io::stdout(), out.as_bytes());
     0
 }

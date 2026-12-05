@@ -1,6 +1,7 @@
 //! Pop-out editor: spawn `$EDITOR` in a separate tmux window while the TUI
 //! keeps running, then apply the edit when the editor window closes.
 
+use crate::notify::notify;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -94,6 +95,10 @@ impl EditorSession {
 impl Drop for EditorSession {
     fn drop(&mut self) {
         if let Some(path) = self.temp_path.take() {
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "a drop has no caller to report to, and a leftover temp file is harmless"
+            )]
             let _ = std::fs::remove_file(&path);
         }
         if let Some(runner) = self.cleanup_runner.take() {
@@ -276,14 +281,19 @@ impl TuiRuntime {
                 // removes the tempfile.
                 disarm_window_cleanup(&session);
                 clear_session_slot(&session);
-                let _ = msg_tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
-                    format!("Failed to open editor window: {e}"),
-                )));
+                notify(
+                    &msg_tx,
+                    Message::System(crate::tui::messages::SystemMessage::Error(format!(
+                        "Failed to open editor window: {e}"
+                    ))),
+                );
                 return;
             }
 
-            // Best-effort: switch tmux focus to the editor window. Failing to
-            // switch isn't fatal — the window still exists.
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "the editor window exists either way; focus is a convenience"
+            )]
             let _ = tmux::select_window(&window, &*runner);
 
             let mut consecutive_failures = 0;
@@ -307,6 +317,10 @@ impl TuiRuntime {
             // `$TMUX_PANE` there is no safe target. Best-effort.
             match self_pane.as_ref() {
                 Some(pane) => {
+                    #[allow(
+                        clippy::let_underscore_must_use,
+                        reason = "the board keeps working without focus; focus is a convenience"
+                    )]
                     let _ = tmux::select_window_of_pane(pane, &*runner);
                 }
                 None => tracing::warn!("no $TMUX_PANE: not restoring focus to the board"),
@@ -316,14 +330,19 @@ impl TuiRuntime {
             // Clean up the tempfile explicitly now that we have the contents;
             // Drop on the session would also do it, but we want it gone before
             // the handler runs so retries don't pick up a stale file.
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "the session drop removes the file again; the contents are already read"
+            )]
             let _ = std::fs::remove_file(&path);
 
-            let _ = msg_tx.send(Message::Editor(
-                crate::tui::messages::EditorMessage::Result {
+            notify(
+                &msg_tx,
+                Message::Editor(crate::tui::messages::EditorMessage::Result {
                     kind: kind_for_result,
                     outcome,
-                },
-            ));
+                }),
+            );
         }))
     }
 

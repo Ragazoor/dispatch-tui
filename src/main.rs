@@ -538,7 +538,10 @@ async fn cmd_agent_tree(
     // stderr — they go to `app.log` next to the database, like the board's.
     // Without this every `tracing::warn!` in the renderer went nowhere, which
     // included the only report of a file it could not open.
-    // Best-effort: a renderer that cannot open the log still renders.
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "a renderer that cannot open its log still renders"
+    )]
     let _ = init_app_log_subscriber(data_dir);
     dispatch_tui::cli::agent_tree::run(data_dir, board_port, task_id).await
 }
@@ -546,6 +549,10 @@ async fn cmd_agent_tree(
 /// The side pane in an orchestrator's window. Same alternate-screen
 /// constraint as [`cmd_agent_tree`], so the same best-effort log redirection.
 async fn cmd_epic_pane(data_dir: &std::path::Path, board_port: u16, epic_id: i64) -> Result<()> {
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "a renderer that cannot open its log still renders"
+    )]
     let _ = init_app_log_subscriber(data_dir);
     dispatch_tui::agent_tree::epic_pane::run(
         data_dir,
@@ -562,6 +569,10 @@ async fn cmd_agent_diff(
     board_port: u16,
     task_id: TaskId,
 ) -> Result<()> {
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "a renderer that cannot open its log still renders"
+    )]
     let _ = init_app_log_subscriber(data_dir);
     dispatch_tui::cli::agent_diff::run(data_dir, board_port, task_id).await
 }
@@ -586,8 +597,10 @@ async fn cmd_agent_diff(
 /// verify-feed has no use for RUST_LOG-raised verbosity anyway: its whole output
 /// is the evidence it was asked to print.
 fn init_stderr_warn_subscriber() {
-    // Ignore an init failure the way the agent-tree paths do: a subscriber that
-    // is somehow already installed must not abort the verify.
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "a subscriber already installed must not abort the verify"
+    )]
     let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_ansi(false)
@@ -688,6 +701,10 @@ fn cmd_verify_feed(command: String) -> Result<()> {
 /// exists (`@guarantee StartsNoAsyncRuntime`).
 fn cmd_statusline(snapshot: &str, chain: Option<&str>) -> ! {
     let mut stdin = String::new();
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "the status line promises exit 0; unreadable stdin is decorated as empty"
+    )]
     let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut stdin);
     let now = chrono::Utc::now().timestamp();
     let code =
@@ -700,8 +717,16 @@ fn cmd_caller_headers() -> Result<()> {
     // Not `println!`: a closed pipe must not turn into a panic's exit code.
     let line = format!("{stdout}\n");
     if code == 0 {
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "a closed pipe must not change the exit code"
+        )]
         let _ = std::io::Write::write_all(&mut std::io::stdout(), line.as_bytes());
     } else {
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "a closed pipe must not change the exit code"
+        )]
         let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
     }
     std::process::exit(code);
@@ -911,6 +936,10 @@ async fn cmd_plan(
 fn cmd_toggle_agent_tree_pane(data_dir: Option<&std::path::Path>, window: String) -> Result<()> {
     // Never fails, so with no data directory it runs without its log.
     if let Some(data_dir) = data_dir {
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "the toggle never fails, and runs without its log when it cannot open it"
+        )]
         let _ = init_app_log_subscriber(data_dir);
     }
     // tmux substitutes `#{window_name}` into the keybinding, so this is the

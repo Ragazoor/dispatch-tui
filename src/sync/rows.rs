@@ -134,6 +134,10 @@ fn fingerprint(row: &dyn std::fmt::Debug) -> u64 {
         }
     }
     let mut hashing = Hashing(std::collections::hash_map::DefaultHasher::new());
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "Hashing::write_str never fails"
+    )]
     let _ = std::fmt::write(&mut hashing, format_args!("{row:?}"));
     hashing.0.finish()
 }

@@ -130,6 +130,10 @@ pub(crate) fn git_error(output: &Output) -> anyhow::Error {
 /// failure that made the abort necessary, and that is the error worth
 /// surfacing.
 pub(crate) fn abort(runner: &dyn ProcessRunner, dir: &str, operation: &str, timeout: Duration) {
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "the caller is already reporting the failure that made the abort necessary"
+    )]
     let _ = git_in(runner, dir, &[operation, "--abort"], timeout);
 }
 
@@ -185,6 +189,10 @@ pub(crate) fn abort_after_conflict(
 /// callers run it as a repair beside a step whose own error is the one worth
 /// reporting, so its outcome is ignored.
 pub(crate) fn prune_worktrees(runner: &dyn ProcessRunner, repo: &str, timeout: Duration) {
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "both callers report the error of the step beside it; prune is a repair"
+    )]
     let _ = git_in(runner, repo, &["worktree", "prune"], timeout);
 }
 

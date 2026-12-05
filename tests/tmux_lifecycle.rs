@@ -283,6 +283,10 @@ impl Fixture {
     /// by a stub invocation from an earlier step (e.g. the `agent-tree <id>` the
     /// original dispatch logged, when the point is that a *resync* relaunched it).
     fn clear_stub_log(&self) {
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "no log yet means nothing to clear"
+        )]
         let _ = std::fs::remove_file(self.server.stub_log());
     }
 

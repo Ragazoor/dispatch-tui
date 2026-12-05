@@ -1,5 +1,6 @@
 //! Keep-awake hold executor (docs/specs/keep-awake.allium).
 
+use crate::notify::notify;
 use crate::tui::messages::KeepAwakeMessage;
 use crate::tui::types::Message;
 
@@ -13,10 +14,10 @@ impl super::TuiRuntime {
         let hold = crate::keep_awake::start_chain(
             crate::keep_awake::hold_commands_for_this_machine(),
             move |event| {
-                let _ = tx.send(Message::KeepAwake(KeepAwakeMessage::Answer {
-                    generation,
-                    event,
-                }));
+                notify(
+                    &tx,
+                    Message::KeepAwake(KeepAwakeMessage::Answer { generation, event }),
+                );
             },
         );
         *self.keep_awake.lock().unwrap_or_else(|e| e.into_inner()) = Some(hold);

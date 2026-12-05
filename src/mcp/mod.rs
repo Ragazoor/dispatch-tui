@@ -3,6 +3,7 @@ pub mod identity;
 pub mod middleware;
 pub mod trajectory;
 
+use crate::notify::notify;
 use std::sync::Arc;
 
 use axum::{routing::post, Router};
@@ -216,7 +217,7 @@ impl McpState {
 
     pub fn notify(&self) {
         if let Some(tx) = &self.notify_tx {
-            let _ = tx.send(BoardEvent::Refresh);
+            notify(tx, BoardEvent::Refresh);
         }
     }
 
@@ -232,7 +233,7 @@ impl McpState {
     /// runtime reload one row instead of all tasks.
     pub fn notify_task_changed(&self, task_id: TaskId) {
         if let Some(tx) = &self.notify_tx {
-            let _ = tx.send(BoardEvent::TaskChanged(task_id));
+            notify(tx, BoardEvent::TaskChanged(task_id));
         }
     }
 
@@ -240,7 +241,7 @@ impl McpState {
     /// updates and for feed-sync batches (one event per sync, not per task).
     pub fn notify_epic_changed(&self, epic_id: EpicId) {
         if let Some(tx) = &self.notify_tx {
-            let _ = tx.send(BoardEvent::EpicChanged(epic_id));
+            notify(tx, BoardEvent::EpicChanged(epic_id));
         }
     }
 }

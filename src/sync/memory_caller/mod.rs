@@ -295,6 +295,10 @@ impl MemoryReducerCaller {
                 anyhow::bail!("injected transport failure: {reducer} was never sent")
             }
             Some(InjectedFault::ReplyLost) => {
+                #[allow(
+                    clippy::let_underscore_must_use,
+                    reason = "the injected fault replaces the outcome, as a lost reply would"
+                )]
                 let _ = apply();
                 anyhow::bail!("injected transport failure: the reply to {reducer} was lost")
             }

@@ -125,6 +125,7 @@ expect_used = "warn"
 # not in an #[allow] beside the site.
 map_err_ignore = "warn"
 unused_result_ok = "warn"
+let_underscore_must_use = "warn"
 
 [[bin]]
 name = "dispatch"

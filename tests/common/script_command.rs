@@ -114,6 +114,10 @@ mod tests {
             std::env::temp_dir().join(format!("script_command_env_{}.sh", std::process::id()));
         std::fs::write(&script, "env\n").unwrap();
         let out = echoed(&mut plugin_script_command(&script, "/usr/bin:/bin"));
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "a leftover temp file does not change the test"
+        )]
         let _ = std::fs::remove_file(&script);
         let leaked: Vec<_> = out
             .lines()

@@ -11,6 +11,7 @@
 //! startup behind the restart sweep.
 
 use super::*;
+use crate::notify::notify;
 
 /// What the reactor needs, cloned into the row pump so a pushed row is served
 /// without going through the event loop.
@@ -94,14 +95,15 @@ impl DispatchHost {
         let switch_focus = row.origin == models::DispatchOrigin::Quick;
         match self.task_svc.serve_dispatch_request(row).await {
             crate::service::ServedDispatch::Dispatched(dr) => {
-                let _ = self.msg_tx.send(Message::Task(
-                    crate::tui::messages::TaskMessage::Dispatched {
+                notify(
+                    &self.msg_tx,
+                    Message::Task(crate::tui::messages::TaskMessage::Dispatched {
                         id: task_id,
                         worktree: dr.worktree_path,
                         tmux_window: dr.tmux_window,
                         switch_focus,
-                    },
-                ));
+                    }),
+                );
             }
             // A failure reaches the App through the row itself
             // (`FailedRequestReported`), whichever way it failed, so nothing

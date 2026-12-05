@@ -1,3 +1,4 @@
+use crate::notify::notify;
 use std::sync::Arc;
 
 use axum::{
@@ -1310,7 +1311,7 @@ async fn handle_tools_call(
         tokio::spawn(async move {
             trajectory::append_entry(&data_dir, &entry).await;
             if let Some(tx) = &bg_done {
-                let _ = tx.send(crate::mcp::BackgroundWrite::Trajectory);
+                notify(tx, crate::mcp::BackgroundWrite::Trajectory);
             }
         });
     }
@@ -1345,7 +1346,7 @@ async fn handle_tools_call(
             )
             .await;
             if let Some(tx) = &bg_done {
-                let _ = tx.send(crate::mcp::BackgroundWrite::Usage);
+                notify(tx, crate::mcp::BackgroundWrite::Usage);
             }
         });
     }

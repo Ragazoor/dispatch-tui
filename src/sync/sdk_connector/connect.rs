@@ -152,6 +152,10 @@ impl StoreConnector for SpacetimeSdkConnector {
             .unwrap_or_else(|e| e.into_inner())
             .take();
         if let Some(connection) = previous {
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "the connection is being replaced; a failed disconnect leaves nothing to undo"
+            )]
             let _ = connection.disconnect();
         }
         // The rows belonged to that connection. Left behind they would be a
@@ -173,8 +177,10 @@ impl StoreConnector for SpacetimeSdkConnector {
                 // flight, so it is the closed signal of what was disconnected.
                 let closed = self.closed.lock().unwrap_or_else(|e| e.into_inner()).take();
                 if let Some(closed) = closed {
-                    // A dropped sender means the connection went without a
-                    // callback; either way there is nothing left to wait for.
+                    #[allow(
+                        clippy::let_underscore_must_use,
+                        reason = "a dropped sender means the connection went without a callback; either way nothing is left to wait for"
+                    )]
                     let _ = closed.await;
                 }
                 // The close just acknowledged was asked for, not an outage.
@@ -321,6 +327,10 @@ async fn read_rules_version(connection: &DbConnection, target: &str) -> Result<i
     };
     // Read first, then let go: unsubscribing takes the row out of the client's
     // cache. A failure to unsubscribe changes nothing the caller needs.
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "a failure to unsubscribe changes nothing the caller needs"
+    )]
     let _ = handle.unsubscribe();
     result
 }
@@ -332,6 +342,10 @@ async fn read_rules_version(connection: &DbConnection, target: &str) -> Result<i
 /// `DbConnection` closes neither its socket nor its thread, and these paths are
 /// retried for as long as the store stays broken.
 pub(super) fn abandon(connection: DbConnection, error: ConnectError) -> ConnectError {
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "the error passed in is the one reported"
+    )]
     let _ = connection.disconnect();
     error
 }

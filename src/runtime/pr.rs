@@ -1,5 +1,6 @@
 use super::*;
 use crate::models::{decide_poll_action, PollAction};
+use crate::notify::notify;
 
 impl TuiRuntime {
     pub(super) fn exec_check_pr_status(
@@ -141,7 +142,7 @@ impl PrReporter {
                 error: failure.to_string(),
             },
         };
-        let _ = self.tx.send(Message::Pr(message));
+        notify(&self.tx, Message::Pr(message));
     }
 
     /// Post a raw PR status to the module and pick the host's follow-up message.

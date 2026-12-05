@@ -1,4 +1,5 @@
 use super::*;
+use crate::notify::notify;
 
 impl TuiRuntime {
     pub(super) async fn exec_insert_epic(
@@ -249,14 +250,20 @@ impl TuiRuntime {
             // An epic deleted since the keypress is the cycle's bucket 5, not
             // a refusal of this host (feeds.allium: ManualFeedTrigger).
             let Some(epic) = board_reads.get_epic(epic_id).await else {
-                let _ = tx.send(Message::Feed(FeedMessage::Failed {
-                    epic_title,
-                    error: crate::feed::EPIC_GONE.to_string(),
-                }));
+                notify(
+                    &tx,
+                    Message::Feed(FeedMessage::Failed {
+                        epic_title,
+                        error: crate::feed::EPIC_GONE.to_string(),
+                    }),
+                );
                 return;
             };
             if !crate::feed::host_may_run_feed(&*board_reads, &host_id, &epic).await {
-                let _ = tx.send(Message::Feed(FeedMessage::NotAuthorsHost { epic_title }));
+                notify(
+                    &tx,
+                    Message::Feed(FeedMessage::NotAuthorsHost { epic_title }),
+                );
                 return;
             }
 
@@ -296,7 +303,7 @@ impl TuiRuntime {
                         error: format!("{err:#}"),
                     },
                 };
-                let _ = tx.send(Message::Feed(message));
+                notify(&tx, Message::Feed(message));
                 return;
             }
 
@@ -328,7 +335,7 @@ impl TuiRuntime {
                     FeedMessage::Failed { epic_title, error }
                 }
             };
-            let _ = tx.send(Message::Feed(message));
+            notify(&tx, Message::Feed(message));
         });
     }
 }

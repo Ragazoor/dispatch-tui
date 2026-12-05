@@ -124,10 +124,18 @@ impl SpacetimeSdkConnector {
     ) -> bool {
         let mut slot = self.connection.lock().unwrap_or_else(|e| e.into_inner());
         if self.released.load(Ordering::SeqCst) {
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "the connector was released; a failed disconnect leaves nothing to undo"
+            )]
             let _ = connection.disconnect();
             return false;
         }
         if let Some(previous) = slot.take() {
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "the connection is being replaced; a failed disconnect leaves nothing to undo"
+            )]
             let _ = previous.disconnect();
         }
         // Rows cleared on EVERY install, after the old connection is closed. Its
@@ -157,6 +165,10 @@ impl SpacetimeSdkConnector {
             .unwrap_or_else(|e| e.into_inner())
             .replace(handle);
         if let Some(previous) = previous {
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "the subscription is being replaced; a failure to unsubscribe changes nothing the caller needs"
+            )]
             let _ = previous.unsubscribe();
         }
     }

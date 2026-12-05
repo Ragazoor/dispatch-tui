@@ -518,7 +518,7 @@ impl FeedRunner {
             let reported = match cycle.run().await {
                 FeedCycleOutcome::Synced { affected_epics, .. } => {
                     for id in affected_epics {
-                        let _ = notify.send(BoardEvent::EpicChanged(id));
+                        crate::notify::notify(&notify, BoardEvent::EpicChanged(id));
                     }
                     db.report_feed_request_done(row.id).await
                 }
@@ -622,7 +622,7 @@ impl FeedRunner {
                 // RoleRoutedFeedSync).
                 FeedCycleOutcome::Synced { affected_epics, .. } => {
                     for id in affected_epics {
-                        let _ = notify.send(BoardEvent::EpicChanged(id));
+                        crate::notify::notify(&notify, BoardEvent::EpicChanged(id));
                     }
                 }
                 // Both already logged by the cycle. The auto-poll path adds

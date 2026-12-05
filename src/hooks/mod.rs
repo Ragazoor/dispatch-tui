@@ -140,6 +140,10 @@ where
     // The connection task drives the exchange; it ends when the response is
     // complete, which is why its result is not the one we report.
     tokio::spawn(async move {
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "the response, not the connection task, carries the outcome reported"
+        )]
         let _ = connection.await;
     });
 

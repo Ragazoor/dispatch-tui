@@ -165,6 +165,10 @@ fn drain(
                     .extend_from_slice(&chunk[..n]),
             }
         }
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "the reader may have stopped waiting for EOF after its grace period"
+        )]
         let _ = tx.send(());
     });
     (buf, rx)
@@ -187,6 +191,10 @@ fn take(buf: &Mutex<Vec<u8>>) -> Vec<u8> {
 // very function.
 #[allow(clippy::disallowed_methods)]
 pub(crate) fn kill_process_group(pgid: u32, signal: &str) {
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "kill of a group that already exited is not an error the caller can act on"
+    )]
     let _ = std::process::Command::new("kill")
         .args([&format!("-{signal}"), "--", &format!("-{pgid}")])
         .stdin(std::process::Stdio::null())
@@ -241,13 +249,25 @@ pub(crate) fn detach_from_terminal(command: &mut std::process::Command) {
 /// left a zombie. Only this thread blocks on it.
 #[allow(clippy::disallowed_methods)]
 fn reap(mut child: std::process::Child) {
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "reaping only keeps the child from staying a zombie; its status has no reader"
+    )]
     let _ = child.wait();
 }
 
 /// SIGKILL `child` and reap it. The kill makes the wait return at once.
 #[allow(clippy::disallowed_methods)]
 pub(crate) fn kill_and_reap(child: &mut std::process::Child) {
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "the child may already have exited; the wait below reaps it either way"
+    )]
     let _ = child.kill();
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "the child was just killed, so its exit status carries nothing"
+    )]
     let _ = child.wait();
 }
 
@@ -360,6 +380,10 @@ pub(crate) fn run_bounded(
         // the pipe are moved in, so the pipe drops — closing the child's stdin —
         // when the write completes or fails.
         std::thread::spawn(move || {
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "a child that exits without reading its stdin is judged by its exit status"
+            )]
             let _ = pipe.write_all(payload.as_bytes());
         });
     }
@@ -396,6 +420,10 @@ pub(crate) fn run_bounded(
     // The child has exited, so stderr is at EOF too in every case but a
     // grandchild holding the pipe. That case gets a short grace, not the rest
     // of the deadline, and keeps whatever the child wrote.
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "a timeout means a grandchild holds the pipe; the output is kept either way"
+    )]
     let _ = stderr_eof.recv_timeout(STDERR_GRACE.min(remaining()));
     let stderr = take(&stderr_buf);
     Ok(Output {

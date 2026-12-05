@@ -1,4 +1,5 @@
 use super::*;
+use crate::notify::notify;
 
 use crate::tui::messages::{EnterFailure, SplitMessage};
 
@@ -35,9 +36,12 @@ impl TuiRuntime {
         let runner = Arc::clone(&self.runner);
         tokio::task::spawn_blocking(move || {
             if let Err(e) = tmux::select_window(&window, &*runner) {
-                let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
-                    format!("Jump failed: {e:#}"),
-                )));
+                notify(
+                    &tx,
+                    Message::System(crate::tui::messages::SystemMessage::Error(format!(
+                        "Jump failed: {e:#}"
+                    ))),
+                );
             }
         })
     }
@@ -56,7 +60,7 @@ impl TuiRuntime {
         let self_pane = self.self_pane.clone();
         tokio::task::spawn_blocking(move || {
             let msg = enter_split_outcome(&*runner, self_pane.as_ref());
-            let _ = tx.send(Message::Split(msg));
+            notify(&tx, Message::Split(msg));
         })
     }
 
@@ -71,7 +75,7 @@ impl TuiRuntime {
         let self_pane = self.self_pane.clone();
         tokio::task::spawn_blocking(move || {
             let msg = enter_split_with_task_outcome(&*runner, self_pane.as_ref(), task_id, &window);
-            let _ = tx.send(Message::Split(msg));
+            notify(&tx, Message::Split(msg));
         })
     }
 
@@ -92,9 +96,10 @@ impl TuiRuntime {
                 pane_id = %pane_id,
                 "exit split failed: the pinned task is not on the board, so its pane was left in place"
             );
-            let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
-                error,
-            )));
+            notify(
+                &tx,
+                Message::System(crate::tui::messages::SystemMessage::Error(error)),
+            );
         })
     }
 
@@ -125,23 +130,26 @@ impl TuiRuntime {
                     Err(e) => {
                         let error = format!("Break pane failed: {e:#}");
                         tracing::warn!(pane_id = %pane_id, window = %window_name, "break pane failed: {e:#}");
-                        let _ = tx.send(Message::System(
-                            crate::tui::messages::SystemMessage::Error(error),
-                        ));
+                        notify(
+                            &tx,
+                            Message::System(crate::tui::messages::SystemMessage::Error(error)),
+                        );
                         return;
                     }
                 }
             } else if let Err(e) = tmux::kill_pane(&pane_id, &*runner) {
                 let error = format!("Kill pane failed: {e:#}");
                 tracing::warn!(pane_id = %pane_id, "kill pane failed: {e:#}");
-                let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
-                    error,
-                )));
+                notify(
+                    &tx,
+                    Message::System(crate::tui::messages::SystemMessage::Error(error)),
+                );
                 return;
             }
-            let _ = tx.send(Message::Split(
-                crate::tui::messages::SplitMessage::PaneClosed,
-            ));
+            notify(
+                &tx,
+                Message::Split(crate::tui::messages::SplitMessage::PaneClosed),
+            );
         })
     }
 
@@ -175,7 +183,7 @@ impl TuiRuntime {
                     .map(|(window, worktree)| (window, worktree.as_str())),
                 &*runner,
             );
-            let _ = tx.send(Message::Split(swap_outcome(result, task_id)));
+            notify(&tx, Message::Split(swap_outcome(result, task_id)));
         })
     }
 
@@ -187,9 +195,10 @@ impl TuiRuntime {
             match tmux::pane_exists(&pane_id, &*runner) {
                 Ok(true) => {}
                 Ok(false) => {
-                    let _ = tx.send(Message::Split(
-                        crate::tui::messages::SplitMessage::PaneClosed,
-                    ));
+                    notify(
+                        &tx,
+                        Message::Split(crate::tui::messages::SplitMessage::PaneClosed),
+                    );
                 }
                 // A failed query says nothing about the pane: change nothing.
                 Err(e) => tracing::warn!("pane query failed, leaving split as is: {e:#}"),
@@ -209,9 +218,10 @@ impl TuiRuntime {
                     // Reset only when the pane is confirmed gone; any other
                     // failure leaves the split as it is.
                     if matches!(tmux::pane_exists(&pane_id, &*runner), Ok(false)) {
-                        let _ = tx.send(Message::Split(
-                            crate::tui::messages::SplitMessage::PaneClosed,
-                        ));
+                        notify(
+                            &tx,
+                            Message::Split(crate::tui::messages::SplitMessage::PaneClosed),
+                        );
                     }
                 }
             }
@@ -287,9 +297,10 @@ fn report_stale_home_tag(tag: dispatch::HomeTag, tx: &tokio::sync::mpsc::Unbound
     if let dispatch::HomeTag::Stale(e) = tag {
         let error = format!("{e:#}");
         tracing::warn!("a pinned pane kept a stale home tag: {error}");
-        let _ = tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
-            error,
-        )));
+        notify(
+            tx,
+            Message::System(crate::tui::messages::SystemMessage::Error(error)),
+        );
     }
 }
 

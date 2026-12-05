@@ -648,7 +648,10 @@ impl MemoryReducerCaller {
             let Some(row) = tables.tasks.get(&update.task_id).cloned() else {
                 continue;
             };
-            // As the module: an entry the status does not allow is skipped.
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "as the module: an entry the status does not allow is skipped"
+            )]
             let _ = self.write_task(
                 &mut tables,
                 module::Task {

@@ -1048,7 +1048,10 @@ fn remove_worktree_and_branch(
     }
 
     if let Some(branch) = branch_from_worktree(worktree_path) {
-        // Best-effort: ignore errors (branch may not exist).
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "the branch may not exist, and the worktree is already gone"
+        )]
         let _ = git_in(
             runner,
             repo_path,

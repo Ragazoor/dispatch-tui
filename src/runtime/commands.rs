@@ -281,6 +281,10 @@ async fn dispatch_task(
         KillTmuxWindow { window } => {
             // Waited for: the commands queued after a kill (RetryResume's
             // Resume) look for the window and reattach to a live one.
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "the kill reports its own failure on the board; this only waits for it"
+            )]
             let _ = rt.exec_kill_tmux_window(window).await;
             vec![]
         }

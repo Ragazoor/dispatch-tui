@@ -1,4 +1,5 @@
 use super::*;
+use crate::notify::notify;
 
 /// How long `notify-send` may take.
 pub(crate) const NOTIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -59,9 +60,12 @@ impl TuiRuntime {
                 .into_iter()
                 .filter(|p| !std::path::Path::new(p).is_dir())
                 .collect();
-            let _ = tx.send(Message::System(
-                crate::tui::messages::SystemMessage::BrokenRepoPathsFound(broken),
-            ));
+            notify(
+                &tx,
+                Message::System(crate::tui::messages::SystemMessage::BrokenRepoPathsFound(
+                    broken,
+                )),
+            );
         })
     }
 

@@ -240,6 +240,10 @@ impl Server {
         let Ok(mut stream) = std::net::TcpStream::connect(("127.0.0.1", self.port)) else {
             return false;
         };
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "a socket without a timeout still answers the probe"
+        )]
         let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
         let request = format!(
             "GET /v1/identity HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
@@ -624,7 +628,15 @@ fn module_wasm() -> &'static [u8] {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "a drop has no caller; the child may already have exited"
+        )]
         let _ = self.child.kill();
+        #[allow(
+            clippy::let_underscore_must_use,
+            reason = "a drop has no caller; the child was just killed"
+        )]
         let _ = self.child.wait();
     }
 }

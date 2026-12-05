@@ -8,6 +8,7 @@
 //! orchestrators need ([`plan_orchestrators`], pure). The store decides each
 //! change to a row; this runner only opens and closes windows around it.
 
+use crate::notify::notify;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -292,7 +293,7 @@ impl OrchestratorHost {
 
     fn tell_board(&self, message: crate::tui::Message) {
         if let Some(board) = &self.board {
-            let _ = board.send(message);
+            notify(board, message);
         }
     }
 

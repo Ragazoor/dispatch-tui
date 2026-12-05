@@ -1,6 +1,7 @@
 //! Budget-snapshot refresh executor.
 
 use crate::models::budget::BudgetSnapshot;
+use crate::notify::notify;
 use crate::tui::types::Message;
 
 impl super::TuiRuntime {
@@ -15,9 +16,10 @@ impl super::TuiRuntime {
         let path = self.budget_snapshot_path.clone();
         tokio::task::spawn_blocking(move || {
             let snapshot = BudgetSnapshot::load(&path).map_err(|e| format!("{e:#}"));
-            let _ = tx.send(Message::Budget(
-                crate::tui::messages::BudgetMessage::Updated(snapshot),
-            ));
+            notify(
+                &tx,
+                Message::Budget(crate::tui::messages::BudgetMessage::Updated(snapshot)),
+            );
         })
     }
 }

@@ -246,6 +246,10 @@ pub(crate) fn republish_stale_source(root: &Path, state: &mut RenderState) {
     if state.published_source.as_ref() == Some(&state.change_source()) {
         return;
     }
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "write_selected_source already shows and remembers its failure, so it is not reported twice"
+    )]
     let _ = write_selected_source(root, state);
 }
 
@@ -584,10 +588,18 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
             // Start from a clean slate. The open set is view state, like the cursor and
             // the manual expansions, and a set left behind by a killed renderer
             // describes nothing — see the AgentTreeCompanionPane surface's guidance.
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "a stale open set left on disk only shows less; the renderer starts either way"
+            )]
             let _ = crate::agent_tree::open_set::clear_open_set(&root.to_string_lossy());
             // The selection starts on the whole branch like everything else,
             // so one a killed renderer left behind must not point the diff
             // pane at a source this renderer is not showing.
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "a stale selection left on disk is replaced by the next write; the renderer starts either way"
+            )]
             let _ = crate::agent_tree::open_set::write_selected_source(
                 &root.to_string_lossy(),
                 &ChangeSource::Branch { fork_point: None },

@@ -1,3 +1,4 @@
+use crate::notify::notify;
 use anyhow::Result;
 use crossterm::{
     event::{self, DisableFocusChange, EnableFocusChange, Event},
@@ -470,19 +471,22 @@ fn spawn_input_thread(
             Ok(Event::Key(key)) if key_tx.send(key).is_err() => break,
             Ok(Event::Key(_)) => {}
             Ok(Event::Resize(..)) => {
-                let _ = msg_tx.send(Message::System(
-                    crate::tui::messages::SystemMessage::TerminalResized,
-                ));
+                notify(
+                    &msg_tx,
+                    Message::System(crate::tui::messages::SystemMessage::TerminalResized),
+                );
             }
             Ok(Event::FocusGained) => {
-                let _ = msg_tx.send(Message::System(
-                    crate::tui::messages::SystemMessage::FocusChanged(true),
-                ));
+                notify(
+                    &msg_tx,
+                    Message::System(crate::tui::messages::SystemMessage::FocusChanged(true)),
+                );
             }
             Ok(Event::FocusLost) => {
-                let _ = msg_tx.send(Message::System(
-                    crate::tui::messages::SystemMessage::FocusChanged(false),
-                ));
+                notify(
+                    &msg_tx,
+                    Message::System(crate::tui::messages::SystemMessage::FocusChanged(false)),
+                );
             }
             _ => {}
         }
@@ -572,6 +576,10 @@ pub async fn run_tui(
             return Err(abort_managed_startup(target.managed(), e));
         }
     };
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "set only here, once per run, so it never already holds a value"
+    )]
     let _ = store_connection.set(connector);
 
     let mut terminal = enter_tui_terminal()?;
@@ -585,6 +593,10 @@ pub async fn run_tui(
         tmux::self_pane_id(),
         &*tmux_runner,
     );
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "set only here, once per run, so it never already holds a value"
+    )]
     let _ = tmux_wired.set(tmux_wiring.teardown.clone());
     if exit_claim.get().is_some() {
         // `OneExitPerBoard`: a signal caught while the board started owns
@@ -599,11 +611,10 @@ pub async fn run_tui(
     if !setup_errors.is_empty() {
         let error = setup_errors.join(" ");
         tracing::warn!("tmux setup: {error}");
-        let _ = runtime
-            .msg_tx
-            .send(Message::System(crate::tui::messages::SystemMessage::Error(
-                error,
-            )));
+        notify(
+            &runtime.msg_tx,
+            Message::System(crate::tui::messages::SystemMessage::Error(error)),
+        );
     }
 
     // Create two channels:
@@ -1021,11 +1032,10 @@ impl TuiRuntime {
     }
 
     fn send_system_error(&self, msg: impl Into<String>) {
-        let _ = self
-            .msg_tx
-            .send(Message::System(crate::tui::messages::SystemMessage::Error(
-                msg.into(),
-            )));
+        notify(
+            &self.msg_tx,
+            Message::System(crate::tui::messages::SystemMessage::Error(msg.into())),
+        );
     }
 
     /// Build a fully-initialised runtime and its companion `App` from
@@ -1288,6 +1298,10 @@ impl TuiRuntime {
     /// dropped receiver (no running runner) is a no-op.
     fn invalidate_feed_cache(&self) {
         if let Some(tx) = &self.feed_invalidate_tx {
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "with no feed runner subscribed there is no cache to invalidate"
+            )]
             let _ = tx.send(());
         }
     }

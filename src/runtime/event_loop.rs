@@ -214,6 +214,10 @@ pub(super) async fn await_split_restores(
 ) -> bool {
     let settled = tokio::time::timeout(bound, async {
         for handle in handles {
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "waits only for the restore to end; a join error means it panicked"
+            )]
             let _ = handle.await;
         }
     })

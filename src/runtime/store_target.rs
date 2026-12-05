@@ -2,6 +2,7 @@
 //! a named store or dispatch's managed one, brought up, health-watched and
 //! stopped (or its record forgotten) on every way out of `run_tui`.
 
+use crate::notify::notify;
 use anyhow::Result;
 use crossterm::terminal::disable_raw_mode;
 use std::path::Path;
@@ -231,6 +232,10 @@ pub(super) async fn signalled_exit(
     // First, before the store's stop can take its timeout: a retiring
     // launch waits only so long for this board to go, and must not bind
     // its keys before this board has unbound its own.
+    #[allow(
+        clippy::let_underscore_must_use,
+        reason = "the teardown has nothing to return, and a join error means it panicked"
+    )]
     let _ = tokio::task::spawn_blocking(move || {
         super::tear_down_tmux_on_termination(&tmux, &*runner);
     })
@@ -267,6 +272,10 @@ pub(super) fn clean_up_on_termination(claim: ExitClaim, exit: SignalledExit) {
             _ = terminate.recv() => {}
         }
         if signalled_exit(&claim, exit).await {
+            #[allow(
+                clippy::let_underscore_must_use,
+                reason = "the process exits on the next line"
+            )]
             let _ = disable_raw_mode();
             std::process::exit(0);
         }
@@ -335,9 +344,10 @@ pub(super) fn watch_managed_store(
                 }
             };
             tracing::warn!("the local store stopped saving: {text}");
-            let _ = msg_tx.send(Message::System(crate::tui::messages::SystemMessage::Error(
-                text,
-            )));
+            notify(
+                &msg_tx,
+                Message::System(crate::tui::messages::SystemMessage::Error(text)),
+            );
         }
     });
 }
