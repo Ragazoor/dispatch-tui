@@ -277,7 +277,7 @@ pub fn check_pr_status(
 pub fn pr_head_branch(pr_url: &str, runner: &dyn ProcessRunner) -> Option<String> {
     #[allow(
         clippy::disallowed_methods,
-        reason = "a failed gh call answers None, the caller's \"unknown\""
+        reason = "a failed gh call answers None, and callers fall back to the task's base branch"
     )]
     let output = runner
         .run_with_timeout(

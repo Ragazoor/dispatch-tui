@@ -29,10 +29,6 @@ pub(super) struct KeybindingSearchArgs {
     pub(super) query: Option<String>,
 }
 
-#[allow(
-    clippy::disallowed_methods,
-    reason = "serializing plain JSON values cannot fail"
-)]
 pub(crate) async fn handle_keybinding_search(
     state: &McpState,
     id: Option<Value>,
@@ -88,10 +84,14 @@ pub(crate) async fn handle_keybinding_search(
                     })
                 })
                 .collect();
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "serializing plain JSON values cannot fail"
+            )]
+            let listed = serde_json::to_string(&listed).unwrap_or_else(|_| "[]".to_string());
             text.push_str(&format!(
-                "\nThe board refused these entries of {}; their rows keep their default keys: {}",
+                "\nThe board refused these entries of {}; their rows keep their default keys: {listed}",
                 state.key_table.file.display(),
-                serde_json::to_string(&listed).unwrap_or_else(|_| "[]".to_string())
             ));
         }
         if let Some(error) = &refused_now {

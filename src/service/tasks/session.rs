@@ -456,10 +456,6 @@ impl TaskService {
 
     /// Report `reason` and answer with the reason the row ends up recording —
     /// the module's own when the row had already failed under this host.
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "the closure above logs the error"
-    )]
     async fn report_session_failure(
         &self,
         request: &SessionRequest,
@@ -480,6 +476,10 @@ impl TaskService {
                 "session request failed: {reason}"
             );
         }
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "the closure above logs the error"
+        )]
         let recorded = match self
             .db
             .report_session_request_failed(id, reason, kind == SessionFailure::Conflict)

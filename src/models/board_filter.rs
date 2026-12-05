@@ -117,7 +117,7 @@ impl SavedBoardFilter {
     /// Parse the three saved setting values, each as read from the store.
     #[allow(
         clippy::disallowed_methods,
-        reason = "a malformed saved filter filters nothing (board-layout.allium); the next save rewrites it"
+        reason = "a malformed saved value filters nothing, as load_saved_board_filter's doc says of an unreadable row"
     )]
     pub fn parse(repos: Option<&str>, mode: Option<&str>, hidden_epics: Option<&str>) -> Self {
         SavedBoardFilter {

@@ -231,10 +231,6 @@ fn session_state_after_retire(
 /// Bounded and best-effort: anything still there at the deadline is left to the
 /// window read-back, which reports `BoardWindowSurvived` for a pane and
 /// otherwise lets the launch's own port claim speak.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "an unreadable pane list assumes the pane is still listed, so the wait goes on to the pid check"
-)]
 fn await_pane_gone(
     pane: &PaneId,
     pid: Option<u32>,
@@ -246,7 +242,14 @@ fn await_pane_gone(
     // later polls wait on the process alone and spawn no tmux command.
     let mut pane_listed = true;
     loop {
-        pane_listed = pane_listed && tmux::pane_exists(pane, runner).unwrap_or(true);
+        if pane_listed {
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "an unreadable pane list assumes the pane is still listed, so the wait goes on to the pid check"
+            )]
+            let listed = tmux::pane_exists(pane, runner).unwrap_or(true);
+            pane_listed = listed;
+        }
         if !pane_listed && !pid.is_some_and(alive) {
             return;
         }

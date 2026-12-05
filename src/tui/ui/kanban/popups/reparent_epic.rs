@@ -220,7 +220,7 @@ pub(in crate::tui) fn tree_state_at(
 
 #[allow(
     clippy::disallowed_methods,
-    reason = "an epic whose children collide is drawn without them"
+    reason = "children carry distinct epic ids, so TreeItem::new's duplicate-identifier error cannot happen"
 )]
 fn build_epic_nodes(
     epics: &[&Epic],

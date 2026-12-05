@@ -1,4 +1,5 @@
 use crate::notify::notify;
+use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
 use crossterm::{
     event::{self, DisableFocusChange, EnableFocusChange, Event},
@@ -1337,15 +1338,7 @@ impl TuiRuntime {
 
 impl Drop for TuiRuntime {
     fn drop(&mut self) {
-        #[allow(
-            clippy::disallowed_methods,
-            reason = "a poisoned task list has nothing left to abort"
-        )]
-        let tasks = self
-            .background_tasks
-            .get_mut()
-            .map(std::mem::take)
-            .unwrap_or_default();
+        let tasks = std::mem::take(self.background_tasks.get_mut_unpoisoned());
         for task in tasks {
             task.abort();
         }
@@ -1514,7 +1507,7 @@ async fn load_board_filter(db: &dyn store::SettingsStore, app: &mut App) {
     app.set_repo_filter_mode(saved.mode);
     #[allow(
         clippy::disallowed_methods,
-        reason = "a malformed saved hide-list hides nothing (board-layout.allium); the next save rewrites it"
+        reason = "a malformed saved package hide-list hides nothing"
     )]
     let packages: Vec<i64> = match db.get_setting_string(HIDDEN_PACKAGES_KEY).await {
         Ok(Some(val)) => serde_json::from_str(&val).unwrap_or_default(),

@@ -180,6 +180,10 @@ pub async fn run_feed_command_bounded(
         // stdout holds the pipe open long after the script exited.
         let (status, read_results) = tokio::select! {
             status = child.wait() => {
+                #[allow(
+                    clippy::disallowed_methods,
+                    reason = "a timeout means a helper still holds the pipes; None says the reads were cut short"
+                )]
                 let finished = tokio::time::timeout(PIPE_GRACE, &mut reads).await.ok();
                 // Stop anything still holding the pipes.
                 kill_process_group(pid).await;

@@ -41,6 +41,15 @@ use crate::spacetime::bindings;
 /// JSON, and [`super::decode`] reads `[]` for a task with no labels.
 const NO_LABELS: &str = "[]";
 
+/// `list` as the JSON array text the store keeps.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "serializing a list of strings cannot fail"
+)]
+fn json_list(list: &[String]) -> String {
+    serde_json::to_string(list).unwrap_or_else(|_| NO_LABELS.to_string())
+}
+
 /// Map a patch field that may be cleared.
 ///
 /// `clear` supplies the module's sentinel for the column, so each call site
@@ -217,10 +226,6 @@ pub fn create_task_row(
 /// counters — is absent here too: those have dedicated writers on purpose, so
 /// no handler can desync a count, and giving them a patch route would undo
 /// that.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "serializing plain JSON values cannot fail"
-)]
 pub fn task_patch(patch: &TaskPatch<'_>) -> bindings::TaskPatch {
     bindings::TaskPatch {
         title: patch.title.map(str::to_string),
@@ -238,9 +243,7 @@ pub fn task_patch(patch: &TaskPatch<'_>) -> bindings::TaskPatch {
         sort_order: patch.sort_order,
         base_branch: patch.base_branch.map(str::to_string),
         external_id: nullable(patch.external_id, str::to_string, String::new()),
-        labels: patch
-            .labels
-            .map(|l| serde_json::to_string(l).unwrap_or_else(|_| NO_LABELS.to_string())),
+        labels: patch.labels.map(json_list),
         last_pre_tool_use_at: nullable(patch.last_pre_tool_use_at, stamp, String::new()),
         last_notification_at: nullable(patch.last_notification_at, stamp, String::new()),
         wrap_up_mode: nullable(
@@ -451,10 +454,6 @@ pub fn create_work_package_row(
 /// does not name one explicitly — so the reducer itself never has to know a
 /// feed item's domain defaults; see the module's `FeedTaskUpsertItem` doc
 /// comment for why that boundary is drawn here rather than there.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "serializing plain JSON values cannot fail"
-)]
 pub fn feed_task_upsert_item(
     item: &crate::models::FeedItem,
     repo_path: &str,
@@ -475,7 +474,7 @@ pub fn feed_task_upsert_item(
             .to_string(),
         base_branch: base_branch.to_string(),
         tag: item.tag.as_str().to_string(),
-        labels: serde_json::to_string(&item.labels).unwrap_or_else(|_| NO_LABELS.to_string()),
+        labels: json_list(&item.labels),
         sort_order: item.sort_order,
         url,
         url_type,
@@ -517,10 +516,6 @@ pub fn feed_ingest_item(
 /// No `owner`/`created_by` to stamp: which dispatches receive a learning is
 /// decided by its own `scope`/`scope_ref`, not by who created it — see
 /// `docs/specs/learnings.allium`'s Storage Backend section.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "serializing plain JSON values cannot fail"
-)]
 pub fn create_learning_row(
     row: &crate::models::CreateLearningRow<'_>,
     now: &str,
@@ -532,7 +527,7 @@ pub fn create_learning_row(
         detail: row.detail.map(str::to_string),
         scope: row.scope.as_str().to_string(),
         scope_ref: row.scope_ref.map(str::to_string),
-        tags: serde_json::to_string(row.tags).unwrap_or_else(|_| "[]".to_string()),
+        tags: json_list(row.tags),
         status: crate::models::LearningStatus::Approved.as_str().to_string(),
         source_task_id: row.source_task_id.map(|t| t.0),
         upvote_count: 0,

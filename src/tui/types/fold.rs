@@ -76,7 +76,7 @@ impl SectionFoldState {
     /// "Storage Boundary Validation" in `docs/specs/core.allium`.
     #[allow(
         clippy::disallowed_methods,
-        reason = "a malformed fold entry is skipped; the next save rewrites the list"
+        reason = "a malformed fold entry is skipped"
     )]
     pub fn parse(text: &str) -> Self {
         let folded = text

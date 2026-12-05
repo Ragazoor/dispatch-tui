@@ -342,10 +342,6 @@ fn interval_parse_failure_message(raw: &str) -> String {
     )
 }
 
-#[allow(
-    clippy::disallowed_methods,
-    reason = "a parser: an input that does not parse answers None, which is this function's result"
-)]
 pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
     let mut s = parse_sections_in(input, EPIC_SECTIONS);
     let mut errors = Vec::new();
@@ -378,6 +374,10 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
         &mut errors,
     );
     let limit = single_line(s.remove("MAX_PARALLEL"));
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     let max_parallel = if limit.is_empty() {
         Some(None)
     } else {

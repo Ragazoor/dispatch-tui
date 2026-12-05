@@ -55,10 +55,6 @@ fn caller_identity(headers: &HeaderMap) -> Result<CallerIdentity, IdentityError>
 /// Strict: an authority carrying userinfo (`localhost:1@evil.com`), a path
 /// that is not empty, or a port that is not plain digits yields `None`.
 /// `Origin: null` has no authority and so yields `None` too.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "a parser: an input that does not parse answers None, which is this function's result"
-)]
 fn parse_authority(value: &str) -> Option<(String, Option<u16>)> {
     let authority = match value.split_once("://") {
         Some((scheme, rest))
@@ -82,6 +78,10 @@ fn parse_authority(value: &str) -> Option<(String, Option<u16>)> {
             None => (authority, None),
         },
     };
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     let port = match port {
         None => None,
         Some(p) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => {

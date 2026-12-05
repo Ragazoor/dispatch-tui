@@ -439,7 +439,7 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
     );
     #[allow(
         clippy::disallowed_methods,
-        reason = "the read error is shown by the caller from the same result"
+        reason = "the read error is shown in the orchestration line below"
     )]
     let covering_orchestrators: Vec<_> = covered_by
         .as_ref()

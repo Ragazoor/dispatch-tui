@@ -210,10 +210,6 @@ impl ConfigArtefact {
     /// An artefact that cannot be read is not current. The writer's own error
     /// is a better report than a read error here, and reporting drift costs the
     /// operator a prompt rather than a silently skipped update.
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "an unreadable plugin directory reads as needing the update, which reinstalls it"
-    )]
     fn is_current(self, ctx: &ConfigContext<'_>) -> bool {
         let paths = ctx.paths;
         match self {
@@ -225,8 +221,14 @@ impl ConfigArtefact {
                 merge_is_noop && !config::has_dispatch_entry(&paths.legacy_mcp_path)
             }
             Self::Plugin => {
-                !plugins::plugin_needs_update_in(&plugins::plugin_dir_under(&paths.claude_dir))
-                    .unwrap_or(true)
+                #[allow(
+                    clippy::disallowed_methods,
+                    reason = "an unreadable plugin directory reads as needing the update, which reinstalls it"
+                )]
+                let needs_update =
+                    plugins::plugin_needs_update_in(&plugins::plugin_dir_under(&paths.claude_dir))
+                        .unwrap_or(true);
+                !needs_update
             }
             // `discover_chain` treats a missing directory as "nothing to chain
             // to", so this is safe on a cold machine.

@@ -86,10 +86,6 @@ pub fn parse_database_identity(body: &str) -> Option<String> {
 /// nothing listening, no such database, a certificate the board does not
 /// trust, or a reply without an identity. Blocking; bounded by `timeout` for
 /// the whole exchange. `StoreIdentityPin.store_database_identity`.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "a probe: an unreadable body answers None"
-)]
 pub fn fetch_store_database_identity(
     server: &str,
     database: &str,
@@ -115,7 +111,12 @@ pub fn fetch_store_database_identity(
     if reply.status() != 200 {
         return None;
     }
-    parse_database_identity(&reply.body_mut().read_to_string().ok()?)
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a probe: an unreadable body answers None"
+    )]
+    let body = reply.body_mut().read_to_string().ok()?;
+    parse_database_identity(&body)
 }
 
 /// `ConnectWhenTheStoreIsTheOneThisInstallUses` and

@@ -283,7 +283,7 @@ async fn dispatch_task(
             // Resume) look for the window and reattach to a live one.
             #[allow(
                 clippy::let_underscore_must_use,
-                reason = "the kill reports its own failure on the board; this only waits for it"
+                reason = "log_best_effort_kill logs the kill's failure; a join error means it panicked"
             )]
             let _ = rt.exec_kill_tmux_window(window).await;
             vec![]

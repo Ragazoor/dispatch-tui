@@ -81,10 +81,6 @@ fn body_lines(
     lines
 }
 
-#[allow(
-    clippy::disallowed_methods,
-    reason = "saturates: a count past the type's range draws at its maximum"
-)]
 pub(in crate::tui::ui::kanban) fn render_help_overlay(frame: &mut Frame, app: &App, area: Rect) {
     if app.input.mode != InputMode::Help {
         return;
@@ -108,8 +104,10 @@ pub(in crate::tui::ui::kanban) fn render_help_overlay(frame: &mut Frame, app: &A
     let max_scroll = lines.len().saturating_sub(inner.height as usize);
     app.interaction.help_max_scroll.set(Some(max_scroll));
     let offset = app.interaction.help_scroll.min(max_scroll);
-    frame.render_widget(
-        Paragraph::new(lines).scroll((u16::try_from(offset).unwrap_or(u16::MAX), 0)),
-        inner,
-    );
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "saturates: a count past the type's range draws at its maximum"
+    )]
+    let offset = u16::try_from(offset).unwrap_or(u16::MAX);
+    frame.render_widget(Paragraph::new(lines).scroll((offset, 0)), inner);
 }

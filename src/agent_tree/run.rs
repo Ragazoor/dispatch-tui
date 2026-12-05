@@ -397,10 +397,6 @@ pub(crate) fn drain_commit_reads(
 /// Read the agent's commits on their own timer from a worker thread and send
 /// each read to the render loop. Only news is sent, and a failure always is.
 /// The thread ends when the loop drops its receiver.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "remembers only the last good read; the error itself is sent on the next line"
-)]
 fn spawn_commit_list_poller(root: PathBuf, base_branch: String) -> CommitReads {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -414,7 +410,12 @@ fn spawn_commit_list_poller(root: PathBuf, base_branch: String) -> CommitReads {
                 Err(_) => true,
             };
             if news {
-                last_sent = read.as_ref().ok().cloned();
+                #[allow(
+                    clippy::disallowed_methods,
+                    reason = "remembers only the last good read; the error itself is sent on the next line"
+                )]
+                let good = read.as_ref().ok().cloned();
+                last_sent = good;
                 if tx.send(read).is_err() {
                     return;
                 }
@@ -594,7 +595,7 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
             // describes nothing — see the AgentTreeCompanionPane surface's guidance.
             #[allow(
                 clippy::let_underscore_must_use,
-                reason = "a stale open set left on disk only shows less; the renderer starts either way"
+                reason = "best-effort: a failed clear leaves the previous renderer's open set on disk, and the renderer starts either way"
             )]
             let _ = crate::agent_tree::open_set::clear_open_set(&root.to_string_lossy());
             // The selection starts on the whole branch like everything else,
@@ -602,7 +603,7 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
             // pane at a source this renderer is not showing.
             #[allow(
                 clippy::let_underscore_must_use,
-                reason = "a stale selection left on disk is replaced by the next write; the renderer starts either way"
+                reason = "best-effort: a failed write leaves the previous renderer's selection on disk, and the renderer starts either way"
             )]
             let _ = crate::agent_tree::open_set::write_selected_source(
                 &root.to_string_lossy(),

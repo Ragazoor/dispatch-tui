@@ -143,10 +143,6 @@ pub(crate) fn abort(runner: &dyn ProcessRunner, dir: &str, operation: &str, time
 ///
 /// Returns a description of the abort's failure, if it ran and failed, for the
 /// caller to report beside the error that made the abort necessary.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "a failed probe means no merge to abort"
-)]
 pub(crate) fn abort_merge_if_in_progress(
     runner: &dyn ProcessRunner,
     dir: &str,
@@ -154,13 +150,16 @@ pub(crate) fn abort_merge_if_in_progress(
 ) -> Option<String> {
     // `--quiet` makes a missing ref a silent non-zero exit, so any failure of
     // the probe reads as "no merge in progress".
-    git_checked(
+    if git_checked(
         runner,
         dir,
         &["rev-parse", "--quiet", "--verify", "MERGE_HEAD"],
         timeout,
     )
-    .ok()?;
+    .is_err()
+    {
+        return None;
+    }
     git_checked(runner, dir, &["merge", "--abort"], timeout)
         .err()
         .map(|failure| failure.detail())

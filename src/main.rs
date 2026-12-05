@@ -984,10 +984,6 @@ fn cmd_toggle_agent_tree_pane(data_dir: Option<&std::path::Path>, window: String
 /// Everything else falls through to the multi-thread runtime and [`run_async`].
 /// A subcommand added later therefore lands on the general path by default —
 /// correct, merely unoptimised.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "a command that does not need the data directory runs without it"
-)]
 fn main() -> Result<()> {
     use clap::{CommandFactory, FromArgMatches};
     let matches = Cli::command().get_matches();
@@ -1011,6 +1007,10 @@ fn main() -> Result<()> {
         .data_dir
         .clone()
         .map_or_else(dispatch_tui::default_data_dir, Ok);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a command that does not need the data directory runs without it"
+    )]
     let data_dir = if needs_data_dir(&cli.command) {
         Some(resolved?)
     } else {

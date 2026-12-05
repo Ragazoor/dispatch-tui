@@ -57,10 +57,6 @@ pub struct OrchestratorLaunch<'a> {
 ///
 /// A window of the same name left from an earlier session is closed first:
 /// the store says no session is live, so nothing in it is wanted.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "an unreadable trust answer re-trusts the directory, and trust_at reports its own failure"
-)]
 pub fn launch_orchestrator(
     launch: &OrchestratorLaunch<'_>,
     runner: &dyn ProcessRunner,
@@ -70,7 +66,12 @@ pub fn launch_orchestrator(
     let dir = launch.dir.to_string_lossy().into_owned();
     // The board made the directory, so it trusts it; an untrusted directory
     // would park the unattended session on Claude Code's trust dialog.
-    if !super::is_trusted_at(launch.claude_json, &dir).unwrap_or(false) {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "an unreadable trust answer re-trusts the directory, and trust_at reports its own failure"
+    )]
+    let trusted = super::is_trusted_at(launch.claude_json, &dir).unwrap_or(false);
+    if !trusted {
         super::trust_at(launch.claude_json, &dir)?;
     }
     let config = write_mcp_config(launch)?;

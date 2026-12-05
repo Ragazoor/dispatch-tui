@@ -253,10 +253,6 @@ enum HttpReply {
 /// with what status", and a client crate for one request would be the larger
 /// change. Reads only as far as the status line, so a server that keeps the
 /// connection open is still decided within `timeout`.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "a status line without a numeric code is not an HTTP reply"
-)]
 fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
     #[allow(
         clippy::disallowed_methods,
@@ -270,12 +266,12 @@ fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
     };
     #[allow(
         clippy::let_underscore_must_use,
-        reason = "a socket without a timeout still answers; the connect already had one"
+        reason = "it fails only for a zero duration, which connect_timeout above already refused"
     )]
     let _ = stream.set_read_timeout(Some(timeout));
     #[allow(
         clippy::let_underscore_must_use,
-        reason = "a socket without a timeout still answers; the connect already had one"
+        reason = "it fails only for a zero duration, which connect_timeout above already refused"
     )]
     let _ = stream.set_write_timeout(Some(timeout));
     let request = format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
@@ -292,10 +288,13 @@ fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
     }
     let text = String::from_utf8_lossy(&seen);
     let mut words = text.split_whitespace();
-    match (
-        words.next(),
-        words.next().and_then(|c| c.parse::<u16>().ok()),
-    ) {
+    let version = words.next();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a status line without a numeric code is not an HTTP reply"
+    )]
+    let code = words.next().and_then(|c| c.parse::<u16>().ok());
+    match (version, code) {
         (Some(version), Some(code)) if version.starts_with("HTTP/") => {
             if code == 200 && has_store_signature(&text) {
                 HttpReply::StoreOk
