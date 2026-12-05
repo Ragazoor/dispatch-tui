@@ -1533,6 +1533,59 @@ pub fn set_pane_option(
     Ok(())
 }
 
+/// Window option the board sets on its own window: `startup.allium`'s
+/// `config.board_window_marker`.
+pub const BOARD_WINDOW_OPTION: &str = "@dispatch_board";
+
+/// Mark the window holding `pane` as the board's.
+pub fn mark_board_window(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
+    run_checked_timeout(
+        runner,
+        &[
+            "set-option",
+            "-w",
+            "-t",
+            pane.as_str(),
+            BOARD_WINDOW_OPTION,
+            "1",
+        ],
+        "set-option",
+    )?;
+    Ok(())
+}
+
+/// Clear the board's mark from the window holding `pane`.
+pub fn clear_board_window_mark(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
+    run_checked_timeout(
+        runner,
+        &[
+            "set-option",
+            "-wu",
+            "-t",
+            pane.as_str(),
+            BOARD_WINDOW_OPTION,
+        ],
+        "set-option",
+    )?;
+    Ok(())
+}
+
+/// Whether the window holding `pane` carries the board's mark.
+pub fn board_window_is_marked(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<bool> {
+    let value = run_checked_stdout(
+        runner,
+        &[
+            "show-options",
+            "-wqv",
+            "-t",
+            pane.as_str(),
+            BOARD_WINDOW_OPTION,
+        ],
+        "show-options",
+    )?;
+    Ok(!value.is_empty())
+}
+
 /// Pane option naming the window a pinned agent's pane was pinned from.
 /// Written at pin and swap, read by the retire of the board's window
 /// (`RetiringReturnsPinnedAgentsFirst` in docs/specs/startup.allium).

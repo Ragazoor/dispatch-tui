@@ -23,6 +23,8 @@ pub enum StartupAbort {
     BoardAlreadyInThisWindow,
     /// The previous board's window would not close.
     PreviousBoardNotRetired,
+    /// A window carries the board's name without the board's mark.
+    BoardWindowNotOwned,
     /// tmux would not say which session this process is in.
     SessionUnidentified,
     /// Another process holds the port agents reach the board on.

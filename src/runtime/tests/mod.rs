@@ -52,6 +52,7 @@ async fn setup_tmux_for_tui_renames_window_and_binds_key() {
         MockProcessRunner::ok_with_stdout(b""), // rename: list-panes -s
         MockProcessRunner::ok(),                // rename-window
         MockProcessRunner::ok(),                // set-option -wu (list it)
+        MockProcessRunner::ok(),                // set-option -w: the board's mark
         MockProcessRunner::ok(),                // list-keys: nothing stale
         MockProcessRunner::ok(),                // bind_key (space)
         MockProcessRunner::ok(),                // bind_key (agent-tree toggle)
@@ -64,7 +65,7 @@ async fn setup_tmux_for_tui_renames_window_and_binds_key() {
         &mock,
     );
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 6);
+    assert_eq!(calls.len(), 7);
     assert_eq!(
         calls[0].1,
         vec![
@@ -95,9 +96,14 @@ async fn setup_tmux_for_tui_renames_window_and_binds_key() {
         "a board started in an agent's window lists it once it is the board's \
          (AgentWindowsStayOffTheStatusBar)"
     );
-    assert_eq!(calls[3].1, vec!["list-keys", "-T", "prefix"]);
     assert_eq!(
-        calls[4].1,
+        calls[3].1,
+        vec!["set-option", "-w", "-t", "%3", "@dispatch_board", "1"],
+        "startup.allium: config.board_window_marker — the renamed window is marked as the board's"
+    );
+    assert_eq!(calls[4].1, vec!["list-keys", "-T", "prefix"]);
+    assert_eq!(
+        calls[5].1,
         vec![
             "bind-key",
             "Space",
@@ -105,7 +111,7 @@ async fn setup_tmux_for_tui_renames_window_and_binds_key() {
         ]
     );
     assert_eq!(
-        calls[5].1,
+        calls[6].1,
         vec!["bind-key", AGENT_TREE_TOGGLE_KEY, AGENT_TREE_TOGGLE_COMMAND]
     );
 }
@@ -118,6 +124,7 @@ async fn wire_tmux_for_tui_hides_the_agent_windows_of_its_own_session() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b"1 work TUI\n"), // display-message
         MockProcessRunner::ok_with_stdout(b"1 %7 TUI\n"),   // rename: list-panes -s
+        MockProcessRunner::ok(),                            // set-option -w: the board's mark
         MockProcessRunner::ok(),                            // list-keys
         MockProcessRunner::ok(),                            // bind_key (space)
         MockProcessRunner::ok(),                            // bind_key (agent-tree toggle)
@@ -228,6 +235,7 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(),                        // unbind_key (space)
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
         MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                        // rename_window: has_window("my-shell")
         MockProcessRunner::ok(),                        // rename_window
@@ -245,12 +253,17 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
         &mock,
     );
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 6);
+    assert_eq!(calls.len(), 7);
     assert_eq!(calls[0].1, vec!["unbind-key", "Space"]);
     assert_eq!(calls[1].1, vec!["unbind-key", AGENT_TREE_TOGGLE_KEY]);
+    assert_eq!(
+        calls[3].1,
+        vec!["set-option", "-wu", "-t", "%7", "@dispatch_board"],
+        "the board's mark goes before the name is put back"
+    );
     // Only `my-shell`, the *new* name, stays a name; the target is the
     // board's own pane.
-    assert_eq!(calls[4].1, vec!["rename-window", "-t", "%7", "my-shell"]);
+    assert_eq!(calls[5].1, vec!["rename-window", "-t", "%7", "my-shell"]);
 }
 
 // startup.allium: ASignalledBoardRunsItsExit, split-pane.allium — a quit whose
@@ -318,6 +331,7 @@ async fn a_signalled_board_puts_back_its_windows_name_after_unbinding() {
         MockProcessRunner::ok(),                        // unbind j
         MockProcessRunner::ok(),                        // unbind C-t
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
         MockProcessRunner::ok(),                        // rename_window: has_window("my-shell")
         MockProcessRunner::ok(),                        // rename_window
         MockProcessRunner::ok(),                        // set-option -wu (listed)
@@ -325,10 +339,10 @@ async fn a_signalled_board_puts_back_its_windows_name_after_unbinding() {
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
     tear_down_tmux_on_termination(&wired(Some("my-shell")), &mock);
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 6);
+    assert_eq!(calls.len(), 7);
     assert_eq!(calls[0].1, vec!["unbind-key", "j"]);
     assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
-    assert_eq!(calls[4].1, vec!["rename-window", "-t", "%7", "my-shell"]);
+    assert_eq!(calls[5].1, vec!["rename-window", "-t", "%7", "my-shell"]);
 }
 
 /// dispatch.allium: AgentWindowsStayOffTheStatusBar — a board started in an
@@ -340,6 +354,7 @@ async fn a_board_that_gives_back_an_agent_windows_name_hides_it_again() {
         MockProcessRunner::ok(),                        // unbind j
         MockProcessRunner::ok(),                        // unbind C-t
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
         MockProcessRunner::ok(),                        // rename_window: has_window("task-3")
         MockProcessRunner::ok(),                        // rename_window
         MockProcessRunner::ok(),                        // set-option (hide)
@@ -347,9 +362,9 @@ async fn a_board_that_gives_back_an_agent_windows_name_hides_it_again() {
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
     tear_down_tmux_on_termination(&wired(Some("task-3")), &mock);
     let calls = mock.recorded_calls();
-    assert_eq!(calls[4].1, vec!["rename-window", "-t", "%7", "task-3"]);
+    assert_eq!(calls[5].1, vec!["rename-window", "-t", "%7", "task-3"]);
     assert_eq!(
-        calls[5].1,
+        calls[6].1,
         vec!["set-option", "-w", "-t", "%7", "window-status-format", ""]
     );
 }
@@ -369,15 +384,32 @@ async fn a_signalled_board_with_a_pinned_agent_keeps_the_tui_name() {
     assert_eq!(calls[2].1[0], "list-panes");
 }
 
+// startup.allium: ASignalledBoardRunsItsExit — a window whose panes cannot be
+// listed keeps the name TUI but loses the board's mark, with a warning, so the
+// next launch does not close it.
 #[tokio::test]
-async fn a_signalled_board_whose_panes_cannot_be_listed_keeps_the_tui_name() {
+async fn a_signalled_board_whose_panes_cannot_be_listed_keeps_the_name_and_drops_the_mark() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
         MockProcessRunner::fail("timed out"),
+        MockProcessRunner::ok(), // set-option -wu: the board's mark
     ]);
-    tear_down_tmux_on_termination(&wired(Some("my-shell")), &mock);
-    assert_eq!(mock.recorded_calls().len(), 3, "no rename");
+    let wired = wired(Some("my-shell"));
+    let log = crate::test_log::logged_during(|| async {
+        tear_down_tmux_on_termination(&wired, &mock);
+    })
+    .await;
+    let calls = mock.recorded_calls();
+    assert_eq!(calls.len(), 4, "no rename: {calls:?}");
+    assert_eq!(
+        calls[3].1,
+        vec!["set-option", "-wu", "-t", "%7", "@dispatch_board"]
+    );
+    assert!(
+        log.contains("WARN") && log.contains("could not be listed"),
+        "{log}"
+    );
 }
 
 const LEAVE_ALTERNATE_SCREEN: &str = "\x1b[?1049l";
@@ -598,6 +630,7 @@ async fn teardown_refused_by_a_live_tmux_server_warns() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::fail("unknown key: Space"), // unbind_key (space)
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                       // set-option -wu: the board's mark
         MockProcessRunner::ok(),                       // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                       // rename_window: duplicate check
         MockProcessRunner::fail("can't find window: %7"), // rename_window
@@ -630,6 +663,7 @@ async fn teardown_after_the_boards_pane_is_gone_does_not_warn() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(),                         // unbind_key (space)
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"),  // list-panes: nothing pinned
+        MockProcessRunner::ok(),                         // set-option -wu: the board's mark
         MockProcessRunner::ok(),                         // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                         // rename_window: duplicate check
         MockProcessRunner::fail("can't find pane: %7"),  // rename_window
@@ -656,6 +690,7 @@ async fn teardown_whose_pane_listing_fails_still_warns() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(),                        // unbind_key (space)
         MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
         MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                        // rename_window: duplicate check
         MockProcessRunner::fail("can't find pane: %7"), // rename_window

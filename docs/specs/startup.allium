@@ -292,9 +292,11 @@ contract SessionLauncher {
     -- process's. See RefuseWhenTheSessionCannotBeIdentified.
     session_is_identified: () -> Boolean
 
-    -- Close the board's window in `session`, whatever it currently holds.
-    -- The outcome distinguishes the three states the session can be left in,
-    -- because the launch path does something different in each.
+    -- Close the board's window in `session`, whatever it currently holds:
+    -- the window carrying config.board_window_name and the board's mark
+    -- (config.board_window_marker). The outcome distinguishes the states the
+    -- session can be left in, because the launch path does something
+    -- different in each.
     retire_board_window: (session: String) -> RetireOutcome
 
     -- Put this process inside the named session, creating it when absent and
@@ -339,6 +341,14 @@ contract SessionLauncher {
         -- launch (AbortWhenThePreviousBoardWillNotClose) rather than ending an
         -- agent. Panes without the tag (a shell the user split) die with the
         -- window as before.
+
+    @invariant RetiringClosesOnlyAMarkedWindow
+        -- A window carrying config.board_window_name without the board's mark
+        -- is not closed, and no pinned agent is moved out of it: the outcome is
+        -- board_window_not_owned. The name alone can outlive the board — a
+        -- teardown that could not list the window's panes keeps it, and so can
+        -- an operator's own window — and closing on the name alone closed the
+        -- operator's shell. The mark is what says the window is the board's.
 
     @invariant RetiringAnAbsentBoardWindowSucceeds
         -- A session with no board window — the operator closed it, or the
@@ -800,6 +810,7 @@ enum RetireOutcome {
     session_ready          -- the session is there and holds no board window
     | session_discarded    -- the board's window was its last; tmux dropped the session
     | board_window_survived -- the window is still there and could not be closed
+    | board_window_not_owned -- a window carries the board's name without the board's mark, and was left alone
 }
 
 -- What answers on the managed store's address when the board looks. Three
@@ -830,6 +841,7 @@ enum StartupAbortReason {
     | launch_rejected             -- tmux was reached and refused
     | board_already_in_this_window -- the launch came from the board's own window
     | previous_board_not_retired  -- the old board's window would not close
+    | board_window_not_owned      -- a window carries the board's name without the board's mark (RetiringClosesOnlyAMarkedWindow)
     | session_unidentified        -- tmux would not say which session this is, or this process has no $TMUX_PANE to ask about
     | agent_port_unavailable      -- another process holds the agent port
     | host_unnamed                -- this machine has no label and nobody could be asked for one
@@ -938,6 +950,17 @@ config {
     -- on the restart path, after the previous one had already been retired.
     board_window_name: String = "TUI"
 
+    -- The window option the board sets on its window while that window is
+    -- its own, and the mark retire_board_window requires beside
+    -- config.board_window_name (RetiringClosesOnlyAMarkedWindow). The board
+    -- sets it as it starts in a window created for it, and as it renames a
+    -- window of the operator's to config.board_window_name. Its tmux teardown
+    -- clears it before it puts back the window's old name, and also where it
+    -- keeps the name because the window's panes could not be listed. A window
+    -- still holding a pinned agent keeps both, for the next launch to retire.
+    -- A retire that gives the window to its last pinned agent clears it too.
+    board_window_marker: String = "@dispatch_board"
+
     -- Where the managed store listens, and the database dispatch's module is
     -- published to there. Loopback only: the managed store is this machine's,
     -- and nothing about running it should expose it to the network. Fixed
@@ -1019,7 +1042,9 @@ rule LaunchBoardInsideExistingSession {
 
 rule ContinueAfterRetiringOnTheInsideTmuxPath {
     when: BoardWindowRetired(operator, session, outcome)
-    requires: outcome != board_window_survived and inside_tmux_session
+    requires: outcome != board_window_survived
+              and outcome != board_window_not_owned
+              and inside_tmux_session
 
     ensures: CheckStartupConfig(operator)
 
@@ -1184,6 +1209,22 @@ rule AbortWhenThePreviousBoardWillNotClose {
         -- This is reported rather than retried. A window that will not close
         -- is not a race the launch can wait out; something the operator has to
         -- look at is holding it.
+}
+
+rule AbortWhenTheBoardWindowIsNotOwned {
+    when: BoardWindowRetired(operator, session, outcome)
+    requires: outcome = board_window_not_owned
+
+    ensures: StartupAborted(reason: board_window_not_owned)
+
+    @guidance
+        -- Carrying on would put a second window under the board's name, which
+        -- the board's rename refuses and the prefix-key jump to the board
+        -- cannot tell apart. So the launch stops and the message names the
+        -- window and says to rename or close it. The likely cause it also
+        -- names: a board started by a dispatch from before the mark existed,
+        -- which the first launch after an upgrade meets once. No liveness or
+        -- process check stands in for the mark (RetiringIsNotConditionalOnLiveness).
 }
 
 rule StartFreshBoardInSurvivingSession {
@@ -2623,7 +2664,7 @@ rule AbortWhenTheAgentPortIsTaken {
 -- fails, and the launch path cannot tell them apart without asking, which is
 -- the distinction DistinguishesAbsentFromBroken exists for.
 -- session_unidentified is the session it cannot name; board_already_in_this_window
--- and previous_board_not_retired are the board window; agent_port_unavailable
+-- previous_board_not_retired and board_window_not_owned are the board window; agent_port_unavailable
 -- is the port; host_identity_unavailable and host_unnamed are the identity and
 -- its name. Every other value is the store: store_unavailable is the store —
 -- named or managed — refusing the first connection; store_switched is a store
@@ -3083,16 +3124,18 @@ surface BoardLifecycle {
         -- set it up, as a confirmed quit does: it removes the server-wide key
         -- bindings first (ExactlyOneBoardPerSession), so a bare `kill` leaves no
         -- key bound to a board that is gone, and then puts back the name its
-        -- window had before the board renamed it to TUI. A window left named
-        -- TUI after its board is gone is the window the next launch retires
-        -- (RetireTheBoardWindow finds it by that name alone), which would close
-        -- the operator's shell. The one exception, on this exit and on a quit
+        -- window had before the board renamed it to TUI, clearing the board's
+        -- mark (config.board_window_marker) first. The next launch retires only
+        -- a window with both (RetiringClosesOnlyAMarkedWindow). The one exception, on this exit and on a quit
         -- whose split restore ran out its time (split-pane.allium:
         -- QuitCompletesOnRestoreTimeout), is a window that still holds
         -- a pinned agent beside the board: it keeps the name TUI, because that
         -- name is how the next launch finds the window and returns the agent
-        -- home first (RetiringReturnsPinnedAgentsFirst). A window whose panes
-        -- cannot be listed keeps the name too.
+        -- home first (RetiringReturnsPinnedAgentsFirst), and it keeps the mark.
+        -- A window whose panes cannot be listed keeps the name but loses the
+        -- mark, with a warning: the board cannot tell whether an agent is
+        -- pinned there, and a mark left behind would let the next launch close
+        -- the operator's shell.
         -- Once the board has taken its terminal over, the signalled exit also
         -- hands it back as a quit does: it leaves raw mode, stops focus
         -- reporting, leaves the alternate screen and shows the cursor, so the

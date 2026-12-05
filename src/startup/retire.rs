@@ -17,9 +17,13 @@ pub enum RetireOutcome {
     /// The window is still there. Starting a board now would make two, so the
     /// launch stops — `startup.allium`'s `AbortWhenThePreviousBoardWillNotClose`.
     BoardWindowSurvived,
+    /// A window carries the board's name without its mark, and was left alone
+    /// — `startup.allium`'s `AbortWhenTheBoardWindowIsNotOwned`.
+    BoardWindowNotOwned,
 }
 
-/// Close the board's window in `session`, whatever it currently holds.
+/// Close the board's window in `session` — the one named for the board and
+/// carrying its mark (`tmux::BOARD_WINDOW_OPTION`) — whatever it holds.
 /// `startup.allium`'s `RetireTheBoardWindow`.
 ///
 /// The outcome distinguishes the three states the session can be left in, each
@@ -56,24 +60,35 @@ pub(super) fn retire_board_window_with(
         // read-back would ask again — so only the session's own existence is
         // still open.
         Ok(None) => return session_outcome(session, runner),
-        Ok(Some(pane)) => match return_pinned_agents(&pane, runner) {
-            Ok(Some(board_pane)) => {
-                // Read before the kill: tmux forgets the pane with the window.
-                // The board's own pane, never the agent's: the lookup's `pane`
-                // may be the agent's when that is the focused one, and by now
-                // it has left the window.
-                let pid = tmux::pane_pid(&board_pane, runner);
-                if let Err(e) = tmux::kill_window_at(&board_pane, runner) {
-                    tracing::warn!("could not retire the board's window: session '{session}': {e}");
+        Ok(Some(pane)) => match tmux::board_window_is_marked(&pane, runner) {
+            Ok(true) => match return_pinned_agents(&pane, runner) {
+                Ok(Some(board_pane)) => {
+                    // Read before the kill: tmux forgets the pane with the window.
+                    // The board's own pane, never the agent's: the lookup's `pane`
+                    // may be the agent's when that is the focused one, and by now
+                    // it has left the window.
+                    let pid = tmux::pane_pid(&board_pane, runner);
+                    if let Err(e) = tmux::kill_window_at(&board_pane, runner) {
+                        tracing::warn!(
+                            "could not retire the board's window: session '{session}': {e}"
+                        );
+                    }
+                    Some((board_pane, pid))
                 }
-                Some((board_pane, pid))
-            }
-            // The board's pane was already gone: the window held only the
-            // agent, and it is now named for its home.
-            Ok(None) => None,
+                // The board's pane was already gone: the window held only the
+                // agent, and it is now named for its home.
+                Ok(None) => None,
+                Err(e) => {
+                    tracing::warn!(
+                    "not closing the board's window: session '{session}': a pinned agent could not be returned: {e:#}"
+                );
+                    return RetireOutcome::BoardWindowSurvived;
+                }
+            },
+            Ok(false) => return RetireOutcome::BoardWindowNotOwned,
             Err(e) => {
                 tracing::warn!(
-                    "not closing the board's window: session '{session}': a pinned agent could not be returned: {e:#}"
+                    "not closing the board's window: session '{session}': its mark could not be read: {e:#}"
                 );
                 return RetireOutcome::BoardWindowSurvived;
             }
@@ -114,6 +129,9 @@ fn return_pinned_agents(
                 if let Err(e) = tmux::set_window_dispatch_dir(&home.window, dir, runner) {
                     tracing::warn!(window = %home.window, error = %e, "failed to restore @dispatch_dir");
                 }
+            }
+            if let Err(e) = tmux::clear_board_window_mark(&agent, runner) {
+                tracing::warn!(window = %home.window, error = %e, "failed to clear the board's mark");
             }
         } else {
             let tag = crate::dispatch::restore_pinned_pane(
@@ -280,5 +298,6 @@ pub fn retire_before_drawing(
         // correct if that ever changes.
         RetireOutcome::SessionReady | RetireOutcome::SessionDiscarded => Ok(()),
         RetireOutcome::BoardWindowSurvived => Err(StartupAbort::PreviousBoardNotRetired),
+        RetireOutcome::BoardWindowNotOwned => Err(StartupAbort::BoardWindowNotOwned),
     }
 }

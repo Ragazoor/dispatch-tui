@@ -22,7 +22,8 @@ pub const SESSION_NAME: &str = "dispatch";
 /// One definition for two readers who must not disagree: the board's window is
 /// given this name as it is created — by [`session_argv`] on the cold path and
 /// by `tmux::new_window_in_session_running` on the restart path — and a later
-/// launch finds the window to retire by this name. A launch looking under a
+/// launch finds the window to retire by this name and the board's mark
+/// (`tmux::BOARD_WINDOW_OPTION`). A launch looking under a
 /// name the board never adopts would retire nothing and start a rival.
 ///
 /// `runtime::setup_tmux_for_tui` still renames, for the one path that creates
@@ -268,6 +269,14 @@ impl StartupAbort {
                  closed, so a new one was not started — two boards in one session would \
                  fight over the agent port and the tmux keybindings. Close the `{name}` \
                  window by hand (`tmux kill-window -t {SESSION_NAME}:{name}`) and try again.",
+                name = BOARD_WINDOW_NAME.as_str(),
+            ),
+            Self::BoardWindowNotOwned => format!(
+                "A window named `{name}` in this session is not marked as a dispatch board's, so \
+                 it was left alone rather than closed. Most likely it is a board started by a \
+                 dispatch from before an upgrade, or a window whose board left its name behind. \
+                 Either close it (`tmux kill-window -t <session>:{name}`) or rename it, then run \
+                 `dispatch tui` again.",
                 name = BOARD_WINDOW_NAME.as_str(),
             ),
             Self::SessionUnidentified => String::from(
@@ -613,6 +622,7 @@ pub fn restart_in_session(
         RetireOutcome::SessionReady => {}
         RetireOutcome::SessionDiscarded => return enter_session(session, argv).into(),
         RetireOutcome::BoardWindowSurvived => return StartupAbort::PreviousBoardNotRetired,
+        RetireOutcome::BoardWindowNotOwned => return StartupAbort::BoardWindowNotOwned,
     }
     let command: Vec<&str> = argv.iter().map(String::as_str).collect();
     if let Err(e) =
@@ -622,6 +632,16 @@ pub fn restart_in_session(
         return StartupAbort::LaunchRejected;
     }
     exec_tmux(&attach_argv(session)).into()
+}
+
+/// Mark the window tmux just started this board in as the board's, before
+/// the board's slow startup, so a launch in the meantime can retire it.
+/// `startup.allium`'s `config.board_window_marker`.
+pub fn mark_started_board_window(pane: Option<&PaneId>, runner: &dyn ProcessRunner) {
+    let Some(pane) = pane else { return };
+    if let Err(e) = tmux::mark_board_window(pane, runner) {
+        tracing::warn!("could not mark the board's window: {e:#}");
+    }
 }
 
 /// Which failure an exec error reports. Split out so the mapping is testable

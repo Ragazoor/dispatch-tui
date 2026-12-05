@@ -462,7 +462,13 @@ fn enter_tmux_session_if_needed() -> Result<()> {
         // The board tmux just started, in a window created for it. The launch
         // that created that window already retired the previous board; retiring
         // again would close this window and this board with it.
-        startup::LaunchPlan::DrawInThisWindow => Ok(()),
+        startup::LaunchPlan::DrawInThisWindow => {
+            startup::mark_started_board_window(
+                dispatch_tui::tmux::self_pane_id().as_ref(),
+                &runner,
+            );
+            Ok(())
+        }
         startup::LaunchPlan::ContinueHere { session } => {
             Ok(startup::retire_before_drawing(&session, &runner)?)
         }

@@ -305,6 +305,7 @@ fn retire_board_window_kills_the_board_window_and_nothing_else() {
     let mock = MockProcessRunner::new(vec![
         // list-panes -s: the session holds the board plus two agents.
         MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n1 %1 task-42\n1 %2 task-43\n"),
+        MockProcessRunner::ok_with_stdout(b"1\n"), // show-options: the board's mark
         MockProcessRunner::ok_with_stdout(b"%0\t\t\n"), // list-panes: the board pane alone, nothing pinned
         MockProcessRunner::ok_with_stdout(b"4242\n"),   // display-message: pane_pid
         MockProcessRunner::ok(),                        // kill-window
@@ -370,6 +371,7 @@ fn retire_board_window_waits_for_the_retired_pane_to_go() {
     // was holding the port, moments after they had closed it.
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n1 %1 task-42\n"), // list-panes -s
+        MockProcessRunner::ok_with_stdout(b"1\n"), // show-options: the board's mark
         MockProcessRunner::ok_with_stdout(b"%0\t\t\n"), // list-panes: the board pane alone, nothing pinned
         MockProcessRunner::ok_with_stdout(b"4242\n"),   // pane_pid
         MockProcessRunner::ok(),                        // kill-window
@@ -401,6 +403,7 @@ fn retire_board_window_waits_for_the_board_process_not_just_the_pane() {
     // managed store. `RetiredMeansGoneNotSignalled`.
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n1 %1 task-42\n"), // list-panes -s
+        MockProcessRunner::ok_with_stdout(b"1\n"), // show-options: the board's mark
         MockProcessRunner::ok_with_stdout(b"%0\t\t\n"), // list-panes: the board pane alone, nothing pinned
         MockProcessRunner::ok_with_stdout(b"4242\n"),   // pane_pid
         MockProcessRunner::ok(),                        // kill-window
@@ -448,6 +451,7 @@ fn pane_process_alive_sees_this_process_and_not_a_bogus_session() {
 fn retire_board_window_reports_the_session_gone_when_the_board_was_its_last_window() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n"), // list-panes -s
+        MockProcessRunner::ok_with_stdout(b"1\n"),        // show-options: the board's mark
         MockProcessRunner::ok_with_stdout(b"%0\t\t\n"), // list-panes: the board pane alone, nothing pinned
         MockProcessRunner::ok_with_stdout(b"4242\n"),   // pane_pid
         MockProcessRunner::ok(),                        // kill-window
@@ -467,6 +471,7 @@ fn retire_board_window_reports_the_session_gone_when_the_board_was_its_last_wind
 fn retire_board_window_stops_the_launch_when_tmux_cannot_say_the_session_is_gone() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n"), // list-panes -s
+        MockProcessRunner::ok_with_stdout(b"1\n"),        // show-options: the board's mark
         MockProcessRunner::ok_with_stdout(b"%0\t\t\n"), // list-panes: the board pane alone, nothing pinned
         MockProcessRunner::ok_with_stdout(b"4242\n"),   // pane_pid
         MockProcessRunner::ok(),                        // kill-window
@@ -486,6 +491,7 @@ fn retire_board_window_stops_the_launch_when_tmux_cannot_say_the_session_is_gone
 fn retire_board_window_reports_a_window_that_would_not_close() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n"), // list-panes -s
+        MockProcessRunner::ok_with_stdout(b"1\n"),        // show-options: the board's mark
         MockProcessRunner::ok_with_stdout(b"%0\t\t\n"), // list-panes: the board pane alone, nothing pinned
         MockProcessRunner::ok_with_stdout(b"4242\n"),   // pane_pid
         MockProcessRunner::fail("can't kill window"),   // kill-window
@@ -953,6 +959,7 @@ fn retire_breaks_a_pinned_agent_out_before_it_kills_the_window() {
     let mock = MockProcessRunner::new(vec![
         // list-panes -s: the agent pane is the active one in the board window.
         MockProcessRunner::ok_with_stdout(b"1 %1 TUI\n"),
+        MockProcessRunner::ok_with_stdout(b"1\n"), // show-options: the board's mark
         // list-panes of that window: the board's %0 and the pinned %1.
         MockProcessRunner::ok_with_stdout(b"%0\t\t/repo\n%1\ttask-42\t/wt/42\n"),
         MockProcessRunner::ok(), // has-session (refuse_duplicate)
@@ -994,6 +1001,7 @@ fn retire_breaks_a_pinned_agent_out_before_it_kills_the_window() {
 fn retire_leaves_the_window_alone_when_a_pinned_agent_cannot_be_returned() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n"),
+        MockProcessRunner::ok_with_stdout(b"1\n"), // show-options: the board's mark
         MockProcessRunner::ok_with_stdout(b"%0\t\t\n%1\ttask-42\t\n"),
         MockProcessRunner::fail("window already exists"), // refuse_duplicate / break-pane
         MockProcessRunner::fail("window already exists"),
@@ -1017,10 +1025,12 @@ fn retire_renames_a_window_the_board_has_already_left() {
     // A SIGTERM ended the board's pane; the window survives holding the agent.
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b"1 %1 TUI\n"),
+        MockProcessRunner::ok_with_stdout(b"1\n"), // show-options: the board's mark
         MockProcessRunner::ok_with_stdout(b"%1\ttask-42\t/wt/42\n"),
         MockProcessRunner::ok(), // rename-window's has-window lookup
         MockProcessRunner::ok(), // rename-window
         MockProcessRunner::ok(), // set @dispatch_dir
+        MockProcessRunner::ok(), // set-option -wu: the board's mark
         MockProcessRunner::ok(), // has-session
         MockProcessRunner::ok_with_stdout(b"1 %1 task-42\n"), // read back
     ])
@@ -1034,4 +1044,84 @@ fn retire_renames_a_window_the_board_has_already_left() {
         "the window holds only the agent: nothing to close"
     );
     assert_eq!(calls_named(&mock, "rename-window").len(), 1);
+    assert!(
+        calls_named(&mock, "set-option").contains(
+            &vec!["set-option", "-wu", "-t", "%1", "@dispatch_board"]
+                .into_iter()
+                .map(String::from)
+                .collect()
+        ),
+        "the agent's window no longer carries the board's mark: {:?}",
+        mock.recorded_calls()
+    );
+}
+
+// startup.allium: RetiringClosesOnlyAMarkedWindow — a window named TUI
+// without the board's mark is not the board's, and is left alone.
+#[test]
+fn retire_leaves_an_unmarked_tui_window_alone() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n1 %1 task-42\n"), // list-panes -s
+        MockProcessRunner::ok_with_stdout(b""),                         // show-options: no mark
+    ])
+    .with_queued_window_lookup();
+
+    let outcome = retire_board_window_with("dispatch", &mock, &|_| false);
+
+    assert_eq!(outcome, RetireOutcome::BoardWindowNotOwned);
+    assert_eq!(
+        mock.recorded_calls().len(),
+        2,
+        "no pane is listed, moved or killed: {:?}",
+        mock.recorded_calls()
+    );
+}
+
+#[test]
+fn retire_does_not_close_a_window_whose_mark_cannot_be_read() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n"), // list-panes -s
+        MockProcessRunner::fail("timed out"),             // show-options
+    ])
+    .with_queued_window_lookup();
+
+    assert_eq!(
+        retire_board_window_with("dispatch", &mock, &|_| false),
+        RetireOutcome::BoardWindowSurvived
+    );
+    assert!(calls_named(&mock, "kill-window").is_empty());
+}
+
+// startup.allium: config.board_window_marker — the board tmux just started
+// marks its window before its slow startup.
+#[test]
+fn a_started_board_marks_its_window() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok()]);
+    mark_started_board_window(Some(&crate::models::test_pane_id("%4")), &mock);
+    let calls = mock.recorded_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].1,
+        vec!["set-option", "-w", "-t", "%4", "@dispatch_board", "1"]
+    );
+}
+
+#[test]
+fn an_unowned_board_window_stops_the_launch_and_says_what_to_do() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"1 %0 TUI\n"), // list-panes -s
+        MockProcessRunner::ok_with_stdout(b""),           // show-options: no mark
+    ])
+    .with_queued_window_lookup();
+
+    let abort = retire_before_drawing("work", &mock).unwrap_err();
+
+    assert_eq!(abort, StartupAbort::BoardWindowNotOwned);
+    let message = abort.message();
+    assert!(message.contains("TUI"), "{message}");
+    assert!(
+        message.contains("rename") && message.contains("close"),
+        "{message}"
+    );
+    assert!(message.contains("upgrade"), "{message}");
 }

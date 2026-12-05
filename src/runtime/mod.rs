@@ -142,13 +142,18 @@ fn setup_tmux_for_tui(
         // this board adopting the name — a board that never adopts it is one
         // the next launch in this session retires nothing of, starting a rival
         // beside it. The helper leaves a name the window already carries alone.
-        if let Err(e) =
-            tmux::rename_window_in_session(session, target.as_str(), &TUI_WINDOW_NAME, runner)
-        {
-            errors.push(format!(
+        match tmux::rename_window_in_session(session, target.as_str(), &TUI_WINDOW_NAME, runner) {
+            Err(e) => errors.push(format!(
                 "Could not rename this window to \"{}\", the name the next launch finds this board by: {e:#}.",
                 TUI_WINDOW_NAME.as_str()
-            ));
+            )),
+            Ok(()) => {
+                if let Err(e) = tmux::mark_board_window(target, runner) {
+                    errors.push(format!(
+                        "Could not mark this window as the board's, so the next launch will refuse to replace it: {e:#}."
+                    ));
+                }
+            }
         }
     } else {
         tracing::warn!("no $TMUX_PANE: leaving this window's name alone");
@@ -230,6 +235,7 @@ fn teardown_tmux_for_tui(
     };
     match tmux::panes_with_home_in_window_of(pane, runner) {
         Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => {
+            clear_board_window_mark(pane, runner);
             restore_window_name(session, pane, name, runner);
         }
         Ok(_) => {
@@ -239,8 +245,22 @@ fn teardown_tmux_for_tui(
             tracing::debug!("this window's name {name} went with the tmux server: {e:#}");
         }
         Err(e) => {
-            tracing::debug!("leaving this window named TUI: its panes could not be listed: {e:#}");
+            clear_board_window_mark(pane, runner);
+            tracing::warn!(
+                "leaving this window named TUI without the board's mark: its panes could not be listed: {e:#}"
+            );
         }
+    }
+}
+
+/// Clear the board's mark from its window before giving the window up.
+fn clear_board_window_mark(pane: &PaneId, runner: &dyn ProcessRunner) {
+    match tmux::clear_board_window_mark(pane, runner) {
+        Ok(()) => {}
+        Err(e) if tmux::is_no_server_error(&e) => {
+            tracing::debug!("this window's mark went with the tmux server: {e:#}");
+        }
+        Err(e) => tracing::warn!("could not clear the board's mark from this window: {e:#}"),
     }
 }
 

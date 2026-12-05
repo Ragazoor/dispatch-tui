@@ -52,6 +52,15 @@ fn server_with(board: bool, agents: &[&str]) -> TmuxServer {
     let server = TmuxServer::start();
     let first = if board { BOARD.as_str() } else { "shell" };
     server.tmux_ok(&["new-session", "-d", "-s", SESSION, "-n", first]);
+    if board {
+        let target = format!("{SESSION}:{first}");
+        let pane = test_pane_id(
+            server
+                .tmux_stdout(&["display-message", "-p", "-t", &target, "#{pane_id}"])
+                .trim(),
+        );
+        tmux::mark_board_window(&pane, &server.runner()).expect("mark the board's window");
+    }
     for agent in agents {
         server.tmux_ok(&["new-window", "-d", "-t", SESSION, "-n", agent]);
     }
@@ -99,6 +108,24 @@ fn retiring_the_board_reports_the_session_gone_when_it_was_the_last_window() {
          so it can recreate rather than attach to nothing"
     );
     assert!(!tmux::session_exists(SESSION, &server.runner()).unwrap());
+}
+
+/// `RetiringClosesOnlyAMarkedWindow`: the name alone is not the board's.
+#[test]
+fn retiring_leaves_a_tui_window_without_the_boards_mark_alone() {
+    if !tmux_available_or_skip() {
+        return;
+    }
+    let server = server_with(false, &["task-42"]);
+    server.tmux_ok(&["new-window", "-d", "-t", SESSION, "-n", BOARD.as_str()]);
+
+    let outcome = retire_board_window(SESSION, &server.runner());
+
+    assert_eq!(outcome, RetireOutcome::BoardWindowNotOwned);
+    assert!(
+        server.has_window(BOARD.as_str()),
+        "a window the board does not own is never closed"
+    );
 }
 
 #[test]
@@ -466,4 +493,8 @@ fn retiring_a_board_window_that_holds_only_a_pinned_agent_keeps_the_agent() {
     assert!(server.pane_exists(pinned.as_str()), "the agent survives");
     assert!(server.has_window("task-42"));
     assert!(!server.has_window(BOARD.as_str()));
+    assert!(
+        !tmux::board_window_is_marked(&pinned, &server.runner()).unwrap(),
+        "the agent's window no longer carries the board's mark"
+    );
 }
