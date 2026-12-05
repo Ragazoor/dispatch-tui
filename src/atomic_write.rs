@@ -58,15 +58,21 @@ pub fn write_with(
     temp.persist(path)
         .map_err(|e| e.error)
         .with_context(|| format!("replace {}", path.display()))?;
-    sync_dir(dir)
+    sync_dir(dir, path)
 }
 
-/// Make a rename in `dir` durable: without this a power loss right after the
-/// rename can bring the old file, or none, back.
-fn sync_dir(dir: &Path) -> anyhow::Result<()> {
+/// Make the rename of `written` in `dir` durable: without this a power loss
+/// right after the rename can bring the old file, or none, back.
+fn sync_dir(dir: &Path, written: &Path) -> anyhow::Result<()> {
     std::fs::File::open(dir)
         .and_then(|d| d.sync_all())
-        .with_context(|| format!("sync the directory {}", dir.display()))
+        .with_context(|| {
+            format!(
+                "{} was written, but syncing {} failed, so a power loss may undo it",
+                written.display(),
+                dir.display()
+            )
+        })
 }
 
 /// An exclusive lock on `<path>.lock`, held until the returned file drops.
@@ -131,7 +137,7 @@ pub fn create_new_bytes(path: &Path, mode: u32, bytes: &[u8]) -> anyhow::Result<
         w.write_all(bytes).context("write the file")
     })?;
     match temp.persist_noclobber(path) {
-        Ok(_) => sync_dir(parent_dir(path)).map(|()| true),
+        Ok(_) => sync_dir(parent_dir(path), path).map(|()| true),
         Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(e) => Err(anyhow::Error::new(e.error).context(format!("create {}", path.display()))),
     }

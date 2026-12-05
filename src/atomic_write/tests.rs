@@ -84,3 +84,47 @@ fn a_symlinked_target_stays_a_symlink_and_the_real_file_is_updated() {
         .file_type()
         .is_symlink());
 }
+
+/// A directory this process may write into but not open: the rename lands
+/// and only the directory sync fails. `None` where the open succeeds anyway
+/// (root ignores the mode).
+fn unsyncable_dir() -> Option<tempfile::TempDir> {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o300)).unwrap();
+    if std::fs::File::open(dir.path()).is_ok() {
+        return None;
+    }
+    Some(dir)
+}
+
+fn readable_again(dir: &tempfile::TempDir) {
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+fn a_replace_whose_directory_cannot_sync_says_the_file_was_written() {
+    let Some(dir) = unsyncable_dir() else { return };
+    let path = dir.path().join("f");
+
+    let err = write_bytes(&path, Mode::Fixed(0o600), b"new").unwrap_err();
+
+    readable_again(&dir);
+    let text = format!("{err:#}");
+    assert!(text.contains("was written"), "{text}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+}
+
+#[test]
+fn a_create_whose_directory_cannot_sync_says_the_file_was_written() {
+    let Some(dir) = unsyncable_dir() else { return };
+    let path = dir.path().join("f");
+
+    let err = create_new_bytes(&path, 0o600, b"new").unwrap_err();
+    let again = create_new_bytes(&path, 0o600, b"other").unwrap();
+
+    readable_again(&dir);
+    let text = format!("{err:#}");
+    assert!(text.contains("was written"), "{text}");
+    assert!(!again, "the first create's file is there");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+}
