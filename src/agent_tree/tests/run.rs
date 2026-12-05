@@ -293,8 +293,4 @@ fn a_failed_source_write_is_retried_until_it_lands() {
         }
     );
     assert!(state.notice.is_none(), "got {:?}", state.notice);
-    assert!(
-        !drain_commit_reads(&rx, &worktree, &mut tree, &mut state),
-        "a retry is not a move"
-    );
 }

@@ -616,6 +616,47 @@ fn a_create_with_an_unfit_sub_status_is_refused_and_a_seed_resets_it() {
     assert_eq!(store.db().tasks().iter().count(), 0);
 }
 
+// -- `tasks.allium: BaseBranchIsABranchName` --------------------------------
+
+/// A seed restores its rows as they were, and a write that leaves a stored
+/// base branch alone is not judged on it; changing it is.
+#[test]
+fn a_stored_base_branch_is_judged_only_when_a_write_changes_it() {
+    let store = Store::new();
+    store
+        .call_as_scheduler(|ctx| {
+            seed_tasks(
+                ctx,
+                vec![Task {
+                    id: 7,
+                    base_branch: "--octopus".into(),
+                    ..user_task("old", "alice")
+                }],
+            )
+        })
+        .expect("a seed is restored as it was");
+    assert_eq!(store.task(7).base_branch, "--octopus");
+
+    let retitle = TaskPatch {
+        title: Some("renamed".into()),
+        ..TaskPatch::default()
+    };
+    store
+        .call("alice", |ctx| patch_task(ctx, 7, retitle, "operator".to_string()))
+        .expect("an unchanged base branch is not judged");
+    assert_eq!(store.task(7).title, "renamed");
+
+    let rebase = TaskPatch {
+        base_branch: Some("-y".into()),
+        ..TaskPatch::default()
+    };
+    let why = store
+        .call("alice", |ctx| patch_task(ctx, 7, rebase, "operator".to_string()))
+        .expect_err("a changed base branch is judged");
+    assert!(why.contains("base branch '-y' is not a valid branch name"), "{why}");
+    assert_eq!(store.task(7).base_branch, "--octopus");
+}
+
 /// A row stored with an unfit pair is reset once, on the first connection
 /// after the module that enforces the rule.
 #[test]

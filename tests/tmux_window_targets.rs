@@ -469,6 +469,26 @@ fn duplicate_window_names_are_refused_rather_than_resolved_arbitrarily() {
     );
 }
 
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar — a board started in an
+/// agent's window lists that window again once it is the board's.
+#[test]
+fn showing_a_hidden_window_lists_it_again() {
+    let Some(fx) = setup_or_skip(&[BOARD, "task-1"]) else {
+        return;
+    };
+    tmux::hide_open_agent_windows("t", &fx.runner());
+    assert_eq!(fx.server.status_entry("task-1"), "");
+    let pane = fx.server.pane_ids("task-1").remove(0);
+
+    tmux::show_window_in_status_bar(
+        &dispatch_tui::models::PaneId::from_owned(pane).unwrap(),
+        &fx.runner(),
+    )
+    .unwrap();
+
+    assert_ne!(fx.server.status_entry("task-1"), "");
+}
+
 /// dispatch.allium: AgentWindowsStayOffTheStatusBar — the board hides, when it
 /// starts, the agent windows already open, and only those.
 #[test]

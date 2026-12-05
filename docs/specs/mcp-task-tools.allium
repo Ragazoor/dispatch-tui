@@ -308,6 +308,8 @@ rule UpdateTaskViaMcp {
     ensures:
         if epic_id != null: task.epic = route_target(core/Epic{id: epic_id}, task.repo_path)
     ensures:
+        -- A name git would not accept as a branch is refused as invalid
+        -- params and changes nothing (tasks.allium: BaseBranchIsABranchName).
         if base_branch != null: task.base_branch = base_branch
     ensures:
         -- wrap_up_mode supports three states: omitted (no change), one of
@@ -941,6 +943,10 @@ rule CreateTaskViaMcp {
         -- NewReviewRequestIsSignalled). The TUI form, quick dispatch and
         -- every other feed insert write no UnseenTask rows.
 
+    -- A named base_branch git would not accept as a branch is refused as
+    -- invalid params and creates nothing (tasks.allium:
+    -- BaseBranchIsABranchName).
+    --
     -- BaseBranchIsResolvedNotAssumed. An omitted base_branch is resolved
     -- against the repository named by repo_path, by detect_default_branch --
     -- NOT defaulted to config.default_branch. This tool is the one creation

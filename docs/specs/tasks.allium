@@ -2662,7 +2662,11 @@ rule BaseBranchIsABranchName {
         -- reads "task <id>: base branch '<name>' is not a valid branch
         -- name", which reaches an MCP caller as invalid params. An unchanged
         -- stored value is not re-judged, so a row stored before the rule
-        -- stays writable.
+        -- stays writable. A phoenix successor is an insert that copies its
+        -- predecessor's value, so a predecessor stored before the rule with
+        -- a name git refuses gets no successor; its close still completes
+        -- (PhoenixRespawn), and a task like that could not be dispatched
+        -- anyway (dispatch.allium: UnresolvableBaseIsRefusedByName).
 }
 
 rule BatchSubStatusPatchSkipsIllegalEntries {
