@@ -200,12 +200,6 @@ impl AgentsSection {
             .min(self.last());
     }
 
-    /// How many agents the board's filter left out of the last good read,
-    /// and how many of those are detached.
-    pub fn hidden(&self) -> (usize, usize) {
-        (self.hidden, self.hidden_detached)
-    }
-
     pub fn set_hidden(&mut self, hidden: usize, detached: usize) {
         self.hidden = hidden;
         self.hidden_detached = detached;
@@ -679,6 +673,16 @@ mod tests {
         section.set_hidden(3, 3);
         let out = rendered_at(&mut section, true, 40, 6);
         assert!(!out.contains("hidden by board"), "{out}");
+    }
+
+    /// A board that predates the detached count sends zero for it.
+    #[test]
+    fn under_running_a_board_without_the_detached_count_has_every_hidden_agent_named() {
+        let mut section = AgentsSection::new();
+        section.set_rows(vec![row(4, false)]);
+        section.set_hidden(3, 0);
+        let out = rendered_at(&mut section, true, 40, 6);
+        assert!(out.contains("3 agents hidden by board filter"), "{out}");
     }
 
     #[test]

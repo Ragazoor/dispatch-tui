@@ -72,6 +72,11 @@ fn agents_rig(rows: Vec<AgentRow>) -> KeyRig {
     rig
 }
 
+/// The agents view as the pane draws it.
+fn agents_view(rig: &mut KeyRig) -> String {
+    render_pane_to_string(&mut rig.state, &rig.tree, 12)
+}
+
 fn shown_ids(state: &RenderState) -> Vec<i64> {
     state
         .agents
@@ -193,9 +198,10 @@ fn a_read_under_running_shows_what_attaches_and_hides_what_detaches() {
     assert_eq!(rig.state.agents.listed().len(), 2);
 }
 
-/// The agents filter is not the board's: the hidden count stays the board's.
+/// The agents filter is not the board's: it only chooses how many of the
+/// board's hidden agents the line names (AgentListNamesHiddenAgents).
 #[test]
-fn the_agents_filter_never_changes_the_board_hidden_count() {
+fn the_agents_filter_chooses_how_many_of_the_boards_hidden_agents_are_named() {
     let mut rig = agents_rig(vec![]);
     rig.state
         .adopt_agent_read(Ok(crate::agent_tree::render::agents::AgentList {
@@ -203,8 +209,11 @@ fn the_agents_filter_never_changes_the_board_hidden_count() {
             hidden: 3,
             hidden_detached: 1,
         }));
+    let out = agents_view(&mut rig);
+    assert!(out.contains("3 agents hidden"), "{out}");
     rig.press(KeyCode::Tab);
-    assert_eq!(rig.state.agents.hidden(), (3, 1));
+    let out = agents_view(&mut rig);
+    assert!(out.contains("2 agents hidden"), "{out}");
 }
 
 fn accept(state: &mut RenderState, id: i64) {
@@ -973,18 +982,20 @@ async fn the_agent_read_carries_the_boards_hidden_count() {
 #[test]
 fn a_failed_read_keeps_the_last_hidden_count() {
     use crate::agent_tree::render::agents::AgentList;
-    let mut state = RenderState::new(crate::keybindings::KEY_BINDINGS);
-    state.adopt_agent_read(Ok(AgentList {
+    let mut rig = agents_rig(vec![]);
+    rig.state.adopt_agent_read(Ok(AgentList {
         rows: vec![agent(1, false)],
-        hidden: 2,
+        hidden: 3,
         hidden_detached: 1,
     }));
-    assert_eq!(state.agents.hidden(), (2, 1));
+    let out = agents_view(&mut rig);
+    assert!(out.contains("3 agents hidden"), "{out}");
 
-    state.adopt_agent_read(Err("board gone".into()));
+    rig.state.adopt_agent_read(Err("board gone".into()));
 
-    assert_eq!(state.agents.hidden(), (2, 1));
-    assert_eq!(state.agents.rows().len(), 1);
+    let out = agents_view(&mut rig);
+    assert!(out.contains("3 agents hidden"), "{out}");
+    assert_eq!(rig.state.agents.rows().len(), 1);
 }
 
 /// ResumeJumpWaitEnds counts list reads, so the poller hands the loop every

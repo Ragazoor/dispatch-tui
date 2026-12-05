@@ -160,6 +160,11 @@ entity EpicPane {
     error_notice: String?
 
     rows_refresh_due: status = shown and last_rows_listed_at + config.epic_pane_refresh_interval <= now
+    -- As tree/AgentTreePane.shown_hidden_count: the count the Agents view's
+    -- hidden-agents line names.
+    shown_hidden_count:
+        if agent_filter = running: hidden_agent_count - hidden_detached_agent_count
+        else: hidden_agent_count
 }
 
 config {
