@@ -2380,6 +2380,13 @@ rule RefreshAgentTreeDiff {
         -- selected commit never changes, so with one selected only the open
         -- set or a new selection can trigger a re-read.
         --
+        -- The counts alone miss an edit that keeps them: `timeout = 5` to
+        -- `10` to `15` is `+1 -1` every time. So for the two sources that
+        -- read the working tree (the whole branch and unstaged work), each
+        -- open file's size and modification time are part of what the pass
+        -- compares too, as they are for an untracked path below. A selected
+        -- commit reads no working-tree file, so this adds nothing for it.
+        --
         -- The same short-circuit RefreshAgentTree applies to its own query, and
         -- it has the same one behavioural consequence worth stating: the user's
         -- scroll position survives a tick precisely because nothing is rebuilt

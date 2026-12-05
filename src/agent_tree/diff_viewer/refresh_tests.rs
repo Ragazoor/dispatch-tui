@@ -176,6 +176,34 @@ fn a_growing_untracked_file_is_re_read() {
     );
 }
 
+/// An edit that keeps the line counts (`5` → `10` → `15` is `+1 -1` each
+/// time) still moves the open file's size or modification time, which are
+/// part of the fingerprint for a source that reads the working tree.
+#[test]
+fn an_edit_that_keeps_the_line_counts_is_re_read() {
+    let mut pane = Pane::unstaged();
+    pane.repo.write("conf.toml", "timeout = 5\n");
+    pane.repo.commit_all("conf");
+    pane.repo.write("conf.toml", "timeout = 10\n");
+    pane.open(&["conf.toml"]);
+    pane.refresh();
+
+    pane.repo.write("conf.toml", "timeout = 15\n");
+    let file = std::fs::File::options()
+        .write(true)
+        .open(pane.repo.root().join("conf.toml"))
+        .unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000))
+        .unwrap();
+    pane.refresh();
+
+    assert!(
+        pane.lines.iter().any(|l| l.text == "+timeout = 15"),
+        "{}",
+        pane.text()
+    );
+}
+
 /// Staging a new file and editing nothing further moves it from untracked
 /// to absent, with an empty count answer both before and after. It must
 /// leave the pane rather than keep its whole-file diff on screen.

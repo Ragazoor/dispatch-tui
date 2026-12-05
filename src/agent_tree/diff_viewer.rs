@@ -578,13 +578,16 @@ fn open_files_fingerprint(
     let mut fingerprint = run_git(runner, &root_arg, &literal_paths(args), GIT_TIMEOUT)?;
 
     if source.includes_untracked() {
-        // The counts never see an untracked path. Which open paths are
-        // untracked, and each one's size and modification time, stand in for
-        // its contents: a growing new file moves them, and staging one takes
-        // it out of the listing.
+        // The counts never see an untracked path, nor an edit that keeps
+        // them. Which open paths are untracked, and each open file's size and
+        // modification time, stand in for the contents: a growing new file
+        // moves them, and staging one takes it out of the listing.
         let untracked = untracked_paths(root, open, runner)?;
         for path in &untracked {
             fingerprint.push_str(&format!("\0untracked {}", path.display()));
+        }
+        for path in open {
+            fingerprint.push_str(&format!("\0stat {}", path.display()));
             match std::fs::metadata(root.join(path)) {
                 Ok(meta) => {
                     #[expect(
