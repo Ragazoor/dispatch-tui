@@ -51,6 +51,7 @@ async fn setup_tmux_for_tui_renames_window_and_binds_key() {
         // `config.board_window_name`.
         MockProcessRunner::ok_with_stdout(b""), // rename: list-panes -s
         MockProcessRunner::ok(),                // rename-window
+        MockProcessRunner::ok(),                // set-option -wu (list it)
         MockProcessRunner::ok(),                // list-keys: nothing stale
         MockProcessRunner::ok(),                // bind_key (space)
         MockProcessRunner::ok(),                // bind_key (agent-tree toggle)
@@ -63,7 +64,7 @@ async fn setup_tmux_for_tui_renames_window_and_binds_key() {
         &mock,
     );
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 5);
+    assert_eq!(calls.len(), 6);
     assert_eq!(
         calls[0].1,
         vec![
@@ -88,9 +89,15 @@ async fn setup_tmux_for_tui_renames_window_and_binds_key() {
     // without it a window whose name merely starts with the TUI window's name
     // could absorb the jump. See the `TmuxWindowTargetedExactly` invariant in
     // docs/specs/dispatch.allium.
-    assert_eq!(calls[2].1, vec!["list-keys", "-T", "prefix"]);
     assert_eq!(
-        calls[3].1,
+        calls[2].1,
+        vec!["set-option", "-wu", "-t", "%3", "window-status-format"],
+        "a board started in an agent's window lists it once it is the board's \
+         (AgentWindowsStayOffTheStatusBar)"
+    );
+    assert_eq!(calls[3].1, vec!["list-keys", "-T", "prefix"]);
+    assert_eq!(
+        calls[4].1,
         vec![
             "bind-key",
             "Space",
@@ -98,8 +105,68 @@ async fn setup_tmux_for_tui_renames_window_and_binds_key() {
         ]
     );
     assert_eq!(
-        calls[4].1,
+        calls[5].1,
         vec!["bind-key", AGENT_TREE_TOGGLE_KEY, AGENT_TREE_TOGGLE_COMMAND]
+    );
+}
+
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar — the board hides the
+/// agent windows already open in its own session when it starts, each by its
+/// pane, and lists nothing of any other session.
+#[tokio::test]
+async fn wire_tmux_for_tui_hides_the_agent_windows_of_its_own_session() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"1 work TUI\n"), // display-message
+        MockProcessRunner::ok_with_stdout(b"1 %7 TUI\n"),   // rename: list-panes -s
+        MockProcessRunner::ok(),                            // set-option -wu (list it)
+        MockProcessRunner::ok(),                            // list-keys
+        MockProcessRunner::ok(),                            // bind_key (space)
+        MockProcessRunner::ok(),                            // bind_key (agent-tree toggle)
+        MockProcessRunner::ok_with_stdout(b"1 %7 TUI\n0 %8 task-4\n1 %9 task-4\n1 %10 btop\n"),
+        MockProcessRunner::ok(), // set-option (hide task-4)
+        MockProcessRunner::ok(), // set-environment
+        MockProcessRunner::ok(), // set-environment
+        MockProcessRunner::ok(), // set-environment
+    ])
+    .with_queued_window_lookup();
+    wire_tmux_for_tui(
+        "http://127.0.0.1:3000",
+        8899,
+        std::path::Path::new("/data"),
+        &PrefixKeys::default(),
+        Some(test_pane_id("%7")),
+        &mock,
+    );
+    let calls: Vec<Vec<String>> = mock.recorded_calls().into_iter().map(|(_, a)| a).collect();
+    let sweep = calls
+        .iter()
+        .rposition(|a| {
+            a[..]
+                == [
+                    "list-panes",
+                    "-s",
+                    "-t",
+                    "=work",
+                    "-F",
+                    tmux::WINDOW_PANE_FORMAT,
+                ]
+        })
+        .expect("the sweep lists the board's session");
+    assert!(calls[..sweep]
+        .iter()
+        .any(|a| a.first().is_some_and(|c| c == "list-keys")));
+    assert_eq!(
+        calls[sweep + 1],
+        vec!["set-option", "-w", "-t", "%9", "window-status-format", ""]
+    );
+    let hides = calls
+        .iter()
+        .filter(|a| a.iter().any(|x| x == "window-status-format") && a[1] == "-w")
+        .count();
+    assert_eq!(hides, 1, "only the agent window is hidden: {calls:?}");
+    assert!(
+        !calls.iter().any(|a| a.iter().any(|x| x == "-a")),
+        "nothing server-wide is listed: {calls:?}"
     );
 }
 
@@ -263,6 +330,29 @@ async fn a_signalled_board_puts_back_its_windows_name_after_unbinding() {
     assert_eq!(calls[0].1, vec!["unbind-key", "j"]);
     assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
     assert_eq!(calls[4].1, vec!["rename-window", "-t", "%7", "my-shell"]);
+}
+
+/// dispatch.allium: AgentWindowsStayOffTheStatusBar — a board started in an
+/// agent's window gives the window back hidden, as the agent window it is
+/// again.
+#[tokio::test]
+async fn a_board_that_gives_back_an_agent_windows_name_hides_it_again() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                        // unbind j
+        MockProcessRunner::ok(),                        // unbind C-t
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // rename_window: has_window("task-3")
+        MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok(),                        // set-option (hide)
+    ])
+    .with_windows(&[TUI_WINDOW_NAME.as_str()]);
+    tear_down_tmux_on_termination(&wired(Some("task-3")), &mock);
+    let calls = mock.recorded_calls();
+    assert_eq!(calls[4].1, vec!["rename-window", "-t", "%7", "task-3"]);
+    assert_eq!(
+        calls[5].1,
+        vec!["set-option", "-w", "-t", "%7", "window-status-format", ""]
+    );
 }
 
 // startup.allium: ASignalledBoardRunsItsExit — a pinned agent beside the

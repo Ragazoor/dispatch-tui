@@ -147,13 +147,19 @@ fn setup_tmux_for_tui(
         // this board adopting the name — a board that never adopts it is one
         // the next launch in this session retires nothing of, starting a rival
         // beside it. The helper leaves a name the window already carries alone.
-        if let Err(e) =
-            tmux::rename_window_in_session(session, target.as_str(), &TUI_WINDOW_NAME, runner)
-        {
-            errors.push(format!(
+        match tmux::rename_window_in_session(session, target.as_str(), &TUI_WINDOW_NAME, runner) {
+            // A board started in an agent's window took that window's hidden
+            // entry with it; as the board's window it is listed
+            // (AgentWindowsStayOffTheStatusBar).
+            Ok(()) => {
+                if let Err(e) = tmux::show_window_in_status_bar(target, runner) {
+                    tracing::warn!(error = %format!("{e:#}"), "could not list the board's window on the status bar");
+                }
+            }
+            Err(e) => errors.push(format!(
                 "Could not rename this window to \"{}\", the name the next launch finds this board by: {e:#}.",
                 TUI_WINDOW_NAME.as_str()
-            ));
+            )),
         }
     } else {
         tracing::warn!("no $TMUX_PANE: leaving this window's name alone");
@@ -240,6 +246,11 @@ fn restore_window_name(
     runner: &dyn ProcessRunner,
 ) {
     match tmux::rename_window_in_session(session, pane.as_str(), name, runner) {
+        Ok(()) if name.is_agent_window() => {
+            if let Err(e) = tmux::hide_window_of_pane(pane.as_str(), runner) {
+                tracing::warn!(error = %format!("{e:#}"), "could not hide the restored agent window from the status bar");
+            }
+        }
         Ok(()) => {}
         Err(e) if tmux::is_no_server_error(&e) => {
             tracing::debug!("this window's name {name} went with the tmux server: {e:#}");
@@ -729,6 +740,9 @@ fn wire_tmux_for_tui(
     let rename_pane = here.as_ref().ok().and(self_pane.as_ref());
     let (prefix_keys, mut setup_errors) =
         setup_tmux_for_tui(&session, rename_pane, keys, tmux_runner);
+    if here.is_ok() {
+        tmux::hide_open_agent_windows(&session, tmux_runner);
+    }
     if let Err(e) = &here {
         setup_errors.push(format!(
             "tmux would not say which session the board is in, so this window was not renamed and \
@@ -1457,7 +1471,6 @@ async fn hydrate_app(
     if let Some(msg) = apply_tmux_focus_warning(runner) {
         app.update(msg);
     }
-    crate::tmux::hide_open_agent_windows(runner);
     app
 }
 

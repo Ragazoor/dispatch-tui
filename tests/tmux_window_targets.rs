@@ -484,14 +484,35 @@ fn hiding_open_agent_windows_leaves_every_other_window_listed() {
         return;
     };
 
-    tmux::hide_open_agent_windows(&fx.runner());
+    // The operator's own session, with a window that only looks like an
+    // agent's: the board's sweep stays in the board's session.
+    fx.server.tmux_ok(&[
+        "new-session",
+        "-d",
+        "-s",
+        "mine",
+        "-n",
+        "task-3",
+        "--",
+        "sleep",
+        "600",
+    ]);
 
-    assert_eq!(fx.server.status_entry("task-1"), "");
-    assert_eq!(fx.server.status_entry("epic-2"), "");
-    assert_eq!(fx.server.status_entry("orch-5"), "");
+    tmux::hide_open_agent_windows("t", &fx.runner());
+
+    assert_ne!(
+        fx.server.status_entry("mine:task-3"),
+        "",
+        "another session's window stays listed"
+    );
+    // Named with their session: with two sessions a bare name no longer
+    // resolves to the board's.
+    assert_eq!(fx.server.status_entry("t:task-1"), "");
+    assert_eq!(fx.server.status_entry("t:epic-2"), "");
+    assert_eq!(fx.server.status_entry("t:orch-5"), "");
     for listed in [BOARD, "dispatch-edit-3", "btop"] {
         assert_ne!(
-            fx.server.status_entry(listed),
+            fx.server.status_entry(&format!("t:{listed}")),
             "",
             "{listed} must stay listed"
         );

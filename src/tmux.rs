@@ -919,18 +919,58 @@ fn hide_if_agent_window(window: &TmuxWindow, runner: &dyn ProcessRunner) {
     }
 }
 
-/// Hide the agent windows already open, such as those an earlier board opened.
-pub fn hide_open_agent_windows(runner: &dyn ProcessRunner) {
-    let names = match list_all_window_names(runner) {
-        Ok(names) => names,
+/// Hide the agent windows already open in the board's `session`, such as
+/// those an earlier board opened. A window of another session is the
+/// operator's, whatever its name, so it is neither listed nor touched; each
+/// window is targeted by its own pane, never by a name another session may
+/// share.
+pub fn hide_open_agent_windows(session: &str, runner: &dyn ProcessRunner) {
+    let target = format!("={session}");
+    let listing = match list_all(
+        &["list-panes", "-s", "-t", &target, "-F", WINDOW_PANE_FORMAT],
+        runner,
+    ) {
+        Ok(lines) => lines.join("\n"),
         Err(e) => {
             tracing::warn!(error = %e, "could not list tmux windows to hide agent windows");
             return;
         }
     };
-    for window in names.iter().filter_map(|name| TmuxWindow::parse(name)) {
-        hide_if_agent_window(&window, runner);
+    let agent_panes = active_pane_rows(&listing)
+        .filter(|(_, name)| TmuxWindow::parse(name).is_some_and(|window| window.is_agent_window()));
+    for (pane, name) in agent_panes {
+        if let Err(e) = hide_window_of_pane(pane, runner) {
+            tracing::warn!(window = %name, error = %e, "could not hide the agent window from the status bar");
+        }
     }
+}
+
+/// [`hide_window_from_status_bar`] for the window holding `pane`, which
+/// needs no name lookup.
+pub fn hide_window_of_pane(pane: &str, runner: &dyn ProcessRunner) -> Result<()> {
+    run_checked_timeout(
+        runner,
+        &["set-option", "-w", "-t", pane, "window-status-format", ""],
+        "set-option",
+    )?;
+    Ok(())
+}
+
+/// List the window holding `pane` on the status bar again: the board's own
+/// window, which may have been an agent window before the board renamed it.
+pub fn show_window_in_status_bar(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
+    run_checked_timeout(
+        runner,
+        &[
+            "set-option",
+            "-wu",
+            "-t",
+            pane.as_str(),
+            "window-status-format",
+        ],
+        "set-option",
+    )?;
+    Ok(())
 }
 
 /// Read back a window's `@dispatch_dir` — the worktree path

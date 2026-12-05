@@ -1574,8 +1574,13 @@ rule RetryFresh {
 -- the window, and a new window starts without it. That includes the window
 -- split-pane.allium's ExitSplitMode makes when it breaks the pinned pane out
 -- rather than rejoining the one it came from. And the board hides, when it starts, the agent windows that are already
--- open, so windows opened by an earlier board or an earlier version follow it
--- too.
+-- open in its own tmux session, so windows opened by an earlier board or an
+-- earlier version follow it too. A window of another session is the
+-- operator's, whatever its name, and is left listed.
+--
+-- Hiding follows the window's name. A board started in an agent's window
+-- lists that window once it renames it to the board's name, and hides it
+-- again when it gives the agent's name back on exit.
 --
 -- Hiding is cosmetic. A failure to hide is logged and never fails the
 -- dispatch, resume, orchestrator start or split-mode exit around it.
