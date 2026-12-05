@@ -9,7 +9,7 @@ fn at(min_ago: i64, now: chrono::DateTime<Utc>) -> chrono::DateTime<Utc> {
 fn no_events_classifies_stale() {
     let now = Utc::now();
     assert_eq!(
-        classify_agent_activity(None, None, 0, now),
+        classify_agent_activity(None, None, 0, false, now),
         AgentActivity::Stale
     );
 }
@@ -18,7 +18,7 @@ fn no_events_classifies_stale() {
 fn recent_pre_tool_use_classifies_active() {
     let now = Utc::now();
     assert_eq!(
-        classify_agent_activity(Some(at(1, now)), None, 0, now),
+        classify_agent_activity(Some(at(1, now)), None, 0, false, now),
         AgentActivity::Active
     );
 }
@@ -28,7 +28,7 @@ fn old_pre_tool_use_classifies_stale() {
     let now = Utc::now();
     let past = now - ACTIVE_THRESHOLD - Duration::seconds(1);
     assert_eq!(
-        classify_agent_activity(Some(past), None, 0, now),
+        classify_agent_activity(Some(past), None, 0, false, now),
         AgentActivity::Stale
     );
 }
@@ -37,7 +37,7 @@ fn old_pre_tool_use_classifies_stale() {
 fn notification_after_pre_tool_use_classifies_waiting() {
     let now = Utc::now();
     assert_eq!(
-        classify_agent_activity(Some(at(5, now)), Some(at(1, now)), 0, now),
+        classify_agent_activity(Some(at(5, now)), Some(at(1, now)), 0, false, now),
         AgentActivity::Waiting
     );
 }
@@ -46,7 +46,7 @@ fn notification_after_pre_tool_use_classifies_waiting() {
 fn pre_tool_use_after_notification_classifies_active() {
     let now = Utc::now();
     assert_eq!(
-        classify_agent_activity(Some(at(1, now)), Some(at(5, now)), 0, now),
+        classify_agent_activity(Some(at(1, now)), Some(at(5, now)), 0, false, now),
         AgentActivity::Active
     );
 }
@@ -56,7 +56,44 @@ fn notification_in_the_same_second_as_activity_classifies_waiting() {
     let now = Utc::now();
     let second = at(1, now);
     assert_eq!(
-        classify_agent_activity(Some(second), Some(second), 0, now),
+        classify_agent_activity(Some(second), Some(second), 0, false, now),
+        AgentActivity::Waiting
+    );
+}
+
+#[test]
+fn a_busy_session_stays_active_past_the_active_threshold() {
+    let now = Utc::now();
+    assert_eq!(
+        classify_agent_activity(Some(at(15, now)), None, 0, true, now),
+        AgentActivity::Active
+    );
+}
+
+#[test]
+fn an_idle_session_goes_stale_at_the_active_threshold() {
+    let now = Utc::now();
+    assert_eq!(
+        classify_agent_activity(Some(at(15, now)), None, 0, false, now),
+        AgentActivity::Stale
+    );
+}
+
+#[test]
+fn a_busy_session_goes_stale_past_the_busy_threshold() {
+    let now = Utc::now();
+    let past = now - BUSY_THRESHOLD - Duration::seconds(1);
+    assert_eq!(
+        classify_agent_activity(Some(past), None, 0, true, now),
+        AgentActivity::Stale
+    );
+}
+
+#[test]
+fn a_busy_session_never_hides_a_notification() {
+    let now = Utc::now();
+    assert_eq!(
+        classify_agent_activity(Some(at(5, now)), Some(at(1, now)), 0, true, now),
         AgentActivity::Waiting
     );
 }
@@ -65,7 +102,7 @@ fn notification_in_the_same_second_as_activity_classifies_waiting() {
 fn notification_only_classifies_waiting() {
     let now = Utc::now();
     assert_eq!(
-        classify_agent_activity(None, Some(at(1, now)), 0, now),
+        classify_agent_activity(None, Some(at(1, now)), 0, false, now),
         AgentActivity::Waiting
     );
 }
@@ -75,7 +112,7 @@ fn boundary_exactly_at_threshold_classifies_active() {
     let now = Utc::now();
     let exactly = now - ACTIVE_THRESHOLD;
     assert_eq!(
-        classify_agent_activity(Some(exactly), None, 0, now),
+        classify_agent_activity(Some(exactly), None, 0, false, now),
         AgentActivity::Active
     );
 }
@@ -85,7 +122,7 @@ fn just_past_threshold_classifies_stale() {
     let now = Utc::now();
     let past = now - ACTIVE_THRESHOLD - Duration::seconds(1);
     assert_eq!(
-        classify_agent_activity(Some(past), None, 0, now),
+        classify_agent_activity(Some(past), None, 0, false, now),
         AgentActivity::Stale
     );
 }
@@ -95,12 +132,12 @@ fn live_subagents_beat_staleness() {
     let now = Utc::now();
     let long_ago = at(60, now);
     assert_eq!(
-        classify_agent_activity(Some(long_ago), None, 0, now),
+        classify_agent_activity(Some(long_ago), None, 0, false, now),
         AgentActivity::Stale,
         "baseline: no subagents and a cold timestamp is stale"
     );
     assert_eq!(
-        classify_agent_activity(Some(long_ago), None, 3, now),
+        classify_agent_activity(Some(long_ago), None, 3, false, now),
         AgentActivity::Active,
         "live subagents keep the agent active past the threshold"
     );
@@ -110,7 +147,7 @@ fn live_subagents_beat_staleness() {
 fn live_subagents_lose_to_needs_input() {
     let now = Utc::now();
     assert_eq!(
-        classify_agent_activity(Some(at(30, now)), Some(at(1, now)), 3, now),
+        classify_agent_activity(Some(at(30, now)), Some(at(1, now)), 3, false, now),
         AgentActivity::Waiting,
         "a permission prompt still needs a human even while subagents run"
     );
@@ -120,7 +157,7 @@ fn live_subagents_lose_to_needs_input() {
 fn live_subagents_with_no_timestamps_at_all_is_active() {
     let now = Utc::now();
     assert_eq!(
-        classify_agent_activity(None, None, 1, now),
+        classify_agent_activity(None, None, 1, false, now),
         AgentActivity::Active
     );
 }
@@ -197,6 +234,17 @@ mod notification_kind_tests {
             NotificationWrite::from_kind(Some(NotificationKind::AuthSuccess)),
             NotificationWrite::Ignore
         );
+    }
+
+    #[test]
+    fn hook_event_kind_parses_the_session_states() {
+        for (raw, kind) in [
+            ("session_busy", HookEventKind::SessionBusy),
+            ("session_idle", HookEventKind::SessionIdle),
+        ] {
+            assert_eq!(HookEventKind::parse(raw), Some(kind));
+            assert_eq!(kind.as_str(), raw);
+        }
     }
 
     #[test]

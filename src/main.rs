@@ -81,7 +81,8 @@ enum Commands {
     Hook {
         /// Task ID
         id: TaskId,
-        /// Hook event kind: pre_tool_use | notification | stop
+        /// Hook event kind: pre_tool_use | notification | stop |
+        /// user_prompt_submit | session_busy | session_idle
         kind: String,
         /// Notification subtype from the payload's `notification_type` field
         /// (e.g. permission_prompt, auth_success, elicitation_complete). Only

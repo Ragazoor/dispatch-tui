@@ -110,6 +110,7 @@ pub mod record_orchestrator_answer_reducer;
 pub mod record_orchestrator_summary_reducer;
 pub mod record_orchestrator_trouble_reducer;
 pub mod record_pre_tool_use_reducer;
+pub mod record_session_state_reducer;
 pub mod record_usage_event_reducer;
 pub mod record_user_prompt_submit_reducer;
 pub mod register_host_reducer;
@@ -336,6 +337,7 @@ pub use record_orchestrator_answer_reducer::record_orchestrator_answer;
 pub use record_orchestrator_summary_reducer::record_orchestrator_summary;
 pub use record_orchestrator_trouble_reducer::record_orchestrator_trouble;
 pub use record_pre_tool_use_reducer::record_pre_tool_use;
+pub use record_session_state_reducer::record_session_state;
 pub use record_usage_event_reducer::record_usage_event;
 pub use record_user_prompt_submit_reducer::record_user_prompt_submit;
 pub use register_host_reducer::register_host;
@@ -720,6 +722,10 @@ pub enum Reducer {
         sub_status: String,
         at: String,
     },
+    RecordSessionState {
+        id: i64,
+        busy: bool,
+    },
     RecordUsageEvent {
         row: UsageEvent,
     },
@@ -1072,6 +1078,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::RecordOrchestratorSummary { .. } => "record_orchestrator_summary",
             Reducer::RecordOrchestratorTrouble { .. } => "record_orchestrator_trouble",
             Reducer::RecordPreToolUse { .. } => "record_pre_tool_use",
+            Reducer::RecordSessionState { .. } => "record_session_state",
             Reducer::RecordUsageEvent { .. } => "record_usage_event",
             Reducer::RecordUserPromptSubmit { .. } => "record_user_prompt_submit",
             Reducer::RegisterHost { .. } => "register_host",
@@ -1597,6 +1604,13 @@ Reducer::RaiseOrchestratorDownItem{
                 id: id.clone(),
                 sub_status: sub_status.clone(),
                 at: at.clone(),
+}),
+            Reducer::RecordSessionState{
+                id,
+                busy,
+}             => __sats::bsatn::to_vec(&record_session_state_reducer::RecordSessionStateArgs {
+                id: id.clone(),
+                busy: busy.clone(),
 }),
             Reducer::RecordUsageEvent{
                 row,

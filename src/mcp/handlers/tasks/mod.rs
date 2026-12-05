@@ -918,6 +918,7 @@ mod tests {
             stop_pending: false,
             stop_pending_at: None,
             background_work: crate::models::BackgroundWork::default(),
+            session_busy: false,
         }
     }
 

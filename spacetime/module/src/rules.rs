@@ -468,8 +468,12 @@ use super::*;
 /// (`agent-health.allium: DetectCrashedAgent`). A board on an older build
 /// writes its own copy's status over the store's.
 ///
+/// Bumped: `record_session_state` keeps the session's busy flag on the
+/// current agent, and the SessionStart and detach clears reset it
+/// (`agent-health.allium: HookSessionState`). A reducer the board now calls.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 85;
+pub const RULES_VERSION: i64 = 86;
 
 /// The rules version that made every epic delete re-scope its learnings: a
 /// store stamped with anything older has the approved epic-scoped learnings

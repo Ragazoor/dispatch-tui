@@ -30,6 +30,11 @@ pub enum HookEventKind {
     /// agent's first tool call (which may be seconds away, or never fire at
     /// all for a pure-text turn).
     UserPromptSubmit,
+    /// Claude Code's session state said busy (`HookSessionState`), sent by
+    /// dispatch's plugin mod through the shell hook.
+    SessionBusy,
+    /// The session state said idle or waiting.
+    SessionIdle,
 }
 
 /// `core.allium: BackgroundWork`: the background work one Stop hook payload
@@ -74,6 +79,8 @@ impl HookEventKind {
             "notification" => Some(Self::Notification(None)),
             "stop" => Some(Self::Stop),
             "user_prompt_submit" => Some(Self::UserPromptSubmit),
+            "session_busy" => Some(Self::SessionBusy),
+            "session_idle" => Some(Self::SessionIdle),
             _ => None,
         }
     }
@@ -84,6 +91,8 @@ impl HookEventKind {
             Self::Notification(_) => "notification",
             Self::Stop => "stop",
             Self::UserPromptSubmit => "user_prompt_submit",
+            Self::SessionBusy => "session_busy",
+            Self::SessionIdle => "session_idle",
         }
     }
 }
@@ -325,6 +334,10 @@ impl NotificationWrite {
 /// Time without a PreToolUse event before a running agent is considered Stale.
 pub const ACTIVE_THRESHOLD: chrono::Duration = chrono::Duration::minutes(10);
 
+/// Time without a PreToolUse event before a running agent whose session
+/// reports busy is considered Stale.
+pub const BUSY_THRESHOLD: chrono::Duration = chrono::Duration::minutes(30);
+
 /// Live activity classification for a running agent, derived from hook event
 /// timestamps. Distinct from the wallclock `Staleness` enum (which colors card
 /// ages across all statuses).
@@ -358,6 +371,7 @@ pub fn classify_agent_activity(
     last_pre_tool_use_at: Option<chrono::DateTime<chrono::Utc>>,
     last_notification_at: Option<chrono::DateTime<chrono::Utc>>,
     live_work: i64,
+    session_busy: bool,
     now: chrono::DateTime<chrono::Utc>,
 ) -> AgentActivity {
     if let Some(notif) = last_notification_at {
@@ -369,8 +383,13 @@ pub fn classify_agent_activity(
     if live_work > 0 {
         return AgentActivity::Active;
     }
+    let threshold = if session_busy {
+        BUSY_THRESHOLD
+    } else {
+        ACTIVE_THRESHOLD
+    };
     match last_pre_tool_use_at {
-        Some(ts) if now.signed_duration_since(ts) <= ACTIVE_THRESHOLD => AgentActivity::Active,
+        Some(ts) if now.signed_duration_since(ts) <= threshold => AgentActivity::Active,
         _ => AgentActivity::Stale,
     }
 }

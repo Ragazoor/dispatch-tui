@@ -715,6 +715,12 @@ impl TaskService {
             HookEventKind::UserPromptSubmit => {
                 self.db.record_user_prompt_submit(id, now).await?;
             }
+            HookEventKind::SessionBusy => {
+                self.db.record_session_state(id, true).await?;
+            }
+            HookEventKind::SessionIdle => {
+                self.db.record_session_state(id, false).await?;
+            }
             HookEventKind::Notification(notification_kind) => {
                 self.db
                     .record_notification(id, NotificationWrite::from_kind(notification_kind), now)
@@ -740,7 +746,7 @@ impl TaskService {
                     Err(e) => return Err(e),
                 };
                 let activity =
-                    classify_agent_activity(Some(now), last_notification_at, live_work, now);
+                    classify_agent_activity(Some(now), last_notification_at, live_work, false, now);
                 self.db
                     .record_pre_tool_use(id, activity.to_sub_status(), now)
                     .await?;

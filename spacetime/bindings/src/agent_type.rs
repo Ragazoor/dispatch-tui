@@ -26,6 +26,7 @@ pub struct Agent {
     pub background_workflows: i64,
     pub background_monitors: i64,
     pub background_mcp_tasks: i64,
+    pub session_busy: bool,
 }
 
 impl __sdk::InModule for Agent {
@@ -55,6 +56,7 @@ pub struct AgentCols {
     pub background_workflows: __sdk::__query_builder::Col<Agent, i64>,
     pub background_monitors: __sdk::__query_builder::Col<Agent, i64>,
     pub background_mcp_tasks: __sdk::__query_builder::Col<Agent, i64>,
+    pub session_busy: __sdk::__query_builder::Col<Agent, bool>,
 }
 
 impl __sdk::__query_builder::HasCols for Agent {
@@ -95,6 +97,7 @@ impl __sdk::__query_builder::HasCols for Agent {
                 table_name,
                 "background_mcp_tasks",
             ),
+            session_busy: __sdk::__query_builder::Col::new(table_name, "session_busy"),
         }
     }
 }

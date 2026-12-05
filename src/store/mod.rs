@@ -360,6 +360,10 @@ pub trait TaskCrud: TaskRead {
         write: NotificationWrite,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<()>;
+    /// Record the session's busy flag on `id`'s current agent. A task that is
+    /// not running writes nothing. See `HookSessionState` in
+    /// `docs/specs/agent-health.allium`.
+    async fn record_session_state(&self, id: TaskId, busy: bool) -> Result<()>;
     /// Apply the `UserPromptSubmit` hook to `id`: resume a `Review` task to
     /// `Running`, or refresh an already-`Running` one, and void the deferred
     /// `Stop` the human's prompt supersedes.

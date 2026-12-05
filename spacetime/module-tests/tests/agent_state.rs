@@ -320,6 +320,37 @@ fn detach_applies_a_stop_deferred_for_background_work() {
     assert_eq!(store.task(id).status, "review");
 }
 
+/// `HookSessionState`: the session's state lands on the current agent.
+#[test]
+fn record_session_state_sets_the_busy_flag() {
+    let (store, id) = running_task();
+
+    store
+        .call("alice", |ctx| record_session_state(ctx, id, true))
+        .expect("busy");
+    assert!(current(&store, id).session_busy);
+
+    store
+        .call("alice", |ctx| record_session_state(ctx, id, false))
+        .expect("idle");
+    assert!(!current(&store, id).session_busy);
+}
+
+/// `ClearSubagentsOnSessionStart`: a new session starts not busy.
+#[test]
+fn subagent_clear_resets_the_busy_flag() {
+    let (store, id) = running_task();
+    store
+        .call("alice", |ctx| record_session_state(ctx, id, true))
+        .expect("busy");
+
+    store
+        .call("alice", |ctx| subagent_clear(ctx, id))
+        .expect("subagent_clear");
+
+    assert!(!current(&store, id).session_busy);
+}
+
 /// `HookStop`: nothing live, so the Stop flips the task straight to `review`.
 #[test]
 fn try_record_stop_flips_a_running_task_with_nothing_live() {

@@ -1173,6 +1173,13 @@ fn memory_caller_matches_the_real_reducers() {
         .unwrap();
         compare_task(task_id_real.0);
 
+        real.record_session_state(task_id_real, true).await.unwrap();
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.session_busy));
+        mem.record_session_state(task_id_mem, true).await.unwrap();
+        compare_task(task_id_real.0);
+
         real.record_notification(
             task_id_real,
             NotificationWrite::Raise,

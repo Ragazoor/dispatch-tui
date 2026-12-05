@@ -561,6 +561,29 @@ fn hook_reports_nothing_when_a_session_or_the_system_interrupts() {
 
 #[cfg(unix)]
 #[test]
+fn hook_forwards_the_session_state() {
+    for (status, expected) in [
+        ("busy", "hook 226 session_busy"),
+        ("idle", "hook 226 session_idle"),
+        ("waiting", "hook 226 session_idle"),
+    ] {
+        let (_tmp, repo, script_path, observed, path_env) = spawn_hook_harness("226-state");
+        let payload = format!(
+            r#"{{"cwd":"{}","hook_event_name":"SessionState","status":"{status}"}}"#,
+            repo.display()
+        );
+        invoke_hook(&script_path, &repo, &path_env, &payload);
+
+        let log = std::fs::read_to_string(&observed).unwrap_or_default();
+        assert!(
+            log.contains(expected),
+            "status {status}: expected {expected:?}; got: {log:?}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn hook_ignores_subagent_event_without_agent_id() {
     let (_tmp, repo, script_path, observed, path_env) = spawn_hook_harness("223-noid");
     let payload = format!(

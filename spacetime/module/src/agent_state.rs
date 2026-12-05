@@ -429,6 +429,10 @@ pub fn subagent_clear(ctx: &ReducerContext, task_id: i64) -> Result<(), String> 
     }
     delete_all_subagents(ctx, task_id);
     sync_subagent_count(ctx, task_id)?;
+    update_current_agent(&mut AgentTables(ctx), task_id, |agent| Agent {
+        session_busy: false,
+        ..agent
+    });
     apply_pending_stop_if_drained(ctx, task_id)?;
     Ok(())
 }
@@ -452,6 +456,7 @@ pub fn subagent_clear_and_void_pending_stop(
     sync_subagent_count(ctx, task_id)?;
     update_current_agent(&mut AgentTables(ctx), task_id, |agent| Agent {
         stop_pending: false,
+        session_busy: false,
         ..agent
     });
     Ok(())
@@ -707,6 +712,24 @@ pub fn record_notification(
         }
         other => Err(format!("unknown notification mode {other:?}")),
     }
+}
+
+/// `HookSessionState` in `docs/specs/agent-health.allium`: the session's
+/// busy flag lands on the task's current agent. A task that is not running
+/// writes nothing, like `record_pre_tool_use`.
+#[spacetimedb::reducer]
+pub fn record_session_state(ctx: &ReducerContext, id: i64, busy: bool) -> Result<(), String> {
+    let Some(row) = hook_task(ctx, id)? else {
+        return Ok(());
+    };
+    if row.status != RUNNING {
+        return Ok(());
+    }
+    update_current_agent(&mut AgentTables(ctx), id, |agent| Agent {
+        session_busy: busy,
+        ..agent
+    });
+    Ok(())
 }
 
 /// `HookUserPromptSubmit` in `docs/specs/agent-health.allium`. Refuses when the

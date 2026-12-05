@@ -79,6 +79,10 @@ pub struct Agent {
     pub background_monitors: i64,
     #[default(0)]
     pub background_mcp_tasks: i64,
+    /// `core.allium: Agent.session_busy`: the session said busy, last it
+    /// reported (`agent-health.allium: HookSessionState`).
+    #[default(false)]
+    pub session_busy: bool,
 }
 
 /// `core.allium: BackgroundWork`: one Stop payload's in-flight background

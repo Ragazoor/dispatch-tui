@@ -263,6 +263,12 @@ impl MemoryReducerCaller {
         Self::delete_all_subagents(&mut tables, task_id);
         self.sync_subagent_count(&mut tables, task_id)
             .map_err(|why| anyhow::anyhow!("the shared store refused: {why}"))?;
+        module::update_current_agent(&mut self.agent_store(&mut tables), task_id, |agent| {
+            module::Agent {
+                session_busy: false,
+                ..agent
+            }
+        });
         self.apply_pending_stop_if_drained(&mut tables, task_id)
             .map_err(|why| anyhow::anyhow!("the shared store refused: {why}"))?;
         Ok(Self::drain_read_back(&tables, task_id))
@@ -284,6 +290,7 @@ impl MemoryReducerCaller {
         module::update_current_agent(&mut self.agent_store(&mut tables), task_id, |agent| {
             module::Agent {
                 stop_pending: false,
+                session_busy: false,
                 ..agent
             }
         });
@@ -432,6 +439,31 @@ impl MemoryReducerCaller {
             Ok(()) => Ok(ReducerOutcome::Applied(vec![])),
             Err(why) => Ok(ReducerOutcome::Refused(why)),
         }
+    }
+
+    pub(super) fn apply_record_session_state(
+        &self,
+        id: TaskId,
+        busy: bool,
+    ) -> Result<ReducerOutcome> {
+        let id = id.0;
+        let mut tables = self.lock();
+        let Some(row) = tables.tasks.get(&id).cloned() else {
+            return Ok(ReducerOutcome::Applied(vec![]));
+        };
+        if let Err(why) = self.acting_for_task_host(&tables, &row) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        if row.status != RUNNING {
+            return Ok(ReducerOutcome::Applied(vec![]));
+        }
+        module::update_current_agent(&mut self.agent_store(&mut tables), id, |agent| {
+            module::Agent {
+                session_busy: busy,
+                ..agent
+            }
+        });
+        Ok(ReducerOutcome::Applied(vec![]))
     }
 
     pub(super) fn apply_record_notification(

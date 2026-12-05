@@ -225,7 +225,7 @@ pub async fn run_event(
     } else {
         HookEventKind::parse(kind).ok_or_else(|| {
             anyhow::anyhow!(
-                "Invalid hook kind: {kind}. Valid: pre_tool_use, notification, stop, user_prompt_submit"
+                "Invalid hook kind: {kind}. Valid: pre_tool_use, notification, stop, user_prompt_submit, session_busy, session_idle"
             )
         })?
     };

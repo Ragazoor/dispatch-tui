@@ -421,6 +421,10 @@ pub struct Task {
     /// The background work the deferred Stop listed. Read only while
     /// `stop_pending` holds; see [`Task::waiting_on_background`].
     pub background_work: BackgroundWork,
+    /// The session reported busy, last it said (`HookSessionState`). Read by
+    /// `classify_agent_activity`, which gives a busy session longer before
+    /// it reads as stale.
+    pub session_busy: bool,
     /// The name of the task's current agent, `None` with no current agent.
     /// The card's lead word (`board-visuals.allium: CardLeadsWithTheAgentName`).
     pub agent_name: Option<String>,
@@ -824,6 +828,7 @@ impl Default for Task {
             stop_pending: false,
             stop_pending_at: None,
             background_work: BackgroundWork::default(),
+            session_busy: false,
             agent_name: None,
         }
     }

@@ -21,6 +21,9 @@ config {
     -- How long after the last PreToolUse hook a running task still reads
     -- as active (ClassifyAgentActivity).
     active_threshold: Duration = 10.minutes
+    -- How long after the last PreToolUse hook a running task whose
+    -- session reports busy still reads as active (ClassifyAgentActivity).
+    busy_threshold: Duration = 30.minutes
     -- How long a task may stay running after a Stop deferred only for
     -- background work before that Stop applies anyway
     -- (ExpireBackgroundWait).
@@ -46,6 +49,8 @@ rule ClassifyAgentActivity {
                 task.sub_status = needs_input
             else if current_agent(task).live_subagents > 0 or current_agent(task).waiting_on_background:
                 task.sub_status = active
+            else if current_agent(task).session_busy and current_agent(task).last_pre_tool_use_at != null and now - current_agent(task).last_pre_tool_use_at <= config.busy_threshold:
+                task.sub_status = active
             else if current_agent(task).last_pre_tool_use_at != null and now - current_agent(task).last_pre_tool_use_at <= config.active_threshold:
                 task.sub_status = active
             else:
@@ -58,6 +63,12 @@ rule ClassifyAgentActivity {
         -- and conflict detectors respectively, never overridden here.
         -- The wallclock Staleness enum (Fresh/Aging/Stale at 3d/7d) is
         -- independent — it decorates card ages.
+        -- A busy session gets busy_threshold instead of active_threshold:
+        -- a long foreground command (a test run, a verify waiting for its
+        -- slot) or a long think makes no tool call, and is work, not a
+        -- stall. It still goes stale past busy_threshold, so a hung command
+        -- shows. session_busy ranks below a notification: a busy flag never
+        -- hides a block.
         -- A notification stamped in the same second as the last activity
         -- wins (>=). Both stamps have second precision, and every raise
         -- the hook script sends follows an activity stamp within
@@ -809,12 +820,47 @@ rule SubagentSessionFence {
         -- long-running subagent.
 }
 
+-- Claude Code tells a mod each change of its session's state: busy while a
+-- turn or a background agent runs, waiting while a prompt waits on the
+-- person, idle otherwise. Dispatch's plugin carries a mod that forwards it.
+rule HookSessionState {
+    when: SessionState(task, status)
+    requires: task.status = running
+    requires: task.host = null or task.host.owner = caller()
+    requires: exists current_agent(task)
+
+    ensures:
+        current_agent(task).session_busy = (status = busy)
+
+    @guidance
+        -- The mod (plugin/hooks/session-state.ts) only forwards: it pipes
+        -- each state to task-status-hook as a SessionState payload, which
+        -- resolves the task like every other hook and calls
+        -- `dispatch hook <id> session_busy` or `session_idle`. waiting
+        -- reports idle: the Notification hook already raises the block, and
+        -- a second raiser would need its own clear rule. An orchestrator's
+        -- session reports nothing (OrchestratorHooks: OnlyAStopIsReported).
+        --
+        -- The flag only lengthens the stale threshold (ClassifyAgentActivity)
+        -- and stamps nothing, so a report that arrives late or is lost costs
+        -- at most busy_threshold of a wrong active. SessionStart resets it
+        -- (ClearSubagentsOnSessionStart), so a session that died while busy
+        -- does not carry the flag into the next one.
+        --
+        -- Where an organization's policy keeps plugin mods off, or Claude Code
+        -- predates session.state, no report comes and the flag stays false:
+        -- the board behaves as before this rule.
+}
+
 rule ClearSubagentsOnSessionStart {
     when: SessionStart(task)
 
     requires: task.host = null or task.host.owner = caller()
 
-    ensures: SubagentsVoided(task: task)
+    ensures:
+        SubagentsVoided(task: task)
+        if exists current_agent(task):
+            current_agent(task).session_busy = false
 
     @guidance
         -- Fires when a fresh claude process starts, a session is resumed,

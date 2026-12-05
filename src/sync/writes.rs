@@ -550,6 +550,7 @@ pub trait ReducerCaller: Send + Sync {
         activity_at: DateTime<Utc>,
         prompt_at: DateTime<Utc>,
     ) -> Result<ReducerOutcome>;
+    async fn record_session_state(&self, id: TaskId, busy: bool) -> Result<ReducerOutcome>;
     async fn mark_pr_learnings_gate_shown(
         &self,
         id: TaskId,

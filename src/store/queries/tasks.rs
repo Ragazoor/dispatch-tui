@@ -420,6 +420,10 @@ impl TaskCrud for Store {
             .applied()
     }
 
+    async fn record_session_state(&self, id: TaskId, busy: bool) -> Result<()> {
+        self.caller.record_session_state(id, busy).await?.applied()
+    }
+
     /// Resumed vs. Refreshed is NOT decodable from the row the module writes
     /// — both write the identical field set (`status = running`, `sub_status
     /// = active`, `last_pre_tool_use_at`). Classified instead from a PRE-read

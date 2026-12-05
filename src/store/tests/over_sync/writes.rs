@@ -99,6 +99,7 @@ enum Sent {
     ExpireBackgroundWait(i64),
     MarkAgentCrashed(i64),
     RecordPreToolUse(i64, String, String),
+    RecordSessionState(i64, bool),
     RecordNotification(i64, String, String),
     RecordUserPromptSubmit(i64, String, String),
     MarkPrLearningsGateShown(i64, String),
@@ -890,6 +891,10 @@ impl ReducerCaller for RecordingCaller {
         let sub_status = sub_status.as_str().to_string();
         let at = encode::stamp(at);
         self.answer(Sent::RecordPreToolUse(id, sub_status, at))
+    }
+
+    async fn record_session_state(&self, id: TaskId, busy: bool) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::RecordSessionState(id.0, busy))
     }
 
     async fn record_notification(

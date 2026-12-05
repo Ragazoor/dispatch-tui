@@ -274,6 +274,7 @@ fn agent_row() -> bindings::Agent {
         background_workflows: 0,
         background_monitors: 0,
         background_mcp_tasks: 0,
+        session_busy: false,
     }
 }
 

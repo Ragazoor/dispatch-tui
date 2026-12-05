@@ -191,6 +191,21 @@ fn tick_reclassifies_running_task_to_stale_when_pre_tool_use_is_old() {
 }
 
 #[test]
+fn tick_keeps_a_busy_session_active_past_the_active_threshold() {
+    let mut app = App::new(vec![make_task(3, TaskStatus::Running)]);
+    app.board.tasks[0].tmux_window = Some(test_tmux_window("win-3"));
+    app.board.tasks[0].sub_status = SubStatus::Active;
+    app.board.tasks[0].session_busy = true;
+    let old = chrono::Utc::now() - ACTIVE_THRESHOLD - chrono::Duration::minutes(5);
+    app.board.tasks[0].last_pre_tool_use_at = Some(old);
+
+    app.update(Message::System(SystemMessage::Tick));
+
+    let task = app.board.find_task(TaskId(3)).unwrap();
+    assert_eq!(task.sub_status, SubStatus::Active);
+}
+
+#[test]
 fn tick_reclassifies_running_task_to_needs_input_when_notification_newer() {
     let mut app = App::new(vec![make_task(3, TaskStatus::Running)]);
     app.board.tasks[0].tmux_window = Some(test_tmux_window("win-3"));

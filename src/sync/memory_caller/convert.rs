@@ -651,5 +651,6 @@ mirror!(
         background_workflows,
         background_monitors,
         background_mcp_tasks,
+        session_busy,
     }
 );
