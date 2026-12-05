@@ -16,6 +16,11 @@ use crate::models::{
     SubStatus, Task, TaskChange, TaskId, TaskStatus, WaitingItem,
 };
 
+/// `agent-health.allium: config.held_wake_retry_wait`.
+pub(super) fn held_wake_retry_wait() -> Duration {
+    Duration::minutes(5)
+}
+
 /// `config.orchestrator_ping_wait`.
 pub(super) fn ping_wait() -> Duration {
     Duration::minutes(10)

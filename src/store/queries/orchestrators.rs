@@ -44,6 +44,14 @@ impl super::super::OrchestratorStore for Store {
             epics: rows.epics,
             tasks: rows.tasks_with_epic,
             hidden_epics: rows.setting,
+            items: decoded(rows.waiting_items, crate::sync::decode::waiting_item),
+            ready: rows.ready_task_ids.into_iter().collect(),
+            changes: decoded(rows.task_changes, crate::sync::decode::task_change),
+            log: decoded(
+                rows.orchestrator_log,
+                crate::sync::decode::orchestrator_log_entry,
+            ),
+            requests: rows.dispatch_requests,
         })
     }
 

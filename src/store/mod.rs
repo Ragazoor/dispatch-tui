@@ -759,6 +759,12 @@ pub struct OrchestratorTickInputs {
     pub tasks: Vec<Task>,
     /// This board's saved hide-list (`HIDDEN_EPICS_KEY`).
     pub hidden_epics: Option<String>,
+    pub items: Vec<crate::models::WaitingItem>,
+    pub ready: std::collections::HashSet<crate::models::TaskId>,
+    /// The changes of `tasks`.
+    pub changes: Vec<crate::models::TaskChange>,
+    pub log: Vec<crate::models::OrchestratorLogEntry>,
+    pub requests: Vec<crate::models::DispatchRequest>,
 }
 
 /// An orchestrated epic's orchestrator on each machine (`core.allium:

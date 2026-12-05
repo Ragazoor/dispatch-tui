@@ -104,6 +104,12 @@ pub struct OrchestratorTickRows {
     pub epics: Vec<Epic>,
     pub tasks_with_epic: Vec<Task>,
     pub setting: Option<String>,
+    pub waiting_items: Vec<bindings::WaitingItem>,
+    pub ready_task_ids: Vec<TaskId>,
+    /// The changes of `tasks_with_epic`.
+    pub task_changes: Vec<bindings::TaskChange>,
+    pub orchestrator_log: Vec<bindings::OrchestratorLogEntry>,
+    pub dispatch_requests: Vec<DispatchRequest>,
 }
 
 /// A row listed in `Rows::unreadable`: why it did not decode, and a
@@ -418,6 +424,19 @@ impl Rows {
             .collect();
         out.sort_by_key(|t| (t.epic_id.map(|e| e.0), t.sort_key()));
         out.into_iter().map(|t| self.view(t)).collect()
+    }
+
+    /// The tasks with a ready mark that decodes, ascending.
+    fn ready_task_ids(&self) -> Vec<TaskId> {
+        self.ready_marks
+            .keys()
+            .filter(|id| {
+                !self
+                    .unreadable
+                    .contains_key(&(row_kind::READY_MARK, id.to_string()))
+            })
+            .map(|id| TaskId(*id))
+            .collect()
     }
 
     fn epics_sorted(&self) -> Vec<Epic> {
@@ -887,17 +906,7 @@ impl SharedRows {
     /// The tasks with a ready mark (`core.allium: ReadyMark`) that decodes,
     /// ascending; an unreadable mark is listed, not read as a mark.
     pub fn ready_task_ids(&self) -> Vec<TaskId> {
-        self.read(|rows| {
-            rows.ready_marks
-                .keys()
-                .filter(|id| {
-                    !rows
-                        .unreadable
-                        .contains_key(&(row_kind::READY_MARK, id.to_string()))
-                })
-                .map(|id| TaskId(*id))
-                .collect()
-        })
+        self.read(Rows::ready_task_ids)
     }
 
     pub fn upsert_orchestrator(&self, row: &bindings::Orchestrator) {
@@ -1555,8 +1564,8 @@ impl SharedRows {
 
     /// What the orchestrator tick reads, taken under one lock so no row can
     /// change between its parts; `None` until the rows are seeded. Only the
-    /// unreadable rows of `kinds` are listed, and no task when nothing is
-    /// orchestrated.
+    /// unreadable rows of `kinds` are listed, and no task, item, mark,
+    /// change, log entry or request when nothing is orchestrated.
     pub fn orchestrator_tick(
         &self,
         kinds: &[&str],
@@ -1568,18 +1577,35 @@ impl SharedRows {
             }
             let orchestrated =
                 !rows.epic_orchestrations.is_empty() || !rows.orchestrators.is_empty();
-            Some(OrchestratorTickRows {
+            let mut tick = OrchestratorTickRows {
                 unreadable: rows.unreadable_rows_of(|k| kinds.contains(&k)),
                 orchestrations: rows.epic_orchestrations.values().cloned().collect(),
                 orchestrators: rows.orchestrators.values().cloned().collect(),
                 epics: rows.epics_sorted(),
-                tasks_with_epic: if orchestrated {
-                    rows.tasks_with_epic()
-                } else {
-                    Vec::new()
-                },
+                tasks_with_epic: Vec::new(),
                 setting: rows.setting(settings_key),
-            })
+                waiting_items: Vec::new(),
+                ready_task_ids: Vec::new(),
+                task_changes: Vec::new(),
+                orchestrator_log: Vec::new(),
+                dispatch_requests: Vec::new(),
+            };
+            if orchestrated {
+                tick.tasks_with_epic = rows.tasks_with_epic();
+                let ids: std::collections::HashSet<i64> =
+                    tick.tasks_with_epic.iter().map(|t| t.id.0).collect();
+                tick.task_changes = rows
+                    .task_changes
+                    .values()
+                    .filter(|c| ids.contains(&c.task_id))
+                    .cloned()
+                    .collect();
+                tick.waiting_items = rows.waiting_items.values().cloned().collect();
+                tick.ready_task_ids = rows.ready_task_ids();
+                tick.orchestrator_log = rows.orchestrator_log.values().cloned().collect();
+                tick.dispatch_requests = rows.dispatch_requests.values().cloned().collect();
+            }
+            Some(tick)
         })
     }
 

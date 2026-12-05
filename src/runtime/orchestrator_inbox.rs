@@ -61,7 +61,7 @@ pub(super) fn send(sessions: &Path, name: &str, text: &str) -> Result<()> {
             Ok(0) => return Ok(()),
             Ok(_) => {
                 if let Some(why) = not_delivered(&answer) {
-                    bail!("{name}'s inbox {why} the message");
+                    return Err(why.context(format!("{name}'s inbox did not deliver the message")));
                 }
             }
             Err(e)
@@ -79,17 +79,35 @@ pub(super) fn send(sessions: &Path, name: &str, text: &str) -> Result<()> {
     }
 }
 
+/// A `peer_message_hold` answer with state `held`: the session parked the
+/// message, and may deliver it later or drop it without telling the board
+/// (`agent-health.allium: WakeGoesToTheInbox`).
+#[derive(Debug)]
+pub(super) struct Held {
+    cause: String,
+}
+
+impl std::fmt::Display for Held {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "held ({})", self.cause)
+    }
+}
+
+impl std::error::Error for Held {}
+
 /// What a `peer_message_hold` answer says happened to a message that was
 /// not delivered, or `None` for any other line.
-fn not_delivered(line: &str) -> Option<String> {
+fn not_delivered(line: &str) -> Option<anyhow::Error> {
     let frame: serde_json::Value = serde_json::from_str(line).ok()?;
     if frame["subtype"] != "peer_message_hold" {
         return None;
     }
     let field = |key: &str| frame[key].as_str().unwrap_or("").to_owned();
     match field("state").as_str() {
-        "held" => Some(format!("held ({})", field("cause"))),
-        "dropped" => Some(format!("dropped ({})", field("outcome"))),
+        "held" => Some(anyhow::Error::new(Held {
+            cause: field("cause"),
+        })),
+        "dropped" => Some(anyhow::anyhow!("dropped ({})", field("outcome"))),
         _ => None,
     }
 }
@@ -170,6 +188,20 @@ pub(super) mod fake {
 
     /// A live session named `name` whose inbox accepts every message.
     pub(in crate::runtime) fn session(sessions: &Path, name: &str) -> Inbox {
+        serve(sessions, name, "")
+    }
+
+    /// A live session named `name` whose inbox holds every message: it
+    /// records each and answers it with a `peer_message_hold` line.
+    pub(in crate::runtime) fn holding_session(sessions: &Path, name: &str) -> Inbox {
+        serve(
+            sessions,
+            name,
+            "{\"type\":\"system\",\"subtype\":\"peer_message_hold\",\"state\":\"held\",\"cause\":\"mode-mismatch\"}\n",
+        )
+    }
+
+    fn serve(sessions: &Path, name: &str, reply: &'static str) -> Inbox {
         std::fs::create_dir_all(sessions).unwrap();
         let socket = sessions.join(format!("{name}.sock"));
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
@@ -192,6 +224,7 @@ pub(super) mod fake {
                 let frame: serde_json::Value = serde_json::from_str(&line).unwrap();
                 let content = frame["message"]["content"].as_str().unwrap().to_owned();
                 into.lock().unwrap().push(content);
+                std::io::Write::write_all(&mut &stream, reply.as_bytes()).unwrap();
                 drop(stream);
             }
         });
@@ -350,6 +383,7 @@ mod tests {
 
         peer.join().unwrap();
         assert!(format!("{err:#}").contains("held"), "{err:#}");
+        assert!(err.downcast_ref::<Held>().is_some(), "{err:#}");
     }
 
     #[test]
@@ -367,6 +401,7 @@ mod tests {
 
         peer.join().unwrap();
         assert!(format!("{err:#}").contains("refused"), "{err:#}");
+        assert!(err.downcast_ref::<Held>().is_none(), "{err:#}");
     }
 
     #[test]

@@ -25,6 +25,10 @@ config {
     -- background work before that Stop applies anyway
     -- (ExpireBackgroundWait).
     background_wait_cap: Duration = 30.minutes
+    -- How long the board waits before it sends again a wake line that the
+    -- orchestrator's session held, while the line stays the same
+    -- (WakeTheOrchestrator).
+    held_wake_retry_wait: Duration = 5.minutes
 }
 
 ------------------------------------------------------------
@@ -1560,6 +1564,17 @@ rule WakeTheOrchestrator {
         -- the next tick sends the same events again and a one-shot timer is
         -- not lost. The summary ask is the exception (orchestrators.allium:
         -- BoardWaitsForTheSummary).
+        --
+        -- A wake the session answers as held is such a failed send: Claude
+        -- Code may deliver it later or drop it, and never tells the board
+        -- which (WakeGoesToTheInbox). So the board keeps resending it, but
+        -- not every tick. While the line a tick would send is the line the
+        -- session last held, the board sends it again only once
+        -- config.held_wake_retry_wait has passed since that held send. A
+        -- line with other events goes out at once. Parked copies of one wake
+        -- so grow by at most one per wait, and a copy Claude Code drops
+        -- without a word is replaced within the wait. A send that is not held
+        -- ends the wait.
 }
 
 -- How a wake message reaches the session: through Claude Code's own
@@ -1588,6 +1603,17 @@ rule WakeGoesToTheInbox {
         -- After its line the board listens briefly for an answer: Claude
         -- Code answers a message it holds or drops with a
         -- peer_message_hold line, and nothing for one it delivers.
+        --
+        -- "held" means Claude Code's receive-side policy parked the message
+        -- instead of queueing it: a crossSessionInbound hold setting, a
+        -- permission-mode parity hold, or a queue with no room. Later it
+        -- either releases the message to the model or drops it: expired
+        -- (newer held messages pushed it out, or no one approved it before
+        -- the approval deadline), refused, denied by the person, or discarded
+        -- when the session ends. Only a sender still connected hears which,
+        -- and the board has closed its connection by then. So a held wake may
+        -- arrive late or never, and counts as not delivered. Verified against
+        -- Claude Code 2.1.337's peer_message_hold frame.
         --
         -- There is no fallback: the board never types a wake into the
         -- window. No registered session of that name, a session with no
