@@ -358,7 +358,7 @@ impl TuiRuntime {
         };
         let fields = parse_editor_content(&text);
         let kind = EditKind::TaskEdit(Box::new(task.clone()));
-        if !self.screen_save(app, kind, &text, &fields.errors) {
+        if !self.screen_save(app, kind.clone(), &text, &fields.errors) {
             return vec![];
         }
         let applied = apply_task_editor_fields(&task, fields);
@@ -445,6 +445,7 @@ impl TuiRuntime {
 
         if params.updated_field_names().is_empty() {
             // Nothing sent: nothing changes on the board either.
+            self.drop_kept(&kind);
             return vec![];
         }
         if let Err(e) = self
@@ -455,11 +456,13 @@ impl TuiRuntime {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("updating task", e),
             )));
+            self.keep_edit(kind, &text);
             // Return before the optimistic update and the repo-path save:
             // showing the edit would report an error beside evidence that it
             // worked.
             return vec![];
         }
+        self.drop_kept(&kind);
 
         // Persist non-empty edited repo_path to the known list so sibling
         // feed items (e.g. other Dependabot PRs in the same repo) can be
@@ -485,7 +488,7 @@ impl TuiRuntime {
         };
         let fields = parse_epic_editor_output(&text);
         let kind = EditKind::EpicEdit(Box::new(epic.clone()), switch.clone().map(Box::new));
-        if !self.screen_save(app, kind, &text, &fields.errors) {
+        if !self.screen_save(app, kind.clone(), &text, &fields.errors) {
             return vec![];
         }
         let orchestration = crate::editor::orchestration_change(switch.as_ref(), &fields);
@@ -524,6 +527,7 @@ impl TuiRuntime {
         let feed_command_changed = matches!(edit.feed_command, Some(Some(_)));
         let fields_sent = !params.updated_field_names().is_empty();
         if !fields_sent && grouping.is_none() && orchestration.is_none() {
+            self.drop_kept(&kind);
             return vec![];
         }
         // One store call for the whole save (epics.allium:
@@ -536,11 +540,13 @@ impl TuiRuntime {
             app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                 Self::db_error("updating epic", e),
             )));
+            self.keep_edit(kind, &text);
             // Return before the optimistic update below: applying a refused
             // edit locally would report an error while showing the user
             // evidence it succeeded.
             return vec![];
         }
+        self.drop_kept(&kind);
         if grouping.is_some() {
             // The same transaction may have moved tasks between epics.
             self.exec_refresh_epics_from_db(app).await;
@@ -600,8 +606,8 @@ impl TuiRuntime {
     /// Screens a saved editor text before it is parsed into a write. A text
     /// equal to what the editor opened with stops the save and gives up any
     /// kept text. A text with parse errors stops it too: the errors are
-    /// reported and the text kept. Otherwise the kept text is dropped and the
-    /// save goes on with the parsed fields.
+    /// reported and the text kept. Otherwise the save goes on with the parsed
+    /// fields, and its outcome keeps or drops the text.
     fn screen_save(
         &self,
         app: &mut App,
@@ -609,23 +615,20 @@ impl TuiRuntime {
         text: &str,
         errors: &[crate::editor::EditorParseError],
     ) -> bool {
-        let mut kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
-        let kept_here = kept.as_ref().filter(|k| same_target(&k.kind, &kind));
-        let unchanged = match kept_here {
+        let kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
+        let unchanged = match kept.as_ref().filter(|k| same_target(&k.kind, &kind)) {
             Some(k) => k.text == text,
             None => initial_content_for(&kind).1 == text,
         };
-        if unchanged || errors.is_empty() {
-            if kept_here.is_some() {
-                *kept = None;
-            }
-            return !unchanged;
-        }
-        *kept = Some(KeptEdit {
-            kind,
-            text: text.to_owned(),
-        });
         drop(kept);
+        if unchanged {
+            self.drop_kept(&kind);
+            return false;
+        }
+        if errors.is_empty() {
+            return true;
+        }
+        self.keep_edit(kind, text);
         let summary = errors
             .iter()
             .map(ToString::to_string)
@@ -635,6 +638,22 @@ impl TuiRuntime {
             format!("Edit not saved — {summary}. Edit it again to fix your text."),
         )));
         false
+    }
+
+    /// Keeps a refused save's text for the next edit of its target.
+    fn keep_edit(&self, kind: EditKind, text: &str) {
+        *self.kept_edit.lock().unwrap_or_else(|p| p.into_inner()) = Some(KeptEdit {
+            kind,
+            text: text.to_owned(),
+        });
+    }
+
+    /// Gives up the kept text of `kind`'s target, if any.
+    fn drop_kept(&self, kind: &EditKind) {
+        let mut kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
+        if kept.as_ref().is_some_and(|k| same_target(&k.kind, kind)) {
+            *kept = None;
+        }
     }
 }
 

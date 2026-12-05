@@ -1078,3 +1078,29 @@ async fn an_untouched_reopened_save_drops_the_kept_text() {
     let (_, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(task.clone())));
     assert_eq!(content, crate::editor::format_editor_content(&task));
 }
+
+/// A save the store refuses keeps its text too, so a title the operator
+/// typed is not lost (tasks.allium: EditorParseErrorsRefuseTheSave).
+#[tokio::test]
+async fn a_task_save_the_store_refuses_keeps_its_text() {
+    let (_db, rt, task, mut app) = refusing_runtime().await;
+    rt.task_svc
+        .update_task(
+            UpdateTaskParams::for_task(task.id).status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    rt.task_svc.delete_task(task.id).await.unwrap();
+    let text = task_text_with(&task, "TAG", "bug");
+    rt.exec_finalize_editor_result(
+        &mut app,
+        EditKind::TaskEdit(Box::new(task.clone())),
+        EditorOutcome::Saved(text.clone()),
+    )
+    .await;
+
+    assert!(app.error_popup().is_some(), "the refusal is reported");
+    let (_, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(task.clone())));
+    assert_eq!(content, text);
+}

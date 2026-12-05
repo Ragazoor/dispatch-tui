@@ -566,6 +566,7 @@ async fn a_refused_grouping_leaves_the_epic_fields_unchanged() {
     .await
     .unwrap();
     let opened = db.get_epic(epic.id).await.unwrap();
+    let opened_again = opened.clone();
     on_board(&db, &mut app, epic.id).await;
 
     rt.finalize_epic_edit(
@@ -578,6 +579,12 @@ async fn a_refused_grouping_leaves_the_epic_fields_unchanged() {
 
     let after = db.get_epic(epic.id).await.unwrap();
     assert_eq!(after.title, "Log");
+    let (_, _, content) =
+        rt.editor_opening(EditKind::EpicEdit(Box::new(opened_again.clone()), None));
+    assert!(
+        content.contains("Renamed"),
+        "the typed title is kept, got {content:?}"
+    );
     assert!(!after.group_by_repo);
     assert!(!shown_group(&app, epic.id));
     assert!(

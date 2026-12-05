@@ -150,7 +150,8 @@ rule EditEpic {
     -- as one validated call, so a refused interval rejects the WHOLE edit. No
     -- field is applied, not even an unrelated title change in the same
     -- session, and the store's error is surfaced as an error status message.
-    -- A store refusal keeps no text.
+    -- A store refusal keeps the text for the next edit, as a parse error does
+    -- (tasks.allium: EditorParseErrorsRefuseTheSave).
     --
     -- A refused edit MUST leave the board showing the stored epic. Reporting
     -- an error and then rendering the refused value is the worst of both: the
