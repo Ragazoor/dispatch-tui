@@ -4,7 +4,6 @@
 
 use crate::common::*;
 use dispatch_spacetime_module::*;
-#[allow(unused_imports)]
 use spacetimedb::Table;
 
 const UNKNOWN: &str = "gpt-9";
@@ -220,4 +219,32 @@ fn an_epic_stored_with_an_unknown_orchestrator_model_stays_writable() {
         })
         .expect("an unrelated patch passes");
     assert_eq!(store.epic(epic).title, "renamed");
+}
+
+/// A phoenix successor copies its predecessor's model, so a predecessor
+/// stored before the rule with an unknown one gets no successor; its close
+/// still completes, as for `BaseBranchIsABranchName`.
+#[test]
+fn a_phoenix_task_with_an_unknown_model_closes_without_a_successor() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    let id = store.create("alice", epic_task("t", epic, "review"));
+    store
+        .call("root", |ctx| {
+            let row = ctx.db.tasks().id().find(id).expect("task");
+            ctx.db.tasks().id().update(Task {
+                model: UNKNOWN.into(),
+                phoenix: true,
+                ..row
+            });
+            Ok(())
+        })
+        .expect("an old row");
+    store
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("done"), ACTOR_OPERATOR.into())
+        })
+        .expect("the close completes");
+    assert_eq!(store.task(id).status, "done");
+    assert_eq!(store.db().tasks().iter().count(), 1);
 }

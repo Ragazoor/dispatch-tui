@@ -1971,7 +1971,8 @@ rule TrimTaskChangesOnUpgrade {
         -- never changes again, a done one above all, kept every row it had
         -- before the cap held. This sweep runs once, through the same
         -- selection the write uses, and records nothing (it is not a task
-        -- event). Newest means the highest id, as in the write.
+        -- event). Newest means latest recorded; the store reads that order from the
+        -- row id, as the write does.
 }
 
 -- Who a client write names as its actor.
@@ -2734,7 +2735,11 @@ rule ModelIsAKnownAlias {
         -- Refused, not repaired: the write leaves the task as it was and
         -- reads "task <id>: unknown model '<alias>' (valid: haiku, sonnet,
         -- opus, fable)", which reaches an MCP caller as invalid params. The
-        -- empty value is null, and always passes.
+        -- empty value is null, and always passes. An unchanged stored value
+        -- is not re-judged, so a row stored before the rule stays writable;
+        -- a phoenix successor copies its predecessor's model, so a
+        -- predecessor stored with an unknown one gets no successor, and its
+        -- close still completes (PhoenixRespawn).
 }
 
 rule BatchSubStatusPatchSkipsIllegalEntries {

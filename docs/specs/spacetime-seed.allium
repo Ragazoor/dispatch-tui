@@ -819,7 +819,10 @@ rule SeedsNormaliseLikeMigrations {
         -- default_sub_status(status) (tasks.allium: SubStatusAutoreset;
         -- spacetime/module/src/tasks_epics.rs::with_fit_sub_status) and
         -- seed_learnings retires a task-scoped learning (learnings.allium:
-        -- Scope Model; spacetime/module/src/learning.rs::retire_task_scoped_learning).
+        -- Scope Model; spacetime/module/src/learning.rs::retire_task_scoped_learning)
+        -- and archives an approved epic learning whose epic is gone
+        -- (learnings.allium: ReScopeLearningsOnEpicDelete;
+        -- spacetime/module/src/learning.rs::archived_if_orphaned).
         -- Neither refuses: a refusal half-way through a restore is the failure
         -- NothingIsWrittenBeforeTheChecksPass exists to prevent. Tasks and
         -- epics are seeded before learnings, so the retire sees the task the
