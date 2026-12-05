@@ -697,7 +697,7 @@ impl TaskService {
         // Exhaustive on purpose: every HookEventKind is handled here, so a new
         // variant is a compile error rather than a silent no-op.
         //
-        // Three of the four arms take no snapshot of the row at all. Each
+        // Every arm but PreToolUse takes no snapshot of the row at all. Each
         // decides its branch against the row's committed state, inside the
         // statement that applies it — another hook process (every Claude Code
         // hook is one) can invalidate a snapshot between the read and the
@@ -715,11 +715,8 @@ impl TaskService {
             HookEventKind::UserPromptSubmit => {
                 self.db.record_user_prompt_submit(id, now).await?;
             }
-            HookEventKind::SessionBusy => {
-                self.db.record_session_state(id, true).await?;
-            }
-            HookEventKind::SessionIdle => {
-                self.db.record_session_state(id, false).await?;
+            HookEventKind::SessionState(busy) => {
+                self.db.record_session_state(id, busy).await?;
             }
             HookEventKind::Notification(notification_kind) => {
                 self.db

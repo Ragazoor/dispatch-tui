@@ -30,11 +30,10 @@ pub enum HookEventKind {
     /// agent's first tool call (which may be seconds away, or never fire at
     /// all for a pure-text turn).
     UserPromptSubmit,
-    /// Claude Code's session state said busy (`HookSessionState`), sent by
-    /// dispatch's plugin mod through the shell hook.
-    SessionBusy,
-    /// The session state said idle or waiting.
-    SessionIdle,
+    /// Claude Code's session state (`HookSessionState`), sent by dispatch's
+    /// plugin mod through the shell hook: `true` for busy, `false` for idle
+    /// or waiting.
+    SessionState(bool),
 }
 
 /// `core.allium: BackgroundWork`: the background work one Stop hook payload
@@ -79,8 +78,8 @@ impl HookEventKind {
             "notification" => Some(Self::Notification(None)),
             "stop" => Some(Self::Stop),
             "user_prompt_submit" => Some(Self::UserPromptSubmit),
-            "session_busy" => Some(Self::SessionBusy),
-            "session_idle" => Some(Self::SessionIdle),
+            "session_busy" => Some(Self::SessionState(true)),
+            "session_idle" => Some(Self::SessionState(false)),
             _ => None,
         }
     }
@@ -91,8 +90,8 @@ impl HookEventKind {
             Self::Notification(_) => "notification",
             Self::Stop => "stop",
             Self::UserPromptSubmit => "user_prompt_submit",
-            Self::SessionBusy => "session_busy",
-            Self::SessionIdle => "session_idle",
+            Self::SessionState(true) => "session_busy",
+            Self::SessionState(false) => "session_idle",
         }
     }
 }
@@ -375,8 +374,8 @@ pub fn classify_agent_activity(
     now: chrono::DateTime<chrono::Utc>,
 ) -> AgentActivity {
     if let Some(notif) = last_notification_at {
-        let notif_is_not_older = last_pre_tool_use_at.is_none_or(|p| notif >= p);
-        if notif_is_not_older {
+        let notif_is_newer = last_pre_tool_use_at.is_none_or(|p| notif > p);
+        if notif_is_newer {
             return AgentActivity::Waiting;
         }
     }

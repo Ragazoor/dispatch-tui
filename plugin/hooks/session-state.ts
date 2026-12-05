@@ -1,19 +1,28 @@
 import type { Register } from 'claude-code'
 
-// Forwards each session state to task-status-hook, which resolves the task
-// and reports it (HookSessionState in docs/specs/agent-health.allium).
+// Forwards each change between busy and not busy to task-status-hook, which
+// resolves the task and reports it (HookSessionState in
+// docs/specs/agent-health.allium). waiting and idle both report not busy.
 export const register: Register = on => {
+  let env: Record<string, string> | undefined
+  let reported: boolean | undefined
+
   on('session.state', async ($, e, next) => {
-    const payload = JSON.stringify({ hook_event_name: 'SessionState', status: e.status })
-    try {
-      await $.process.run([`${$.plugin.root}/hooks/scripts/task-status-hook`], {
-        stdin: payload,
-        env: await $.process.hookEnv(),
-        timeoutMs: 10_000,
-      })
-    } catch {
-      // A report the board missed costs at most busy_threshold of a wrong
-      // "active"; the session must not wait on it.
+    const busy = e.status === 'busy'
+    if (busy !== reported) {
+      env ??= await $.process.hookEnv()
+      const payload = JSON.stringify({ hook_event_name: 'SessionState', status: e.status })
+      try {
+        const ran = await $.process.run([`${$.plugin.root}/hooks/scripts/task-status-hook`], {
+          stdin: payload,
+          env,
+          timeoutMs: 5_000,
+        })
+        if (ran.exitCode === 0) reported = busy
+      } catch {
+        // A report the board missed costs at most busy_threshold of a wrong
+        // "active"; the session must not wait on it.
+      }
     }
     return next(e)
   })

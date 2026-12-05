@@ -52,16 +52,6 @@ fn pre_tool_use_after_notification_classifies_active() {
 }
 
 #[test]
-fn notification_in_the_same_second_as_activity_classifies_waiting() {
-    let now = Utc::now();
-    let second = at(1, now);
-    assert_eq!(
-        classify_agent_activity(Some(second), Some(second), 0, false, now),
-        AgentActivity::Waiting
-    );
-}
-
-#[test]
 fn a_busy_session_stays_active_past_the_active_threshold() {
     let now = Utc::now();
     assert_eq!(
@@ -239,8 +229,8 @@ mod notification_kind_tests {
     #[test]
     fn hook_event_kind_parses_the_session_states() {
         for (raw, kind) in [
-            ("session_busy", HookEventKind::SessionBusy),
-            ("session_idle", HookEventKind::SessionIdle),
+            ("session_busy", HookEventKind::SessionState(true)),
+            ("session_idle", HookEventKind::SessionState(false)),
         ] {
             assert_eq!(HookEventKind::parse(raw), Some(kind));
             assert_eq!(kind.as_str(), raw);

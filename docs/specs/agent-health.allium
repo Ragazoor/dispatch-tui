@@ -45,7 +45,7 @@ rule ClassifyAgentActivity {
     when: core/Tick()
     for task in core/Tasks where status = running and current_window != null and is_locally_owned and sub_status not in {crashed, conflict}:
         ensures:
-            if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at >= current_agent(task).last_pre_tool_use_at):
+            if current_agent(task).last_notification_at != null and (current_agent(task).last_pre_tool_use_at = null or current_agent(task).last_notification_at > current_agent(task).last_pre_tool_use_at):
                 task.sub_status = needs_input
             else if current_agent(task).live_subagents > 0 or current_agent(task).waiting_on_background:
                 task.sub_status = active
@@ -69,13 +69,6 @@ rule ClassifyAgentActivity {
         -- stall. It still goes stale past busy_threshold, so a hung command
         -- shows. session_busy ranks below a notification: a busy flag never
         -- hides a block.
-        -- A notification stamped in the same second as the last activity
-        -- wins (>=). Both stamps have second precision, and every raise
-        -- the hook script sends follows an activity stamp within
-        -- milliseconds: the AskUserQuestion PreToolUse, and the
-        -- PostToolUse Claude Code fires for the cancelled tool just before
-        -- an Interrupt. The answer that ends a block is a person's, and
-        -- comes in a later second.
         -- Every transition into running stamps last_pre_tool_use_at = now
         -- (DispatchTask on Backlog→Running, ResumeTask on resume, and the
         -- manual move handler on a transition into Running of a task that has
@@ -834,7 +827,8 @@ rule HookSessionState {
 
     @guidance
         -- The mod (plugin/hooks/session-state.ts) only forwards: it pipes
-        -- each state to task-status-hook as a SessionState payload, which
+        -- each change between busy and not busy to task-status-hook as a
+        -- SessionState payload, which
         -- resolves the task like every other hook and calls
         -- `dispatch hook <id> session_busy` or `session_idle`. waiting
         -- reports idle: the Notification hook already raises the block, and
