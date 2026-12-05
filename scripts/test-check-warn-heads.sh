@@ -75,6 +75,22 @@ expect 1 src/a.rs 'fn f() {
     tracing::warn!(window = %w, "failed to restore {dir}");
 }' 'structured fields before a varying message fail'
 
+expect 1 src/a.rs 'fn f() {
+    tracing::warn!(error = %format!("{e:#}"), path = %p.display(), "failed on {name}");
+}' 'fields holding calls before a varying message fail'
+
+expect 1 src/a.rs 'fn f() {
+    tracing::warn!(
+        ?args,
+        target: "usage",
+        "dropped {kind}"
+    );
+}' 'a target and a debug sigil before a varying message fail'
+
+expect 0 src/a.rs 'fn f() {
+    tracing::warn!(target: "usage", ?args, "dropped a usage event");
+}' 'a target string is not taken for the message'
+
 expect 0 src/a.rs 'fn f() {
     tracing::warn!("literal {{braces}} are not values");
 }' 'escaped braces are not values'

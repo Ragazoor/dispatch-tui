@@ -40,18 +40,39 @@ for my $f (@ARGV) {
         }
     }
     my $src = join "", @lines;
-    while ($src =~ /\b(?:warn|error)!\(\s*((?:[^"();]*?,\s*)?)"((?:[^"\\]|\\.)*)"/gs) {
-        my $msg = $2;
-        my $line = 1 + (substr($src, 0, $-[0]) =~ tr/\n//);
+    while ($src =~ /\b(?:warn|error)!\(/g) {
+        my $start = $-[0];
+        my $i = pos($src);
+        # Split the arguments at top-level commas, skipping string literals.
+        my ($depth, $arg, @args) = (1, "");
+        while ($i < length($src) && $depth > 0) {
+            my $c = substr($src, $i, 1);
+            if ($c eq "\"") {
+                substr($src, $i) =~ /^("(?:[^"\\]|\\.)*")/s or last;
+                $arg .= $1;
+                $i += length($1);
+                next;
+            }
+            if ($c =~ /[([{]/) { $depth++ }
+            elsif ($c =~ /[)\]}]/) { $depth--; last if $depth == 0 }
+            elsif ($c eq "," && $depth == 1) { push @args, $arg; $arg = ""; $i++; next }
+            $arg .= $c;
+            $i++;
+        }
+        push @args, $arg;
+        my ($msg) = map { /^\s*"((?:[^"\\]|\\.)*)"\s*$/s ? $1 : () } @args;
+        next unless defined $msg;
+        pos($src) = $i;
+        my $line = 1 + (substr($src, 0, $start) =~ tr/\n//);
         my $from = $line > 1 ? $line - 2 : 0;
         next if join("", @lines[$from .. $line - 1]) =~ /allow-warn-head:/;
         (my $t = $msg) =~ s/\{\{|\}\}//g;
-        my ($depth, $head) = (0, $t);
+        my ($level, $head) = (0, $t);
         for my $i (0 .. length($t) - 1) {
             my $c = substr($t, $i, 1);
-            if ($c eq "{") { $depth++ }
-            elsif ($c eq "}") { $depth-- }
-            elsif ($c eq ":" && $depth == 0) { $head = substr($t, 0, $i); last }
+            if ($c eq "{") { $level++ }
+            elsif ($c eq "}") { $level-- }
+            elsif ($c eq ":" && $level == 0) { $head = substr($t, 0, $i); last }
         }
         $head =~ s/ [a-z_]+=.*//;
         print "$f:$line: \"$msg\"\n" if $head =~ /\{/;
