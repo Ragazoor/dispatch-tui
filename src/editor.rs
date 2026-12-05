@@ -572,7 +572,7 @@ pub fn apply_task_editor_fields(task: &Task, fields: EditorFields) -> TaskEditAp
     }
 }
 
-pub use crate::models::OrchestrationChange;
+use crate::models::OrchestrationChange;
 
 /// What the save's orchestrator section asks of `opened`, the epic's own
 /// switch as the editor opened it. `None` when it asks nothing.

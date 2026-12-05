@@ -146,27 +146,26 @@ fn same_target(a: &EditKind, b: &EditKind) -> bool {
     }
 }
 
+/// The tempfile prefix for a given [`EditKind`].
+fn prefix_for(kind: &EditKind) -> String {
+    match kind {
+        EditKind::TaskEdit(task) => format!("task-{}-", task.id.0),
+        EditKind::EpicEdit(epic, _) => format!("epic-{}-", epic.id.0),
+        EditKind::Description { .. } => "description-".to_string(),
+    }
+}
+
 /// Build the initial content and tempfile prefix for a given [`EditKind`].
 ///
 /// For `GithubQueries` / `SecurityQueries` variants this reads from the
 /// database settings layer. Returns `(prefix, content)`.
 fn initial_content_for(kind: &EditKind) -> (String, String) {
-    match kind {
-        EditKind::TaskEdit(task) => {
-            let prefix = format!("task-{}-", task.id.0);
-            let content = format_editor_content(task);
-            (prefix, content)
-        }
-        EditKind::EpicEdit(epic, switch) => {
-            let prefix = format!("epic-{}-", epic.id.0);
-            let content = format_epic_for_editor(epic, switch.as_deref());
-            (prefix, content)
-        }
-        EditKind::Description { .. } => (
-            "description-".to_string(),
-            format_description_for_editor(""),
-        ),
-    }
+    let content = match kind {
+        EditKind::TaskEdit(task) => format_editor_content(task),
+        EditKind::EpicEdit(epic, switch) => format_epic_for_editor(epic, switch.as_deref()),
+        EditKind::Description { .. } => format_description_for_editor(""),
+    };
+    (prefix_for(kind), content)
 }
 
 /// Surface a pop-out editor failure as a status error and let the caller
@@ -591,8 +590,7 @@ impl TuiRuntime {
     pub(super) fn editor_opening(&self, kind: EditKind) -> (EditKind, String, String) {
         let kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(k) = kept.as_ref().filter(|k| same_target(&k.kind, &kind)) {
-            let (prefix, _) = initial_content_for(&k.kind);
-            return (k.kind.clone(), prefix, k.text.clone());
+            return (k.kind.clone(), prefix_for(&k.kind), k.text.clone());
         }
         drop(kept);
         let (prefix, content) = initial_content_for(&kind);
@@ -611,19 +609,17 @@ impl TuiRuntime {
         text: &str,
         errors: &[crate::editor::EditorParseError],
     ) -> bool {
-        let (_, _, opened_with) = self.editor_opening(kind.clone());
         let mut kept = self.kept_edit.lock().unwrap_or_else(|p| p.into_inner());
-        if text == opened_with {
-            if kept.as_ref().is_some_and(|k| same_target(&k.kind, &kind)) {
+        let kept_here = kept.as_ref().filter(|k| same_target(&k.kind, &kind));
+        let unchanged = match kept_here {
+            Some(k) => k.text == text,
+            None => initial_content_for(&kind).1 == text,
+        };
+        if unchanged || errors.is_empty() {
+            if kept_here.is_some() {
                 *kept = None;
             }
-            return false;
-        }
-        if errors.is_empty() {
-            if kept.as_ref().is_some_and(|k| same_target(&k.kind, &kind)) {
-                *kept = None;
-            }
-            return true;
+            return !unchanged;
         }
         *kept = Some(KeptEdit {
             kind,

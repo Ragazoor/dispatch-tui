@@ -923,12 +923,13 @@ pub fn edit_epic(
     group_by_repo: Option<bool>,
     switch: Option<SwitchChange>,
 ) -> Result<(), String> {
-    let row = require_epic(ctx, id)?;
+    let mut row = require_epic(ctx, id)?;
     if !patch.is_empty() {
         patch_epic_row(ctx, row, patch)?;
+        row = require_epic(ctx, id)?;
     }
     if let Some(group_by_repo) = group_by_repo {
-        group_by_repo_rows(ctx, require_epic(ctx, id)?, group_by_repo)?;
+        group_by_repo_rows(ctx, row, group_by_repo)?;
     }
     if let Some(change) = switch {
         crate::orchestration::apply_switch_change(ctx, id, &change)?;

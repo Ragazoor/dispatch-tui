@@ -264,10 +264,7 @@ async fn an_epic_save_with_any_parse_error_writes_nothing() {
 fn epic_text_with(epic: &models::Epic, section: &str, value: &str) -> String {
     let text = crate::editor::format_epic_for_editor(epic, None)
         .replace("--- TITLE ---\nOriginal\n", "--- TITLE ---\nRenamed\n");
-    let header = format!("--- {section} ---\n");
-    let start = text.find(&header).expect("section present") + header.len();
-    let end = text[start..].find("--- ").map_or(text.len(), |i| start + i);
-    format!("{}{value}\n{}", &text[..start], &text[end..])
+    super::tests::task_text_with_on(&text, section, value)
 }
 
 /// An accepted save changes only the sent fields on the board's current row,

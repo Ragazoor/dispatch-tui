@@ -972,7 +972,8 @@ async fn a_task_save_with_an_unparseable_url_type_writes_nothing() {
     assert_eq!(after.url, None);
 }
 
-fn task_text_with_on(text: &str, section: &str, value: &str) -> String {
+/// `text` with `section`'s value replaced by `value`.
+pub(super) fn task_text_with_on(text: &str, section: &str, value: &str) -> String {
     let header = format!("--- {section} ---\n");
     let start = text.find(&header).expect("section present") + header.len();
     let end = text[start..].find("--- ").map_or(text.len(), |i| start + i);

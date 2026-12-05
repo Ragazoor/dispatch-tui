@@ -28,11 +28,7 @@ impl MemoryReducerCaller {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        let row = module::EpicOrchestration {
-            switched_on_at: self.now(),
-            ..row
-        };
-        self.write_orchestration(&mut tables, row);
+        self.write_switch(&mut tables, epic.0, module::SwitchWrite::Insert(row));
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
@@ -52,7 +48,7 @@ impl MemoryReducerCaller {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        self.write_orchestration(&mut tables, row);
+        self.write_switch(&mut tables, epic.0, module::SwitchWrite::Update(row));
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
@@ -61,8 +57,28 @@ impl MemoryReducerCaller {
         if let Err(why) = module::check_switch_orchestrator_off(&*tables, epic.0) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        self.delete_orchestration(&mut tables, epic.0);
+        self.write_switch(&mut tables, epic.0, module::SwitchWrite::Delete);
         Ok(ReducerOutcome::Applied(vec![]))
+    }
+
+    /// The module's `write_switch`.
+    pub(super) fn write_switch(
+        &self,
+        tables: &mut Tables,
+        epic_id: i64,
+        write: module::SwitchWrite,
+    ) {
+        match write {
+            module::SwitchWrite::Insert(row) => {
+                let row = module::EpicOrchestration {
+                    switched_on_at: self.now(),
+                    ..row
+                };
+                self.write_orchestration(tables, row);
+            }
+            module::SwitchWrite::Update(row) => self.write_orchestration(tables, row),
+            module::SwitchWrite::Delete => self.delete_orchestration(tables, epic_id),
+        }
     }
 
     pub(super) fn apply_mark_task_ready(
@@ -114,7 +130,7 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    pub(super) fn write_orchestration(&self, tables: &mut Tables, row: module::EpicOrchestration) {
+    fn write_orchestration(&self, tables: &mut Tables, row: module::EpicOrchestration) {
         tables.epic_orchestrations.insert(row.epic_id, row.clone());
         self.rows.upsert_epic_orchestration(&row.mirror());
     }

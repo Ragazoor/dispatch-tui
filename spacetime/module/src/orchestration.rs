@@ -319,7 +319,12 @@ pub(crate) fn apply_switch_change(
     epic_id: i64,
     change: &SwitchChange,
 ) -> Result<(), String> {
-    match check_switch_change(ctx, epic_id, change)? {
+    write_switch(ctx, epic_id, check_switch_change(ctx, epic_id, change)?);
+    Ok(())
+}
+
+fn write_switch(ctx: &ReducerContext, epic_id: i64, write: SwitchWrite) {
+    match write {
         SwitchWrite::Insert(row) => {
             ctx.db.epic_orchestrations().insert(EpicOrchestration {
                 switched_on_at: now(ctx),
@@ -331,7 +336,6 @@ pub(crate) fn apply_switch_change(
         }
         SwitchWrite::Delete => delete_orchestration(ctx, epic_id),
     }
-    Ok(())
 }
 
 #[spacetimedb::reducer]
@@ -342,10 +346,7 @@ pub fn switch_orchestrator_on(
     max_parallel: Option<i64>,
 ) -> Result<(), String> {
     let row = check_switch_orchestrator_on(ctx, epic_id, start_rule.as_deref(), max_parallel)?;
-    ctx.db.epic_orchestrations().insert(EpicOrchestration {
-        switched_on_at: now(ctx),
-        ..row
-    });
+    write_switch(ctx, epic_id, SwitchWrite::Insert(row));
     Ok(())
 }
 
@@ -358,14 +359,14 @@ pub fn change_orchestrator_settings(
 ) -> Result<(), String> {
     let row =
         check_change_orchestrator_settings(ctx, epic_id, start_rule.as_deref(), max_parallel)?;
-    ctx.db.epic_orchestrations().epic_id().update(row);
+    write_switch(ctx, epic_id, SwitchWrite::Update(row));
     Ok(())
 }
 
 #[spacetimedb::reducer]
 pub fn switch_orchestrator_off(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
     check_switch_orchestrator_off(ctx, epic_id)?;
-    delete_orchestration(ctx, epic_id);
+    write_switch(ctx, epic_id, SwitchWrite::Delete);
     Ok(())
 }
 
