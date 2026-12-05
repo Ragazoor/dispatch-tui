@@ -677,6 +677,20 @@ async fn a_store_tool_is_refused_while_the_rows_are_incomplete() {
     assert!(!text.contains("not found"), "{text}");
 }
 
+/// The context resources read tasks and learnings, so they wait too.
+#[tokio::test]
+async fn context_resources_are_refused_while_the_rows_are_incomplete() {
+    let (state, task) = state_with_incomplete_rows();
+    for (method, params) in [
+        ("resources/list", json!({})),
+        ("resources/read", json!({ "uri": "dispatch://task/1" })),
+    ] {
+        let resp = call_as(&state, method, Some(params), CallerIdentity::Task(task)).await;
+        let text = error_message(&resp);
+        assert!(text.contains("not connected"), "{method}: {text}");
+    }
+}
+
 #[tokio::test]
 async fn a_store_free_tool_answers_while_the_rows_are_incomplete() {
     let (state, _) = state_with_incomplete_rows();

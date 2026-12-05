@@ -185,13 +185,17 @@ rule ToolsWaitForCompleteRows {
     -- would otherwise call a task "not found" (and an agent create a
     -- duplicate) or show no verify command (and an agent wrap up
     -- unverified). A tool that needs no store answers as usual.
+    -- resources/list and resources/read (ListContextResourcesViaMcp and its
+    -- read) read tasks and learnings, so they are refused the same way, as a
+    -- JSON-RPC error with the same text.
     ensures: StoreNotConnectedError()
 
     @guidance
         -- The store-free tools are listed by name in the MCP dispatch, so a
         -- new tool waits for complete rows unless it is added there.
-        -- Asserted by a_store_tool_is_refused_while_the_rows_are_incomplete
-        -- and a_store_free_tool_answers_while_the_rows_are_incomplete.
+        -- Asserted by a_store_tool_is_refused_while_the_rows_are_incomplete,
+        -- context_resources_are_refused_while_the_rows_are_incomplete and
+        -- a_store_free_tool_answers_while_the_rows_are_incomplete.
 }
 
 -- == MCP Task Tools ==

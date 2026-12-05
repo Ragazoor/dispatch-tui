@@ -208,9 +208,11 @@ impl TuiRuntime {
     pub(super) async fn exec_refresh_epics_from_db(&self, app: &mut App) {
         let db = &*self.board_reads;
         let (epics, complete) = Self::read_whole(db, db.list_epics()).await;
-        app.update(Message::System(
-            crate::tui::messages::SystemMessage::BoardRowsComplete(complete),
-        ));
+        if !complete {
+            app.update(Message::System(
+                crate::tui::messages::SystemMessage::BoardRowsComplete(false),
+            ));
+        }
         app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
             epics,
         )));

@@ -24,7 +24,8 @@ use super::people;
 use super::review_command;
 use super::tasks;
 use super::types::{
-    tool_error, JsonRpcRequest, JsonRpcResponse, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND,
+    tool_error, JsonRpcRequest, JsonRpcResponse, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST,
+    METHOD_NOT_FOUND,
 };
 use super::usage_limit;
 use super::work_packages;
@@ -1453,6 +1454,9 @@ pub async fn handle_mcp(
         "initialize" => negotiate_initialize(id, req.params),
         "ping" => JsonRpcResponse::ok(id, json!({})),
         "tools/list" => JsonRpcResponse::ok(id, tool_definitions()),
+        "resources/list" | "resources/read" if !state.db.rows_complete().await => {
+            JsonRpcResponse::err(id, INTERNAL_ERROR, ROWS_INCOMPLETE)
+        }
         "resources/list" => {
             context::handle_resources_list(&state, id, &identity_result, req.params).await
         }

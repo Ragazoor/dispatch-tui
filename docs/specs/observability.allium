@@ -539,7 +539,8 @@ rule AnUnreadableRowDrivesNoDestructiveAction {
     @guidance
         -- The one such loop today is the orchestrator tick
         -- (orchestrators.allium: BoardRunsItsOrchestrators), which reads
-        -- tasks, epics, switches, orchestrators and ready marks. The pass waits and the
+        -- tasks, epics, switches, orchestrators and ready marks, and for its
+        -- wakes waiting items, task changes and log entries. The pass waits and the
         -- next one decides again; the operator sees the unreadable rows on
         -- the board in the meantime. Every other window kill or delete is
         -- driven by a row that is there (a session request, a feed item the

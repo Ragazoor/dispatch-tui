@@ -293,6 +293,33 @@ mod epic_refresh_carries_completeness {
         );
     }
 
+    /// The epic-only read does not vouch for the task list the other prunes
+    /// judge against: after an incomplete full read, a complete epic read
+    /// leaves the board's rows marked incomplete until the next full read.
+    #[tokio::test]
+    async fn a_complete_epic_refresh_does_not_mark_the_board_complete() {
+        let db = test_db().await;
+        db.create_epic("E", "", None).await.unwrap();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
+        let rt = make_runtime(db.clone(), tx, runner).await;
+        let mut app = App::new(vec![]);
+        let gone = crate::models::EpicId(999);
+        app.update(Message::Epic(
+            crate::tui::messages::EpicMessage::ToggleSelect(gone),
+        ));
+        app.update(Message::System(
+            crate::tui::messages::SystemMessage::BoardRowsComplete(false),
+        ));
+
+        rt.exec_refresh_epics_from_db(&mut app).await;
+
+        assert!(
+            app.selected_epics().contains(&gone),
+            "nothing is pruned until a full read says the rows are complete"
+        );
+    }
+
     /// A reconnect in the middle of a read: the rows were complete before
     /// and after, but under another subscription, so the read is not.
     #[tokio::test]

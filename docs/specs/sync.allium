@@ -206,12 +206,14 @@ entity BoardConnection {
     -- destructive actions meanwhile (observability.allium:
     -- AnAbsentRowDrivesNoDestructiveAction).
     --
-    -- Every refresh of the board's cards, the full read and the epic-only
-    -- one alike, carries whether its rows were complete, and a read counts
-    -- as complete only when they were complete under the same applied
-    -- subscription both before and after it. A drop or a reseed in the
-    -- middle of a read makes it incomplete, so the board prunes no
-    -- selection, parked epic or other remembered id on it.
+    -- A read of the board's cards counts as complete only when the rows
+    -- were complete under the same applied subscription both before and
+    -- after it; a drop or a reseed in the middle makes it incomplete. The
+    -- full read tells the board whether its rows are complete. The
+    -- epic-only refresh can only say they are not: it does not re-read the
+    -- task list the board's other prunes judge against. While the board's
+    -- rows are not complete it prunes no selection, parked epic or other
+    -- remembered id.
 
     -- Whether startup has finished with this connection. False from creation
     -- until the first attempt has been answered and its subscription applied;
@@ -1199,7 +1201,11 @@ rule AWriteWithNoConnectionIsRefused {
         -- IT FAILS, LOUDLY, AND NOTHING ANYWHERE CHANGES. Not queued, not
         -- retried, not written to the local copy as a stand-in. The caller
         -- learns it did not happen, at the moment it did not happen, and the
-        -- operator sees the refusal rather than discovering it later.
+        -- operator sees the refusal rather than discovering it later. A caller
+        -- may send the write again itself once the rows are complete, as the
+        -- dispatch host does with its reports (dispatch.allium:
+        -- ALocallyRefusedReportWaitsForTheStore); the board never does it
+        -- for the caller.
         --
         -- CONNECTED MEANS SUBSCRIBED, FOR A WRITE. The transport is installed
         -- when the store accepts, before the identity is settled and the

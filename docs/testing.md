@@ -92,6 +92,8 @@ from in-memory rows and are infallible by signature (no `Result`), so a read-err
 exist; a write fault is injected with a refusing
 `ReducerCaller` (see `RecordingCaller` in `src/store/tests/over_sync/writes.rs`).
 
+`open_in_memory` marks its rows seeded. A test that builds a `Store` with `Store::new` over its own `SharedRows` must call `rows.mark_seeded()` itself before an MCP call: every store tool refuses while the rows are not complete (`mcp-task-tools.allium: ToolsWaitForCompleteRows`).
+
 ## Snapshot tests
 
 Snapshot review needs the `cargo insta` subcommand, which is **not** a workspace
