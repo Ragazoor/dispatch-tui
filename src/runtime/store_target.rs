@@ -231,13 +231,12 @@ pub(super) async fn signalled_exit(
     // First, before the store's stop can take its timeout: a retiring
     // launch waits only so long for this board to go, and must not bind
     // its keys before this board has unbound its own.
-    #[allow(
-        clippy::let_underscore_must_use,
-        reason = "the teardown has nothing to return, and a join error means it panicked"
-    )]
-    let _ = tokio::task::spawn_blocking(move || {
-        super::tear_down_tmux_on_termination(&tmux, &*runner);
-    })
+    crate::app_log::join_logged(
+        tokio::task::spawn_blocking(move || {
+            super::tear_down_tmux_on_termination(&tmux, &*runner);
+        }),
+        "tmux teardown on exit",
+    )
     .await;
     if let Some(store) = store {
         stop_managed_store_on_exit(&store, store_connection).await;
@@ -332,7 +331,11 @@ pub(super) fn watch_managed_store(
                 return;
             }
             let checked = store.clone();
-            let Ok(outcome) = tokio::task::spawn_blocking(move || checked.check_health()).await
+            let Some(outcome) = crate::app_log::join_logged(
+                tokio::task::spawn_blocking(move || checked.check_health()),
+                "managed store health check",
+            )
+            .await
             else {
                 continue;
             };

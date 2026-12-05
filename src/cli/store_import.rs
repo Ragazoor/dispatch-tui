@@ -264,11 +264,11 @@ async fn dump_from_own_copy(
             },
         };
         // Stopped and reaped before the next start or the scratch folder goes.
-        #[allow(
-            clippy::let_underscore_must_use,
-            reason = "stop_store has nothing to return, and a join error means it panicked"
-        )]
-        let _ = tokio::task::spawn_blocking(move || stop_store(child, STOP_GRACE)).await;
+        crate::app_log::join_logged(
+            tokio::task::spawn_blocking(move || stop_store(child, STOP_GRACE)),
+            "scratch store stop",
+        )
+        .await;
         if foreign && attempt < PORT_ATTEMPTS {
             continue;
         }
@@ -371,11 +371,11 @@ pub async fn import_store(
     let outcome = run(data_dir, &server, &source, out).await;
 
     if let Some(managed) = managed {
-        #[allow(
-            clippy::let_underscore_must_use,
-            reason = "the import outcome is the result worth reporting; the stop is cleanup after it"
-        )]
-        let _ = tokio::task::spawn_blocking(move || managed.stop_spawned_on_exit()).await;
+        crate::app_log::join_logged(
+            tokio::task::spawn_blocking(move || managed.stop_spawned_on_exit()),
+            "managed store stop after the import",
+        )
+        .await;
     }
     outcome
 }

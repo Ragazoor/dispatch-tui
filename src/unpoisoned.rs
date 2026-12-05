@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockW
 
 /// Takes a lock even when it is poisoned. A panic while the lock was held
 /// leaves the data as that thread last wrote it, and the panic itself is the
-/// report.
+/// report: [`crate::app_log::log_panics`] writes it to `app.log`.
 pub(crate) trait Unpoisoned<T> {
     fn lock_unpoisoned(&self) -> MutexGuard<'_, T>;
     fn get_mut_unpoisoned(&mut self) -> &mut T;

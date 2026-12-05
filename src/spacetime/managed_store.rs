@@ -1625,10 +1625,6 @@ impl ManagedStore {
     /// `StopTheManagedStoreWhenTheBoardExits`: `close` releases the board's
     /// own connection, and the stop follows once it finishes or `bound`
     /// passes, whichever is first. Returns what [`Self::stop_on_exit`] does.
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "a stop that panicked did not stop the store, which is what false says"
-    )]
     pub async fn stop_on_exit_after_closing(
         self: &Arc<Self>,
         close: impl std::future::Future<Output = ()>,
@@ -1643,9 +1639,12 @@ impl ManagedStore {
             );
         }
         let store = Arc::clone(self);
-        tokio::task::spawn_blocking(move || store.stop_on_exit())
-            .await
-            .unwrap_or(false)
+        crate::app_log::join_logged(
+            tokio::task::spawn_blocking(move || store.stop_on_exit()),
+            "managed store stop on exit",
+        )
+        .await
+        .unwrap_or(false)
     }
 
     /// The import's exit (`ImportBringsUpTheManagedStore`): stops a store

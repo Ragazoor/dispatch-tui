@@ -99,11 +99,7 @@ impl SessionHost {
         }
         if kills_first {
             for kill in kills.drain(..) {
-                #[allow(
-                    clippy::let_underscore_must_use,
-                    reason = "waits only for the teardown to end; it reports its own failures, and a join error means it panicked"
-                )]
-                let _ = kill.await;
+                crate::app_log::join_logged(kill, "failed exit-session window teardown").await;
             }
         }
         handles.append(&mut kills);

@@ -281,11 +281,7 @@ async fn dispatch_task(
         KillTmuxWindow { window } => {
             // Waited for: the commands queued after a kill (RetryResume's
             // Resume) look for the window and reattach to a live one.
-            #[allow(
-                clippy::let_underscore_must_use,
-                reason = "log_best_effort_kill logs the kill's failure; a join error means it panicked"
-            )]
-            let _ = rt.exec_kill_tmux_window(window).await;
+            crate::app_log::join_logged(rt.exec_kill_tmux_window(window), "tmux window kill").await;
             vec![]
         }
         PatchSubStatus { id, sub_status } => {

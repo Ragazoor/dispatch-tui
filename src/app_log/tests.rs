@@ -63,3 +63,38 @@ async fn the_same_words_under_another_target_are_kept() {
     .await;
     assert!(log.contains("Close(None)"), "{log}");
 }
+
+#[tokio::test]
+async fn a_panic_is_written_to_the_log_with_where_it_happened() {
+    crate::app_log::log_panics();
+    let log = logged_during(|| async {
+        let caught = std::panic::catch_unwind(|| panic!("the probe gave up"));
+        assert!(caught.is_err());
+    })
+    .await;
+    assert!(log.contains("ERROR"), "{log}");
+    assert!(log.contains("the probe gave up"), "{log}");
+    assert!(log.contains("src/app_log/tests.rs"), "{log}");
+}
+
+#[tokio::test]
+async fn a_task_that_panicked_is_logged_when_joined() {
+    let mut joined = Some(());
+    let log = logged_during(|| async {
+        joined = crate::app_log::join_logged(
+            tokio::spawn(async { panic!("the probe task gave up") }),
+            "the probe task",
+        )
+        .await;
+    })
+    .await;
+    assert_eq!(joined, None);
+    assert!(log.contains("the probe task"), "{log}");
+    assert!(log.contains("ERROR"), "{log}");
+}
+
+#[tokio::test]
+async fn a_task_that_finished_hands_back_its_value() {
+    let joined = crate::app_log::join_logged(tokio::spawn(async { 7 }), "the probe task").await;
+    assert_eq!(joined, Some(7));
+}
