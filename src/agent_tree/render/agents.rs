@@ -107,6 +107,15 @@ impl AgentFilter {
             Self::Running => row.window.is_some(),
         }
     }
+
+    /// Of `hidden` agents the board left out, `detached` of them, how many
+    /// this filter would draw: the spec's `shown_hidden_count`.
+    fn shown_hidden(self, hidden: usize, detached: usize) -> usize {
+        match self {
+            Self::All => hidden,
+            Self::Running => hidden.saturating_sub(detached),
+        }
+    }
 }
 
 /// The section's rows and its own cursor. Kept apart from the tree's cursor so
@@ -205,13 +214,8 @@ impl AgentsSection {
         self.hidden_detached = detached;
     }
 
-    /// The spec's `shown_hidden_count`: the hidden agents the current filter
-    /// would draw.
     fn shown_hidden(&self) -> usize {
-        match self.filter {
-            AgentFilter::All => self.hidden,
-            AgentFilter::Running => self.hidden.saturating_sub(self.hidden_detached),
-        }
+        self.filter.shown_hidden(self.hidden, self.hidden_detached)
     }
 
     /// Name the pane's other view in the title (an orchestrator's pane).
@@ -687,10 +691,9 @@ mod tests {
 
     #[test]
     fn under_all_the_hint_counts_every_hidden_agent() {
-        let mut section = AgentsSection::new();
+        let mut section = on_all();
         section.set_rows(vec![row(4, false)]);
         section.set_hidden(18, 17);
-        section.cycle_filter();
         let out = rendered_at(&mut section, true, 40, 6);
         assert!(out.contains("18 agents hidden by board filter"), "{out}");
     }
