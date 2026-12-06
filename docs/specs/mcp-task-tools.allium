@@ -191,11 +191,12 @@ rule ToolsWaitForCompleteRows {
     --
     -- The check runs once, at call entry. A tool that reads the rows again
     -- after it has written (task_dispatch's wait, session_wrap-up's rebase
-    -- wait, session_exit's settle) trusts such a read only when the rows
-    -- were complete before and after it under the same seeding
-    -- (sync.allium: board_rows_complete()). A read that was not complete
-    -- says nothing: it is never taken as a missing row or a row still
-    -- open, and the request it looked for is never called absent. The same
+    -- wait, session_exit's settle) takes a row as missing or still open
+    -- only from a read of rows that were complete before and after it
+    -- under the same seeding (sync.allium: board_rows_complete()). A read
+    -- that was not complete says nothing about what it did not find: the
+    -- request it looked for is never called absent or still open. A row
+    -- such a read does show is still evidence (session_exit's settle). The same
     -- holds for the reads these three tools make between the entry check
     -- and their write: when the rows stopped being complete since the call
     -- began, a refusal those reads would give (not found, not running, no

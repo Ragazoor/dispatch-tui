@@ -36,7 +36,7 @@ pub(crate) async fn handle_dispatch_task(
     if let Some(refused) =
         super::archived::archived_refusal(state, &id, task_id, "dispatched").await
     {
-        return refused;
+        return seeding.refusal(state, id, refused).await;
     }
 
     let task = match state.task_svc.get_task(task_id).await {
