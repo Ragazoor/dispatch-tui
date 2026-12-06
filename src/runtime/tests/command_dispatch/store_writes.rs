@@ -646,6 +646,49 @@ async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
     assert_eq!(stored.tmux_window, None);
 }
 
+/// The store's applied crash reaches the operator: the follow-on commands
+/// hold the urgent notification. A refused crash sends none.
+#[tokio::test]
+async fn an_applied_crash_notifies_and_a_refused_one_does_not() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Running)
+                .sub_status(models::SubStatus::Active),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    stale_running_copy(&mut app, id, window.clone());
+    app.set_notifications_enabled(true);
+    let crash = || {
+        Command::Task(TaskCommand::MarkAgentCrashed {
+            id,
+            window: window.clone(),
+        })
+    };
+    let notifies = |cmds: &[Command]| {
+        cmds.iter().any(|c| {
+            matches!(
+                c,
+                Command::System(crate::tui::commands::SystemCommand::SendNotification {
+                    urgent: true,
+                    ..
+                })
+            )
+        })
+    };
+
+    let applied = dispatch_one(&rt, &mut app, crash()).await;
+    assert!(notifies(&applied), "{applied:?}");
+
+    let refused = dispatch_one(&rt, &mut app, crash()).await;
+    assert!(refused.is_empty(), "{refused:?}");
+}
+
 /// A resume gave the agent a new window before the tick's `WindowGone` for
 /// the old one landed: the store refuses, and the live agent keeps its window
 /// and its status.

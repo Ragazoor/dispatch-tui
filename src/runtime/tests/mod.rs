@@ -1439,7 +1439,7 @@ async fn exec_persist_task_releasing_clears_worktree_host_and_window() {
     assert_eq!(db_task.tmux_window, None);
 }
 
-/// A detach, window-gone or crash clears the window only; the worktree stays.
+/// A detach or window-gone clears the window only; the worktree stays.
 #[tokio::test]
 async fn exec_persist_task_releasing_the_window_keeps_the_worktree() {
     let (rt, mut app) = test_runtime().await;

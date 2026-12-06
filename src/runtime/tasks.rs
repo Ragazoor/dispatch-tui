@@ -475,19 +475,20 @@ impl TuiRuntime {
         app: &mut App,
         id: models::TaskId,
         window: TmuxWindow,
-    ) {
+    ) -> Vec<Command> {
         match self.task_svc.mark_agent_crashed(id, &window).await {
             Ok(true) => {
                 app.dirty_since_refresh = true;
                 app.update(Message::Task(
                     crate::tui::messages::TaskMessage::CrashApplied(id),
-                ));
+                ))
             }
-            Ok(false) => {}
+            Ok(false) => vec![],
             Err(e) => {
                 app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                     Self::db_error("recording the crash", e),
                 )));
+                vec![]
             }
         }
     }

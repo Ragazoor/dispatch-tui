@@ -42,8 +42,8 @@ pub struct PersistFields {
     /// Clear `worktree` and `host` (and the window with them) in the store.
     /// Only RetryFresh sets it.
     pub release_worktree: bool,
-    /// Clear `tmux_window` in the store: a detach, a window that went away,
-    /// or a crash.
+    /// Clear `tmux_window` in the store: a detach or a window that went away
+    /// under a stopped task.
     pub release_tmux_window: bool,
     /// Who makes the write (`tasks.allium: ActorOfAClientWrite`).
     pub actor: crate::models::ChangeActor,

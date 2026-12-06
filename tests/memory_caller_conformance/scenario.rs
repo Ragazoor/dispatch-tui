@@ -1459,6 +1459,41 @@ fn memory_caller_matches_the_real_reducers() {
         assert_eq!(crash_real, crash_mem, "crash for another window");
         compare_task(task_id_real.0);
 
+        // A live subagent and a deferred Stop, for the crash to void.
+        real.subagent_start(
+            task_id_real,
+            "agent-z".into(),
+            "session-9".into(),
+            ts("2026-01-01 00:00:09.000"),
+        )
+        .await
+        .unwrap();
+        wait_for!(rows_real.task(task_id_real).is_some_and(|t| t.live_subagents == 1));
+        mem.subagent_start(
+            task_id_mem,
+            "agent-z".into(),
+            "session-9".into(),
+            ts("2026-01-01 00:00:09.000"),
+        )
+        .await
+        .unwrap();
+        real.try_record_stop(
+            task_id_real,
+            ts("2026-01-01 00:00:09.500"),
+            dispatch_tui::models::BackgroundWork::default(),
+        )
+        .await
+        .unwrap();
+        wait_for!(rows_real.task(task_id_real).is_some_and(|t| t.stop_pending));
+        mem.try_record_stop(
+            task_id_mem,
+            ts("2026-01-01 00:00:09.500"),
+            dispatch_tui::models::BackgroundWork::default(),
+        )
+        .await
+        .unwrap();
+        compare_task(task_id_real.0);
+
         // The held window: both crash it in one call.
         let crash_real = real
             .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
@@ -1473,6 +1508,9 @@ fn memory_caller_matches_the_real_reducers() {
             .unwrap();
         assert!(crash_real, "the held window is crashed");
         assert_eq!(crash_real, crash_mem, "crash of the held window");
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.live_subagents == 0 && !t.stop_pending));
         compare_task(task_id_real.0);
 
         // Again: the window is gone, so both refuse.
