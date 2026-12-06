@@ -195,7 +195,8 @@ impl App {
                             crate::tui::commands::PersistFields::from_task(
                                 t,
                                 crate::models::ChangeActor::Operator,
-                            ),
+                            )
+                            .reordering(),
                         )));
                     }
                 }

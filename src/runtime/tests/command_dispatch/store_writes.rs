@@ -669,6 +669,50 @@ async fn a_crash_on_a_running_task_marks_it_crashed_in_the_store() {
     );
 }
 
+/// `tasks.allium: AReorderWritesOnlyItsOrder`: a Stop moved the task to review
+/// and its window went, in the store; the board still reads it as running with
+/// its window and reorders the card. The store keeps review and no window.
+#[tokio::test]
+async fn a_reorder_on_a_stale_running_copy_keeps_the_stores_review() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    let other = seed(&rt, "Other", models::TaskStatus::Running).await;
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Review)
+                .sub_status(models::SubStatus::AwaitingReview)
+                .tmux_window(None),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    stale_running_copy(&mut app, id, window);
+    let col = models::TaskStatus::Running.column_index() + 1;
+    while app.selection().column() < col {
+        app.update(Message::NavigateColumn(1));
+    }
+    assert_eq!(app.selection().column(), col);
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::ReorderItem(1),
+    ));
+    assert!(!cmds.is_empty(), "the reorder persists both cards");
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.status, models::TaskStatus::Review);
+    assert_eq!(stored.sub_status, models::SubStatus::AwaitingReview);
+    assert_eq!(stored.tmux_window, None);
+    assert_eq!(
+        rt.database.get_task(other.id).await.unwrap().status,
+        models::TaskStatus::Running
+    );
+    assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
+}
+
 /// A window gone under a task the board reads as review, which a merged PR
 /// moved to done in the store: the release writes no status.
 #[tokio::test]

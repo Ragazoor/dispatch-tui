@@ -109,6 +109,18 @@ impl PersistFields {
         this
     }
 
+    /// Send only the ordering keys: a reorder
+    /// (`tasks.allium: AReorderWritesOnlyItsOrder`).
+    pub fn reordering(mut self) -> Self {
+        let (sort_order, completed_at) = (self.sort_order, self.completed_at);
+        self = self.without_board_copies();
+        self.tmux_window = None;
+        self.status_write = StatusWrite::Neither;
+        self.sort_order = sort_order;
+        self.completed_at = completed_at;
+        self
+    }
+
     /// Send the status, sub_status and window a resume sets, and none of the
     /// board's other fields, which can be older than the store's.
     pub fn resuming(self) -> Self {

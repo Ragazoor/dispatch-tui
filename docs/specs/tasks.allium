@@ -3111,6 +3111,13 @@ surface Board {
         -- (agent-health.allium: DetectCrashedAgent) is the store's to apply:
         -- it marks the row crashed only while the row is running.
 
+    @guarantee AReorderWritesOnlyItsOrder
+        -- A task card's reorder (ReorderItem) sends its ordering key and
+        -- nothing else: sort_order outside Done, completed_at in Done. Its
+        -- status, sub_status, worktree, host, window and URL come from the
+        -- board's copy, which a HookStop or a merge may have moved on in the
+        -- store, so the reorder sends none of them.
+
     @guarantee EachCardOnceAndNoneBack
         -- The board's list holds each task and epic id once: a create the
         -- board already has (its own write's echo arrived first) replaces the
