@@ -323,21 +323,16 @@ impl TuiRuntime {
         }
     }
 
-    /// Clear a task's subagent entries, draining or not per
-    /// [`DrainMode`](crate::models::DrainMode). `SessionStart` also
-    /// clears without draining, but via the hook CLI rather than this command —
-    /// see `hooks::run_subagent`. A failed clear is logged, not surfaced — it
+    /// Clear a task's subagent entries through the drain path. `SessionStart`
+    /// and a crash clear without draining, through the hook CLI and the
+    /// store's crash call. A failed clear is logged, not surfaced — it
     /// degrades to a phantom count, which is recoverable, and an error popup on
     /// a background cleanup would be worse than the drift.
-    pub(super) async fn exec_clear_subagents(&self, id: models::TaskId, mode: models::DrainMode) {
-        let result = match mode {
-            models::DrainMode::Drain => {
-                self.task_svc
-                    .record_subagent_event(id, models::SubagentEvent::Clear)
-                    .await
-            }
-            models::DrainMode::NoDrain => self.task_svc.clear_subagents_no_drain(id).await,
-        };
+    pub(super) async fn exec_clear_subagents(&self, id: models::TaskId) {
+        let result = self
+            .task_svc
+            .record_subagent_event(id, models::SubagentEvent::Clear)
+            .await;
         match result {
             Ok(()) => {}
             // The task was deleted while its hook was still in flight. There
@@ -473,9 +468,22 @@ impl TuiRuntime {
         }
     }
 
-    pub(super) async fn exec_mark_agent_crashed(&self, app: &mut App, id: models::TaskId) {
-        match self.task_svc.mark_agent_crashed(id).await {
-            Ok(()) => app.dirty_since_refresh = true,
+    /// Ask the store to apply the crash; the board acts on it only when the
+    /// store did (`agent-health.allium: DetectCrashedAgent`).
+    pub(super) async fn exec_mark_agent_crashed(
+        &self,
+        app: &mut App,
+        id: models::TaskId,
+        window: TmuxWindow,
+    ) {
+        match self.task_svc.mark_agent_crashed(id, &window).await {
+            Ok(true) => {
+                app.dirty_since_refresh = true;
+                app.update(Message::Task(
+                    crate::tui::messages::TaskMessage::CrashApplied(id),
+                ));
+            }
+            Ok(false) => {}
             Err(e) => {
                 app.update(Message::System(crate::tui::messages::SystemMessage::Error(
                     Self::db_error("recording the crash", e),
@@ -750,7 +758,7 @@ impl TuiRuntime {
             if !tmux::has_window_or_assume_present(&window, &*runner) {
                 notify(
                     &tx,
-                    Message::Task(crate::tui::messages::TaskMessage::WindowGone(id)),
+                    Message::Task(crate::tui::messages::TaskMessage::WindowGone(id, window)),
                 );
             }
         })
@@ -775,7 +783,7 @@ impl TuiRuntime {
                 if !live.contains(window.as_str()) {
                     notify(
                         &tx,
-                        Message::Task(crate::tui::messages::TaskMessage::WindowGone(id)),
+                        Message::Task(crate::tui::messages::TaskMessage::WindowGone(id, window)),
                     );
                 }
             }

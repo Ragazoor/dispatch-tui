@@ -1052,10 +1052,7 @@ impl App {
             // Drain: the detach ends the subagents and any background work
             // with the window, so a pending Stop lands as the Review flip.
             cmds.push(Command::Task(
-                crate::tui::commands::TaskCommand::ClearSubagents {
-                    id,
-                    mode: crate::models::DrainMode::Drain,
-                },
+                crate::tui::commands::TaskCommand::ClearSubagents { id },
             ));
         }
         cmds

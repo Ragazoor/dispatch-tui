@@ -8,6 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct MarkAgentCrashedArgs {
     pub id: i64,
+    pub window_seen: String,
     pub actor: String,
 }
 
@@ -15,6 +16,7 @@ impl From<MarkAgentCrashedArgs> for super::Reducer {
     fn from(args: MarkAgentCrashedArgs) -> Self {
         Self::MarkAgentCrashed {
             id: args.id,
+            window_seen: args.window_seen,
             actor: args.actor,
         }
     }
@@ -35,8 +37,8 @@ pub trait mark_agent_crashed {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`mark_agent_crashed:mark_agent_crashed_then`] to run a callback after the reducer completes.
-    fn mark_agent_crashed(&self, id: i64, actor: String) -> __sdk::Result<()> {
-        self.mark_agent_crashed_then(id, actor, |_, _| {})
+    fn mark_agent_crashed(&self, id: i64, window_seen: String, actor: String) -> __sdk::Result<()> {
+        self.mark_agent_crashed_then(id, window_seen, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `mark_agent_crashed` to run as soon as possible,
@@ -48,6 +50,7 @@ pub trait mark_agent_crashed {
     fn mark_agent_crashed_then(
         &self,
         id: i64,
+        window_seen: String,
         actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -60,13 +63,20 @@ impl mark_agent_crashed for super::RemoteReducers {
     fn mark_agent_crashed_then(
         &self,
         id: i64,
+        window_seen: String,
         actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(MarkAgentCrashedArgs { id, actor }, callback)
+        self.imp.invoke_reducer_with_callback(
+            MarkAgentCrashedArgs {
+                id,
+                window_seen,
+                actor,
+            },
+            callback,
+        )
     }
 }

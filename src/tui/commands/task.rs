@@ -1,7 +1,7 @@
 //! Task-domain side-effect commands.
 
 use crate::models::{
-    DispatchMode, DrainMode, EpicId, SubStatus, Task, TaskId, TaskStatus, TaskUrl, TmuxWindow,
+    DispatchMode, EpicId, SubStatus, Task, TaskId, TaskStatus, TaskUrl, TmuxWindow,
 };
 
 use super::super::types::TaskDraft;
@@ -373,16 +373,16 @@ pub enum TaskCommand {
     ExpireBackgroundWait {
         id: TaskId,
     },
-    /// `agent-health.allium: DetectCrashedAgent`: the store forgets `id`'s
-    /// window and marks it crashed only while its row is still running.
+    /// `agent-health.allium: DetectCrashedAgent`: the store crashes `id`
+    /// only while its row is running and its agent still holds `window`.
     MarkAgentCrashed {
         id: TaskId,
+        window: TmuxWindow,
     },
     RefreshFromDb,
-    /// Drop every `task_subagents` entry for a task. See [`DrainMode`] for what
-    /// the two modes mean and which callers pick which.
+    /// Drop every `task_subagents` entry for a task through the drain path:
+    /// a Stop deferred while subagents were live lands as a Review flip.
     ClearSubagents {
         id: TaskId,
-        mode: DrainMode,
     },
 }

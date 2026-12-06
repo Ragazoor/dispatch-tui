@@ -162,17 +162,18 @@ rule ClassifyAgentActivity {
 }
 
 rule DetectCrashedAgent {
-    -- Fires when the tmux window disappears for a running task.
-    when: WindowGone(task)
+    -- Fires when the tmux window the check looked for disappears for a
+    -- running task.
+    when: WindowGone(task, window)
     let agent = current_agent(task)
 
     requires: task.status = running
     requires: task.is_locally_owned
+    requires: exists agent
+    requires: agent.tmux_window = window
 
     ensures: task.sub_status = crashed
-    ensures:
-        if exists agent:
-            agent.tmux_window = null
+    ensures: agent.tmux_window = null
     ensures: SubagentsVoided(task: task)
     ensures:
         if notifications_enabled():
@@ -219,11 +220,24 @@ rule DetectCrashedAgent {
         -- WHO WRITES. The board reads running on its own copy, which can be
         -- stale: a HookStop may have moved the row to review, or a merge to
         -- done, before the refresh (tasks.allium: AWindowReleaseWritesNoStatus).
-        -- So the board writes no status here. It asks the store
-        -- (the module's mark_agent_crashed), which re-reads the row: it clears
-        -- the window either way and sets crashed only while the row is still
-        -- running. A row that moved on keeps its status and sub_status.
-        -- Implementation: src/tui/update/agent.rs::App::handle_agent_crashed.
+        -- A resume may also have given the agent a new window, so the window
+        -- is the one the tmux check looked for, carried by WindowGone, never
+        -- the board copy's. The board decides nothing here. It asks the store
+        -- (the module's mark_agent_crashed, with that window), which re-reads
+        -- the row and applies the whole rule in one call: crashed, the window
+        -- cleared and the subagents and deferred Stop voided. It does so only
+        -- while the row is running and its current agent still holds that
+        -- window; otherwise it refuses and writes nothing. A row that moved
+        -- on keeps its status, sub_status and window, and
+        -- ForgetWindowOfStoppedAgent releases the window on a later tick,
+        -- once the board's copy shows it stopped. A different window belongs
+        -- to a live agent and stays.
+        -- The board marks its copy, sets the status line and sends the
+        -- notification only when the store applied the crash. A repeat
+        -- WindowGone for the same window is refused, so it notifies once.
+        -- Implementation: src/tui/update/agent.rs::App::handle_window_gone
+        -- asks; src/tui/update/agent.rs::App::handle_crash_applied acts on
+        -- the store's answer.
 }
 
 -- A window that closes under a task that is not running is the normal end of
@@ -231,7 +245,7 @@ rule DetectCrashedAgent {
 -- window and nothing else: no sub_status change, no notification, no
 -- subagent clear.
 rule ForgetWindowOfStoppedAgent {
-    when: WindowGone(task)
+    when: WindowGone(task, window)
     let agent = current_agent(task)
 
     requires: task.status != running
@@ -274,7 +288,9 @@ rule VoidSubagentsAndPendingStop {
     @guidance
         -- spacetime/module/src/agent_state.rs::subagent_clear_and_void_pending_stop,
         -- reached from the board through
-        -- src/service/tasks/crud.rs::clear_subagents_no_drain. The dispatch
+        -- src/service/tasks/crud.rs::clear_subagents_no_drain. A crash makes
+        -- the same clear inside spacetime/module/src/agent_state.rs::mark_agent_crashed,
+        -- in the call that marks the task crashed. The dispatch
         -- claim makes the same clear inside its own transaction: the agent it
         -- launches starts with none, and the agent it replaces lets go of its
         -- entries as it ends (agents.allium: StartAgentOnFreshLaunch,
@@ -1728,7 +1744,7 @@ surface WindowLiveness {
     facing _: core/Tmux
 
     provides:
-        WindowGone(task: core/Task)
+        WindowGone(task: core/Task, window: core/TmuxWindow)
 
     @guarantee OnlyADefiniteAbsenceIsGone
         -- A tmux query failure (e.g. a transient error checking whether the

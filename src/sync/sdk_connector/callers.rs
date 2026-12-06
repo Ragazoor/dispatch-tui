@@ -1129,9 +1129,20 @@ impl ReducerCaller for SdkReducerCaller {
     async fn mark_agent_crashed(
         &self,
         id: TaskId,
+        window_seen: crate::models::TmuxWindow,
         actor: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(self, "the crash", mark_agent_crashed_then(id.0, actor))
+    ) -> anyhow::Result<bool> {
+        let connection = self.connection()?;
+        let (id, window_seen) = (id.0, window_seen.to_string());
+        let applied = awaiting_answer("the crash", move |tx| {
+            connection
+                .reducers
+                .mark_agent_crashed_then(id, window_seen, actor, move |_, result| {
+                    fire(tx, flag_or_refused(result, "the crash", || ()));
+                })
+        })
+        .await??;
+        Ok(applied.is_some())
     }
 
     async fn record_pre_tool_use(

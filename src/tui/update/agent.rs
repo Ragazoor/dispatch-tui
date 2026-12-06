@@ -21,7 +21,11 @@ impl App {
             || split.in_flight.as_ref().and_then(|f| f.task) == Some(id)
     }
 
-    pub(in crate::tui) fn handle_window_gone(&mut self, id: TaskId) -> Vec<Command> {
+    pub(in crate::tui) fn handle_window_gone(
+        &mut self,
+        id: TaskId,
+        window: TmuxWindow,
+    ) -> Vec<Command> {
         // Ignore WindowGone for the split-pinned task — its window is joined as
         // a pane and isn't missing, just not a standalone window right now —
         // and for the task a rearrangement in flight is moving. Checked here,
@@ -43,8 +47,10 @@ impl App {
         }
         if let Some(task) = self.board.find_task(id) {
             if task.status == TaskStatus::Running {
-                // Running task lost its window — likely crashed
-                return self.handle_agent_crashed(id);
+                // The store decides the crash (`DetectCrashedAgent`).
+                return vec![Command::Task(
+                    crate::tui::commands::TaskCommand::MarkAgentCrashed { id, window },
+                )];
             }
         }
         // `ForgetWindowOfStoppedAgent`: the window only.
@@ -601,58 +607,30 @@ impl App {
         }
     }
 
-    pub(in crate::tui) fn handle_agent_crashed(&mut self, id: TaskId) -> Vec<Command> {
-        // Only applies to Running tasks
-        if self
-            .board
-            .find_task(id)
-            .is_none_or(|t| t.status != TaskStatus::Running)
-        {
+    /// The store applied `DetectCrashedAgent`: mirror it on the board's copy
+    /// until the next refresh, and tell the operator.
+    pub(in crate::tui) fn handle_crash_applied(&mut self, id: TaskId) -> Vec<Command> {
+        let Some(task) = self.find_task_mut(id) else {
             return vec![];
-        }
-
-        let mut cmds = Vec::new();
-
-        if let Some(task) = self.find_task_mut(id) {
-            task.sub_status = SubStatus::Crashed;
-            task.tmux_window = None;
-            task.live_subagents = 0;
-            // Board bookkeeping, mirroring the authoritative DB clear in
-            // `clear_subagents_no_drain` (reached via the `ClearSubagents`
-            // command below) so the card does not render a pending Stop until
-            // the next refresh. `DetectCrashedAgent` in
-            // `docs/specs/agent-health.allium` ensures `stop_pending = false`.
-            // Nothing reads this copy to apply the Stop: only a StopApplied
-            // write in the store does, and the no-drain clear raises none.
-            task.stop_pending = false;
-        }
-        cmds.push(Command::Task(
-            crate::tui::commands::TaskCommand::MarkAgentCrashed { id },
-        ));
-        // No-drain: the task is already going to `Crashed`, and draining here
-        // would race that with a Review flip, leaving it Crashed-and-in-Review.
-        cmds.push(Command::Task(
-            crate::tui::commands::TaskCommand::ClearSubagents {
-                id,
-                mode: crate::models::DrainMode::NoDrain,
-            },
-        ));
-        let task = self.board.find_task(id);
+        };
+        task.sub_status = SubStatus::Crashed;
+        task.tmux_window = None;
+        task.live_subagents = 0;
+        task.stop_pending = false;
+        let title = task.heading();
         let label = self.board.task_label(id);
-        let notification = task.map(Task::heading);
         self.status
             .set(format!("{label} agent crashed - press d to retry"));
-
-        if let Some(title) = notification.filter(|_| self.notifications_enabled) {
-            cmds.push(Command::System(
-                crate::tui::commands::SystemCommand::SendNotification {
-                    title,
-                    body: "Agent crashed".to_string(),
-                    urgent: true,
-                },
-            ));
+        if !self.notifications_enabled {
+            return vec![];
         }
-        cmds
+        vec![Command::System(
+            crate::tui::commands::SystemCommand::SendNotification {
+                title,
+                body: "Agent crashed".to_string(),
+                urgent: true,
+            },
+        )]
     }
 
     /// `task_resume` (`mcp-task-tools.allium: ResumeTaskViaMcp`): the same
@@ -1046,7 +1024,9 @@ mod tick_tests {
         foreign.tmux_window = Some(crate::models::test_tmux_window("task-63"));
         app.board.tasks.push(foreign);
 
-        assert!(app.handle_window_gone(TaskId(63)).is_empty());
+        assert!(app
+            .handle_window_gone(TaskId(63), crate::models::test_tmux_window("task-63"))
+            .is_empty());
         let t = app.board.find_task(TaskId(63)).unwrap();
         assert!(t.tmux_window.is_some());
         assert_ne!(t.sub_status, SubStatus::Crashed);

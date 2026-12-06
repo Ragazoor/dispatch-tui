@@ -1703,7 +1703,10 @@ fn tick_checks_window_of(app: &mut App, id: i64) -> bool {
 
 fn window_gone(app: &mut App, id: i64) -> Vec<Command> {
     app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(TaskId(id)),
+        crate::tui::messages::TaskMessage::WindowGone(
+            TaskId(id),
+            crate::models::TmuxWindow::for_task(TaskId(id)),
+        ),
     ))
 }
 
@@ -1743,9 +1746,9 @@ fn a_bare_entry_exempts_no_task() {
     app.handle_key(make_key(KeyCode::Char('s')));
     assert!(entry_in_flight(&app.board.split));
 
-    window_gone(&mut app, 4);
-    // Selection moved nowhere: task 4 was not the entry's task.
-    assert!(app.is_crashed(TaskId(4)));
+    let cmds = window_gone(&mut app, 4);
+    // Task 4 was not the entry's task.
+    assert!(asks_the_store_to_crash(&cmds, 4), "{cmds:?}");
 }
 
 #[test]
@@ -1766,9 +1769,19 @@ fn a_window_gone_for_an_unrelated_task_during_a_swap_still_crashes_it() {
     let mut app = app_in_split_mode(3);
     swap(&mut app, 4);
 
-    window_gone(&mut app, 5);
+    let cmds = window_gone(&mut app, 5);
 
-    assert!(app.is_crashed(TaskId(5)));
+    assert!(asks_the_store_to_crash(&cmds, 5), "{cmds:?}");
+}
+
+fn asks_the_store_to_crash(cmds: &[Command], id: i64) -> bool {
+    cmds.iter().any(|c| {
+        matches!(
+            c,
+            Command::Task(crate::tui::commands::TaskCommand::MarkAgentCrashed { id: t, .. })
+                if *t == TaskId(id)
+        )
+    })
 }
 
 #[test]

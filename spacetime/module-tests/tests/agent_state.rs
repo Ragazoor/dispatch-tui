@@ -113,43 +113,102 @@ fn try_expire_as(store: &Store, who: &str, task: i64) -> Result<(), String> {
     store.call(who, |ctx| expire_background_wait(ctx, task))
 }
 
-fn crash(store: &Store, task: i64) {
-    store
-        .call("alice", |ctx| mark_agent_crashed(ctx, task, "system:health".into()))
-        .expect("mark_agent_crashed");
+fn try_crash(store: &Store, task: i64, window_seen: &str) -> Result<(), String> {
+    store.call("alice", |ctx| {
+        mark_agent_crashed(ctx, task, window_seen.into(), "system:health".into())
+    })
 }
 
-/// `DetectCrashedAgent`: a running task whose window went is crashed, and its
-/// window is forgotten.
-#[test]
-fn mark_agent_crashed_crashes_a_running_task_and_clears_its_window() {
-    let (store, id) = running_task();
+fn window_of(id: i64) -> String {
+    format!("task-{id}")
+}
 
-    crash(&store, id);
+/// `DetectCrashedAgent`: a running task whose window went is crashed in one
+/// call: the window forgotten, the subagents and the deferred Stop voided.
+#[test]
+fn mark_agent_crashed_crashes_a_running_task_and_voids_its_subagents_and_stop() {
+    let (store, id) = running_task();
+    store
+        .call("alice", |ctx| {
+            subagent_start(ctx, id, "a1".into(), "s1".into(), "2026-10-10 13:01:00".into())
+        })
+        .expect("subagent_start");
+    try_stop(&store, id, "2026-10-10 13:02:00.000").expect("stop");
+    assert!(current(&store, id).stop_pending);
+
+    try_crash(&store, id, &window_of(id)).expect("the crash applies");
 
     let task = store.task(id);
     assert_eq!(task.status, "running");
     assert_eq!(task.sub_status, "crashed");
-    assert_eq!(current(&store, id).tmux_window, "");
+    let agent = current(&store, id);
+    assert_eq!(agent.tmux_window, "");
+    assert_eq!(agent.live_subagents, 0);
+    assert!(!agent.stop_pending);
+    assert_eq!(store.db().task_subagents().iter().filter(|s| s.task_id == id).count(), 0);
 }
 
 /// `AWindowReleaseWritesNoStatus`: a HookStop moved the task to review
-/// before the board saw its window go. The store keeps review and only the
-/// window is forgotten.
+/// before the board saw its window go. The store refuses the crash and writes
+/// nothing; ForgetWindowOfStoppedAgent releases the window later.
 #[test]
-fn mark_agent_crashed_leaves_a_task_that_left_running_in_its_status() {
+fn mark_agent_crashed_refuses_a_task_that_left_running() {
     let (store, id) = running_task();
     try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
     let before = store.task(id);
     assert_eq!(before.status, "review");
 
-    crash(&store, id);
+    assert!(try_crash(&store, id, &window_of(id)).is_err());
 
     let task = store.task(id);
     assert_eq!(task.status, "review");
     assert_eq!(task.sub_status, before.sub_status);
-    assert_eq!(current(&store, id).tmux_window, "");
+    assert_eq!(current(&store, id).tmux_window, window_of(id));
 }
+
+/// A resume gave the agent a new window before a late `WindowGone` for the
+/// old one: the live agent keeps its window, its entries and its status.
+#[test]
+fn mark_agent_crashed_refuses_when_the_agent_holds_another_window() {
+    let (store, id) = running_task();
+    store
+        .call("alice", |ctx| {
+            subagent_start(ctx, id, "a1".into(), "s1".into(), "2026-10-10 13:01:00".into())
+        })
+        .expect("subagent_start");
+    store
+        .call("alice", |ctx| {
+            patch_task(
+                ctx,
+                id,
+                TaskPatch {
+                    tmux_window: Some("task-new".into()),
+                    ..TaskPatch::default()
+                },
+                "operator".to_string(),
+            )
+        })
+        .expect("a new window");
+
+    assert!(try_crash(&store, id, &window_of(id)).is_err());
+
+    let task = store.task(id);
+    assert_ne!(task.sub_status, "crashed");
+    let agent = current(&store, id);
+    assert_eq!(agent.tmux_window, "task-new");
+    assert_eq!(agent.live_subagents, 1);
+}
+
+/// A second `WindowGone` for the same window is refused: the first crash
+/// already forgot it, so the board notifies once.
+#[test]
+fn mark_agent_crashed_twice_applies_once() {
+    let (store, id) = running_task();
+    try_crash(&store, id, &window_of(id)).expect("the first crash applies");
+
+    assert!(try_crash(&store, id, &window_of(id)).is_err());
+}
+
 
 /// `HookStop`: a Stop whose list holds background work defers like one with
 /// live subagents, and records the counts it saw.

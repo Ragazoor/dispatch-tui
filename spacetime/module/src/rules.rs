@@ -479,8 +479,15 @@ use super::*;
 /// The first connection after it trims the task changes kept from before the
 /// cap, once (`TASK_CHANGES_TRIM_RULES_VERSION`).
 ///
+/// Bumped: `mark_agent_crashed` takes the window the board saw go, and
+/// applies the whole crash (crashed, the window cleared, the subagents and
+/// deferred Stop voided) in one call, only while the row is running and its
+/// agent holds that window; otherwise it refuses and writes nothing
+/// (`agent-health.allium: DetectCrashedAgent`). A board on an older build
+/// calls the reducer with the wrong arguments.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 87;
+pub const RULES_VERSION: i64 = 88;
 
 /// The rules version that trims the task changes a store kept from before
 /// `TaskChangesKeepTheNewest` held: a store stamped with anything older has

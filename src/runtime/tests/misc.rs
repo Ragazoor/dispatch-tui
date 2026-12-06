@@ -78,8 +78,7 @@ mod browser_and_tmux_window {
             let rt = make_runtime(db, tx, mock).await;
 
             // Never created, so the service reports NotFound.
-            rt.exec_clear_subagents(crate::models::TaskId(4242), crate::models::DrainMode::Drain)
-                .await;
+            rt.exec_clear_subagents(crate::models::TaskId(4242)).await;
         })
         .await;
 

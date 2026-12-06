@@ -54,7 +54,8 @@ pub enum TaskMessage {
     CloseDetail,
     /// Step the board lens forward (Tab) or back (BackTab).
     CycleLens(MoveDirection),
-    WindowGone(TaskId),
+    /// The tmux check found no window `.1`, the one it looked for, for task `.0`.
+    WindowGone(TaskId, TmuxWindow),
     Refresh(Vec<Task>),
     /// Splice a single fresh task into `app.board.tasks`.
     Updated(Box<Task>),
@@ -110,7 +111,8 @@ pub enum TaskMessage {
         repo_path: String,
         epic_id: Option<EpicId>,
     },
-    AgentCrashed(TaskId),
+    /// The store applied `DetectCrashedAgent` to the task.
+    CrashApplied(TaskId),
     KillAndRetry(TaskId),
     TrustAndDispatch {
         id: TaskId,
@@ -218,7 +220,7 @@ impl TaskMessage {
             TaskMessage::OpenDetail(task_id) => app.handle_open_task_detail(task_id),
             TaskMessage::CloseDetail => app.handle_close_task_detail(),
             TaskMessage::CycleLens(direction) => app.handle_cycle_lens(direction),
-            TaskMessage::WindowGone(id) => app.handle_window_gone(id),
+            TaskMessage::WindowGone(id, window) => app.handle_window_gone(id, window),
             TaskMessage::Refresh(tasks) => app.handle_refresh_tasks(tasks),
             TaskMessage::Updated(task) => app.handle_task_updated(*task),
             TaskMessage::Resume(id) => {
@@ -248,7 +250,7 @@ impl TaskMessage {
             TaskMessage::QuickDispatch { repo_path, epic_id } => {
                 app.handle_quick_dispatch(repo_path, epic_id)
             }
-            TaskMessage::AgentCrashed(id) => app.handle_agent_crashed(id),
+            TaskMessage::CrashApplied(id) => app.handle_crash_applied(id),
             TaskMessage::KillAndRetry(id) => app.handle_kill_and_retry(id),
             TaskMessage::TrustAndDispatch { id, mode } => app.handle_trust_and_dispatch(id, mode),
             TaskMessage::TrustCheckUntrusted {

@@ -384,11 +384,15 @@ impl TaskCrud for Store {
         self.caller.expire_background_wait(id).await?.applied()
     }
 
-    async fn mark_agent_crashed(&self, id: TaskId, actor: &ChangeActor) -> Result<()> {
+    async fn mark_agent_crashed(
+        &self,
+        id: TaskId,
+        window_seen: &crate::models::TmuxWindow,
+        actor: &ChangeActor,
+    ) -> Result<bool> {
         self.caller
-            .mark_agent_crashed(id, actor.as_store())
-            .await?
-            .applied()
+            .mark_agent_crashed(id, window_seen.clone(), actor.as_store())
+            .await
     }
 
     async fn record_pre_tool_use(

@@ -554,9 +554,15 @@ pub trait ReducerCaller: Send + Sync {
     /// clock and applies the deferred Stop if the wait still qualifies, and is
     /// a silent no-op otherwise.
     async fn expire_background_wait(&self, id: TaskId) -> Result<ReducerOutcome>;
-    /// `agent-health.allium: DetectCrashedAgent`: the module clears the
-    /// window and marks the task crashed only while its stored row is running.
-    async fn mark_agent_crashed(&self, id: TaskId, actor: String) -> Result<ReducerOutcome>;
+    /// `agent-health.allium: DetectCrashedAgent`: `true` when the module
+    /// applied the crash, `false` for its refusal (the row is not running,
+    /// or its agent no longer holds `window_seen`).
+    async fn mark_agent_crashed(
+        &self,
+        id: TaskId,
+        window_seen: crate::models::TmuxWindow,
+        actor: String,
+    ) -> Result<bool>;
     async fn record_pre_tool_use(
         &self,
         id: TaskId,

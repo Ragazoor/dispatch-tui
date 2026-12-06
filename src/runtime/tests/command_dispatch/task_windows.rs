@@ -42,11 +42,8 @@ async fn dispatch_task_clear_subagents_drops_the_live_count() {
         "precondition: one live subagent"
     );
 
-    h.dispatch(Command::Task(TaskCommand::ClearSubagents {
-        id: task.id,
-        mode: models::DrainMode::Drain,
-    }))
-    .await;
+    h.dispatch(Command::Task(TaskCommand::ClearSubagents { id: task.id }))
+        .await;
 
     assert_eq!(
         h.rt.database
@@ -73,7 +70,8 @@ async fn dispatch_task_check_window_reports_a_window_that_is_gone() {
 
     assert!(matches!(
         h.next_msg().await,
-        Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(1)))
+        Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(1), w))
+            if w == test_tmux_window("gone-window")
     ));
 }
 
@@ -96,7 +94,8 @@ async fn dispatch_task_batch_check_windows_reports_only_the_absent_one() {
 
     assert!(matches!(
         h.next_msg().await,
-        Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(2)))
+        Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(2), w))
+            if w == TmuxWindow::for_task(TaskId(2))
     ));
     assert_eq!(
         h.mock.recorded_calls().len(),

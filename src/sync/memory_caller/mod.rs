@@ -938,8 +938,13 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_expire_background_wait(id)
     }
 
-    async fn mark_agent_crashed(&self, id: TaskId, actor: String) -> Result<ReducerOutcome> {
-        self.apply_mark_agent_crashed(id, actor)
+    async fn mark_agent_crashed(
+        &self,
+        id: TaskId,
+        window_seen: crate::models::TmuxWindow,
+        actor: String,
+    ) -> Result<bool> {
+        self.apply_mark_agent_crashed(id, window_seen, actor)
     }
 
     async fn record_pre_tool_use(

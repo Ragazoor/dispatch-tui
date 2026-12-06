@@ -313,12 +313,14 @@ macro_rules! task_service_api {
                 id: $crate::models::TaskId
             ) -> Result<(), $crate::service::ServiceError>;
 
-            /// `agent-health.allium: DetectCrashedAgent`: clear `id`'s
-            /// window, crashing it only while the store's row is running.
+            /// `agent-health.allium: DetectCrashedAgent`: `true` when the
+            /// store crashed `id`, only while its row is running and its
+            /// agent holds `window_seen`.
             async fn mark_agent_crashed(
                 &self,
-                id: $crate::models::TaskId
-            ) -> Result<(), $crate::service::ServiceError>;
+                id: $crate::models::TaskId,
+                window_seen: &$crate::models::TmuxWindow
+            ) -> Result<bool, $crate::service::ServiceError>;
 
             /// Mark the PR-learnings gate as shown, answering whether this
             /// was the first attempt for the task — the one that gets the

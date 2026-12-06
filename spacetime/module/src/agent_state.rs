@@ -578,25 +578,45 @@ pub fn expire_background_wait(ctx: &ReducerContext, id: i64) -> Result<(), Strin
 }
 
 /// `DetectCrashedAgent` in `docs/specs/agent-health.allium`, decided on the
-/// stored row: the board saw a window go under a task it read as running, and
-/// its copy may be stale (`tasks.allium: AWindowReleaseWritesNoStatus`). The
-/// window is cleared either way; `crashed` is set only while the row is still
-/// running, since a HookStop or a merge may have moved it on.
+/// stored row: the board saw `window_seen` go under a task it read as
+/// running, and its copy may be stale. Ok means the crash applied.
 #[spacetimedb::reducer]
-pub fn mark_agent_crashed(ctx: &ReducerContext, id: i64, actor: String) -> Result<(), String> {
+pub fn mark_agent_crashed(
+    ctx: &ReducerContext,
+    id: i64,
+    window_seen: String,
+    actor: String,
+) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
     let Some(row) = ctx.db.tasks().id().find(id) else {
         return Err(format!("task {id} not found"));
     };
-    patch_task_row(ctx, id, crash_patch(&row.status), false, None, &actor)
+    require_acting_for_task_host(ctx, &row)?;
+    let held = current_agent(&AgentTables(ctx), id).map(|a| a.tmux_window);
+    check_crash(&row, held.as_deref(), &window_seen)?;
+    patch_task_row(ctx, id, crash_patch(), false, None, &actor)?;
+    subagent_clear_and_void_pending_stop(ctx, id)
 }
 
-/// What [`mark_agent_crashed`] writes to a row in `status`; shared with the
-/// board's in-memory twin.
-pub fn crash_patch(status: &str) -> TaskPatch {
+/// Whether [`mark_agent_crashed`] applies to `row`, whose current agent
+/// holds `held_window`; shared with the board's in-memory twin.
+pub fn check_crash(row: &Task, held_window: Option<&str>, window_seen: &str) -> Result<(), String> {
+    let id = row.id;
+    if row.status != RUNNING {
+        return Err(format!("task {id} is not running"));
+    }
+    if window_seen.is_empty() || held_window != Some(window_seen) {
+        return Err(format!("task {id} no longer holds window {window_seen:?}"));
+    }
+    Ok(())
+}
+
+/// What [`mark_agent_crashed`] writes to the row; shared with the board's
+/// in-memory twin.
+pub fn crash_patch() -> TaskPatch {
     TaskPatch {
         tmux_window: Some(String::new()),
-        sub_status: (status == RUNNING).then(|| "crashed".to_string()),
+        sub_status: Some("crashed".to_string()),
         ..TaskPatch::default()
     }
 }

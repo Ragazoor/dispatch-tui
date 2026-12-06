@@ -602,7 +602,9 @@ async fn run_task_commands(rt: &TuiRuntime, app: &mut App, cmds: Vec<Command>) {
 
 /// `tasks.allium: AWindowReleaseWritesNoStatus`: a HookStop moved the task to
 /// review in the store; the board, still reading it as running, sees its window
-/// go and reports a crash. The store keeps review and forgets the window.
+/// go and asks for a crash. The store refuses and keeps review; once the board
+/// has refreshed, the next `WindowGone` releases the window
+/// (`ForgetWindowOfStoppedAgent`).
 #[tokio::test]
 async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
     let (rt, mut app) = test_runtime().await;
@@ -617,17 +619,63 @@ async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
         )
         .await
         .unwrap();
-    stale_running_copy(&mut app, id, window);
+    stale_running_copy(&mut app, id, window.clone());
 
     let cmds = app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(id),
+        crate::tui::messages::TaskMessage::WindowGone(id, window.clone()),
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
     let stored = rt.database.get_task(id).await.unwrap();
     assert_eq!(stored.status, models::TaskStatus::Review);
     assert_eq!(stored.sub_status, models::SubStatus::AwaitingReview);
+    assert_eq!(stored.tmux_window, Some(window.clone()));
+    assert!(!app.is_crashed(id));
+    assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
+
+    // The refreshed copy carries the store's host: this board's own.
+    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id, window),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.status, models::TaskStatus::Review);
     assert_eq!(stored.tmux_window, None);
+}
+
+/// A resume gave the agent a new window before the tick's `WindowGone` for
+/// the old one landed: the store refuses, and the live agent keeps its window
+/// and its status.
+#[tokio::test]
+async fn a_late_window_gone_after_a_resume_leaves_the_live_agent() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, old) = super::task_with_store_pointers(&rt, &mut app).await;
+    let new = models::TmuxWindow::for_task(models::TaskId(id.0 + 1000));
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Running)
+                .sub_status(models::SubStatus::Active)
+                .tmux_window(Some(&new)),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    stale_running_copy(&mut app, id, new.clone());
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id, old),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.sub_status, models::SubStatus::Active);
+    assert_eq!(stored.tmux_window, Some(new));
+    assert!(!app.is_crashed(id));
     assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
 }
 
@@ -646,10 +694,10 @@ async fn a_crash_on_a_running_task_marks_it_crashed_in_the_store() {
         )
         .await
         .unwrap();
-    stale_running_copy(&mut app, id, window);
+    stale_running_copy(&mut app, id, window.clone());
 
     let cmds = app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(id),
+        crate::tui::messages::TaskMessage::WindowGone(id, window),
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
@@ -657,6 +705,7 @@ async fn a_crash_on_a_running_task_marks_it_crashed_in_the_store() {
     assert_eq!(stored.status, models::TaskStatus::Running);
     assert_eq!(stored.sub_status, models::SubStatus::Crashed);
     assert_eq!(stored.tmux_window, None);
+    assert!(app.is_crashed(id), "the board acts on the store's answer");
     // `tasks.allium: ActorOfAClientWrite`: the health check's write.
     let changes = rt.database.task_changes_of(&[id]).await;
     let crash = changes
@@ -722,7 +771,7 @@ async fn a_window_gone_on_a_stale_review_copy_keeps_the_stores_done() {
     let mut stale = app.tasks()[0].clone();
     stale.status = models::TaskStatus::Review;
     stale.sub_status = models::SubStatus::AwaitingReview;
-    stale.tmux_window = Some(window);
+    stale.tmux_window = Some(window.clone());
     app.update(Message::Task(crate::tui::messages::TaskMessage::Updated(
         Box::new(stale),
     )));
@@ -738,7 +787,7 @@ async fn a_window_gone_on_a_stale_review_copy_keeps_the_stores_done() {
         .unwrap();
 
     let cmds = app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(id),
+        crate::tui::messages::TaskMessage::WindowGone(id, window),
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 

@@ -592,7 +592,8 @@ async fn exec_check_window_sends_window_gone_when_absent() {
     assert!(
         matches!(
             msg,
-            Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(1)))
+            Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(1), ref w))
+                if *w == test_tmux_window("gone-window")
         ),
         "Expected WindowGone, got: {msg:?}"
     );
@@ -659,7 +660,7 @@ async fn exec_batch_check_windows_sends_window_gone_only_for_absent() {
     // Exactly one WindowGone, for the absent window (task-2).
     let mut gone = Vec::new();
     while let Ok(msg) = rx.try_recv() {
-        if let Message::Task(crate::tui::messages::TaskMessage::WindowGone(id)) = msg {
+        if let Message::Task(crate::tui::messages::TaskMessage::WindowGone(id, _)) = msg {
             gone.push(id);
         } else {
             panic!("unexpected message: {msg:?}");

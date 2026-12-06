@@ -551,7 +551,11 @@ mod unconnected {
         refused(
             "mark_agent_crashed",
             caller
-                .mark_agent_crashed(TaskId(1), "operator".to_string())
+                .mark_agent_crashed(
+                    TaskId(1),
+                    crate::models::TmuxWindow::for_task(TaskId(1)),
+                    "operator".to_string(),
+                )
                 .await
                 .unwrap_err(),
         );

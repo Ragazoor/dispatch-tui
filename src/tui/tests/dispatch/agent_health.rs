@@ -41,25 +41,35 @@ fn stale_agent_detected_when_last_pre_tool_use_old() {
     }));
 }
 
-#[test]
-fn window_gone_on_running_task_marks_crashed() {
-    let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
+fn gone(id: i64) -> Message {
+    Message::Task(TaskMessage::WindowGone(
+        TaskId(id),
+        test_tmux_window("seen"),
+    ))
+}
 
-    let cmds = app.update(Message::Task(TaskMessage::WindowGone(TaskId(4))));
-    assert!(app.is_crashed(TaskId(4)));
-    // tmux_window should be cleared — the window is gone by definition
-    assert!(app.board.tasks[0].tmux_window.is_none());
-    // The store decides the crash on its own row (AWindowReleaseWritesNoStatus);
-    // the board writes no status of its own.
-    assert!(cmds.iter().any(|c| matches!(
-        c,
-        Command::Task(TaskCommand::MarkAgentCrashed { id }) if *id == TaskId(4)
-    )));
+/// `DetectCrashedAgent`: the board asks the store, with the window the check
+/// looked for, and changes nothing of its own until the store answers.
+#[test]
+fn window_gone_on_running_task_asks_the_store_with_the_window_seen() {
+    let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
+    app.board.tasks[0].tmux_window = Some(test_tmux_window("refreshed"));
+    app.set_notifications_enabled(true);
+
+    let cmds = app.update(gone(4));
+
     assert!(
-        !cmds
-            .iter()
-            .any(|c| matches!(c, Command::Task(TaskCommand::Persist(_)))),
+        matches!(
+            cmds.as_slice(),
+            [Command::Task(TaskCommand::MarkAgentCrashed { id, window })]
+                if *id == TaskId(4) && *window == test_tmux_window("seen")
+        ),
         "{cmds:?}"
+    );
+    assert!(!app.is_crashed(TaskId(4)));
+    assert_eq!(
+        app.board.tasks[0].tmux_window,
+        Some(test_tmux_window("refreshed"))
     );
 }
 
@@ -156,7 +166,7 @@ fn an_epic_moved_to_done_releases_subtask_windows_without_a_status() {
 fn window_gone_on_review_task_clears_window() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Review)]);
 
-    let cmds = app.update(Message::Task(TaskMessage::WindowGone(TaskId(4))));
+    let cmds = app.update(gone(4));
     assert!(!app.is_crashed(TaskId(4)));
     assert!(app.board.tasks[0].tmux_window.is_none());
     match &cmds[0] {
@@ -245,56 +255,26 @@ fn tick_does_not_overwrite_conflict() {
     assert_eq!(task.sub_status, SubStatus::Conflict);
 }
 
+/// The store applied the crash: the board's copy shows what the store wrote,
+/// without waiting for the refresh, and writes nothing back.
 #[test]
-fn crashed_detection_sets_substatus_and_persists() {
+fn crash_applied_mirrors_the_stores_crash_on_the_copy() {
     let mut app = App::new(vec![make_task(3, TaskStatus::Running)]);
     app.board.tasks[0].tmux_window = Some(test_tmux_window("win-3"));
+    app.board.tasks[0].live_subagents = 2;
+    app.board.tasks[0].stop_pending = true;
 
-    let cmds = app.update(Message::Task(TaskMessage::AgentCrashed(TaskId(3))));
+    let cmds = app.update(Message::Task(TaskMessage::CrashApplied(TaskId(3))));
+
     let task = app.board.find_task(TaskId(3)).unwrap();
     assert_eq!(task.sub_status, SubStatus::Crashed);
-    assert!(cmds.iter().any(|c| matches!(
-        c,
-        Command::Task(TaskCommand::MarkAgentCrashed { id }) if *id == TaskId(3)
-    )));
-}
-
-#[test]
-fn crash_emits_a_non_draining_subagent_clear() {
-    let mut app = App::new(vec![make_task(1, TaskStatus::Running)]);
-    if let Some(t) = app.find_task_mut(TaskId(1)) {
-        t.live_subagents = 2;
-        t.stop_pending = true;
-    }
-
-    let cmds = app.handle_agent_crashed(TaskId(1));
-
+    assert!(task.tmux_window.is_none());
+    assert_eq!(task.live_subagents, 0);
+    assert!(!task.stop_pending);
     assert!(
-        cmds.iter().any(|c| matches!(
-            c,
-            Command::Task(TaskCommand::ClearSubagents {
-                id,
-                mode: crate::models::DrainMode::NoDrain,
-            }) if *id == TaskId(1)
-        )),
-        "a crash must clear subagents without draining to Review"
+        !cmds.iter().any(|c| matches!(c, Command::Task(_))),
+        "{cmds:?}"
     );
-    assert_eq!(
-        app.board.find_task(TaskId(1)).unwrap().live_subagents,
-        0,
-        "the board repaints immediately, without waiting for the DB round trip"
-    );
-    assert!(!app.board.find_task(TaskId(1)).unwrap().stop_pending);
-}
-
-#[test]
-fn crashed_skips_non_running_task() {
-    let mut app = App::new(vec![make_task(3, TaskStatus::Review)]);
-
-    let cmds = app.update(Message::Task(TaskMessage::AgentCrashed(TaskId(3))));
-    let task = app.board.find_task(TaskId(3)).unwrap();
-    assert_eq!(task.sub_status, SubStatus::AwaitingReview); // unchanged
-    assert!(cmds.is_empty());
 }
 
 #[test]
@@ -303,7 +283,7 @@ fn crashed_notification_sent_urgent_when_enabled() {
     app.board.tasks[0].tmux_window = Some(test_tmux_window("win-3"));
     app.set_notifications_enabled(true);
 
-    let cmds = app.update(Message::Task(TaskMessage::AgentCrashed(TaskId(3))));
+    let cmds = app.update(Message::Task(TaskMessage::CrashApplied(TaskId(3))));
     assert!(cmds.iter().any(|c| matches!(
         c,
         Command::System(SystemCommand::SendNotification { urgent: true, .. })
@@ -316,7 +296,7 @@ fn crashed_notification_not_sent_when_disabled() {
     app.board.tasks[0].tmux_window = Some(test_tmux_window("win-3"));
     app.set_notifications_enabled(false);
 
-    let cmds = app.update(Message::Task(TaskMessage::AgentCrashed(TaskId(3))));
+    let cmds = app.update(Message::Task(TaskMessage::CrashApplied(TaskId(3))));
     assert!(!cmds
         .iter()
         .any(|c| matches!(c, Command::System(SystemCommand::SendNotification { .. }))));
@@ -332,7 +312,7 @@ fn window_gone_ignored_for_split_pinned_task() {
     app.board.split.pinned_task_id = Some(TaskId(4));
 
     // Even if WindowGone fires for the pinned task, it should NOT crash
-    app.update(Message::Task(TaskMessage::WindowGone(TaskId(4))));
+    app.update(gone(4));
     assert!(
         !app.is_crashed(TaskId(4)),
         "split-pinned task should not be marked as crashed"

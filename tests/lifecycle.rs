@@ -100,11 +100,23 @@ async fn full_lifecycle() {
         Some("task-1")
     );
 
-    // 4. WindowGone on a Running task → marks as crashed (tmux_window cleared, window is gone)
+    // 4. WindowGone on a Running task → the store is asked, and its applied
+    // crash marks the card crashed (tmux_window cleared, window is gone)
     let cmds = app.update(Message::Task(
-        dispatch_tui::tui::messages::TaskMessage::WindowGone(task_id),
+        dispatch_tui::tui::messages::TaskMessage::WindowGone(
+            task_id,
+            TmuxWindow::for_task(TaskId(1)),
+        ),
     ));
-    execute(&db, &cmds).await;
+    assert!(matches!(
+        cmds.as_slice(),
+        [Command::Task(
+            dispatch_tui::tui::commands::TaskCommand::MarkAgentCrashed { .. }
+        )]
+    ));
+    app.update(Message::Task(
+        dispatch_tui::tui::messages::TaskMessage::CrashApplied(task_id),
+    ));
     assert_eq!(app.tasks()[0].status, TaskStatus::Running);
     // tmux_window is cleared — the window is gone by definition
     assert!(app.tasks()[0].tmux_window.is_none());

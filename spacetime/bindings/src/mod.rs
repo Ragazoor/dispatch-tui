@@ -618,6 +618,7 @@ pub enum Reducer {
     },
     MarkAgentCrashed {
         id: i64,
+        window_seen: String,
         actor: String,
     },
     MarkLearningsSorted {
@@ -1417,9 +1418,11 @@ Reducer::ClearReadyMark{
 }),
             Reducer::MarkAgentCrashed{
                 id,
+                window_seen,
                 actor,
 }             => __sats::bsatn::to_vec(&mark_agent_crashed_reducer::MarkAgentCrashedArgs {
                 id: id.clone(),
+                window_seen: window_seen.clone(),
                 actor: actor.clone(),
 }),
             Reducer::MarkLearningsSorted{

@@ -876,9 +876,13 @@ impl ReducerCaller for RecordingCaller {
     async fn mark_agent_crashed(
         &self,
         id: TaskId,
+        _window_seen: crate::models::TmuxWindow,
         _actor: String,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::MarkAgentCrashed(id.0))
+    ) -> anyhow::Result<bool> {
+        Ok(matches!(
+            self.answer(Sent::MarkAgentCrashed(id.0))?,
+            ReducerOutcome::Applied(_)
+        ))
     }
 
     async fn record_pre_tool_use(

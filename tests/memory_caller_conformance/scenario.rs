@@ -1419,46 +1419,73 @@ fn memory_caller_matches_the_real_reducers() {
         compare_task(task_id_real.0);
 
         // `DetectCrashedAgent` on a row the Stop already moved to review: both
-        // keep review and forget the window.
-        real.mark_agent_crashed(task_id_real, "operator".to_string())
+        // refuse and write nothing.
+        let held = dispatch_tui::models::TmuxWindow::for_task(TaskId(777));
+        let other = dispatch_tui::models::TmuxWindow::for_task(TaskId(778));
+        let crash_real = real
+            .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
             .await
-            .unwrap()
-            .applied()
             .unwrap();
-        wait_for!(rows_real
-            .task(task_id_real)
-            .is_some_and(|t| t.tmux_window.is_none()));
-        mem.mark_agent_crashed(task_id_mem, "operator".to_string())
+        let crash_mem = mem
+            .mark_agent_crashed(task_id_mem, held.clone(), "operator".to_string())
             .await
-            .unwrap()
-            .applied()
             .unwrap();
-        assert_eq!(
-            rows_real.task(task_id_real).map(|t| t.status),
-            Some(dispatch_tui::models::TaskStatus::Review)
-        );
+        assert!(!crash_real, "a row that left running is not crashed");
+        assert_eq!(crash_real, crash_mem, "crash of a row in review");
         compare_task(task_id_real.0);
 
-        // And on a running row: both mark it crashed.
-        real.patch_task(task_id_real, run(), "operator".to_string()).await.unwrap().applied().unwrap();
+        // A running row whose agent holds the window.
+        let run_in = || bindings::TaskPatch {
+            tmux_window: Some(held.as_str().to_string()),
+            ..run()
+        };
+        real.patch_task(task_id_real, run_in(), "operator".to_string()).await.unwrap().applied().unwrap();
         wait_for!(rows_real
             .task(task_id_real)
-            .is_some_and(|t| t.status == TaskStatus::Running));
-        mem.patch_task(task_id_mem, run(), "operator".to_string()).await.unwrap().applied().unwrap();
-        real.mark_agent_crashed(task_id_real, "operator".to_string())
+            .is_some_and(|t| t.status == TaskStatus::Running && t.tmux_window.is_some()));
+        mem.patch_task(task_id_mem, run_in(), "operator".to_string()).await.unwrap().applied().unwrap();
+        compare_task(task_id_real.0);
+
+        // Another window is refused by both: a resume gave the agent this one.
+        let crash_real = real
+            .mark_agent_crashed(task_id_real, other.clone(), "operator".to_string())
             .await
-            .unwrap()
-            .applied()
+            .unwrap();
+        let crash_mem = mem
+            .mark_agent_crashed(task_id_mem, other, "operator".to_string())
+            .await
+            .unwrap();
+        assert!(!crash_real, "another window is not crashed");
+        assert_eq!(crash_real, crash_mem, "crash for another window");
+        compare_task(task_id_real.0);
+
+        // The held window: both crash it in one call.
+        let crash_real = real
+            .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
+            .await
             .unwrap();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.sub_status == dispatch_tui::models::SubStatus::Crashed));
-        mem.mark_agent_crashed(task_id_mem, "operator".to_string())
+        let crash_mem = mem
+            .mark_agent_crashed(task_id_mem, held.clone(), "operator".to_string())
             .await
-            .unwrap()
-            .applied()
             .unwrap();
+        assert!(crash_real, "the held window is crashed");
+        assert_eq!(crash_real, crash_mem, "crash of the held window");
         compare_task(task_id_real.0);
+
+        // Again: the window is gone, so both refuse.
+        let crash_real = real
+            .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
+            .await
+            .unwrap();
+        let crash_mem = mem
+            .mark_agent_crashed(task_id_mem, held, "operator".to_string())
+            .await
+            .unwrap();
+        assert!(!crash_real, "a second crash is refused");
+        assert_eq!(crash_real, crash_mem, "a second crash");
 
         // Every hook write requires the caller to act for the task's host
         // (`agent-health.allium`, "Hook-Based Status Transitions"). A host

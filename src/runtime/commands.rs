@@ -190,8 +190,8 @@ async fn dispatch_task(
             rt.exec_set_bookmark(app, id, bookmarked).await;
             vec![]
         }
-        ClearSubagents { id, mode } => {
-            rt.exec_clear_subagents(id, mode).await;
+        ClearSubagents { id } => {
+            rt.exec_clear_subagents(id).await;
             vec![]
         }
         Insert { draft, epic_id } => {
@@ -302,8 +302,8 @@ async fn dispatch_task(
             rt.exec_expire_background_wait(app, id).await;
             vec![]
         }
-        MarkAgentCrashed { id } => {
-            rt.exec_mark_agent_crashed(app, id).await;
+        MarkAgentCrashed { id, window } => {
+            rt.exec_mark_agent_crashed(app, id, window).await;
             vec![]
         }
         RefreshFromDb => rt.exec_refresh_from_db(app).await,
