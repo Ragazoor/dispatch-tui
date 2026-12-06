@@ -11,7 +11,7 @@ use tui_tree_widget::TreeState;
 
 use crate::agent_tree::changes::{BranchRead, ChangeSource};
 use crate::agent_tree::model::{widget_id, TreeNode, TreeNodeKind};
-use crate::agent_tree::render::agents::{AgentRow, AgentsSection};
+use crate::agent_tree::render::agents::{AgentRow, AgentsSection, RowWindow};
 use crate::agent_tree::render::commits::CommitsSection;
 use crate::agent_tree::render::epic::EpicSection;
 
@@ -322,7 +322,7 @@ impl RenderState {
                 match self.agents.listed().iter().find(|row| row.id == waiting) {
                     // Still detached: keep waiting, for a bounded time. A launch
                     // can fail on the board after it accepted the request.
-                    Some(row) if row.window.is_none() => {
+                    Some(row) if row.window == RowWindow::Absent => {
                         self.pending_jump_reads += 1;
                         if self.pending_jump_reads >= RESUME_JUMP_MAX_READS {
                             self.pending_jump = None;
@@ -336,7 +336,10 @@ impl RenderState {
                     }
                     // Attached now: jump, once. Gone: stop waiting.
                     row => {
-                        let window = row.and_then(|row| row.window.clone());
+                        let window = match row.map(|row| &row.window) {
+                            Some(RowWindow::Live(window)) => Some(window.clone()),
+                            _ => None,
+                        };
                         self.pending_jump = None;
                         window
                     }

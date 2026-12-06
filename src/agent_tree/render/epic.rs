@@ -2,6 +2,7 @@
 //! stage (`docs/specs/epic-pane.allium`: `EpicViewLayout`,
 //! `EpicRowShowsNameTitleAndState`, `EpicViewEmptyStates`).
 
+use crate::agent_tree::render::agents::RowWindow;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -12,7 +13,7 @@ use crate::agent_tree::keys::KeyAction;
 use crate::agent_tree::list_cursor::ListCursor;
 use crate::agent_tree::render::agents::border_style;
 use crate::hooks::wire::{EpicPaneTask, EpicPaneView};
-use crate::models::{EpicId, EpicPaneStage, TaskId, TmuxWindow};
+use crate::models::{EpicId, EpicPaneStage, TaskId};
 use crate::palette::{FG, MUTED, RED, YELLOW};
 
 /// One row of the Epic view, as it draws and acts.
@@ -24,7 +25,7 @@ pub struct EpicRow {
     pub stage: EpicPaneStage,
     pub sub_status: Option<String>,
     pub waiting: bool,
-    pub window: Option<TmuxWindow>,
+    pub window: RowWindow,
     pub detached: bool,
 }
 
@@ -37,7 +38,7 @@ impl From<EpicPaneTask> for EpicRow {
             stage: task.stage,
             sub_status: task.sub_status,
             waiting: task.waiting,
-            window: task.tmux_window.as_deref().and_then(TmuxWindow::parse),
+            window: RowWindow::from_wire(task.tmux_window.as_deref()),
             detached: task.detached,
         }
     }
@@ -100,9 +101,9 @@ impl EpicSection {
     pub fn space_action(&self) -> Option<KeyAction> {
         let row = self.selected()?;
         match &row.window {
-            Some(window) => Some(KeyAction::JumpTo(window.clone())),
-            None if row.detached => Some(KeyAction::Resume(row.id)),
-            None => None,
+            RowWindow::Live(window) => Some(KeyAction::JumpTo(window.clone())),
+            RowWindow::Absent if row.detached => Some(KeyAction::Resume(row.id)),
+            RowWindow::Absent | RowWindow::Unusable => None,
         }
     }
 }
@@ -161,8 +162,10 @@ fn row_line(row: &EpicRow, width: usize, selected: bool) -> Line<'static> {
             "!",
             Style::default().fg(YELLOW).add_modifier(Modifier::BOLD),
         )
-    } else if row.window.is_some() {
+    } else if let RowWindow::Live(_) = row.window {
         ("●", Style::default().fg(FG))
+    } else if row.window == RowWindow::Unusable {
+        ("✗", Style::default().fg(RED))
     } else if row.detached {
         ("○", Style::default().fg(FG))
     } else {
@@ -288,6 +291,23 @@ mod tests {
             tmux_window: None,
             detached: false,
         }
+    }
+
+    /// A row whose window dispatch cannot use keeps a mark of its own and
+    /// does nothing on Space, rather than reading as a task with no agent.
+    #[test]
+    fn a_row_whose_window_is_unusable_is_marked_and_inert() {
+        let row = EpicRow::from(EpicPaneTask {
+            tmux_window: Some("%3".into()),
+            ..task(1, "ada", EpicPaneStage::Running)
+        });
+        assert_eq!(row.window, RowWindow::Unusable);
+        let line: String = row_line(&row, 40, false)
+            .spans
+            .iter()
+            .map(|s| s.content.as_ref())
+            .collect();
+        assert!(line.starts_with('✗'), "{line}");
     }
 
     fn view(rows: Vec<EpicPaneTask>) -> EpicPaneView {

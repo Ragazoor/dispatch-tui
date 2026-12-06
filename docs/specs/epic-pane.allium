@@ -487,8 +487,9 @@ surface EpicPaneSurface {
         -- changes requested, approved). The title is cut to fit the pane's
         -- width; the name and the sub-status are not. The marker is "!" in
         -- the warning colour when the row's waiting holds, "●" when its
-        -- agent has a live window, "○" when it is detached, and a blank
-        -- otherwise. The task's id is never shown (E3).
+        -- agent has a live window, "✗" in the error colour when the board
+        -- sent a window name dispatch cannot use (Space then does nothing),
+        -- "○" when it is detached, and a blank otherwise. The task's id is never shown (E3).
 
     @guarantee EpicViewEmptyStates
         -- Before the first successful read the view says it is waiting for

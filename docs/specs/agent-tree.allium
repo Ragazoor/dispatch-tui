@@ -3665,6 +3665,13 @@ surface AgentTreeCompanionPane {
         -- A detached row is
         -- drawn in the ordinary colour; only its dot sets it apart.
         --
+        -- An agent or orchestrator the board lists as running with a window
+        -- name dispatch cannot use (none, empty, or a pane id where a window
+        -- name belongs) keeps its row, with `✗` for its dot, and the
+        -- `running` filter shows it. Space on it does nothing: there is no
+        -- window to jump to and nothing to resume. Leaving it out would read
+        -- as the agent not running.
+        --
         -- The cursor highlight is drawn only in the focused section. The
         -- unfocused section keeps its cursor position without showing it, so
         -- switching back returns the user to where they were.

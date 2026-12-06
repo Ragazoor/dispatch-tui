@@ -19,7 +19,7 @@ use crate::agent_tree::changes::{git_branch_commits, git_changes, BranchRead, Ch
 use crate::agent_tree::keys::{handle_key, KeyAction};
 use crate::agent_tree::model::{build_tree, TreeNode};
 use crate::agent_tree::pane::RefreshSchedule;
-use crate::agent_tree::render::agents::{AgentList, AgentRow};
+use crate::agent_tree::render::agents::{AgentList, AgentRow, RowWindow};
 use crate::agent_tree::render::render_pane;
 use crate::agent_tree::state::{Notice, RenderState};
 use crate::models::{TaskId, TmuxWindow};
@@ -678,7 +678,7 @@ pub(crate) fn agent_list_from(
     view: crate::hooks::wire::PaneView,
     own: Option<TaskId>,
 ) -> AgentList {
-    let row = |agent: crate::hooks::wire::PaneAgent, window: Option<TmuxWindow>| AgentRow {
+    let row = |agent: crate::hooks::wire::PaneAgent, window: RowWindow| AgentRow {
         id: crate::agent_tree::render::agents::AgentRowId::Task(agent.id),
         title: agent.title,
         agent_name: agent.agent_name,
@@ -688,19 +688,23 @@ pub(crate) fn agent_list_from(
     };
     let hidden = view.hidden_agents;
     let hidden_detached = view.hidden_detached_agents;
-    let live = view.live_agents.into_iter().filter_map(|agent| {
-        let window = TmuxWindow::parse(agent.tmux_window.as_deref()?)?;
-        Some(row(agent, Some(window)))
+    // A live agent without a usable window is kept, marked as such.
+    let live = view.live_agents.into_iter().map(|agent| {
+        let window = match agent.tmux_window.as_deref().and_then(TmuxWindow::parse) {
+            Some(window) => RowWindow::Live(window),
+            None => RowWindow::Unusable,
+        };
+        row(agent, window)
     });
     // A detached agent has no window; Space resumes it instead.
     let detached = view
         .detached_agents
         .into_iter()
-        .map(|agent| row(agent, None));
+        .map(|agent| row(agent, RowWindow::Absent));
     let orchestrators = view
         .orchestrators
         .into_iter()
-        .filter_map(crate::agent_tree::render::agents::orchestrator_row);
+        .map(crate::agent_tree::render::agents::orchestrator_row);
     let mut rows: Vec<AgentRow> = live.chain(detached).chain(orchestrators).collect();
     // Grouped by epic and laid out as the compact epic tree; epicless last,
     // tasks by id inside a group (RefreshAgentTreeAgentList's grouped_by_epic).

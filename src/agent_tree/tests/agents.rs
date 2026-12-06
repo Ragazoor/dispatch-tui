@@ -952,7 +952,10 @@ async fn the_boards_orchestrators_lead_their_epic_groups() {
             AgentRowId::Orchestrator(five.id),
         ]
     );
-    assert_eq!(rows[0].window, Some(test_tmux_window("epic-3")));
+    assert_eq!(
+        rows[0].window,
+        crate::agent_tree::render::agents::RowWindow::Live(test_tmux_window("epic-3"))
+    );
     assert!(!rows[0].is_own);
 }
 
@@ -1082,4 +1085,36 @@ fn the_drawn_section_titles_name_the_users_keys_from_the_override_file() {
     let browse = draw(&mut state);
     let commits = crate::agent_tree::render::commits::commits_title(remapped);
     assert!(browse.contains(commits.trim()), "{browse}");
+}
+
+/// An agent or orchestrator whose window name dispatch cannot use (empty, or
+/// a pane id) keeps its row rather than vanishing from the list.
+#[test]
+fn agents_with_an_unusable_window_keep_their_rows() {
+    let view = crate::hooks::wire::PaneView {
+        task: None,
+        live_agents: vec![crate::hooks::wire::PaneAgent {
+            tmux_window: Some("%3".to_string()),
+            ..pane_agent(4)
+        }],
+        detached_agents: vec![],
+        hidden_agents: 0,
+        hidden_detached_agents: 0,
+        orchestrators: vec![crate::hooks::wire::PaneOrchestrator {
+            name: "orch".to_string(),
+            tmux_window: String::new(),
+            epic: pane_epic(5, &["Five"]),
+        }],
+    };
+
+    let list = agent_list_from(view, None);
+
+    assert_eq!(list.rows.len(), 2, "{:?}", list.rows);
+    assert!(
+        list.rows
+            .iter()
+            .all(|row| row.window == crate::agent_tree::render::agents::RowWindow::Unusable),
+        "{:?}",
+        list.rows
+    );
 }

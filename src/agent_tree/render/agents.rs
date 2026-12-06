@@ -46,6 +46,33 @@ impl PartialEq<TaskId> for AgentRowId {
     }
 }
 
+/// Where Space on a row goes, from the window name the board sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowWindow {
+    Live(TmuxWindow),
+    /// The board sent a name dispatch cannot use (empty, or a pane id): the
+    /// row is kept and marked, and Space does nothing on it.
+    Unusable,
+    /// No window: a detached agent, or a task with no agent.
+    Absent,
+}
+
+impl RowWindow {
+    pub fn from_wire(name: Option<&str>) -> Self {
+        match name.map(TmuxWindow::parse) {
+            None => Self::Absent,
+            Some(Some(window)) => Self::Live(window),
+            Some(None) => Self::Unusable,
+        }
+    }
+
+    /// The window an agent runs in, as far as anyone can tell: a live one,
+    /// or one listed with an unusable name.
+    pub fn is_running(&self) -> bool {
+        !matches!(self, Self::Absent)
+    }
+}
+
 /// One listed agent, as its row draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentRow {
@@ -54,9 +81,9 @@ pub struct AgentRow {
     /// The word the row leads with, the task's display name; empty before the
     /// backfill has named it, and the row then leads with its title alone.
     pub agent_name: String,
-    /// The agent's window; `None` for a detached agent, which has none and
+    /// The agent's window; `Absent` for a detached agent, which has none and
     /// which Space resumes instead (`ResumeDetachedAgentFromThePane`).
-    pub window: Option<TmuxWindow>,
+    pub window: RowWindow,
     /// Whether this is the pane's own task — dimmed, and not jumpable.
     pub is_own: bool,
     /// The task's own epic, which the row is grouped under; `None` for an
@@ -104,7 +131,7 @@ impl AgentFilter {
     fn admits(self, row: &AgentRow) -> bool {
         match self {
             Self::All => true,
-            Self::Running => row.window.is_some(),
+            Self::Running => row.window.is_running(),
         }
     }
 
@@ -232,10 +259,11 @@ impl AgentsSection {
     /// task or an empty list.
     pub fn space_action(&self) -> Option<KeyAction> {
         let row = self.selected().filter(|row| !row.is_own)?;
-        Some(match &row.window {
-            Some(window) => KeyAction::JumpTo(window.clone()),
-            None => KeyAction::Resume(row.id.task()?),
-        })
+        match &row.window {
+            RowWindow::Live(window) => Some(KeyAction::JumpTo(window.clone())),
+            RowWindow::Unusable => None,
+            RowWindow::Absent => Some(KeyAction::Resume(row.id.task()?)),
+        }
     }
 }
 
@@ -417,17 +445,18 @@ pub(crate) const ORCHESTRATOR_MARK: &str = "orchestrator";
 
 /// An orchestrator's row: it has a window, never a title or the pane's own
 /// task, and sits in its epic's group.
-pub(crate) fn orchestrator_row(
-    orchestrator: crate::hooks::wire::PaneOrchestrator,
-) -> Option<AgentRow> {
-    Some(AgentRow {
+pub(crate) fn orchestrator_row(orchestrator: crate::hooks::wire::PaneOrchestrator) -> AgentRow {
+    AgentRow {
         id: AgentRowId::Orchestrator(orchestrator.epic.id),
         title: String::new(),
-        window: Some(TmuxWindow::parse(&orchestrator.tmux_window)?),
+        window: match TmuxWindow::parse(&orchestrator.tmux_window) {
+            Some(window) => RowWindow::Live(window),
+            None => RowWindow::Unusable,
+        },
         agent_name: orchestrator.name,
         is_own: false,
         epic: Some(orchestrator.epic),
-    })
+    }
 }
 
 /// A listed agent for tests: `#<id> task <id>`, window `task-<id>`.
@@ -437,7 +466,7 @@ pub(crate) fn test_row(id: i64, own: bool) -> AgentRow {
         id: AgentRowId::Task(TaskId(id)),
         title: format!("task {id}"),
         agent_name: String::new(),
-        window: Some(crate::models::test_tmux_window(&format!("task-{id}"))),
+        window: RowWindow::Live(crate::models::test_tmux_window(&format!("task-{id}"))),
         is_own: own,
         epic: None,
     }
@@ -447,7 +476,7 @@ pub(crate) fn test_row(id: i64, own: bool) -> AgentRow {
 #[cfg(test)]
 pub(crate) fn test_detached_row(id: i64) -> AgentRow {
     AgentRow {
-        window: None,
+        window: RowWindow::Absent,
         ..test_row(id, false)
     }
 }
@@ -569,7 +598,11 @@ pub fn render_agents(
             }
             // The dot leads every row so it lines up and the edge never
             // clips it: attached or detached (AgentRowShowsAgentName).
-            let dot = if row.window.is_some() { '●' } else { '○' };
+            let dot = match row.window {
+                RowWindow::Live(_) => '●',
+                RowWindow::Unusable => '✗',
+                RowWindow::Absent => '○',
+            };
             // An agent steps in with its group's header; the epicless do not.
             let indent = paths.get(index).and_then(Option::as_ref).map_or(0, |p| {
                 crate::epic_header::epic_indent(p.len().saturating_sub(1))
@@ -1028,7 +1061,6 @@ mod tests {
             tmux_window: format!("epic-{epic}"),
             epic: test_pane_epic(epic, breadcrumb),
         })
-        .expect("window parses")
     }
 
     #[test]
@@ -1149,6 +1181,23 @@ mod tests {
 
     // ---- TwoViewsShareThePane / AgentRowShowsAgentName ----------
 
+    /// The board listed it as running, so leaving it out would read as the
+    /// agent not running. It is kept, marked, and Space does nothing on it:
+    /// there is no window to jump to and nothing to resume.
+    #[test]
+    fn a_row_whose_window_is_unusable_is_kept_marked_and_inert() {
+        let mut section = AgentsSection::default();
+        section.set_rows(vec![AgentRow {
+            window: RowWindow::Unusable,
+            ..row(7, false)
+        }]);
+
+        let out = rendered(&mut section, true, 4);
+
+        assert!(out.contains("✗ task 7"), "{out}");
+        assert_eq!(section.space_action(), None);
+    }
+
     #[test]
     fn every_row_leads_with_its_dot_and_the_own_task_has_no_trailing_mark() {
         let mut section = on_all();
@@ -1228,7 +1277,7 @@ mod tests {
     fn under_running_an_epic_of_only_detached_agents_draws_no_header() {
         let mut section = on_all();
         let detached_in_epic = AgentRow {
-            window: None,
+            window: RowWindow::Absent,
             ..in_epic(2, 5, &["Five"])
         };
         section.set_rows(vec![in_epic(1, 3, &["Three"]), detached_in_epic]);
