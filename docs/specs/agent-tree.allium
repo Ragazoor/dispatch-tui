@@ -409,7 +409,10 @@ enum TreeNodeKind { file | directory }
 -- against the fork point it would show the same additions again. An
 -- untracked file's diff is its whole contents as additions
 -- (RefreshAgentTreeDiff's "Untracked files"), and both refusals above apply
--- to those contents exactly as they apply to any other diff.
+-- to those contents exactly as they apply to any other diff. An untracked
+-- file larger than config.agent_tree_diff_max_bytes has a larger diff still,
+-- so it is refused before git reads it: binary when a NUL byte is among its
+-- first 8000 bytes (git's own test), too_large otherwise.
 enum DiffRefusal { binary | too_large }
 
 -- Which writer set the pane's current notice. The pane shows one notice at a

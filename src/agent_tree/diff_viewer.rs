@@ -146,12 +146,18 @@ pub fn file_diff(
     let Some(mut args) = source.git_args(&["--no-renames"]) else {
         return Ok(None);
     };
+    let untracked_here = source.includes_untracked() && untracked.contains(path);
+    if untracked_here {
+        if let Some(refusal) = oversize_refusal(&Path::new(&root).join(path)) {
+            return Ok(Some(FileDiff::new(path, FileDiffContent::Refused(refusal))));
+        }
+    }
     let diff = match source {
         // An untracked file is invisible to a diff against the index or a
         // commit, so its diff is taken against nothing: every line an
         // addition. `--no-index` exits 1 when the sides differ, which is the
         // whole point here.
-        _ if source.includes_untracked() && untracked.contains(path) => {
+        _ if untracked_here => {
             let output = git_in(
                 runner,
                 &root,
@@ -190,6 +196,31 @@ pub fn file_diff(
         FileDiffContent::Shown(diff)
     };
     Ok(Some(FileDiff::new(path, content)))
+}
+
+/// How many leading bytes git reads to decide a file is binary.
+const BINARY_SNIFF_BYTES: usize = 8000;
+
+/// The refusal for an untracked file too large to diff, decided from the file
+/// alone so git never reads it into memory. `None` for a file within the cap,
+/// or one that cannot be read, which git then reports on.
+fn oversize_refusal(file: &Path) -> Option<DiffRefusal> {
+    use std::io::Read;
+    let len = std::fs::metadata(file).ok()?.len();
+    if usize::try_from(len).is_ok_and(|len| len <= DIFF_MAX_BYTES) {
+        return None;
+    }
+    let mut head = Vec::with_capacity(BINARY_SNIFF_BYTES);
+    std::fs::File::open(file)
+        .ok()?
+        .take(BINARY_SNIFF_BYTES as u64)
+        .read_to_end(&mut head)
+        .ok()?;
+    Some(if head.contains(&0) {
+        DiffRefusal::Binary
+    } else {
+        DiffRefusal::TooLarge
+    })
 }
 
 /// `args` with every path after `--` read as itself: an open path is a file

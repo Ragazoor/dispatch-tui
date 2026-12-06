@@ -76,6 +76,55 @@ fn an_untracked_file_too_large_to_show_is_refused() {
     );
 }
 
+/// A file over the cap is refused on its size alone, before git reads it
+/// into memory: a growing log would otherwise be read whole every tick.
+#[test]
+fn an_untracked_file_over_the_cap_is_refused_without_asking_git() {
+    let repo = TestRepo::new();
+    repo.write("huge.log", &"x\n".repeat(DIFF_MAX_BYTES));
+    let runner = crate::process::MockProcessRunner::new(vec![]);
+
+    let diff = file_diff(
+        repo.root(),
+        &ChangeSource::Unstaged,
+        Path::new("huge.log"),
+        &untracked_set(&["huge.log"]),
+        &runner,
+    )
+    .expect("file_diff")
+    .expect("a refusal");
+
+    assert_eq!(
+        diff.content,
+        FileDiffContent::Refused(DiffRefusal::TooLarge)
+    );
+    assert!(runner.recorded_calls().is_empty());
+}
+
+/// Refusing on size first must not turn a binary file into a too-large one:
+/// a NUL among its first bytes is git's own test for binary.
+#[test]
+fn an_untracked_binary_file_over_the_cap_still_reads_as_binary() {
+    let repo = TestRepo::new();
+    let mut bytes = vec![0u8; 16];
+    bytes.extend(std::iter::repeat_n(b'x', DIFF_MAX_BYTES + 1));
+    repo.write_bytes("blob.bin", &bytes);
+    let runner = crate::process::MockProcessRunner::new(vec![]);
+
+    let diff = file_diff(
+        repo.root(),
+        &ChangeSource::Unstaged,
+        Path::new("blob.bin"),
+        &untracked_set(&["blob.bin"]),
+        &runner,
+    )
+    .expect("file_diff")
+    .expect("a refusal");
+
+    assert_eq!(diff.content, FileDiffContent::Refused(DiffRefusal::Binary));
+    assert!(runner.recorded_calls().is_empty());
+}
+
 /// Unstaged work shows the unstaged hunk only — never staged lines under
 /// a row that exists because of an unstaged one.
 #[test]
