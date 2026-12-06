@@ -18,6 +18,7 @@ pub(super) use super::types::{
 };
 
 mod archived;
+mod complete_rows;
 mod crud;
 // `pub(super)` so the handler tests under `handlers::tests` can reach
 // `dispatched_text`, the success wording `task_dispatch` pins.

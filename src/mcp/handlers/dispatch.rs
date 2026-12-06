@@ -1405,7 +1405,8 @@ fn list_read_kinds(tool_name: &str) -> &'static [&'static str] {
 /// shared store (`mcp-task-tools.allium: ToolsWaitForCompleteRows`).
 const STORE_FREE_TOOLS: &[&str] = &["usage-limit_read", "keybinding_search", "keybinding_set"];
 
-const ROWS_INCOMPLETE: &str = "The shared store is not connected, or its rows have not all \
+pub(super) const ROWS_INCOMPLETE: &str =
+    "The shared store is not connected, or its rows have not all \
 arrived yet, so this call was not run: nothing was read or changed. Call it again shortly.";
 
 fn needs_complete_rows(tool_name: &str) -> bool {

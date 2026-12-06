@@ -45,6 +45,18 @@ pub trait RowsComplete {
     }
 }
 
+/// Run `read` and say whether it read complete rows: complete before and
+/// after, under the same seeding (`sync.allium: board_rows_complete()`).
+pub async fn read_whole<T>(
+    rows: &(impl RowsComplete + ?Sized),
+    read: impl std::future::Future<Output = T>,
+) -> (T, bool) {
+    let before = rows.seeding().await;
+    let value = read.await;
+    let complete = before.is_some() && rows.seeding().await == before;
+    (value, complete)
+}
+
 /// The reads a board performs to draw itself.
 ///
 /// Read-only by construction: the supertraits are the read halves of the

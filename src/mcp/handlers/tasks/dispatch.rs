@@ -2,12 +2,10 @@ use serde_json::{json, Value};
 
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
-use crate::models::{
-    DispatchOrigin, DispatchRequest, DispatchRequestId, DispatchRequestState, DispatchResult,
-    TaskId,
-};
+use crate::models::{DispatchOrigin, DispatchRequest, DispatchRequestState, DispatchResult, Task};
 use crate::store::RequestDispatchAnswer;
 
+use super::complete_rows::{current_task_ref, wait_for_row, CallSeeding, Waited};
 use super::{
     parse_args, service_err_to_response, DispatchTaskArgs, JsonRpcResponse, INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -19,6 +17,7 @@ pub(crate) async fn handle_dispatch_task(
     identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
+    let seeding = CallSeeding::now(state).await;
     let parsed = match parse_args::<DispatchTaskArgs>(&id, args) {
         Ok(a) => a,
         Err(resp) => return resp,
@@ -42,9 +41,14 @@ pub(crate) async fn handle_dispatch_task(
 
     let task = match state.task_svc.get_task(task_id).await {
         Ok(t) => t,
-        Err(e) => return service_err_to_response(id, e),
+        Err(e) => {
+            return seeding
+                .refusal(state, id.clone(), service_err_to_response(id, e))
+                .await
+        }
     };
     let epic_id = task.epic_id;
+    let hidden = super::super::hidden::HiddenHere::load(state).await;
 
     // Subscribed BEFORE the request is written, so no change to the row can
     // land between writing it and starting to wait on it.
@@ -75,7 +79,7 @@ pub(crate) async fn handle_dispatch_task(
     let request = match answer {
         Ok(RequestDispatchAnswer::Requested(request)) => request,
         Ok(RequestDispatchAnswer::Refused(why)) => {
-            return refused_response(state, id, task_id, why).await
+            return refused_response(state, id, &task, why).await
         }
         Err(e) => return service_err_to_response(id, e),
     };
@@ -84,8 +88,16 @@ pub(crate) async fn handle_dispatch_task(
         state.notify_epic_changed(eid);
     }
 
-    let row = match wait_for_request(state, request, &mut changes).await {
-        Ok(row) => row,
+    let waited = wait_for_row(
+        state,
+        state.dispatch_task_wait_cap,
+        &mut changes,
+        || state.db.dispatch_request(request),
+        DispatchRequest::is_open,
+    )
+    .await;
+    let waited = match waited {
+        Ok(waited) => waited,
         Err(e) => {
             return JsonRpcResponse::err(
                 id,
@@ -95,11 +107,22 @@ pub(crate) async fn handle_dispatch_task(
         }
     };
     // Read after the launch: the agent that runs the task is named.
-    let task_ref = super::super::types::task_ref(state, task_id).await;
+    let task_ref = current_task_ref(state, task_id, task.reference()).await;
     // mcp-task-tools.allium: DispatchTaskViaMcp, "Starting hidden work warns".
-    let warning = super::super::hidden::HiddenHere::load(state)
-        .await
-        .start_warning(&task, &task_ref);
+    let warning = hidden.start_warning(&task, &task_ref);
+    let row = match waited {
+        Waited::Seen(row) => row,
+        Waited::RowsIncomplete => {
+            let text = format!(
+                "dispatch request #{} for {task_ref} was written, but the shared store is not \
+                 connected or its rows have not all arrived, so its state is unknown; it carries \
+                 on without this call. Once the store is back, call task_search(task_id={}) to \
+                 see how it ends.{warning}",
+                request.0, task_id.0
+            );
+            return JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}));
+        }
+    };
     match row {
         Some(row) if row.state == DispatchRequestState::Dispatched => {
             let text = match (row.worktree.as_deref(), row.tmux_window.as_ref()) {
@@ -150,42 +173,27 @@ pub(crate) async fn handle_dispatch_task(
     }
 }
 
-/// Wait for `request` to finish, for at most the state's wait cap
-/// (`config.dispatch_task_wait_cap`). Wakes on the subscription's change
-/// signal, never on a timer of its own. Returns the row as last seen, or the
-/// error of a row this board cannot decode, at once.
-async fn wait_for_request(
-    state: &McpState,
-    request: DispatchRequestId,
-    changes: &mut tokio::sync::watch::Receiver<u64>,
-) -> anyhow::Result<Option<DispatchRequest>> {
-    let until = tokio::time::Instant::now() + state.dispatch_task_wait_cap;
-    loop {
-        let row = state.db.dispatch_request(request).await?;
-        if row.as_ref().is_some_and(|r| !r.is_open()) {
-            return Ok(row);
-        }
-        match tokio::time::timeout_at(until, changes.changed()).await {
-            Ok(Ok(())) => continue,
-            // The cap passed, or the rows' sender is gone (the board is going
-            // away): answer with what is known.
-            Ok(Err(_)) | Err(_) => return Ok(row),
-        }
-    }
-}
-
 /// The error for a refused request. "Not in backlog" when the task holds
 /// another status now — the same error a task that was already running
 /// gets — and the module's own reason otherwise (its worktree
 /// is on another machine, an open request already exists, or the epic runs
-/// its limit).
+/// its limit). A task the rows cannot show again gets the module's reason.
 async fn refused_response(
     state: &McpState,
     id: Option<Value>,
-    task_id: TaskId,
+    task: &Task,
     why: String,
 ) -> JsonRpcResponse {
-    let (current, task_ref) = match state.task_svc.get_task(task_id).await {
+    let (read, complete) =
+        crate::store::read_whole(&*state.db, state.task_svc.get_task(task.id)).await;
+    if !complete {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            format!("{} cannot be dispatched: {why}", task.reference()),
+        );
+    }
+    let (current, task_ref) = match read {
         Ok(t) => (t.status, t.reference()),
         Err(e) => return service_err_to_response(id, e),
     };

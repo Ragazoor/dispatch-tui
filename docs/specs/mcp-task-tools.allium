@@ -188,6 +188,21 @@ rule ToolsWaitForCompleteRows {
     -- resources/list and resources/read (ListContextResourcesViaMcp and its
     -- read) read tasks and learnings, so they are refused the same way, as a
     -- JSON-RPC error with the same text.
+    --
+    -- The check runs once, at call entry. A tool that reads the rows again
+    -- after it has written (task_dispatch's wait, session_wrap-up's rebase
+    -- wait, session_exit's settle) trusts such a read only when the rows
+    -- were complete before and after it under the same seeding
+    -- (sync.allium: board_rows_complete()). A read that was not complete
+    -- says nothing: it is never taken as a missing row or a row still
+    -- open, and the request it looked for is never called absent. The same
+    -- holds for the reads these three tools make between the entry check
+    -- and their write: when the rows stopped being complete since the call
+    -- began, a refusal those reads would give (not found, not running, no
+    -- worktree) is replaced by the not-connected error above, which is
+    -- still true: nothing was written. Each of
+    -- those tools says what it answers then (DispatchTaskViaMcp,
+    -- WrapUpViaMcp, ExitSessionViaMcp).
     ensures: StoreNotConnectedError()
 
     @guidance
@@ -195,7 +210,13 @@ rule ToolsWaitForCompleteRows {
         -- new tool waits for complete rows unless it is added there.
         -- Asserted by a_store_tool_is_refused_while_the_rows_are_incomplete,
         -- context_resources_are_refused_while_the_rows_are_incomplete and
-        -- a_store_free_tool_answers_while_the_rows_are_incomplete.
+        -- a_store_free_tool_answers_while_the_rows_are_incomplete. Past the
+        -- entry check: dispatch_task_names_no_state_when_the_rows_are_incomplete_at_the_cap,
+        -- dispatch_task_waits_through_a_reconnect_and_answers_with_the_row,
+        -- dispatch_task_on_rows_dropped_past_the_gate_says_not_connected,
+        -- wrap_up_rebase_names_no_state_when_the_rows_are_incomplete_at_the_end,
+        -- an_unanswered_exit_session_on_incomplete_rows_claims_neither_outcome
+        -- and an_exit_session_this_board_refused_to_send_did_not_take_effect.
 }
 
 -- == MCP Task Tools ==
@@ -1603,7 +1624,9 @@ rule DispatchTaskViaMcp {
         -- running would produce, naming the status the task actually holds
         -- now; a task whose worktree is on another machine, that still has
         -- an open request, or whose orchestrated epic already runs its limit
-        -- on this machine, is refused with that reason instead. An
+        -- on this machine, is refused with that reason instead. A refused
+        -- request whose task the board cannot read again from complete rows
+        -- is refused with the module's reason, never "not found". An
         -- orchestrator starts its epic's tasks with this tool, held to the
         -- same limit (orchestrators.allium: OrchestratorStartsATask).
         --
@@ -1614,7 +1637,11 @@ rule DispatchTaskViaMcp {
         -- still open) carries one more line: "Warning: <task ref> is in epic
         -- <id> (<title>), which the operator hid on this board; start hidden
         -- work only when the operator asks." A refused request has no
-        -- warning: nothing started.
+        -- warning: nothing started. Whether the task is hidden is read at
+        -- call entry, from complete rows, so a reconnect during the wait
+        -- does not drop the line; the task ref in an answer names the agent
+        -- that runs the task when complete rows show it, and is the ref read
+        -- at entry otherwise.
         --
         -- reason is the orchestrator's one line on why this task, now. From an
         -- orchestrator caller it is required, and the store writes it as the
@@ -1639,6 +1666,15 @@ rule DispatchTaskViaMcp {
         --     says that task_search shows how the request ends
         --     (GetTaskViaMcp's [Dispatch request] line). The dispatch carries
         --     on; nothing is cancelled when the wait ends.
+        --   - the rows not complete when the cap passes (a reconnect during
+        --     the wait): NOT an error either. The response gives the request
+        --     id, says the shared store is not connected or its rows have not
+        --     all arrived, so the request's state is unknown, that the
+        --     dispatch carries on, and that task_search shows how it ends
+        --     once the store is back. It names no state. While the rows are
+        --     incomplete the wait goes on: the reseed wakes it, and a row
+        --     read from complete rows answers as above
+        --     (ToolsWaitForCompleteRows).
         --   - a row this board holds but cannot decode: an INTERNAL_ERROR
         --     naming the request and the decode reason, at once
         --     (observability.allium: ReadByIdReportsAnUnreadableRequestRow).
@@ -2016,6 +2052,14 @@ rule WrapUpViaMcp {
         --     store unreachable): an INTERNAL_ERROR naming the request id
         --     and saying no token was issued and to call session_wrap-up again; a
         --     second request is refused while the first is still open.
+        --     The rows not complete when the wait ends (a reconnect during
+        --     it): an INTERNAL_ERROR naming the request id, saying the
+        --     shared store is not connected or its rows have not all
+        --     arrived, so whether the rebase finished is unknown, that no
+        --     token was issued, and to call session_wrap-up again once the
+        --     store is back. It names no state. While the rows are
+        --     incomplete the wait goes on, and a row read from complete rows
+        --     answers as above (ToolsWaitForCompleteRows).
         --     A row this board cannot decode: an INTERNAL_ERROR naming the
         --     request and the decode reason, at once, not "call again"
         --     (observability.allium: ReadByIdReportsAnUnreadableRequestRow).
@@ -2119,7 +2163,17 @@ rule ExitSessionViaMcp {
         -- response is the accepted one; no such row means it did not, and
         -- the response is an error saying the close did not take effect, the
         -- tmux session is still alive and the token is still valid, so call
-        -- session_exit again. Neither response claims a teardown that has
+        -- session_exit again. "No such row" is read only from complete rows
+        -- (ToolsWaitForCompleteRows). A call this board refused to send
+        -- because it was not connected (sync.allium:
+        -- AWriteWithNoConnectionIsRefused) did not land, so it gets the
+        -- did-not-take-effect error without a settle. A call that got no
+        -- answer while the rows are not complete cannot be settled: the
+        -- response is an error saying the shared store is not connected, so
+        -- this board cannot tell whether the close took effect; if it did,
+        -- the tmux session closes shortly; if not, call session_exit again
+        -- with the same token once the store is back. It claims neither
+        -- outcome. Neither response claims a teardown that has
         -- not happened. These reactions live in the response, which reaches
         -- every caller with or without the /wrap-up skill loaded, and in the
         -- skill's exit-session-errors reference file; the tool description

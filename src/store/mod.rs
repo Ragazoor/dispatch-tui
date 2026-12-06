@@ -16,7 +16,7 @@ pub use crate::models::{
     UsageQuery,
 };
 pub use crate::sync::{HostStore, IdentityCredentialStore, SubscriptionStore};
-pub use board_reads::{BoardReads, RowsComplete};
+pub use board_reads::{read_whole, BoardReads, RowsComplete};
 
 #[cfg(test)]
 mod tests;
@@ -1675,6 +1675,13 @@ impl Store {
                     dispatch_spacetime_module::blank_session_request(),
                 )
             });
+    }
+
+    /// Notice a drop: the rows stay in place but are no longer complete, as
+    /// between `ConnectionDropped` and the next clear.
+    #[cfg(test)]
+    pub(crate) fn notice_the_drop(&self) {
+        self.rows.mark_unseeded();
     }
 
     /// Drop the board's rows, as a lost connection does; the orchestrator

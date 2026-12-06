@@ -27,7 +27,15 @@ const SIGNAL_TIMEOUT: Duration = Duration::from_secs(5);
 /// An `McpState` whose `task_dispatch` waits at most `cap`, over an in-memory
 /// store, with a runner that panics on any subprocess.
 fn state_with_wait_cap(cap: Duration) -> (Arc<McpState>, Arc<dyn store::TaskStore>) {
-    let db: Arc<dyn store::TaskStore> = Arc::new(Store::open_in_memory().unwrap());
+    let (state, store) = state_and_store(cap);
+    (state, store)
+}
+
+/// [`state_with_wait_cap`], keeping the store's own handle so a test can
+/// drop and reseed its rows.
+fn state_and_store(cap: Duration) -> (Arc<McpState>, Arc<Store>) {
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let db: Arc<dyn store::TaskStore> = store.clone();
     let mut state = McpState::new(
         McpDeps {
             db: db.clone(),
@@ -43,7 +51,7 @@ fn state_with_wait_cap(cap: Duration) -> (Arc<McpState>, Arc<dyn store::TaskStor
         None,
     );
     state.dispatch_task_wait_cap = cap;
-    (Arc::new(state), db)
+    (Arc::new(state), store)
 }
 
 /// The task's request, once the handler running beside this test has written
@@ -370,4 +378,98 @@ async fn get_task_omits_the_line_when_there_is_no_request() {
     .await;
 
     assert!(!extract_response_text(&resp).contains("Dispatch request"));
+}
+
+// -- ToolsWaitForCompleteRows: reads after the entry check ------------------------------------
+
+/// The task_dispatch handler run directly, as the call runs once the entry
+/// check has passed.
+async fn dispatch_task_past_the_gate(state: &Arc<McpState>, task: TaskId) -> JsonRpcResponse {
+    super::super::super::tasks::handle_dispatch_task(
+        state,
+        Some(json!(1)),
+        &CallerIdentity::Session,
+        json!({ "task_id": task.0 }),
+    )
+    .await
+}
+
+/// A drop noticed during the wait: the rows the wait reads are not complete
+/// when the cap passes, so the answer names the request and no state.
+#[tokio::test]
+async fn dispatch_task_names_no_state_when_the_rows_are_incomplete_at_the_cap() {
+    let (state, store) = state_and_store(Duration::ZERO);
+    let task = create_task_fixture(&state).await;
+    store.notice_the_drop();
+
+    let resp = dispatch_task_past_the_gate(&state, task).await;
+
+    assert!(resp.error.is_none(), "not an error: {:?}", resp.error);
+    let text = extract_response_text(&resp);
+    let db: Arc<dyn store::TaskStore> = store.clone();
+    let row = db
+        .latest_dispatch_request_for_task(task)
+        .await
+        .unwrap()
+        .expect("the request was written");
+    assert!(
+        text.contains(&format!("#{}", row.id.0)),
+        "the request: {text}"
+    );
+    assert!(text.contains("not connected"), "{text}");
+    assert!(text.contains("task_search"), "{text}");
+    assert!(
+        !text.contains("still requested"),
+        "no state from incomplete rows: {text}"
+    );
+}
+
+/// A reconnect during the wait: the rows are emptied, the host's reports land
+/// meanwhile, and the reseed wakes the wait, which answers with the row.
+#[tokio::test]
+async fn dispatch_task_waits_through_a_reconnect_and_answers_with_the_row() {
+    let (state, store) = state_and_store(crate::mcp::DISPATCH_TASK_WAIT_CAP);
+    let task = create_task_fixture(&state).await;
+    let db: Arc<dyn store::TaskStore> = store.clone();
+
+    let handle = dispatch_task_call(&state, task);
+    let row = request_written_for(&db, task).await;
+    let held = store.lose_the_connection();
+    assert!(db.claim_dispatch_request(row.id).await.unwrap());
+    assert!(db
+        .report_dispatch_provisioned(
+            row.id,
+            "/repo/.worktrees/1-t",
+            &TmuxWindow::for_task(task),
+            false
+        )
+        .await
+        .unwrap());
+    store.finish_the_reseed(&held);
+
+    let text = extract_response_text(&answer(handle).await);
+    assert!(text.contains("/repo/.worktrees/1-t"), "{text}");
+}
+
+/// The rows dropped after the entry check and before the write: the task
+/// read that follows is not complete, so the answer is "not connected", never
+/// "not found", and nothing is written.
+#[tokio::test]
+async fn dispatch_task_on_rows_dropped_past_the_gate_says_not_connected() {
+    let (state, store) = state_and_store(Duration::ZERO);
+    let task = create_task_fixture(&state).await;
+    store.lose_the_connection();
+
+    let resp = dispatch_task_past_the_gate(&state, task).await;
+
+    let text = error_message(&resp);
+    assert!(text.contains("not connected"), "{text}");
+    assert!(!text.contains("not found"), "{text}");
+    store.finish_the_reseed(&[]);
+    let db: Arc<dyn store::TaskStore> = store.clone();
+    assert!(db
+        .latest_dispatch_request_for_task(task)
+        .await
+        .unwrap()
+        .is_none());
 }

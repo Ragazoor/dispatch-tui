@@ -590,6 +590,17 @@ fn faultable_state() -> (
     Arc<dyn store::TaskStore>,
     Arc<MemoryReducerCaller>,
 ) {
+    let (state, db, caller, _) = faultable_state_with_rows();
+    (state, db, caller)
+}
+
+/// [`faultable_state`], keeping the rows so a test can notice a drop.
+fn faultable_state_with_rows() -> (
+    Arc<McpState>,
+    Arc<dyn store::TaskStore>,
+    Arc<MemoryReducerCaller>,
+    Arc<SharedRows>,
+) {
     let rows = Arc::new(SharedRows::new());
     // Every memory write lands in the rows at once: the subscription is
     // applied from the start.
@@ -605,7 +616,7 @@ fn faultable_state() -> (
     let dir = tempfile::tempdir().unwrap();
     let db: Arc<dyn store::TaskStore> = Arc::new(
         Store::new(
-            rows,
+            rows.clone(),
             caller.clone(),
             identity,
             clock,
@@ -615,7 +626,7 @@ fn faultable_state() -> (
         .with_memory_caller(caller.clone()),
     );
     let state = state_over_db(db.clone(), Duration::ZERO, 1);
-    (state, db, caller)
+    (state, db, caller, rows)
 }
 
 /// The call may or may not have landed. A reply lost AFTER the module applied
@@ -655,6 +666,82 @@ async fn an_unsent_exit_session_is_an_error_saying_the_token_is_still_valid() {
 
     let retry = exit_call(&state, task, &token, "done", None).await;
     assert_eq!(extract_response_text(&retry), "Session closed.");
+}
+
+// -- ToolsWaitForCompleteRows: reads after the entry check ------------------------------------
+
+/// The session_exit handler run directly, as the call runs once the entry
+/// check has passed.
+async fn exit_past_the_gate(state: &Arc<McpState>, task: TaskId, token: &str) -> JsonRpcResponse {
+    super::super::super::tasks::handle_exit_session(
+        state,
+        Some(json!(1)),
+        &CallerIdentity::Session,
+        json!({ "task_id": task.0, "token": token, "action": "done" }),
+    )
+    .await
+}
+
+/// No answer, and the rows are not complete: no row can say whether the
+/// close landed, so the answer claims neither outcome.
+#[tokio::test]
+async fn an_unanswered_exit_session_on_incomplete_rows_claims_neither_outcome() {
+    let (state, db, caller, rows) = faultable_state_with_rows();
+    let task = wrappable_task(&db).await;
+    let text = extract_response_text(&answer(wrap_up_call(&state, task, "done")).await);
+    caller.fail_next("request_exit_session", InjectedFault::Unsent);
+    rows.mark_unseeded();
+
+    let message = error_message(&exit_past_the_gate(&state, task, &token_in(&text)).await);
+
+    assert!(message.contains("not connected"), "{message}");
+    assert!(message.contains("cannot tell"), "{message}");
+    assert!(!message.contains("did not take effect"), "{message}");
+    assert!(!message.contains("still valid"), "{message}");
+}
+
+/// A call this board refused to send did not land, whatever the rows hold.
+#[tokio::test]
+async fn an_exit_session_this_board_refused_to_send_did_not_take_effect() {
+    let (state, db, caller, rows) = faultable_state_with_rows();
+    let task = wrappable_task(&db).await;
+    let text = extract_response_text(&answer(wrap_up_call(&state, task, "done")).await);
+    caller.fail_next("request_exit_session", InjectedFault::NotConnected);
+    rows.mark_unseeded();
+
+    let message = error_message(&exit_past_the_gate(&state, task, &token_in(&text)).await);
+
+    assert!(message.contains("did not take effect"), "{message}");
+}
+
+/// A drop noticed during the rebase wait: the rows are not complete when the
+/// wait ends, so the answer names the request, issues no token and names no
+/// state.
+#[tokio::test]
+async fn wrap_up_rebase_names_no_state_when_the_rows_are_incomplete_at_the_end() {
+    let (state, db, _, rows) = faultable_state_with_rows();
+    let task = wrappable_task(&db).await;
+    rows.mark_unseeded();
+
+    let resp = super::super::super::tasks::handle_wrap_up(
+        &state,
+        Some(json!(1)),
+        &CallerIdentity::Session,
+        json!({ "task_id": task.0, "action": "rebase" }),
+    )
+    .await;
+
+    let message = error_message(&resp);
+    let row = db
+        .session_requests()
+        .await
+        .into_iter()
+        .find(|r| r.task_id == task)
+        .expect("the request was written");
+    assert!(message.contains(&format!("#{}", row.id.0)), "{message}");
+    assert!(message.contains("not connected"), "{message}");
+    assert!(message.contains("no exit token"), "{message}");
+    assert!(!message.contains("still requested"), "{message}");
 }
 
 // -- task_update status="done" -------------------------------------------------------------------

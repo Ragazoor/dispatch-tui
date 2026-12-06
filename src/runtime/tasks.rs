@@ -1097,7 +1097,7 @@ impl TuiRuntime {
                 unreadable,
             ),
             complete,
-        ) = Self::read_whole(db, async {
+        ) = crate::store::read_whole(db, async {
             (
                 db.list_all().await,
                 db.unseen_task_ids().await,
@@ -1135,18 +1135,6 @@ impl TuiRuntime {
             ),
         ];
         (messages, requests)
-    }
-
-    /// Run `read` and say whether it read complete rows: complete before and
-    /// after, under the same seeding (`sync.allium: board_rows_complete()`).
-    pub(crate) async fn read_whole<T>(
-        db: &dyn crate::store::BoardReads,
-        read: impl std::future::Future<Output = T>,
-    ) -> (T, bool) {
-        let before = db.seeding().await;
-        let value = read.await;
-        let complete = before.is_some() && db.seeding().await == before;
-        (value, complete)
     }
 
     /// Spawn a single-task reload. Sends `TaskMessage::Updated` on success.

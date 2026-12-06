@@ -325,14 +325,14 @@ mod epic_refresh_carries_completeness {
     #[tokio::test]
     async fn a_read_across_a_reseed_is_not_complete() {
         let db = test_db().await;
-        let (_, complete) = crate::runtime::TuiRuntime::read_whole(&*db, async {
+        let (_, complete) = crate::store::read_whole(&*db, async {
             let held = db.lose_the_connection();
             db.finish_the_reseed(&held);
         })
         .await;
         assert!(!complete);
 
-        let (_, complete) = crate::runtime::TuiRuntime::read_whole(&*db, async {}).await;
+        let (_, complete) = crate::store::read_whole(&*db, async {}).await;
         assert!(complete);
     }
 }

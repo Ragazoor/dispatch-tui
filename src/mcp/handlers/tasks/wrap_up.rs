@@ -7,6 +7,7 @@ use crate::models::{
 };
 use crate::store::SessionRequestAnswer;
 
+use super::complete_rows::{current_task_ref, wait_for_row, CallSeeding, Waited};
 use super::{
     fetch_caller_task, parse_args, service_err_to_response, ExitSessionArgs, JsonRpcResponse,
     WrapUpAction, WrapUpArgs, INTERNAL_ERROR, INVALID_PARAMS,
@@ -88,30 +89,6 @@ fn wrap_up_complete(
     )
 }
 
-/// Wait for `request` to finish, for at most the state's wait cap
-/// ([`crate::mcp::WRAP_UP_WAIT_CAP`]). Wakes on the subscription's change
-/// signal, never on a timer of its own. Returns the row as last seen, or the
-/// error of a row this board cannot decode, at once.
-async fn wait_for_session_request(
-    state: &McpState,
-    request: SessionRequestId,
-    changes: &mut tokio::sync::watch::Receiver<u64>,
-) -> anyhow::Result<Option<SessionRequest>> {
-    let until = tokio::time::Instant::now() + state.wrap_up_wait_cap;
-    loop {
-        let row = state.db.session_request(request).await?;
-        if row.as_ref().is_some_and(|r| !r.is_open()) {
-            return Ok(row);
-        }
-        match tokio::time::timeout_at(until, changes.changed()).await {
-            Ok(Ok(())) => continue,
-            // The cap passed, or the rows' sender is gone (the board is going
-            // away): answer with what is known.
-            Ok(Err(_)) | Err(_) => return Ok(row),
-        }
-    }
-}
-
 /// Shapes the outcome of a rebase request row (`WrapUpRebase` in
 /// `docs/specs/pr-workflow.allium`) into a JSON-RPC response. The git work, the
 /// `Conflict` sub_status and the report are this board's host and the module's;
@@ -119,16 +96,37 @@ async fn wait_for_session_request(
 async fn answer_rebase(
     state: &McpState,
     id: Option<Value>,
-    task_id: TaskId,
+    task: &Task,
     request: SessionRequestId,
     changes: &mut tokio::sync::watch::Receiver<u64>,
 ) -> JsonRpcResponse {
-    let row = wait_for_session_request(state, request, changes).await;
+    let task_id = task.id;
+    let waited = wait_for_row(
+        state,
+        state.wrap_up_wait_cap,
+        changes,
+        || state.db.session_request(request),
+        SessionRequest::is_open,
+    )
+    .await;
     // The module sets the Conflict flag with a failed report, and the host's
     // refresh follows the row; nudge the board to re-read the task now.
     state.notify_task_changed(task_id);
-    let row = match row {
-        Ok(row) => row,
+    let task_ref = current_task_ref(state, task_id, task.reference()).await;
+    let row = match waited {
+        Ok(Waited::Seen(row)) => row,
+        Ok(Waited::RowsIncomplete) => {
+            return JsonRpcResponse::err(
+                id,
+                INTERNAL_ERROR,
+                format!(
+                    "wrap_up request #{} for {task_ref}: the shared store is not connected or its \
+                     rows have not all arrived, so whether the rebase finished is unknown, and no \
+                     exit token was issued. Call session_wrap-up again once the store is back.",
+                    request.0
+                ),
+            )
+        }
         Err(e) => {
             return JsonRpcResponse::err(
                 id,
@@ -139,7 +137,6 @@ async fn answer_rebase(
     };
     match row {
         Some(row) if row.state == SessionRequestState::Done => {
-            let task_ref = super::super::types::task_ref(state, task_id).await;
             wrap_up_complete(id, &task_ref, WrapUpAction::Rebase, request)
         }
         Some(row) if row.state == SessionRequestState::Failed => {
@@ -160,11 +157,10 @@ async fn answer_rebase(
                 id,
                 INTERNAL_ERROR,
                 format!(
-                    "wrap_up request #{} for {} is still {state_word} and no exit token was \
+                    "wrap_up request #{} for {task_ref} is still {state_word} and no exit token was \
                      issued. Wait a moment and call wrap_up again — a second request is refused \
                      while this one is still open.",
                     request.0,
-                    super::super::types::task_ref(state, task_id).await
                 ),
             )
         }
@@ -177,6 +173,7 @@ pub(crate) async fn handle_wrap_up(
     _identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
+    let seeding = CallSeeding::now(state).await;
     let parsed = match parse_args::<WrapUpArgs>(&id, args) {
         Ok(a) => a,
         Err(resp) => return resp,
@@ -185,7 +182,7 @@ pub(crate) async fn handle_wrap_up(
 
     let task = match validate_wrap_up_request(state, &id, parsed.task_id).await {
         Ok(t) => t,
-        Err(resp) => return resp,
+        Err(resp) => return seeding.refusal(state, id, resp).await,
     };
 
     // For rebase the worktree path names a branch (the rebase needs one):
@@ -228,7 +225,7 @@ pub(crate) async fn handle_wrap_up(
         WrapUpAction::Done | WrapUpAction::Pr => {
             wrap_up_complete(id, &task.reference(), parsed.action, request)
         }
-        WrapUpAction::Rebase => answer_rebase(state, id, task.id, request, &mut changes).await,
+        WrapUpAction::Rebase => answer_rebase(state, id, &task, request, &mut changes).await,
     }
 }
 
@@ -261,6 +258,7 @@ pub(crate) async fn handle_exit_session(
     identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
+    let seeding = CallSeeding::now(state).await;
     let parsed = match parse_args::<ExitSessionArgs>(&id, args) {
         Ok(a) => a,
         Err(resp) => return resp,
@@ -269,7 +267,7 @@ pub(crate) async fn handle_exit_session(
 
     let task = match fetch_caller_task(&*state.db, &id, task_id).await {
         Ok(t) => t,
-        Err(resp) => return resp,
+        Err(resp) => return seeding.refusal(state, id, resp).await,
     };
 
     // Checked here, before any call: there is nothing to ask the module
@@ -309,19 +307,56 @@ pub(crate) async fn handle_exit_session(
         // agent's own window, so a reply that waited would never be read.
         Ok(SessionRequestAnswer::Requested(_)) => session_closed(state, id, &task),
         Ok(SessionRequestAnswer::Refused(why)) => JsonRpcResponse::err(id, INVALID_PARAMS, why),
-        Err(_) if settled_request(state, task_id, token).await => session_closed(state, id, &task),
-        Err(e) => {
-            tracing::warn!(task_id = task_id.0, "exit_session got no answer: {e}");
-            JsonRpcResponse::err(
+        Err(e) => unanswered_exit(state, id, &task, token, e).await,
+    }
+}
+
+/// A close that got no answer, settled from the rows (`ExitSessionViaMcp`):
+/// a row that consumed `token` means it landed; a call this board refused to
+/// send, or complete rows without such a row, mean it did not; incomplete
+/// rows cannot tell.
+async fn unanswered_exit(
+    state: &McpState,
+    id: Option<Value>,
+    task: &Task,
+    token: SessionRequestId,
+    e: crate::service::ServiceError,
+) -> JsonRpcResponse {
+    let refused_to_send = matches!(&e, crate::service::ServiceError::Internal(err) if crate::sync::NotConnected::is(err));
+    if !refused_to_send {
+        let (settled, complete) =
+            crate::store::read_whole(&*state.db, settled_request(state, task.id, token)).await;
+        if settled {
+            return session_closed(state, id, task);
+        }
+        if !complete {
+            tracing::warn!(
+                task_id = task.id.0,
+                "exit_session got no answer and the rows are incomplete: {e}"
+            );
+            return JsonRpcResponse::err(
                 id,
                 INTERNAL_ERROR,
                 format!(
-                    "exit_session got no answer from the shared store and the close did not \
-                     take effect: {} is unchanged, your tmux session is still alive and the \
-                     token is still valid — call session_exit again.",
+                    "exit_session got no answer from the shared store, and the store is not \
+                     connected or its rows have not all arrived, so this board cannot tell \
+                     whether the close took effect for {}. If it did, your tmux session closes \
+                     shortly; if not, call session_exit again with the same token once the store \
+                     is back.",
                     task.reference()
                 ),
-            )
+            );
         }
     }
+    tracing::warn!(task_id = task.id.0, "exit_session got no answer: {e}");
+    JsonRpcResponse::err(
+        id,
+        INTERNAL_ERROR,
+        format!(
+            "exit_session got no answer from the shared store and the close did not \
+             take effect: {} is unchanged, your tmux session is still alive and the \
+             token is still valid — call session_exit again.",
+            task.reference()
+        ),
+    )
 }
