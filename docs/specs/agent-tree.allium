@@ -1792,7 +1792,9 @@ rule RefreshAgentTree {
         -- commit against — and returns either the parsed set of GitFileChanges
         -- or a failure.
         -- changed_tree(changes) derives (path, kind) entries for every changed
-        -- path and each of its ancestor directories, deduplicated, then merges
+        -- path and each of its ancestor directories, deduplicated by path and
+        -- kind together (a file deleted and a directory added at its path are
+        -- two entries, two rows, each opening its own diff), then merges
         -- every single-child directory chain into one entry whose path is the
         -- whole chain — see NoSingleChildDirectoryChains. Merging happens
         -- while the entries are being derived, before anything is rendered, so

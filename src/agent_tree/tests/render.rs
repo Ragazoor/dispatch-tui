@@ -964,3 +964,41 @@ fn switching_to_a_fresh_tree_shows_the_cursor_on_its_first_row() {
         "the first row must carry the cursor highlight:\n{out}"
     );
 }
+
+/// A file and a directory of the same name are sibling rows the widget must
+/// tell apart: one shared identifier made it drop them, and each must open
+/// its own diff.
+#[test]
+fn a_file_and_a_directory_of_the_same_name_both_show_and_open() {
+    let mut rig = KeyRig::new(&[deleted("foo"), added("foo/bar.rs")]);
+
+    let out = render_rig(&mut rig);
+    assert!(out.contains("foo [Deleted]"), "{out}");
+    assert!(out.contains("bar.rs [Added]"), "{out}");
+
+    for _ in 0..3 {
+        if rig.selected().last().map(String::as_str) == Some("bar.rs") {
+            break;
+        }
+        rig.press(KeyCode::Char('j'));
+    }
+    assert_eq!(rig.press(KeyCode::Char(' ')), KeyAction::DiffSetChanged);
+    assert!(
+        rig.state.is_diff_open(Path::new("foo/bar.rs")),
+        "{:?}",
+        rig.selected()
+    );
+
+    for _ in 0..3 {
+        if rig.selected() == vec!["foo".to_string()] {
+            break;
+        }
+        rig.press(KeyCode::Char('k'));
+    }
+    assert_eq!(rig.press(KeyCode::Char(' ')), KeyAction::DiffSetChanged);
+    assert!(
+        rig.state.is_diff_open(Path::new("foo")),
+        "{:?}",
+        rig.selected()
+    );
+}

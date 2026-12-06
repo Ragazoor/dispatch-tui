@@ -10,7 +10,7 @@ use anyhow::Result;
 use tui_tree_widget::TreeState;
 
 use crate::agent_tree::changes::{BranchRead, ChangeSource};
-use crate::agent_tree::model::{TreeNode, TreeNodeKind};
+use crate::agent_tree::model::{widget_id, TreeNode, TreeNodeKind};
 use crate::agent_tree::render::agents::{AgentRow, AgentsSection};
 use crate::agent_tree::render::commits::CommitsSection;
 use crate::agent_tree::render::epic::EpicSection;
@@ -455,11 +455,19 @@ impl RenderState {
         if self.is_visible_row(root, &selected) {
             return;
         }
-        let path: Vec<&str> = selected.iter().flat_map(|id| id.split('/')).collect();
+        let path: Vec<&str> = selected
+            .iter()
+            .flat_map(|id| id.split('/'))
+            .filter(|segment| !segment.is_empty())
+            .collect();
         let target = root
             .row_at_path(&path)
             .filter(|ids| self.is_visible_row(root, ids))
-            .or_else(|| root.children.first().map(|row| vec![row.name.clone()]))
+            .or_else(|| {
+                root.children
+                    .first()
+                    .map(|row| vec![widget_id(&root.children, row)])
+            })
             .unwrap_or_default();
         self.tree_state.select(target);
     }
@@ -576,7 +584,7 @@ impl RenderState {
             if child.kind != TreeNodeKind::Directory {
                 continue;
             }
-            path.push(child.name.clone());
+            path.push(widget_id(children, child));
             // `path` is the widget's key, and joining its elements gives the
             // row's relative path — which is the stable key, see
             // `user_collapsed`. A merged name contributes several components,

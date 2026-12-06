@@ -16,7 +16,7 @@ use ratatui::widgets::{Block, Borders};
 use ratatui::Frame;
 use tui_tree_widget::{Tree, TreeItem};
 
-use crate::agent_tree::model::{FileChange, TreeNode, TreeNodeKind};
+use crate::agent_tree::model::{widget_id, FileChange, TreeNode, TreeNodeKind};
 use crate::agent_tree::render::agents::{border_style, render_agents};
 use crate::agent_tree::render::commits::{render_commits, short_id};
 use crate::agent_tree::state::{Focus, RenderState, Source};
@@ -146,11 +146,12 @@ struct ItemContext<'a> {
 
 fn node_to_item(
     node: &TreeNode,
+    id: String,
     path: &mut Vec<String>,
     parent: &Path,
     ctx: &ItemContext<'_>,
 ) -> Option<TreeItem<'static, String>> {
-    path.push(node.name.clone());
+    path.push(id.clone());
     // `relative` names this node below the root, which is exactly the shape the
     // open set holds — see `RenderState::open_diffs`. Joined from the parent
     // rather than pushed onto a shared accumulator: a chain-merged directory's
@@ -165,10 +166,10 @@ fn node_to_item(
     let collapsed = node.kind == TreeNodeKind::Directory && !ctx.opened.contains(path);
     let label = node_label(node, diff_open, collapsed);
     let item = match node.kind {
-        TreeNodeKind::File => Some(TreeItem::new_leaf(node.name.clone(), label)),
+        TreeNodeKind::File => Some(TreeItem::new_leaf(id, label)),
         TreeNodeKind::Directory => {
             let children = to_items(&node.children, path, &relative, ctx);
-            match TreeItem::new(node.name.clone(), label, children) {
+            match TreeItem::new(id, label, children) {
                 Ok(item) => Some(item),
                 Err(e) => {
                     tracing::warn!(
@@ -193,7 +194,7 @@ fn to_items(
 ) -> Vec<TreeItem<'static, String>> {
     children
         .iter()
-        .filter_map(|node| node_to_item(node, path, parent, ctx))
+        .filter_map(|node| node_to_item(node, widget_id(children, node), path, parent, ctx))
         .collect()
 }
 
@@ -201,9 +202,10 @@ fn to_items(
 /// itself is not rendered as a wrapping item — its children become the
 /// top-level list, like a normal file browser.
 ///
-/// A node is identified by its own `name` verbatim, which is all the widget
-/// requires (identifiers must be unique among siblings only — it already
-/// scopes lookups by the chain of ancestor identifiers). A chain-merged
+/// A node is identified by [`widget_id`]: its own `name`, with a trailing
+/// separator only on a directory that shares a sibling file's name. The widget
+/// requires identifiers unique among siblings only — it already scopes lookups
+/// by the chain of ancestor identifiers. A chain-merged
 /// directory's name is a whole route, so an identifier is NOT always one path
 /// component and a node's widget key is not always its path segments: the key
 /// `["a/b"]` and the segments `["a", "b"]` name the same node. What does hold

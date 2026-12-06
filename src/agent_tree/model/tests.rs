@@ -722,3 +722,42 @@ fn path_not_strictly_below_the_root_is_dropped() {
     let names: Vec<&str> = tree.children.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, vec!["inside.rs"]);
 }
+
+/// A file deleted and a directory of the same name added are two changes,
+/// and both must show (`AgentTreeIsGitDerived`): matching a child by name
+/// alone filed `foo/bar.rs` under the deleted file, where no row showed it.
+#[test]
+fn a_file_replaced_by_a_directory_keeps_both_rows() {
+    let tree = build_tree(
+        &root(),
+        &[changed("foo", FileChange::Deleted), added("foo/bar.rs")],
+    );
+
+    let kinds: Vec<(&str, TreeNodeKind)> = tree
+        .children
+        .iter()
+        .map(|c| (c.name.as_str(), c.kind))
+        .collect();
+    assert_eq!(kinds.len(), 2, "{kinds:?}");
+    assert!(kinds.contains(&("foo", TreeNodeKind::File)), "{kinds:?}");
+    assert!(
+        kinds.contains(&("foo", TreeNodeKind::Directory)),
+        "{kinds:?}"
+    );
+    let dir = tree
+        .children
+        .iter()
+        .find(|c| c.kind == TreeNodeKind::Directory)
+        .unwrap();
+    assert_eq!(dir.children[0].name, "bar.rs");
+    assert_eq!(dir.children[0].badge, Some(FileChange::Added));
+}
+
+/// git can report one path twice; the widget needs identifiers unique among
+/// siblings, so a repeat must not become a second row.
+#[test]
+fn a_path_reported_twice_is_one_row() {
+    let tree = build_tree(&root(), &[added("a.rs"), added("a.rs")]);
+
+    assert_eq!(tree.children.len(), 1);
+}

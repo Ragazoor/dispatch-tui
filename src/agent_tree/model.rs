@@ -107,9 +107,10 @@ impl TreeNode {
             let (child, used) = node.children.iter().find_map(|child| {
                 let segments: Vec<&str> = child.name.split('/').collect();
                 let used = segments.len().min(rest.len());
-                (segments[..used] == rest[..used]).then_some((child, used))
+                let fits = child.kind == TreeNodeKind::Directory || used == rest.len();
+                (fits && segments[..used] == rest[..used]).then_some((child, used))
             })?;
-            ids.push(child.name.clone());
+            ids.push(widget_id(&node.children, child));
             rest = &rest[used..];
             node = child;
         }
@@ -137,9 +138,26 @@ impl TreeNode {
             current = current
                 .children
                 .iter()
-                .find(|c| c.name == segment.as_ref())?;
+                .find(|c| widget_id(&current.children, c) == segment.as_ref())?;
         }
         Some(current)
+    }
+}
+
+/// The tree widget's identifier for `child` among `siblings`: its name, or,
+/// for a directory that shares its name with a sibling file (a file deleted
+/// and a directory added in its place, or the reverse), its name with a
+/// trailing separator. The widget needs identifiers unique among siblings, and
+/// joining a key's elements as a path still gives the node's relative path.
+pub fn widget_id(siblings: &[TreeNode], child: &TreeNode) -> String {
+    let shares_a_files_name = child.kind == TreeNodeKind::Directory
+        && siblings
+            .iter()
+            .any(|s| s.kind == TreeNodeKind::File && s.name == child.name);
+    if shares_a_files_name {
+        format!("{}/", child.name)
+    } else {
+        child.name.clone()
     }
 }
 
@@ -401,6 +419,13 @@ fn insert_path(
     let name = head.to_string_lossy().into_owned();
 
     if rest.is_empty() {
+        let already = node
+            .children
+            .iter()
+            .any(|c| c.name == name && c.kind == TreeNodeKind::File);
+        if already {
+            return;
+        }
         node.children.push(TreeNode {
             name,
             kind: TreeNodeKind::File,
@@ -412,7 +437,11 @@ fn insert_path(
         return;
     }
 
-    let child_index = match node.children.iter().position(|c| c.name == name) {
+    let child_index = match node
+        .children
+        .iter()
+        .position(|c| c.name == name && c.kind == TreeNodeKind::Directory)
+    {
         Some(index) => index,
         None => {
             node.children.push(TreeNode {
