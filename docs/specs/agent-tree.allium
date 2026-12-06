@@ -2261,6 +2261,16 @@ rule AgentTreeDiffPaneFailureIsVisible {
         -- file to be open and it is open; what failed is showing it. The next
         -- toggle retries the split (SplitAgentTreeDiffPane) rather than
         -- requiring the user to open it again.
+        --
+        -- A failed write of the open set is raised through this rule too, and
+        -- does not stop the panes being made to agree with it: the split or
+        -- close still happens, and leaving the tree still retires the diff
+        -- pane (KillAgentTreeDiffPaneWithItsTree). The refresh tick rewrites
+        -- the open set, and the selected source, until what is recorded
+        -- matches the tree, starting with the empty set and the whole branch
+        -- the tree begins on; a write that lands clears its notice. The tick
+        -- only writes: it never splits or closes a pane, so a pane the user
+        -- closed stays closed.
 }
 
 rule RefreshAgentTreeDiff {

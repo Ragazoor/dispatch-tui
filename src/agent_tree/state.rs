@@ -205,6 +205,13 @@ pub struct RenderState {
     /// write lands. While it differs from [`Self::change_source`] the
     /// refresh tick writes again.
     pub(super) published_source: Option<ChangeSource>,
+    /// The open set as last written where the diff pane reads it; `None`
+    /// until a write lands. The tick rewrites it while it differs from
+    /// `open_diffs` (`AgentTreeDiffPaneFailureIsVisible`).
+    pub(super) published_open: Option<Vec<PathBuf>>,
+    /// The notice text of a failed open-set write, cleared with the notice
+    /// when a later write lands.
+    pub(super) open_publish_failure: Option<String>,
     /// The notice text of the last failed write of the source, so the retry
     /// that lands can clear that notice and no other.
     pub(super) publish_failure: Option<String>,
@@ -238,6 +245,8 @@ impl RenderState {
             pending_jump: None,
             pending_jump_reads: 0,
             published_source: None,
+            published_open: None,
+            open_publish_failure: None,
             publish_failure: None,
         }
     }

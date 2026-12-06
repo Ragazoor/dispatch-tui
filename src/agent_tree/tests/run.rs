@@ -225,6 +225,7 @@ fn opening_the_editor_empties_the_open_set_without_touching_tmux() {
         data_dir: Path::new("/data"),
         task_id: TaskId(42),
         key_table: crate::keybindings::KEY_BINDINGS,
+        my_pane: Some(crate::models::test_pane_id("%2")),
     };
 
     record_editor_took_over(&context, &mut state);
@@ -248,6 +249,7 @@ fn leaving_the_tree_after_the_editor_took_over_does_not_touch_tmux() {
         data_dir: Path::new("/data"),
         task_id: TaskId(42),
         key_table: crate::keybindings::KEY_BINDINGS,
+        my_pane: Some(crate::models::test_pane_id("%2")),
     };
     let runner = crate::process::MockProcessRunner::new(vec![]);
 
@@ -334,4 +336,65 @@ fn a_stopped_agent_reader_raises_its_notice_once() {
 
     drain_agent_reads(&feed, &mut state, &runner);
     assert_eq!(state.notice, None);
+}
+
+// ---- the open set on disk follows the tree (NodeDiffOpenMatchesOpenSet) ----
+
+/// A linked worktree whose open-set file cannot be written until the
+/// returned blocker directory is removed.
+fn worktree_with_blocked_open_set(dir: &Path) -> (PathBuf, PathBuf) {
+    let (worktree, admin) = crate::worktree_admin::tests::make_linked_worktree(dir, "42-fix");
+    let blocker = admin.join("dispatch-agent-tree.json");
+    std::fs::create_dir_all(blocker.join("in-the-way")).unwrap();
+    (PathBuf::from(worktree), blocker)
+}
+
+/// A failed write of the open set is retried on the tick until the file
+/// matches the tree, and the retry's success clears the failure's notice.
+#[test]
+fn a_failed_open_set_write_is_retried_until_it_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (worktree, blocker) = worktree_with_blocked_open_set(dir.path());
+    let mut state = browse_state();
+    state.open_diffs.insert(PathBuf::from("a.rs"));
+
+    republish_stale_open_set(&worktree, &mut state);
+    assert!(state.notice.is_some(), "the failed write is shown");
+
+    std::fs::remove_dir_all(&blocker).unwrap();
+    republish_stale_open_set(&worktree, &mut state);
+
+    assert_eq!(
+        crate::agent_tree::open_set::read_open_set(&worktree.to_string_lossy()).unwrap(),
+        vec![PathBuf::from("a.rs")]
+    );
+    assert!(state.notice.is_none(), "got {:?}", state.notice);
+}
+
+/// `KillAgentTreeDiffPaneWithItsTree`: leaving the tree retires the diff
+/// pane even when the emptied open set cannot be written.
+#[test]
+fn leaving_the_tree_retires_the_diff_pane_even_when_the_write_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let (worktree, _blocker) = worktree_with_blocked_open_set(dir.path());
+    let context = DiffPaneContext {
+        root: &worktree,
+        data_dir: Path::new("/data"),
+        task_id: TaskId(42),
+        key_table: crate::keybindings::KEY_BINDINGS,
+        my_pane: Some(crate::models::test_pane_id("%2")),
+    };
+    let runner = crate::process::MockProcessRunner::new(vec![
+        crate::process::MockProcessRunner::ok_with_stdout(b"%2 agent_tree \n%9 diff diff\n"),
+        crate::process::MockProcessRunner::ok(),
+    ]);
+    let mut state = browse_state();
+    state.open_diffs.insert(PathBuf::from("a.rs"));
+
+    tear_down_diff_pane(&context, &mut state, &runner, false);
+
+    assert_eq!(
+        runner.flattened_calls().last().map(String::as_str),
+        Some("tmux kill-pane -t %9")
+    );
 }

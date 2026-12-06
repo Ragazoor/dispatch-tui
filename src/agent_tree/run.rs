@@ -15,7 +15,7 @@ use crossterm::event::{self, Event, KeyEventKind};
 use ratatui::backend::Backend;
 use ratatui::Terminal;
 
-use crate::agent_tree::changes::{git_branch_commits, git_changes, BranchRead, ChangeSource};
+use crate::agent_tree::changes::{git_branch_commits, git_changes, BranchRead};
 use crate::agent_tree::keys::{handle_key, KeyAction};
 use crate::agent_tree::model::{build_tree, TreeNode};
 use crate::agent_tree::pane::RefreshSchedule;
@@ -58,6 +58,8 @@ pub(crate) struct DiffPaneContext<'a> {
     pub root: &'a Path,
     pub data_dir: &'a Path,
     pub task_id: TaskId,
+    /// The tree's own pane, from `$TMUX_PANE` at start; `None` outside tmux.
+    pub my_pane: Option<crate::models::PaneId>,
     /// The table the pane loaded from `data_dir` (keybindings.allium:
     /// PanesLoadTheirOwnTable): its keys, section titles and hints.
     pub key_table: &'static [crate::keybindings::KeyBinding],
@@ -83,24 +85,15 @@ fn publish_open_set(
     state: &mut RenderState,
     runner: &dyn ProcessRunner,
 ) {
-    let root = context.root.to_string_lossy().into_owned();
-    let open: Vec<PathBuf> = state.open_diffs().iter().cloned().collect();
-    if let Err(e) = crate::agent_tree::open_set::write_open_set(&root, &open) {
-        tracing::warn!(root, error = %format!("{e:#}"), "failed to record the open set");
-        state.notice = Some(Notice::diff(format!("{e:#}")));
-        return;
-    }
+    record_open_set(context.root, state);
 
-    let my_pane = match crate::agent_tree::diff_pane::current_pane_from_env() {
-        Ok(pane) => pane,
-        Err(e) => {
-            state.notice = Some(Notice::diff(e.to_string()));
-            return;
-        }
+    let Some(my_pane) = &context.my_pane else {
+        state.notice = Some(Notice::diff(NOT_IN_TMUX));
+        return;
     };
 
     if let Err(e) = crate::agent_tree::diff_pane::reconcile_diff_pane(
-        &my_pane,
+        my_pane,
         context.data_dir,
         context.task_id,
         context.root,
@@ -110,6 +103,47 @@ fn publish_open_set(
         tracing::warn!(error = %format!("{e:#}"), "failed to reconcile the diff pane");
         state.notice = Some(Notice::diff(format!("{e:#}")));
     }
+}
+
+/// What the pane says when it has no tmux pane of its own to split from.
+const NOT_IN_TMUX: &str = "not running inside tmux ($TMUX_PANE is unset)";
+
+/// Write the open set where the diff pane reads it, showing a failure in the
+/// notice. The tick retries a write that did not land
+/// ([`republish_stale_open_set`]).
+fn record_open_set(root: &Path, state: &mut RenderState) {
+    if let Err(failure) = write_open_set_now(root, state) {
+        tracing::warn!(root = %root.display(), error = %failure, "failed to record the open set");
+        state.notice = Some(Notice::diff(failure.clone()));
+        state.open_publish_failure = Some(failure);
+    }
+}
+
+/// The refresh tick's retry of an open-set write that did not land. A
+/// repeat failure is already on screen, so only a first one is shown.
+pub(crate) fn republish_stale_open_set(root: &Path, state: &mut RenderState) {
+    let open: Vec<PathBuf> = state.open_diffs().iter().cloned().collect();
+    if state.published_open.as_ref() == Some(&open) {
+        return;
+    }
+    if state.open_publish_failure.is_none() {
+        record_open_set(root, state);
+    } else if let Err(failure) = write_open_set_now(root, state) {
+        tracing::debug!(root = %root.display(), error = %failure, "open set still not recorded");
+    }
+}
+
+fn write_open_set_now(root: &Path, state: &mut RenderState) -> Result<(), String> {
+    let open: Vec<PathBuf> = state.open_diffs().iter().cloned().collect();
+    crate::agent_tree::open_set::write_open_set(&root.to_string_lossy(), &open)
+        .map_err(|e| format!("{e:#}"))?;
+    state.published_open = Some(open);
+    if let Some(failure) = state.open_publish_failure.take() {
+        if state.notice == Some(Notice::diff(failure)) {
+            state.notice = None;
+        }
+    }
+    Ok(())
 }
 
 /// `v`: show one file in the user's editor in the lower pane, in place of
@@ -123,15 +157,12 @@ fn open_in_editor(
     state: &mut RenderState,
     runner: &dyn ProcessRunner,
 ) -> bool {
-    let my_pane = match crate::agent_tree::diff_pane::current_pane_from_env() {
-        Ok(pane) => pane,
-        Err(e) => {
-            state.notice = Some(Notice::diff(e.to_string()));
-            return false;
-        }
+    let Some(my_pane) = &context.my_pane else {
+        state.notice = Some(Notice::diff(NOT_IN_TMUX));
+        return false;
     };
     if let Err(e) = crate::agent_tree::diff_pane::show_in_editor(
-        &my_pane,
+        my_pane,
         context.root,
         relative,
         &crate::editor::editor_from_env(),
@@ -162,12 +193,7 @@ pub(crate) fn record_editor_took_over(context: &DiffPaneContext<'_>, state: &mut
         return;
     }
     state.open_diffs.clear();
-    if let Err(e) =
-        crate::agent_tree::open_set::write_open_set(&context.root.to_string_lossy(), &[])
-    {
-        tracing::warn!(error = %format!("{e:#}"), "failed to record the emptied open set");
-        state.notice = Some(Notice::diff(format!("{e:#}")));
-    }
+    record_open_set(context.root, state);
 }
 
 /// Leave nothing behind on the way out: empty the open set, which retires the
@@ -246,11 +272,11 @@ pub(crate) fn republish_stale_source(root: &Path, state: &mut RenderState) {
     if state.published_source.as_ref() == Some(&state.change_source()) {
         return;
     }
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "write_selected_source already shows and remembers its failure, so it is not reported twice"
-    )]
-    let _ = write_selected_source(root, state);
+    if state.publish_failure.is_none() {
+        publish_selected_source(root, state);
+    } else if let Err(failure) = write_selected_source(root, state) {
+        tracing::debug!(root = %root.display(), error = %failure, "selected source still not recorded");
+    }
 }
 
 fn write_selected_source(root: &Path, state: &mut RenderState) -> Result<(), String> {
@@ -464,6 +490,11 @@ fn run_loop<B: Backend>(
         editor_took_over: &editor_took_over,
     };
     let mut state = RenderState::new(context.key_table);
+    // Start from a clean slate: the empty open set and the whole branch, the
+    // view state this renderer begins on. What a killed renderer left behind
+    // describes nothing, and a failed write is shown and retried on the tick.
+    republish_stale_open_set(root, &mut state);
+    republish_stale_source(root, &mut state);
     let mut tree = build_tree(root, &[]);
     // `build_tree` names the root node after the worktree directory, which is
     // exactly the pane title — so there is one basename computation, not two.
@@ -527,6 +558,7 @@ fn run_loop<B: Backend>(
         // refresh.
         if schedule.due(Instant::now()) {
             republish_stale_source(root, &mut state);
+            republish_stale_open_set(root, &mut state);
             refresh(root, runner, &mut tree, &mut state);
             schedule.mark(Instant::now());
         }
@@ -610,25 +642,6 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
         key_table,
         crate::keybindings::KeyNamespace::AgentTreeTree,
         |terminal, root, base_branch| {
-            // Start from a clean slate. The open set is view state, like the cursor and
-            // the manual expansions, and a set left behind by a killed renderer
-            // describes nothing — see the AgentTreeCompanionPane surface's guidance.
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "best-effort: a failed clear leaves the previous renderer's open set on disk, and the renderer starts either way"
-            )]
-            let _ = crate::agent_tree::open_set::clear_open_set(&root.to_string_lossy());
-            // The selection starts on the whole branch like everything else,
-            // so one a killed renderer left behind must not point the diff
-            // pane at a source this renderer is not showing.
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "best-effort: a failed write leaves the previous renderer's selection on disk, and the renderer starts either way"
-            )]
-            let _ = crate::agent_tree::open_set::write_selected_source(
-                &root.to_string_lossy(),
-                &ChangeSource::Branch { fork_point: None },
-            );
             let commit_reads = spawn_commit_list_poller(root.clone(), base_branch);
             run_loop(
                 terminal,
@@ -637,6 +650,7 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
                     data_dir,
                     task_id,
                     key_table,
+                    my_pane: crate::agent_tree::diff_pane::current_pane_from_env().ok(),
                 },
                 &agent_reads,
                 &resumes,
