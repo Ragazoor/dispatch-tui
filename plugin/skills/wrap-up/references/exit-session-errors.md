@@ -5,6 +5,12 @@
 - Missing/empty `pr_url` (pr path) — pass the URL you captured.
 - `"no exit token — call session_wrap-up first"` or `"invalid exit token"` — the token was already used, or a newer `session_wrap-up` or a new dispatch of the task replaced it. Call `session_wrap-up` again for a fresh token, then `session_exit` with that one.
 
+### If `session_exit` errors saying it cannot tell whether the close took effect
+
+The store gave no answer and was not connected, so dispatch cannot know whether the close landed. Do not claim either outcome to the user.
+- If the close landed, your tmux session closes shortly and nothing more is needed.
+- If you are still running, call `session_exit` again with the same token and arguments. A "no exit token" or "has no active session" answer then means the first close landed.
+
 ### If `session_exit` errors saying the close did not take effect
 
 A refused or unanswered `session_exit` is an **error**, and it changes nothing: the task is still in its previous status, your tmux session is still alive, and the exit token is still valid. (The close is one all-or-nothing step, so a failed close never spends the token.) This happens, for example, when the shared store gave no answer.

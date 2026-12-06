@@ -1279,8 +1279,14 @@ async fn handle_tools_call(
         return tool_error(id, ROWS_INCOMPLETE);
     }
     let resolution = if super::task_refs::holds_name(&args) {
-        let agents = state.db.list_agents().await;
-        let orchestrators = super::task_refs::orchestrator_refs(state).await;
+        let ((agents, orchestrators), complete) = crate::store::read_whole(&*state.db, async {
+            let agents = state.db.list_agents().await;
+            (agents, super::task_refs::orchestrator_refs(state).await)
+        })
+        .await;
+        if !complete {
+            return tool_error(id, ROWS_INCOMPLETE);
+        }
         super::task_refs::resolve_task_refs(tool_name, &mut args, &agents, &orchestrators)
     } else {
         Ok(())

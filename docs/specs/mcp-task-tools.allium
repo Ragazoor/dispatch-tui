@@ -200,7 +200,9 @@ rule ToolsWaitForCompleteRows {
     -- and their write: when the rows stopped being complete since the call
     -- began, a refusal those reads would give (not found, not running, no
     -- worktree) is replaced by the not-connected error above, which is
-    -- still true: nothing was written. Each of
+    -- still true: nothing was written. Resolving an agent name to its task
+    -- id reads the agent rows after the check as well; an incomplete read
+    -- there is the not-connected error, never an unknown name. Each of
     -- those tools says what it answers then (DispatchTaskViaMcp,
     -- WrapUpViaMcp, ExitSessionViaMcp).
     ensures: StoreNotConnectedError()
@@ -1638,7 +1640,7 @@ rule DispatchTaskViaMcp {
         -- <id> (<title>), which the operator hid on this board; start hidden
         -- work only when the operator asks." A refused request has no
         -- warning: nothing started. Whether the task is hidden is read at
-        -- call entry, from complete rows, so a reconnect during the wait
+        -- call entry, before the request is written, so a reconnect during the wait
         -- does not drop the line; the task ref in an answer names the agent
         -- that runs the task when complete rows show it, and is the ref read
         -- at entry otherwise.
