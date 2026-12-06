@@ -12,6 +12,11 @@ use crate::store::read_whole;
 
 use super::{tool_error, JsonRpcResponse};
 
+/// Why a read past the entry check says nothing, in the words every answer
+/// about it uses.
+pub(super) const ROWS_NOT_COMPLETE: &str =
+    "the shared store is not connected or its rows have not all arrived";
+
 /// The seeding of the rows when the call began.
 pub(super) struct CallSeeding(Option<u64>);
 
@@ -29,7 +34,7 @@ impl CallSeeding {
         id: Option<Value>,
         refusal: JsonRpcResponse,
     ) -> JsonRpcResponse {
-        if self.0.is_some() && state.db.seeding().await == self.0 {
+        if state.db.still_seeded(self.0).await {
             refusal
         } else {
             tool_error(id, super::super::dispatch::ROWS_INCOMPLETE)
@@ -64,20 +69,15 @@ where
     loop {
         let (row, complete) = read_whole(&*state.db, read()).await;
         let row = row?;
-        let finished = row.as_ref().is_some_and(|r| !is_open(r));
-        let seen = if complete {
-            Waited::Seen(row)
-        } else {
-            Waited::RowsIncomplete
-        };
-        if complete && finished {
-            return Ok(seen);
+        if complete && row.as_ref().is_some_and(|r| !is_open(r)) {
+            return Ok(Waited::Seen(row));
         }
         match tokio::time::timeout_at(until, changes.changed()).await {
             Ok(Ok(())) => continue,
             // The cap passed, or the rows' sender is gone (the board is going
             // away): answer with what is known.
-            Ok(Err(_)) | Err(_) => return Ok(seen),
+            Ok(Err(_)) | Err(_) if complete => return Ok(Waited::Seen(row)),
+            Ok(Err(_)) | Err(_) => return Ok(Waited::RowsIncomplete),
         }
     }
 }

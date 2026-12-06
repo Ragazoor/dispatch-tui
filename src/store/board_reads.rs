@@ -43,17 +43,22 @@ pub trait RowsComplete {
     async fn rows_complete(&self) -> bool {
         self.seeding().await.is_some()
     }
+
+    /// The rows are complete under `before`, the seeding read earlier.
+    async fn still_seeded(&self, before: Option<u64>) -> bool {
+        before.is_some() && self.seeding().await == before
+    }
 }
 
 /// Run `read` and say whether it read complete rows: complete before and
 /// after, under the same seeding (`sync.allium: board_rows_complete()`).
 pub async fn read_whole<T>(
-    rows: &(impl RowsComplete + ?Sized),
+    rows: &(impl RowsComplete + Sync + ?Sized),
     read: impl std::future::Future<Output = T>,
 ) -> (T, bool) {
     let before = rows.seeding().await;
     let value = read.await;
-    let complete = before.is_some() && rows.seeding().await == before;
+    let complete = rows.still_seeded(before).await;
     (value, complete)
 }
 

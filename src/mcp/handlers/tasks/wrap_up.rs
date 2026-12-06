@@ -7,7 +7,9 @@ use crate::models::{
 };
 use crate::store::SessionRequestAnswer;
 
-use super::complete_rows::{current_task_ref, wait_for_row, CallSeeding, Waited};
+use super::complete_rows::{
+    current_task_ref, wait_for_row, CallSeeding, Waited, ROWS_NOT_COMPLETE,
+};
 use super::{
     fetch_caller_task, parse_args, service_err_to_response, ExitSessionArgs, JsonRpcResponse,
     WrapUpAction, WrapUpArgs, INTERNAL_ERROR, INVALID_PARAMS,
@@ -112,7 +114,6 @@ async fn answer_rebase(
     // The module sets the Conflict flag with a failed report, and the host's
     // refresh follows the row; nudge the board to re-read the task now.
     state.notify_task_changed(task_id);
-    let task_ref = current_task_ref(state, task_id, task.reference()).await;
     let row = match waited {
         Ok(Waited::Seen(row)) => row,
         Ok(Waited::RowsIncomplete) => {
@@ -120,10 +121,11 @@ async fn answer_rebase(
                 id,
                 INTERNAL_ERROR,
                 format!(
-                    "wrap_up request #{} for {task_ref}: the shared store is not connected or its \
-                     rows have not all arrived, so whether the rebase finished is unknown, and no \
-                     exit token was issued. Call session_wrap-up again once the store is back.",
-                    request.0
+                    "wrap_up request #{} for {}: {ROWS_NOT_COMPLETE}, so whether the rebase \
+                     finished is unknown, and no exit token was issued. Call session_wrap-up \
+                     again once the store is back.",
+                    request.0,
+                    current_task_ref(state, task_id, task.reference()).await
                 ),
             )
         }
@@ -137,6 +139,7 @@ async fn answer_rebase(
     };
     match row {
         Some(row) if row.state == SessionRequestState::Done => {
+            let task_ref = current_task_ref(state, task_id, task.reference()).await;
             wrap_up_complete(id, &task_ref, WrapUpAction::Rebase, request)
         }
         Some(row) if row.state == SessionRequestState::Failed => {
@@ -157,10 +160,11 @@ async fn answer_rebase(
                 id,
                 INTERNAL_ERROR,
                 format!(
-                    "wrap_up request #{} for {task_ref} is still {state_word} and no exit token was \
+                    "wrap_up request #{} for {} is still {state_word} and no exit token was \
                      issued. Wait a moment and call wrap_up again — a second request is refused \
                      while this one is still open.",
                     request.0,
+                    current_task_ref(state, task_id, task.reference()).await
                 ),
             )
         }
@@ -322,33 +326,32 @@ async fn unanswered_exit(
     token: SessionRequestId,
     e: crate::service::ServiceError,
 ) -> JsonRpcResponse {
-    let refused_to_send = matches!(&e, crate::service::ServiceError::Internal(err) if crate::sync::NotConnected::is(err));
-    if !refused_to_send {
-        let (settled, complete) =
-            crate::store::read_whole(&*state.db, settled_request(state, task.id, token)).await;
-        if settled {
-            return session_closed(state, id, task);
-        }
-        if !complete {
-            tracing::warn!(
-                task_id = task.id.0,
-                "exit_session got no answer and the rows are incomplete: {e}"
-            );
-            return JsonRpcResponse::err(
-                id,
-                INTERNAL_ERROR,
-                format!(
-                    "exit_session got no answer from the shared store, and the store is not \
-                     connected or its rows have not all arrived, so this board cannot tell \
-                     whether the close took effect for {}. If it did, your tmux session closes \
-                     shortly; if not, call session_exit again with the same token once the store \
-                     is back.",
-                    task.reference()
-                ),
-            );
-        }
-    }
     tracing::warn!(task_id = task.id.0, "exit_session got no answer: {e}");
+    if e.is_not_connected() {
+        return close_did_not_take_effect(id, task);
+    }
+    let (settled, complete) =
+        crate::store::read_whole(&*state.db, settled_request(state, task.id, token)).await;
+    if settled {
+        return session_closed(state, id, task);
+    }
+    if complete {
+        return close_did_not_take_effect(id, task);
+    }
+    JsonRpcResponse::err(
+        id,
+        INTERNAL_ERROR,
+        format!(
+            "exit_session got no answer from the shared store, and {ROWS_NOT_COMPLETE}, so this \
+             board cannot tell whether the close took effect for {}. If it did, your tmux session \
+             closes shortly; if not, call session_exit again with the same token once the store \
+             is back.",
+            task.reference()
+        ),
+    )
+}
+
+fn close_did_not_take_effect(id: Option<Value>, task: &Task) -> JsonRpcResponse {
     JsonRpcResponse::err(
         id,
         INTERNAL_ERROR,

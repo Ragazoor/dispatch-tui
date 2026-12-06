@@ -113,6 +113,12 @@ pub enum ServiceError {
 }
 
 impl ServiceError {
+    /// Whether this board refused to send the call: it was not connected
+    /// (`crate::sync::NotConnected`), so nothing reached the store.
+    pub fn is_not_connected(&self) -> bool {
+        matches!(self, ServiceError::Internal(e) if crate::sync::NotConnected::is(e))
+    }
+
     /// Whether this failure means the row is absent rather than that the read
     /// failed (observability.allium: `ReadByIdReportsAnUndecodableTask`).
     pub fn is_absent(&self) -> bool {

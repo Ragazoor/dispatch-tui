@@ -5,7 +5,9 @@ use crate::mcp::McpState;
 use crate::models::{DispatchOrigin, DispatchRequest, DispatchRequestState, DispatchResult, Task};
 use crate::store::RequestDispatchAnswer;
 
-use super::complete_rows::{current_task_ref, wait_for_row, CallSeeding, Waited};
+use super::complete_rows::{
+    current_task_ref, wait_for_row, CallSeeding, Waited, ROWS_NOT_COMPLETE,
+};
 use super::{
     parse_args, service_err_to_response, DispatchTaskArgs, JsonRpcResponse, INTERNAL_ERROR,
     INVALID_PARAMS,
@@ -114,9 +116,8 @@ pub(crate) async fn handle_dispatch_task(
         Waited::Seen(row) => row,
         Waited::RowsIncomplete => {
             let text = format!(
-                "dispatch request #{} for {task_ref} was written, but the shared store is not \
-                 connected or its rows have not all arrived, so its state is unknown; it carries \
-                 on without this call. Once the store is back, call task_search(task_id={}) to \
+                "dispatch request #{} for {task_ref} was written, but {ROWS_NOT_COMPLETE}, so its \
+                 state is unknown; it carries on without this call. Once the store is back, call task_search(task_id={}) to \
                  see how it ends.{warning}",
                 request.0, task_id.0
             );

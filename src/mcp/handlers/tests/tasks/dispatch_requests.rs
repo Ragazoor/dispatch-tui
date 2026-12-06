@@ -27,13 +27,13 @@ const SIGNAL_TIMEOUT: Duration = Duration::from_secs(5);
 /// An `McpState` whose `task_dispatch` waits at most `cap`, over an in-memory
 /// store, with a runner that panics on any subprocess.
 fn state_with_wait_cap(cap: Duration) -> (Arc<McpState>, Arc<dyn store::TaskStore>) {
-    let (state, store) = state_and_store(cap);
-    (state, store)
+    let (state, _, db) = state_and_store(cap);
+    (state, db)
 }
 
 /// [`state_with_wait_cap`], keeping the store's own handle so a test can
 /// drop and reseed its rows.
-fn state_and_store(cap: Duration) -> (Arc<McpState>, Arc<Store>) {
+fn state_and_store(cap: Duration) -> (Arc<McpState>, Arc<Store>, Arc<dyn store::TaskStore>) {
     let store = Arc::new(Store::open_in_memory().unwrap());
     let db: Arc<dyn store::TaskStore> = store.clone();
     let mut state = McpState::new(
@@ -51,7 +51,7 @@ fn state_and_store(cap: Duration) -> (Arc<McpState>, Arc<Store>) {
         None,
     );
     state.dispatch_task_wait_cap = cap;
-    (Arc::new(state), store)
+    (Arc::new(state), store, db)
 }
 
 /// The task's request, once the handler running beside this test has written
@@ -398,7 +398,7 @@ async fn dispatch_task_past_the_gate(state: &Arc<McpState>, task: TaskId) -> Jso
 /// when the cap passes, so the answer names the request and no state.
 #[tokio::test]
 async fn dispatch_task_names_no_state_when_the_rows_are_incomplete_at_the_cap() {
-    let (state, store) = state_and_store(Duration::ZERO);
+    let (state, store, db) = state_and_store(Duration::ZERO);
     let task = create_task_fixture(&state).await;
     store.notice_the_drop();
 
@@ -406,7 +406,6 @@ async fn dispatch_task_names_no_state_when_the_rows_are_incomplete_at_the_cap() 
 
     assert!(resp.error.is_none(), "not an error: {:?}", resp.error);
     let text = extract_response_text(&resp);
-    let db: Arc<dyn store::TaskStore> = store.clone();
     let row = db
         .latest_dispatch_request_for_task(task)
         .await
@@ -428,9 +427,8 @@ async fn dispatch_task_names_no_state_when_the_rows_are_incomplete_at_the_cap() 
 /// meanwhile, and the reseed wakes the wait, which answers with the row.
 #[tokio::test]
 async fn dispatch_task_waits_through_a_reconnect_and_answers_with_the_row() {
-    let (state, store) = state_and_store(crate::mcp::DISPATCH_TASK_WAIT_CAP);
+    let (state, store, db) = state_and_store(crate::mcp::DISPATCH_TASK_WAIT_CAP);
     let task = create_task_fixture(&state).await;
-    let db: Arc<dyn store::TaskStore> = store.clone();
 
     let handle = dispatch_task_call(&state, task);
     let row = request_written_for(&db, task).await;
@@ -456,7 +454,7 @@ async fn dispatch_task_waits_through_a_reconnect_and_answers_with_the_row() {
 /// "not found", and nothing is written.
 #[tokio::test]
 async fn dispatch_task_on_rows_dropped_past_the_gate_says_not_connected() {
-    let (state, store) = state_and_store(Duration::ZERO);
+    let (state, store, db) = state_and_store(Duration::ZERO);
     let task = create_task_fixture(&state).await;
     store.lose_the_connection();
 
@@ -466,7 +464,6 @@ async fn dispatch_task_on_rows_dropped_past_the_gate_says_not_connected() {
     assert!(text.contains("not connected"), "{text}");
     assert!(!text.contains("not found"), "{text}");
     store.finish_the_reseed(&[]);
-    let db: Arc<dyn store::TaskStore> = store.clone();
     assert!(db
         .latest_dispatch_request_for_task(task)
         .await
