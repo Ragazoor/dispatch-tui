@@ -16,6 +16,37 @@ use ratatui::Terminal;
 
 use crate::models::TaskId;
 
+/// A poller's answers as a render loop receives them. A poller that has
+/// stopped sends nothing more, which must not read as "nothing new":
+/// [`Feed::drain`] reports it, once (`AgentTreeCommitListFailureKeepsLastList`).
+pub(crate) struct Feed<T> {
+    rx: std::sync::mpsc::Receiver<T>,
+    stopped: std::cell::Cell<bool>,
+}
+
+impl<T> Feed<T> {
+    pub(crate) fn new(rx: std::sync::mpsc::Receiver<T>) -> Self {
+        Self {
+            rx,
+            stopped: std::cell::Cell::new(false),
+        }
+    }
+
+    /// Hand every answer that has arrived to `each`, in order. True on the
+    /// first call that finds the poller gone, and on no call after it.
+    pub(crate) fn drain(&self, mut each: impl FnMut(T)) -> bool {
+        loop {
+            match self.rx.try_recv() {
+                Ok(answer) => each(answer),
+                Err(std::sync::mpsc::TryRecvError::Empty) => return false,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    return !self.stopped.replace(true)
+                }
+            }
+        }
+    }
+}
+
 /// How far `Ctrl-D`/`Ctrl-U` move in a pane showing `viewport_rows` rows: half
 /// of them, floored at one. A pane too short to show two rows would otherwise
 /// halve to zero and turn both motions into no-ops, which reads as a broken key

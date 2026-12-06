@@ -2612,6 +2612,12 @@ rule AgentTreeCommitListFailureKeepsLastList {
         -- never resolves a branch itself, keeps working: on the last fork
         -- point for the whole branch, unaffected for unstaged work or a
         -- commit.
+        --
+        -- A reader that has stopped altogether is a failure that never
+        -- recovers. It raises this rule's notice once, saying the reader
+        -- stopped, rather than leaving the list frozen with nothing to say
+        -- so; the same holds for the agents section's reader
+        -- (AgentTreeAgentListFailureKeepsLastList) and for the resume worker.
 }
 
 rule SelectAgentTreeSource {
@@ -2839,7 +2845,8 @@ rule AgentTreeAgentListFailureKeepsLastList {
         -- The same reasoning as AgentTreeGitFailureKeepsLastGoodTree: a stale
         -- list that says it is stale beats an empty one that cannot say why,
         -- and "no agents are running" and "I could not find out" must never
-        -- read the same.
+        -- read the same. A stopped reader raises the notice once (see
+        -- AgentTreeCommitListFailureKeepsLastList).
 }
 
 rule SwitchAgentTreeView {

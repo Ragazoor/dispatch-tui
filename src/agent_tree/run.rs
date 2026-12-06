@@ -288,7 +288,7 @@ pub(super) fn adopt_tree(rebuilt: TreeNode, tree: &mut TreeNode, state: &mut Ren
 /// Reads of the board's task list for the agents section, one per
 /// `AGENTS_REFRESH_INTERVAL`, produced off the render loop so a slow database
 /// never delays a keypress or a git tick.
-pub(crate) type AgentReads = std::sync::mpsc::Receiver<Result<AgentList, String>>;
+pub(crate) type AgentReads = crate::agent_tree::pane::Feed<Result<AgentList, String>>;
 
 /// The agents section's re-read cadence — the spec's
 /// `config.agent_tree_agents_refresh_interval`.
@@ -297,16 +297,22 @@ const AGENTS_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 /// Take every read that has arrived since the last pass. Only the newest one
 /// matters for the rows, but each is adopted in turn so a failure followed by
 /// a recovery leaves no stale notice behind. A read that shows a resumed agent
-/// attached jumps to its window (`RefreshAgentTreeAgentList`).
-fn drain_agent_reads(
+/// attached jumps to its window (`RefreshAgentTreeAgentList`). A reader that
+/// has stopped says so once.
+pub(crate) fn drain_agent_reads(
     agent_reads: &AgentReads,
     state: &mut RenderState,
     runner: &dyn ProcessRunner,
 ) {
-    while let Ok(read) = agent_reads.try_recv() {
+    let stopped = agent_reads.drain(|read| {
         if let Some(window) = state.adopt_agent_read(read) {
             jump_to_agent(&window, state, runner);
         }
+    });
+    if stopped {
+        state.adopt_agent_read(Err(
+            "the agent list reader has stopped; reopen the pane to restart it".to_string(),
+        ));
     }
 }
 
@@ -315,8 +321,10 @@ fn drain_agent_reads(
 /// render loop, as the list reads do, so a slow board never delays a key.
 pub(crate) struct ResumeRequests {
     requests: tokio::sync::mpsc::UnboundedSender<TaskId>,
-    answers:
-        std::sync::mpsc::Receiver<(TaskId, Result<crate::hooks::wire::PaneResumeAnswer, String>)>,
+    answers: crate::agent_tree::pane::Feed<(
+        TaskId,
+        Result<crate::hooks::wire::PaneResumeAnswer, String>,
+    )>,
 }
 
 impl ResumeRequests {
@@ -328,15 +336,18 @@ impl ResumeRequests {
         }
     }
 
-    /// Take every answer that has arrived since the last pass.
-    /// Whether any answer arrived.
+    /// Take every answer that has arrived since the last pass. A worker
+    /// that has stopped says so once. Whether anything changed.
     pub(crate) fn drain(&self, state: &mut RenderState) -> bool {
         let mut any = false;
-        while let Ok((task, answer)) = self.answers.try_recv() {
+        let stopped = self.answers.drain(|(task, answer)| {
             state.adopt_resume_answer(task, answer);
             any = true;
+        });
+        if stopped {
+            state.notice = Some(Notice::agent_jump("the resume worker has stopped"));
         }
-        any
+        any || stopped
     }
 }
 
@@ -359,13 +370,19 @@ pub(crate) fn spawn_resume_worker(
             }
         }
     });
-    (ResumeRequests { requests, answers }, handle)
+    (
+        ResumeRequests {
+            requests,
+            answers: crate::agent_tree::pane::Feed::new(answers),
+        },
+        handle,
+    )
 }
 
 /// Reads of the agent's commits for the commits section, one per
 /// `COMMITS_REFRESH_INTERVAL`, produced off the render loop: resolving the fork
 /// point runs up to four git commands, which must never delay a keypress.
-pub(crate) type CommitReads = std::sync::mpsc::Receiver<Result<BranchRead, String>>;
+pub(crate) type CommitReads = crate::agent_tree::pane::Feed<Result<BranchRead, String>>;
 
 /// Take every read that has arrived since the last pass, each in turn so a
 /// failure followed by a recovery leaves no stale notice behind. Returns
@@ -380,8 +397,11 @@ pub(crate) fn drain_commit_reads(
     state: &mut RenderState,
 ) -> bool {
     let (source, compared) = (state.source.clone(), state.change_source());
-    while let Ok(read) = commit_reads.try_recv() {
-        state.adopt_commit_list(read);
+    let stopped = commit_reads.drain(|read| state.adopt_commit_list(read));
+    if stopped {
+        state.adopt_commit_list(Err(
+            "the commit list reader has stopped; reopen the pane to restart it".to_string(),
+        ));
     }
     if state.source != source {
         adopt_selected_source(root, tree, state);
@@ -422,7 +442,7 @@ fn spawn_commit_list_poller(root: PathBuf, base_branch: String) -> CommitReads {
             std::thread::sleep(COMMITS_REFRESH_INTERVAL);
         }
     });
-    rx
+    crate::agent_tree::pane::Feed::new(rx)
 }
 
 fn run_loop<B: Backend>(
@@ -573,6 +593,7 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
     let source = std::sync::Arc::new(crate::agent_tree::pane::BoardPaneSource { port: board_port });
     let (agent_reads, poller) =
         spawn_agent_list_poller(source.clone(), task_id, AGENTS_REFRESH_INTERVAL);
+    let agent_reads = crate::agent_tree::pane::Feed::new(agent_reads);
     let (resumes, resume_worker) = spawn_resume_worker(source.clone());
     let mut usage = crate::agent_tree::pane::PaneUsage::new(board_port);
     // Before the startup screen, which already answers the exit keys
@@ -702,7 +723,10 @@ pub(crate) fn spawn_agent_list_poller(
     source: std::sync::Arc<dyn crate::agent_tree::pane::PaneViewSource>,
     own: TaskId,
     every: Duration,
-) -> (AgentReads, tokio::task::JoinHandle<()>) {
+) -> (
+    std::sync::mpsc::Receiver<Result<AgentList, String>>,
+    tokio::task::JoinHandle<()>,
+) {
     spawn_board_poller(every, move || {
         let source = source.clone();
         async move { read_agent_list(&*source, own).await }

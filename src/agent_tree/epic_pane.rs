@@ -113,7 +113,7 @@ fn spawn_epic_view_poller(
 fn run_loop<B: Backend>(
     terminal: &mut Terminal<B>,
     state: &mut RenderState,
-    reads: &EpicReads,
+    reads: &crate::agent_tree::pane::Feed<Result<EpicPaneView, String>>,
     resumes: &ResumeRequests,
     runner: &dyn ProcessRunner,
     usage: &mut crate::agent_tree::pane::PaneUsage,
@@ -130,11 +130,18 @@ fn run_loop<B: Backend>(
     loop {
         dirty |= resumes.drain(state);
         let mut read_any = false;
-        while let Ok(read) = reads.try_recv() {
+        let stopped = reads.drain(|read| {
             read_any = true;
             if let Some(window) = adopt_epic_read(state, read) {
                 jump_to_agent(&window, state, runner);
             }
+        });
+        if stopped {
+            read_any = true;
+            adopt_epic_read(
+                state,
+                Err("the epic reader has stopped; reopen the pane to restart it".to_string()),
+            );
         }
         let now = std::time::Instant::now();
         if session_check.due(now) {
@@ -193,7 +200,7 @@ pub async fn run(data_dir: &Path, board_port: u16, epic: EpicId) -> Result<()> {
         run_loop(
             terminal,
             &mut state,
-            &reads,
+            &crate::agent_tree::pane::Feed::new(reads),
             &resumes,
             &RealProcessRunner::default(),
             &mut usage,

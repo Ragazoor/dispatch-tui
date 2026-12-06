@@ -175,6 +175,7 @@ fn a_moved_fork_point_on_the_whole_branch_is_republished() {
     let mut state = browse_state();
     let mut tree = build_tree(&worktree, &[]);
     let (tx, rx) = std::sync::mpsc::channel();
+    let feed = crate::agent_tree::pane::Feed::new(rx);
     let read = |fork: &str| {
         Ok(BranchRead {
             fork_point: fork.to_string(),
@@ -185,14 +186,14 @@ fn a_moved_fork_point_on_the_whole_branch_is_republished() {
     let moved = "8888888888888888888888888888888888888888";
 
     tx.send(read(first)).unwrap();
-    assert!(drain_commit_reads(&rx, &worktree, &mut tree, &mut state));
+    assert!(drain_commit_reads(&feed, &worktree, &mut tree, &mut state));
     tx.send(read(first)).unwrap();
     assert!(
-        !drain_commit_reads(&rx, &worktree, &mut tree, &mut state),
+        !drain_commit_reads(&feed, &worktree, &mut tree, &mut state),
         "the same fork point is no news"
     );
     tx.send(read(moved)).unwrap();
-    assert!(drain_commit_reads(&rx, &worktree, &mut tree, &mut state));
+    assert!(drain_commit_reads(&feed, &worktree, &mut tree, &mut state));
 
     assert_eq!(
         crate::agent_tree::open_set::read_selected_source(&worktree.to_string_lossy()).unwrap(),
@@ -270,6 +271,7 @@ fn a_failed_source_write_is_retried_until_it_lands() {
     let mut state = browse_state();
     let mut tree = build_tree(&worktree, &[]);
     let (tx, rx) = std::sync::mpsc::channel();
+    let feed = crate::agent_tree::pane::Feed::new(rx);
     let fork = "9999999999999999999999999999999999999999";
     tx.send(Ok(BranchRead {
         fork_point: fork.to_string(),
@@ -277,7 +279,7 @@ fn a_failed_source_write_is_retried_until_it_lands() {
     }))
     .unwrap();
 
-    assert!(drain_commit_reads(&rx, &worktree, &mut tree, &mut state));
+    assert!(drain_commit_reads(&feed, &worktree, &mut tree, &mut state));
     assert!(state.notice.is_some(), "the failed write is shown");
 
     republish_stale_source(&worktree, &mut state);
@@ -293,4 +295,43 @@ fn a_failed_source_write_is_retried_until_it_lands() {
         }
     );
     assert!(state.notice.is_none(), "got {:?}", state.notice);
+}
+
+// ---- a stopped reader says so -----------------------------------------
+
+/// A commits reader that has stopped sends nothing more; the section must
+/// not freeze silently. The notice is raised once, so a key that clears it
+/// is not overruled on the next pass.
+#[test]
+fn a_stopped_commit_reader_raises_its_notice_once() {
+    let mut state = browse_state();
+    let mut tree = build_tree(&root(), &[]);
+    let (tx, rx) = std::sync::mpsc::channel::<Result<BranchRead, String>>();
+    let feed = crate::agent_tree::pane::Feed::new(rx);
+    drop(tx);
+
+    drain_commit_reads(&feed, &root(), &mut tree, &mut state);
+    let notice = state.notice.take().expect("a notice");
+    assert!(matches!(notice, Notice::CommitList(_)), "{notice:?}");
+    assert!(notice.text().contains("stopped"), "{notice:?}");
+
+    drain_commit_reads(&feed, &root(), &mut tree, &mut state);
+    assert_eq!(state.notice, None);
+}
+
+#[test]
+fn a_stopped_agent_reader_raises_its_notice_once() {
+    let mut state = browse_state();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let feed: AgentReads = crate::agent_tree::pane::Feed::new(rx);
+    drop(tx);
+    let runner = crate::process::MockProcessRunner::new(vec![]);
+
+    drain_agent_reads(&feed, &mut state, &runner);
+    let notice = state.notice.take().expect("a notice");
+    assert!(matches!(notice, Notice::AgentList(_)), "{notice:?}");
+    assert!(notice.text().contains("stopped"), "{notice:?}");
+
+    drain_agent_reads(&feed, &mut state, &runner);
+    assert_eq!(state.notice, None);
 }
