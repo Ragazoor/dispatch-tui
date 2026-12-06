@@ -18,7 +18,7 @@ mod tmux_harness;
 
 use std::path::Path;
 
-use dispatch_tui::agent_tree::diff_pane::{reconcile_diff_pane, show_in_editor};
+use dispatch_tui::agent_tree::diff_pane::{close_diff_pane, reconcile_diff_pane, show_in_editor};
 use dispatch_tui::dispatch;
 use dispatch_tui::models::{test_pane_id, test_tmux_window, PaneId, TaskId};
 use dispatch_tui::tmux::{
@@ -474,4 +474,35 @@ fn the_toggle_leaves_a_running_editor_alone() {
 
     assert!(fx.server.pane_exists(&editor), "the editor must survive");
     assert!(!fx.server.pane_exists(fx.tree_pane.as_str()));
+}
+
+/// `KillAgentTreeDiffPaneWithItsTree`: when tmux kills the tree's own pane,
+/// the renderer's teardown can no longer look through that pane. It finds the
+/// diff pane by the window name read at start, and retires it.
+#[test]
+fn the_diff_pane_is_retired_by_window_after_the_tree_pane_is_gone() {
+    let Some(fx) = setup_or_skip() else { return };
+    fx.reconcile(true);
+    let diff = fx.diff_pane().expect("diff pane");
+
+    fx.server
+        .tmux_ok(&["kill-pane", "-t", fx.tree_pane.as_str()]);
+    close_diff_pane(WINDOW, &fx.server.runner()).expect("close by window");
+
+    assert!(!fx.server.pane_exists(&diff), "the diff pane must go");
+    assert!(fx.server.pane_exists(&fx.agent_pane), "the agent stays");
+}
+
+/// The same teardown leaves an editor running (`EditorPaneOutlivesItsTree`).
+#[test]
+fn retiring_by_window_leaves_a_running_editor_alone() {
+    let Some(fx) = setup_or_skip() else { return };
+    fx.open_editor().expect("open the editor");
+    let editor = fx.diff_pane().expect("editor pane");
+
+    fx.server
+        .tmux_ok(&["kill-pane", "-t", fx.tree_pane.as_str()]);
+    close_diff_pane(WINDOW, &fx.server.runner()).expect("close by window");
+
+    assert!(fx.server.pane_exists(&editor), "the editor must survive");
 }

@@ -50,20 +50,14 @@ pub fn current_pane_from_env() -> Result<PaneId> {
 /// carries the same option under a different role, and mistaking one for the
 /// other would let a close take the tree away. Role and content come from one
 /// `list-panes`, so a pane closed in between cannot read as a diff.
-fn existing_lower_pane(
-    my_pane: &PaneId,
-    runner: &dyn ProcessRunner,
-) -> Result<Option<(PaneId, bool)>> {
-    Ok(tmux::pane_roles_with_content(
-        my_pane.as_str(),
-        PANE_ROLE_OPTION,
-        PANE_CONTENT_OPTION,
-        runner,
+fn existing_lower_pane(target: &str, runner: &dyn ProcessRunner) -> Result<Option<(PaneId, bool)>> {
+    Ok(
+        tmux::pane_roles_with_content(target, PANE_ROLE_OPTION, PANE_CONTENT_OPTION, runner)
+            .context("failed to look for an existing diff pane")?
+            .into_iter()
+            .find(|(_, role, _)| role == PANE_ROLE_DIFF)
+            .map(|(pane, _, content)| (pane, content == PANE_CONTENT_EDITOR)),
     )
-    .context("failed to look for an existing diff pane")?
-    .into_iter()
-    .find(|(_, role, _)| role == PANE_ROLE_DIFF)
-    .map(|(pane, _, content)| (pane, content == PANE_CONTENT_EDITOR)))
 }
 
 /// Make the open set and the panes agree: split a diff pane when something is
@@ -91,7 +85,10 @@ pub fn reconcile_diff_pane(
     anything_open: bool,
     runner: &dyn ProcessRunner,
 ) -> Result<()> {
-    match (anything_open, existing_lower_pane(my_pane, runner)?) {
+    match (
+        anything_open,
+        existing_lower_pane(my_pane.as_str(), runner)?,
+    ) {
         // The diff renderer already there reads the new open set by itself.
         (true, Some((pane, false))) => {
             focus(&pane, runner);
@@ -112,6 +109,17 @@ pub fn reconcile_diff_pane(
         (false, Some((pane, false))) => tmux::kill_pane(&pane, runner),
         // Nothing is open and there is no pane, or an editor pane is left be.
         (false, None) | (false, Some((_, true))) => Ok(()),
+    }
+}
+
+/// Retire the diff pane in `target` (a window name, or a pane in it), leaving
+/// a pane that runs the editor (`EditorPaneOutlivesItsTree`). The tree's
+/// teardown, which runs after tmux may already have killed the tree's own
+/// pane, so it looks the window up by name (`KillAgentTreeDiffPaneWithItsTree`).
+pub fn close_diff_pane(target: &str, runner: &dyn ProcessRunner) -> Result<()> {
+    match existing_lower_pane(target, runner)? {
+        Some((pane, false)) => tmux::kill_pane(&pane, runner),
+        Some((_, true)) | None => Ok(()),
     }
 }
 
@@ -141,7 +149,7 @@ pub fn show_in_editor(
     }
     let mut command = editor.to_vec();
     command.push(file.to_string_lossy().into_owned());
-    let existing = existing_lower_pane(my_pane, runner)?;
+    let existing = existing_lower_pane(my_pane.as_str(), runner)?;
     show_in_lower_pane(
         my_pane,
         existing,

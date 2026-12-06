@@ -226,6 +226,7 @@ fn opening_the_editor_empties_the_open_set_without_touching_tmux() {
         task_id: TaskId(42),
         key_table: crate::keybindings::KEY_BINDINGS,
         my_pane: Some(crate::models::test_pane_id("%2")),
+        my_window: None,
     };
 
     record_editor_took_over(&context, &mut state);
@@ -250,6 +251,7 @@ fn leaving_the_tree_after_the_editor_took_over_does_not_touch_tmux() {
         task_id: TaskId(42),
         key_table: crate::keybindings::KEY_BINDINGS,
         my_pane: Some(crate::models::test_pane_id("%2")),
+        my_window: None,
     };
     let runner = crate::process::MockProcessRunner::new(vec![]);
 
@@ -383,6 +385,7 @@ fn leaving_the_tree_retires_the_diff_pane_even_when_the_write_fails() {
         task_id: TaskId(42),
         key_table: crate::keybindings::KEY_BINDINGS,
         my_pane: Some(crate::models::test_pane_id("%2")),
+        my_window: None,
     };
     let runner = crate::process::MockProcessRunner::new(vec![
         crate::process::MockProcessRunner::ok_with_stdout(b"%2 agent_tree \n%9 diff diff\n"),
@@ -397,4 +400,31 @@ fn leaving_the_tree_retires_the_diff_pane_even_when_the_write_fails() {
         runner.flattened_calls().last().map(String::as_str),
         Some("tmux kill-pane -t %9")
     );
+}
+
+/// When tmux kills the tree's pane its id resolves to nothing, so the
+/// teardown looks the diff pane up by the window name read at start.
+#[test]
+fn the_teardown_finds_the_diff_pane_by_its_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let (worktree, _) = crate::worktree_admin::tests::make_linked_worktree(dir.path(), "42-fix");
+    let worktree = PathBuf::from(worktree);
+    let context = DiffPaneContext {
+        root: &worktree,
+        data_dir: Path::new("/data"),
+        task_id: TaskId(42),
+        key_table: crate::keybindings::KEY_BINDINGS,
+        my_pane: Some(crate::models::test_pane_id("%2")),
+        my_window: Some(test_tmux_window("task-42")),
+    };
+    let runner =
+        crate::process::MockProcessRunner::new(vec![crate::process::MockProcessRunner::fail(
+            "no server running",
+        )]);
+
+    tear_down_diff_pane(&context, &mut browse_state(), &runner, false);
+
+    // The mock resolves a window name to `%0` without recording the lookup.
+    let calls = runner.flattened_calls();
+    assert!(calls[0].starts_with("tmux list-panes -t %0"), "{calls:?}");
 }
