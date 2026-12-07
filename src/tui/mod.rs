@@ -729,20 +729,20 @@ impl App {
         (epics, packages)
     }
 
-    /// Restore the saved hide-lists at startup. Ids that name nothing on the
-    /// board are kept and stay inert (`board-layout.allium`, "Hidden Epics and
-    /// Work Packages").
     /// The saved epic hide-list could not be read: the board starts with no
     /// epic hidden, and says so here and in the filter overlay.
     pub fn hide_list_was_unreadable(&mut self, unreadable: &crate::models::UnreadableHideList) {
         self.filter.hide_list_unreadable = true;
         self.update(Message::System(
             crate::tui::messages::SystemMessage::Error(format!(
-                "{unreadable}: no epic is hidden and no orchestrator runs here; hide again in [f] and close it to save a new list"
+                "{unreadable}: no epic is hidden and no orchestrator starts or stops here; hide again in [f] and close it to save a new list"
             )),
         ));
     }
 
+    /// Restore the saved hide-lists at startup. Ids that name nothing on the
+    /// board are kept and stay inert (`board-layout.allium`, "Hidden Epics and
+    /// Work Packages").
     pub fn set_board_hides(&mut self, epics: HashSet<EpicId>, packages: HashSet<WorkPackageId>) {
         self.filter.hidden_epics = epics;
         self.filter.hidden_packages = packages;
