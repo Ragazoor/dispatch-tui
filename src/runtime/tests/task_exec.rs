@@ -573,13 +573,6 @@ async fn exec_dispatch_failure_fails_the_request_and_releases_the_claim() {
     );
 }
 
-fn seen(name: &str) -> crate::models::WindowSeen {
-    crate::models::WindowSeen {
-        window: test_tmux_window(name),
-        launch: 1,
-    }
-}
-
 #[tokio::test]
 async fn exec_check_window_sends_window_gone_when_absent() {
     let db = test_db().await;
@@ -590,7 +583,7 @@ async fn exec_check_window_sends_window_gone_when_absent() {
     ]));
     let rt = make_runtime(db.clone(), tx, mock).await;
 
-    rt.exec_check_window(TaskId(1), seen("gone-window"));
+    rt.exec_check_window(TaskId(1), crate::models::test_window_seen("gone-window", 1));
 
     let msg = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
         .await
@@ -600,7 +593,7 @@ async fn exec_check_window_sends_window_gone_when_absent() {
         matches!(
             msg,
             Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(1), ref w))
-                if *w == seen("gone-window")
+                if *w == crate::models::test_window_seen("gone-window", 1)
         ),
         "Expected WindowGone, got: {msg:?}"
     );
@@ -616,7 +609,7 @@ async fn exec_check_window_sends_nothing_when_present() {
     ]));
     let rt = make_runtime(db.clone(), tx, mock).await;
 
-    rt.exec_check_window(TaskId(1), seen("task-1"))
+    rt.exec_check_window(TaskId(1), crate::models::test_window_seen("task-1", 1))
         .await
         .unwrap();
     assert!(
@@ -637,7 +630,7 @@ async fn exec_check_window_sends_nothing_when_query_fails() {
     ))]));
     let rt = make_runtime(db.clone(), tx, mock).await;
 
-    rt.exec_check_window(TaskId(1), seen("task-1"))
+    rt.exec_check_window(TaskId(1), crate::models::test_window_seen("task-1", 1))
         .await
         .unwrap();
 
@@ -658,8 +651,8 @@ async fn exec_batch_check_windows_sends_window_gone_only_for_absent() {
     let rt = make_runtime(db.clone(), tx, mock.clone()).await;
 
     rt.exec_batch_check_windows(vec![
-        (TaskId(1), seen("task-1")),
-        (TaskId(2), seen("task-2")),
+        (TaskId(1), crate::models::test_window_seen("task-1", 1)),
+        (TaskId(2), crate::models::test_window_seen("task-2", 1)),
     ])
     .await
     .unwrap();
@@ -693,8 +686,8 @@ async fn exec_batch_check_windows_sends_nothing_when_all_present() {
     let rt = make_runtime(db.clone(), tx, mock).await;
 
     rt.exec_batch_check_windows(vec![
-        (TaskId(1), seen("task-1")),
-        (TaskId(2), seen("task-2")),
+        (TaskId(1), crate::models::test_window_seen("task-1", 1)),
+        (TaskId(2), crate::models::test_window_seen("task-2", 1)),
     ])
     .await
     .unwrap();
@@ -717,9 +710,12 @@ async fn exec_batch_check_windows_stays_silent_when_tmux_cannot_be_spawned() {
     ))]));
     let rt = make_runtime(db.clone(), tx, mock).await;
 
-    rt.exec_batch_check_windows(vec![(TaskId(1), seen("task-1"))])
-        .await
-        .unwrap();
+    rt.exec_batch_check_windows(vec![(
+        TaskId(1),
+        crate::models::test_window_seen("task-1", 1),
+    )])
+    .await
+    .unwrap();
 
     assert!(
         rx.try_recv().is_err(),

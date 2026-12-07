@@ -560,11 +560,9 @@ pub fn close_agent_session<S: AgentStore + ?Sized>(store: &mut S, task_id: i64) 
 
 /// Apply the session half of a patch to the agent that holds it.
 pub fn apply_session_patch(agent: Agent, patch: &TaskPatch) -> Agent {
-    let agent = match patch.tmux_window.as_deref() {
-        Some(window) if !window.is_empty() => with_window(agent, window),
-        _ => agent,
-    };
+    let gives_window = patch.tmux_window.as_deref().is_some_and(|w| !w.is_empty());
     Agent {
+        window_launch: agent.window_launch + i64::from(gives_window),
         tmux_window: patch.tmux_window.clone().unwrap_or(agent.tmux_window),
         last_pre_tool_use_at: patch
             .last_pre_tool_use_at

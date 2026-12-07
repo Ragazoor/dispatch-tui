@@ -270,19 +270,7 @@ fn mark_agent_crashed_refuses_when_the_agent_holds_another_window() {
             subagent_start(ctx, id, "a1".into(), "s1".into(), "2026-10-10 13:01:00".into())
         })
         .expect("subagent_start");
-    store
-        .call("alice", |ctx| {
-            patch_task(
-                ctx,
-                id,
-                TaskPatch {
-                    tmux_window: Some("task-new".into()),
-                    ..TaskPatch::default()
-                },
-                "operator".to_string(),
-            )
-        })
-        .expect("a new window");
+    give_window(&store, id, "task-new");
 
     assert!(try_crash(&store, id, &window_of(id)).is_err());
 

@@ -296,6 +296,15 @@ pub fn test_tmux_window(name: &str) -> TmuxWindow {
     TmuxWindow::parse(name).expect("test tmux window name must be a valid window name")
 }
 
+/// Test-only shorthand for a [`super::WindowSeen`] of a valid window name.
+#[cfg(any(test, feature = "test-support"))]
+pub fn test_window_seen(name: &str, launch: i64) -> super::WindowSeen {
+    super::WindowSeen {
+        window: test_tmux_window(name),
+        launch,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

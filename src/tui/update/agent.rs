@@ -1017,13 +1017,7 @@ mod tick_tests {
         app.board.tasks.push(foreign);
 
         assert!(app
-            .handle_window_gone(
-                TaskId(63),
-                crate::models::WindowSeen {
-                    window: crate::models::test_tmux_window("task-63"),
-                    launch: 0,
-                },
-            )
+            .handle_window_gone(TaskId(63), crate::models::test_window_seen("task-63", 0))
             .is_empty());
         let t = app.board.find_task(TaskId(63)).unwrap();
         assert!(t.tmux_window.is_some());

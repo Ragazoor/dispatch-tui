@@ -1426,7 +1426,7 @@ fn memory_caller_matches_the_real_reducers() {
         let seen_on = |rows: &SharedRows, id: TaskId, window: &dispatch_tui::models::TmuxWindow| {
             dispatch_tui::models::WindowSeen {
                 window: window.clone(),
-                launch: rows.task(id).map(|t| t.window_launch).unwrap_or_default(),
+                launch: rows.task(id).expect("the task exists").window_launch,
             }
         };
         let seen_real = |w: &dispatch_tui::models::TmuxWindow| seen_on(&rows_real, task_id_real, w);

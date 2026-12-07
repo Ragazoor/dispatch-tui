@@ -48,10 +48,7 @@ fn gone(id: i64) -> Message {
 /// What the check looked for: a window and launch the board's copy no longer
 /// shows by the time the report lands.
 fn seen() -> crate::models::WindowSeen {
-    crate::models::WindowSeen {
-        window: test_tmux_window("seen"),
-        launch: 7,
-    }
+    crate::models::test_window_seen("seen", 7)
 }
 
 /// `DetectCrashedAgent`: the board asks the store, with the window the check

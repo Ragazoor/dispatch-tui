@@ -553,10 +553,7 @@ mod unconnected {
             caller
                 .mark_agent_crashed(
                     TaskId(1),
-                    crate::models::WindowSeen {
-                        window: crate::models::TmuxWindow::for_task(TaskId(1)),
-                        launch: 1,
-                    },
+                    crate::models::test_window_seen("task-1", 1),
                     "operator".to_string(),
                 )
                 .await
@@ -567,10 +564,7 @@ mod unconnected {
             caller
                 .release_agent_window(
                     TaskId(1),
-                    crate::models::WindowSeen {
-                        window: crate::models::TmuxWindow::for_task(TaskId(1)),
-                        launch: 1,
-                    },
+                    crate::models::test_window_seen("task-1", 1),
                     "operator".to_string(),
                 )
                 .await
