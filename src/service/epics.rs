@@ -311,12 +311,16 @@ impl EpicService {
                 "recursive needs parent_epic_id: without it every epic is already listed".into(),
             ));
         }
-        let epics = self.db.list_epics().await;
+        let (epics, complete) = crate::store::read_whole(&*self.db, self.db.list_epics()).await;
         let children = crate::models::build_children_map(&epics);
         let keep: Option<std::collections::HashSet<EpicId>> = match parent {
             None => None,
             Some(p) if !epics.iter().any(|e| e.id == p) => {
-                return Err(super::epic_missing(&*self.db, p).await);
+                return Err(if complete {
+                    super::epic_missing(&*self.db, p).await
+                } else {
+                    ServiceError::RowsIncomplete
+                });
             }
             Some(p) if recursive => {
                 let mut subtree = crate::models::descendant_epic_ids_with_map(p, &children);

@@ -460,7 +460,7 @@ impl LearningService {
             })
             .await?;
         let tasks = self.db.list_all().await;
-        let epics = self.db.list_epics().await;
+        let (epics, complete) = store::read_whole(&*self.db, self.db.list_epics()).await;
         let by_id = epic_id_lookup(&epics);
         let orchestrated: std::collections::HashSet<EpicId> = self
             .db
@@ -492,7 +492,11 @@ impl LearningService {
             tasks.iter().map(|t| (t.id, t)).collect();
         let subtree = match epic {
             Some(root) if !by_id.contains_key(&root) => {
-                return Err(super::epic_missing(&*self.db, root).await);
+                return Err(if complete {
+                    super::epic_missing(&*self.db, root).await
+                } else {
+                    ServiceError::RowsIncomplete
+                });
             }
             Some(root) => Some(descendant_epic_ids(root, &epics)),
             None => None,

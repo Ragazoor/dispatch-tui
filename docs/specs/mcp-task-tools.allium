@@ -845,7 +845,11 @@ rule UpdateTasksViaMcp {
         -- even when some tasks fail. It has one line per id, in the order
         -- given: "<task ref> updated (fields)" or "<task ref> failed: <error
         -- message>" (a bare "Task N" when the store has no such task), then a final "Updated X of Y tasks." A repeated id is
-        -- handled once.
+        -- handled once. A task refused because the rows were not complete
+        -- (ToolsWaitForCompleteRows) gets "Task N was not changed: the shared
+        -- store is not connected or its rows have not all arrived" instead:
+        -- the single-call answer says the whole call changed nothing, which
+        -- the other ids may contradict.
         --
         -- With exactly one id (after de-duplication) the reply is the old
         -- single-task reply: "<task ref> updated (fields)" on success, and on
