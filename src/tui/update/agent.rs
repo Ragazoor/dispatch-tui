@@ -53,20 +53,13 @@ impl App {
                 )];
             }
         }
-        // `ForgetWindowOfStoppedAgent`: the window only.
-        if let Some(task) = self.find_task_mut(id) {
-            task.tmux_window = None;
-            let fields = crate::tui::commands::PersistFields::from_task(
-                task,
-                crate::models::ChangeActor::System(crate::models::SystemComponent::Health),
-            )
-            .detaching(false);
-            vec![Command::Task(crate::tui::commands::TaskCommand::Persist(
-                fields,
-            ))]
-        } else {
-            vec![]
+        // The store decides the release (`ForgetWindowOfStoppedAgent`).
+        if self.board.find_task(id).is_none() {
+            return vec![];
         }
+        vec![Command::Task(
+            crate::tui::commands::TaskCommand::ReleaseAgentWindow { id, window },
+        )]
     }
 
     pub(in crate::tui) fn handle_refresh_tasks(&mut self, new_tasks: Vec<Task>) -> Vec<Command> {
@@ -605,6 +598,15 @@ impl App {
         {
             self.dirty = true;
         }
+    }
+
+    /// The store applied `ForgetWindowOfStoppedAgent`: mirror it on the
+    /// board's copy until the next refresh.
+    pub(in crate::tui) fn handle_window_released(&mut self, id: TaskId) -> Vec<Command> {
+        if let Some(task) = self.find_task_mut(id) {
+            task.tmux_window = None;
+        }
+        vec![]
     }
 
     /// The store applied `DetectCrashedAgent`: mirror it on the board's copy

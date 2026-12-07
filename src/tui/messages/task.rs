@@ -113,6 +113,8 @@ pub enum TaskMessage {
     },
     /// The store applied `DetectCrashedAgent` to the task.
     CrashApplied(TaskId),
+    /// The store applied `ForgetWindowOfStoppedAgent` to the task.
+    WindowReleased(TaskId),
     KillAndRetry(TaskId),
     TrustAndDispatch {
         id: TaskId,
@@ -251,6 +253,7 @@ impl TaskMessage {
                 app.handle_quick_dispatch(repo_path, epic_id)
             }
             TaskMessage::CrashApplied(id) => app.handle_crash_applied(id),
+            TaskMessage::WindowReleased(id) => app.handle_window_released(id),
             TaskMessage::KillAndRetry(id) => app.handle_kill_and_retry(id),
             TaskMessage::TrustAndDispatch { id, mode } => app.handle_trust_and_dispatch(id, mode),
             TaskMessage::TrustCheckUntrusted {

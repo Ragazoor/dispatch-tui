@@ -41,15 +41,15 @@ use crate::spacetime::bindings::{
     record_orchestrator_answer as _, record_orchestrator_summary as _,
     record_orchestrator_trouble as _, record_pre_tool_use as _, record_session_state as _,
     record_usage_event as _, record_user_prompt_submit as _, register_host as _, regroup_epic as _,
-    remove_epic_note as _, report_dispatch_failed as _, report_dispatch_provisioned as _,
-    report_feed_request_done as _, report_feed_request_failed as _, report_pr_status as _,
-    report_pr_unreadable as _, report_session_request_done as _,
-    report_session_request_failed as _, request_dispatch as _, request_exit_session as _,
-    request_feed_refresh as _, request_wrap_up as _, resolve_waiting_item as _,
-    restart_orchestrator as _, save_repo_path as _, save_setting as _, set_bookmark as _,
-    set_default_wrap_up_mode as _, set_display_name as _, set_epic_group_by_repo as _,
-    set_managed_feed_settings as _, set_task_epic as _, set_verify_command as _,
-    start_orchestrator_session as _, subagent_clear as _,
+    release_agent_window as _, remove_epic_note as _, report_dispatch_failed as _,
+    report_dispatch_provisioned as _, report_feed_request_done as _,
+    report_feed_request_failed as _, report_pr_status as _, report_pr_unreadable as _,
+    report_session_request_done as _, report_session_request_failed as _, request_dispatch as _,
+    request_exit_session as _, request_feed_refresh as _, request_wrap_up as _,
+    resolve_waiting_item as _, restart_orchestrator as _, save_repo_path as _, save_setting as _,
+    set_bookmark as _, set_default_wrap_up_mode as _, set_display_name as _,
+    set_epic_group_by_repo as _, set_managed_feed_settings as _, set_task_epic as _,
+    set_verify_command as _, start_orchestrator_session as _, subagent_clear as _,
     subagent_clear_and_void_pending_stop as _, subagent_start as _, subagent_stop as _,
     subscribe_to_epic as _, switch_orchestrator_off as _, switch_orchestrator_on as _,
     try_record_stop as _, unlink_work_package_item as _, unsubscribe_from_epic as _,
@@ -1136,6 +1136,19 @@ impl ReducerCaller for SdkReducerCaller {
             self,
             "the crash",
             mark_agent_crashed_then(id.0, window_seen.to_string(), actor)
+        )
+    }
+
+    async fn release_agent_window(
+        &self,
+        id: TaskId,
+        window_seen: crate::models::TmuxWindow,
+        actor: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the window release",
+            release_agent_window_then(id.0, window_seen.to_string(), actor)
         )
     }
 

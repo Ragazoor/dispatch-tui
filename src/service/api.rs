@@ -322,6 +322,15 @@ macro_rules! task_service_api {
                 window_seen: &$crate::models::TmuxWindow
             ) -> Result<bool, $crate::service::ServiceError>;
 
+            /// `agent-health.allium: ForgetWindowOfStoppedAgent`: `true`
+            /// when the store released `id`'s window, only while its row is
+            /// not running and its agent holds `window_seen`.
+            async fn release_agent_window(
+                &self,
+                id: $crate::models::TaskId,
+                window_seen: &$crate::models::TmuxWindow
+            ) -> Result<bool, $crate::service::ServiceError>;
+
             /// Mark the PR-learnings gate as shown, answering whether this
             /// was the first attempt for the task — the one that gets the
             /// reminder. The write carries its own condition, so a task that

@@ -115,6 +115,7 @@ pub mod record_usage_event_reducer;
 pub mod record_user_prompt_submit_reducer;
 pub mod register_host_reducer;
 pub mod regroup_epic_reducer;
+pub mod release_agent_window_reducer;
 pub mod remove_epic_note_reducer;
 pub mod repo_base_branch_type;
 pub mod repo_base_branches_table;
@@ -342,6 +343,7 @@ pub use record_usage_event_reducer::record_usage_event;
 pub use record_user_prompt_submit_reducer::record_user_prompt_submit;
 pub use register_host_reducer::register_host;
 pub use regroup_epic_reducer::regroup_epic;
+pub use release_agent_window_reducer::release_agent_window;
 pub use remove_epic_note_reducer::remove_epic_note;
 pub use repo_base_branch_type::RepoBaseBranch;
 pub use repo_base_branches_table::*;
@@ -743,6 +745,11 @@ pub enum Reducer {
     RegroupEpic {
         root_id: i64,
     },
+    ReleaseAgentWindow {
+        id: i64,
+        window_seen: String,
+        actor: String,
+    },
     RemoveEpicNote {
         name: String,
         id: i64,
@@ -1084,6 +1091,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::RecordUserPromptSubmit { .. } => "record_user_prompt_submit",
             Reducer::RegisterHost { .. } => "register_host",
             Reducer::RegroupEpic { .. } => "regroup_epic",
+            Reducer::ReleaseAgentWindow { .. } => "release_agent_window",
             Reducer::RemoveEpicNote { .. } => "remove_epic_note",
             Reducer::ReportDispatchFailed { .. } => "report_dispatch_failed",
             Reducer::ReportDispatchProvisioned { .. } => "report_dispatch_provisioned",
@@ -1642,6 +1650,15 @@ Reducer::RaiseOrchestratorDownItem{
                 root_id,
 }             => __sats::bsatn::to_vec(&regroup_epic_reducer::RegroupEpicArgs {
                 root_id: root_id.clone(),
+}),
+            Reducer::ReleaseAgentWindow{
+                id,
+                window_seen,
+                actor,
+}             => __sats::bsatn::to_vec(&release_agent_window_reducer::ReleaseAgentWindowArgs {
+                id: id.clone(),
+                window_seen: window_seen.clone(),
+                actor: actor.clone(),
 }),
             Reducer::RemoveEpicNote{
                 name,

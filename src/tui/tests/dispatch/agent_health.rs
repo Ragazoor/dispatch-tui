@@ -162,20 +162,35 @@ fn an_epic_moved_to_done_releases_subtask_windows_without_a_status() {
     assert!(fields.release_tmux_window);
 }
 
+/// `ForgetWindowOfStoppedAgent`: the board asks the store to release the
+/// window that went, and keeps its copy until the store answers.
 #[test]
-fn window_gone_on_review_task_clears_window() {
+fn window_gone_on_review_task_asks_the_store_to_release_it() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Review)]);
+    let held = app.board.tasks[0].tmux_window.clone();
 
     let cmds = app.update(gone(4));
+
     assert!(!app.is_crashed(TaskId(4)));
-    assert!(app.board.tasks[0].tmux_window.is_none());
-    match &cmds[0] {
-        Command::Task(TaskCommand::Persist(f)) => {
-            assert_eq!(f.status_write, crate::tui::commands::StatusWrite::Neither);
-            assert!(f.release_tmux_window);
+    assert_eq!(app.board.tasks[0].tmux_window, held);
+    match cmds.as_slice() {
+        [Command::Task(TaskCommand::ReleaseAgentWindow { id, window })] => {
+            assert_eq!(*id, TaskId(4));
+            assert_eq!(*window, test_tmux_window("seen"));
         }
         other => panic!("expected a window release, got {other:?}"),
     }
+}
+
+#[test]
+fn a_window_release_the_store_applied_clears_the_boards_copy() {
+    let mut app = App::new(vec![make_task(4, TaskStatus::Review)]);
+
+    app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowReleased(TaskId(4)),
+    ));
+
+    assert!(app.board.tasks[0].tmux_window.is_none());
 }
 
 #[test]

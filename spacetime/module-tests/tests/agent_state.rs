@@ -119,6 +119,12 @@ fn try_crash(store: &Store, task: i64, window_seen: &str) -> Result<(), String> 
     })
 }
 
+fn try_release(store: &Store, task: i64, window_seen: &str) -> Result<(), String> {
+    store.call("alice", |ctx| {
+        release_agent_window(ctx, task, window_seen.into(), "system:health".into())
+    })
+}
+
 fn window_of(id: i64) -> String {
     format!("task-{id}")
 }
@@ -209,6 +215,56 @@ fn mark_agent_crashed_twice_applies_once() {
     assert!(try_crash(&store, id, &window_of(id)).is_err());
 }
 
+
+/// `ForgetWindowOfStoppedAgent`: a stopped task whose agent holds the window
+/// that went has it released, and nothing else changes.
+#[test]
+fn release_agent_window_releases_a_stopped_tasks_window() {
+    let (store, id) = running_task();
+    try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
+    let before = store.task(id);
+
+    try_release(&store, id, &window_of(id)).expect("the release applies");
+
+    let task = store.task(id);
+    assert_eq!(task.status, before.status);
+    assert_eq!(task.sub_status, before.sub_status);
+    assert_eq!(current(&store, id).tmux_window, "");
+}
+
+/// The store resumed the task before the board saw its old window go: the
+/// row is running, so the live agent keeps its window, even one of the same
+/// name.
+#[test]
+fn release_agent_window_refuses_a_running_task() {
+    let (store, id) = running_task();
+
+    assert!(try_release(&store, id, &window_of(id)).is_err());
+
+    assert_eq!(current(&store, id).tmux_window, window_of(id));
+    assert_eq!(store.task(id).status, "running");
+}
+
+/// The agent holds another window: the release refuses and writes nothing.
+#[test]
+fn release_agent_window_refuses_when_the_agent_holds_another_window() {
+    let (store, id) = running_task();
+    try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
+
+    assert!(try_release(&store, id, "task-other").is_err());
+
+    assert_eq!(current(&store, id).tmux_window, window_of(id));
+}
+
+/// A second `WindowGone` for the same window finds it already released.
+#[test]
+fn release_agent_window_twice_applies_once() {
+    let (store, id) = running_task();
+    try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
+    try_release(&store, id, &window_of(id)).expect("the first release applies");
+
+    assert!(try_release(&store, id, &window_of(id)).is_err());
+}
 
 /// `HookStop`: a Stop whose list holds background work defers like one with
 /// live subagents, and records the counts it saw.

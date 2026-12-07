@@ -563,6 +563,15 @@ pub trait ReducerCaller: Send + Sync {
         window_seen: crate::models::TmuxWindow,
         actor: String,
     ) -> Result<ReducerOutcome>;
+    /// `agent-health.allium: ForgetWindowOfStoppedAgent`: applied when the
+    /// module released the task's window, refused when the row is running or
+    /// its agent no longer holds `window_seen`.
+    async fn release_agent_window(
+        &self,
+        id: TaskId,
+        window_seen: crate::models::TmuxWindow,
+        actor: String,
+    ) -> Result<ReducerOutcome>;
     async fn record_pre_tool_use(
         &self,
         id: TaskId,

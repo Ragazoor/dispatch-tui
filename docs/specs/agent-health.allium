@@ -251,15 +251,32 @@ rule ForgetWindowOfStoppedAgent {
     requires: task.status != running
     requires: task.is_locally_owned
     requires: exists agent
+    requires: agent.tmux_window = window
 
     ensures: agent.tmux_window = null
 
     @guidance
-        -- src/tui/update/agent.rs::handle_window_gone persists the task with
-        -- its window released and no status or sub_status
-        -- (tasks.allium: AWindowReleaseWritesNoStatus). A stopped task holds no deferred Stop
-        -- (core.allium: PendingStopOnlyWhileRunning), so there is none to
-        -- clear.
+        -- WHO WRITES. The board reads the task as stopped on its own copy,
+        -- which can be stale: the store may have resumed it into a new window
+        -- before the refresh. So the board decides nothing here. It asks the
+        -- store (the module's release_agent_window, with the window the tmux
+        -- check looked for), which re-reads the row and releases the window
+        -- only while the row is not running and its current agent still
+        -- holds that window; otherwise it refuses and writes nothing, and the
+        -- board shows no error. A row the store resumed is running, so its
+        -- live agent keeps its window; a resume gives a task's agent a window
+        -- of the same name, so the running check, not the name, is what tells
+        -- the two apart. A running row whose window went is the crash rule's,
+        -- on a later tick, once the board's copy shows it running. The
+        -- release writes the window only, never status or sub_status
+        -- (tasks.allium: AWindowReleaseWritesNoStatus). A stopped task holds
+        -- no deferred Stop (core.allium: PendingStopOnlyWhileRunning), so
+        -- there is none to clear.
+        -- The board clears its copy's window only when the store applied the
+        -- release.
+        -- Implementation: src/tui/update/agent.rs::App::handle_window_gone
+        -- asks; src/tui/update/agent.rs::App::handle_window_released acts on
+        -- the store's answer.
 }
 
 -- The subagent clear: every entry of the task's current agent goes, the

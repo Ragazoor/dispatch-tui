@@ -235,10 +235,7 @@ fn a_selected_card_whose_window_goes_under_flat_active_leaves_the_selection() {
     select(&mut app, 1);
 
     app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(
-            TaskId(1),
-            crate::models::TmuxWindow::for_task(TaskId(1)),
-        ),
+        crate::tui::messages::TaskMessage::WindowReleased(TaskId(1)),
     ));
     assert!(!app.selected_tasks().contains(&TaskId(1)));
 

@@ -1455,7 +1455,7 @@ fn memory_caller_matches_the_real_reducers() {
             .unwrap()
             .won();
         let crash_mem = mem
-            .mark_agent_crashed(task_id_mem, other, "operator".to_string())
+            .mark_agent_crashed(task_id_mem, other.clone(), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1526,12 +1526,95 @@ fn memory_caller_matches_the_real_reducers() {
             .unwrap()
             .won();
         let crash_mem = mem
-            .mark_agent_crashed(task_id_mem, held, "operator".to_string())
+            .mark_agent_crashed(task_id_mem, held.clone(), "operator".to_string())
             .await
             .unwrap()
             .won();
         assert!(!crash_real, "a second crash is refused");
         assert_eq!(crash_real, crash_mem, "a second crash");
+
+        // `ForgetWindowOfStoppedAgent`: a running row whose agent holds the
+        // window keeps it. A resume reuses the window's name, so the running
+        // check is what refuses.
+        real.patch_task(task_id_real, run_in(), "operator".to_string()).await.unwrap().applied().unwrap();
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.tmux_window.is_some()));
+        mem.patch_task(task_id_mem, run_in(), "operator".to_string()).await.unwrap().applied().unwrap();
+        compare_task(task_id_real.0);
+        let release_real = real
+            .release_agent_window(task_id_real, held.clone(), "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        let release_mem = mem
+            .release_agent_window(task_id_mem, held.clone(), "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        assert!(!release_real, "a running row keeps its window");
+        assert_eq!(release_real, release_mem, "release of a running row");
+        compare_task(task_id_real.0);
+
+        // A stopped row holding the window.
+        let stopped = || bindings::TaskPatch {
+            status: Some("review".into()),
+            sub_status: Some("awaiting_review".into()),
+            ..blank_task_patch()
+        };
+        real.patch_task(task_id_real, stopped(), "operator".to_string()).await.unwrap().applied().unwrap();
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.status == TaskStatus::Review));
+        mem.patch_task(task_id_mem, stopped(), "operator".to_string()).await.unwrap().applied().unwrap();
+        compare_task(task_id_real.0);
+
+        // Another window is refused by both.
+        let release_real = real
+            .release_agent_window(task_id_real, other.clone(), "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        let release_mem = mem
+            .release_agent_window(task_id_mem, other, "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        assert!(!release_real, "another window is not released");
+        assert_eq!(release_real, release_mem, "release of another window");
+        compare_task(task_id_real.0);
+
+        // The held window: both release it, and only it.
+        let release_real = real
+            .release_agent_window(task_id_real, held.clone(), "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        wait_for!(rows_real
+            .task(task_id_real)
+            .is_some_and(|t| t.tmux_window.is_none()));
+        let release_mem = mem
+            .release_agent_window(task_id_mem, held.clone(), "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        assert!(release_real, "the held window is released");
+        assert_eq!(release_real, release_mem, "release of the held window");
+        compare_task(task_id_real.0);
+
+        // Again: the window is gone, so both refuse.
+        let release_real = real
+            .release_agent_window(task_id_real, held.clone(), "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        let release_mem = mem
+            .release_agent_window(task_id_mem, held.clone(), "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        assert!(!release_real, "a second release is refused");
+        assert_eq!(release_real, release_mem, "a second release");
 
         // Every hook write requires the caller to act for the task's host
         // (`agent-health.allium`, "Hook-Based Status Transitions"). A host

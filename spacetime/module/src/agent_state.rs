@@ -611,6 +611,52 @@ pub fn check_crash(row: &Task, held_window: Option<&str>, window_seen: &str) -> 
     Ok(())
 }
 
+/// `ForgetWindowOfStoppedAgent` in `docs/specs/agent-health.allium`, decided
+/// on the stored row: the board saw `window_seen` go under a task it read as
+/// stopped, and its copy may be stale. Ok means the window was released.
+#[spacetimedb::reducer]
+pub fn release_agent_window(
+    ctx: &ReducerContext,
+    id: i64,
+    window_seen: String,
+    actor: String,
+) -> Result<(), String> {
+    validate_actor(ctx, &actor)?;
+    let Some(row) = ctx.db.tasks().id().find(id) else {
+        return Err(format!("task {id} not found"));
+    };
+    require_acting_for_task_host(ctx, &row)?;
+    let held = current_agent(&AgentTables(ctx), id).map(|a| a.tmux_window);
+    check_stopped_window_release(&row, held.as_deref(), &window_seen)?;
+    patch_task_row(ctx, id, window_release_patch(), false, None, &actor)
+}
+
+/// Whether [`release_agent_window`] applies to `row`, whose current agent
+/// holds `held_window`; shared with the board's in-memory twin.
+pub fn check_stopped_window_release(
+    row: &Task,
+    held_window: Option<&str>,
+    window_seen: &str,
+) -> Result<(), String> {
+    let id = row.id;
+    if row.status == RUNNING {
+        return Err(format!("task {id} is running"));
+    }
+    if window_seen.is_empty() || held_window != Some(window_seen) {
+        return Err(format!("task {id} no longer holds window {window_seen:?}"));
+    }
+    Ok(())
+}
+
+/// What [`release_agent_window`] writes to the row; shared with the board's
+/// in-memory twin.
+pub fn window_release_patch() -> TaskPatch {
+    TaskPatch {
+        tmux_window: Some(String::new()),
+        ..TaskPatch::default()
+    }
+}
+
 /// What [`mark_agent_crashed`] writes to the row; shared with the board's
 /// in-memory twin.
 pub fn crash_patch() -> TaskPatch {

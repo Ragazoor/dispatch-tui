@@ -787,6 +787,21 @@ impl TaskService {
         Ok(self.db.mark_agent_crashed(id, window_seen, &actor).await?)
     }
 
+    /// `ForgetWindowOfStoppedAgent`: `true` when the store released `id`'s
+    /// window, which it does only while its row is not running and its agent
+    /// holds `window_seen`.
+    pub async fn release_agent_window(
+        &self,
+        id: TaskId,
+        window_seen: &crate::models::TmuxWindow,
+    ) -> Result<bool, ServiceError> {
+        let actor = ChangeActor::System(crate::models::SystemComponent::Health);
+        Ok(self
+            .db
+            .release_agent_window(id, window_seen, &actor)
+            .await?)
+    }
+
     /// Record an observed native Claude Code `SendMessage` call from
     /// `sender_id`'s agent, addressed to session `target_name` (task #4098).
     /// Called from the `dispatch hook <id> peer-message` CLI subcommand, which

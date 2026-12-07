@@ -376,6 +376,13 @@ pub enum TaskCommand {
     ExpireBackgroundWait {
         id: TaskId,
     },
+    /// `agent-health.allium: ForgetWindowOfStoppedAgent`: the store releases
+    /// `id`'s window only while its row is not running and its agent still
+    /// holds `window`.
+    ReleaseAgentWindow {
+        id: TaskId,
+        window: TmuxWindow,
+    },
     /// `agent-health.allium: DetectCrashedAgent`: the store crashes `id`
     /// only while its row is running and its agent still holds `window`.
     MarkAgentCrashed {

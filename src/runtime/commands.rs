@@ -303,6 +303,7 @@ async fn dispatch_task(
             vec![]
         }
         MarkAgentCrashed { id, window } => rt.exec_mark_agent_crashed(app, id, window).await,
+        ReleaseAgentWindow { id, window } => rt.exec_release_agent_window(app, id, window).await,
         RefreshFromDb => rt.exec_refresh_from_db(app).await,
     }
 }

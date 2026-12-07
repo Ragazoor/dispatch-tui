@@ -427,6 +427,40 @@ impl MemoryReducerCaller {
         }))
     }
 
+    /// Mirrors the module's `release_agent_window`:
+    /// `module::check_stopped_window_release`, then
+    /// `module::window_release_patch`.
+    pub(super) fn apply_release_agent_window(
+        &self,
+        id: TaskId,
+        window_seen: crate::models::TmuxWindow,
+        actor: String,
+    ) -> Result<ReducerOutcome> {
+        if let Err(why) = self.check_actor(&actor) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        let window_seen = window_seen.to_string();
+        let mut tables = self.lock();
+        let Some(row) = tables.tasks.get(&id.0).cloned() else {
+            return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
+        };
+        let held =
+            module::current_agent(&self.agent_store(&mut tables), id.0).map(|a| a.tmux_window);
+        if let Err(why) = self.acting_for_task_host(&tables, &row).and_then(|()| {
+            module::check_stopped_window_release(&row, held.as_deref(), &window_seen)
+        }) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        self.patch_task_row_in(
+            &mut tables,
+            id,
+            module::window_release_patch(),
+            false,
+            None,
+            &actor,
+        )
+    }
+
     pub(super) fn apply_record_pre_tool_use(
         &self,
         id: TaskId,

@@ -644,6 +644,11 @@ async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
     let stored = rt.database.get_task(id).await.unwrap();
     assert_eq!(stored.status, models::TaskStatus::Review);
     assert_eq!(stored.tmux_window, None);
+    let copy = app.tasks().iter().find(|t| t.id == id).unwrap();
+    assert_eq!(
+        copy.tmux_window, None,
+        "the board mirrors the applied release"
+    );
 }
 
 /// The store's applied crash reaches the operator: the follow-on commands
@@ -719,6 +724,50 @@ async fn a_late_window_gone_after_a_resume_leaves_the_live_agent() {
     assert_eq!(stored.sub_status, models::SubStatus::Active);
     assert_eq!(stored.tmux_window, Some(new));
     assert!(!app.is_crashed(id));
+    assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
+}
+
+/// `agent-health.allium: ForgetWindowOfStoppedAgent`: the board's copy shows
+/// the task stopped, but the store resumed it into a window of the same name
+/// before the refresh. The store refuses the release, the live agent keeps its
+/// window, and the board shows no error.
+#[tokio::test]
+async fn a_release_on_a_stale_stopped_copy_leaves_the_resumed_agent() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Review)
+                .sub_status(models::SubStatus::AwaitingReview),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Running)
+                .sub_status(models::SubStatus::Active)
+                .tmux_window(Some(&window)),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id, window.clone()),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.status, models::TaskStatus::Running);
+    assert_eq!(stored.sub_status, models::SubStatus::Active);
+    assert_eq!(stored.tmux_window, Some(window));
     assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
 }
 

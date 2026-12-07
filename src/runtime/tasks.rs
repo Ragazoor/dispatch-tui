@@ -493,6 +493,32 @@ impl TuiRuntime {
         }
     }
 
+    /// Ask the store to release the window; the board mirrors it only when
+    /// the store did, and a refusal is silent
+    /// (`agent-health.allium: ForgetWindowOfStoppedAgent`).
+    pub(super) async fn exec_release_agent_window(
+        &self,
+        app: &mut App,
+        id: models::TaskId,
+        window: TmuxWindow,
+    ) -> Vec<Command> {
+        match self.task_svc.release_agent_window(id, &window).await {
+            Ok(true) => {
+                app.dirty_since_refresh = true;
+                app.update(Message::Task(
+                    crate::tui::messages::TaskMessage::WindowReleased(id),
+                ))
+            }
+            Ok(false) => vec![],
+            Err(e) => {
+                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
+                    Self::db_error("releasing the window", e),
+                )));
+                vec![]
+            }
+        }
+    }
+
     /// Move a task to a different epic (or detach it when `new_epic` is None),
     /// then refresh the board so the new membership and recalculated epic
     /// statuses are reflected. Returns the refresh follow-on commands.

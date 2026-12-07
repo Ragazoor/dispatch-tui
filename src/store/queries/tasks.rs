@@ -397,6 +397,19 @@ impl TaskCrud for Store {
             .won())
     }
 
+    async fn release_agent_window(
+        &self,
+        id: TaskId,
+        window_seen: &crate::models::TmuxWindow,
+        actor: &ChangeActor,
+    ) -> Result<bool> {
+        Ok(self
+            .caller
+            .release_agent_window(id, window_seen.clone(), actor.as_store())
+            .await?
+            .won())
+    }
+
     async fn record_pre_tool_use(
         &self,
         id: TaskId,

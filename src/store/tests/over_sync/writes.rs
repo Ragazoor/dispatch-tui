@@ -98,6 +98,7 @@ enum Sent {
     TryRecordStop(i64, String),
     ExpireBackgroundWait(i64),
     MarkAgentCrashed(i64),
+    ReleaseAgentWindow(i64),
     RecordPreToolUse(i64, String, String),
     RecordSessionState(i64, bool),
     RecordNotification(i64, String, String),
@@ -880,6 +881,15 @@ impl ReducerCaller for RecordingCaller {
         _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::MarkAgentCrashed(id.0))
+    }
+
+    async fn release_agent_window(
+        &self,
+        id: TaskId,
+        _window_seen: crate::models::TmuxWindow,
+        _actor: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::ReleaseAgentWindow(id.0))
     }
 
     async fn record_pre_tool_use(

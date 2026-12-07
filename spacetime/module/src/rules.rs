@@ -486,8 +486,14 @@ use super::*;
 /// (`agent-health.allium: DetectCrashedAgent`). A board on an older build
 /// calls the reducer with the wrong arguments.
 ///
+/// Bumped: a window gone under a stopped task is released through
+/// `release_agent_window`, only while the row is not running and its agent
+/// holds that window; otherwise it refuses and writes nothing
+/// (`agent-health.allium: ForgetWindowOfStoppedAgent`). A board on an older
+/// build releases the window with a plain patch and no check.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 88;
+pub const RULES_VERSION: i64 = 89;
 
 /// The rules version that trims the task changes a store kept from before
 /// `TaskChangesKeepTheNewest` held: a store stamped with anything older has

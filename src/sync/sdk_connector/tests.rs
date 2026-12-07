@@ -560,6 +560,17 @@ mod unconnected {
                 .unwrap_err(),
         );
         refused(
+            "release_agent_window",
+            caller
+                .release_agent_window(
+                    TaskId(1),
+                    crate::models::TmuxWindow::for_task(TaskId(1)),
+                    "operator".to_string(),
+                )
+                .await
+                .unwrap_err(),
+        );
+        refused(
             "ensure_managed_epics",
             caller
                 .ensure_managed_epics("cmd".into(), 60, "".into(), 0)

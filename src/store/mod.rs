@@ -321,6 +321,15 @@ pub trait TaskCrud: TaskRead {
         window_seen: &crate::models::TmuxWindow,
         actor: &ChangeActor,
     ) -> Result<bool>;
+    /// `ForgetWindowOfStoppedAgent`: `true` when the store released
+    /// `id`'s window, which it does only while its row is not running and its
+    /// agent holds `window_seen`. The board's copy can be stale.
+    async fn release_agent_window(
+        &self,
+        id: TaskId,
+        window_seen: &crate::models::TmuxWindow,
+        actor: &ChangeActor,
+    ) -> Result<bool>;
     /// Apply a `PreToolUse`/`PostToolUse` hook to `id`: stamp
     /// `last_pre_tool_use_at` and set `sub_status`, only while the task is
     /// still running.
