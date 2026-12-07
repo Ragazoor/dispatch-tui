@@ -49,10 +49,10 @@ pub(super) async fn ready_marker(
             let (named, complete) =
                 crate::store::read_whole(&*state.db, state.db.orchestrator_named(name)).await;
             let named = named.map_err(|e| ServiceError::Undecodable(format!("{e:#}")))?;
-            if named.is_some() {
-                Ok((ReadyMarker::Agent, Some(name.clone())))
-            } else if !complete {
+            if !complete {
                 Err(ServiceError::RowsIncomplete)
+            } else if named.is_some() {
+                Ok((ReadyMarker::Agent, Some(name.clone())))
             } else {
                 Err(ServiceError::Validation(format!(
                     "no orchestrator is named {name}; an orchestrator's ready mark names it"
@@ -62,9 +62,11 @@ pub(super) async fn ready_marker(
         CallerIdentity::Task(task) => {
             let (agents, complete) =
                 crate::store::read_whole(&*state.db, state.db.list_agents()).await;
+            if !complete {
+                return Err(ServiceError::RowsIncomplete);
+            }
             match crate::models::display_agent(agents.iter().filter(|a| a.task_id == *task)) {
                 Some(agent) => Ok((ReadyMarker::Agent, Some(agent.name.clone()))),
-                None if !complete => Err(ServiceError::RowsIncomplete),
                 None => Err(ServiceError::Validation(format!(
                     "your task {} has no agent name to mark with; an agent's ready mark names the agent",
                     task.0

@@ -181,7 +181,12 @@ impl EpicService {
         validate_feed_interval("feed_interval_secs", params.feed_interval_secs)?;
 
         if let Some(parent_id) = params.parent_epic_id {
-            if self.db.get_epic(parent_id).await.is_none() {
+            let (parent, complete) =
+                crate::store::read_whole(&*self.db, self.db.get_epic(parent_id)).await;
+            if parent.is_none() && !complete {
+                return Err(ServiceError::RowsIncomplete);
+            }
+            if parent.is_none() {
                 return Err(match super::epic_missing(&*self.db, parent_id).await {
                     ServiceError::NotFound(_) => {
                         ServiceError::NotFound(format!("Parent epic {} not found", parent_id.0))

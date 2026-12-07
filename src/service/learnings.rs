@@ -396,8 +396,10 @@ impl LearningService {
         tag_filter: Vec<String>,
         limit: usize,
     ) -> Result<Vec<Learning>, ServiceError> {
-        let Some(epic) = self.db.get_epic(epic_id).await else {
-            return Err(super::epic_missing(&*self.db, epic_id).await);
+        let epic = match store::read_whole(&*self.db, self.db.get_epic(epic_id)).await {
+            (Some(epic), _) => epic,
+            (None, false) => return Err(ServiceError::RowsIncomplete),
+            (None, true) => return Err(super::epic_missing(&*self.db, epic_id).await),
         };
         let query_text =
             query.unwrap_or_else(|| embed_text_for_query(&epic.title, &epic.description));

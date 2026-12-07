@@ -75,7 +75,7 @@ The registry is **generated**. `tool_definitions()`, the `tools/call` dispatch a
 6. **Add the tool to the hand-listed registry tests.** These do not follow the `mcp_tools!` macro, and `cargo build` stays green when one is missed; only the full suite fails:
    - `every_tool_with_args_rejects_unknown_field` (`src/mcp/handlers/tests/mod.rs`) needs a line for the new tool in its `payloads` list, with valid ids.
    - `tool_definitions_carry_annotations` in the same file lists every `read_only` and every `destructive` tool. A tool of either class needs a line there.
-   - A tool that reads only this machine's own files, never the shared store, goes in `STORE_FREE_TOOLS` (`src/mcp/handlers/dispatch.rs`). Every other tool is refused while the board's rows are not complete (`mcp-task-tools.allium: ToolsWaitForCompleteRows`).
+   - A tool that reads only this machine's own files, never the shared store, goes in `STORE_FREE_TOOLS` (`src/mcp/handlers/dispatch.rs`). Every other tool is refused while the board's rows are not complete (`mcp-task-tools.allium: ToolsWaitForCompleteRows`). Mark a tool `read_only` in the tool table only when it writes nothing: `src/mcp/handlers/dispatch.rs::answer_tool` discards a read-only tool's answer when the rows stopped being complete during the call.
    - An update tool names its id argument after its noun, with `-` turned into `_` and `_id` appended: `epic-note_update` takes `epic_note_id`. `every_update_tool_description_names_every_field_it_accepts` derives the name that way to tell the selector from the fields, and requires every other argument to be named in the description. `task_update`, which selects with `task_ids`, is its one exception.
 
 ## Removing an MCP Tool

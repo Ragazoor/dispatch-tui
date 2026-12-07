@@ -295,6 +295,14 @@ pub(crate) async fn handle_update_tasks(
                 updated += 1;
                 lines.push(text);
             }
+            // The tool-level answer says the whole call changed nothing,
+            // which the other ids of a batch may contradict.
+            Err(message) if message == super::super::dispatch::ROWS_INCOMPLETE => {
+                lines.push(format!(
+                    "Task {task_id} was not changed: {}",
+                    super::complete_rows::ROWS_NOT_COMPLETE
+                ))
+            }
             Err(message) => lines.push(format!(
                 "{} failed: {message}",
                 super::super::types::task_ref(state, *task_id).await

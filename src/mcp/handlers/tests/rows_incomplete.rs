@@ -94,9 +94,40 @@ async fn task_update_past_the_gate_on_dropped_rows_says_not_connected() {
     )
     .await;
 
-    let text = text_of(&resp);
+    assert!(is_error(&resp), "{resp:?}");
+    let text = error_message(&resp);
     assert!(text.contains("not connected"), "{text}");
     assert!(!text.contains("not found"), "{text}");
+}
+
+/// A batch's line for a task the dropped rows cannot show says that task was
+/// not changed, not that the whole call changed nothing: another id may have
+/// landed.
+#[tokio::test]
+async fn a_batch_update_on_dropped_rows_names_each_task_not_changed() {
+    let (state, store) = state_and_store();
+    let first = create_task_fixture(&state).await;
+    let second = create_task_fixture(&state).await;
+    store.lose_the_connection();
+
+    let resp = super::super::tasks::handle_update_tasks(
+        &state,
+        Some(json!(1)),
+        &CallerIdentity::Session,
+        json!({ "task_ids": [first.0, second.0], "ready": true }),
+    )
+    .await;
+
+    let text = extract_response_text(&resp);
+    for task in [first, second] {
+        assert!(
+            text.contains(&format!(
+                "Task {task} was not changed: the shared store is not connected"
+            )),
+            "{text}"
+        );
+    }
+    assert!(!text.contains("nothing was read or changed"), "{text}");
 }
 
 #[tokio::test]
