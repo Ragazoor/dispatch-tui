@@ -299,3 +299,45 @@ fn the_confirm_message_on_the_hide_prompt_keeps_an_unrelated_selection() {
     assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20"]);
     assert!(app.select.tasks.contains(&TaskId(30)));
 }
+
+fn screen(app: &mut App) -> String {
+    let buf = render_to_buffer(app, 160, 40);
+    (0..40)
+        .map(|y| (0..160).map(|x| buf[(x, y)].symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// board-layout.allium: "Hiding stops the hidden work on this machine". A
+/// saved hide-list the board cannot read starts it with no epic hidden, says
+/// so on the board and in the overlay, and the next close saves over it.
+#[test]
+fn an_unreadable_saved_hide_list_is_said_until_the_overlay_saves_a_new_one() {
+    use crossterm::event::KeyCode;
+    let mut app = app();
+
+    app.hide_list_was_unreadable(&crate::models::UnreadableHideList("bad".into()));
+
+    assert!(
+        screen(&mut app).contains("this machine's saved epic hide-list cannot be read (bad)"),
+        "{}",
+        screen(&mut app)
+    );
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('f'));
+    let shown = screen(&mut app);
+    assert!(
+        shown.contains("The saved epic hide-list was unreadable"),
+        "{shown}"
+    );
+
+    let cmds = press(&mut app, KeyCode::Char('q'));
+
+    assert!(
+        cmds.iter()
+            .any(|c| format!("{c:?}").contains(crate::tui::HIDDEN_EPICS_KEY)),
+        "{cmds:?}"
+    );
+    press(&mut app, KeyCode::Char('f'));
+    assert!(!screen(&mut app).contains("The saved epic hide-list was unreadable"));
+}

@@ -232,6 +232,11 @@ pub struct PaneView {
     /// predates them, and ignored by a pane that does.
     #[serde(default)]
     pub orchestrators: Vec<PaneOrchestrator>,
+    /// The board's saved epic hide-list cannot be read, so the lists are
+    /// narrowed by the repo filter alone (`ListsFollowTheBoardFilter`).
+    /// False from a board that predates it.
+    #[serde(default)]
+    pub hide_list_unreadable: bool,
 }
 
 /// One listed orchestrator, as much as its row draws and jumps to

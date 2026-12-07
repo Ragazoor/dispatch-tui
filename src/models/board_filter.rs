@@ -104,20 +104,47 @@ pub fn task_hidden_by_epics(hidden: &HashSet<EpicId>, task: &Task) -> bool {
     task.epic_id.is_some_and(|e| hidden.contains(&e))
 }
 
+/// This machine's saved epic hide-list, present but not readable
+/// (board-layout.allium: "Hiding stops the hidden work on this machine").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadableHideList(pub String);
+
+impl std::fmt::Display for UnreadableHideList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "this machine's saved epic hide-list cannot be read ({})",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for UnreadableHideList {}
+
+/// Parse the saved `HIDDEN_EPICS_KEY` value; an absent one hides nothing.
+pub fn parse_hide_list(value: Option<&str>) -> Result<HashSet<EpicId>, UnreadableHideList> {
+    let Some(value) = value else {
+        return Ok(HashSet::new());
+    };
+    serde_json::from_str::<Vec<i64>>(value)
+        .map(|ids| ids.into_iter().map(EpicId).collect())
+        .map_err(|e| UnreadableHideList(e.to_string()))
+}
+
 /// The repo filter and epic hide-list as the board last saved them. An absent
-/// or unreadable setting filters nothing, as it does at board startup.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// or unreadable repo setting filters nothing, as it does at board startup.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedBoardFilter {
     pub repos: HashSet<String>,
     pub mode: RepoFilterMode,
-    pub hidden_epics: HashSet<EpicId>,
+    pub hidden_epics: Result<HashSet<EpicId>, UnreadableHideList>,
 }
 
 impl SavedBoardFilter {
     /// Parse the three saved setting values, each as read from the store.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a malformed saved value filters nothing, as load_saved_board_filter's doc says of an unreadable row"
+        reason = "a malformed saved repo filter filters nothing, as load_saved_board_filter's doc says of an unreadable row"
     )]
     pub fn parse(repos: Option<&str>, mode: Option<&str>, hidden_epics: Option<&str>) -> Self {
         SavedBoardFilter {
@@ -127,12 +154,7 @@ impl SavedBoardFilter {
                 .into_iter()
                 .collect(),
             mode: mode.and_then(|v| v.parse().ok()).unwrap_or_default(),
-            hidden_epics: hidden_epics
-                .and_then(|v| serde_json::from_str::<Vec<i64>>(v).ok())
-                .unwrap_or_default()
-                .into_iter()
-                .map(EpicId)
-                .collect(),
+            hidden_epics: parse_hide_list(hidden_epics),
         }
     }
 
@@ -149,9 +171,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unreadable_settings_filter_nothing() {
-        let f = SavedBoardFilter::parse(Some("not json"), Some("sideways"), Some("{"));
-        assert_eq!(f, SavedBoardFilter::default());
+    fn an_unreadable_repo_filter_filters_nothing() {
+        let f = SavedBoardFilter::parse(Some("not json"), Some("sideways"), None);
+        assert!(f.repos.is_empty());
+        assert_eq!(f.mode, RepoFilterMode::default());
+    }
+
+    #[test]
+    fn an_absent_hide_list_hides_nothing() {
+        let f = SavedBoardFilter::parse(None, None, None);
+        assert_eq!(f.hidden_epics, Ok(HashSet::new()));
+    }
+
+    #[test]
+    fn an_unparseable_hide_list_is_an_error_not_an_empty_list() {
+        let f = SavedBoardFilter::parse(Some(r#"["/a"]"#), None, Some("{"));
+        let err = f.hidden_epics.unwrap_err();
+        assert!(
+            err.to_string()
+                .starts_with("this machine's saved epic hide-list cannot be read"),
+            "{err}"
+        );
+        assert_eq!(
+            f.repos,
+            HashSet::from(["/a".to_string()]),
+            "the repo half still reads"
+        );
     }
 
     #[test]
@@ -159,7 +204,7 @@ mod tests {
         let f = SavedBoardFilter::parse(Some(r#"["/a"]"#), Some("exclude"), Some("[3, 5]"));
         assert_eq!(f.repos, HashSet::from(["/a".to_string()]));
         assert_eq!(f.mode, RepoFilterMode::Exclude);
-        assert_eq!(f.hidden_epics, HashSet::from([EpicId(3), EpicId(5)]));
+        assert_eq!(f.hidden_epics, Ok(HashSet::from([EpicId(3), EpicId(5)])));
     }
 
     #[test]

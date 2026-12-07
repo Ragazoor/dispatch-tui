@@ -186,6 +186,12 @@ pub(in crate::tui::ui::kanban) fn render_board_filter_overlay(
     // the rows that will actually be drawn rather than from a tally that has
     // to be kept in step by hand.
     let mut header = vec![tab_header_line(app, &styles)];
+    if app.filter.hide_list_unreadable {
+        header.push(Line::from(Span::styled(
+            "  The saved epic hide-list was unreadable; it starts empty.",
+            styles.note,
+        )));
+    }
     if let Some(line) = epic_search_line(app, &styles) {
         header.push(line);
     }

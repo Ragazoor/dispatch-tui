@@ -38,6 +38,10 @@ pub(crate) async fn handle_resume_task(
     if let Some(why) = unresumable(&task, &state.host_id).await {
         return JsonRpcResponse::err(id, INVALID_PARAMS, refusal_text(&task.reference(), &why));
     }
+    let hidden = super::super::hidden::HiddenHere::load(state).await;
+    if let Some(why) = hidden.start_refusal() {
+        return JsonRpcResponse::err(id, INVALID_PARAMS, why);
+    }
     let has_message = parsed.message.is_some();
     let actor = super::super::orchestration::change_actor(state, identity).await;
     if let Err(why) = hand_resume_to_board(state, task_id, parsed.message, actor) {
@@ -59,9 +63,7 @@ pub(crate) async fn handle_resume_task(
         window = crate::models::TmuxWindow::for_task(task_id),
     );
     // ResumeTaskViaMcp, "Resuming hidden work warns".
-    let warning = super::super::hidden::HiddenHere::load(state)
-        .await
-        .start_warning(&task, &task.reference());
+    let warning = hidden.start_warning(&task, &task.reference());
     let text = format!("{text}{warning}");
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }

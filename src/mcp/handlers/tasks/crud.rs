@@ -907,6 +907,7 @@ async fn list_tasks(
         })
         .collect();
     lines.extend(cut_hint);
+    lines.extend(hidden.list_note());
     let mut unreadable: Vec<_> = plan_goals
         .iter()
         .filter_map(|(path, goal)| goal.as_ref().err().map(|e| (path, e)))

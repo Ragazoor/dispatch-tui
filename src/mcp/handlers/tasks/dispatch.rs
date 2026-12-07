@@ -51,6 +51,9 @@ pub(crate) async fn handle_dispatch_task(
     };
     let epic_id = task.epic_id;
     let hidden = super::super::hidden::HiddenHere::load(state).await;
+    if let Some(why) = hidden.start_refusal() {
+        return JsonRpcResponse::err(id, INVALID_PARAMS, why);
+    }
 
     // Subscribed BEFORE the request is written, so no change to the row can
     // land between writing it and starting to wait on it.

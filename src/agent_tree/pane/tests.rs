@@ -182,6 +182,7 @@ fn view(task: Option<PaneTask>) -> FakeBoard {
             detached_agents: vec![],
             hidden_agents: 0,
             hidden_detached_agents: 0,
+            hide_list_unreadable: false,
             orchestrators: vec![],
         }),
     }

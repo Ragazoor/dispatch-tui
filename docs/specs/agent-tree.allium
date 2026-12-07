@@ -244,6 +244,10 @@ value PaneView {
     -- admits (OrchestratorsAreThisMachinesLiveOnes). Empty from a board that
     -- predates them: the pane then lists task agents alone.
     orchestrators: [core/Orchestrator]
+    -- The board's saved epic hide-list cannot be read, so the lists are
+    -- narrowed by the repo filter alone (ListsFollowTheBoardFilter). False
+    -- from a board that predates it.
+    hide_list_unreadable: Boolean
 }
 
 -- The board's answer to a pane's resume request (BoardPaneView.resume_agent).
@@ -348,6 +352,13 @@ contract BoardPaneView {
         -- a change reaches the pane on the first read after that close, and
         -- not while the overlay is still open. A board with nothing saved
         -- filters nothing.
+        --
+        -- A saved epic hide-list the board cannot read hides no epic's agents:
+        -- the repo filter alone narrows the lists, and the answer sets
+        -- hide_list_unreadable. The pane then draws its muted last line even
+        -- with nothing hidden, led by "board hide-list unreadable: no epic
+        -- hidden" (board-layout.allium: "Hiding stops the hidden work on this
+        -- machine").
 
     @invariant DetachedIsTheBoardsOwnDefinition
         -- detached_agents holds exactly the tasks core/Task.is_detached holds

@@ -2043,7 +2043,8 @@ impl Store {
 /// (`board-layout.allium`, "Hidden Epics and Work Packages"). The one reader of
 /// those rows: the board restores its filter from it at startup, and the pane
 /// handler narrows its agent list by it (`agent-tree.allium:
-/// ListsFollowTheBoardFilter`). An absent or unreadable row filters nothing.
+/// ListsFollowTheBoardFilter`). An absent or unreadable repo row filters
+/// nothing; a hide-list row that cannot be read is [`crate::models::UnreadableHideList`].
 pub async fn load_saved_board_filter(db: &dyn SettingsStore) -> crate::models::SavedBoardFilter {
     use crate::models::{HIDDEN_EPICS_KEY, REPO_FILTER_KEY, REPO_FILTER_MODE_KEY};
     #[expect(
@@ -2060,10 +2061,11 @@ pub async fn load_saved_board_filter(db: &dyn SettingsStore) -> crate::models::S
         .await
         .ok()
         .flatten();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "an absent or unreadable row filters nothing, as the doc says"
-    )]
-    let hidden = db.get_setting_string(HIDDEN_EPICS_KEY).await.ok().flatten();
-    crate::models::SavedBoardFilter::parse(repos.as_deref(), mode.as_deref(), hidden.as_deref())
+    let mut filter =
+        crate::models::SavedBoardFilter::parse(repos.as_deref(), mode.as_deref(), None);
+    filter.hidden_epics = match db.get_setting_string(HIDDEN_EPICS_KEY).await {
+        Ok(hidden) => crate::models::parse_hide_list(hidden.as_deref()),
+        Err(e) => Err(crate::models::UnreadableHideList(format!("{e:#}"))),
+    };
+    filter
 }

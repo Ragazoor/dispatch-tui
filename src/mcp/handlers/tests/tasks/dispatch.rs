@@ -851,6 +851,34 @@ async fn dispatch_task_warns_when_the_task_is_hidden_on_this_board() {
     );
 }
 
+/// DispatchTaskViaMcp: without the hide-list nobody can tell hidden work
+/// from the rest, so no start is taken.
+#[tokio::test]
+async fn dispatch_task_refuses_while_the_hide_list_is_unreadable() {
+    let fx = CloseFixture::with_runner(dispatch_runner_script()).await;
+    let epic = fx.epic().await;
+    let task_id = fx.backlog_subtask(Some(epic), "Task", None).await;
+    fx.state
+        .db
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, "{")
+        .await
+        .unwrap();
+
+    let resp = call_dispatch_task(&fx.state, task_id).await;
+
+    assert!(is_error(&resp), "{resp:?}");
+    let message = extract_response_text(&resp);
+    assert!(
+        message.contains("this machine's saved epic hide-list cannot be read")
+            && message.contains("open and close [f] on the board to save a new one"),
+        "{resp:?}"
+    );
+    assert_eq!(
+        fx.state.task_svc.get_task(task_id).await.unwrap().status,
+        TaskStatus::Backlog
+    );
+}
+
 #[tokio::test]
 async fn dispatch_task_does_not_warn_for_shown_work() {
     let fx = CloseFixture::with_runner(dispatch_runner_script()).await;

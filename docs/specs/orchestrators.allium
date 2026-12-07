@@ -420,6 +420,12 @@ rule BoardRunsItsOrchestrators {
     -- not "the row is gone"; the tick plans nothing until they are complete.
     requires: board_rows_complete()
 
+    -- board-layout.allium: "Hiding stops the hidden work on this machine".
+    -- hide_list_readable() is a black box: this machine's saved epic
+    -- hide-list is absent or parses. Without it no orchestrator can be
+    -- judged wanted, so the tick plans nothing.
+    requires: hide_list_readable()
+
     -- Each running board, on its tick, for every orchestrated epic.
     ensures:
         for orchestration in core/EpicOrchestrations:
@@ -503,8 +509,17 @@ rule BoardRunsItsOrchestrators {
         --
         -- An open the operator asked for (OrchestratorKey) that a held or
         -- skipped tick does not serve is reported to the board as not
-        -- started, with the reason (the row that held it, or that the rows
-        -- are not complete); it is never silently dropped.
+        -- started, with the reason (the row that held it, that the rows
+        -- are not complete, or that the hide-list cannot be read); it is
+        -- never silently dropped. A full tick that does not start it says
+        -- why too: its epic is hidden on this board, or it has no open work.
+        --
+        -- A saved hide-list that cannot be read holds the tick like an
+        -- unreadable row: no session starts, none ends, and the windows it
+        -- remembers are kept. Read as empty, it would show every hidden epic
+        -- and restart the orchestrators the operator paused. The board shows
+        -- the hold as an error naming the list, once per bout, and closing
+        -- its filter overlay saves a new list that ends it.
 }
 
 rule OrchestratorWindowGone {

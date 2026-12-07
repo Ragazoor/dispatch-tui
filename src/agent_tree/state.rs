@@ -304,6 +304,8 @@ impl RenderState {
     ) -> Option<crate::models::TmuxWindow> {
         if let Ok(list) = &read {
             self.agents.set_hidden(list.hidden, list.hidden_detached);
+            self.agents
+                .set_hide_list_unreadable(list.hide_list_unreadable);
         }
         self.adopt_agent_list(read.map(|list| list.rows))
     }

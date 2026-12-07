@@ -137,3 +137,39 @@ async fn a_hidden_epic_is_marked_in_the_epic_list_and_its_detail() {
         "{detail}"
     );
 }
+
+/// A saved hide-list this machine cannot read marks nothing hidden, and every
+/// read that would mark hidden work says the marks are unknown.
+#[tokio::test]
+async fn an_unreadable_hide_list_is_said_in_every_read_that_marks_hidden_work() {
+    let state = test_state().await;
+    let root = epic(&state, "Root", None).await;
+    let t = task(&state, "In root", Some(root)).await;
+    state
+        .db
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, "{")
+        .await
+        .unwrap();
+    let unknown = "this machine's saved epic hide-list cannot be read";
+
+    let list = tool(&state, "task_search", json!({})).await;
+    assert!(!row_of(&list, t).contains(" hidden"), "{list}");
+    assert!(
+        list.lines()
+            .last()
+            .is_some_and(|l| l.starts_with("Hidden marks unknown: ") && l.contains(unknown)),
+        "{list}"
+    );
+    let detail = tool(&state, "task_search", json!({ "task_id": t.0 })).await;
+    assert!(
+        detail.contains(&format!("Hidden: unknown — {unknown}")),
+        "{detail}"
+    );
+    let epics = tool(&state, "epic_search", json!({})).await;
+    assert!(epics.contains("Hidden marks unknown: "), "{epics}");
+    let epic_detail = tool(&state, "epic_search", json!({ "epic_id": root.0 })).await;
+    assert!(
+        epic_detail.contains(&format!("Hidden: unknown — {unknown}")),
+        "{epic_detail}"
+    );
+}

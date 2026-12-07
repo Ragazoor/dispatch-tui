@@ -277,3 +277,27 @@ fn another_machines_orchestrator_is_not_listed() {
     let epics: Vec<_> = listed.iter().map(|(_, o)| o.epic_id.0).collect();
     assert_eq!(epics, vec![1]);
 }
+
+/// A saved hide-list the board cannot read hides no epic's agents, and the
+/// answer says so; the repo filter still narrows.
+#[tokio::test]
+async fn an_unreadable_hide_list_hides_no_agent_and_says_so() {
+    let state = test_state().await;
+    let root = state
+        .db_write()
+        .create_epic("Root", "", None)
+        .await
+        .unwrap();
+    let in_root = create_running_task_with_window_in(&state, "/r", Some(root.id)).await;
+    let elsewhere = create_running_task_with_window_in(&state, "/x", None).await;
+    save(&state, "hidden_epics", "{").await;
+    save(&state, "repo_filter", r#"["/x"]"#).await;
+    save(&state, "repo_filter_mode", "exclude").await;
+
+    let view = pane_view_for(&state, in_root).await;
+
+    assert_eq!(ids(&view.live_agents), vec![in_root]);
+    assert_eq!(view.hidden_agents, 1);
+    assert!(view.hide_list_unreadable);
+    let _ = elsewhere;
+}

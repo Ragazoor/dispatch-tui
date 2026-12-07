@@ -381,6 +381,23 @@ impl OrchestratorHost {
             hidden_epics,
             ..
         } = &snapshot;
+        let listed = match crate::models::parse_hide_list(hidden_epics.as_deref()) {
+            Ok(listed) => listed,
+            Err(unreadable) => {
+                tracing::warn!("holding the orchestrator tick: {unreadable}");
+                self.failed(format!(
+                    "No orchestrator starts or ends on this board: {unreadable}. Open and close [f] to save a new one."
+                ));
+                self.report_unopened(|epic| {
+                    format!(
+                        "The orchestrator of epic {} did not start: {unreadable}",
+                        epic.0
+                    )
+                });
+                return;
+            }
+        };
+        let hidden = crate::models::hidden_epic_closure(&listed, epics);
         let mine: BTreeMap<EpicId, Option<TmuxWindow>> = orchestrators
             .iter()
             .filter(|o| o.host == host)
@@ -389,7 +406,7 @@ impl OrchestratorHost {
         let seen_here = std::mem::replace(&mut *self.seen_here.lock_unpoisoned(), mine);
         let here = orchestrators.iter().any(|o| o.host == host);
         if orchestrations.is_empty() && !here && seen_here.is_empty() {
-            self.report_no_open_work(epics);
+            self.report_not_started(epics, &hidden);
             return;
         }
         let runner = self.runner.clone();
@@ -402,11 +419,6 @@ impl OrchestratorHost {
                 None
             }
         };
-        let hidden = crate::models::hidden_epic_closure(
-            &crate::models::SavedBoardFilter::parse(None, None, hidden_epics.as_deref())
-                .hidden_epics,
-            epics,
-        );
         let actions = plan_orchestrators(
             &host,
             epics,
@@ -443,7 +455,7 @@ impl OrchestratorHost {
                 }
                 OrchestratorAction::Ensure(_) | OrchestratorAction::CloseGone(_) => {}
             }
-            self.apply(&host, action, &snapshot).await;
+            self.apply(&host, action, &snapshot, &hidden).await;
         }
         let live: Vec<&Orchestrator> = orchestrators
             .iter()
@@ -452,7 +464,7 @@ impl OrchestratorHost {
         if !live.is_empty() {
             self.wake_live(&host, &live, &snapshot, now).await;
         }
-        self.report_no_open_work(epics);
+        self.report_not_started(epics, &hidden);
     }
 
     /// Tell the board of each open this tick took and did not start.
@@ -464,13 +476,20 @@ impl OrchestratorHost {
         }
     }
 
-    fn report_no_open_work(&self, epics: &[Epic]) {
+    /// The opens a full tick did not start: `hidden` is the tick's
+    /// hidden-epic closure, and any other unstarted epic has no open work.
+    fn report_not_started(&self, epics: &[Epic], hidden: &HashSet<EpicId>) {
         self.report_unopened(|epic| {
             let title = epics
                 .iter()
                 .find(|e| e.id == epic)
                 .map_or_else(|| format!("epic {}", epic.0), |e| e.title.clone());
-            format!("The orchestrator of {title} did not start: its epic has no open work")
+            let why = if hidden.contains(&epic) {
+                "its epic is hidden on this board"
+            } else {
+                "its epic has no open work"
+            };
+            format!("The orchestrator of {title} did not start: {why}")
         });
     }
 
@@ -663,6 +682,7 @@ impl OrchestratorHost {
         host: &str,
         action: OrchestratorAction,
         snapshot: &store::OrchestratorTickInputs,
+        hidden: &HashSet<EpicId>,
     ) {
         let db = &self.database;
         let store::OrchestratorTickInputs {
@@ -690,7 +710,7 @@ impl OrchestratorHost {
                 }
             }
             OrchestratorAction::Start(o) => {
-                self.start_session(host, &o, epics, orchestrations, tasks)
+                self.start_session(host, &o, epics, orchestrations, tasks, hidden)
                     .await;
                 if self.opener.started(o.epic_id) {
                     let runner = self.runner.clone();
@@ -776,6 +796,7 @@ impl OrchestratorHost {
         epics: &[Epic],
         orchestrations: &[EpicOrchestration],
         tasks: &[Task],
+        hidden: &HashSet<EpicId>,
     ) {
         let db = &self.database;
         let (Some(epic), Some(on)) = (
@@ -800,7 +821,7 @@ impl OrchestratorHost {
             self.start_failed(o, &format!("the store refused the start: {e:#}"));
             return;
         }
-        let prompt = self.prompt(o, epic, on, epics, tasks).await;
+        let prompt = self.prompt(o, epic, on, epics, tasks, hidden).await;
         let window = TmuxWindow::for_orchestrator(o.epic_id);
         let runner = self.runner.clone();
         let claude_json = self.claude_json.clone();
@@ -853,6 +874,7 @@ impl OrchestratorHost {
         on: &EpicOrchestration,
         epics: &[Epic],
         tasks: &[Task],
+        hidden: &HashSet<EpicId>,
     ) -> String {
         let ids = crate::models::epics::descendant_epic_ids(o.epic_id, epics);
         let mut mine: Vec<&Task> = tasks
@@ -860,8 +882,6 @@ impl OrchestratorHost {
             .filter(|t| t.epic_id.is_some_and(|e| ids.contains(&e)))
             .collect();
         mine.sort_by_key(|t| (t.sort_order.unwrap_or(i64::MAX), t.id.0));
-        let filter = crate::store::load_saved_board_filter(self.database.as_ref()).await;
-        let hidden = crate::models::hidden_epic_closure(&filter.hidden_epics, epics);
         let mut listed = Vec::with_capacity(mine.len());
         for t in mine {
             let ready = match self.database.ready_mark(t.id).await {
@@ -878,7 +898,7 @@ impl OrchestratorHost {
                 sub_status: t.sub_status,
                 ready,
                 agent: t.agent_name.clone(),
-                hidden: crate::models::task_hidden_by_epics(&hidden, t),
+                hidden: crate::models::task_hidden_by_epics(hidden, t),
             });
         }
         let memory = self.memory(epic).await;
@@ -2361,6 +2381,116 @@ mod tests {
         );
     }
 
+    /// An open of an epic this board hides says so, not that the epic has no
+    /// open work (orchestrators.allium: BoardRunsItsOrchestrators).
+    #[tokio::test]
+    async fn an_open_of_a_hidden_epic_says_it_is_hidden() {
+        use crate::store::SettingsStore;
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("Shelved", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        db.set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.id.0))
+            .await
+            .unwrap();
+        let runner = Arc::new(MockProcessRunner::new(vec![listing(""), listing("")]));
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner,
+            tmp.path().join("data"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+        host.tick().await;
+
+        host.opener().open_after_start(epic.id);
+        host.tick().await;
+
+        let said = status_lines(&mut heard);
+        assert!(
+            said.iter().any(|s| s
+                == "The orchestrator of Shelved did not start: its epic is hidden on this board"),
+            "{said:?}"
+        );
+    }
+
+    /// A saved hide-list this board cannot parse holds the tick: no session
+    /// starts, and the board is told why (board-layout.allium: "Hiding stops
+    /// the hidden work on this machine").
+    #[tokio::test]
+    async fn an_unreadable_hide_list_holds_the_tick() {
+        use crate::store::SettingsStore;
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        db.create_task(
+            crate::models::CreateTaskRequest {
+                epic_id: Some(epic.id),
+                ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+        db.set_setting_string(crate::models::HIDDEN_EPICS_KEY, "{")
+            .await
+            .unwrap();
+        let runner = Arc::new(MockProcessRunner::new(vec![]));
+        let tmp = tempfile::tempdir().unwrap();
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+
+        host.opener().open_after_start(epic.id);
+        host.tick().await;
+        host.tick().await;
+
+        assert!(
+            runner.flattened_calls().is_empty(),
+            "{:?}",
+            runner.flattened_calls()
+        );
+        assert!(db.list_orchestrators().await.is_empty(), "not even the row");
+        let heard: Vec<_> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
+        assert!(
+            heard.iter().any(|m| matches!(
+                m,
+                crate::tui::Message::System(crate::tui::messages::SystemMessage::Error(text))
+                    if text.contains("hide-list cannot be read")
+            )),
+            "{heard:?}"
+        );
+        assert!(
+            heard.iter().any(|m| matches!(
+                m,
+                crate::tui::Message::System(crate::tui::messages::SystemMessage::StatusInfo(text))
+                    if text.contains("did not start") && text.contains("hide-list cannot be read")
+            )),
+            "{heard:?}"
+        );
+    }
+
     /// orchestrators.allium: OrchestratorThatKeepsDyingWaitsForTheOperator.
     /// Every tick that finds the orchestrator down asks, and the store raises
     /// one item for the bout.
@@ -2837,8 +2967,13 @@ mod tests {
         )
         .reporting_to(board);
 
-        host.apply(HOST, Start(row(1, 7, HOST)), &snapshot(&db).await)
-            .await;
+        host.apply(
+            HOST,
+            Start(row(1, 7, HOST)),
+            &snapshot(&db).await,
+            &HashSet::new(),
+        )
+        .await;
 
         let said = errors(&mut heard);
         assert!(said.iter().any(|e| e.contains("epic 7")), "{said:?}");

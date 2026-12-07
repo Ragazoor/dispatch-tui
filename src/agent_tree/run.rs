@@ -804,6 +804,7 @@ pub(crate) fn agent_list_from(
     };
     let hidden = view.hidden_agents;
     let hidden_detached = view.hidden_detached_agents;
+    let hide_list_unreadable = view.hide_list_unreadable;
     // A live agent without a usable window is kept, marked as such.
     let live = view.live_agents.into_iter().map(|agent| {
         let window = match RowWindow::from_wire(agent.tmux_window.as_deref()) {
@@ -829,6 +830,7 @@ pub(crate) fn agent_list_from(
         rows,
         hidden,
         hidden_detached,
+        hide_list_unreadable,
     }
 }
 

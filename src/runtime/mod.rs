@@ -1577,7 +1577,8 @@ async fn load_notifications_pref(db: &dyn store::SettingsStore, app: &mut App) {
 /// board filter overlay saved (board-layout.allium: "Hidden Epics and Work
 /// Packages"). The first three come from the same reader the pane handler uses
 /// (`store::load_saved_board_filter`), so the board and the pane cannot read
-/// them differently. An unreadable or absent row leaves that part empty.
+/// them differently. An unreadable or absent row leaves that part empty; an
+/// unreadable epic hide-list is also said on the board.
 async fn load_board_filter(db: &dyn store::SettingsStore, app: &mut App) {
     let saved = store::load_saved_board_filter(db).await;
     app.set_repo_filter(saved.repos);
@@ -1590,10 +1591,15 @@ async fn load_board_filter(db: &dyn store::SettingsStore, app: &mut App) {
         Ok(Some(val)) => serde_json::from_str(&val).unwrap_or_default(),
         _ => vec![],
     };
-    app.set_board_hides(
-        saved.hidden_epics,
-        packages.into_iter().map(WorkPackageId).collect(),
-    );
+    let epics = match saved.hidden_epics {
+        Ok(epics) => epics,
+        Err(unreadable) => {
+            tracing::warn!("the board starts with no epic hidden: {unreadable}");
+            app.hide_list_was_unreadable(&unreadable);
+            std::collections::HashSet::new()
+        }
+    };
+    app.set_board_hides(epics, packages.into_iter().map(WorkPackageId).collect());
 }
 
 /// Restore the folded sub-status sections. Unlike the flat-view toggle, a fold

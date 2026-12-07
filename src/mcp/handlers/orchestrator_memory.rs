@@ -428,10 +428,11 @@ pub(super) async fn handle_orchestrator_restart(
             ),
         );
     }
-    if let Some((hider, title)) = super::hidden::HiddenHere::load(state)
-        .await
-        .hides_epic(covering.id)
-    {
+    let hidden = super::hidden::HiddenHere::load(state).await;
+    if let Some(why) = hidden.start_refusal() {
+        return JsonRpcResponse::err(id, INVALID_PARAMS, why);
+    }
+    if let Some((hider, title)) = hidden.hides_epic(covering.id) {
         return JsonRpcResponse::err(
             id,
             INVALID_PARAMS,

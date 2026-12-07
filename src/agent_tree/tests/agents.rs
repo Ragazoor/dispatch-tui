@@ -198,6 +198,22 @@ fn a_read_under_running_shows_what_attaches_and_hides_what_detaches() {
     assert_eq!(rig.state.agents.listed().len(), 2);
 }
 
+/// ListsFollowTheBoardFilter: a read from a board whose hide-list cannot be
+/// read names that on the muted last line.
+#[test]
+fn a_read_with_an_unreadable_hide_list_says_so() {
+    let mut rig = agents_rig(vec![]);
+    rig.state
+        .adopt_agent_read(Ok(crate::agent_tree::render::agents::AgentList {
+            rows: vec![agent(1, false)],
+            hidden: 0,
+            hidden_detached: 0,
+            hide_list_unreadable: true,
+        }));
+    let out = agents_view(&mut rig);
+    assert!(out.contains("board hide-list unreadable"), "{out}");
+}
+
 /// The agents filter is not the board's: it only chooses how many of the
 /// board's hidden agents the line names (AgentListNamesHiddenAgents).
 #[test]
@@ -208,6 +224,7 @@ fn the_agents_filter_chooses_how_many_of_the_boards_hidden_agents_are_named() {
             rows: vec![agent(1, false), detached(2)],
             hidden: 3,
             hidden_detached: 1,
+            hide_list_unreadable: false,
         }));
     let out = agents_view(&mut rig);
     assert!(out.contains("3 agents hidden"), "{out}");
@@ -740,6 +757,7 @@ async fn detached_agents_are_listed_beside_attached_ones_without_a_window() {
         detached_agents: vec![detached_pane_agent(6)],
         hidden_agents: 0,
         hidden_detached_agents: 0,
+        hide_list_unreadable: false,
         orchestrators: vec![],
     }));
 
@@ -776,6 +794,7 @@ async fn the_agent_list_groups_agents_by_epic_with_epicless_last() {
         detached_agents: vec![],
         hidden_agents: 0,
         hidden_detached_agents: 0,
+        hide_list_unreadable: false,
         orchestrators: vec![],
         live_agents: vec![
             crate::hooks::wire::PaneAgent {
@@ -821,6 +840,7 @@ async fn the_boards_agent_name_reaches_the_agent_row() {
         detached_agents: vec![],
         hidden_agents: 0,
         hidden_detached_agents: 0,
+        hide_list_unreadable: false,
         orchestrators: vec![],
         live_agents: vec![crate::hooks::wire::PaneAgent {
             agent_name: "scar".into(),
@@ -846,6 +866,7 @@ async fn the_agent_list_is_the_boards_live_agents_by_id_with_own_marked() {
         detached_agents: vec![],
         hidden_agents: 0,
         hidden_detached_agents: 0,
+        hide_list_unreadable: false,
         orchestrators: vec![],
         live_agents: vec![pane_agent(9), pane_agent(4), pane_agent(7)],
     }));
@@ -897,6 +918,7 @@ async fn the_agent_list_lays_its_groups_out_as_the_epic_tree() {
         detached_agents: vec![],
         hidden_agents: 0,
         hidden_detached_agents: 0,
+        hide_list_unreadable: false,
         orchestrators: vec![],
         live_agents: vec![with(1, &twenty), with(2, &thirty), with(3, &ten)],
     }));
@@ -931,6 +953,7 @@ async fn the_boards_orchestrators_lead_their_epic_groups() {
         detached_agents: vec![],
         hidden_agents: 0,
         hidden_detached_agents: 0,
+        hide_list_unreadable: false,
         live_agents: vec![crate::hooks::wire::PaneAgent {
             epic: Some(three.clone()),
             ..pane_agent(1)
@@ -970,6 +993,7 @@ async fn the_agent_read_carries_the_boards_hidden_count() {
         detached_agents: vec![],
         hidden_agents: 3,
         hidden_detached_agents: 2,
+        hide_list_unreadable: false,
         orchestrators: vec![],
     }));
 
@@ -990,6 +1014,7 @@ fn a_failed_read_keeps_the_last_hidden_count() {
         rows: vec![agent(1, false)],
         hidden: 3,
         hidden_detached: 1,
+        hide_list_unreadable: false,
     }));
     let out = agents_view(&mut rig);
     assert!(out.contains("3 agents hidden"), "{out}");
@@ -1012,6 +1037,7 @@ async fn the_agent_list_poller_sends_an_unchanged_list_again() {
         detached_agents: vec![detached_pane_agent(6)],
         hidden_agents: 0,
         hidden_detached_agents: 0,
+        hide_list_unreadable: false,
         orchestrators: vec![],
     })));
     let (reads, poller) =
@@ -1105,6 +1131,7 @@ fn agents_with_an_unusable_window_keep_their_rows() {
             tmux_window: String::new(),
             epic: pane_epic(5, &["Five"]),
         }],
+        hide_list_unreadable: false,
     };
 
     let list = agent_list_from(view, None);

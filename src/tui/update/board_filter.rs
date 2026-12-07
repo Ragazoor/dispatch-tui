@@ -309,6 +309,7 @@ impl App {
             .into_iter()
             .flat_map(|(key, value)| Self::persist_setting(key, value))
             .collect();
+        self.filter.hide_list_unreadable = false;
         self.ask_to_detach_newly_hidden_agents();
         cmds
     }

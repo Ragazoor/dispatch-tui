@@ -1502,6 +1502,12 @@ rule ListTasksViaMcp {
         -- hidden filter. It tells an agent the operator wants that work left
         -- alone (orchestrators.allium: HiddenWorkIsLeftAlone). The repo
         -- filter marks nothing.
+        -- While this machine's saved hide-list cannot be read, no row is
+        -- marked, and the list ends with "Hidden marks unknown: this
+        -- machine's saved epic hide-list cannot be read (<why>); open and
+        -- close [f] on the board to save a new one". task_search's detail
+        -- and epic_search (list and detail) say the same: the detail's
+        -- Hidden line reads "Hidden: unknown — " and that text.
         -- == each row names the display agent ==
         -- A row for a task with an agent carries " agent:<name> (<state>)"
         -- after the title, with the same states as the detail form's Agent
@@ -1645,6 +1651,12 @@ rule DispatchTaskViaMcp {
         -- does not drop the line; the task ref in an answer names the agent
         -- that runs the task when complete rows show it, and is the ref read
         -- at entry otherwise.
+        -- While this machine's saved hide-list cannot be read, the call is
+        -- refused before any request is written: "this machine's saved epic
+        -- hide-list cannot be read (<why>), so no agent starts on this
+        -- machine; open and close [f] on the board to save a new one".
+        -- Without the list nobody can tell hidden work from the rest
+        -- (board-layout.allium: "Hiding stops the hidden work on this machine").
         --
         -- reason is the orchestrator's one line on why this task, now. From an
         -- orchestrator caller it is required, and the store writes it as the
@@ -1831,7 +1843,10 @@ rule RestartOrchestratorViaMcp {
         -- the orchestrator. An orchestrator whose state is hidden
         -- (orchestrators.allium: orchestrator_state) is refused too: its epic
         -- is hidden on this machine's board, so no session is wanted, and the
-        -- refusal says that showing the epic again starts it.
+        -- refusal says that showing the epic again starts it. While this
+        -- machine's saved hide-list cannot be read it is refused with
+        -- DispatchTaskViaMcp's unreadable hide-list refusal: the board's
+        -- tick holds, so no session would start.
 }
 
 rule ReadOrchestratorLogViaMcp {
@@ -1931,7 +1946,9 @@ rule ResumeTaskViaMcp {
         -- other, and its answer carries the same warning line as
         -- DispatchTaskViaMcp's ("Starting hidden work warns"). Hiding an epic
         -- detaches its agents (board-layout.allium: DetachNewlyHiddenAgents),
-        -- so a resume is how an agent would undo that.
+        -- so a resume is how an agent would undo that. While this machine's
+        -- saved hide-list cannot be read, a resume is refused with
+        -- DispatchTaskViaMcp's refusal, and nothing reaches the board.
         --
         -- == Not for crashed worktrees ==
         -- A task whose worktree is gone cannot resume; it is re-dispatched

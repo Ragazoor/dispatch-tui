@@ -114,6 +114,8 @@ pub struct AgentList {
     pub hidden: usize,
     /// How many of `hidden` are detached.
     pub hidden_detached: usize,
+    /// The board could not read its epic hide-list, so it hid no epic.
+    pub hide_list_unreadable: bool,
 }
 
 /// Which listed agents the section shows — the spec's `AgentListFilter`
@@ -167,6 +169,7 @@ pub struct AgentsSection {
     /// (`AgentListNamesHiddenAgents`).
     hidden: usize,
     hidden_detached: usize,
+    hide_list_unreadable: bool,
     /// What the title calls the pane's other view: an orchestrator's pane
     /// flips to its Epic view, a task's to browsing. `None` is a task's.
     other_view: Option<&'static str>,
@@ -239,6 +242,10 @@ impl AgentsSection {
     pub fn set_hidden(&mut self, hidden: usize, detached: usize) {
         self.hidden = hidden;
         self.hidden_detached = detached;
+    }
+
+    pub fn set_hide_list_unreadable(&mut self, unreadable: bool) {
+        self.hide_list_unreadable = unreadable;
     }
 
     fn shown_hidden(&self) -> usize {
@@ -382,6 +389,16 @@ pub(crate) fn hidden_agents_text(hidden: usize) -> String {
     format!("{hidden} {noun} hidden by board filter")
 }
 
+/// The muted last line: the hidden count, led by the unreadable hide-list.
+fn hidden_line_text(hidden: usize, hide_list_unreadable: bool) -> String {
+    let unreadable = "board hide-list unreadable: no epic hidden";
+    match (hide_list_unreadable, hidden) {
+        (false, _) => hidden_agents_text(hidden),
+        (true, 0) => unreadable.to_string(),
+        (true, _) => format!("{unreadable} · {}", hidden_agents_text(hidden)),
+    }
+}
+
 /// The lines `rows` draw as: a header wherever a new epic's group starts, and
 /// the end-of-epics rule where the epicless agents follow an epic group.
 /// `rows` arrive already grouped (`read_agent_list`).
@@ -508,7 +525,7 @@ pub fn render_agents(
     let paths = compact_paths(&section.rows);
     let mut drawn = drawn_lines_with(&section.rows, paths.clone());
     let hidden = section.shown_hidden();
-    if hidden > 0 {
+    if hidden > 0 || section.hide_list_unreadable {
         drawn.push(DrawnLine::HiddenByFilter);
     }
     if let Some(cursor_line) = drawn
@@ -580,7 +597,7 @@ pub fn render_agents(
                 DrawnLine::EndOfEpics => return Some(crate::epic_header::end_of_epics_line(width)),
                 DrawnLine::HiddenByFilter => {
                     return Some(Line::from(Span::styled(
-                        hidden_agents_text(hidden),
+                        hidden_line_text(hidden, section.hide_list_unreadable),
                         Style::default().fg(MUTED),
                     )))
                 }
@@ -689,6 +706,27 @@ mod tests {
         let hint = line_of(&out, "3 agents hidden by board");
         assert!(hint > line_of(&out, "task 4"), "{out}");
         assert!(hint > line_of(&out, "╌"), "{out}");
+    }
+
+    /// ListsFollowTheBoardFilter: a board whose hide-list cannot be read
+    /// hides no epic's agents, and the muted last line says so.
+    #[test]
+    fn an_unreadable_hide_list_is_named_on_the_muted_last_line() {
+        let mut section = AgentsSection::new();
+        section.set_rows(vec![row(4, false)]);
+        section.set_hide_list_unreadable(true);
+        let out = rendered_at(&mut section, true, 60, 6);
+        let hint = line_of(&out, "board hide-list unreadable: no epic hidden");
+        assert!(hint > line_of(&out, "task 4"), "{out}");
+
+        section.set_hidden(2, 0);
+        let out = rendered_at(&mut section, true, 80, 6);
+        assert!(
+            out.contains(
+                "board hide-list unreadable: no epic hidden · 2 agents hidden by board filter"
+            ),
+            "{out}"
+        );
     }
 
     #[test]

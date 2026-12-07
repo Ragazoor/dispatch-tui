@@ -98,6 +98,29 @@ async fn resume_task_warns_when_the_task_is_hidden_on_this_board() {
     );
 }
 
+/// ResumeTaskViaMcp: as DispatchTaskViaMcp, no start while the hide-list
+/// cannot be read.
+#[tokio::test]
+async fn resume_task_refuses_while_the_hide_list_is_unreadable() {
+    let (state, mut rx) = test_state_with_notify().await;
+    let (id, _dir) = create_detached_task(&state).await;
+    state
+        .db
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, "{")
+        .await
+        .unwrap();
+
+    let resp = resume(&state, json!({ "task_id": id.0 })).await;
+
+    assert!(is_error(&resp), "{resp:?}");
+    let message = extract_response_text(&resp);
+    assert!(
+        message.contains("this machine's saved epic hide-list cannot be read"),
+        "{resp:?}"
+    );
+    assert!(rx.try_recv().is_err(), "nothing is handed to the board");
+}
+
 #[tokio::test]
 async fn resume_task_carries_the_message_to_the_board() {
     let (state, mut rx) = test_state_with_notify().await;

@@ -774,6 +774,9 @@ pub struct FilterState {
     pub hidden_epics: HashSet<EpicId>,
     /// Work packages the user hid; each hides its own card only.
     pub hidden_packages: HashSet<WorkPackageId>,
+    /// The saved epic hide-list could not be read at startup, so
+    /// `hidden_epics` started empty; the next overlay close saves over it.
+    pub hide_list_unreadable: bool,
 }
 
 impl FilterState {

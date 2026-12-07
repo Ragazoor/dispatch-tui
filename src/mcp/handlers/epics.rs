@@ -287,6 +287,7 @@ pub(super) async fn handle_epic_search(
         })
         .collect();
     lines.extend(cut_hint);
+    lines.extend(hidden.list_note());
     JsonRpcResponse::ok(
         id,
         json!({"content": [{"type": "text", "text": lines.join("\n")}]}),

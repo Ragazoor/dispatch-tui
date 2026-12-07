@@ -4,29 +4,58 @@
 use std::collections::HashSet;
 
 use crate::mcp::McpState;
-use crate::models::{Epic, EpicId, Task};
+use crate::models::{Epic, EpicId, Task, UnreadableHideList};
+
+/// What an operator does about an unreadable hide-list.
+const REPAIR: &str = "open and close [f] on the board to save a new one";
 
 /// The board's saved epic hide-list, with the epics it is read against.
 pub(super) struct HiddenHere {
     listed: HashSet<EpicId>,
     closure: HashSet<EpicId>,
     epics: Vec<Epic>,
+    unreadable: Option<UnreadableHideList>,
 }
 
 impl HiddenHere {
     pub(super) async fn load(state: &McpState) -> Self {
         let filter = crate::store::load_saved_board_filter(state.db.as_ref()).await;
-        let epics = if filter.hidden_epics.is_empty() {
+        let (listed, unreadable) = match filter.hidden_epics {
+            Ok(listed) => (listed, None),
+            Err(unreadable) => (HashSet::new(), Some(unreadable)),
+        };
+        let epics = if listed.is_empty() {
             Vec::new()
         } else {
             state.db.list_epics().await
         };
-        let closure = crate::models::hidden_epic_closure(&filter.hidden_epics, &epics);
+        let closure = crate::models::hidden_epic_closure(&listed, &epics);
         Self {
-            listed: filter.hidden_epics,
+            listed,
             closure,
             epics,
+            unreadable,
         }
+    }
+
+    /// Why no start may be taken: without the list nobody can tell hidden
+    /// work from the rest.
+    pub(super) fn start_refusal(&self) -> Option<String> {
+        let unreadable = self.unreadable.as_ref()?;
+        Some(format!(
+            "{unreadable}, so no agent starts on this machine; {REPAIR}"
+        ))
+    }
+
+    /// The last line of a list that marks hidden work, or nothing.
+    pub(super) fn list_note(&self) -> Option<String> {
+        let unreadable = self.unreadable.as_ref()?;
+        Some(format!("Hidden marks unknown: {unreadable}; {REPAIR}"))
+    }
+
+    fn unknown_line(&self) -> Option<String> {
+        let unreadable = self.unreadable.as_ref()?;
+        Some(format!("\nHidden: unknown — {unreadable}; {REPAIR}"))
     }
 
     pub(super) fn task_is_hidden(&self, task: &Task) -> bool {
@@ -56,6 +85,9 @@ impl HiddenHere {
 
     /// GetTaskViaMcp's Hidden line, with its leading newline, or nothing.
     pub(super) fn task_line(&self, task: &Task) -> String {
+        if let Some(line) = self.unknown_line() {
+            return line;
+        }
         self.hider(task.epic_id).map_or_else(String::new, |hider| format!(
             "\nHidden: yes — {hider} is hidden on this machine's board; leave this task alone unless the operator asks"
         ))
@@ -63,6 +95,9 @@ impl HiddenHere {
 
     /// GetEpicViaMcp's Hidden line, with its leading newline, or nothing.
     pub(super) fn epic_line(&self, epic: EpicId) -> String {
+        if let Some(line) = self.unknown_line() {
+            return line;
+        }
         self.hider(Some(epic)).map_or_else(String::new, |hider| format!(
             "\nHidden: yes — {hider} is hidden on this machine's board; leave its work alone unless the operator asks"
         ))
