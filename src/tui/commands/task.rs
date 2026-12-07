@@ -93,8 +93,7 @@ impl PersistFields {
     }
 
     /// Send only the window release and, when `reset_sub_status` is set, the
-    /// sub_status reset: a detach, a window gone under a stopped task, an epic
-    /// releasing its subtasks' windows. The board's `status`, worktree, host,
+    /// sub_status reset: a detach, an epic releasing its subtasks' windows. The board's `status`, worktree, host,
     /// URL and ordering keys are never sent: each can be older than the store's
     /// (`DetachTmux` in `docs/specs/split-pane.allium`;
     /// `tasks.allium: AWindowReleaseWritesNoStatus`).
