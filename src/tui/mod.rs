@@ -983,26 +983,37 @@ impl App {
         } else {
             format!("Detach {count} tmux panels? {keys}")
         };
-        self.input.mode = InputMode::ConfirmDetachTmux(detachable);
+        self.input.mode = InputMode::ConfirmDetachTmux {
+            ids: detachable,
+            spends_selection: true,
+        };
         self.status.set(msg);
         vec![]
     }
 
     pub(in crate::tui) fn handle_confirm_detach_tmux(&mut self) -> Vec<Command> {
-        let InputMode::ConfirmDetachTmux(ref ids) = self.input.mode else {
+        let InputMode::ConfirmDetachTmux {
+            ref ids,
+            spends_selection,
+        } = self.input.mode
+        else {
             return vec![];
         };
         let ids = ids.clone();
         self.input.mode = InputMode::Normal;
         self.status.clear();
-        self.detach_confirmed(ids)
+        self.detach_confirmed(ids, spends_selection)
     }
 
     /// A detach the prompt confirmed. `handle_key_detach` takes the selected
-    /// tasks whenever there are any, so a selection here is the batch's and
-    /// is spent (`split-pane.allium: DetachTmux`).
-    pub(in crate::tui) fn detach_confirmed(&mut self, ids: Vec<TaskId>) -> Vec<Command> {
-        if !self.select.tasks.is_empty() {
+    /// tasks whenever there are any, so a selection there is the batch's and
+    /// is spent (`split-pane.allium: DetachTmux`); the hide prompt's is not.
+    pub(in crate::tui) fn detach_confirmed(
+        &mut self,
+        ids: Vec<TaskId>,
+        spends_selection: bool,
+    ) -> Vec<Command> {
+        if spends_selection && !self.select.tasks.is_empty() {
             self.select.clear();
         }
         self.detach_tmux_panels(ids)

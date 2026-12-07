@@ -358,7 +358,10 @@ impl App {
             "Hiding detaches {n} agent{}{pauses}. {keys}",
             if n == 1 { "" } else { "s" }
         ));
-        self.input.mode = InputMode::ConfirmDetachTmux(detachable);
+        self.input.mode = InputMode::ConfirmDetachTmux {
+            ids: detachable,
+            spends_selection: false,
+        };
     }
 
     pub(in crate::tui) fn handle_toggle_repo_filter(&mut self, path: String) -> Vec<Command> {

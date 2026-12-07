@@ -239,7 +239,10 @@ fn shared_confirm_dialogs_record_a_yes_no_pair() {
             "confirm_delete_epic",
         ),
         (
-            InputMode::ConfirmDetachTmux(vec![TaskId(1)]),
+            InputMode::ConfirmDetachTmux {
+                ids: vec![TaskId(1)],
+                spends_selection: true,
+            },
             "confirm_detach_tmux",
         ),
     ];

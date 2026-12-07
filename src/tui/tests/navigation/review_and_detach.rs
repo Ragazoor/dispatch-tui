@@ -109,7 +109,7 @@ fn detach_tmux_single_sets_confirm_mode() {
     ));
 
     assert!(
-        matches!(&app.input.mode, InputMode::ConfirmDetachTmux(ids) if ids == &[TaskId(1)]),
+        matches!(&app.input.mode, InputMode::ConfirmDetachTmux { ids, .. } if ids == &[TaskId(1)]),
         "Expected ConfirmDetachTmux([1]), got {:?}",
         app.input.mode
     );
@@ -126,7 +126,7 @@ fn detach_tmux_running_task_with_window_is_detachable() {
     ));
 
     assert!(
-        matches!(&app.input.mode, InputMode::ConfirmDetachTmux(ids) if ids == &[TaskId(1)]),
+        matches!(&app.input.mode, InputMode::ConfirmDetachTmux { ids, .. } if ids == &[TaskId(1)]),
         "Running task with window should set ConfirmDetachTmux, got {:?}",
         app.input.mode
     );
@@ -180,7 +180,7 @@ fn batch_detach_tmux_leaves_out_tasks_another_host_holds() {
     ));
 
     assert!(
-        matches!(&app.input.mode, InputMode::ConfirmDetachTmux(ids) if ids == &[TaskId(1), TaskId(3)]),
+        matches!(&app.input.mode, InputMode::ConfirmDetachTmux { ids, .. } if ids == &[TaskId(1), TaskId(3)]),
         "got {:?}",
         app.input.mode
     );

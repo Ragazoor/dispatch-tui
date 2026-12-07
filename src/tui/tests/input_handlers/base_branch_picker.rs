@@ -1040,7 +1040,10 @@ fn confirm_detach_tmux_emits_a_draining_subagent_clear() {
 #[test]
 fn confirm_detach_tmux_y_detaches() {
     let mut app = App::new(vec![make_task(3, TaskStatus::Review)]);
-    app.input.mode = InputMode::ConfirmDetachTmux(vec![TaskId(3)]);
+    app.input.mode = InputMode::ConfirmDetachTmux {
+        ids: vec![TaskId(3)],
+        spends_selection: true,
+    };
     let cmds = app.handle_key(make_key(KeyCode::Char('y')));
     // Should produce KillTmuxWindow + PatchSubStatus commands
     assert!(!cmds.is_empty());
@@ -1050,7 +1053,10 @@ fn confirm_detach_tmux_y_detaches() {
 #[test]
 fn confirm_detach_tmux_n_cancels() {
     let mut app = make_app();
-    app.input.mode = InputMode::ConfirmDetachTmux(vec![TaskId(3)]);
+    app.input.mode = InputMode::ConfirmDetachTmux {
+        ids: vec![TaskId(3)],
+        spends_selection: true,
+    };
     app.handle_key(make_key(KeyCode::Char('n')));
     assert_eq!(app.input.mode, InputMode::Normal);
 }
@@ -1193,7 +1199,7 @@ fn handle_key_normal_detach_tmux_review_task() {
     app.selection_mut().set_column(3);
     app.selection_mut().set_row(3, 0);
     app.handle_key(make_key(KeyCode::Char('T')));
-    assert!(matches!(*app.mode(), InputMode::ConfirmDetachTmux(_)));
+    assert!(matches!(*app.mode(), InputMode::ConfirmDetachTmux { .. }));
 }
 
 #[test]
@@ -1216,7 +1222,7 @@ fn handle_key_normal_detach_tmux_running_task_with_window_prompts() {
     app.selection_mut().set_row(2, 0);
     app.handle_key(make_key(KeyCode::Char('T')));
     assert!(
-        matches!(app.mode(), InputMode::ConfirmDetachTmux(ids) if ids == &[TaskId(20)]),
+        matches!(app.mode(), InputMode::ConfirmDetachTmux { ids, .. } if ids == &[TaskId(20)]),
         "Expected ConfirmDetachTmux([20]), got {:?}",
         app.mode()
     );
@@ -1702,7 +1708,10 @@ fn handle_key_confirm_retry_routes_correctly() {
 #[test]
 fn handle_key_confirm_detach_tmux_routes_correctly() {
     let mut app = make_app();
-    app.input.mode = InputMode::ConfirmDetachTmux(vec![TaskId(1)]);
+    app.input.mode = InputMode::ConfirmDetachTmux {
+        ids: vec![TaskId(1)],
+        spends_selection: true,
+    };
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('n'))));
     assert!(cmds.is_empty());
     assert_eq!(app.input.mode, InputMode::Normal);

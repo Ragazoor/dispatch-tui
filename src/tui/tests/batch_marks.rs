@@ -273,7 +273,10 @@ fn a_confirmed_batch_detach_clears_the_selection() {
     let mut app = two_review_tasks_selected();
 
     key(&mut app, 'T');
-    assert!(matches!(app.input.mode, InputMode::ConfirmDetachTmux(_)));
+    assert!(matches!(
+        app.input.mode,
+        InputMode::ConfirmDetachTmux { .. }
+    ));
     key(&mut app, 'y');
 
     assert!(!app.has_selection());

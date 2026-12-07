@@ -162,7 +162,7 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
             ),
             YELLOW,
         ),
-        InputMode::ConfirmDetachTmux(_) => hint_text(
+        InputMode::ConfirmDetachTmux { .. } => hint_text(
             app,
             &format!("Detach tmux panel? {}", yes_no(N::BoardConfirmDetachTmux)),
             YELLOW,

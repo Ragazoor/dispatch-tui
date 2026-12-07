@@ -1860,7 +1860,8 @@ rule DetachNewlyHiddenAgents {
 
     @guidance
         -- y on the prompt AskToDetachNewlyHiddenAgents raised. Each detach
-        -- is split-pane.allium's DetachTmux, unchanged.
+        -- is split-pane.allium's DetachTmux, unchanged, so a yes leaves the
+        -- selection alone: the hide, not the selection, chose these agents.
 }
 
 rule SaveBoardFilterOnClose {

@@ -132,12 +132,15 @@ impl App {
         label: &str,
         yes: bool,
     ) -> Vec<Command> {
-        let ids = match &self.input.mode {
-            InputMode::ConfirmDetachTmux(ids) => ids.clone(),
+        let (ids, spends_selection) = match &self.input.mode {
+            InputMode::ConfirmDetachTmux {
+                ids,
+                spends_selection,
+            } => (ids.clone(), *spends_selection),
             _ => return vec![],
         };
         self.confirm_dialog(label, yes, "confirm_detach_tmux", |s| {
-            s.detach_confirmed(ids)
+            s.detach_confirmed(ids, spends_selection)
         })
     }
 

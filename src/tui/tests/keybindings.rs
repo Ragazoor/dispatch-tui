@@ -510,7 +510,10 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
         }
         N::BoardConfirmDone => one(draft_app(InputMode::ConfirmDone)),
         N::BoardConfirmRetry => one(draft_app(InputMode::ConfirmRetry(TaskId(3)))),
-        N::BoardConfirmDetachTmux => one(draft_app(InputMode::ConfirmDetachTmux(vec![TaskId(3)]))),
+        N::BoardConfirmDetachTmux => one(draft_app(InputMode::ConfirmDetachTmux {
+            ids: vec![TaskId(3)],
+            spends_selection: true,
+        })),
         N::BoardConfirmOverrideFeedOwner => {
             let mut app = draft_app(InputMode::ConfirmOverrideFeedOwner {
                 epic_id: EpicId(10),

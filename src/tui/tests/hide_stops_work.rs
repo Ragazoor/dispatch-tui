@@ -148,7 +148,7 @@ fn closing_with_a_new_hide_asks_to_detach_this_machines_agents_under_it() {
 
     hide_and_close(&mut app, &[1]);
 
-    let InputMode::ConfirmDetachTmux(ids) = &app.input.mode else {
+    let InputMode::ConfirmDetachTmux { ids, .. } = &app.input.mode else {
         panic!("expected the hide prompt, got {:?}", app.input.mode);
     };
     let mut ids = ids.clone();
@@ -220,7 +220,7 @@ fn an_epic_already_hidden_when_the_overlay_opened_detaches_nothing() {
 
     hide_and_close(&mut app, &[3]);
 
-    let InputMode::ConfirmDetachTmux(ids) = &app.input.mode else {
+    let InputMode::ConfirmDetachTmux { ids, .. } = &app.input.mode else {
         panic!("expected the hide prompt, got {:?}", app.input.mode);
     };
     assert_eq!(ids, &vec![TaskId(30)]);
@@ -267,4 +267,35 @@ fn a_hide_with_no_agent_but_a_live_orchestrator_says_it_paused_it() {
 
     assert_eq!(app.input.mode, InputMode::Normal);
     assert_eq!(status(&app), "Paused 1 orchestrator");
+}
+
+/// DetachNewlyHiddenAgents is split-pane.allium's single-task DetachTmux per
+/// agent, which leaves the selection alone.
+#[test]
+fn yes_on_the_hide_prompt_keeps_an_unrelated_selection() {
+    let mut app = app();
+    app.select.tasks.insert(TaskId(11));
+    app.select.tasks.insert(TaskId(30));
+    hide_epic_one_with_keys(&mut app);
+
+    let cmds = press(&mut app, crossterm::event::KeyCode::Char('y'));
+
+    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20"]);
+    let mut selected: Vec<_> = app.select.tasks.iter().copied().collect();
+    selected.sort();
+    assert_eq!(selected, vec![TaskId(11), TaskId(30)]);
+}
+
+#[test]
+fn the_confirm_message_on_the_hide_prompt_keeps_an_unrelated_selection() {
+    let mut app = app();
+    app.select.tasks.insert(TaskId(30));
+    hide_and_close(&mut app, &[1]);
+
+    let cmds = app.update(Message::Input(
+        crate::tui::messages::InputMessage::ConfirmDetachTmux,
+    ));
+
+    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20"]);
+    assert!(app.select.tasks.contains(&TaskId(30)));
 }

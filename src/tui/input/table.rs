@@ -68,7 +68,7 @@ impl App {
             InputMode::ConfirmDeleteEpic(_) => N::BoardConfirmDeleteEpic,
             InputMode::ConfirmDone => N::BoardConfirmDone,
             InputMode::ConfirmRetry(_) => N::BoardConfirmRetry,
-            InputMode::ConfirmDetachTmux(_) => N::BoardConfirmDetachTmux,
+            InputMode::ConfirmDetachTmux { .. } => N::BoardConfirmDetachTmux,
             InputMode::ConfirmOverrideFeedOwner { .. } => N::BoardConfirmOverrideFeedOwner,
             InputMode::ConfirmMoveTaskToEpic { .. } => N::BoardConfirmMoveToEpic,
             InputMode::ConfirmReparentEpic { .. } => N::BoardConfirmReparentEpic,
@@ -628,7 +628,7 @@ impl App {
             InputMode::ConfirmBatchDelete => self.handle_key_confirm_batch_delete(label, yes),
             InputMode::ConfirmDeleteEpic(id) => self.handle_key_confirm_delete_epic(label, yes, id),
             InputMode::ConfirmDone => self.handle_key_confirm_done(label, yes),
-            InputMode::ConfirmDetachTmux(_) => self.handle_key_confirm_detach_tmux(label, yes),
+            InputMode::ConfirmDetachTmux { .. } => self.handle_key_confirm_detach_tmux(label, yes),
             InputMode::ConfirmOverrideFeedOwner { .. } => {
                 self.handle_key_confirm_override_feed_owner(label, yes)
             }
