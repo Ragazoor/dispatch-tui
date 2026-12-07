@@ -86,7 +86,7 @@ fn publish_open_set(
     record_open_set(context.root, state);
 
     let Some(my_pane) = &context.my_pane else {
-        state.notice = Some(Notice::diff(NOT_IN_TMUX));
+        state.notice = Some(Notice::diff(crate::agent_tree::diff_pane::NOT_IN_TMUX));
         return;
     };
 
@@ -103,14 +103,12 @@ fn publish_open_set(
     }
 }
 
-/// What the pane says when it has no tmux pane of its own to split from.
-const NOT_IN_TMUX: &str = "not running inside tmux ($TMUX_PANE is unset)";
-
 /// Write the open set where the diff pane reads it, showing a failure in the
 /// notice. The tick retries a write that did not land
 /// ([`republish_stale_open_set`]).
 fn record_open_set(root: &Path, state: &mut RenderState) {
-    if let Err(failure) = write_open_set_now(root, state) {
+    let open = state.open_diffs().iter().cloned().collect();
+    if let Err(failure) = write_open_set_now(root, open, state) {
         tracing::warn!(root = %root.display(), error = %failure, "failed to record the open set");
         state.notice = Some(Notice::diff(failure.clone()));
         state.open_publish_failure = Some(failure);
@@ -126,13 +124,16 @@ pub(crate) fn republish_stale_open_set(root: &Path, state: &mut RenderState) {
     }
     if state.open_publish_failure.is_none() {
         record_open_set(root, state);
-    } else if let Err(failure) = write_open_set_now(root, state) {
+    } else if let Err(failure) = write_open_set_now(root, open, state) {
         tracing::debug!(root = %root.display(), error = %failure, "open set still not recorded");
     }
 }
 
-fn write_open_set_now(root: &Path, state: &mut RenderState) -> Result<(), String> {
-    let open: Vec<PathBuf> = state.open_diffs().iter().cloned().collect();
+fn write_open_set_now(
+    root: &Path,
+    open: Vec<PathBuf>,
+    state: &mut RenderState,
+) -> Result<(), String> {
     crate::agent_tree::open_set::write_open_set(&root.to_string_lossy(), &open)
         .map_err(|e| format!("{e:#}"))?;
     state.published_open = Some(open);
@@ -156,7 +157,7 @@ fn open_in_editor(
     runner: &dyn ProcessRunner,
 ) -> bool {
     let Some(my_pane) = &context.my_pane else {
-        state.notice = Some(Notice::diff(NOT_IN_TMUX));
+        state.notice = Some(Notice::diff(crate::agent_tree::diff_pane::NOT_IN_TMUX));
         return false;
     };
     if let Err(e) = crate::agent_tree::diff_pane::show_in_editor(
@@ -218,8 +219,21 @@ pub(crate) fn tear_down_diff_pane(
         return;
     }
     state.open_diffs.clear();
-    record_open_set(context.root, state);
-    if let Some(target) = teardown_target(context) {
+    retire_diff_pane(
+        &context.root.to_string_lossy(),
+        teardown_target(context),
+        runner,
+    );
+}
+
+/// Empty the recorded open set and retire the diff pane in `target`: the one
+/// teardown both ways out share, the loop's and a signal's. Failures are only
+/// logged: the renderer is leaving and has nowhere to show them.
+fn retire_diff_pane(root: &str, target: Option<&str>, runner: &dyn ProcessRunner) {
+    if let Err(e) = crate::agent_tree::open_set::write_open_set(root, &[]) {
+        tracing::warn!(root, error = %format!("{e:#}"), "failed to record the emptied open set");
+    }
+    if let Some(target) = target {
         close_diff_pane_logged(target, runner);
     }
 }
@@ -358,9 +372,7 @@ pub(crate) fn drain_agent_reads(
         }
     });
     if stopped {
-        state.adopt_agent_read(Err(
-            "the agent list reader has stopped; reopen the pane to restart it".to_string(),
-        ));
+        state.adopt_agent_read(Err(crate::agent_tree::pane::reader_stopped("agent list")));
     }
 }
 
@@ -447,9 +459,7 @@ pub(crate) fn drain_commit_reads(
     let (source, compared) = (state.source.clone(), state.change_source());
     let stopped = commit_reads.drain(|read| state.adopt_commit_list(read));
     if stopped {
-        state.adopt_commit_list(Err(
-            "the commit list reader has stopped; reopen the pane to restart it".to_string(),
-        ));
+        state.adopt_commit_list(Err(crate::agent_tree::pane::reader_stopped("commit list")));
     }
     if state.source != source {
         adopt_selected_source(root, tree, state);
@@ -753,12 +763,7 @@ fn tear_down_on_signal(
         }
         // An editor in the pane may hold unsaved edits (EditorPaneOutlivesItsTree).
         if !editor_took_over.load(std::sync::atomic::Ordering::Relaxed) {
-            if let Err(e) = crate::agent_tree::open_set::write_open_set(&root, &[]) {
-                tracing::warn!(root, error = %format!("{e:#}"), "failed to record the emptied open set");
-            }
-            if let Some(target) = &target {
-                close_diff_pane_logged(target, &RealProcessRunner::default());
-            }
+            retire_diff_pane(&root, target.as_deref(), &RealProcessRunner::default());
         }
         std::process::exit(0);
     });
@@ -801,9 +806,9 @@ pub(crate) fn agent_list_from(
     let hidden_detached = view.hidden_detached_agents;
     // A live agent without a usable window is kept, marked as such.
     let live = view.live_agents.into_iter().map(|agent| {
-        let window = match agent.tmux_window.as_deref().and_then(TmuxWindow::parse) {
-            Some(window) => RowWindow::Live(window),
-            None => RowWindow::Unusable,
+        let window = match RowWindow::from_wire(agent.tmux_window.as_deref()) {
+            RowWindow::Absent => RowWindow::Unusable,
+            window => window,
         };
         row(agent, window)
     });

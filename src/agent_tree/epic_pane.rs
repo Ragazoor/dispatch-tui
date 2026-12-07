@@ -5,7 +5,6 @@
 //! board, never the store, and writes only a resume request.
 
 use std::path::Path;
-use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -28,7 +27,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 /// How long the loop waits for a key before it takes the reads that arrived.
 const KEY_WAIT: Duration = Duration::from_millis(200);
 
-type EpicReads = Receiver<Result<EpicPaneView, String>>;
+type EpicReads = crate::agent_tree::pane::Feed<Result<EpicPaneView, String>>;
 
 /// A fresh state for epic `epic`'s pane: on the Agents view, which flips to
 /// the Epic view (`SplitEpicPaneOnOrchestratorLaunch`).
@@ -101,19 +100,20 @@ fn spawn_epic_view_poller(
     epic: EpicId,
     every: Duration,
 ) -> (EpicReads, tokio::task::JoinHandle<()>) {
-    crate::agent_tree::run::spawn_board_poller(every, move || async move {
+    let (reads, poller) = crate::agent_tree::run::spawn_board_poller(every, move || async move {
         crate::hooks::fetch_epic_pane_view(port, epic)
             .await
             .map_err(|e| {
                 format!("could not read the epic from the board at 127.0.0.1:{port}: {e:#}")
             })
-    })
+    });
+    (crate::agent_tree::pane::Feed::new(reads), poller)
 }
 
 fn run_loop<B: Backend>(
     terminal: &mut Terminal<B>,
     state: &mut RenderState,
-    reads: &crate::agent_tree::pane::Feed<Result<EpicPaneView, String>>,
+    reads: &EpicReads,
     resumes: &ResumeRequests,
     runner: &dyn ProcessRunner,
     usage: &mut crate::agent_tree::pane::PaneUsage,
@@ -138,10 +138,7 @@ fn run_loop<B: Backend>(
         });
         if stopped {
             read_any = true;
-            adopt_epic_read(
-                state,
-                Err("the epic reader has stopped; reopen the pane to restart it".to_string()),
-            );
+            adopt_epic_read(state, Err(crate::agent_tree::pane::reader_stopped("epic")));
         }
         let now = std::time::Instant::now();
         if session_check.due(now) {
@@ -200,7 +197,7 @@ pub async fn run(data_dir: &Path, board_port: u16, epic: EpicId) -> Result<()> {
         run_loop(
             terminal,
             &mut state,
-            &crate::agent_tree::pane::Feed::new(reads),
+            &reads,
             &resumes,
             &RealProcessRunner::default(),
             &mut usage,

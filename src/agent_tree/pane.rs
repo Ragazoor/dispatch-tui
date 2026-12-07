@@ -24,6 +24,11 @@ pub(crate) struct Feed<T> {
     stopped: std::cell::Cell<bool>,
 }
 
+/// The notice a section shows once its reader has stopped.
+pub(crate) fn reader_stopped(what: &str) -> String {
+    format!("the {what} reader has stopped; reopen the pane to restart it")
+}
+
 impl<T> Feed<T> {
     pub(crate) fn new(rx: std::sync::mpsc::Receiver<T>) -> Self {
         Self {

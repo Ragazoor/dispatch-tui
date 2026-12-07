@@ -40,8 +40,11 @@ const DIFF_PANE_PERCENT: u8 = 50;
 /// the renderer was started outside tmux, which is a real (if unusual) way to
 /// run it — hence an error the caller can show, not a panic.
 pub fn current_pane_from_env() -> Result<PaneId> {
-    tmux::self_pane_id().context("not running inside tmux ($TMUX_PANE is unset)")
+    tmux::self_pane_id().context(NOT_IN_TMUX)
 }
+
+/// What a renderer with no tmux pane of its own says when a key needs one.
+pub const NOT_IN_TMUX: &str = "not running inside tmux ($TMUX_PANE is unset)";
 
 /// This agent window's lower pane, if it has one, and whether it runs the
 /// editor.

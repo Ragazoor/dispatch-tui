@@ -449,10 +449,7 @@ pub(crate) fn orchestrator_row(orchestrator: crate::hooks::wire::PaneOrchestrato
     AgentRow {
         id: AgentRowId::Orchestrator(orchestrator.epic.id),
         title: String::new(),
-        window: match TmuxWindow::parse(&orchestrator.tmux_window) {
-            Some(window) => RowWindow::Live(window),
-            None => RowWindow::Unusable,
-        },
+        window: RowWindow::from_wire(Some(&orchestrator.tmux_window)),
         agent_name: orchestrator.name,
         is_own: false,
         epic: Some(orchestrator.epic),
