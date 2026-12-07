@@ -32,6 +32,17 @@ ordinary DB-refresh path above instead: `detect_task_transition_notifications`
 each refresh and flashes `AgentTracking::message_flash_sent`/`message_flash`
 accordingly. See `HookPeerMessageSent` in `docs/specs/agent-health.allium`.
 
+An orchestrator wake (`src/runtime/orchestrator_wake.rs::wake_line`, `WakeGoesToTheInbox` in
+`docs/specs/agent-health.allium`) sends only the `[dispatch] Epic #N: …` line.
+The long "Another Claude session sent a message… permission laundering"
+paragraph the orchestrator sees around it comes from Claude Code, which adds it
+to every inbox message, `SendMessage` ones included. Dispatch cannot remove it,
+so do not try from this side. Checked on 2026-11-30 against the `claude`
+binary's strings: every peer-header variant (with or without `from=`, and the
+"delivered by your host application" one) carries the same paragraph, and no
+`~/.claude` setting adds it. The operator has filed Claude Code feedback asking
+that a program's inbox message look the same as a session's.
+
 Hooks deliberately do **not** reach that channel. Every Claude Code hook now
 posts to `/hook`, served by the same Axum router as `/mcp`
 (`src/mcp/handlers/hooks.rs::handle_hook`), but an applied event emits no
