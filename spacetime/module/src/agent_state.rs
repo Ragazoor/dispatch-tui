@@ -601,10 +601,15 @@ pub fn mark_agent_crashed(
 /// Whether [`mark_agent_crashed`] applies to `row`, whose current agent
 /// holds `held_window`; shared with the board's in-memory twin.
 pub fn check_crash(row: &Task, held_window: Option<&str>, window_seen: &str) -> Result<(), String> {
-    let id = row.id;
     if row.status != RUNNING {
-        return Err(format!("task {id} is not running"));
+        return Err(format!("task {} is not running", row.id));
     }
+    check_holds_window(row.id, held_window, window_seen)
+}
+
+/// The agent-holds-the-window half of [`check_crash`] and
+/// [`check_stopped_window_release`].
+fn check_holds_window(id: i64, held_window: Option<&str>, window_seen: &str) -> Result<(), String> {
     if window_seen.is_empty() || held_window != Some(window_seen) {
         return Err(format!("task {id} no longer holds window {window_seen:?}"));
     }
@@ -638,14 +643,10 @@ pub fn check_stopped_window_release(
     held_window: Option<&str>,
     window_seen: &str,
 ) -> Result<(), String> {
-    let id = row.id;
     if row.status == RUNNING {
-        return Err(format!("task {id} is running"));
+        return Err(format!("task {} is running", row.id));
     }
-    if window_seen.is_empty() || held_window != Some(window_seen) {
-        return Err(format!("task {id} no longer holds window {window_seen:?}"));
-    }
-    Ok(())
+    check_holds_window(row.id, held_window, window_seen)
 }
 
 /// What [`release_agent_window`] writes to the row; shared with the board's
@@ -661,9 +662,8 @@ pub fn window_release_patch() -> TaskPatch {
 /// in-memory twin.
 pub fn crash_patch() -> TaskPatch {
     TaskPatch {
-        tmux_window: Some(String::new()),
         sub_status: Some("crashed".to_string()),
-        ..TaskPatch::default()
+        ..window_release_patch()
     }
 }
 

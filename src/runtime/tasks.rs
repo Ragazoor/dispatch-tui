@@ -476,21 +476,13 @@ impl TuiRuntime {
         id: models::TaskId,
         window: TmuxWindow,
     ) -> Vec<Command> {
-        match self.task_svc.mark_agent_crashed(id, &window).await {
-            Ok(true) => {
-                app.dirty_since_refresh = true;
-                app.update(Message::Task(
-                    crate::tui::messages::TaskMessage::CrashApplied(id),
-                ))
-            }
-            Ok(false) => vec![],
-            Err(e) => {
-                app.update(Message::System(crate::tui::messages::SystemMessage::Error(
-                    Self::db_error("recording the crash", e),
-                )));
-                vec![]
-            }
-        }
+        let decided = self.task_svc.mark_agent_crashed(id, &window).await;
+        Self::store_decided(
+            app,
+            decided,
+            crate::tui::messages::TaskMessage::CrashApplied(id),
+            "recording the crash",
+        )
     }
 
     /// Ask the store to release the window; the board mirrors it only when
@@ -502,17 +494,37 @@ impl TuiRuntime {
         id: models::TaskId,
         window: TmuxWindow,
     ) -> Vec<Command> {
-        match self.task_svc.release_agent_window(id, &window).await {
-            Ok(true) => {
+        let decided = self.task_svc.release_agent_window(id, &window).await;
+        Self::store_decided(
+            app,
+            decided,
+            crate::tui::messages::TaskMessage::WindowReleased(id),
+            "releasing the window",
+        )
+    }
+
+    /// Act on a store's answer to a write it decides: `applied` goes to the
+    /// board only when the store applied it. Either answer refreshes the
+    /// board, whose copy the store judged stale or just changed; an error
+    /// pops up.
+    fn store_decided(
+        app: &mut App,
+        decided: Result<bool, crate::service::ServiceError>,
+        applied: crate::tui::messages::TaskMessage,
+        action: &str,
+    ) -> Vec<Command> {
+        match decided {
+            Ok(applied_by_store) => {
                 app.dirty_since_refresh = true;
-                app.update(Message::Task(
-                    crate::tui::messages::TaskMessage::WindowReleased(id),
-                ))
+                if applied_by_store {
+                    app.update(Message::Task(applied))
+                } else {
+                    vec![]
+                }
             }
-            Ok(false) => vec![],
             Err(e) => {
                 app.update(Message::System(crate::tui::messages::SystemMessage::Error(
-                    Self::db_error("releasing the window", e),
+                    Self::db_error(action, e),
                 )));
                 vec![]
             }

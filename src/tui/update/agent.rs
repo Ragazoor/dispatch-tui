@@ -37,29 +37,20 @@ impl App {
         // A foreign-hosted task's window lives on its own machine, never in
         // this tmux server: a miss here says nothing about it
         // (`agent-health.allium: DetectCrashedAgent`).
-        let local_host_id = self.local_host_id().map(str::to_owned);
-        if self
-            .board
-            .find_task(id)
-            .is_some_and(|t| !t.is_locally_owned(local_host_id.as_deref()))
-        {
+        let Some(task) = self.board.find_task(id) else {
+            return vec![];
+        };
+        if !task.is_locally_owned(self.local_host_id()) {
             return vec![];
         }
-        if let Some(task) = self.board.find_task(id) {
-            if task.status == TaskStatus::Running {
-                // The store decides the crash (`DetectCrashedAgent`).
-                return vec![Command::Task(
-                    crate::tui::commands::TaskCommand::MarkAgentCrashed { id, window },
-                )];
-            }
-        }
-        // The store decides the release (`ForgetWindowOfStoppedAgent`).
-        if self.board.find_task(id).is_none() {
-            return vec![];
-        }
-        vec![Command::Task(
-            crate::tui::commands::TaskCommand::ReleaseAgentWindow { id, window },
-        )]
+        // The store decides both (`DetectCrashedAgent`,
+        // `ForgetWindowOfStoppedAgent`).
+        let cmd = if task.status == TaskStatus::Running {
+            crate::tui::commands::TaskCommand::MarkAgentCrashed { id, window }
+        } else {
+            crate::tui::commands::TaskCommand::ReleaseAgentWindow { id, window }
+        };
+        vec![Command::Task(cmd)]
     }
 
     pub(in crate::tui) fn handle_refresh_tasks(&mut self, new_tasks: Vec<Task>) -> Vec<Command> {
