@@ -871,7 +871,7 @@ impl TaskService {
         &self,
         sender_id: TaskId,
     ) -> Result<chrono::DateTime<chrono::Utc>, ServiceError> {
-        crate::service::read_task(&*self.db, sender_id).await?;
+        crate::service::require_task(&*self.db, sender_id).await?;
         let now = self.clock.now();
         self.db
             .patch_task(
@@ -915,7 +915,7 @@ impl TaskService {
         id: TaskId,
         event: SubagentEvent,
     ) -> Result<(), ServiceError> {
-        crate::service::read_task(&*self.db, id).await?;
+        crate::service::require_task(&*self.db, id).await?;
 
         // Whether a deferred Stop applied is decided inside the same
         // transaction that recomputes the count, so there is nothing to check
@@ -1019,7 +1019,7 @@ impl TaskService {
     /// landing in that window would be counted against a task whose bit is
     /// about to be wiped. The single transaction rules that out.
     pub async fn clear_subagents_no_drain(&self, id: TaskId) -> Result<(), ServiceError> {
-        crate::service::read_task(&*self.db, id).await?;
+        crate::service::require_task(&*self.db, id).await?;
         self.db.subagent_clear_and_void_pending_stop(id).await?;
         Ok(())
     }

@@ -5,9 +5,9 @@ use crate::mcp::McpState;
 use crate::models::{DispatchOrigin, DispatchRequest, DispatchRequestState, DispatchResult, Task};
 use crate::store::RequestDispatchAnswer;
 
-use super::complete_rows::{
-    current_task_ref, wait_for_row, CallSeeding, Waited, ROWS_NOT_COMPLETE,
-};
+use crate::service::ROWS_NOT_COMPLETE;
+
+use super::complete_rows::{current_task_ref, wait_for_row, CallSeeding, Waited};
 use super::{
     parse_args, service_err_to_response, DispatchTaskArgs, JsonRpcResponse, INTERNAL_ERROR,
     INVALID_PARAMS,

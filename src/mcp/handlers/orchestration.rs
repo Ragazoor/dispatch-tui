@@ -59,20 +59,13 @@ pub(super) async fn ready_marker(
                 )))
             }
         }
-        CallerIdentity::Task(task) => {
-            let (agents, complete) =
-                crate::store::read_whole(&*state.db, state.db.list_agents()).await;
-            if !complete {
-                return Err(ServiceError::RowsIncomplete);
-            }
-            match crate::models::display_agent(agents.iter().filter(|a| a.task_id == *task)) {
-                Some(agent) => Ok((ReadyMarker::Agent, Some(agent.name.clone()))),
-                None => Err(ServiceError::Validation(format!(
+        CallerIdentity::Task(task) => match task_agent_name(state, *task).await? {
+            Some(name) => Ok((ReadyMarker::Agent, Some(name))),
+            None => Err(ServiceError::Validation(format!(
                     "your task {} has no agent name to mark with; an agent's ready mark names the agent",
                     task.0
                 ))),
-            }
-        }
+        },
     }
 }
 
@@ -91,19 +84,22 @@ pub(crate) async fn change_actor(
     match identity {
         CallerIdentity::Session => Ok(ChangeActor::Session),
         CallerIdentity::Orchestrator(name) => Ok(ChangeActor::Orchestrator(name.clone())),
-        CallerIdentity::Task(task) => {
-            let (agents, complete) =
-                crate::store::read_whole(&*state.db, state.db.list_agents()).await;
-            if !complete {
-                return Err(ServiceError::RowsIncomplete);
-            }
-            Ok(ChangeActor::Agent(
-                crate::models::display_agent(agents.iter().filter(|a| a.task_id == *task))
-                    .map(|a| a.name.clone())
-                    .unwrap_or_default(),
-            ))
-        }
+        CallerIdentity::Task(task) => Ok(ChangeActor::Agent(
+            task_agent_name(state, *task).await?.unwrap_or_default(),
+        )),
     }
+}
+
+/// The name of `task`'s display agent, read from complete agent rows.
+async fn task_agent_name(state: &McpState, task: TaskId) -> Result<Option<String>, ServiceError> {
+    let (agents, complete) = crate::store::read_whole(&*state.db, state.db.list_agents()).await;
+    if !complete {
+        return Err(ServiceError::RowsIncomplete);
+    }
+    Ok(
+        crate::models::display_agent(agents.iter().filter(|a| a.task_id == task))
+            .map(|a| a.name.clone()),
+    )
 }
 
 /// Mark `task` ready as `marker`, or clear its mark when `marker` is `None`.

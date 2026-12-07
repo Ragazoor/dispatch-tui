@@ -7,9 +7,9 @@ use crate::models::{
 };
 use crate::store::SessionRequestAnswer;
 
-use super::complete_rows::{
-    current_task_ref, wait_for_row, CallSeeding, Waited, ROWS_NOT_COMPLETE,
-};
+use crate::service::ROWS_NOT_COMPLETE;
+
+use super::complete_rows::{current_task_ref, wait_for_row, CallSeeding, Waited};
 use super::{
     fetch_caller_task, parse_args, service_err_to_response, ExitSessionArgs, JsonRpcResponse,
     WrapUpAction, WrapUpArgs, INTERNAL_ERROR, INVALID_PARAMS,

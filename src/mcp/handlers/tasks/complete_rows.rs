@@ -12,8 +12,6 @@ use crate::store::read_whole;
 
 use super::{tool_error, JsonRpcResponse};
 
-pub(super) use crate::service::ROWS_NOT_COMPLETE;
-
 /// The seeding of the rows when the call began.
 pub(super) struct CallSeeding(Option<u64>);
 

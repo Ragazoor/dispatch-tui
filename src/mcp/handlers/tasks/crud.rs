@@ -300,7 +300,7 @@ pub(crate) async fn handle_update_tasks(
             Err(message) if message == super::super::dispatch::ROWS_INCOMPLETE => {
                 lines.push(format!(
                     "Task {task_id} was not changed: {}",
-                    super::complete_rows::ROWS_NOT_COMPLETE
+                    crate::service::ROWS_NOT_COMPLETE
                 ))
             }
             Err(message) => lines.push(format!(

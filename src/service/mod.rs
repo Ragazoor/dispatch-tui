@@ -51,8 +51,33 @@ pub async fn read_task<D: crate::store::TaskRead + crate::store::RowsComplete + 
 ) -> Result<crate::models::Task, ServiceError> {
     match crate::store::read_whole(db, db.get_task(id)).await {
         (Some(task), _) => Ok(task),
-        (None, false) => Err(ServiceError::RowsIncomplete),
-        (None, true) => Err(task_missing(db, id).await),
+        (None, complete) => Err(task_missing(db, id, complete).await),
+    }
+}
+
+/// [`read_task`] for a caller that needs only to know the task is there.
+pub async fn require_task<
+    D: crate::store::TaskRead + crate::store::RowsComplete + Sync + ?Sized,
+>(
+    db: &D,
+    id: crate::models::TaskId,
+) -> Result<(), ServiceError> {
+    match crate::store::read_whole(db, db.task_exists(id)).await {
+        (true, _) => Ok(()),
+        (false, complete) => Err(task_missing(db, id, complete).await),
+    }
+}
+
+/// Read epic `id`, or say why it cannot be read, as [`read_task`] does.
+pub async fn read_epic<
+    D: crate::store::TaskRead + crate::store::EpicRead + crate::store::RowsComplete + Sync + ?Sized,
+>(
+    db: &D,
+    id: crate::models::EpicId,
+) -> Result<crate::models::Epic, ServiceError> {
+    match crate::store::read_whole(db, db.get_epic(id)).await {
+        (Some(epic), _) => Ok(epic),
+        (None, complete) => Err(epic_missing(db, id, complete).await),
     }
 }
 
@@ -68,13 +93,16 @@ pub fn unreadable_task_reason(err: ServiceError) -> String {
 
 /// The answer for a task id the board does not hold. A task the store holds
 /// but this board cannot decode is not a missing one: say so, or an agent may
-/// recreate it. Call it only after a read of complete rows
-/// (`crate::store::read_whole`): on incomplete ones the answer is
-/// [`ServiceError::RowsIncomplete`].
+/// recreate it. `complete` is whether the read that missed it saw complete
+/// rows (`crate::store::read_whole`); one that did not says nothing.
 pub async fn task_missing<D: crate::store::TaskRead + ?Sized>(
     db: &D,
     id: crate::models::TaskId,
+    complete: bool,
 ) -> ServiceError {
+    if !complete {
+        return ServiceError::RowsIncomplete;
+    }
     match db.get_undecodable_task_reason(id).await {
         Some(reason) => ServiceError::Undecodable(crate::models::cannot_decode(
             format!("task {}", id.0),
@@ -86,11 +114,15 @@ pub async fn task_missing<D: crate::store::TaskRead + ?Sized>(
 
 /// The answer for an epic id the board does not hold: as [`task_missing`],
 /// an epic the store holds but this board cannot decode is not a missing one,
-/// and it too follows a read of complete rows.
+/// and a miss on incomplete rows says nothing.
 pub async fn epic_missing<D: crate::store::TaskRead + ?Sized>(
     db: &D,
     id: crate::models::EpicId,
+    complete: bool,
 ) -> ServiceError {
+    if !complete {
+        return ServiceError::RowsIncomplete;
+    }
     let key = id.0.to_string();
     match db
         .unreadable_reason(crate::models::row_kind::EPIC, &key)
