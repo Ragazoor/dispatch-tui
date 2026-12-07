@@ -188,7 +188,7 @@ pub(in crate::tui::ui::kanban) fn render_board_filter_overlay(
     let mut header = vec![tab_header_line(app, &styles)];
     if app.filter.hide_list_unreadable {
         header.push(Line::from(Span::styled(
-            "  The saved epic hide-list was unreadable; it starts empty.",
+            "  Saved hide-list was unreadable; it starts empty.",
             styles.note,
         )));
     }

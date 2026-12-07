@@ -165,6 +165,12 @@ async fn an_unreadable_hide_list_is_said_in_every_read_that_marks_hidden_work() 
         detail.contains(&format!("Hidden: unknown — {unknown}")),
         "{detail}"
     );
+    let epicless = task(&state, "Epicless", None).await;
+    let detail = tool(&state, "task_search", json!({ "task_id": epicless.0 })).await;
+    assert!(
+        !detail.contains("Hidden:"),
+        "an epicless task is never hidden: {detail}"
+    );
     let epics = tool(&state, "epic_search", json!({})).await;
     assert!(epics.contains("Hidden marks unknown: "), "{epics}");
     let epic_detail = tool(&state, "epic_search", json!({ "epic_id": root.0 })).await;

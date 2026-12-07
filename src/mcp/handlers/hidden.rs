@@ -85,6 +85,9 @@ impl HiddenHere {
 
     /// GetTaskViaMcp's Hidden line, with its leading newline, or nothing.
     pub(super) fn task_line(&self, task: &Task) -> String {
+        if task.epic_id.is_none() {
+            return String::new();
+        }
         if let Some(line) = self.unknown_line() {
             return line;
         }

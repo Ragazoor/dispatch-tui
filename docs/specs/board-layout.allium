@@ -1047,9 +1047,8 @@ given {
 --     detached one.
 -- A saved epic hide-list this board cannot read stops work rather than
 -- restarting it. The board starts with no epic hidden and says so twice: an
--- error naming the list, and a line in the [f] overlay ("The saved epic
--- hide-list was unreadable; it starts empty.") until the overlay next
--- closes. Meanwhile its orchestrator tick holds (orchestrators.allium:
+-- error naming the list, and a line in the [f] overlay ("Saved hide-list
+-- was unreadable; it starts empty.") until the overlay next closes. Meanwhile its orchestrator tick holds (orchestrators.allium:
 -- BoardRunsItsOrchestrators), this machine's MCP starts and resumes are
 -- refused, and its reads say the hidden marks are unknown (mcp-task-tools.allium:
 -- "Hidden work is marked"). The next close of the overlay saves the board's

@@ -1507,7 +1507,8 @@ rule ListTasksViaMcp {
         -- machine's saved epic hide-list cannot be read (<why>); open and
         -- close [f] on the board to save a new one". task_search's detail
         -- and epic_search (list and detail) say the same: the detail's
-        -- Hidden line reads "Hidden: unknown — " and that text.
+        -- Hidden line reads "Hidden: unknown — " and that text. An epicless
+        -- task has no Hidden line: no hide-list hides it.
         -- == each row names the display agent ==
         -- A row for a task with an agent carries " agent:<name> (<state>)"
         -- after the title, with the same states as the detail form's Agent

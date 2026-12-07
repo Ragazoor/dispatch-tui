@@ -327,7 +327,7 @@ fn an_unreadable_saved_hide_list_is_said_until_the_overlay_saves_a_new_one() {
     press(&mut app, KeyCode::Char('f'));
     let shown = screen(&mut app);
     assert!(
-        shown.contains("The saved epic hide-list was unreadable"),
+        shown.contains("Saved hide-list was unreadable; it starts empty."),
         "{shown}"
     );
 
@@ -339,5 +339,5 @@ fn an_unreadable_saved_hide_list_is_said_until_the_overlay_saves_a_new_one() {
         "{cmds:?}"
     );
     press(&mut app, KeyCode::Char('f'));
-    assert!(!screen(&mut app).contains("The saved epic hide-list was unreadable"));
+    assert!(!screen(&mut app).contains("Saved hide-list was unreadable"));
 }

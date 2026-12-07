@@ -229,6 +229,11 @@ mod load_init_helpers {
 
         assert!(app.hidden_epics().is_empty());
         assert!(app.hidden_packages().is_empty());
+        let shown = app.error_popup().unwrap_or_default();
+        assert!(
+            shown.contains("this machine's saved epic hide-list cannot be read"),
+            "an unreadable hide-list is said, never read as empty in silence: {shown:?}"
+        );
     }
 
     #[tokio::test]
