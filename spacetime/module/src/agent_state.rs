@@ -585,6 +585,7 @@ pub fn mark_agent_crashed(
     ctx: &ReducerContext,
     id: i64,
     window_seen: String,
+    launch_seen: i64,
     actor: String,
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
@@ -592,26 +593,42 @@ pub fn mark_agent_crashed(
         return Err(format!("task {id} not found"));
     };
     require_acting_for_task_host(ctx, &row)?;
-    let held = current_agent(&AgentTables(ctx), id).map(|a| a.tmux_window);
-    check_crash(&row, held.as_deref(), &window_seen)?;
+    let held = current_agent(&AgentTables(ctx), id);
+    check_crash(&row, held.as_ref(), &window_seen, launch_seen)?;
     patch_task_row(ctx, id, crash_patch(), false, None, &actor)?;
     subagent_clear_and_void_pending_stop(ctx, id)
 }
 
 /// Whether [`mark_agent_crashed`] applies to `row`, whose current agent
-/// holds `held_window`; shared with the board's in-memory twin.
-pub fn check_crash(row: &Task, held_window: Option<&str>, window_seen: &str) -> Result<(), String> {
+/// is `agent`; shared with the board's in-memory twin.
+pub fn check_crash(
+    row: &Task,
+    agent: Option<&Agent>,
+    window_seen: &str,
+    launch_seen: i64,
+) -> Result<(), String> {
     if row.status != RUNNING {
         return Err(format!("task {} is not running", row.id));
     }
-    check_holds_window(row.id, held_window, window_seen)
+    check_holds_window(row.id, agent, window_seen, launch_seen)
 }
 
 /// The agent-holds-the-window half of [`check_crash`] and
-/// [`check_stopped_window_release`].
-fn check_holds_window(id: i64, held_window: Option<&str>, window_seen: &str) -> Result<(), String> {
-    if window_seen.is_empty() || held_window != Some(window_seen) {
-        return Err(format!("task {id} no longer holds window {window_seen:?}"));
+/// [`check_stopped_window_release`]: the window, from the launch the check
+/// saw (`core.allium: Agent.window_launch`).
+fn check_holds_window(
+    id: i64,
+    agent: Option<&Agent>,
+    window_seen: &str,
+    launch_seen: i64,
+) -> Result<(), String> {
+    let holds = agent.is_some_and(|a| {
+        !window_seen.is_empty() && a.tmux_window == window_seen && a.window_launch == launch_seen
+    });
+    if !holds {
+        return Err(format!(
+            "task {id} no longer holds window {window_seen:?} from launch {launch_seen}"
+        ));
     }
     Ok(())
 }
@@ -624,6 +641,7 @@ pub fn release_agent_window(
     ctx: &ReducerContext,
     id: i64,
     window_seen: String,
+    launch_seen: i64,
     actor: String,
 ) -> Result<(), String> {
     validate_actor(ctx, &actor)?;
@@ -631,22 +649,23 @@ pub fn release_agent_window(
         return Err(format!("task {id} not found"));
     };
     require_acting_for_task_host(ctx, &row)?;
-    let held = current_agent(&AgentTables(ctx), id).map(|a| a.tmux_window);
-    check_stopped_window_release(&row, held.as_deref(), &window_seen)?;
+    let held = current_agent(&AgentTables(ctx), id);
+    check_stopped_window_release(&row, held.as_ref(), &window_seen, launch_seen)?;
     patch_task_row(ctx, id, window_release_patch(), false, None, &actor)
 }
 
 /// Whether [`release_agent_window`] applies to `row`, whose current agent
-/// holds `held_window`; shared with the board's in-memory twin.
+/// is `agent`; shared with the board's in-memory twin.
 pub fn check_stopped_window_release(
     row: &Task,
-    held_window: Option<&str>,
+    agent: Option<&Agent>,
     window_seen: &str,
+    launch_seen: i64,
 ) -> Result<(), String> {
     if row.status == RUNNING {
         return Err(format!("task {} is running", row.id));
     }
-    check_holds_window(row.id, held_window, window_seen)
+    check_holds_window(row.id, agent, window_seen, launch_seen)
 }
 
 /// What [`release_agent_window`] writes to the row; shared with the board's

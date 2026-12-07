@@ -24,7 +24,7 @@ impl App {
     pub(in crate::tui) fn handle_window_gone(
         &mut self,
         id: TaskId,
-        window: TmuxWindow,
+        seen: crate::models::WindowSeen,
     ) -> Vec<Command> {
         // Ignore WindowGone for the split-pinned task — its window is joined as
         // a pane and isn't missing, just not a standalone window right now —
@@ -46,9 +46,9 @@ impl App {
         // The store decides both (`DetectCrashedAgent`,
         // `ForgetWindowOfStoppedAgent`).
         let cmd = if task.status == TaskStatus::Running {
-            crate::tui::commands::TaskCommand::MarkAgentCrashed { id, window }
+            crate::tui::commands::TaskCommand::MarkAgentCrashed { id, seen }
         } else {
-            crate::tui::commands::TaskCommand::ReleaseAgentWindow { id, window }
+            crate::tui::commands::TaskCommand::ReleaseAgentWindow { id, seen }
         };
         vec![Command::Task(cmd)]
     }
@@ -325,14 +325,13 @@ impl App {
     /// visible to `has_window`, which would falsely trigger WindowGone → Crashed.
     fn tick_window_checks(&self) -> Vec<Command> {
         let local_host_id = self.local_host_id().map(str::to_owned);
-        let windows_to_check: Vec<(crate::models::TaskId, TmuxWindow)> = self
+        let windows_to_check: Vec<(crate::models::TaskId, crate::models::WindowSeen)> = self
             .board
             .tasks
             .iter()
-            .filter(|t| t.tmux_window.is_some())
             .filter(|t| t.is_locally_owned(local_host_id.as_deref()))
             .filter(|t| !self.is_exempt_from_window_checks(t.id))
-            .filter_map(|t| t.tmux_window.clone().map(|w| (t.id, w)))
+            .filter_map(|t| t.window_seen().map(|seen| (t.id, seen)))
             .collect();
 
         if windows_to_check.is_empty() {
@@ -1018,7 +1017,13 @@ mod tick_tests {
         app.board.tasks.push(foreign);
 
         assert!(app
-            .handle_window_gone(TaskId(63), crate::models::test_tmux_window("task-63"))
+            .handle_window_gone(
+                TaskId(63),
+                crate::models::WindowSeen {
+                    window: crate::models::test_tmux_window("task-63"),
+                    launch: 0,
+                },
+            )
             .is_empty());
         let t = app.board.find_task(TaskId(63)).unwrap();
         assert!(t.tmux_window.is_some());

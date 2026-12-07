@@ -42,10 +42,16 @@ fn stale_agent_detected_when_last_pre_tool_use_old() {
 }
 
 fn gone(id: i64) -> Message {
-    Message::Task(TaskMessage::WindowGone(
-        TaskId(id),
-        test_tmux_window("seen"),
-    ))
+    Message::Task(TaskMessage::WindowGone(TaskId(id), seen()))
+}
+
+/// What the check looked for: a window and launch the board's copy no longer
+/// shows by the time the report lands.
+fn seen() -> crate::models::WindowSeen {
+    crate::models::WindowSeen {
+        window: test_tmux_window("seen"),
+        launch: 7,
+    }
 }
 
 /// `DetectCrashedAgent`: the board asks the store, with the window the check
@@ -61,8 +67,8 @@ fn window_gone_on_running_task_asks_the_store_with_the_window_seen() {
     assert!(
         matches!(
             cmds.as_slice(),
-            [Command::Task(TaskCommand::MarkAgentCrashed { id, window })]
-                if *id == TaskId(4) && *window == test_tmux_window("seen")
+            [Command::Task(TaskCommand::MarkAgentCrashed { id, seen: s })]
+                if *id == TaskId(4) && *s == seen()
         ),
         "{cmds:?}"
     );
@@ -174,9 +180,9 @@ fn window_gone_on_review_task_asks_the_store_to_release_it() {
     assert!(!app.is_crashed(TaskId(4)));
     assert_eq!(app.board.tasks[0].tmux_window, held);
     match cmds.as_slice() {
-        [Command::Task(TaskCommand::ReleaseAgentWindow { id, window })] => {
+        [Command::Task(TaskCommand::ReleaseAgentWindow { id, seen: s })] => {
             assert_eq!(*id, TaskId(4));
-            assert_eq!(*window, test_tmux_window("seen"));
+            assert_eq!(*s, seen());
         }
         other => panic!("expected a window release, got {other:?}"),
     }

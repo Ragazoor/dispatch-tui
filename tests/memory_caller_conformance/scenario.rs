@@ -1422,13 +1422,22 @@ fn memory_caller_matches_the_real_reducers() {
         // refuse and write nothing.
         let held = dispatch_tui::models::TmuxWindow::for_task(TaskId(777));
         let other = dispatch_tui::models::TmuxWindow::for_task(TaskId(778));
+        // The window a check saw, with the launch each side's board copy shows.
+        let seen_on = |rows: &SharedRows, id: TaskId, window: &dispatch_tui::models::TmuxWindow| {
+            dispatch_tui::models::WindowSeen {
+                window: window.clone(),
+                launch: rows.task(id).map(|t| t.window_launch).unwrap_or_default(),
+            }
+        };
+        let seen_real = |w: &dispatch_tui::models::TmuxWindow| seen_on(&rows_real, task_id_real, w);
+        let seen_mem = |w: &dispatch_tui::models::TmuxWindow| seen_on(&rows_mem, task_id_mem, w);
         let crash_real = real
-            .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
+            .mark_agent_crashed(task_id_real, seen_real(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
         let crash_mem = mem
-            .mark_agent_crashed(task_id_mem, held.clone(), "operator".to_string())
+            .mark_agent_crashed(task_id_mem, seen_mem(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1450,12 +1459,12 @@ fn memory_caller_matches_the_real_reducers() {
 
         // Another window is refused by both: a resume gave the agent this one.
         let crash_real = real
-            .mark_agent_crashed(task_id_real, other.clone(), "operator".to_string())
+            .mark_agent_crashed(task_id_real, seen_real(&other), "operator".to_string())
             .await
             .unwrap()
             .won();
         let crash_mem = mem
-            .mark_agent_crashed(task_id_mem, other.clone(), "operator".to_string())
+            .mark_agent_crashed(task_id_mem, seen_mem(&other), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1499,8 +1508,10 @@ fn memory_caller_matches_the_real_reducers() {
         compare_task(task_id_real.0);
 
         // The held window: both crash it in one call.
+        let before_crash_real = seen_real(&held);
+        let before_crash_mem = seen_mem(&held);
         let crash_real = real
-            .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
+            .mark_agent_crashed(task_id_real, seen_real(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1508,7 +1519,7 @@ fn memory_caller_matches_the_real_reducers() {
             .task(task_id_real)
             .is_some_and(|t| t.sub_status == dispatch_tui::models::SubStatus::Crashed));
         let crash_mem = mem
-            .mark_agent_crashed(task_id_mem, held.clone(), "operator".to_string())
+            .mark_agent_crashed(task_id_mem, seen_mem(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1521,12 +1532,12 @@ fn memory_caller_matches_the_real_reducers() {
 
         // Again: the window is gone, so both refuse.
         let crash_real = real
-            .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
+            .mark_agent_crashed(task_id_real, seen_real(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
         let crash_mem = mem
-            .mark_agent_crashed(task_id_mem, held.clone(), "operator".to_string())
+            .mark_agent_crashed(task_id_mem, seen_mem(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1542,13 +1553,29 @@ fn memory_caller_matches_the_real_reducers() {
             .is_some_and(|t| t.tmux_window.is_some()));
         mem.patch_task(task_id_mem, run_in(), "operator".to_string()).await.unwrap().applied().unwrap();
         compare_task(task_id_real.0);
+        // A late `WindowGone` from a check issued before the crash names the
+        // same window but the earlier launch: both refuse, and the resumed
+        // agent stays live.
+        let crash_real = real
+            .mark_agent_crashed(task_id_real, before_crash_real, "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        let crash_mem = mem
+            .mark_agent_crashed(task_id_mem, before_crash_mem, "operator".to_string())
+            .await
+            .unwrap()
+            .won();
+        assert!(!crash_real, "a window from an earlier launch is not crashed");
+        assert_eq!(crash_real, crash_mem, "crash from an earlier launch");
+        compare_task(task_id_real.0);
         let release_real = real
-            .release_agent_window(task_id_real, held.clone(), "operator".to_string())
+            .release_agent_window(task_id_real, seen_real(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
         let release_mem = mem
-            .release_agent_window(task_id_mem, held.clone(), "operator".to_string())
+            .release_agent_window(task_id_mem, seen_mem(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1571,12 +1598,12 @@ fn memory_caller_matches_the_real_reducers() {
 
         // Another window is refused by both.
         let release_real = real
-            .release_agent_window(task_id_real, other.clone(), "operator".to_string())
+            .release_agent_window(task_id_real, seen_real(&other), "operator".to_string())
             .await
             .unwrap()
             .won();
         let release_mem = mem
-            .release_agent_window(task_id_mem, other, "operator".to_string())
+            .release_agent_window(task_id_mem, seen_mem(&other), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1586,7 +1613,7 @@ fn memory_caller_matches_the_real_reducers() {
 
         // The held window: both release it, and only it.
         let release_real = real
-            .release_agent_window(task_id_real, held.clone(), "operator".to_string())
+            .release_agent_window(task_id_real, seen_real(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1594,7 +1621,7 @@ fn memory_caller_matches_the_real_reducers() {
             .task(task_id_real)
             .is_some_and(|t| t.tmux_window.is_none()));
         let release_mem = mem
-            .release_agent_window(task_id_mem, held.clone(), "operator".to_string())
+            .release_agent_window(task_id_mem, seen_mem(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
@@ -1604,12 +1631,12 @@ fn memory_caller_matches_the_real_reducers() {
 
         // Again: the window is gone, so both refuse.
         let release_real = real
-            .release_agent_window(task_id_real, held.clone(), "operator".to_string())
+            .release_agent_window(task_id_real, seen_real(&held), "operator".to_string())
             .await
             .unwrap()
             .won();
         let release_mem = mem
-            .release_agent_window(task_id_mem, held.clone(), "operator".to_string())
+            .release_agent_window(task_id_mem, seen_mem(&held), "operator".to_string())
             .await
             .unwrap()
             .won();

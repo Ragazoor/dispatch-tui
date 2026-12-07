@@ -492,8 +492,14 @@ use super::*;
 /// (`agent-health.allium: ForgetWindowOfStoppedAgent`). A board on an older
 /// build releases the window with a plain patch and no check.
 ///
+/// Bumped: both window-gone reducers take the agent's `window_launch` the
+/// board's check saw, and refuse a window from another launch, so a late
+/// `WindowGone` from before a crash and a same-name resume crashes nothing
+/// (`agent-health.allium: DetectCrashedAgent`). A board on an older build
+/// calls the reducers with the wrong arguments.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 89;
+pub const RULES_VERSION: i64 = 90;
 
 /// The rules version that trims the task changes a store kept from before
 /// `TaskChangesKeepTheNewest` held: a store stamped with anything older has

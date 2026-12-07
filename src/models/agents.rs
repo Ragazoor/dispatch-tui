@@ -72,6 +72,16 @@ pub struct Agent {
     pub stop_pending_at: Option<DateTime<Utc>>,
     pub background_work: BackgroundWork,
     pub session_busy: bool,
+    /// `core.allium: Agent.window_launch`.
+    pub window_launch: i64,
+}
+
+/// The window a check looked for, with the agent's `window_launch` read from
+/// the same copy (`agent-health.allium: TheLaunchIsTheChecksOwn`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowSeen {
+    pub window: TmuxWindow,
+    pub launch: i64,
 }
 
 /// `display_agent(task)` over the task's agents (agents A18): the one not
@@ -121,6 +131,7 @@ pub fn with_session_of(task: &Task, agent: Option<&Agent>, display_name: Option<
             task.stop_pending_at = agent.stop_pending_at;
             task.background_work = agent.background_work;
             task.session_busy = agent.session_busy;
+            task.window_launch = agent.window_launch;
         }
         None => {
             task.tmux_window = None;
@@ -131,6 +142,7 @@ pub fn with_session_of(task: &Task, agent: Option<&Agent>, display_name: Option<
             task.stop_pending_at = None;
             task.background_work = BackgroundWork::default();
             task.session_busy = false;
+            task.window_launch = 0;
         }
     }
     task

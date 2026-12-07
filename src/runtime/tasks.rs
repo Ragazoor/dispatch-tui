@@ -474,9 +474,9 @@ impl TuiRuntime {
         &self,
         app: &mut App,
         id: models::TaskId,
-        window: TmuxWindow,
+        seen: models::WindowSeen,
     ) -> Vec<Command> {
-        let decided = self.task_svc.mark_agent_crashed(id, &window).await;
+        let decided = self.task_svc.mark_agent_crashed(id, &seen).await;
         Self::store_decided(
             app,
             decided,
@@ -492,9 +492,9 @@ impl TuiRuntime {
         &self,
         app: &mut App,
         id: models::TaskId,
-        window: TmuxWindow,
+        seen: models::WindowSeen,
     ) -> Vec<Command> {
-        let decided = self.task_svc.release_agent_window(id, &window).await;
+        let decided = self.task_svc.release_agent_window(id, &seen).await;
         Self::store_decided(
             app,
             decided,
@@ -785,7 +785,7 @@ impl TuiRuntime {
     pub(super) fn exec_check_window(
         &self,
         id: TaskId,
-        window: TmuxWindow,
+        seen: models::WindowSeen,
     ) -> tokio::task::JoinHandle<()> {
         let tx = self.msg_tx.clone();
         let runner = self.runner.clone();
@@ -794,10 +794,10 @@ impl TuiRuntime {
             // A tmux query failure is treated as "still present" (see
             // `has_window_or_assume_present`) so a transient hiccup never
             // fires WindowGone and gets mistaken for a crashed agent.
-            if !tmux::has_window_or_assume_present(&window, &*runner) {
+            if !tmux::has_window_or_assume_present(&seen.window, &*runner) {
                 notify(
                     &tx,
-                    Message::Task(crate::tui::messages::TaskMessage::WindowGone(id, window)),
+                    Message::Task(crate::tui::messages::TaskMessage::WindowGone(id, seen)),
                 );
             }
         })
@@ -807,7 +807,7 @@ impl TuiRuntime {
     /// then send `WindowGone` for any task whose window is absent.
     pub(super) fn exec_batch_check_windows(
         &self,
-        windows: Vec<(TaskId, TmuxWindow)>,
+        windows: Vec<(TaskId, models::WindowSeen)>,
     ) -> tokio::task::JoinHandle<()> {
         let tx = self.msg_tx.clone();
         let runner = self.runner.clone();
@@ -818,11 +818,11 @@ impl TuiRuntime {
                     Ok(names) => names.into_iter().collect(),
                     Err(_) => return,
                 };
-            for (id, window) in windows {
-                if !live.contains(window.as_str()) {
+            for (id, seen) in windows {
+                if !live.contains(seen.window.as_str()) {
                     notify(
                         &tx,
-                        Message::Task(crate::tui::messages::TaskMessage::WindowGone(id, window)),
+                        Message::Task(crate::tui::messages::TaskMessage::WindowGone(id, seen)),
                     );
                 }
             }

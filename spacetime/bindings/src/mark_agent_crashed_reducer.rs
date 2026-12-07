@@ -9,6 +9,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub(super) struct MarkAgentCrashedArgs {
     pub id: i64,
     pub window_seen: String,
+    pub launch_seen: i64,
     pub actor: String,
 }
 
@@ -17,6 +18,7 @@ impl From<MarkAgentCrashedArgs> for super::Reducer {
         Self::MarkAgentCrashed {
             id: args.id,
             window_seen: args.window_seen,
+            launch_seen: args.launch_seen,
             actor: args.actor,
         }
     }
@@ -37,8 +39,14 @@ pub trait mark_agent_crashed {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`mark_agent_crashed:mark_agent_crashed_then`] to run a callback after the reducer completes.
-    fn mark_agent_crashed(&self, id: i64, window_seen: String, actor: String) -> __sdk::Result<()> {
-        self.mark_agent_crashed_then(id, window_seen, actor, |_, _| {})
+    fn mark_agent_crashed(
+        &self,
+        id: i64,
+        window_seen: String,
+        launch_seen: i64,
+        actor: String,
+    ) -> __sdk::Result<()> {
+        self.mark_agent_crashed_then(id, window_seen, launch_seen, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `mark_agent_crashed` to run as soon as possible,
@@ -51,6 +59,7 @@ pub trait mark_agent_crashed {
         &self,
         id: i64,
         window_seen: String,
+        launch_seen: i64,
         actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -64,6 +73,7 @@ impl mark_agent_crashed for super::RemoteReducers {
         &self,
         id: i64,
         window_seen: String,
+        launch_seen: i64,
         actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -74,6 +84,7 @@ impl mark_agent_crashed for super::RemoteReducers {
             MarkAgentCrashedArgs {
                 id,
                 window_seen,
+                launch_seen,
                 actor,
             },
             callback,

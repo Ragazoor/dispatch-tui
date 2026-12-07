@@ -877,7 +877,7 @@ impl ReducerCaller for RecordingCaller {
     async fn mark_agent_crashed(
         &self,
         id: TaskId,
-        _window_seen: crate::models::TmuxWindow,
+        _seen: crate::models::WindowSeen,
         _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::MarkAgentCrashed(id.0))
@@ -886,7 +886,7 @@ impl ReducerCaller for RecordingCaller {
     async fn release_agent_window(
         &self,
         id: TaskId,
-        _window_seen: crate::models::TmuxWindow,
+        _seen: crate::models::WindowSeen,
         _actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::ReleaseAgentWindow(id.0))

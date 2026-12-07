@@ -242,8 +242,8 @@ async fn dispatch_task(
             rt.clear_worktree_pointer(id).await;
             vec![]
         }
-        CheckWindow { id, window } => {
-            drop(rt.exec_check_window(id, window));
+        CheckWindow { id, seen } => {
+            drop(rt.exec_check_window(id, seen));
             vec![]
         }
         BatchCheckWindows { windows } => {
@@ -302,8 +302,8 @@ async fn dispatch_task(
             rt.exec_expire_background_wait(app, id).await;
             vec![]
         }
-        MarkAgentCrashed { id, window } => rt.exec_mark_agent_crashed(app, id, window).await,
-        ReleaseAgentWindow { id, window } => rt.exec_release_agent_window(app, id, window).await,
+        MarkAgentCrashed { id, seen } => rt.exec_mark_agent_crashed(app, id, seen).await,
+        ReleaseAgentWindow { id, seen } => rt.exec_release_agent_window(app, id, seen).await,
         RefreshFromDb => rt.exec_refresh_from_db(app).await,
     }
 }

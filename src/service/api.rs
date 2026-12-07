@@ -315,20 +315,21 @@ macro_rules! task_service_api {
 
             /// `agent-health.allium: DetectCrashedAgent`: `true` when the
             /// store crashed `id`, only while its row is running and its
-            /// agent holds `window_seen`.
+            /// agent holds `seen`'s window from its launch.
             async fn mark_agent_crashed(
                 &self,
                 id: $crate::models::TaskId,
-                window_seen: &$crate::models::TmuxWindow
+                seen: &$crate::models::WindowSeen
             ) -> Result<bool, $crate::service::ServiceError>;
 
             /// `agent-health.allium: ForgetWindowOfStoppedAgent`: `true`
             /// when the store released `id`'s window, only while its row is
-            /// not running and its agent holds `window_seen`.
+            /// not running and its agent holds `seen`'s window from its
+            /// launch.
             async fn release_agent_window(
                 &self,
                 id: $crate::models::TaskId,
-                window_seen: &$crate::models::TmuxWindow
+                seen: &$crate::models::WindowSeen
             ) -> Result<bool, $crate::service::ServiceError>;
 
             /// Mark the PR-learnings gate as shown, answering whether this

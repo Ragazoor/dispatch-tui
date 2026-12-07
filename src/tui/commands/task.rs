@@ -290,12 +290,12 @@ pub enum TaskCommand {
     ClearWorktreePointer(TaskId),
     CheckWindow {
         id: TaskId,
-        window: TmuxWindow,
+        seen: crate::models::WindowSeen,
     },
     /// Check all task windows in a single tmux list-windows call. Reduces N
     /// process forks per tick to 1.
     BatchCheckWindows {
-        windows: Vec<(TaskId, TmuxWindow)>,
+        windows: Vec<(TaskId, crate::models::WindowSeen)>,
     },
     /// Request a `schedule`-origin dispatch for each due task whose repo
     /// exists on this machine (`schedules.allium: FireDueTask`), given as
@@ -377,16 +377,17 @@ pub enum TaskCommand {
     },
     /// `agent-health.allium: ForgetWindowOfStoppedAgent`: the store releases
     /// `id`'s window only while its row is not running and its agent still
-    /// holds `window`.
+    /// holds `seen`'s window from its launch.
     ReleaseAgentWindow {
         id: TaskId,
-        window: TmuxWindow,
+        seen: crate::models::WindowSeen,
     },
     /// `agent-health.allium: DetectCrashedAgent`: the store crashes `id`
-    /// only while its row is running and its agent still holds `window`.
+    /// only while its row is running and its agent still holds `seen`'s
+    /// window from its launch.
     MarkAgentCrashed {
         id: TaskId,
-        window: TmuxWindow,
+        seen: crate::models::WindowSeen,
     },
     RefreshFromDb,
     /// Drop every `task_subagents` entry for a task through the drain path:

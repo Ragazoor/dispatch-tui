@@ -3110,10 +3110,11 @@ surface Board {
         -- subtasks' windows) sends neither status nor sub_status. A crash
         -- (agent-health.allium: DetectCrashedAgent) is the store's to apply:
         -- it marks the row crashed only while the row is running and its
-        -- agent still holds the window that went. A window gone under a
-        -- stopped task (agent-health.allium: ForgetWindowOfStoppedAgent) is
-        -- the store's to release too: only while the row is not running and
-        -- its agent still holds that window.
+        -- agent still holds the window that went, from the launch the check
+        -- saw. A window gone under a stopped task (agent-health.allium:
+        -- ForgetWindowOfStoppedAgent) is the store's to release too: only
+        -- while the row is not running and its agent still holds that window
+        -- from that launch.
 
     @guarantee AReorderWritesOnlyItsOrder
         -- A task card's reorder (ReorderItem) sends its ordering key and

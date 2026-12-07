@@ -174,6 +174,7 @@ pub fn task(row: &bindings::Task) -> Decoded<Task> {
         stop_pending_at: None,
         background_work: BackgroundWork::default(),
         session_busy: false,
+        window_launch: 0,
         // The current agent's name too, laid over the same way.
         agent_name: None,
         completed_at: timestamp(T, row.id, "completed_at", &row.completed_at)?,
@@ -621,6 +622,7 @@ pub fn agent(row: &bindings::Agent) -> Decoded<Agent> {
             mcp_tasks: row.background_mcp_tasks,
         },
         session_busy: row.session_busy,
+        window_launch: row.window_launch,
     })
 }
 

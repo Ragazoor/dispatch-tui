@@ -398,22 +398,21 @@ impl MemoryReducerCaller {
     pub(super) fn apply_mark_agent_crashed(
         &self,
         id: TaskId,
-        window_seen: crate::models::TmuxWindow,
+        seen: crate::models::WindowSeen,
         actor: String,
     ) -> Result<ReducerOutcome> {
         if let Err(why) = self.check_actor(&actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        let window_seen = window_seen.to_string();
+        let window_seen = seen.window.to_string();
         let mut tables = self.lock();
         let Some(row) = tables.tasks.get(&id.0).cloned() else {
             return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
         };
-        let held =
-            module::current_agent(&self.agent_store(&mut tables), id.0).map(|a| a.tmux_window);
+        let held = module::current_agent(&self.agent_store(&mut tables), id.0);
         if let Err(why) = self
             .acting_for_task_host(&tables, &row)
-            .and_then(|()| module::check_crash(&row, held.as_deref(), &window_seen))
+            .and_then(|()| module::check_crash(&row, held.as_ref(), &window_seen, seen.launch))
         {
             return Ok(ReducerOutcome::Refused(why));
         }
@@ -433,21 +432,20 @@ impl MemoryReducerCaller {
     pub(super) fn apply_release_agent_window(
         &self,
         id: TaskId,
-        window_seen: crate::models::TmuxWindow,
+        seen: crate::models::WindowSeen,
         actor: String,
     ) -> Result<ReducerOutcome> {
         if let Err(why) = self.check_actor(&actor) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        let window_seen = window_seen.to_string();
+        let window_seen = seen.window.to_string();
         let mut tables = self.lock();
         let Some(row) = tables.tasks.get(&id.0).cloned() else {
             return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
         };
-        let held =
-            module::current_agent(&self.agent_store(&mut tables), id.0).map(|a| a.tmux_window);
+        let held = module::current_agent(&self.agent_store(&mut tables), id.0);
         if let Err(why) = self.acting_for_task_host(&tables, &row).and_then(|()| {
-            module::check_stopped_window_release(&row, held.as_deref(), &window_seen)
+            module::check_stopped_window_release(&row, held.as_ref(), &window_seen, seen.launch)
         }) {
             return Ok(ReducerOutcome::Refused(why));
         }

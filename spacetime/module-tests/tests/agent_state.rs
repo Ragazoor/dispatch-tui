@@ -114,15 +114,103 @@ fn try_expire_as(store: &Store, who: &str, task: i64) -> Result<(), String> {
 }
 
 fn try_crash(store: &Store, task: i64, window_seen: &str) -> Result<(), String> {
+    try_crash_at(store, task, window_seen, launch_of(store, task))
+}
+
+fn try_crash_at(store: &Store, task: i64, window_seen: &str, launch: i64) -> Result<(), String> {
     store.call("alice", |ctx| {
-        mark_agent_crashed(ctx, task, window_seen.into(), "system:health".into())
+        mark_agent_crashed(ctx, task, window_seen.into(), launch, "system:health".into())
     })
 }
 
 fn try_release(store: &Store, task: i64, window_seen: &str) -> Result<(), String> {
+    try_release_at(store, task, window_seen, launch_of(store, task))
+}
+
+fn try_release_at(store: &Store, task: i64, window_seen: &str, launch: i64) -> Result<(), String> {
     store.call("alice", |ctx| {
-        release_agent_window(ctx, task, window_seen.into(), "system:health".into())
+        release_agent_window(ctx, task, window_seen.into(), launch, "system:health".into())
     })
+}
+
+fn launch_of(store: &Store, task: i64) -> i64 {
+    current(store, task).window_launch
+}
+
+/// A resume: the agent is given its window again, under the same name.
+fn give_window(store: &Store, task: i64, window: &str) {
+    store
+        .call("alice", |ctx| {
+            patch_task(
+                ctx,
+                task,
+                TaskPatch {
+                    tmux_window: Some(window.into()),
+                    ..TaskPatch::default()
+                },
+                "operator".to_string(),
+            )
+        })
+        .expect("a window");
+}
+
+/// `core.allium: Agent.window_launch`: the dispatch report and every later
+/// window write count one, a write of the same name included.
+#[test]
+fn every_window_written_to_the_agent_counts_a_launch() {
+    let (store, id) = running_task();
+    assert_eq!(launch_of(&store, id), 1);
+
+    give_window(&store, id, &window_of(id));
+    assert_eq!(launch_of(&store, id), 2);
+
+    try_crash(&store, id, &window_of(id)).expect("the crash applies");
+    assert_eq!(launch_of(&store, id), 2, "a cleared window is no launch");
+}
+
+/// A crash cleared the window and a resume gave the agent one of the same
+/// name; a late `WindowGone` from a check issued before the crash names the
+/// old launch, so the live agent is not crashed.
+#[test]
+fn mark_agent_crashed_refuses_a_late_window_gone_from_before_a_resume() {
+    let (store, id) = running_task();
+    let old = launch_of(&store, id);
+    try_crash_at(&store, id, &window_of(id), old).expect("the crash applies");
+    give_window(&store, id, &window_of(id));
+    store
+        .call("alice", |ctx| {
+            patch_task(
+                ctx,
+                id,
+                TaskPatch {
+                    sub_status: Some("active".into()),
+                    ..TaskPatch::default()
+                },
+                "operator".to_string(),
+            )
+        })
+        .expect("the resume resets the sub-status");
+
+    assert!(try_crash_at(&store, id, &window_of(id), old).is_err());
+
+    assert_eq!(store.task(id).sub_status, "active");
+    assert_eq!(current(&store, id).tmux_window, window_of(id));
+    try_crash(&store, id, &window_of(id)).expect("the live launch's window crashes");
+}
+
+/// The same for a stopped task: a window of the same name given after the
+/// check was issued is not released by the check's late report.
+#[test]
+fn release_agent_window_refuses_a_late_window_gone_from_an_earlier_launch() {
+    let (store, id) = running_task();
+    try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
+    let old = launch_of(&store, id);
+    give_window(&store, id, &window_of(id));
+
+    assert!(try_release_at(&store, id, &window_of(id), old).is_err());
+
+    assert_eq!(current(&store, id).tmux_window, window_of(id));
+    try_release(&store, id, &window_of(id)).expect("the live launch's window is released");
 }
 
 fn window_of(id: i64) -> String {

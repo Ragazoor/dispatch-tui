@@ -83,6 +83,10 @@ pub struct Agent {
     /// reported (`agent-health.allium: HookSessionState`).
     #[default(false)]
     pub session_busy: bool,
+    /// `core.allium: Agent.window_launch`: every write that gives the agent a
+    /// window counts one ([`apply_session_patch`], the dispatch report).
+    #[default(0)]
+    pub window_launch: i64,
 }
 
 /// `core.allium: BackgroundWork`: one Stop payload's in-flight background
@@ -556,6 +560,10 @@ pub fn close_agent_session<S: AgentStore + ?Sized>(store: &mut S, task_id: i64) 
 
 /// Apply the session half of a patch to the agent that holds it.
 pub fn apply_session_patch(agent: Agent, patch: &TaskPatch) -> Agent {
+    let agent = match patch.tmux_window.as_deref() {
+        Some(window) if !window.is_empty() => with_window(agent, window),
+        _ => agent,
+    };
     Agent {
         tmux_window: patch.tmux_window.clone().unwrap_or(agent.tmux_window),
         last_pre_tool_use_at: patch
@@ -572,6 +580,15 @@ pub fn apply_session_patch(agent: Agent, patch: &TaskPatch) -> Agent {
             .stop_pending_at
             .clone()
             .unwrap_or(agent.stop_pending_at),
+        ..agent
+    }
+}
+
+/// `agent` given `window`: one launch more (`core.allium: Agent.window_launch`).
+pub fn with_window(agent: Agent, window: &str) -> Agent {
+    Agent {
+        tmux_window: window.into(),
+        window_launch: agent.window_launch + 1,
         ..agent
     }
 }

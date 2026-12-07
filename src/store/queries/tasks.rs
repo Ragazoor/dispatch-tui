@@ -387,12 +387,12 @@ impl TaskCrud for Store {
     async fn mark_agent_crashed(
         &self,
         id: TaskId,
-        window_seen: &crate::models::TmuxWindow,
+        seen: &crate::models::WindowSeen,
         actor: &ChangeActor,
     ) -> Result<bool> {
         Ok(self
             .caller
-            .mark_agent_crashed(id, window_seen.clone(), actor.as_store())
+            .mark_agent_crashed(id, seen.clone(), actor.as_store())
             .await?
             .won())
     }
@@ -400,12 +400,12 @@ impl TaskCrud for Store {
     async fn release_agent_window(
         &self,
         id: TaskId,
-        window_seen: &crate::models::TmuxWindow,
+        seen: &crate::models::WindowSeen,
         actor: &ChangeActor,
     ) -> Result<bool> {
         Ok(self
             .caller
-            .release_agent_window(id, window_seen.clone(), actor.as_store())
+            .release_agent_window(id, seen.clone(), actor.as_store())
             .await?
             .won())
     }

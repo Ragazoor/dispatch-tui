@@ -777,29 +777,27 @@ impl TaskService {
     }
 
     /// `DetectCrashedAgent`: `true` when the store crashed `id`, which it
-    /// does only while its row is running and its agent holds `window_seen`.
+    /// does only while its row is running and its agent holds `seen`'s window
+    /// from its launch.
     pub async fn mark_agent_crashed(
         &self,
         id: TaskId,
-        window_seen: &crate::models::TmuxWindow,
+        seen: &crate::models::WindowSeen,
     ) -> Result<bool, ServiceError> {
         let actor = ChangeActor::System(crate::models::SystemComponent::Health);
-        Ok(self.db.mark_agent_crashed(id, window_seen, &actor).await?)
+        Ok(self.db.mark_agent_crashed(id, seen, &actor).await?)
     }
 
     /// `ForgetWindowOfStoppedAgent`: `true` when the store released `id`'s
     /// window, which it does only while its row is not running and its agent
-    /// holds `window_seen`.
+    /// holds `seen`'s window from its launch.
     pub async fn release_agent_window(
         &self,
         id: TaskId,
-        window_seen: &crate::models::TmuxWindow,
+        seen: &crate::models::WindowSeen,
     ) -> Result<bool, ServiceError> {
         let actor = ChangeActor::System(crate::models::SystemComponent::Health);
-        Ok(self
-            .db
-            .release_agent_window(id, window_seen, &actor)
-            .await?)
+        Ok(self.db.release_agent_window(id, seen, &actor).await?)
     }
 
     /// Record an observed native Claude Code `SendMessage` call from

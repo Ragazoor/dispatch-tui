@@ -164,13 +164,14 @@ rule ClassifyAgentActivity {
 rule DetectCrashedAgent {
     -- Fires when the tmux window the check looked for disappears for a
     -- running task.
-    when: WindowGone(task, window)
+    when: WindowGone(task, window, launch)
     let agent = current_agent(task)
 
     requires: task.status = running
     requires: task.is_locally_owned
     requires: exists agent
     requires: agent.tmux_window = window
+    requires: agent.window_launch = launch
 
     ensures: task.sub_status = crashed
     ensures: agent.tmux_window = null
@@ -223,11 +224,15 @@ rule DetectCrashedAgent {
         -- A resume may also have given the agent a new window, so the window
         -- is the one the tmux check looked for, carried by WindowGone, never
         -- the board copy's. The board decides nothing here. It asks the store
-        -- (the module's mark_agent_crashed, with that window), which re-reads
+        -- (the module's mark_agent_crashed, with that window and launch), which re-reads
         -- the row and applies the whole rule in one call: crashed, the window
         -- cleared and the subagents and deferred Stop voided. It does so only
         -- while the row is running and its current agent still holds that
-        -- window; otherwise it refuses and writes nothing. A row that moved
+        -- window, from the launch WindowGone carries; otherwise it refuses
+        -- and writes nothing. A resume reuses the window's name, so the
+        -- launch is what refuses a late WindowGone from a check issued before
+        -- a crash and a resume: the live agent's window has the same name but
+        -- a later launch. A row that moved
         -- on keeps its status, sub_status and window, and
         -- ForgetWindowOfStoppedAgent releases the window on a later tick,
         -- once the board's copy shows it stopped. A different window belongs
@@ -245,13 +250,14 @@ rule DetectCrashedAgent {
 -- window and nothing else: no sub_status change, no notification, no
 -- subagent clear.
 rule ForgetWindowOfStoppedAgent {
-    when: WindowGone(task, window)
+    when: WindowGone(task, window, launch)
     let agent = current_agent(task)
 
     requires: task.status != running
     requires: task.is_locally_owned
     requires: exists agent
     requires: agent.tmux_window = window
+    requires: agent.window_launch = launch
 
     ensures: agent.tmux_window = null
 
@@ -259,14 +265,14 @@ rule ForgetWindowOfStoppedAgent {
         -- WHO WRITES. The board reads the task as stopped on its own copy,
         -- which can be stale: the store may have resumed it into a new window
         -- before the refresh. So the board decides nothing here. It asks the
-        -- store (the module's release_agent_window, with the window the tmux
+        -- store (the module's release_agent_window, with the window and launch the tmux
         -- check looked for), which re-reads the row and releases the window
         -- only while the row is not running and its current agent still
-        -- holds that window; otherwise it refuses and writes nothing, and the
-        -- board shows no error. A row the store resumed is running, so its
-        -- live agent keeps its window; a resume gives a task's agent a window
-        -- of the same name, so the running check, not the name, is what tells
-        -- the two apart. A running row whose window went is the crash rule's,
+        -- holds that window, from the launch WindowGone carries; otherwise it
+        -- refuses and writes nothing, and the board shows no error. A resume
+        -- gives a task's agent a window of the same name, so the launch, not
+        -- the name, is what tells the two apart; a row the store resumed is
+        -- also running, which refuses too. A running row whose window went is the crash rule's,
         -- on a later tick, once the board's copy shows it running. The
         -- release writes the window only, never status or sub_status
         -- (tasks.allium: AWindowReleaseWritesNoStatus). A stopped task holds
@@ -1761,7 +1767,7 @@ surface WindowLiveness {
     facing _: core/Tmux
 
     provides:
-        WindowGone(task: core/Task, window: core/TmuxWindow)
+        WindowGone(task: core/Task, window: core/TmuxWindow, launch: Integer)
 
     @guarantee OnlyADefiniteAbsenceIsGone
         -- A tmux query failure (e.g. a transient error checking whether the
@@ -1786,6 +1792,14 @@ surface WindowLiveness {
         -- applies the exemption when the message is handled, not when the
         -- check was issued, so a check started before the rearrangement is
         -- covered too.
+
+    @guarantee TheLaunchIsTheChecksOwn
+        -- WindowGone carries the window and the agent's window_launch the
+        -- board's copy showed when the check was issued, read together from
+        -- one copy. The handler never takes the launch from the copy it holds
+        -- when the message lands: by then a resume may have refreshed it to
+        -- the live agent's launch, and the late report would crash that
+        -- agent.
 
     @guidance
         -- src/runtime/tasks.rs sends TaskMessage::WindowGone; the board

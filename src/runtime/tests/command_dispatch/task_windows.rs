@@ -55,6 +55,13 @@ async fn dispatch_task_clear_subagents_drops_the_live_count() {
     );
 }
 
+fn seen(name: &str) -> crate::models::WindowSeen {
+    crate::models::WindowSeen {
+        window: test_tmux_window(name),
+        launch: 1,
+    }
+}
+
 #[tokio::test]
 async fn dispatch_task_check_window_reports_a_window_that_is_gone() {
     let mut h = harness(MockProcessRunner::new(vec![
@@ -64,14 +71,14 @@ async fn dispatch_task_check_window_reports_a_window_that_is_gone() {
 
     h.dispatch(Command::Task(TaskCommand::CheckWindow {
         id: TaskId(1),
-        window: test_tmux_window("gone-window"),
+        seen: seen("gone-window"),
     }))
     .await;
 
     assert!(matches!(
         h.next_msg().await,
         Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(1), w))
-            if w == test_tmux_window("gone-window")
+            if w == seen("gone-window")
     ));
 }
 
@@ -85,17 +92,14 @@ async fn dispatch_task_batch_check_windows_reports_only_the_absent_one() {
     .await;
 
     h.dispatch(Command::Task(TaskCommand::BatchCheckWindows {
-        windows: vec![
-            (TaskId(1), TmuxWindow::for_task(TaskId(1))),
-            (TaskId(2), TmuxWindow::for_task(TaskId(2))),
-        ],
+        windows: vec![(TaskId(1), seen("task-1")), (TaskId(2), seen("task-2"))],
     }))
     .await;
 
     assert!(matches!(
         h.next_msg().await,
         Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(2), w))
-            if w == TmuxWindow::for_task(TaskId(2))
+            if w == seen("task-2")
     ));
     assert_eq!(
         h.mock.recorded_calls().len(),

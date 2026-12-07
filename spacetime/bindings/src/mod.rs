@@ -621,6 +621,7 @@ pub enum Reducer {
     MarkAgentCrashed {
         id: i64,
         window_seen: String,
+        launch_seen: i64,
         actor: String,
     },
     MarkLearningsSorted {
@@ -748,6 +749,7 @@ pub enum Reducer {
     ReleaseAgentWindow {
         id: i64,
         window_seen: String,
+        launch_seen: i64,
         actor: String,
     },
     RemoveEpicNote {
@@ -1427,10 +1429,12 @@ Reducer::ClearReadyMark{
             Reducer::MarkAgentCrashed{
                 id,
                 window_seen,
+                launch_seen,
                 actor,
 }             => __sats::bsatn::to_vec(&mark_agent_crashed_reducer::MarkAgentCrashedArgs {
                 id: id.clone(),
                 window_seen: window_seen.clone(),
+                launch_seen: launch_seen.clone(),
                 actor: actor.clone(),
 }),
             Reducer::MarkLearningsSorted{
@@ -1654,10 +1658,12 @@ Reducer::RaiseOrchestratorDownItem{
             Reducer::ReleaseAgentWindow{
                 id,
                 window_seen,
+                launch_seen,
                 actor,
 }             => __sats::bsatn::to_vec(&release_agent_window_reducer::ReleaseAgentWindowArgs {
                 id: id.clone(),
                 window_seen: window_seen.clone(),
+                launch_seen: launch_seen.clone(),
                 actor: actor.clone(),
 }),
             Reducer::RemoveEpicNote{

@@ -1129,26 +1129,26 @@ impl ReducerCaller for SdkReducerCaller {
     async fn mark_agent_crashed(
         &self,
         id: TaskId,
-        window_seen: crate::models::TmuxWindow,
+        seen: crate::models::WindowSeen,
         actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the crash",
-            mark_agent_crashed_then(id.0, window_seen.to_string(), actor)
+            mark_agent_crashed_then(id.0, seen.window.to_string(), seen.launch, actor)
         )
     }
 
     async fn release_agent_window(
         &self,
         id: TaskId,
-        window_seen: crate::models::TmuxWindow,
+        seen: crate::models::WindowSeen,
         actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the window release",
-            release_agent_window_then(id.0, window_seen.to_string(), actor)
+            release_agent_window_then(id.0, seen.window.to_string(), seen.launch, actor)
         )
     }
 

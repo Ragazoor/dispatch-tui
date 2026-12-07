@@ -799,9 +799,8 @@ pub fn report_dispatch_provisioned(
         &system_actor(SYSTEM_REACTOR),
     )?;
     // The window belongs to the agent the claim started (`agents.allium`, A4).
-    update_current_agent(&mut AgentTables(ctx), row.task_id, |agent| Agent {
-        tmux_window: row.tmux_window.clone(),
-        ..agent
+    update_current_agent(&mut AgentTables(ctx), row.task_id, |agent| {
+        with_window(agent, &row.tmux_window)
     });
     // The epic status rollup for the task's epic chain, in this reducer
     // (`HostReportsDispatched`).

@@ -556,20 +556,20 @@ pub trait ReducerCaller: Send + Sync {
     async fn expire_background_wait(&self, id: TaskId) -> Result<ReducerOutcome>;
     /// `agent-health.allium: DetectCrashedAgent`: applied when the module
     /// crashed the task, refused when the row is not running or its agent no
-    /// longer holds `window_seen`.
+    /// longer holds `seen`'s window from its launch.
     async fn mark_agent_crashed(
         &self,
         id: TaskId,
-        window_seen: crate::models::TmuxWindow,
+        seen: crate::models::WindowSeen,
         actor: String,
     ) -> Result<ReducerOutcome>;
     /// `agent-health.allium: ForgetWindowOfStoppedAgent`: applied when the
     /// module released the task's window, refused when the row is running or
-    /// its agent no longer holds `window_seen`.
+    /// its agent no longer holds `seen`'s window from its launch.
     async fn release_agent_window(
         &self,
         id: TaskId,
-        window_seen: crate::models::TmuxWindow,
+        seen: crate::models::WindowSeen,
         actor: String,
     ) -> Result<ReducerOutcome>;
     async fn record_pre_tool_use(

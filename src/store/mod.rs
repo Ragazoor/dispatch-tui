@@ -313,21 +313,22 @@ pub trait TaskCrud: TaskRead {
     /// alone.
     async fn expire_background_wait(&self, id: TaskId) -> Result<()>;
     /// `DetectCrashedAgent`: `true` when the store crashed `id`, which it
-    /// does only while its row is running and its agent holds `window_seen`.
-    /// The board's copy can be stale.
+    /// does only while its row is running and its agent holds `seen`'s
+    /// window from its launch. The board's copy can be stale.
     async fn mark_agent_crashed(
         &self,
         id: TaskId,
-        window_seen: &crate::models::TmuxWindow,
+        seen: &crate::models::WindowSeen,
         actor: &ChangeActor,
     ) -> Result<bool>;
     /// `ForgetWindowOfStoppedAgent`: `true` when the store released
     /// `id`'s window, which it does only while its row is not running and its
-    /// agent holds `window_seen`. The board's copy can be stale.
+    /// agent holds `seen`'s window from its launch. The board's copy can be
+    /// stale.
     async fn release_agent_window(
         &self,
         id: TaskId,
-        window_seen: &crate::models::TmuxWindow,
+        seen: &crate::models::WindowSeen,
         actor: &ChangeActor,
     ) -> Result<bool>;
     /// Apply a `PreToolUse`/`PostToolUse` hook to `id`: stamp

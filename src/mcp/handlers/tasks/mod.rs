@@ -920,6 +920,7 @@ mod tests {
             stop_pending_at: None,
             background_work: crate::models::BackgroundWork::default(),
             session_busy: false,
+            window_launch: 0,
         }
     }
 

@@ -652,5 +652,6 @@ mirror!(
         background_monitors,
         background_mcp_tasks,
         session_busy,
+        window_launch,
     }
 );

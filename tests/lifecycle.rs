@@ -105,7 +105,9 @@ async fn full_lifecycle() {
     let cmds = app.update(Message::Task(
         dispatch_tui::tui::messages::TaskMessage::WindowGone(
             task_id,
-            TmuxWindow::for_task(TaskId(1)),
+            app.tasks()[0]
+                .window_seen()
+                .expect("the task holds a window"),
         ),
     ));
     assert!(matches!(

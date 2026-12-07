@@ -941,19 +941,19 @@ impl ReducerCaller for MemoryReducerCaller {
     async fn mark_agent_crashed(
         &self,
         id: TaskId,
-        window_seen: crate::models::TmuxWindow,
+        seen: crate::models::WindowSeen,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_mark_agent_crashed(id, window_seen, actor)
+        self.apply_mark_agent_crashed(id, seen, actor)
     }
 
     async fn release_agent_window(
         &self,
         id: TaskId,
-        window_seen: crate::models::TmuxWindow,
+        seen: crate::models::WindowSeen,
         actor: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_release_agent_window(id, window_seen, actor)
+        self.apply_release_agent_window(id, seen, actor)
     }
 
     async fn record_pre_tool_use(

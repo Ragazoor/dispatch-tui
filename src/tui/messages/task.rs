@@ -55,7 +55,7 @@ pub enum TaskMessage {
     /// Step the board lens forward (Tab) or back (BackTab).
     CycleLens(MoveDirection),
     /// The tmux check found no window `.1`, the one it looked for, for task `.0`.
-    WindowGone(TaskId, TmuxWindow),
+    WindowGone(TaskId, crate::models::WindowSeen),
     Refresh(Vec<Task>),
     /// Splice a single fresh task into `app.board.tasks`.
     Updated(Box<Task>),
@@ -222,7 +222,7 @@ impl TaskMessage {
             TaskMessage::OpenDetail(task_id) => app.handle_open_task_detail(task_id),
             TaskMessage::CloseDetail => app.handle_close_task_detail(),
             TaskMessage::CycleLens(direction) => app.handle_cycle_lens(direction),
-            TaskMessage::WindowGone(id, window) => app.handle_window_gone(id, window),
+            TaskMessage::WindowGone(id, seen) => app.handle_window_gone(id, seen),
             TaskMessage::Refresh(tasks) => app.handle_refresh_tasks(tasks),
             TaskMessage::Updated(task) => app.handle_task_updated(*task),
             TaskMessage::Resume(id) => {

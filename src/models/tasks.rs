@@ -425,6 +425,9 @@ pub struct Task {
     /// `classify_agent_activity`, which gives a busy session longer before
     /// it reads as stale.
     pub session_busy: bool,
+    /// `core.allium: Agent.window_launch` of the current agent; read with
+    /// `tmux_window` through [`Task::window_seen`].
+    pub window_launch: i64,
     /// The name of the task's current agent, `None` with no current agent.
     /// The card's lead word (`board-visuals.allium: CardLeadsWithTheAgentName`).
     pub agent_name: Option<String>,
@@ -829,6 +832,7 @@ impl Default for Task {
             stop_pending_at: None,
             background_work: BackgroundWork::default(),
             session_busy: false,
+            window_launch: 0,
             agent_name: None,
         }
     }
@@ -1064,6 +1068,14 @@ impl Task {
     /// The model this task's agent launches on: its own, or the default.
     pub fn launch_model(&self) -> TaskModel {
         self.model.unwrap_or(TaskModel::DEFAULT)
+    }
+
+    /// The window a liveness check looks for, with its launch.
+    pub fn window_seen(&self) -> Option<super::WindowSeen> {
+        self.tmux_window.clone().map(|window| super::WindowSeen {
+            window,
+            launch: self.window_launch,
+        })
     }
 }
 

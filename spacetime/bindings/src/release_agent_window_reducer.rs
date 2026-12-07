@@ -9,6 +9,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub(super) struct ReleaseAgentWindowArgs {
     pub id: i64,
     pub window_seen: String,
+    pub launch_seen: i64,
     pub actor: String,
 }
 
@@ -17,6 +18,7 @@ impl From<ReleaseAgentWindowArgs> for super::Reducer {
         Self::ReleaseAgentWindow {
             id: args.id,
             window_seen: args.window_seen,
+            launch_seen: args.launch_seen,
             actor: args.actor,
         }
     }
@@ -41,9 +43,10 @@ pub trait release_agent_window {
         &self,
         id: i64,
         window_seen: String,
+        launch_seen: i64,
         actor: String,
     ) -> __sdk::Result<()> {
-        self.release_agent_window_then(id, window_seen, actor, |_, _| {})
+        self.release_agent_window_then(id, window_seen, launch_seen, actor, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `release_agent_window` to run as soon as possible,
@@ -56,6 +59,7 @@ pub trait release_agent_window {
         &self,
         id: i64,
         window_seen: String,
+        launch_seen: i64,
         actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -69,6 +73,7 @@ impl release_agent_window for super::RemoteReducers {
         &self,
         id: i64,
         window_seen: String,
+        launch_seen: i64,
         actor: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -79,6 +84,7 @@ impl release_agent_window for super::RemoteReducers {
             ReleaseAgentWindowArgs {
                 id,
                 window_seen,
+                launch_seen,
                 actor,
             },
             callback,

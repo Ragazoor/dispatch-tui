@@ -592,6 +592,31 @@ fn stale_running_copy(app: &mut App, id: models::TaskId, window: models::TmuxWin
     )));
 }
 
+/// The window the store's row shows for `id`, with its launch: what a check
+/// issued now would carry.
+async fn seen_in_store(rt: &TuiRuntime, id: models::TaskId) -> models::WindowSeen {
+    rt.database
+        .get_task(id)
+        .await
+        .unwrap()
+        .window_seen()
+        .expect("the task holds a window")
+}
+
+/// The window the board's next tick checks for `id`, as `BatchCheckWindows`
+/// carries it.
+fn seen_by_tick(app: &mut App, id: models::TaskId) -> models::WindowSeen {
+    app.update(Message::System(crate::tui::messages::SystemMessage::Tick))
+        .into_iter()
+        .find_map(|cmd| match cmd {
+            Command::Task(TaskCommand::BatchCheckWindows { windows }) => windows
+                .into_iter()
+                .find_map(|(task, seen)| (task == id).then_some(seen)),
+            _ => None,
+        })
+        .expect("the tick checks the task's window")
+}
+
 async fn run_task_commands(rt: &TuiRuntime, app: &mut App, cmds: Vec<Command>) {
     for cmd in cmds {
         if matches!(cmd, Command::Task(_)) {
@@ -609,6 +634,7 @@ async fn run_task_commands(rt: &TuiRuntime, app: &mut App, cmds: Vec<Command>) {
 async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
     let (rt, mut app) = test_runtime().await;
     let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    let seen = seen_in_store(&rt, id).await;
     rt.db_write()
         .patch_task(
             id,
@@ -622,7 +648,7 @@ async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
     stale_running_copy(&mut app, id, window.clone());
 
     let cmds = app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(id, window.clone()),
+        crate::tui::messages::TaskMessage::WindowGone(id, seen.clone()),
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
@@ -637,7 +663,7 @@ async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
     app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
     dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
     let cmds = app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(id, window),
+        crate::tui::messages::TaskMessage::WindowGone(id, seen),
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
@@ -667,12 +693,13 @@ async fn an_applied_crash_notifies_and_a_refused_one_does_not() {
         )
         .await
         .unwrap();
-    stale_running_copy(&mut app, id, window.clone());
+    let seen = seen_in_store(&rt, id).await;
+    stale_running_copy(&mut app, id, window);
     app.set_notifications_enabled(true);
     let crash = || {
         Command::Task(TaskCommand::MarkAgentCrashed {
             id,
-            window: window.clone(),
+            seen: seen.clone(),
         })
     };
     let notifies = |cmds: &[Command]| {
@@ -700,7 +727,8 @@ async fn an_applied_crash_notifies_and_a_refused_one_does_not() {
 #[tokio::test]
 async fn a_late_window_gone_after_a_resume_leaves_the_live_agent() {
     let (rt, mut app) = test_runtime().await;
-    let (id, old) = super::task_with_store_pointers(&rt, &mut app).await;
+    let (id, _) = super::task_with_store_pointers(&rt, &mut app).await;
+    let old = seen_in_store(&rt, id).await;
     let new = models::TmuxWindow::for_task(models::TaskId(id.0 + 1000));
     rt.db_write()
         .patch_task(
@@ -727,6 +755,62 @@ async fn a_late_window_gone_after_a_resume_leaves_the_live_agent() {
     assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
 }
 
+/// `agent-health.allium: TheLaunchIsTheChecksOwn`: two ticks checked the
+/// window and both found it gone. The first report crashes the agent; the
+/// operator resumes it into a window of the same name and the board refreshes;
+/// then the second report lands. It carries the launch its tick saw, so the
+/// store refuses it and the resumed agent stays live.
+#[tokio::test]
+async fn a_late_window_gone_from_before_a_crash_and_resume_leaves_the_resumed_agent() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Running)
+                .sub_status(models::SubStatus::Active),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    let first = seen_by_tick(&mut app, id);
+    let late = seen_by_tick(&mut app, id);
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id, first),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+    assert_eq!(
+        rt.database.get_task(id).await.unwrap().sub_status,
+        models::SubStatus::Crashed
+    );
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .sub_status(models::SubStatus::Active)
+                .tmux_window(Some(&window)),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id, late),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.sub_status, models::SubStatus::Active);
+    assert_eq!(stored.tmux_window, Some(window));
+    assert!(!app.is_crashed(id));
+    assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
+}
+
 /// `agent-health.allium: ForgetWindowOfStoppedAgent`: the board's copy shows
 /// the task stopped, but the store resumed it into a window of the same name
 /// before the refresh. The store refuses the release, the live agent keeps its
@@ -735,6 +819,7 @@ async fn a_late_window_gone_after_a_resume_leaves_the_live_agent() {
 async fn a_release_on_a_stale_stopped_copy_leaves_the_resumed_agent() {
     let (rt, mut app) = test_runtime().await;
     let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    let seen = seen_in_store(&rt, id).await;
     rt.db_write()
         .patch_task(
             id,
@@ -760,7 +845,7 @@ async fn a_release_on_a_stale_stopped_copy_leaves_the_resumed_agent() {
         .unwrap();
 
     let cmds = app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(id, window.clone()),
+        crate::tui::messages::TaskMessage::WindowGone(id, seen),
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
@@ -776,6 +861,7 @@ async fn a_release_on_a_stale_stopped_copy_leaves_the_resumed_agent() {
 async fn a_crash_on_a_running_task_marks_it_crashed_in_the_store() {
     let (rt, mut app) = test_runtime().await;
     let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    let seen = seen_in_store(&rt, id).await;
     rt.db_write()
         .patch_task(
             id,
@@ -786,10 +872,10 @@ async fn a_crash_on_a_running_task_marks_it_crashed_in_the_store() {
         )
         .await
         .unwrap();
-    stale_running_copy(&mut app, id, window.clone());
+    stale_running_copy(&mut app, id, window);
 
     let cmds = app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(id, window),
+        crate::tui::messages::TaskMessage::WindowGone(id, seen),
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
@@ -860,6 +946,7 @@ async fn a_reorder_on_a_stale_running_copy_keeps_the_stores_review() {
 async fn a_window_gone_on_a_stale_review_copy_keeps_the_stores_done() {
     let (rt, mut app) = test_runtime().await;
     let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    let seen = seen_in_store(&rt, id).await;
     let mut stale = app.tasks()[0].clone();
     stale.status = models::TaskStatus::Review;
     stale.sub_status = models::SubStatus::AwaitingReview;
@@ -879,7 +966,7 @@ async fn a_window_gone_on_a_stale_review_copy_keeps_the_stores_done() {
         .unwrap();
 
     let cmds = app.update(Message::Task(
-        crate::tui::messages::TaskMessage::WindowGone(id, window),
+        crate::tui::messages::TaskMessage::WindowGone(id, seen),
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
