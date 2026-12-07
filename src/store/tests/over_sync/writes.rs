@@ -878,11 +878,8 @@ impl ReducerCaller for RecordingCaller {
         id: TaskId,
         _window_seen: crate::models::TmuxWindow,
         _actor: String,
-    ) -> anyhow::Result<bool> {
-        Ok(matches!(
-            self.answer(Sent::MarkAgentCrashed(id.0))?,
-            ReducerOutcome::Applied(_)
-        ))
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::MarkAgentCrashed(id.0))
     }
 
     async fn record_pre_tool_use(

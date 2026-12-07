@@ -1425,11 +1425,13 @@ fn memory_caller_matches_the_real_reducers() {
         let crash_real = real
             .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
             .await
-            .unwrap();
+            .unwrap()
+            .won();
         let crash_mem = mem
             .mark_agent_crashed(task_id_mem, held.clone(), "operator".to_string())
             .await
-            .unwrap();
+            .unwrap()
+            .won();
         assert!(!crash_real, "a row that left running is not crashed");
         assert_eq!(crash_real, crash_mem, "crash of a row in review");
         compare_task(task_id_real.0);
@@ -1450,11 +1452,13 @@ fn memory_caller_matches_the_real_reducers() {
         let crash_real = real
             .mark_agent_crashed(task_id_real, other.clone(), "operator".to_string())
             .await
-            .unwrap();
+            .unwrap()
+            .won();
         let crash_mem = mem
             .mark_agent_crashed(task_id_mem, other, "operator".to_string())
             .await
-            .unwrap();
+            .unwrap()
+            .won();
         assert!(!crash_real, "another window is not crashed");
         assert_eq!(crash_real, crash_mem, "crash for another window");
         compare_task(task_id_real.0);
@@ -1498,14 +1502,16 @@ fn memory_caller_matches_the_real_reducers() {
         let crash_real = real
             .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
             .await
-            .unwrap();
+            .unwrap()
+            .won();
         wait_for!(rows_real
             .task(task_id_real)
             .is_some_and(|t| t.sub_status == dispatch_tui::models::SubStatus::Crashed));
         let crash_mem = mem
             .mark_agent_crashed(task_id_mem, held.clone(), "operator".to_string())
             .await
-            .unwrap();
+            .unwrap()
+            .won();
         assert!(crash_real, "the held window is crashed");
         assert_eq!(crash_real, crash_mem, "crash of the held window");
         wait_for!(rows_real
@@ -1517,11 +1523,13 @@ fn memory_caller_matches_the_real_reducers() {
         let crash_real = real
             .mark_agent_crashed(task_id_real, held.clone(), "operator".to_string())
             .await
-            .unwrap();
+            .unwrap()
+            .won();
         let crash_mem = mem
             .mark_agent_crashed(task_id_mem, held, "operator".to_string())
             .await
-            .unwrap();
+            .unwrap()
+            .won();
         assert!(!crash_real, "a second crash is refused");
         assert_eq!(crash_real, crash_mem, "a second crash");
 

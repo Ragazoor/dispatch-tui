@@ -943,7 +943,7 @@ impl ReducerCaller for MemoryReducerCaller {
         id: TaskId,
         window_seen: crate::models::TmuxWindow,
         actor: String,
-    ) -> Result<bool> {
+    ) -> Result<ReducerOutcome> {
         self.apply_mark_agent_crashed(id, window_seen, actor)
     }
 

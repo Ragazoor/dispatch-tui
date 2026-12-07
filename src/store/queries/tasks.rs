@@ -390,9 +390,11 @@ impl TaskCrud for Store {
         window_seen: &crate::models::TmuxWindow,
         actor: &ChangeActor,
     ) -> Result<bool> {
-        self.caller
+        Ok(self
+            .caller
             .mark_agent_crashed(id, window_seen.clone(), actor.as_store())
-            .await
+            .await?
+            .won())
     }
 
     async fn record_pre_tool_use(

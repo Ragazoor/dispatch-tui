@@ -283,18 +283,25 @@ impl MemoryReducerCaller {
         if let Err(why) = self.acting_for_task_id_host(&tables, task_id) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        Self::delete_all_subagents(&mut tables, task_id);
-        if let Err(why) = self.sync_subagent_count(&mut tables, task_id) {
-            return Ok(ReducerOutcome::Refused(why));
+        match self.void_subagents_in(&mut tables, task_id) {
+            Ok(()) => Ok(ReducerOutcome::Applied(vec![])),
+            Err(why) => Ok(ReducerOutcome::Refused(why)),
         }
-        module::update_current_agent(&mut self.agent_store(&mut tables), task_id, |agent| {
+    }
+
+    /// The body of the module's `subagent_clear_and_void_pending_stop`, which
+    /// its `mark_agent_crashed` reuses too.
+    fn void_subagents_in(&self, tables: &mut Tables, task_id: i64) -> Result<(), String> {
+        Self::delete_all_subagents(tables, task_id);
+        self.sync_subagent_count(tables, task_id)?;
+        module::update_current_agent(&mut self.agent_store(tables), task_id, |agent| {
             module::Agent {
                 stop_pending: false,
                 session_busy: false,
                 ..agent
             }
         });
-        Ok(ReducerOutcome::Applied(vec![]))
+        Ok(())
     }
 
     pub(super) fn apply_try_record_stop(
@@ -387,49 +394,37 @@ impl MemoryReducerCaller {
     }
 
     /// Mirrors the module's `mark_agent_crashed`: `module::check_crash`, then
-    /// `module::crash_patch` and the subagent clear, whole or not at all. The
-    /// live store reads every refusal as `false`
-    /// (`sdk_connector::outcome::flag_or_refused`).
+    /// `module::crash_patch` and the subagent clear, whole or not at all.
     pub(super) fn apply_mark_agent_crashed(
         &self,
         id: TaskId,
         window_seen: crate::models::TmuxWindow,
         actor: String,
-    ) -> Result<bool> {
-        if self.check_actor(&actor).is_err() {
-            return Ok(false);
+    ) -> Result<ReducerOutcome> {
+        if let Err(why) = self.check_actor(&actor) {
+            return Ok(ReducerOutcome::Refused(why));
         }
         let window_seen = window_seen.to_string();
         let mut tables = self.lock();
         let Some(row) = tables.tasks.get(&id.0).cloned() else {
-            return Ok(false);
+            return Ok(ReducerOutcome::Refused(format!("task {} not found", id.0)));
         };
-        if self.acting_for_task_host(&tables, &row).is_err() {
-            return Ok(false);
-        }
         let held =
             module::current_agent(&self.agent_store(&mut tables), id.0).map(|a| a.tmux_window);
-        if module::check_crash(&row, held.as_deref(), &window_seen).is_err() {
-            return Ok(false);
+        if let Err(why) = self
+            .acting_for_task_host(&tables, &row)
+            .and_then(|()| module::check_crash(&row, held.as_deref(), &window_seen))
+        {
+            return Ok(ReducerOutcome::Refused(why));
         }
-        let outcome = self.whole_or_nothing(&mut tables, |caller, tables| {
+        Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
             match caller.patch_task_row_in(tables, id, module::crash_patch(), false, None, &actor) {
                 Ok(ReducerOutcome::Applied(_)) => {}
                 Ok(ReducerOutcome::Refused(why)) => return Err(why),
                 Err(e) => return Err(e.to_string()),
             }
-            Self::delete_all_subagents(tables, id.0);
-            caller.sync_subagent_count(tables, id.0)?;
-            module::update_current_agent(&mut caller.agent_store(tables), id.0, |agent| {
-                module::Agent {
-                    stop_pending: false,
-                    session_busy: false,
-                    ..agent
-                }
-            });
-            Ok(())
-        });
-        Ok(matches!(outcome, ReducerOutcome::Applied(_)))
+            caller.void_subagents_in(tables, id.0)
+        }))
     }
 
     pub(super) fn apply_record_pre_tool_use(
