@@ -419,13 +419,6 @@ fn insert_path(
     let name = head.to_string_lossy().into_owned();
 
     if rest.is_empty() {
-        let already = node
-            .children
-            .iter()
-            .any(|c| c.name == name && c.kind == TreeNodeKind::File);
-        if already {
-            return;
-        }
         node.children.push(TreeNode {
             name,
             kind: TreeNodeKind::File,

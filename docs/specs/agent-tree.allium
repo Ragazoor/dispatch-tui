@@ -2203,9 +2203,10 @@ rule KillAgentTreeDiffPaneWithItsTree {
 
     @guidance
         -- The renderer exiting includes tmux killing its pane, which sends it
-        -- SIGHUP, and a SIGTERM. It catches both and leaves through the same
-        -- teardown. By then its own pane may be gone, so the teardown finds
-        -- the diff pane through the window name it read at start.
+        -- SIGHUP, and a SIGTERM. It catches both and runs the same teardown
+        -- at once, then exits: its render loop may be blocked on the terminal
+        -- tmux took away. By then its own pane may be gone, so the teardown
+        -- finds the diff pane through the window name it read at start.
         --
         -- == EditorPaneOutlivesItsTree ==
         -- Keys that would only retire the lower pane — `q`, hiding the tree, a

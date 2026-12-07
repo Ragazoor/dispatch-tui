@@ -204,6 +204,10 @@ const BINARY_SNIFF_BYTES: usize = 8000;
 /// The refusal for an untracked file too large to diff, decided from the file
 /// alone so git never reads it into memory. `None` for a file within the cap,
 /// or one that cannot be read, which git then reports on.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a file that cannot be read is left to git, which reports why"
+)]
 fn oversize_refusal(file: &Path) -> Option<DiffRefusal> {
     use std::io::Read;
     let len = std::fs::metadata(file).ok()?.len();

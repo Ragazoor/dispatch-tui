@@ -78,11 +78,6 @@ pub(crate) struct DiffPaneContext<'a> {
 /// The open set is left ALONE by a failure here. The user asked for a file to
 /// be open and it is open; what failed is showing it, and the next toggle
 /// retries rather than making them open it again.
-///
-/// Also the teardown path, called with an emptied set — see
-/// [`tear_down_diff_pane`]. Publishing "nothing is open" is exactly what
-/// retiring the pane means, so the two are one function rather than two that
-/// must stay in step.
 fn publish_open_set(
     context: &DiffPaneContext<'_>,
     state: &mut RenderState,
@@ -224,24 +219,39 @@ pub(crate) fn tear_down_diff_pane(
     }
     state.open_diffs.clear();
     record_open_set(context.root, state);
-    let target = match (&context.my_window, &context.my_pane) {
-        (Some(window), _) => window.as_str(),
-        (None, Some(pane)) => pane.as_str(),
-        (None, None) => return,
-    };
+    if let Some(target) = teardown_target(context) {
+        close_diff_pane_logged(target, runner);
+    }
+}
+
+/// Where the teardown looks for the diff pane: the window read at start, so
+/// the lookup still works once tmux has killed the tree's own pane; else that
+/// pane.
+fn teardown_target<'a>(context: &'a DiffPaneContext<'_>) -> Option<&'a str> {
+    match (&context.my_window, &context.my_pane) {
+        (Some(window), _) => Some(window.as_str()),
+        (None, Some(pane)) => Some(pane.as_str()),
+        (None, None) => None,
+    }
+}
+
+fn close_diff_pane_logged(target: &str, runner: &dyn ProcessRunner) {
     if let Err(e) = crate::agent_tree::diff_pane::close_diff_pane(target, runner) {
-        tracing::warn!(target, error = %format!("{e:#}"), "failed to retire the diff pane");
+        // DEBUG: the commonest way here is the whole window closing, which
+        // takes the diff pane with it and leaves nothing to look up.
+        tracing::debug!(target, error = %format!("{e:#}"), "could not retire the diff pane");
     }
 }
 
 /// Runs [`tear_down_diff_pane`] when dropped, so a loop that leaves through a
-/// `?`, or on a signal ([`stop_on_signal`]), cannot orphan the diff pane. Its state is a fresh one: nothing is open,
+/// `?` cannot orphan the diff pane (a signal has its own path,
+/// [`tear_down_on_signal`]). Its state is a fresh one: nothing is open,
 /// and the notice it might set goes unread.
 struct DiffPaneTeardown<'a> {
     context: &'a DiffPaneContext<'a>,
     runner: &'a dyn ProcessRunner,
     /// Set while the lower pane runs the editor; cleared when a diff opens.
-    editor_took_over: &'a std::cell::Cell<bool>,
+    editor_took_over: &'a std::sync::atomic::AtomicBool,
 }
 
 impl Drop for DiffPaneTeardown<'_> {
@@ -250,7 +260,8 @@ impl Drop for DiffPaneTeardown<'_> {
             self.context,
             &mut RenderState::new(self.context.key_table),
             self.runner,
-            self.editor_took_over.get(),
+            self.editor_took_over
+                .load(std::sync::atomic::Ordering::Relaxed),
         );
     }
 }
@@ -482,24 +493,28 @@ fn spawn_commit_list_poller(root: PathBuf, base_branch: String) -> CommitReads {
     crate::agent_tree::pane::Feed::new(rx)
 }
 
+/// What the workers beside the render loop send it, and the one it sends to.
+struct Workers<'a> {
+    agent_reads: &'a AgentReads,
+    resumes: &'a ResumeRequests,
+    commit_reads: &'a CommitReads,
+}
+
 fn run_loop<B: Backend>(
     terminal: &mut Terminal<B>,
     context: &DiffPaneContext<'_>,
-    agent_reads: &AgentReads,
-    resumes: &ResumeRequests,
-    commit_reads: &CommitReads,
+    workers: &Workers<'_>,
     runner: &dyn ProcessRunner,
     usage: &mut crate::agent_tree::pane::PaneUsage,
-    stop: &std::sync::atomic::AtomicBool,
+    editor_took_over: &std::sync::atomic::AtomicBool,
 ) -> Result<()> {
     let root = context.root;
     // Retires the diff pane on every way out, an error from a draw or a poll
     // included (`KillAgentTreeDiffPaneWithItsTree`).
-    let editor_took_over = std::cell::Cell::new(false);
     let _teardown = DiffPaneTeardown {
         context,
         runner,
-        editor_took_over: &editor_took_over,
+        editor_took_over,
     };
     let mut state = RenderState::new(context.key_table);
     // Start from a clean slate: the empty open set and the whole branch, the
@@ -522,14 +537,11 @@ fn run_loop<B: Backend>(
     let mut schedule = RefreshSchedule::new(REFRESH_INTERVAL, Instant::now());
 
     loop {
-        if stop.load(std::sync::atomic::Ordering::Relaxed) {
-            return Ok(());
-        }
         // Answers first: a read that shows a resumed agent attached must find
         // the jump it is waiting on already pending.
-        resumes.drain(&mut state);
-        drain_agent_reads(agent_reads, &mut state, runner);
-        if drain_commit_reads(commit_reads, root, &mut tree, &mut state) {
+        workers.resumes.drain(&mut state);
+        drain_agent_reads(workers.agent_reads, &mut state, runner);
+        if drain_commit_reads(workers.commit_reads, root, &mut tree, &mut state) {
             refresh(root, runner, &mut tree, &mut state);
             schedule.mark(Instant::now());
         }
@@ -549,16 +561,16 @@ fn run_loop<B: Backend>(
                         KeyAction::DiffSetChanged => {
                             publish_open_set(context, &mut state, runner);
                             if !state.open_diffs.is_empty() {
-                                editor_took_over.set(false);
+                                editor_took_over.store(false, std::sync::atomic::Ordering::Relaxed);
                             }
                         }
                         KeyAction::OpenInEditor(path) => {
                             if open_in_editor(context, &path, &mut state, runner) {
-                                editor_took_over.set(true);
+                                editor_took_over.store(true, std::sync::atomic::Ordering::Relaxed);
                             }
                         }
                         KeyAction::JumpTo(window) => jump_to_agent(&window, &mut state, runner),
-                        KeyAction::Resume(task) => resumes.request(task, &mut state),
+                        KeyAction::Resume(task) => workers.resumes.request(task, &mut state),
                         KeyAction::SourceChanged => {
                             adopt_selected_source(root, &mut tree, &mut state);
                             refresh(root, runner, &mut tree, &mut state);
@@ -651,7 +663,6 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
     )
     .table;
 
-    let stop = stop_on_signal();
     let result = crate::agent_tree::pane::with_pane_task(
         &*source,
         task_id,
@@ -660,23 +671,37 @@ pub async fn run(data_dir: &Path, board_port: u16, task_id: TaskId) -> Result<()
         |terminal, root, base_branch| {
             let commit_reads = spawn_commit_list_poller(root.clone(), base_branch);
             let runner = RealProcessRunner::default();
-            let my_pane = crate::agent_tree::diff_pane::current_pane_from_env().ok();
+            let my_pane = match crate::agent_tree::diff_pane::current_pane_from_env() {
+                Ok(pane) => Some(pane),
+                // Shown as the notice when a key needs the pane (NOT_IN_TMUX).
+                Err(e) => {
+                    tracing::debug!(error = %format!("{e:#}"), "agent-tree: no pane of its own");
+                    None
+                }
+            };
+            let context = DiffPaneContext {
+                root: &root,
+                data_dir,
+                task_id,
+                key_table,
+                my_window: my_pane.as_ref().and_then(|pane| own_window(pane, &runner)),
+                my_pane,
+            };
+            let editor_took_over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            // Only once there is a diff pane to retire: during the task wait
+            // a signal still ends the process on its default disposition.
+            tear_down_on_signal(&context, editor_took_over.clone());
             run_loop(
                 terminal,
-                &DiffPaneContext {
-                    root: &root,
-                    data_dir,
-                    task_id,
-                    key_table,
-                    my_window: my_pane.as_ref().and_then(|pane| own_window(pane, &runner)),
-                    my_pane,
+                &context,
+                &Workers {
+                    agent_reads: &agent_reads,
+                    resumes: &resumes,
+                    commit_reads: &commit_reads,
                 },
-                &agent_reads,
-                &resumes,
-                &commit_reads,
                 &runner,
                 &mut usage,
-                &stop,
+                &editor_took_over,
             )
         },
     );
@@ -700,14 +725,16 @@ fn own_window(pane: &crate::models::PaneId, runner: &dyn ProcessRunner) -> Optio
     }
 }
 
-/// A flag set when the renderer is sent SIGHUP (what tmux sends when it kills
-/// the pane) or SIGTERM. Without a handler either ends the process without
-/// unwinding, so the teardown that retires the diff pane never runs
-/// (`KillAgentTreeDiffPaneWithItsTree`); with one, the loop sees the flag on
-/// its next pass and leaves through the teardown.
-fn stop_on_signal() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+/// On SIGHUP (what tmux sends when it kills the pane) or SIGTERM, empty the
+/// open set, retire the diff pane and exit (`KillAgentTreeDiffPaneWithItsTree`).
+/// Done from the signal's own task: the render loop may be blocked writing to
+/// the terminal tmux took away, and never come round to a teardown of its own.
+/// Without a handler either signal ends the process without unwinding.
+fn tear_down_on_signal(
+    context: &DiffPaneContext<'_>,
+    editor_took_over: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) {
     use tokio::signal::unix::{signal, SignalKind};
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (Ok(mut hangup), Ok(mut terminate)) = (
         signal(SignalKind::hangup()),
         signal(SignalKind::terminate()),
@@ -715,17 +742,26 @@ fn stop_on_signal() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
         tracing::warn!(
             "agent-tree: could not listen for SIGHUP/SIGTERM; a killed tree orphans its diff pane"
         );
-        return stop;
+        return;
     };
-    let flag = stop.clone();
+    let root = context.root.to_string_lossy().into_owned();
+    let target = teardown_target(context).map(str::to_string);
     tokio::spawn(async move {
         tokio::select! {
             _ = hangup.recv() => {}
             _ = terminate.recv() => {}
         }
-        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        // An editor in the pane may hold unsaved edits (EditorPaneOutlivesItsTree).
+        if !editor_took_over.load(std::sync::atomic::Ordering::Relaxed) {
+            if let Err(e) = crate::agent_tree::open_set::write_open_set(&root, &[]) {
+                tracing::warn!(root, error = %format!("{e:#}"), "failed to record the emptied open set");
+            }
+            if let Some(target) = &target {
+                close_diff_pane_logged(target, &RealProcessRunner::default());
+            }
+        }
+        std::process::exit(0);
     });
-    stop
 }
 
 /// One read of the agents section, from the running board
