@@ -6,9 +6,6 @@ use std::collections::HashSet;
 use crate::mcp::McpState;
 use crate::models::{Epic, EpicId, Task, UnreadableHideList};
 
-/// What an operator does about an unreadable hide-list.
-const REPAIR: &str = "open and close [f] on the board to save a new one";
-
 /// The board's saved epic hide-list, with the epics it is read against.
 pub(super) struct HiddenHere {
     listed: HashSet<EpicId>,
@@ -38,24 +35,28 @@ impl HiddenHere {
         }
     }
 
+    /// The unreadable hide-list with its repair, or nothing.
+    fn unreadable(&self) -> Option<String> {
+        let unreadable = self.unreadable.as_ref()?;
+        Some(format!("{unreadable}; {}", UnreadableHideList::REPAIR))
+    }
+
     /// Why no start may be taken: without the list nobody can tell hidden
     /// work from the rest.
     pub(super) fn start_refusal(&self) -> Option<String> {
-        let unreadable = self.unreadable.as_ref()?;
         Some(format!(
-            "{unreadable}, so no agent starts on this machine; {REPAIR}"
+            "no agent starts on this machine: {}",
+            self.unreadable()?
         ))
     }
 
     /// The last line of a list that marks hidden work, or nothing.
     pub(super) fn list_note(&self) -> Option<String> {
-        let unreadable = self.unreadable.as_ref()?;
-        Some(format!("Hidden marks unknown: {unreadable}; {REPAIR}"))
+        Some(format!("Hidden marks unknown: {}", self.unreadable()?))
     }
 
     fn unknown_line(&self) -> Option<String> {
-        let unreadable = self.unreadable.as_ref()?;
-        Some(format!("\nHidden: unknown — {unreadable}; {REPAIR}"))
+        Some(format!("\nHidden: unknown — {}", self.unreadable()?))
     }
 
     pub(super) fn task_is_hidden(&self, task: &Task) -> bool {

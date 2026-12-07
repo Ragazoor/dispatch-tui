@@ -119,7 +119,10 @@ impl std::fmt::Display for UnreadableHideList {
     }
 }
 
-impl std::error::Error for UnreadableHideList {}
+impl UnreadableHideList {
+    /// What the operator does about it.
+    pub const REPAIR: &str = "hide again in [f] on the board and close it to save a new list";
+}
 
 /// Parse the saved `HIDDEN_EPICS_KEY` value; an absent one hides nothing.
 pub fn parse_hide_list(value: Option<&str>) -> Result<HashSet<EpicId>, UnreadableHideList> {
@@ -146,7 +149,11 @@ impl SavedBoardFilter {
         clippy::disallowed_methods,
         reason = "a malformed saved repo filter filters nothing, as load_saved_board_filter's doc says of an unreadable row"
     )]
-    pub fn parse(repos: Option<&str>, mode: Option<&str>, hidden_epics: Option<&str>) -> Self {
+    pub fn parse(
+        repos: Option<&str>,
+        mode: Option<&str>,
+        hidden_epics: Result<HashSet<EpicId>, UnreadableHideList>,
+    ) -> Self {
         SavedBoardFilter {
             repos: repos
                 .and_then(|v| serde_json::from_str::<Vec<String>>(v).ok())
@@ -154,7 +161,7 @@ impl SavedBoardFilter {
                 .into_iter()
                 .collect(),
             mode: mode.and_then(|v| v.parse().ok()).unwrap_or_default(),
-            hidden_epics: parse_hide_list(hidden_epics),
+            hidden_epics,
         }
     }
 
@@ -172,36 +179,33 @@ mod tests {
 
     #[test]
     fn an_unreadable_repo_filter_filters_nothing() {
-        let f = SavedBoardFilter::parse(Some("not json"), Some("sideways"), None);
+        let f = SavedBoardFilter::parse(Some("not json"), Some("sideways"), Ok(HashSet::new()));
         assert!(f.repos.is_empty());
         assert_eq!(f.mode, RepoFilterMode::default());
     }
 
     #[test]
     fn an_absent_hide_list_hides_nothing() {
-        let f = SavedBoardFilter::parse(None, None, None);
-        assert_eq!(f.hidden_epics, Ok(HashSet::new()));
+        assert_eq!(parse_hide_list(None), Ok(HashSet::new()));
     }
 
     #[test]
     fn an_unparseable_hide_list_is_an_error_not_an_empty_list() {
-        let f = SavedBoardFilter::parse(Some(r#"["/a"]"#), None, Some("{"));
-        let err = f.hidden_epics.unwrap_err();
+        let err = parse_hide_list(Some("{")).unwrap_err();
         assert!(
             err.to_string()
                 .starts_with("this machine's saved epic hide-list cannot be read"),
             "{err}"
         );
-        assert_eq!(
-            f.repos,
-            HashSet::from(["/a".to_string()]),
-            "the repo half still reads"
-        );
     }
 
     #[test]
     fn saved_settings_parse_into_the_filter() {
-        let f = SavedBoardFilter::parse(Some(r#"["/a"]"#), Some("exclude"), Some("[3, 5]"));
+        let f = SavedBoardFilter::parse(
+            Some(r#"["/a"]"#),
+            Some("exclude"),
+            parse_hide_list(Some("[3, 5]")),
+        );
         assert_eq!(f.repos, HashSet::from(["/a".to_string()]));
         assert_eq!(f.mode, RepoFilterMode::Exclude);
         assert_eq!(f.hidden_epics, Ok(HashSet::from([EpicId(3), EpicId(5)])));

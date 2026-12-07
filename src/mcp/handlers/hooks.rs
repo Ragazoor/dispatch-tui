@@ -209,11 +209,12 @@ async fn agents_view(state: &McpState) -> PaneView {
     let filter = crate::store::load_saved_board_filter(state.db.as_ref()).await;
     // The board's saved repo filter and epic hide-list narrow both lists, and
     // the answer says how many they left out (ListsFollowTheBoardFilter).
+    let nothing = std::collections::HashSet::new();
     let (listed, hide_list_unreadable) = match &filter.hidden_epics {
-        Ok(listed) => (listed.clone(), false),
-        Err(_) => (std::collections::HashSet::new(), true),
+        Ok(listed) => (listed, false),
+        Err(_) => (&nothing, true),
     };
-    let hidden = crate::models::hidden_epic_closure(&listed, &epics);
+    let hidden = crate::models::hidden_epic_closure(listed, &epics);
     let (live_before, detached_before) = (live_tasks.len(), detached_tasks.len());
     live_tasks.retain(|t| filter.admits(t, &hidden));
     detached_tasks.retain(|t| filter.admits(t, &hidden));

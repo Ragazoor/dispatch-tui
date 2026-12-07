@@ -2061,11 +2061,9 @@ pub async fn load_saved_board_filter(db: &dyn SettingsStore) -> crate::models::S
         .await
         .ok()
         .flatten();
-    let mut filter =
-        crate::models::SavedBoardFilter::parse(repos.as_deref(), mode.as_deref(), None);
-    filter.hidden_epics = match db.get_setting_string(HIDDEN_EPICS_KEY).await {
+    let hidden = match db.get_setting_string(HIDDEN_EPICS_KEY).await {
         Ok(hidden) => crate::models::parse_hide_list(hidden.as_deref()),
         Err(e) => Err(crate::models::UnreadableHideList(format!("{e:#}"))),
     };
-    filter
+    crate::models::SavedBoardFilter::parse(repos.as_deref(), mode.as_deref(), hidden)
 }

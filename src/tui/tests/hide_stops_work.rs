@@ -300,12 +300,8 @@ fn the_confirm_message_on_the_hide_prompt_keeps_an_unrelated_selection() {
     assert!(app.select.tasks.contains(&TaskId(30)));
 }
 
-fn screen(app: &mut App) -> String {
-    let buf = render_to_buffer(app, 160, 40);
-    (0..40)
-        .map(|y| (0..160).map(|x| buf[(x, y)].symbol()).collect::<String>())
-        .collect::<Vec<_>>()
-        .join("\n")
+fn screen_has(app: &mut App, text: &str) -> bool {
+    buffer_contains(&render_to_buffer(app, 160, 40), text)
 }
 
 /// board-layout.allium: "Hiding stops the hidden work on this machine". A
@@ -318,18 +314,16 @@ fn an_unreadable_saved_hide_list_is_said_until_the_overlay_saves_a_new_one() {
 
     app.hide_list_was_unreadable(&crate::models::UnreadableHideList("bad".into()));
 
-    assert!(
-        screen(&mut app).contains("this machine's saved epic hide-list cannot be read (bad)"),
-        "{}",
-        screen(&mut app)
-    );
+    assert!(screen_has(
+        &mut app,
+        "this machine's saved epic hide-list cannot be read (bad)"
+    ));
     press(&mut app, KeyCode::Esc);
     press(&mut app, KeyCode::Char('f'));
-    let shown = screen(&mut app);
-    assert!(
-        shown.contains("Saved hide-list was unreadable; it starts empty."),
-        "{shown}"
-    );
+    assert!(screen_has(
+        &mut app,
+        "Saved hide-list was unreadable; it starts empty."
+    ));
 
     let cmds = press(&mut app, KeyCode::Char('q'));
 
@@ -339,5 +333,5 @@ fn an_unreadable_saved_hide_list_is_said_until_the_overlay_saves_a_new_one() {
         "{cmds:?}"
     );
     press(&mut app, KeyCode::Char('f'));
-    assert!(!screen(&mut app).contains("Saved hide-list was unreadable"));
+    assert!(!screen_has(&mut app, "Saved hide-list was unreadable"));
 }

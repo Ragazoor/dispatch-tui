@@ -1504,8 +1504,8 @@ rule ListTasksViaMcp {
         -- filter marks nothing.
         -- While this machine's saved hide-list cannot be read, no row is
         -- marked, and the list ends with "Hidden marks unknown: this
-        -- machine's saved epic hide-list cannot be read (<why>); open and
-        -- close [f] on the board to save a new one". task_search's detail
+        -- machine's saved epic hide-list cannot be read (<why>); hide again
+        -- in [f] on the board and close it to save a new list". task_search's detail
         -- and epic_search (list and detail) say the same: the detail's
         -- Hidden line reads "Hidden: unknown — " and that text. An epicless
         -- task has no Hidden line: no hide-list hides it.
@@ -1653,9 +1653,9 @@ rule DispatchTaskViaMcp {
         -- that runs the task when complete rows show it, and is the ref read
         -- at entry otherwise.
         -- While this machine's saved hide-list cannot be read, the call is
-        -- refused before any request is written: "this machine's saved epic
-        -- hide-list cannot be read (<why>), so no agent starts on this
-        -- machine; open and close [f] on the board to save a new one".
+        -- refused before any request is written: "no agent starts on this
+        -- machine: this machine's saved epic hide-list cannot be read (<why>);
+        -- hide again in [f] on the board and close it to save a new list".
         -- Without the list nobody can tell hidden work from the rest
         -- (board-layout.allium: "Hiding stops the hidden work on this machine").
         --

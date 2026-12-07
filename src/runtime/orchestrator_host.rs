@@ -384,9 +384,9 @@ impl OrchestratorHost {
         let listed = match crate::models::parse_hide_list(hidden_epics.as_deref()) {
             Ok(listed) => listed,
             Err(unreadable) => {
-                tracing::warn!("holding the orchestrator tick: {unreadable}");
                 self.failed(format!(
-                    "No orchestrator starts or ends on this board: {unreadable}. Open and close [f] to save a new one."
+                    "No orchestrator starts or ends on this board: {unreadable}; {}",
+                    crate::models::UnreadableHideList::REPAIR
                 ));
                 self.report_unopened(|epic| {
                     format!(

@@ -733,10 +733,9 @@ impl App {
     /// epic hidden, and says so here and in the filter overlay.
     pub fn hide_list_was_unreadable(&mut self, unreadable: &crate::models::UnreadableHideList) {
         self.filter.hide_list_unreadable = true;
-        self.update(Message::System(
-            crate::tui::messages::SystemMessage::Error(format!(
-                "{unreadable}: no epic is hidden and no orchestrator starts or stops here; hide again in [f] and close it to save a new list"
-            )),
+        self.status.show_error(format!(
+            "{unreadable}: no epic is hidden and no orchestrator starts or stops here; {}",
+            crate::models::UnreadableHideList::REPAIR
         ));
     }
 

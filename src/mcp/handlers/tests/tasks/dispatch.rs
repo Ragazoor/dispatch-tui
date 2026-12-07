@@ -870,7 +870,7 @@ async fn dispatch_task_refuses_while_the_hide_list_is_unreadable() {
     let message = extract_response_text(&resp);
     assert!(
         message.contains("this machine's saved epic hide-list cannot be read")
-            && message.contains("open and close [f] on the board to save a new one"),
+            && message.contains(crate::models::UnreadableHideList::REPAIR),
         "{resp:?}"
     );
     assert_eq!(
