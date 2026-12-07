@@ -295,15 +295,13 @@ pub(crate) async fn handle_exit_session(
         );
     };
 
+    let actor = match super::super::orchestration::change_actor(state, identity).await {
+        Ok(actor) => actor,
+        Err(e) => return service_err_to_response(id, e),
+    };
     match state
         .task_svc
-        .request_exit_session(
-            task_id,
-            token,
-            action.mode(),
-            parsed.pr_url,
-            &super::super::orchestration::change_actor(state, identity).await,
-        )
+        .request_exit_session(task_id, token, action.mode(), parsed.pr_url, &actor)
         .await
     {
         // The module applied the close, consumed the token and wrote the

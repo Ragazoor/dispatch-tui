@@ -188,6 +188,16 @@ macro_rules! mcp_tools {
         }
 
         pub const TOOL_NAMES: &[&str] = &[$($name),+];
+
+        /// Whether `tool_name` is a registered tool that only reads.
+        fn is_read_only(tool_name: &str) -> bool {
+            match tool_name {
+                $(
+                    $name => matches!(mcp_tools!(@access $access), Access::ReadOnly),
+                )+
+                _ => false,
+            }
+        }
     };
 
     (@access read_only) => { Access::ReadOnly };
@@ -1271,36 +1281,14 @@ async fn handle_tools_call(
         Some(v) => v.clone(),
     };
 
-    // The name of one of a task's agents is a second name for its id
-    // (`AgentNameResolvesToTask`); swap it for the id before any handler
-    // parses the arguments. The agent list is read only when a call actually
-    // names one.
-    if needs_complete_rows(tool_name) && !state.db.rows_complete().await {
+    let entry = state.db.seeding().await;
+    if needs_complete_rows(tool_name) && entry.is_none() {
         return tool_error(id, ROWS_INCOMPLETE);
     }
-    let resolution = if super::task_refs::holds_name(&args) {
-        let ((agents, orchestrators), complete) = crate::store::read_whole(&*state.db, async {
-            let agents = state.db.list_agents().await;
-            (agents, super::task_refs::orchestrator_refs(state).await)
-        })
-        .await;
-        if !complete {
-            return tool_error(id, ROWS_INCOMPLETE);
-        }
-        super::task_refs::resolve_task_refs(tool_name, &mut args, &agents, &orchestrators)
-    } else {
-        Ok(())
-    };
 
     let start = std::time::Instant::now();
     let start_utc = Utc::now();
-    // A name that resolves to nothing is a tool failure like any other: it is
-    // recorded below and answered as an `isError` result, not a protocol error.
-    let mut resp = match resolution {
-        Ok(()) => dispatch_tool(state, id, identity, tool_name, args.clone()).await,
-        Err(bad) => tool_error(id, bad.message()),
-    };
-    name_unreadable_rows(state, tool_name, &mut resp).await;
+    let resp = answer_tool(state, id, identity, tool_name, &mut args, entry).await;
 
     if let CallerIdentity::Task(task_id) = identity {
         let duration_ms = start.elapsed().as_millis() as u64;
@@ -1368,6 +1356,51 @@ async fn handle_tools_call(
         Some(err) => tool_error(resp.id, err.message),
         None => resp,
     }
+}
+
+/// A tool call past the entry check, which found the rows complete under
+/// `entry`: the agent names resolved, the handler run, and the rows it left
+/// out named (`mcp-task-tools.allium: ToolsWaitForCompleteRows`).
+pub(super) async fn answer_tool(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &CallerIdentity,
+    tool_name: &str,
+    args: &mut Value,
+    entry: Option<u64>,
+) -> JsonRpcResponse {
+    // The name of one of a task's agents is a second name for its id
+    // (`AgentNameResolvesToTask`); swap it for the id before any handler
+    // parses the arguments. The agent list is read only when a call actually
+    // names one.
+    let resolution = if super::task_refs::holds_name(args) {
+        let ((agents, orchestrators), complete) = crate::store::read_whole(&*state.db, async {
+            let agents = state.db.list_agents().await;
+            (agents, super::task_refs::orchestrator_refs(state).await)
+        })
+        .await;
+        if !complete {
+            return tool_error(id, ROWS_INCOMPLETE);
+        }
+        super::task_refs::resolve_task_refs(tool_name, args, &agents, &orchestrators)
+    } else {
+        Ok(())
+    };
+    // A name that resolves to nothing is a tool failure like any other: it is
+    // recorded by the caller and answered as an `isError` result, not a
+    // protocol error.
+    let mut resp = match resolution {
+        Ok(()) => dispatch_tool(state, id, identity, tool_name, args.clone()).await,
+        Err(bad) => tool_error(id, bad.message()),
+    };
+    name_unreadable_rows(state, tool_name, &mut resp).await;
+    if is_read_only(tool_name)
+        && needs_complete_rows(tool_name)
+        && !state.db.still_seeded(entry).await
+    {
+        return tool_error(resp.id, ROWS_INCOMPLETE);
+    }
+    resp
 }
 
 /// The kinds of row each list read reads, so the ones it names when the board

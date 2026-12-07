@@ -45,13 +45,14 @@ pub use work_packages::{
 /// Read task `id`, or say why it cannot be read: `Undecodable` when the
 /// shared store holds it but this board cannot decode it, `NotFound`
 /// otherwise (observability.allium: `ReadByIdReportsAnUndecodableTask`).
-pub async fn read_task<D: crate::store::TaskRead + ?Sized>(
+pub async fn read_task<D: crate::store::TaskRead + crate::store::RowsComplete + Sync + ?Sized>(
     db: &D,
     id: crate::models::TaskId,
 ) -> Result<crate::models::Task, ServiceError> {
-    match db.get_task(id).await {
-        Some(task) => Ok(task),
-        None => Err(task_missing(db, id).await),
+    match crate::store::read_whole(db, db.get_task(id)).await {
+        (Some(task), _) => Ok(task),
+        (None, false) => Err(ServiceError::RowsIncomplete),
+        (None, true) => Err(task_missing(db, id).await),
     }
 }
 
@@ -60,17 +61,21 @@ pub async fn read_task<D: crate::store::TaskRead + ?Sized>(
 pub fn unreadable_task_reason(err: ServiceError) -> String {
     match err {
         ServiceError::Undecodable(msg) => msg,
+        ServiceError::RowsIncomplete => ROWS_NOT_COMPLETE.to_string(),
         _ => "task deleted".to_string(),
     }
 }
 
 /// The answer for a task id the board does not hold. A task the store holds
 /// but this board cannot decode is not a missing one: say so, or an agent may
-/// recreate it.
-pub async fn task_missing<D: crate::store::TaskRead + ?Sized>(
+/// recreate it. Neither is a task the rows have not delivered yet.
+pub async fn task_missing<D: crate::store::TaskRead + crate::store::RowsComplete + ?Sized>(
     db: &D,
     id: crate::models::TaskId,
 ) -> ServiceError {
+    if !db.rows_complete().await {
+        return ServiceError::RowsIncomplete;
+    }
     match db.get_undecodable_task_reason(id).await {
         Some(reason) => ServiceError::Undecodable(crate::models::cannot_decode(
             format!("task {}", id.0),
@@ -82,10 +87,13 @@ pub async fn task_missing<D: crate::store::TaskRead + ?Sized>(
 
 /// The answer for an epic id the board does not hold: as [`task_missing`],
 /// an epic the store holds but this board cannot decode is not a missing one.
-pub async fn epic_missing<D: crate::store::TaskRead + ?Sized>(
+pub async fn epic_missing<D: crate::store::TaskRead + crate::store::RowsComplete + ?Sized>(
     db: &D,
     id: crate::models::EpicId,
 ) -> ServiceError {
+    if !db.rows_complete().await {
+        return ServiceError::RowsIncomplete;
+    }
     let key = id.0.to_string();
     match db
         .unreadable_reason(crate::models::row_kind::EPIC, &key)
@@ -110,7 +118,15 @@ pub enum ServiceError {
     /// (observability.allium: `ReadByIdReportsAnUndecodableTask`). Not a
     /// missing task, and nothing the caller can fix.
     Undecodable(String),
+    /// A read found no row while the rows were not complete
+    /// (`sync.allium`: "A read by id says which it was"): the row may be
+    /// there and not yet delivered, so this says nothing about it.
+    RowsIncomplete,
 }
+
+/// Why a read says nothing, in the words every answer about it uses.
+pub const ROWS_NOT_COMPLETE: &str =
+    "the shared store is not connected or its rows have not all arrived";
 
 impl ServiceError {
     /// Whether this board refused to send the call: it was not connected
@@ -136,6 +152,7 @@ impl std::fmt::Display for ServiceError {
             ServiceError::NotFound(msg) => write!(f, "{msg}"),
             ServiceError::Internal(e) => write!(f, "{e}"),
             ServiceError::Undecodable(msg) => write!(f, "{msg}"),
+            ServiceError::RowsIncomplete => write!(f, "{ROWS_NOT_COMPLETE}"),
         }
     }
 }

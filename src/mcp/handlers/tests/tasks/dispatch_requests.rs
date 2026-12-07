@@ -470,3 +470,114 @@ async fn dispatch_task_on_rows_dropped_past_the_gate_says_not_connected() {
         .unwrap()
         .is_none());
 }
+
+/// A task in an epic this board hides.
+async fn hidden_task(state: &Arc<McpState>) -> TaskId {
+    let epic = state
+        .db_write()
+        .create_epic("Epic", "", None)
+        .await
+        .unwrap()
+        .id;
+    let task = state
+        .db_write()
+        .create_task(
+            CreateTaskRequest {
+                epic_id: Some(epic),
+                ..CreateTaskRequest::fixture("Hidden Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    state
+        .db
+        .set_setting_string(crate::models::HIDDEN_EPICS_KEY, &format!("[{}]", epic.0))
+        .await
+        .unwrap();
+    task
+}
+
+/// DispatchTaskViaMcp, "Starting hidden work warns": whether the task is
+/// hidden is read at entry, so a reconnect during the wait, whose reseed has
+/// not delivered the hide setting again, does not drop the line.
+#[tokio::test]
+async fn dispatch_task_warns_of_hidden_work_read_at_entry_through_a_reconnect() {
+    let (state, store, db) = state_and_store(crate::mcp::DISPATCH_TASK_WAIT_CAP);
+    let task = hidden_task(&state).await;
+
+    let handle = dispatch_task_call(&state, task);
+    let row = request_written_for(&db, task).await;
+    let held = store.lose_the_connection();
+    assert!(db.claim_dispatch_request(row.id).await.unwrap());
+    assert!(db
+        .report_dispatch_provisioned(
+            row.id,
+            "/repo/.worktrees/1-t",
+            &TmuxWindow::for_task(task),
+            false
+        )
+        .await
+        .unwrap());
+    store.finish_the_reseed(&held);
+    assert!(
+        super::super::super::hidden::HiddenHere::load(&state)
+            .await
+            .start_warning(&state.task_svc.get_task(task).await.unwrap(), "t")
+            .is_empty(),
+        "the reseed has not delivered the hide setting again"
+    );
+
+    let text = extract_response_text(&answer(handle).await);
+    assert!(text.contains("/repo/.worktrees/1-t"), "{text}");
+    assert!(
+        text.contains("which the operator hid on this board"),
+        "{text}"
+    );
+}
+
+/// The task ref in an answer names the task as complete rows show it now,
+/// and as it was read at entry when they cannot.
+#[tokio::test]
+async fn the_answers_task_ref_is_the_entry_one_when_the_rows_cannot_show_it() {
+    let (state, store, _db) = state_and_store(Duration::ZERO);
+    let task = create_task_fixture(&state).await;
+    let now = state.task_svc.get_task(task).await.unwrap().reference();
+    let ref_of = |state: Arc<McpState>| async move {
+        super::super::super::tasks::complete_rows::current_task_ref(
+            &state,
+            task,
+            "the entry ref".into(),
+        )
+        .await
+    };
+
+    assert_eq!(ref_of(state.clone()).await, now);
+    store.lose_the_connection();
+    assert_eq!(ref_of(state.clone()).await, "the entry ref");
+}
+
+/// A refused request whose task the board cannot read again from complete
+/// rows is refused with the module's reason, never a status from those rows.
+#[tokio::test]
+async fn dispatch_task_refused_on_incomplete_rows_gives_the_modules_reason() {
+    let (state, store, _db) = state_and_store(Duration::ZERO);
+    let task = state
+        .db_write()
+        .create_task(
+            CreateTaskRequest {
+                status: TaskStatus::Running,
+                ..CreateTaskRequest::fixture("Running Task", "/repo")
+            },
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    store.notice_the_drop();
+
+    let resp = dispatch_task_past_the_gate(&state, task).await;
+
+    let text = error_message(&resp);
+    assert!(text.contains("cannot be dispatched"), "{text}");
+    assert!(!text.contains("(current:"), "{text}");
+}

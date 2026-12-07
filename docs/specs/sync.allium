@@ -214,6 +214,15 @@ entity BoardConnection {
     -- task list the board's other prunes judge against. While the board's
     -- rows are not complete it prunes no selection, parked epic or other
     -- remembered id.
+    --
+    -- A READ BY ID SAYS WHICH IT WAS. A service read of one task, epic or
+    -- work package by its id that finds no row answers "not found" only
+    -- when the rows were complete under the same seeding before and after
+    -- the read. Otherwise it answers "rows incomplete": a result of its own
+    -- kind, not an absent row, so no caller mistakes it for one. A row the
+    -- read does find is returned as it is, complete rows or not. Board and
+    -- host callers that skip an absent task (a deleted task's hook, a
+    -- delete's guard) do not skip this one.
 
     -- Whether startup has finished with this connection. False from creation
     -- until the first attempt has been answered and its subscription applied;

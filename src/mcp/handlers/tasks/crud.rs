@@ -52,7 +52,10 @@ async fn handle_update_task(
         );
     }
 
-    let actor = super::super::orchestration::change_actor(state, identity).await;
+    let actor = match super::super::orchestration::change_actor(state, identity).await {
+        Ok(actor) => actor,
+        Err(e) => return service_err_to_response(id, e),
+    };
     let mut params = UpdateTaskParams::for_task(task_id);
 
     // `url`/`url_type` are the two `[manual]` fields of `UpdateTaskArgs`: they
@@ -434,7 +437,10 @@ async fn handle_mark_task_done(
                 .await
         }
         None => {
-            let actor = super::super::orchestration::change_actor(state, identity).await;
+            let actor = match super::super::orchestration::change_actor(state, identity).await {
+                Ok(actor) => actor,
+                Err(e) => return service_err_to_response(id, e),
+            };
             state.task_svc.close_task(task_id, &actor).await
         }
     };
@@ -559,7 +565,10 @@ pub(crate) async fn handle_create_task(
         phoenix: parsed.phoenix,
         schedule: parsed.schedule.filter(|s| !s.is_empty()),
     };
-    let actor = super::super::orchestration::change_actor(state, identity).await;
+    let actor = match super::super::orchestration::change_actor(state, identity).await {
+        Ok(actor) => actor,
+        Err(e) => return service_err_to_response(id, e),
+    };
     let created = if signal {
         state.task_svc.create_task_signalled(params, &actor).await
     } else {

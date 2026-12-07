@@ -46,13 +46,13 @@ pub(super) async fn ready_marker(
     match identity {
         CallerIdentity::Session => Ok((ReadyMarker::Operator, None)),
         CallerIdentity::Orchestrator(name) => {
-            let named = state
-                .db
-                .orchestrator_named(name)
-                .await
-                .map_err(|e| ServiceError::Undecodable(format!("{e:#}")))?;
+            let (named, complete) =
+                crate::store::read_whole(&*state.db, state.db.orchestrator_named(name)).await;
+            let named = named.map_err(|e| ServiceError::Undecodable(format!("{e:#}")))?;
             if named.is_some() {
                 Ok((ReadyMarker::Agent, Some(name.clone())))
+            } else if !complete {
+                Err(ServiceError::RowsIncomplete)
             } else {
                 Err(ServiceError::Validation(format!(
                     "no orchestrator is named {name}; an orchestrator's ready mark names it"
@@ -60,9 +60,11 @@ pub(super) async fn ready_marker(
             }
         }
         CallerIdentity::Task(task) => {
-            let agents = state.db.list_agents().await;
+            let (agents, complete) =
+                crate::store::read_whole(&*state.db, state.db.list_agents()).await;
             match crate::models::display_agent(agents.iter().filter(|a| a.task_id == *task)) {
                 Some(agent) => Ok((ReadyMarker::Agent, Some(agent.name.clone()))),
+                None if !complete => Err(ServiceError::RowsIncomplete),
                 None => Err(ServiceError::Validation(format!(
                     "your task {} has no agent name to mark with; an agent's ready mark names the agent",
                     task.0
@@ -80,17 +82,24 @@ pub(super) fn not_backlog_refusal() -> ServiceError {
 
 /// Who an MCP caller's task write names as its actor (`tasks.allium:
 /// ActorOfAClientWrite`): a task caller is its task's agent, by name.
-pub(crate) async fn change_actor(state: &McpState, identity: &CallerIdentity) -> ChangeActor {
+pub(crate) async fn change_actor(
+    state: &McpState,
+    identity: &CallerIdentity,
+) -> Result<ChangeActor, ServiceError> {
     match identity {
-        CallerIdentity::Session => ChangeActor::Session,
-        CallerIdentity::Orchestrator(name) => ChangeActor::Orchestrator(name.clone()),
+        CallerIdentity::Session => Ok(ChangeActor::Session),
+        CallerIdentity::Orchestrator(name) => Ok(ChangeActor::Orchestrator(name.clone())),
         CallerIdentity::Task(task) => {
-            let agents = state.db.list_agents().await;
-            ChangeActor::Agent(
+            let (agents, complete) =
+                crate::store::read_whole(&*state.db, state.db.list_agents()).await;
+            if !complete {
+                return Err(ServiceError::RowsIncomplete);
+            }
+            Ok(ChangeActor::Agent(
                 crate::models::display_agent(agents.iter().filter(|a| a.task_id == *task))
                     .map(|a| a.name.clone())
                     .unwrap_or_default(),
-            )
+            ))
         }
     }
 }

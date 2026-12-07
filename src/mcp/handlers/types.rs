@@ -521,7 +521,12 @@ pub(super) async fn fetch_caller_task(
 ) -> Result<crate::models::Task, JsonRpcResponse> {
     crate::service::read_task(db, caller_id)
         .await
-        .map_err(|e| tool_error(id.clone(), e.to_string()))
+        .map_err(|e| match e {
+            crate::service::ServiceError::RowsIncomplete => {
+                tool_error(id.clone(), super::dispatch::ROWS_INCOMPLETE)
+            }
+            e => tool_error(id.clone(), e.to_string()),
+        })
 }
 
 /// The reference a reply uses for task `id` (`Task 5 (ada, "Fix it")`), read
@@ -559,6 +564,7 @@ pub(super) fn service_err_to_response(
         ServiceError::NotFound(msg) => JsonRpcResponse::err(id, NOT_FOUND_CODE, msg),
         ServiceError::Internal(e) => JsonRpcResponse::err(id, INTERNAL_ERROR, e.to_string()),
         ServiceError::Undecodable(msg) => JsonRpcResponse::err(id, INTERNAL_ERROR, msg),
+        ServiceError::RowsIncomplete => tool_error(id, super::dispatch::ROWS_INCOMPLETE),
     }
 }
 

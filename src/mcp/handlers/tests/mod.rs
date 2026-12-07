@@ -8,6 +8,7 @@ mod managed_feeds;
 mod orchestration;
 mod readme;
 mod review_command;
+mod rows_incomplete;
 mod store_errors;
 mod tasks;
 mod unreadable;

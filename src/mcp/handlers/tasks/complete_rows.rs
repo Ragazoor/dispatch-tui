@@ -12,10 +12,7 @@ use crate::store::read_whole;
 
 use super::{tool_error, JsonRpcResponse};
 
-/// Why a read past the entry check says nothing, in the words every answer
-/// about it uses.
-pub(super) const ROWS_NOT_COMPLETE: &str =
-    "the shared store is not connected or its rows have not all arrived";
+pub(super) use crate::service::ROWS_NOT_COMPLETE;
 
 /// The seeding of the rows when the call began.
 pub(super) struct CallSeeding(Option<u64>);
@@ -84,7 +81,11 @@ where
 
 /// The reference an answer names task `id` by: read now from complete rows,
 /// where it names the agent that runs the task, and `entry` otherwise.
-pub(super) async fn current_task_ref(state: &McpState, id: TaskId, entry: String) -> String {
+pub(in crate::mcp::handlers) async fn current_task_ref(
+    state: &McpState,
+    id: TaskId,
+    entry: String,
+) -> String {
     let (now, complete) = read_whole(&*state.db, super::super::types::task_ref(state, id)).await;
     if complete {
         now

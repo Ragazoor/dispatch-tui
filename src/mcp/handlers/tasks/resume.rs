@@ -43,7 +43,10 @@ pub(crate) async fn handle_resume_task(
         return JsonRpcResponse::err(id, INVALID_PARAMS, why);
     }
     let has_message = parsed.message.is_some();
-    let actor = super::super::orchestration::change_actor(state, identity).await;
+    let actor = match super::super::orchestration::change_actor(state, identity).await {
+        Ok(actor) => actor,
+        Err(e) => return service_err_to_response(id, e),
+    };
     if let Err(why) = hand_resume_to_board(state, task_id, parsed.message, actor) {
         return JsonRpcResponse::err(id, INTERNAL_ERROR, why.to_string());
     }

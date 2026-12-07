@@ -102,13 +102,13 @@ impl WorkPackageService {
         &self,
         id: Option<WorkPackageId>,
     ) -> Result<Vec<WorkPackageView>, ServiceError> {
-        let packages = self.db.list_work_packages().await;
+        let (packages, complete) = store::read_whole(&*self.db, self.db.list_work_packages()).await;
         let packages: Vec<WorkPackage> = match id {
             None => packages,
             Some(id) => {
                 let one: Vec<_> = packages.into_iter().filter(|p| p.id == id).collect();
                 if one.is_empty() {
-                    return Err(not_found(id));
+                    return Err(missing(id, complete));
                 }
                 one
             }
@@ -187,16 +187,11 @@ impl WorkPackageService {
     }
 
     async fn require_package(&self, id: WorkPackageId) -> Result<(), ServiceError> {
-        if self
-            .db
-            .list_work_packages()
-            .await
-            .iter()
-            .any(|p| p.id == id)
-        {
+        let (packages, complete) = store::read_whole(&*self.db, self.db.list_work_packages()).await;
+        if packages.iter().any(|p| p.id == id) {
             Ok(())
         } else {
-            Err(not_found(id))
+            Err(missing(id, complete))
         }
     }
 
@@ -219,8 +214,14 @@ impl WorkPackageService {
     }
 }
 
-fn not_found(id: WorkPackageId) -> ServiceError {
-    ServiceError::NotFound(format!("Work package {} not found", id.0))
+/// The answer for a work package a read did not find: absent only when the
+/// read saw complete rows.
+fn missing(id: WorkPackageId, complete: bool) -> ServiceError {
+    if complete {
+        ServiceError::NotFound(format!("Work package {} not found", id.0))
+    } else {
+        ServiceError::RowsIncomplete
+    }
 }
 
 /// `items` in first-seen order with repeats dropped: a repeated id is one

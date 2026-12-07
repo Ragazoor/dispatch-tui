@@ -206,6 +206,28 @@ rule ToolsWaitForCompleteRows {
     -- there is the not-connected error, never an unknown name. Each of
     -- those tools says what it answers then (DispatchTaskViaMcp,
     -- WrapUpViaMcp, ExitSessionViaMcp).
+    --
+    -- Every other tool holds to the same, without a rule of its own:
+    --   - A read by id past the check that finds no row on rows that were
+    --     not complete (sync.allium: "A read by id says which it was") is
+    --     the not-connected error above, never "not found", in every tool
+    --     that reads it before its write (task_update, task_resume, the epic
+    --     and work-package tools, ...).
+    --   - The actor of a task caller's write (tasks.allium:
+    --     ActorOfAClientWrite) and the name on an agent's ready mark are
+    --     read from the agent rows. A read of them that was not complete is
+    --     the not-connected error, before anything is written; never an
+    --     agent with no name, never "no agent name to mark with". From
+    --     complete rows, a task with no agent is still the agent kind with
+    --     no name.
+    --   - A read-only tool (its annotations say readOnlyHint) answers only
+    --     from rows complete for the whole call: when the rows stopped being
+    --     complete between the check and its answer, the answer is replaced
+    --     by the not-connected error above. A list, a verify command line or
+    --     a learning read from rows a reconnect was emptying would be wrong
+    --     without saying so.
+    --   - An answer after a write tool's first write stands as it is: it
+    --     reports what landed, and saying nothing changed would be false.
     ensures: StoreNotConnectedError()
 
     @guidance
@@ -218,8 +240,13 @@ rule ToolsWaitForCompleteRows {
         -- dispatch_task_waits_through_a_reconnect_and_answers_with_the_row,
         -- dispatch_task_on_rows_dropped_past_the_gate_says_not_connected,
         -- wrap_up_rebase_names_no_state_when_the_rows_are_incomplete_at_the_end,
-        -- an_unanswered_exit_session_on_incomplete_rows_claims_neither_outcome
-        -- and an_exit_session_this_board_refused_to_send_did_not_take_effect.
+        -- an_unanswered_exit_session_on_incomplete_rows_claims_neither_outcome,
+        -- an_exit_session_this_board_refused_to_send_did_not_take_effect,
+        -- dispatch_task_warns_of_hidden_work_read_at_entry_through_a_reconnect,
+        -- the_answers_task_ref_is_the_entry_one_when_the_rows_cannot_show_it
+        -- and dispatch_task_refused_on_incomplete_rows_gives_the_modules_reason.
+        -- Every other tool: src/mcp/handlers/tests/rows_incomplete.rs (a read
+        -- by id, task_update, the actor, the ready mark, a read-only answer).
 }
 
 -- == MCP Task Tools ==

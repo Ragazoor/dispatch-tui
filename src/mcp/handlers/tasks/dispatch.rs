@@ -70,17 +70,15 @@ pub(crate) async fn handle_dispatch_task(
                 .request_orchestrated_dispatch(task_id, name, reason)
                 .await
         }
-        None => {
-            state
-                .task_svc
-                .request_dispatch(
-                    task_id,
-                    DispatchOrigin::Mcp,
-                    None,
-                    &super::super::orchestration::change_actor(state, identity).await,
-                )
-                .await
-        }
+        None => match super::super::orchestration::change_actor(state, identity).await {
+            Ok(actor) => {
+                state
+                    .task_svc
+                    .request_dispatch(task_id, DispatchOrigin::Mcp, None, &actor)
+                    .await
+            }
+            Err(e) => return service_err_to_response(id, e),
+        },
     };
     let request = match answer {
         Ok(RequestDispatchAnswer::Requested(request)) => request,

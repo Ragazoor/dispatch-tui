@@ -1203,9 +1203,9 @@ pub trait RepoConfigStore: RepoConfigRead {
 // TaskAndEpicStore — composite for consumers that need tasks + epics only
 // ---------------------------------------------------------------------------
 
-pub trait TaskAndEpicStore: TaskCrud + EpicCrud {}
+pub trait TaskAndEpicStore: TaskCrud + EpicCrud + RowsComplete {}
 
-impl<T: TaskCrud + EpicCrud> TaskAndEpicStore for T {}
+impl<T: TaskCrud + EpicCrud + RowsComplete> TaskAndEpicStore for T {}
 
 // ---------------------------------------------------------------------------
 // PeopleStore — the caller's own profile (`people.allium`)
@@ -1227,9 +1227,9 @@ pub trait PeopleStore: Send + Sync {
 
 /// What `WorkPackageService` holds: the package writes, plus the task and epic
 /// reads it checks a link's item against before writing.
-pub trait WorkPackageStore: WorkPackageCrud + TaskRead + EpicRead {}
+pub trait WorkPackageStore: WorkPackageCrud + TaskRead + EpicRead + RowsComplete {}
 
-impl<T: WorkPackageCrud + TaskRead + EpicRead> WorkPackageStore for T {}
+impl<T: WorkPackageCrud + TaskRead + EpicRead + RowsComplete> WorkPackageStore for T {}
 
 // ---------------------------------------------------------------------------
 // LearningStore — narrow sub-trait for the learnings table

@@ -216,9 +216,10 @@ impl EpicService {
     }
 
     pub async fn get_epic(&self, epic_id: EpicId) -> Result<Epic, ServiceError> {
-        match self.db.get_epic(epic_id).await {
-            Some(epic) => Ok(epic),
-            None => Err(super::epic_missing(&*self.db, epic_id).await),
+        match crate::store::read_whole(&*self.db, self.db.get_epic(epic_id)).await {
+            (Some(epic), _) => Ok(epic),
+            (None, false) => Err(ServiceError::RowsIncomplete),
+            (None, true) => Err(super::epic_missing(&*self.db, epic_id).await),
         }
     }
 
