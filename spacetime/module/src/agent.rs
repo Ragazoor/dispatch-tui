@@ -800,6 +800,13 @@ pub fn start_agent_on_fresh_launch<S: AgentStore + ?Sized>(
     requester: &str,
     start_mode: &str,
 ) {
+    // The task's launch count carries over (`core.allium: Agent.window_launch`).
+    let launches = store
+        .agents_of_task(task.id)
+        .iter()
+        .map(|a| a.window_launch)
+        .max()
+        .unwrap_or_default();
     end_current_agent(store, task.id, AGENT_END_REPLACED);
     let waiting = assigned_agent(store, task.id);
     let name = match &waiting {
@@ -811,6 +818,7 @@ pub fn start_agent_on_fresh_launch<S: AgentStore + ?Sized>(
     let claimed_at = store.now();
     let launched = Agent {
         last_pre_tool_use_at: claimed_at.clone(),
+        window_launch: launches,
         ..new_agent(task.id, &name, requester, start_mode, &claimed_at)
     };
     match waiting {

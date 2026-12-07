@@ -165,6 +165,9 @@ rule StartAgentOnFreshLaunch {
     -- when it names one, else the task's default. A `quick` request starts a
     -- `quick` agent.
     let start_mode = if mode != null: mode else: task.default_dispatch_mode
+    -- The task's launch count carries over to the agent that runs now
+    -- (core.allium: Agent.window_launch): the highest among its agents.
+    let launches = highest_window_launch(task)
 
     ensures:
         if exists previous:
@@ -179,6 +182,7 @@ rule StartAgentOnFreshLaunch {
             waiting.start_mode = start_mode
             waiting.started_at = now
             waiting.last_pre_tool_use_at = now
+            waiting.window_launch = launches
         else:
             core/Agent.created(
                 task: task,
@@ -188,7 +192,8 @@ rule StartAgentOnFreshLaunch {
                 state: current,
                 started_at: now,
                 tmux_window: null,
-                last_pre_tool_use_at: now
+                last_pre_tool_use_at: now,
+                window_launch: launches
             )
     -- Every subagent entry of the task goes, whichever agent it names.
     ensures:

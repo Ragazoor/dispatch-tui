@@ -250,6 +250,22 @@ fn a_second_fresh_launch_ends_the_first_agent_as_replaced() {
     assert_ne!(rows.agents[0].name, rows.agents[1].name);
 }
 
+/// `core.allium: Agent.window_launch`: a fresh launch continues the task's
+/// count, so the new agent's first window is never a launch an earlier agent's
+/// window of the same name had.
+#[test]
+fn a_fresh_launch_continues_the_tasks_window_launches() {
+    let mut rows = Rows::default();
+    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, "task-1"), "host-a", "dispatch");
+    update_current_agent(&mut rows, 1, |a| with_window(a, "task-1"));
+    assert_eq!(rows.agents[0].window_launch, 1);
+
+    start_agent_on_fresh_launch(&mut rows, &with_worktree(1, ""), "host-a", "dispatch");
+    update_current_agent(&mut rows, 1, |a| with_window(a, "task-1"));
+
+    assert_eq!(rows.agents[1].window_launch, 2);
+}
+
 #[test]
 fn the_new_agent_starts_without_a_window_and_stamped_at_the_claim() {
     // StartAgentOnFreshLaunch: no window until the host reports one; the
