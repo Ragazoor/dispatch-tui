@@ -362,6 +362,37 @@ fn reordering_a_task_card_in_done_swaps_completed_at() {
     assert_eq!(task(2), Some(at(300)));
 }
 
+/// `tasks.allium: AReorderWritesOnlyItsOrder`: a Done reorder sends the
+/// completion key alone, not a `sort_order` the card's copy also holds.
+#[test]
+fn reordering_a_task_card_in_done_sends_only_completed_at() {
+    let with_sort = |id, seconds| crate::models::Task {
+        sort_order: Some(7),
+        ..done_at(id, None, seconds)
+    };
+    let mut app = App::new(vec![with_sort(1, 300), with_sort(2, 100)]);
+    let done_col = TaskStatus::Done.column_index() + 1;
+    app.selection_mut().set_column(done_col);
+    app.selection_mut().set_row(done_col, 0);
+
+    let cmds = app.handle_reorder_item(1);
+
+    let persisted: Vec<_> = cmds
+        .iter()
+        .filter_map(|c| match c {
+            Command::Task(crate::tui::commands::TaskCommand::Persist(f)) => Some(f),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(persisted.len(), 2, "{cmds:?}");
+    for f in persisted {
+        assert_eq!(f.sort_order, None);
+        assert!(f.completed_at.is_some());
+        assert_eq!(f.status_write, crate::tui::commands::StatusWrite::Neither);
+        assert!(f.tmux_window.is_none() && f.worktree.is_none() && f.host.is_none());
+    }
+}
+
 /// An epic card in Done owns a field the column reads, so the reorder is
 /// honoured rather than refused: it writes `epic.completed_at`, which
 /// `EpicPlacement::sort_key` prefers over the derived subtask key.

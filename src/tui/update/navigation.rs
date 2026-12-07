@@ -196,7 +196,7 @@ impl App {
                                 t,
                                 crate::models::ChangeActor::Operator,
                             )
-                            .reordering(),
+                            .reordering(key.sort_order(), key.completed_at()),
                         )));
                     }
                 }

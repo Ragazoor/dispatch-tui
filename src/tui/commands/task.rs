@@ -111,8 +111,11 @@ impl PersistFields {
 
     /// Send only the ordering keys: a reorder
     /// (`tasks.allium: AReorderWritesOnlyItsOrder`).
-    pub fn reordering(mut self) -> Self {
-        let (sort_order, completed_at) = (self.sort_order, self.completed_at);
+    pub fn reordering(
+        mut self,
+        sort_order: Option<i64>,
+        completed_at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> Self {
         self = self.without_board_copies();
         self.tmux_window = None;
         self.status_write = StatusWrite::Neither;
