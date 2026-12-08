@@ -532,6 +532,29 @@ fn origin_github_repo_says_a_path_that_is_not_a_repository_is_not_one() {
 }
 
 #[test]
+fn origin_github_repo_says_a_missing_path_is_not_a_repository() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
+        128,
+        "fatal: cannot change to '/gone': No such file or directory",
+    )]);
+    assert!(matches!(
+        origin_github_repo("/gone", &runner),
+        Err(OriginReadError::NotARepository(_))
+    ));
+}
+
+#[test]
+fn origin_github_repo_is_an_error_for_a_clone_git_will_not_use() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
+        128,
+        "fatal: detected dubious ownership in repository at '/repo'",
+    )]);
+    let err = origin_github_repo("/repo", &runner).unwrap_err();
+    assert!(matches!(err, OriginReadError::Failed(_)), "{err:?}");
+    assert!(err.to_string().contains("dubious ownership"), "{err}");
+}
+
+#[test]
 fn origin_github_repo_is_an_error_when_git_does_not_answer() {
     let runner = MockProcessRunner::new(vec![Err(anyhow!("git timed out after 10s"))]);
     let err = origin_github_repo("/repo", &runner).unwrap_err();

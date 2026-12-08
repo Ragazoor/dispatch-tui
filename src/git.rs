@@ -254,10 +254,11 @@ pub fn detect_default_branch(
 /// Why [`origin_github_repo`] has no answer.
 #[derive(Debug)]
 pub(crate) enum OriginReadError {
-    /// git refused the path as a repository (exit 128): it does not exist, is
-    /// not a git directory, or is one git will not use. The text is git's.
+    /// git says the path is no repository: it does not exist or is not a git
+    /// directory. The text is git's.
     NotARepository(String),
-    /// git did not answer: it could not start, timed out, or failed otherwise.
+    /// git did not answer: it could not start, timed out, refused a clone it
+    /// will not use, or failed otherwise.
     Failed(anyhow::Error),
 }
 
@@ -287,15 +288,20 @@ pub(crate) fn origin_github_repo(
         SUBPROCESS_TIMEOUT,
     )
     .map_err(OriginReadError::Failed)?;
-    // git's exit codes: 2 is "no such remote", 128 a path it cannot use.
+    // git's exit codes: 2 is "no such remote", 128 any fatal error. A 128 is
+    // told apart by git's own words, which are English only in its C locale.
+    let stderr = stderr_str(&output);
     match output.status.code() {
         Some(0) => {}
         Some(2) => return Ok(None),
-        Some(128) => return Err(OriginReadError::NotARepository(stderr_str(&output))),
+        Some(128)
+            if stderr.contains("not a git repository") || stderr.contains("cannot change to") =>
+        {
+            return Err(OriginReadError::NotARepository(stderr))
+        }
         _ => {
             return Err(OriginReadError::Failed(anyhow!(
-                "git remote get-url origin in {repo_path} failed: {}",
-                stderr_str(&output)
+                "git remote get-url origin in {repo_path} failed: {stderr}"
             )))
         }
     }
