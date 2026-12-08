@@ -55,7 +55,7 @@ for c in $commits; do
                 [ -n "$msg" ] || msg="$(g log -1 --format=%B "$c")"
                 for u in "${undone[@]}"; do
                     short="${u:0:7}"
-                    if ! grep -qiF "$short" <<<"$msg"; then
+                    if [[ "${msg,,}" != *"${short,,}"* ]]; then
                         echo "${c:0:8} puts $f back to a version that undoes ${u:0:8}," \
                             "and its message does not name $short"
                         failed=1

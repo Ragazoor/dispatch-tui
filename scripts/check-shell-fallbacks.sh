@@ -44,6 +44,8 @@ fi
 # One line per fallback: path<TAB>line<TAB>text.
 hits="$(awk '
     /^[ \t]*#/ { next }
+    # A test that ends the script early is control flow, not a hidden failure.
+    /^[ \t]*\[\[? [^|]*\]\]?[ \t]*\|\|[ \t]*exit[ \t]+0[ \t]*$/ { next }
     /\|\|[ \t]*(true|:|echo)([^A-Za-z0-9_]|$)|\|\|[ \t]*exit[ \t]+0([^0-9]|$)|(2|&)>[ \t]*\/dev\/null|>[ \t]*\/dev\/null[ \t]+2>&1/ {
         text = $0
         gsub(/^[ \t]+|[ \t]+$/, "", text)

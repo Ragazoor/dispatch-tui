@@ -27,7 +27,7 @@ cp -Rp spacetime/bindings/Cargo.toml spacetime/bindings/src "$copy/"
 cp -p Cargo.lock "$copy/Cargo.lock"
 
 packages() { awk '/^name = /{n=$3} /^version = /{print n, $3}' "$1" | sort -u; }
-cargo metadata --format-version 1 --manifest-path "$copy/Cargo.toml" >"$copy/metadata.json"
+cargo metadata --format-version 1 --manifest-path "$copy/Cargo.toml" >/dev/null
 fresh="$(comm -13 <(packages Cargo.lock) <(packages "$copy/Cargo.lock") |
     grep -v '^"dispatch-spacetime-bindings" ' || [ $? -eq 1 ])"
 if [ -n "$fresh" ]; then

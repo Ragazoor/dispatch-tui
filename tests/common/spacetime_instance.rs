@@ -9,7 +9,7 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// How long to wait for a freshly spawned standalone instance to accept a
@@ -70,11 +70,10 @@ fn free_port() -> u16 {
 /// Its first publish of a module compiles the wasm, and later databases with
 /// the same wasm reuse that compile. That is why the tests share it.
 pub struct Server {
-    /// The reaper shell ([`REAPER`]) the server runs under.
+    /// The reaper shell ([`REAPER`]) the server runs under. Closing its
+    /// stdin, by a drop or by the test process exiting, stops the server and
+    /// removes [`Self::dir`].
     child: Child,
-    /// The write end of the reaper's stdin. Closing it, by a drop or by the
-    /// test process exiting, stops the server and removes [`Self::dir`].
-    reaper: Option<ChildStdin>,
     port: u16,
     dir: tempfile::TempDir,
     /// The first upload of the working-tree module, after which the server
@@ -144,7 +143,7 @@ impl Server {
     /// is not the one this call spawned: it lost a race for its port.
     pub fn try_start_on(port: u16) -> Option<Self> {
         let dir = tempfile::tempdir().expect("temp dir");
-        let mut child = reaped_spacetime_command(
+        let child = reaped_spacetime_command(
             dir.path(),
             &[
                 &format!("--config-path={}", dir.path().join("cli.toml").display()),
@@ -171,7 +170,6 @@ impl Server {
         .expect("spawn spacetime start");
 
         let mut server = Server {
-            reaper: child.stdin.take(),
             child,
             port,
             dir,
@@ -650,7 +648,7 @@ fn module_wasm() -> &'static [u8] {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        drop(self.reaper.take());
+        drop(self.child.stdin.take());
         #[expect(
             clippy::let_underscore_must_use,
             reason = "a drop has no caller; the reaper ends once the server has"

@@ -18,8 +18,5 @@ scripts/readme-demo/run.sh	sql() { spacetime sql -s "$STORE" dispatch "$1" 2>/de
 scripts/readme-demo/run.sh	pids=$(pgrep -f -- "--listen-addr $STORE_ADDR --data-dir $D/stdb" || true)	pgrep exits 1 when no demo store is running, which is the usual case
 scripts/readme-demo/run.sh	tm kill-server 2>/dev/null || true	the demo's private tmux socket has no server on a fresh run; it is never the operator's
 scripts/readme-demo/run.sh	--window-size=1900,1300 --screenshot="$OUT/$1.raw.png" "file://$OUT/$1.html" 2>/dev/null	headless chrome's stderr is noise; a failed screenshot still stops the script under set -e
-plugin/hooks/scripts/pr-gate-hook	[ -z "${DISPATCH_ORCHESTRATOR:-}" ] || exit 0	a test, not a step: an orchestrator has no PR to gate
-plugin/hooks/scripts/pr-gate-hook	[ "$EVENT" = "PreToolUse" ] || exit 0	a test, not a step: other events are not gated
-plugin/hooks/scripts/pr-gate-hook	[ "$TOOL" = "Bash" ] || exit 0	a test, not a step: other tools are not gated
 plugin/hooks/scripts/task-status-hook	|| echo "task-status-hook: board call failed (pre_tool_use)" >&2	reported on stderr; a slow or down board must not abort the steps after it, and a non-zero exit would block the tool call
 plugin/hooks/scripts/task-status-hook	|| echo "task-status-hook: board call failed (notification)" >&2	reported on stderr; a slow or down board must not abort the steps after it, and a non-zero exit would block the tool call

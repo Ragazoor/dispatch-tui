@@ -119,10 +119,11 @@ out="$(VERIFY_SLOT_MAX_WAIT=soon "$SLOT" sh -c 'echo ran' 2>&1)" || st=$?
 echo go >"$WORKDIR/release3.fifo"
 wait "$holder"
 
-# 5b. With no host file the count is the cores over 8 jobs, at least 1: with
+# 5b. With no host file the count is the cores over JOBS_PER_SLOT, at least 1: with
 # that many slots held, a run reports them all busy.
 rm "$COUNT"
-want=$(($(nproc) / 8))
+jobs="$(sed -n 's/^JOBS_PER_SLOT=//p' "$SLOT")"
+want=$(($(nproc) / jobs))
 [ "$want" -ge 1 ] || want=1
 mkdir -p "$XDG_RUNTIME_DIR/dispatch-verify-slots"
 held=()

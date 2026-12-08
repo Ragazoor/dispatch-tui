@@ -14,8 +14,19 @@ set -euo pipefail
 # directory, where the operator can read it (AHookThatResolvesNoTaskSaysSo).
 no_task() {
     local line="task-status-hook: no task id from DISPATCH_TASK_ID, the branch or the cwd; $1"
-    local log="${DISPATCH_DATA_DIR:-${XDG_DATA_HOME:-${HOME:-}/.local/share}/dispatch}/hooks.log"
+    local data="${DISPATCH_DATA_DIR:-}"
     echo "$line" >&2
+    if [ -z "$data" ]; then
+        case "${XDG_DATA_HOME:-}" in
+            /*) data="$XDG_DATA_HOME/dispatch" ;;
+            *) case "${HOME:-}" in /*) data="$HOME/.local/share/dispatch" ;; esac ;;
+        esac
+    fi
+    if [ -z "$data" ]; then
+        echo "task-status-hook: no data directory (\$HOME is not absolute); hooks.log not written" >&2
+        return
+    fi
+    local log="$data/hooks.log"
     if ! printf '%s %s (cwd %s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$line" "${CWD:-?}" >>"$log"; then
         echo "task-status-hook: cannot append to $log" >&2
     fi
