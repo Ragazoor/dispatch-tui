@@ -687,8 +687,8 @@ impl TuiRuntime {
     /// the repo leaves the task due for one that has it, so it never fails a
     /// schedule. A refusal is ordinary — another board fired it first, or the
     /// store's clock says it is not due yet — and is logged, not shown: no one
-    /// asked for this dispatch at this moment. A stored `~` path no board can
-    /// fire is shown.
+    /// asked for this dispatch at this moment. The board's tick holds back a
+    /// stored `~` path, which no board can fire, and shows it itself.
     ///
     /// Off the event loop: nothing comes back to the App, and a burst of tasks
     /// due at the same minute is one store round trip each.
@@ -697,23 +697,8 @@ impl TuiRuntime {
         due: Vec<(TaskId, String)>,
     ) -> tokio::task::JoinHandle<()> {
         let task_svc = Arc::clone(&self.task_svc);
-        let database = self.database.clone();
-        let tx = self.msg_tx.clone();
         tokio::spawn(async move {
             for (id, repo_path) in due {
-                if let Some(why) = models::unexpanded_stored_path(&repo_path) {
-                    let label = match database.get_task(id).await {
-                        Some(task) => task.label(),
-                        None => "A scheduled task".to_string(),
-                    };
-                    notify(
-                        &tx,
-                        Message::System(crate::tui::messages::SystemMessage::Error(format!(
-                            "{label} was not launched on its schedule: {why}"
-                        ))),
-                    );
-                    continue;
-                }
                 if let Err(why) = models::validate_repo_path(&repo_path) {
                     tracing::debug!(task = id.0, %why, "scheduled task due, repo not on this machine");
                     continue;

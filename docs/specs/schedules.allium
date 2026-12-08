@@ -211,7 +211,9 @@ rule FireDueTask {
         -- one exception: a stored repo_path that still starts with "~" can
         -- be fired by no board (dispatch.allium: ProvisionDispatch), so the
         -- board shows it as an error naming the task and the path, once per
-        -- ask.
+        -- task and path while the task stays due with that path: it does not
+        -- ask the store for it, and a task that leaves due or gets a new path
+        -- and later comes back with a "~" path is shown again.
         -- mode is left to RequestDispatch's own derivation (D3).
 }
 

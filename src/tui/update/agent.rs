@@ -232,16 +232,34 @@ impl App {
         let now = chrono::Utc::now();
         self.schedule_fired
             .retain(|_, at| at.elapsed() < crate::tui::SCHEDULE_REFIRE_AFTER);
-        let due: Vec<(TaskId, String)> = self
+        let mut unfireable = Vec::new();
+        let mut due: Vec<(TaskId, String)> = Vec::new();
+        for task in self
             .board
             .tasks
             .iter()
             .filter(|t| t.status == crate::models::TaskStatus::Backlog)
             .filter(|t| t.next_due.is_some_and(|due| due <= now))
             .filter(|t| !self.dispatch_requests.open.contains_key(&t.id))
-            .filter(|t| !self.schedule_fired.contains_key(&t.id))
-            .map(|t| (t.id, t.repo_path.clone()))
-            .collect();
+        {
+            match crate::models::unexpanded_stored_path(&task.repo_path) {
+                Some(why) => unfireable.push((
+                    (task.id, task.repo_path.clone()),
+                    format!("{} was not launched on its schedule: {why}", task.label()),
+                )),
+                None if !self.schedule_fired.contains_key(&task.id) => {
+                    due.push((task.id, task.repo_path.clone()));
+                }
+                None => {}
+            }
+        }
+        self.schedule_unfireable_shown
+            .retain(|shown| unfireable.iter().any(|(key, _)| key == shown));
+        for (key, message) in unfireable {
+            if self.schedule_unfireable_shown.insert(key) {
+                self.status.show_error(message);
+            }
+        }
         if due.is_empty() {
             return vec![];
         }

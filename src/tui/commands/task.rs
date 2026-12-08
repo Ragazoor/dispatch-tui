@@ -300,6 +300,7 @@ pub enum TaskCommand {
     /// Request a `schedule`-origin dispatch for each due task whose repo
     /// exists on this machine (`schedules.allium: FireDueTask`), given as
     /// `(id, repo_path)`. The repo check is the runtime's: it touches the disk.
+    /// A stored `~` path never gets here: the tick shows it instead.
     FireScheduled {
         due: Vec<(TaskId, String)>,
     },

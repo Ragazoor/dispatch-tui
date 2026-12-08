@@ -402,28 +402,6 @@ async fn a_batch_that_goes_through_tears_down_after_the_delete() {
     ));
 }
 
-/// `schedules.allium: FireDueTask`: a due task whose stored repo path still
-/// starts with `~` can be fired by no board, so it is shown, not skipped.
-#[tokio::test]
-async fn a_due_task_with_a_stored_tilde_path_is_shown_as_an_error() {
-    let mut h = harness(MockProcessRunner::new(vec![])).await;
-    let task = seed(&h.rt, "Nightly sweep", models::TaskStatus::Backlog).await;
-    h.dispatch(Command::Task(TaskCommand::FireScheduled {
-        due: vec![(task.id, "~/code/x".to_string())],
-    }))
-    .await;
-    match h.next_msg().await {
-        Message::System(crate::tui::messages::SystemMessage::Error(why)) => {
-            assert!(why.contains("~/code/x"), "{why}");
-            assert!(
-                why.starts_with(&task.label()) && !why.contains('#'),
-                "{why}"
-            );
-        }
-        other => panic!("expected a board error, got {other:?}"),
-    }
-}
-
 #[test]
 fn a_repo_is_one_queue_however_its_path_is_spelled() {
     use crate::runtime::tasks::repo_queue_key;

@@ -290,6 +290,9 @@ pub struct App {
     /// trip that moves the task out of backlog do not ask again. See
     /// [`SCHEDULE_REFIRE_AFTER`](crate::tui::SCHEDULE_REFIRE_AFTER).
     pub(in crate::tui) schedule_fired: HashMap<TaskId, std::time::Instant>,
+    /// The due tasks, with their stored `~` repo path, this board has shown
+    /// as never firing (`schedules.allium: FireDueTask`).
+    pub(in crate::tui) schedule_unfireable_shown: HashSet<(TaskId, String)>,
     /// Spinner frame index (0..DISPATCH_SPINNER_FRAMES) for the per-card "dispatching…" indicator.
     /// Advanced by `Tick` only while `dispatching` is non-empty.
     pub(in crate::tui) spinner_tick: u8,
@@ -440,6 +443,7 @@ impl App {
             resuming: HashMap::new(),
             dispatch_requests: DispatchRequestView::default(),
             schedule_fired: HashMap::new(),
+            schedule_unfireable_shown: HashSet::new(),
             spinner_tick: 0,
             budget: None,
             budget_error: None,
