@@ -85,6 +85,22 @@ mod tests {
         assert_eq!(default_build_jobs(0), 1);
     }
 
+    /// `scripts/verify-slot.sh` sizes the host's verify slots by the jobs an
+    /// agent build runs, with a copy of this value.
+    #[test]
+    fn the_verify_slots_assume_an_agent_builds_with_these_jobs() {
+        let script = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/verify-slot.sh"),
+        )
+        .unwrap();
+        assert!(
+            script
+                .lines()
+                .any(|l| l == format!("JOBS_PER_SLOT={AGENT_CARGO_BUILD_JOBS}")),
+            "scripts/verify-slot.sh must set JOBS_PER_SLOT={AGENT_CARGO_BUILD_JOBS}"
+        );
+    }
+
     #[test]
     fn a_build_table_with_jobs_counts() {
         assert!(config_sets_build_jobs("[build]\njobs = 2\n"));

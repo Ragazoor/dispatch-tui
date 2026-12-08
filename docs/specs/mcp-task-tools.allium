@@ -3133,18 +3133,27 @@ surface McpTaskTools {
         --
         -- At the gates and full levels it first takes one of a fixed number
         -- of slots shared by every worktree of the host, and holds it until
-        -- it ends, so only that many runs build at once. The number is
-        -- VERIFY_SLOTS when set, else the machine's cores divided by
-        -- CARGO_BUILD_JOBS (the cores when unset), at least one. Each agent
-        -- builds with several jobs (dispatch.allium:
-        -- AgentBuildsRunFewerParallelJobs), so more runs than that ask for
-        -- more cores than exist, and every run slows. A run that finds every
+        -- it ends, so only that many runs build at once. The number is one
+        -- for the whole host, whoever runs verify: the whole number in the
+        -- host file <config>/dispatch/verify-slots (<config> is
+        -- XDG_CONFIG_HOME, else ~/.config) when it exists, else the machine's
+        -- cores divided by the jobs an agent build runs (dispatch.allium:
+        -- AgentBuildsRunFewerParallelJobs), at least one. Nothing in the
+        -- caller's environment changes it. More runs than that ask for more
+        -- cores than exist, and every run slows. A run that finds every
         -- slot busy prints a waiting line naming each holder's worktree,
         -- process and start time, repeats it while it waits, and says once
-        -- it holds a slot how long it waited. The wait counts against the
-        -- agent's shell-call timeout. A slot frees when its run's process
-        -- ends, however it ends; a process the run leaves behind (the sccache
-        -- server) never holds it. The none level takes no slot.
+        -- it holds a slot how long it waited. The wait is bounded: past
+        -- VERIFY_SLOT_MAX_WAIT seconds (30 minutes when unset) it gives up,
+        -- names the holders and fails, so a hung holder cannot stall every
+        -- verify on the host for ever. The wait counts against the agent's
+        -- shell-call timeout. A slot frees when its run's process ends,
+        -- however it ends; a process the run leaves behind (the sccache
+        -- server) never holds it. The none level takes no slot. The run
+        -- inside the slot takes its level from the run that took the slot,
+        -- and only when the slot's own process started it: a level left in
+        -- an environment by another run is ignored, and the level is worked
+        -- out again.
         --
         -- The gates' checks that need no cargo run beside clippy rather than
         -- after it. Each one's output is printed whole, in a fixed order, once

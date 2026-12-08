@@ -4,8 +4,12 @@
 # verify.sh runs itself through it (mcp-task-tools.allium:
 # AgentsRunTheVerifyCommand).
 #
-#   slots  VERIFY_SLOTS when set, else cores / CARGO_BUILD_JOBS (the cores when
-#          unset), at least 1.
+#   slots  one count for the whole host, whoever calls: the whole number in
+#          $XDG_CONFIG_HOME/dispatch/verify-slots (~/.config when unset) when
+#          that file exists, else cores / JOBS_PER_SLOT, at least 1. Nothing
+#          in the caller's environment changes it.
+#   wait   at most VERIFY_SLOT_MAX_WAIT seconds (1800 when unset); then it
+#          gives up with exit 3, naming the holders.
 #   where  one lock file per slot in $XDG_RUNTIME_DIR/dispatch-verify-slots
 #          (/run/user/<uid> when unset, which is the same directory under
 #          systemd), so every worktree of the host shares them.
@@ -15,8 +19,12 @@
 # closed: a daemon it starts (the sccache server) would otherwise inherit the
 # descriptor and hold the slot for as long as it lives.
 #
+# The command runs with VERIFY_SLOT_HOLDER set to this shell's pid, so
+# verify.sh can tell that this script started it (its parent is that pid).
+#
 # Usage:  ./scripts/verify-slot.sh <command> [args...]
-# Exits with the command's status; 2 on a bad VERIFY_SLOTS or a missing flock.
+# Exits with the command's status; 2 on a bad count file, a bad
+# VERIFY_SLOT_MAX_WAIT or a missing flock; 3 when the wait runs out.
 
 if [ $# -eq 0 ]; then
     echo "usage: verify-slot.sh <command> [args...]" >&2
@@ -28,23 +36,31 @@ if ! command -v flock >/dev/null 2>&1; then
     exit 2
 fi
 
-if [ -n "${VERIFY_SLOTS:-}" ]; then
-    case "$VERIFY_SLOTS" in
-        *[!0-9]* | 0)
-            echo "verify: VERIFY_SLOTS must be a whole number of at least 1, not '$VERIFY_SLOTS'" >&2
+# The jobs an agent's build runs: AGENT_CARGO_BUILD_JOBS in
+# src/dispatch/build_jobs.rs, whose tests pin this value.
+JOBS_PER_SLOT=8
+
+count_file="${XDG_CONFIG_HOME:-$HOME/.config}/dispatch/verify-slots"
+if [ -e "$count_file" ]; then
+    slots="$(cat "$count_file")" || exit 2
+    case "$slots" in
+        '' | *[!0-9]* | 0)
+            echo "verify: $count_file must hold a whole number of at least 1, not '$slots'" >&2
             exit 2
             ;;
     esac
-    slots="$VERIFY_SLOTS"
 else
-    cores="$(nproc)"
-    jobs="${CARGO_BUILD_JOBS:-$cores}"
-    case "$jobs" in
-        *[!0-9]* | 0) jobs="$cores" ;;
-    esac
-    slots=$((cores / jobs))
+    slots=$(($(nproc) / JOBS_PER_SLOT))
     [ "$slots" -ge 1 ] || slots=1
 fi
+
+max_wait="${VERIFY_SLOT_MAX_WAIT:-1800}"
+case "$max_wait" in
+    '' | *[!0-9]*)
+        echo "verify: VERIFY_SLOT_MAX_WAIT must be a whole number of seconds, not '$max_wait'" >&2
+        exit 2
+        ;;
+esac
 
 dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/dispatch-verify-slots"
 if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then
@@ -88,8 +104,13 @@ while :; do
     [ -n "$slot" ] && break
     waited=yes
     now=$(date +%s)
+    if [ "$((now - start))" -ge "$max_wait" ]; then
+        echo "verify: no slot free after $((now - start))s (VERIFY_SLOT_MAX_WAIT is $max_wait)," \
+            "all $slots busy; giving up. A holder that is stuck can be stopped by its pid.$(holders)" >&2
+        exit 3
+    fi
     if [ "$now" -ge "$next_report" ]; then
-        echo "verify: waiting for a slot, all $slots busy (VERIFY_SLOTS), $((now - start))s so far." \
+        echo "verify: waiting for a slot, all $slots busy ($count_file), $((now - start))s so far." \
             "The wait counts against your shell call's timeout; do not start a second run.$(holders)"
         next_report=$((now + 60))
     fi
@@ -101,7 +122,7 @@ if [ -n "$waited" ]; then
     echo "verify: got slot $((slot + 1)) of $slots after waiting $(($(date +%s) - start))s"
 fi
 
-"$@" 9>&-
+VERIFY_SLOT_HOLDER=$$ "$@" 9>&-
 status=$?
 : >"$dir/slot.$slot"
 exit "$status"

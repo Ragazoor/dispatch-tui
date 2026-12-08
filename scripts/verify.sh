@@ -23,12 +23,14 @@
 set -e
 
 base="${1:-main}"
-# Inside the slot the level comes from the run that took it; unset, so nothing
-# this run starts inherits it.
-if [ -n "${VERIFY_SLOT_LEVEL:-}" ]; then
+# Inside the slot the level comes from the run that took it, trusted only when
+# the slot script is this run's parent: a level another run left in the
+# environment is worked out again. Unset, so nothing this run starts inherits it.
+if [ -n "${VERIFY_SLOT_LEVEL:-}" ] && [ "${VERIFY_SLOT_HOLDER:-}" = "$PPID" ]; then
     level="$VERIFY_SLOT_LEVEL"
-    unset VERIFY_SLOT_LEVEL
+    unset VERIFY_SLOT_LEVEL VERIFY_SLOT_HOLDER
 else
+    unset VERIFY_SLOT_LEVEL VERIFY_SLOT_HOLDER
     level="$(./scripts/verify-level.sh "$base")"
     if [ "$level" != none ]; then
         export VERIFY_SLOT_LEVEL="$level"
