@@ -1235,16 +1235,9 @@ async fn a_report_refused_until_the_deadline_is_torn_down() {
 // The task read after the claim: AClaimedRowsTaskWaitsForTheStore
 // ===========================================================================
 
-/// Request a dispatch of `task`, drop the task's row from this board's
-/// unseeded view and serve the row on a spawned task. Comes back once the
-/// claim has landed: the host's read then missed on incomplete rows and it is
-/// waiting (the in-memory caller never suspends, so nothing runs between the
-/// claim and the wait).
-async fn serve_with_the_task_undelivered(
-    fx: &Fx,
-    task: &Task,
-    runner: Arc<dyn ProcessRunner>,
-) -> (tokio::task::JoinHandle<ServedDispatch>, DispatchRequestId) {
+/// Request a dispatch of `task` and drop the task's row from this board's
+/// view: the row to serve and its id.
+async fn requested_without_its_task(fx: &Fx, task: &Task) -> (DispatchRequest, DispatchRequestId) {
     let id = requested(
         fx.svc(MockProcessRunner::unused())
             .request_dispatch(
@@ -1258,25 +1251,26 @@ async fn serve_with_the_task_undelivered(
     );
     let row = fx.row(id).await;
     fx.rows.remove_task(task.id);
+    (row, id)
+}
+
+/// Request a dispatch of `task`, drop the task's row from this board's
+/// unseeded view and serve the row on a spawned task. Comes back once the
+/// claim has landed: the host's read then missed on incomplete rows and it is
+/// waiting (the in-memory caller never suspends, so nothing runs between the
+/// claim and the wait).
+async fn serve_with_the_task_undelivered(
+    fx: &Fx,
+    task: &Task,
+    runner: Arc<dyn ProcessRunner>,
+) -> (tokio::task::JoinHandle<ServedDispatch>, DispatchRequestId) {
+    let (row, id) = requested_without_its_task(fx, task).await;
     let svc = fx.svc(runner);
     let served = tokio::spawn(async move { svc.serve_dispatch_request(row).await });
     while fx.row(id).await.state == DispatchRequestState::Requested {
         tokio::task::yield_now().await;
     }
     (served, id)
-}
-
-/// The store delivers the task row again, as a reseed would.
-async fn redeliver(fx: &Fx, task: TaskId) {
-    let patch = crate::sync::encode::task_patch(&store::TaskPatch::new().description("again"));
-    fx.caller
-        .patch_task(task, patch, "operator".to_string())
-        .await
-        .unwrap();
-    assert!(
-        fx.rows.task(task).is_some(),
-        "the write delivered the task row"
-    );
 }
 
 /// A reconnect right after the claim: the task read misses on incomplete
@@ -1295,7 +1289,7 @@ async fn a_task_read_on_incomplete_rows_waits_for_the_seeded_rows() {
         DispatchRequestState::Provisioning,
         "nothing is reported while the rows are incomplete"
     );
-    redeliver(&fx, task.id).await;
+    redeliver(&fx.caller, &fx.rows, task.id).await;
     fx.rows.mark_seeded();
     let outcome = served.await.unwrap();
 
@@ -1344,19 +1338,7 @@ async fn a_task_missing_from_seeded_rows_fails_the_row_at_once() {
     let fx = fx();
     fx.rows.mark_seeded();
     let (task, _repo) = fx.backlog_task(None).await;
-    let id = requested(
-        fx.svc(MockProcessRunner::unused())
-            .request_dispatch(
-                task.id,
-                DispatchOrigin::User,
-                Some(DispatchMode::Dispatch),
-                &crate::models::ChangeActor::Operator,
-            )
-            .await
-            .unwrap(),
-    );
-    let row = fx.row(id).await;
-    fx.rows.remove_task(task.id);
+    let (row, _) = requested_without_its_task(&fx, &task).await;
 
     let outcome = fx
         .svc(MockProcessRunner::unused())

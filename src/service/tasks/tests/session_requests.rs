@@ -1802,15 +1802,7 @@ async fn a_rebase_whose_task_read_misses_on_incomplete_rows_waits_for_the_seeded
         SessionRequestState::Running,
         "nothing is reported while the rows are incomplete"
     );
-    let patch = crate::sync::encode::task_patch(&store::TaskPatch::new().description("again"));
-    fx.caller
-        .patch_task(task, patch, "operator".to_string())
-        .await
-        .unwrap();
-    assert!(
-        fx.rows.task(task).is_some(),
-        "the write delivered the task row"
-    );
+    redeliver(&fx.caller, &fx.rows, task).await;
     fx.rows.mark_seeded();
     let served = served.await.unwrap();
 

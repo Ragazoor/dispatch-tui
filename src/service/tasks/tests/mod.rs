@@ -118,3 +118,20 @@ mod dispatch_requests;
 mod property_tests;
 mod session_requests;
 mod validators;
+
+/// The store delivers `task`'s row again, as a reseed would: a write through
+/// the module, which publishes the row to `rows`.
+async fn redeliver(
+    caller: &crate::sync::MemoryReducerCaller,
+    rows: &crate::sync::SharedRows,
+    task: TaskId,
+) {
+    let patch = crate::sync::encode::task_patch(&store::TaskPatch::new().description("again"));
+    crate::sync::ReducerCaller::patch_task(caller, task, patch, "operator".to_string())
+        .await
+        .unwrap();
+    assert!(
+        rows.task(task).is_some(),
+        "the write delivered the task row"
+    );
+}
