@@ -316,7 +316,7 @@ pub fn left_feed_is_deleted(task: &Task) -> bool {
 /// item the cycle holds (an approved PR still open) is not treated as left.
 /// Shared with the board's in-memory caller.
 pub fn left_feed_is_held(task: &Task, held: &std::collections::HashSet<&str>) -> bool {
-    (task.status == RUNNING || task.status == REVIEW) && held.contains(task.external_id.as_str())
+    is_running_or_review(task) && held.contains(task.external_id.as_str())
 }
 
 /// `feeds.allium: KeepWorkedOnFeedTask`'s decision for a feed task whose
@@ -329,7 +329,11 @@ pub fn left_feed_moves_to_done(task: &Task) -> Option<bool> {
     if task.left_feed {
         return None;
     }
-    Some(task.status == RUNNING || task.status == REVIEW)
+    Some(is_running_or_review(task))
+}
+
+fn is_running_or_review(task: &Task) -> bool {
+    task.status == RUNNING || task.status == REVIEW
 }
 
 /// The patch [`keep_left_feed_task`] moves a task into done with: the same

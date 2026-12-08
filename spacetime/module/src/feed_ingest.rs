@@ -648,15 +648,13 @@ fn ingest_role_routed(
         store.drop_closed_retired(parent.id, &external_ids(&items));
     }
 
-    let held_ids: Vec<String> = items
+    let (excluded, items): (Vec<FeedIngestItem>, Vec<FeedIngestItem>) = items
+        .into_iter()
+        .partition(|i| excluded_from_reviews(&i.signals));
+    let held: HashSet<&str> = excluded
         .iter()
         .filter(|i| held_by_approval(&i.signals))
-        .map(|i| i.item.external_id.clone())
-        .collect();
-    let held: HashSet<&str> = held_ids.iter().map(String::as_str).collect();
-    let items: Vec<FeedIngestItem> = items
-        .into_iter()
-        .filter(|i| !excluded_from_reviews(&i.signals))
+        .map(|i| i.item.external_id.as_str())
         .collect();
 
     let candidates: Vec<&str> = items.iter().map(|i| i.item.external_id.as_str()).collect();

@@ -1047,8 +1047,8 @@ pub fn wrap_up_block_message(task_id: TaskId, block: WrapUpBlock) -> String {
         ),
         WrapUpBlock::ReviewTag(tag) => format!(
             "Task {} is tagged `{}`, so it is not wrapped up. A review task ends when its PR \
-             merges or closes — the feed then moves the card to done; approving the PR does not \
-             end it — or when you \
+             merges or closes, not when it is approved — the feed then moves the card to done — \
+             or when you \
              hand it back to the user. If it became real code work, retag it \
              (task_update(task_ids=[{}], tag=\"chore\")) and call session_wrap-up again.",
             task_id.0,

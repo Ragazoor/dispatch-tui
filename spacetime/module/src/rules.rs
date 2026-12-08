@@ -903,9 +903,13 @@ pub const ROLE_BOTS: &str = "bots";
 /// 2. `approved` excludes unless `direct-request` or `team-request` rescues it.
 pub fn excluded_from_reviews(signals: &[String]) -> bool {
     let has = |s: &str| signals.iter().any(|x| x == s);
-    if has("author-me") {
-        return true;
-    }
+    has("author-me") || settled_approval(signals)
+}
+
+/// Rule 2 of [`excluded_from_reviews`] alone: approved, with neither a direct
+/// nor a team request asking for another look.
+fn settled_approval(signals: &[String]) -> bool {
+    let has = |s: &str| signals.iter().any(|x| x == s);
     has("approved") && !has("direct-request") && !has("team-request")
 }
 
@@ -914,7 +918,7 @@ pub fn excluded_from_reviews(signals: &[String]) -> bool {
 /// it is held where it is (`feeds.allium: ExcludeFromReviews`,
 /// `ApprovedReviewStaysOpen`).
 pub fn held_by_approval(signals: &[String]) -> bool {
-    excluded_from_reviews(signals) && !signals.iter().any(|x| x == "author-me")
+    settled_approval(signals) && !signals.iter().any(|x| x == "author-me")
 }
 
 /// The role a PR's signals route it to: one of [`ROLE_MY_REVIEWS`],
