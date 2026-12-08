@@ -128,16 +128,40 @@ pub(crate) fn git_error(output: &Output) -> anyhow::Error {
     anyhow!("git: {detail}")
 }
 
-/// Best-effort `git -C <dir> <operation> --abort`, for a failed `rebase` or
-/// `merge`. The outcome is ignored: the caller is already reporting the
-/// failure that made the abort necessary, and that is the error worth
-/// surfacing.
-pub(crate) fn abort(runner: &dyn ProcessRunner, dir: &str, operation: &str, timeout: Duration) {
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "the caller is already reporting the failure that made the abort necessary"
-    )]
-    let _ = git_in(runner, dir, &[operation, "--abort"], timeout);
+/// `git -C <dir> <operation> --abort`, for a failed `rebase` or `merge`.
+///
+/// Returns a description of the abort's failure, if it failed, for the caller
+/// to report beside the error that made the abort necessary. git saying there
+/// is nothing to abort is no failure: an operation that never started left
+/// nothing behind.
+pub(crate) fn abort(
+    runner: &dyn ProcessRunner,
+    dir: &str,
+    operation: &str,
+    timeout: Duration,
+) -> Option<String> {
+    match git_checked(runner, dir, &[operation, "--abort"], timeout) {
+        Ok(_) => None,
+        Err(GitFailure::Exit(output)) if nothing_to_abort(&stderr_str(&output)) => None,
+        Err(failure) => Some(format!(
+            "`git {operation} --abort` also failed: {}",
+            failure.detail()
+        )),
+    }
+}
+
+/// git's own words for an abort with no operation in progress.
+fn nothing_to_abort(stderr: &str) -> bool {
+    stderr.contains("no rebase in progress") || stderr.contains("There is no merge to abort")
+}
+
+/// What [`abort_after_conflict`] found and did.
+#[derive(Debug)]
+pub(crate) struct ConflictAbort {
+    /// The conflicted files, or why `git status` could not list them.
+    pub(crate) files: Result<Vec<String>, String>,
+    /// Why the abort failed, leaving the operation in progress.
+    pub(crate) abort_failure: Option<String>,
 }
 
 /// `git merge --abort`, but only when a merge is in progress (`MERGE_HEAD`
@@ -182,7 +206,7 @@ pub(crate) fn abort_merge_if_in_progress(
 }
 
 /// Abort a `rebase` or `merge` that stopped on a conflict, returning the
-/// conflicted paths.
+/// conflicted paths and the abort's failure.
 ///
 /// The paths are read from `git status --porcelain` *before* the abort,
 /// because the abort clears them (`ConflictFilesCapturedBeforeAbort`). The
@@ -193,14 +217,17 @@ pub(crate) fn abort_after_conflict(
     dir: &str,
     operation: &str,
     timeout: Duration,
-) -> Result<Vec<String>, String> {
-    let conflicted = match git_checked(runner, dir, &["status", "--porcelain"], timeout) {
+) -> ConflictAbort {
+    let files = match git_checked(runner, dir, &["status", "--porcelain"], timeout) {
         Ok(output) => Ok(parse_unmerged_files(&output)),
         Err(GitFailure::Exit(output)) => Err(format!("git status failed: {}", git_error(&output))),
         Err(GitFailure::Spawn(e)) => Err(format!("{COULD_NOT_RUN_GIT} for git status: {e:#}")),
     };
-    abort(runner, dir, operation, timeout);
-    conflicted
+    let abort_failure = abort(runner, dir, operation, timeout);
+    ConflictAbort {
+        files,
+        abort_failure,
+    }
 }
 
 /// Best-effort `git -C <repo> worktree prune`. Prune drops only admin records

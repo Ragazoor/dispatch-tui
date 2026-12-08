@@ -250,6 +250,7 @@ fn a_conflict_whose_files_cannot_be_listed_says_why() {
     let err = FinishError::RebaseConflict {
         branch: "task-1".to_string(),
         files: Err("git could not run".to_string()),
+        abort_failure: None,
     };
     assert_eq!(
         err.to_string(),

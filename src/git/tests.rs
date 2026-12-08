@@ -319,12 +319,42 @@ fn git_error_falls_back_when_stderr_is_empty() {
 }
 
 #[test]
-fn abort_issues_the_operations_abort_and_ignores_its_outcome() {
-    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail("no rebase")]);
+fn abort_issues_the_operations_abort() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::ok()]);
     let timeout = std::time::Duration::from_secs(3);
-    abort(&runner, "/wt", "rebase", timeout);
+    assert_eq!(abort(&runner, "/wt", "rebase", timeout), None);
     assert_eq!(argv(&runner), ["-C", "/wt", "rebase", "--abort"]);
     assert_eq!(runner.recorded_timeouts(), vec![Some(timeout)]);
+}
+
+#[test]
+fn an_abort_with_nothing_to_abort_is_no_failure() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
+        128,
+        "fatal: no rebase in progress?",
+    )]);
+    assert_eq!(abort(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT), None);
+}
+
+#[test]
+fn a_failed_abort_says_so() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
+        128,
+        "fatal: Unable to create '/wt/.git/index.lock': File exists.",
+    )]);
+    let failure = abort(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT).unwrap();
+    assert!(
+        failure.contains("`git rebase --abort` also failed"),
+        "{failure}"
+    );
+    assert!(failure.contains("index.lock"), "{failure}");
+}
+
+#[test]
+fn an_abort_git_cannot_run_says_so() {
+    let runner = MockProcessRunner::new(vec![Err(anyhow::anyhow!("timed out after 10s"))]);
+    let failure = abort(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT).unwrap();
+    assert!(failure.contains("timed out"), "{failure}");
 }
 
 #[test]
@@ -355,8 +385,9 @@ fn abort_after_conflict_reads_the_conflicts_before_aborting() {
         MockProcessRunner::ok(),
     ]);
     let timeout = std::time::Duration::from_secs(3);
-    let files = abort_after_conflict(&runner, "/wt", "merge", timeout);
-    assert_eq!(files.unwrap(), ["src/a.rs"]);
+    let conflict = abort_after_conflict(&runner, "/wt", "merge", timeout);
+    assert_eq!(conflict.files.unwrap(), ["src/a.rs"]);
+    assert_eq!(conflict.abort_failure, None);
     assert_eq!(
         runner.flattened_calls(),
         ["git -C /wt status --porcelain", "git -C /wt merge --abort"]
@@ -370,8 +401,8 @@ fn abort_after_conflict_still_aborts_when_status_cannot_run() {
         Err(anyhow::anyhow!("spawn failed")),
         MockProcessRunner::ok(),
     ]);
-    let files = abort_after_conflict(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT);
-    let error = files.unwrap_err();
+    let conflict = abort_after_conflict(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT);
+    let error = conflict.files.unwrap_err();
     assert!(error.contains("spawn failed"), "{error}");
     assert_eq!(runner.flattened_calls()[1], "git -C /wt rebase --abort");
 }
@@ -382,9 +413,22 @@ fn abort_after_conflict_names_a_status_that_exits_non_zero() {
         MockProcessRunner::fail("fatal: index file corrupt"),
         MockProcessRunner::ok(),
     ]);
-    let error = abort_after_conflict(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT).unwrap_err();
+    let error = abort_after_conflict(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT)
+        .files
+        .unwrap_err();
     assert!(error.contains("index file corrupt"), "{error}");
     assert_eq!(runner.flattened_calls()[1], "git -C /wt rebase --abort");
+}
+
+#[test]
+fn abort_after_conflict_returns_the_aborts_failure() {
+    let runner = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"UU src/a.rs\n"),
+        MockProcessRunner::fail_with_code(128, "fatal: index.lock exists"),
+    ]);
+    let conflict = abort_after_conflict(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT);
+    assert_eq!(conflict.files.unwrap(), ["src/a.rs"]);
+    assert!(conflict.abort_failure.unwrap().contains("index.lock"));
 }
 
 // --- ahead_behind (moved here from the removed repo_sync module) ---

@@ -87,6 +87,41 @@ fn finish_task_reports_a_failed_merge_abort() {
 }
 
 #[test]
+fn a_conflict_whose_abort_fails_says_the_worktree_is_mid_rebase() {
+    let (_calls, result) = run_finish(
+        &DispatchScript::finish()
+            .rebase_conflicts_in_stdout(&["src/main.rs"])
+            .rebase_abort_fails(),
+    );
+    let err = result.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            FinishError::RebaseConflict {
+                abort_failure: Some(_),
+                ..
+            }
+        ),
+        "{err}"
+    );
+    let message = err.to_string();
+    assert!(message.contains("rebase --abort"), "{message}");
+    assert!(message.contains("index.lock"), "{message}");
+    assert!(message.contains("still mid-rebase"), "{message}");
+    assert!(!message.contains("resolve and try again"), "{message}");
+}
+
+#[test]
+fn a_failed_rebase_whose_abort_fails_names_both() {
+    let (_calls, result) =
+        run_finish(&DispatchScript::finish().rebase_fails().rebase_abort_fails());
+    let message = result.unwrap_err().to_string();
+    assert!(message.starts_with("Rebase failed"), "{message}");
+    assert!(message.contains("rebase --abort"), "{message}");
+    assert!(message.contains("still mid-rebase"), "{message}");
+}
+
+#[test]
 fn finish_task_pull_fails() {
     let (_calls, result) = run_finish(&DispatchScript::finish().pull_fails());
     assert!(matches!(result.unwrap_err(), FinishError::Other(_)));

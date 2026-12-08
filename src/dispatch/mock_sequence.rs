@@ -477,6 +477,8 @@ struct Finish {
     /// Whether the `merge --abort` that follows exits non-zero.
     merge_abort_fails: bool,
     rebase: RebaseOutcome,
+    /// Whether the `rebase --abort` after a failed rebase exits non-zero.
+    rebase_abort_fails: bool,
     fast_forward: CallOutcome,
 }
 
@@ -611,6 +613,10 @@ impl Finish {
             Step::PullAbort if self.merge_abort_fails => (
                 None,
                 MockProcessRunner::fail("fatal: There is no merge to abort (MERGE_HEAD missing)."),
+            ),
+            Step::RebaseAbort if self.rebase_abort_fails => (
+                None,
+                MockProcessRunner::fail("fatal: Unable to create '.git/index.lock': File exists."),
             ),
             Step::RebaseAbort | Step::PullAbort => (None, MockProcessRunner::ok()),
             Step::FastForward => self
@@ -769,6 +775,7 @@ impl DispatchScript {
             pull_leaves_merge: true,
             merge_abort_fails: false,
             rebase: RebaseOutcome::Plain(CallOutcome::Ok),
+            rebase_abort_fails: false,
             fast_forward: CallOutcome::Ok,
         });
         script
@@ -905,6 +912,13 @@ impl DispatchScript {
     /// reported as `Other` — with no mid-rebase porcelain read.
     pub(crate) fn rebase_fails(mut self) -> Self {
         self.finish_mut().rebase = RebaseOutcome::Plain(CallOutcome::Fails);
+        self
+    }
+
+    /// The `rebase --abort` after a failed rebase exits non-zero, leaving the
+    /// worktree mid-rebase.
+    pub(crate) fn rebase_abort_fails(mut self) -> Self {
+        self.finish_mut().rebase_abort_fails = true;
         self
     }
 

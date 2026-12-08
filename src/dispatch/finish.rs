@@ -24,6 +24,8 @@ pub enum FinishError {
         branch: String,
         /// The conflicted files, or why `git status` could not list them.
         files: Result<Vec<String>, String>,
+        /// Why `git rebase --abort` failed, leaving the worktree mid-rebase.
+        abort_failure: Option<String>,
     },
     Other(String),
 }
@@ -40,13 +42,23 @@ impl std::fmt::Display for FinishError {
                 "Primary worktree at {path} has uncommitted changes ({}) — commit or stash them before session_wrap-up can rebase",
                 files.join(", ")
             ),
-            FinishError::RebaseConflict { branch, files } => {
+            FinishError::RebaseConflict {
+                branch,
+                files,
+                abort_failure,
+            } => {
                 let location = match files {
                     Ok(files) if files.is_empty() => String::new(),
                     Ok(files) => format!(" in {}", files.join(", ")),
                     Err(e) => format!(" (the conflicted files could not be listed: {e})"),
                 };
-                write!(f, "Rebase conflict on {branch}{location} — resolve and try again")
+                match abort_failure {
+                    None => write!(f, "Rebase conflict on {branch}{location} — resolve and try again"),
+                    Some(abort) => write!(
+                        f,
+                        "Rebase conflict on {branch}{location}, and {abort}{MID_REBASE}"
+                    ),
+                }
             }
             FinishError::Other(msg) => write!(f, "{msg}"),
         }
@@ -208,8 +220,11 @@ fn rebase_branch(
     let output = match git_checked(runner, worktree, &["rebase", base_branch], timeout) {
         Ok(_) => return Ok(()),
         Err(GitFailure::Spawn(e)) => {
-            abort(abort_runner, worktree, "rebase", timeout);
-            return Err(FinishError::Other(format!("Failed to run git rebase: {e}")));
+            let abort_failure = abort(abort_runner, worktree, "rebase", timeout);
+            return Err(FinishError::Other(with_rebase_abort_failure(
+                format!("Failed to run git rebase: {e}"),
+                abort_failure,
+            )));
         }
         Err(GitFailure::Exit(output)) => output,
     };
@@ -220,13 +235,31 @@ fn rebase_branch(
     // A conflict's files are read before the abort clears them
     // (`ConflictFilesCapturedBeforeAbort`); any other failure just aborts.
     if !is_conflict {
-        abort(abort_runner, worktree, "rebase", timeout);
-        return Err(FinishError::Other(format!("Rebase failed: {}", stderr)));
+        let abort_failure = abort(abort_runner, worktree, "rebase", timeout);
+        return Err(FinishError::Other(with_rebase_abort_failure(
+            format!("Rebase failed: {stderr}"),
+            abort_failure,
+        )));
     }
+    let conflict = abort_after_conflict(abort_runner, worktree, "rebase", timeout);
     Err(FinishError::RebaseConflict {
         branch: branch.to_string(),
-        files: abort_after_conflict(abort_runner, worktree, "rebase", timeout),
+        files: conflict.files,
+        abort_failure: conflict.abort_failure,
     })
+}
+
+/// What a report adds when the rebase abort failed.
+const MID_REBASE: &str =
+    " — the worktree is still mid-rebase: finish or abort the rebase there, then try again";
+
+/// [`with_abort_failure`] for the rebase abort, saying where that leaves the
+/// worktree.
+fn with_rebase_abort_failure(message: String, abort_failure: Option<String>) -> String {
+    with_abort_failure(
+        message,
+        abort_failure.map(|abort| format!("{abort}{MID_REBASE}")),
+    )
 }
 
 /// Step 5: fast-forward the base branch to the rebased branch.

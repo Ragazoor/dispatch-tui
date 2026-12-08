@@ -788,9 +788,13 @@ rule WrapUpRebase {
         -- the row's deadline (above). A subprocess that times out is simply one that
         -- failed, reported through the existing `other` error — no new failure
         -- variant. The one asymmetric case is the rebase abort: if it times
-        -- out the worktree is left mid-conflict, exactly as when the abort
-        -- fails for any other reason, and the rule already reports the
-        -- underlying conflict rather than the abort's fate.
+        -- out the worktree is left mid-rebase, exactly as when the abort
+        -- fails for any other reason. The report still names the underlying
+        -- failure (a conflict stays a conflict), and adds the abort's failure
+        -- and that the worktree is still mid-rebase, so the agent does not
+        -- just retry into a stopped rebase. An abort that git answers with
+        -- "no rebase in progress" had nothing to abort and is no failure: a
+        -- rebase that could not start leaves no rebase behind.
         --
         -- LOG LEVEL OF A FAILED REBASE. A conflict, a dirty repo root
         -- (DirtyPrimaryWorktree) and a repo root on another branch
