@@ -98,6 +98,13 @@ fn run_script_with_stderr(
     if let Some(id) = task_id {
         cmd.env("DISPATCH_TASK_ID", id);
     }
+    // Never the operator's data directory: a hook that resolves no task
+    // appends to hooks.log there. A test may put a file at `data` first.
+    let data = dir.join("data");
+    if !data.exists() {
+        std::fs::create_dir(&data).unwrap();
+    }
+    cmd.env("DISPATCH_DATA_DIR", &data);
     let mut child = cmd.spawn().unwrap();
     child
         .stdin
@@ -285,7 +292,31 @@ fn a_hook_that_resolves_no_task_exits_cleanly_and_says_so() {
         assert_eq!(code, Some(0), "{name}");
         assert_eq!(calls, "", "{name} delivered nothing");
         assert!(stderr.contains("no task id"), "{name} stderr: {stderr}");
+        let log = std::fs::read_to_string(dir.path().join("data/hooks.log")).unwrap_or_default();
+        assert!(
+            log.contains(&format!("{name}: no task id")) && log.contains(event),
+            "{name} hooks.log: {log}"
+        );
+        assert!(
+            log.contains(&repo.display().to_string()),
+            "{name} hooks.log: {log}"
+        );
     }
+}
+
+/// A hooks.log that cannot be written still lets the hook exit 0, and says so.
+#[test]
+fn a_hook_that_cannot_write_its_log_still_exits_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("data"), "not a directory").unwrap();
+    let repo = repo_on_branch(dir.path(), "no-id-here");
+    let input = payload(&repo, "Stop", "");
+    let (code, calls, stderr) =
+        run_script_with_stderr("task-status-hook", &input, None, 0, &repo, dir.path());
+    assert_eq!(code, Some(0));
+    assert_eq!(calls, "");
+    assert!(stderr.contains("no task id"), "stderr: {stderr}");
+    assert!(stderr.contains("cannot append"), "stderr: {stderr}");
 }
 
 #[test]

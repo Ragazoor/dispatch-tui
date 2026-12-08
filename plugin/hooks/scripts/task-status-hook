@@ -10,6 +10,17 @@
 
 set -euo pipefail
 
+# Says that no task id resolved, on stderr and in hooks.log in the data
+# directory, where the operator can read it (AHookThatResolvesNoTaskSaysSo).
+no_task() {
+    local line="task-status-hook: no task id from DISPATCH_TASK_ID, the branch or the cwd; $1"
+    local log="${DISPATCH_DATA_DIR:-${XDG_DATA_HOME:-${HOME:-}/.local/share}/dispatch}/hooks.log"
+    echo "$line" >&2
+    if ! printf '%s %s (cwd %s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$line" "${CWD:-?}" >>"$log"; then
+        echo "task-status-hook: cannot append to $log" >&2
+    fi
+}
+
 INPUT=$(cat)
 CWD=$(echo "$INPUT" | jq -r '.cwd // empty')
 EVENT=$(echo "$INPUT" | jq -r '.hook_event_name // empty')
@@ -55,7 +66,7 @@ fi
 if [ -z "$ID" ]; then
     # Exit 0: a non-zero exit would block the agent's Stop or tool call
     # (AHookThatResolvesNoTaskSaysSo in docs/specs/agent-health.allium).
-    echo "task-status-hook: no task id from DISPATCH_TASK_ID, the branch or the cwd; $EVENT not reported" >&2
+    no_task "$EVENT not reported"
     exit 0
 fi
 

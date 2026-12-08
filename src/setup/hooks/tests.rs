@@ -192,7 +192,13 @@ fn invoke_hook(
     use std::process::Stdio;
 
     // Strips `DISPATCH_*`: these tests resolve the task id from the branch.
+    // The data directory is the test's own: a hook that resolves no task
+    // appends to hooks.log there.
+    let data_dir = script_path
+        .parent()
+        .expect("the script sits in the test's temp dir");
     let mut child = script_command::plugin_script_command(script_path, path_env)
+        .env("DISPATCH_DATA_DIR", data_dir)
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

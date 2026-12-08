@@ -1446,8 +1446,14 @@ surface HookDelivery {
         -- branch's leading id, else a cwd path segment that starts with an
         -- id. When none gives one, the hook delivers nothing, exits 0 (a
         -- non-zero exit would block the agent's Stop or tool call) and
-        -- writes one line to stderr saying no task id resolved, so an agent
-        -- that stops reporting leaves a trace.
+        -- writes one line saying no task id resolved, so an agent that stops
+        -- reporting leaves a trace. The line goes to stderr and, with the
+        -- time and the hook's cwd, is appended to hooks.log in the data
+        -- directory (DISPATCH_DATA_DIR, else XDG_DATA_HOME/dispatch, else
+        -- ~/.local/share/dispatch): Claude Code does not show the stderr of
+        -- a hook that exits 0, so the file is the trace the operator reads.
+        -- A write that fails says so on stderr, and the hook still exits 0.
+        -- The file is only appended to; nothing trims it.
 
     @guarantee HooksWriteThroughTheBoard
         -- A hook delivers its event to the running board and never to the
