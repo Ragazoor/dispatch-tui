@@ -223,35 +223,6 @@ fn has_window_returns_false_on_nonzero_exit() {
     assert!(!result);
 }
 
-// --- has_window_or_assume_present ---
-
-#[test]
-fn has_window_or_assume_present_true_when_present() {
-    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"task-42\n")]);
-    assert!(has_window_or_assume_present(
-        &test_tmux_window("task-42"),
-        &mock
-    ));
-}
-
-#[test]
-fn has_window_or_assume_present_false_when_absent() {
-    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"other\n")]);
-    assert!(!has_window_or_assume_present(
-        &test_tmux_window("task-42"),
-        &mock
-    ));
-}
-
-#[test]
-fn has_window_or_assume_present_true_when_query_fails() {
-    let mock = MockProcessRunner::new(vec![Err(anyhow::anyhow!("tmux: command not found"))]);
-    assert!(has_window_or_assume_present(
-        &test_tmux_window("task-42"),
-        &mock
-    ));
-}
-
 // --- kill_window_if_present ---
 
 // --- is_window_absent_error ---

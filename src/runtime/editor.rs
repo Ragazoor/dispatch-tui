@@ -28,10 +28,9 @@ const POLL_INTERVAL: Duration = Duration::from_millis(300);
 /// Consecutive tmux query failures [`window_alive_with_bounded_retry`]
 /// tolerates before giving up and reporting "not alive".
 ///
-/// `tmux::has_window_or_assume_present` (query failure -> alive) is the right
-/// default for the other liveness call sites (`exec_check_window`) because
-/// those are periodic re-checks — a false
-/// "alive" there just delays detection by one tick. `watch_editor`'s loop
+/// Reading a query failure as "alive" is the right default for the tick's
+/// window check (`exec_batch_check_windows`) because it is a periodic
+/// re-check — a false "alive" there just delays detection by one tick. `watch_editor`'s loop
 /// below has no other exit condition, so treating a *permanently* broken
 /// tmux as alive forever would hang it indefinitely; bounding the retries
 /// keeps the "don't overreact to one blip" behaviour while still

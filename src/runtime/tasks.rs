@@ -767,27 +767,6 @@ impl TuiRuntime {
         false
     }
 
-    pub(super) fn exec_check_window(
-        &self,
-        id: TaskId,
-        seen: models::WindowSeen,
-    ) -> tokio::task::JoinHandle<()> {
-        let tx = self.msg_tx.clone();
-        let runner = self.runner.clone();
-
-        tokio::task::spawn_blocking(move || {
-            // A tmux query failure is treated as "still present" (see
-            // `has_window_or_assume_present`) so a transient hiccup never
-            // fires WindowGone and gets mistaken for a crashed agent.
-            if !tmux::has_window_or_assume_present(&seen.window, &*runner) {
-                notify(
-                    &tx,
-                    Message::Task(crate::tui::messages::TaskMessage::WindowGone(id, seen)),
-                );
-            }
-        })
-    }
-
     /// Check all task windows with a single `tmux list-windows -a` call,
     /// then send `WindowGone` for any task whose window is absent.
     pub(super) fn exec_batch_check_windows(
@@ -845,7 +824,7 @@ impl TuiRuntime {
     /// (docs/specs/dispatch.allium). `replacing` rides along so the handler can
     /// tell an untouched prefill from one the user has since typed over.
     ///
-    /// Fire-and-forget through `msg_tx`, like `exec_check_window` above, and
+    /// Fire-and-forget through `msg_tx`, like `exec_batch_check_windows` above, and
     /// that is the whole point rather than a style choice. The command drain
     /// awaits each handler in turn on the event loop, so awaiting the
     /// subprocess here would freeze the board — no frames, no keystrokes —

@@ -288,10 +288,6 @@ pub enum TaskCommand {
     /// [`crate::tui::messages::TaskMessage::CleanupSucceeded`], and the only
     /// write that forgets a worktree path on the retry-fresh path.
     ClearWorktreePointer(TaskId),
-    CheckWindow {
-        id: TaskId,
-        seen: crate::models::WindowSeen,
-    },
     /// Check all task windows in a single tmux list-windows call. Reduces N
     /// process forks per tick to 1.
     BatchCheckWindows {

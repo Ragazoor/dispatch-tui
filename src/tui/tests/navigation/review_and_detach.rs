@@ -17,7 +17,6 @@ fn tick_skips_already_stale_tasks() {
 
     let cmds = app.update(Message::System(crate::tui::messages::SystemMessage::Tick));
     // Tick should NOT re-emit PersistTask for already-stale tasks
-    // (only CheckWindow and RefreshFromDb expected)
     assert!(!cmds.iter().any(|c| matches!(
         c,
         Command::Task(crate::tui::commands::TaskCommand::Persist(_))
@@ -509,25 +508,4 @@ fn tick_without_split_does_not_check_pane() {
         c,
         Command::Split(crate::tui::commands::SplitCommand::CheckPaneExists { .. })
     )));
-}
-
-#[test]
-fn tick_skips_capture_for_split_pinned_task() {
-    let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-
-    // Pin task 4 in split mode
-    app.board.split.active = true;
-    app.board.split.right_pane_id = Some(test_pane_id("%42"));
-    app.board.split.pinned_task_id = Some(TaskId(4));
-
-    let cmds = app.update(Message::System(crate::tui::messages::SystemMessage::Tick));
-
-    // Should NOT emit CheckWindow for the pinned task (its window is a pane now)
-    assert!(
-        !cmds.iter().any(|c| matches!(
-            c,
-            Command::Task(crate::tui::commands::TaskCommand::CheckWindow { id: TaskId(4), .. })
-        )),
-        "split-pinned task should be excluded from CheckWindow"
-    );
 }

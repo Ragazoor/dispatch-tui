@@ -357,24 +357,6 @@ pub fn has_window(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<boo
         .any(|n| n == window.as_str()))
 }
 
-/// Whether `window` should be treated as alive: `true` when [`has_window`]
-/// finds it, but also `true` when the query itself fails.
-///
-/// A query failure (tmux not reachable, transient error) is deliberately
-/// mapped to "present" rather than "absent" — the caller of this helper uses
-/// the result to decide whether to treat a task's agent as crashed, and a
-/// false "absent" would trigger a spurious re-dispatch or crash notification
-/// from a hiccup that has nothing to do with the window's actual state. A
-/// destructive caller (`kill_window_if_present`) returns the query error
-/// instead of assuming either answer.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the name says it: an unreadable answer assumes the window is present"
-)]
-pub fn has_window_or_assume_present(window: &TmuxWindow, runner: &dyn ProcessRunner) -> bool {
-    has_window(window, runner).unwrap_or(true)
-}
-
 /// [`has_window`] for a caller about to destroy something: a failed check is
 /// an error naming the window, never a guess.
 pub fn window_is_there(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<bool> {
@@ -400,8 +382,8 @@ pub fn kill_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunner) -
 ///
 /// Only the stderr tmux prints when there is no server to ask counts as empty.
 /// Reading every non-zero exit as "no windows" made a transient failure look
-/// like a live window had vanished, bypassing the retry and assume-present
-/// paths ([`has_window_or_assume_present`]).
+/// like a live window had vanished, bypassing the retry and the callers that
+/// do nothing on a failed query.
 fn list_all(args: &[&str], runner: &dyn ProcessRunner) -> Result<Vec<String>> {
     let output = runner.run_with_timeout("tmux", args, SUBPROCESS_TIMEOUT)?;
     if !output.status.success() {
@@ -2041,8 +2023,7 @@ fn list_all_pane_ids(runner: &dyn ProcessRunner) -> Result<Vec<String>> {
 /// A query failure is an `Err`, never "gone": a timed-out listing says nothing
 /// about the pane, and reading it as closed would reset split mode while the
 /// pane is still joined. Callers that poll do nothing on `Err`, as
-/// `exec_check_window` does. Contrast [`has_window_or_assume_present`], which
-/// folds the failure into "present" for the same reason.
+/// `exec_batch_check_windows` does.
 pub fn pane_exists(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<bool> {
     list_all_pane_ids(runner).map(|ids| ids.iter().any(|id| id == pane_id.as_str()))
 }

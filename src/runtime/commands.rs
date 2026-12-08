@@ -242,10 +242,6 @@ async fn dispatch_task(
             rt.clear_worktree_pointer(id).await;
             vec![]
         }
-        CheckWindow { id, seen } => {
-            drop(rt.exec_check_window(id, seen));
-            vec![]
-        }
         BatchCheckWindows { windows } => {
             drop(rt.exec_batch_check_windows(windows));
             vec![]

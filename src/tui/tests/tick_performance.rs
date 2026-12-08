@@ -38,21 +38,6 @@ fn handle_tick_emits_one_batch_window_check_for_multiple_windowed_tasks() {
         batch_count, 1,
         "exactly one BatchCheckWindows command per tick, got {batch_count}"
     );
-
-    let individual_count = cmds
-        .iter()
-        .filter(|c| {
-            matches!(
-                c,
-                crate::tui::Command::Task(crate::tui::commands::TaskCommand::CheckWindow { .. })
-            )
-        })
-        .count();
-
-    assert_eq!(
-        individual_count, 0,
-        "no individual CheckWindow commands should be emitted when BatchCheckWindows is used"
-    );
 }
 
 #[test]

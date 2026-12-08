@@ -55,26 +55,6 @@ async fn dispatch_task_clear_subagents_drops_the_live_count() {
     );
 }
 
-#[tokio::test]
-async fn dispatch_task_check_window_reports_a_window_that_is_gone() {
-    let mut h = harness(MockProcessRunner::new(vec![
-        MockProcessRunner::ok_with_stdout(b"other-window\n"),
-    ]))
-    .await;
-
-    h.dispatch(Command::Task(TaskCommand::CheckWindow {
-        id: TaskId(1),
-        seen: crate::models::test_window_seen("gone-window", 1),
-    }))
-    .await;
-
-    assert!(matches!(
-        h.next_msg().await,
-        Message::Task(crate::tui::messages::TaskMessage::WindowGone(TaskId(1), w))
-            if w == crate::models::test_window_seen("gone-window", 1)
-    ));
-}
-
 /// The batch arm's distinguishing property: one tmux call for N windows, and
 /// a `WindowGone` for the absent one only.
 #[tokio::test]
