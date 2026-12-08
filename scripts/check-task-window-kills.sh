@@ -4,10 +4,11 @@
 # kill_task_window_if_present), which spare the user's shell in a split
 # leftover window. See "Leftover window" in docs/specs/split-pane.allium.
 #
-# A kill is a call of tmux::kill_window, kill_window_if_present,
-# kill_window_at (any kill_window* call) or kill_pane, an import that renames
-# one of them (`kill_window as close`), or a raw "kill-window", "kill-pane",
-# "kill-session" or "kill-server" argument. Two functions of one name in one
+# A kill is any mention of tmux::kill_window, kill_window_if_present,
+# kill_window_at (any kill_window* name) or kill_pane outside its definition:
+# a call, a function pointer (`let k = tmux::kill_window`) or an import, renamed
+# or not. A raw tmux argument is one too: "kill-" and any command ("kill-window",
+# "kill-ses"), or the abbreviations "killw" and "killp". Two functions of one name in one
 # file that both kill fail, since one allow entry would cover both. Each one is charged to the fn it sits in, as
 # path::fn; a function definition line is not a kill.
 #
@@ -62,7 +63,7 @@ hits=$(
             fn = s
             defs[fn]++
         }
-        /(^|[^A-Za-z0-9_])(kill_window[A-Za-z0-9_]*|kill_pane)(\(|[ \t]+as[ \t])|"kill-(window|pane|session|server)"/ {
+        /(^|[^A-Za-z0-9_])(kill_window[A-Za-z0-9_]*|kill_pane)([^A-Za-z0-9_]|$)|"kill(w|p|-[a-z]+)"/ {
             if ($0 ~ /fn[ \t]+(kill_window[A-Za-z0-9_]*|kill_pane)\(/) next
             key = FILENAME "::" (fn == "" ? "<top>" : fn)
             print key

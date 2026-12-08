@@ -37,6 +37,15 @@ for call in 'run(r, &["kill-session", "-t", s])' 'run(r, &["kill-server"])'; do
   rm "$tmp/src/service/bad.rs"
 done
 
+# A function pointer and tmux's command abbreviations are kills too.
+for call in 'let k = crate::tmux::kill_window; k(&w, &r)' 'let k = tmux::kill_pane; k(&p, &r)' \
+            'run(r, &["killw", "-t", t])' 'run(r, &["killp", "-t", t])' \
+            'run(r, &["kill-ses", "-t", s])'; do
+  case_file bad.rs "fn a() {\n    $call;\n}\n"
+  fails "$call"
+  rm "$tmp/src/service/bad.rs"
+done
+
 # An aliased import hides the verb's name from the call pattern.
 case_file alias.rs 'use crate::tmux::kill_window as close_window;\nfn a() {\n    close_window(&w, &r);\n}\n'
 fails "an aliased kill_window import"
