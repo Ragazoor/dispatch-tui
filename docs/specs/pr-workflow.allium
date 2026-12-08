@@ -791,8 +791,9 @@ rule WrapUpRebase {
         -- out the worktree is left mid-rebase, exactly as when the abort
         -- fails for any other reason. The report still names the underlying
         -- failure (a conflict stays a conflict), and adds the abort's failure
-        -- and that the worktree is still mid-rebase, so the agent does not
-        -- just retry into a stopped rebase. An abort that git answers with
+        -- and that the worktree is still mid-rebase (after a conflict) or may
+        -- still be (after any other failure, where the rebase may never have
+        -- started), so the agent does not just retry into a stopped rebase. An abort that git answers with
         -- "no rebase in progress" had nothing to abort and is no failure: a
         -- rebase that could not start leaves no rebase behind.
         --

@@ -329,11 +329,21 @@ fn abort_issues_the_operations_abort() {
 
 #[test]
 fn an_abort_with_nothing_to_abort_is_no_failure() {
-    let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(
-        128,
-        "fatal: no rebase in progress?",
-    )]);
-    assert_eq!(abort(&runner, "/wt", "rebase", SUBPROCESS_TIMEOUT), None);
+    for (operation, stderr) in [
+        ("rebase", "fatal: no rebase in progress"),
+        ("rebase", "fatal: No rebase in progress?"),
+        (
+            "merge",
+            "fatal: There is no merge to abort (MERGE_HEAD missing).",
+        ),
+    ] {
+        let runner = MockProcessRunner::new(vec![MockProcessRunner::fail_with_code(128, stderr)]);
+        assert_eq!(
+            abort(&runner, "/wt", operation, SUBPROCESS_TIMEOUT),
+            None,
+            "{stderr}"
+        );
+    }
 }
 
 #[test]

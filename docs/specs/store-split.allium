@@ -1458,8 +1458,9 @@ rule HostReportsSessionRequestFailed {
 
     @guidance
         -- report_session_request_failed. Also cancels the request's timer.
-        -- The host has already aborted a conflicted rebase
-        -- (pr-workflow.allium: WrapUpRebase); reason is the host's message,
+        -- The host has already aborted a conflicted rebase, or tried to and
+        -- says in the reason that the abort failed (pr-workflow.allium:
+        -- WrapUpRebase); reason is the host's message,
         -- naming the conflicted files on a conflict. Its own deadline stop
         -- reports through here too, with reason "deadline passed".
         --

@@ -152,7 +152,8 @@ pub(crate) fn abort(
 
 /// git's own words for an abort with no operation in progress.
 fn nothing_to_abort(stderr: &str) -> bool {
-    stderr.contains("no rebase in progress") || stderr.contains("There is no merge to abort")
+    let stderr = stderr.to_ascii_lowercase();
+    stderr.contains("no rebase in progress") || stderr.contains("there is no merge to abort")
 }
 
 /// What [`abort_after_conflict`] found and did.

@@ -249,16 +249,21 @@ fn rebase_branch(
     })
 }
 
-/// What a report adds when the rebase abort failed.
+/// What a conflict report adds when the rebase abort failed.
 const MID_REBASE: &str =
     " — the worktree is still mid-rebase: finish or abort the rebase there, then try again";
+
+/// What any other failed rebase adds when its abort failed: the rebase may
+/// never have started.
+const MAYBE_MID_REBASE: &str =
+    " — the worktree may still be mid-rebase: check it, finish or abort any rebase there, then try again";
 
 /// [`with_abort_failure`] for the rebase abort, saying where that leaves the
 /// worktree.
 fn with_rebase_abort_failure(message: String, abort_failure: Option<String>) -> String {
     with_abort_failure(
         message,
-        abort_failure.map(|abort| format!("{abort}{MID_REBASE}")),
+        abort_failure.map(|abort| format!("{abort}{MAYBE_MID_REBASE}")),
     )
 }
 

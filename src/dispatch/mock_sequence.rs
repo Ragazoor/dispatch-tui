@@ -479,6 +479,8 @@ struct Finish {
     rebase: RebaseOutcome,
     /// Whether the `rebase --abort` after a failed rebase exits non-zero.
     rebase_abort_fails: bool,
+    /// Whether that abort answers git's "no rebase in progress".
+    rebase_abort_finds_nothing: bool,
     fast_forward: CallOutcome,
 }
 
@@ -613,6 +615,10 @@ impl Finish {
             Step::PullAbort if self.merge_abort_fails => (
                 None,
                 MockProcessRunner::fail("fatal: There is no merge to abort (MERGE_HEAD missing)."),
+            ),
+            Step::RebaseAbort if self.rebase_abort_finds_nothing => (
+                None,
+                MockProcessRunner::fail_with_code(128, "fatal: no rebase in progress"),
             ),
             Step::RebaseAbort if self.rebase_abort_fails => (
                 None,
@@ -776,6 +782,7 @@ impl DispatchScript {
             merge_abort_fails: false,
             rebase: RebaseOutcome::Plain(CallOutcome::Ok),
             rebase_abort_fails: false,
+            rebase_abort_finds_nothing: false,
             fast_forward: CallOutcome::Ok,
         });
         script
@@ -919,6 +926,12 @@ impl DispatchScript {
     /// worktree mid-rebase.
     pub(crate) fn rebase_abort_fails(mut self) -> Self {
         self.finish_mut().rebase_abort_fails = true;
+        self
+    }
+
+    /// The `rebase --abort` after a failed rebase finds no rebase in progress.
+    pub(crate) fn rebase_abort_finds_nothing(mut self) -> Self {
+        self.finish_mut().rebase_abort_finds_nothing = true;
         self
     }
 

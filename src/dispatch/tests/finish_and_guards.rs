@@ -118,7 +118,19 @@ fn a_failed_rebase_whose_abort_fails_names_both() {
     let message = result.unwrap_err().to_string();
     assert!(message.starts_with("Rebase failed"), "{message}");
     assert!(message.contains("rebase --abort"), "{message}");
-    assert!(message.contains("still mid-rebase"), "{message}");
+    assert!(message.contains("may still be mid-rebase"), "{message}");
+}
+
+#[test]
+fn a_failed_rebase_with_nothing_to_abort_reports_only_the_rebase() {
+    let (_calls, result) = run_finish(
+        &DispatchScript::finish()
+            .rebase_fails()
+            .rebase_abort_finds_nothing(),
+    );
+    let message = result.unwrap_err().to_string();
+    assert!(message.starts_with("Rebase failed"), "{message}");
+    assert!(!message.contains("abort"), "{message}");
 }
 
 #[test]
