@@ -2365,6 +2365,15 @@ rule StopTheManagedStoreWhenStartupAborts {
         -- start does. An import already behaves this way for every abort
         -- (ImportBringsUpTheManagedStore).
         --
+        -- TWO RACING LAUNCHES CAN STILL LOSE THE STORE. When this launch
+        -- started the store, another launch can adopt it while it comes up.
+        -- If this launch then aborts (a signal, the start timing out), it
+        -- still stops its own child, so the second launch loses the store
+        -- it adopted. That launch shows a store error, and the operator
+        -- relaunches. This rule accepts that: the race needs two launches
+        -- in the same few seconds, and a store left behind by a failed
+        -- launch would cost more.
+        --
         -- An abort after a publish was sent stops the store as before,
         -- adopted or not: the publish may have changed what the store runs.
         --
