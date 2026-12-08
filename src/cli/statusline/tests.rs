@@ -82,6 +82,15 @@ fn model_only_write_over_an_unreadable_snapshot_writes_nothing() {
     std::fs::write(&path, "{not json").unwrap();
     assert!(!record_snapshot(MODEL_ONLY, &path, 5));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{not json");
+    assert_only_the_snapshot(tmp.path());
+}
+
+fn assert_only_the_snapshot(dir: &Path) {
+    let entries: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(entries, ["rate-limits.json"], "{entries:?}");
 }
 
 #[test]
@@ -100,6 +109,7 @@ fn a_windowed_write_older_than_the_published_windows_writes_nothing() {
     assert!(record_snapshot(PAYLOAD, &path, 50));
     let older = r#"{"rate_limits":{"five_hour":{"used_percentage":99.0,"resets_at":100}}}"#;
     assert!(!record_snapshot(older, &path, 30));
+    assert_only_the_snapshot(tmp.path());
     let snap = read_snapshot(&path);
     assert_eq!(snap.captured_at, 50);
     assert_eq!(snap.five_hour.unwrap().used_percentage, 23.5);

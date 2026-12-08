@@ -838,8 +838,11 @@ surface StatusLineDecorator {
 
     @guarantee SnapshotWrittenWhenEitherFieldPresent
         -- The snapshot is published when the payload carries subscription
-        -- windows, a model display_name, or both. Only when both are absent
-        -- is nothing written. This is why API-key and cloud-provider auth
+        -- windows, a model display_name, or both. When both are absent nothing
+        -- is written; nor is anything when a model-only write finds the
+        -- published snapshot unreadable (ModelOnlyWriteKeepsTheWindows), or a
+        -- windowed write finds newer windows published
+        -- (OlderWindowsNeverReplaceNewer). This is why API-key and cloud-provider auth
         -- sessions — which report a model but never rate_limits — still get a
         -- snapshot with the model populated, rather than nothing at all.
 

@@ -57,8 +57,9 @@ pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
 /// concurrently. With a fixed temp name, writer A could rename bytes that writer
 /// B had truncated and partially written, publishing a torn value attributed to
 /// the wrong writer. With a unique temp file, each writer only ever renames its
-/// own complete bytes, so "last rename wins" is true — and since all writers
-/// report the same account-global value, that is the correct outcome.
+/// own complete bytes, so the last rename wins — and since all writers report
+/// the same account-global value, that is the correct outcome, once `decide`
+/// has kept older windows from replacing newer ones.
 fn write_atomically(
     path: &Path,
     decide: impl FnOnce(anyhow::Result<Option<BudgetSnapshot>>) -> Option<BudgetSnapshot>,
