@@ -30,6 +30,17 @@ git reset -q --hard base
 commit three "feat: three" >/dev/null
 passes "$f" base HEAD "an edit to a new version"
 rejects "$f" no-such-ref HEAD "an unresolvable base"
+
+# Going back two versions undoes two commits; the message must name both.
+git reset -q --hard base
+three="$(commit three "feat: three")"
+git branch base3
+commit one "revert: undo ${two:0:7}" >/dev/null
+rejects "$f" base3 HEAD "a revert that names one of the two commits it undoes"
+grep -qF "does not name ${three:0:7}" "$tmp/out" || fail "the report does not name ${three:0:7}: $(cat "$tmp/out")"
+git reset -q --hard base3
+commit one "revert: undo ${three:0:7} and ${two:0:7}" >/dev/null
+passes "$f" base3 HEAD "a revert that names every commit it undoes"
 cd "$tmp"
 
 # Replays on a shared clone, so the rebuilt commits stay out of the repository.
@@ -51,7 +62,7 @@ deliberate() {
     rebuilt="$(git -C "$c" commit-tree "$commit^{tree}" -p "$commit^" -m "refactor: undo $names")"
     passes "$c" "$commit^" "$rebuilt" "$commit with a message naming $names"
 }
-deliberate 7996baf8 "ba27b5e"
+deliberate 7996baf8 "ba27b5e 32dc6ad"
 deliberate c63bba8f "5f115b8 7a95245 a993cc0"
 deliberate 29d20646 "64b761b"
 echo "test-check-silent-revert: ok"

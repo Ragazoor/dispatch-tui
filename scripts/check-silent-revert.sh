@@ -5,8 +5,8 @@
 # For each non-merge commit C in <base>..<head> and each file F that C modifies:
 # take F's last ${DEPTH} versions before C (git log -n DEPTH C^ -- F). C
 # fails when its blob of F equals one of those versions' blobs but not C^'s,
-# unless C's message names the commit right after that version in F's history
-# (its first seven hex digits, any case). A deliberate revert names it.
+# unless C's message names every commit that changed F after that version (each
+# one's first seven hex digits, any case). A deliberate revert names them all.
 #
 # Why: a commit built by hand on a moved main (558d96f2, after a wrap-up rebase
 # conflict) restored old code and the old tests together, so every other gate
@@ -42,7 +42,8 @@ for c in $commits; do
     while read -r _ _ par cur _ f; do
         [ -n "$f" ] && [ "$cur" != "$par" ] || continue
         versions="$(g log -n "$DEPTH" --raw --no-abbrev --format=%H "$c^" -- "$f")"
-        newer=""
+        # The commits that changed f after the version being walked, newest first.
+        undone=()
         v=""
         while read -r first _ _ blob _; do
             case "$first" in
@@ -50,17 +51,19 @@ for c in $commits; do
                 ?*) v="$first"; continue ;;
                 *) continue ;;
             esac
-            if [ -n "$newer" ] && [ "$blob" = "$cur" ]; then
-                short="${newer:0:7}"
+            if [ "${#undone[@]}" -gt 0 ] && [ "$blob" = "$cur" ]; then
                 [ -n "$msg" ] || msg="$(g log -1 --format=%B "$c")"
-                if ! grep -qiF "$short" <<<"$msg"; then
-                    echo "${c:0:8} puts $f back to its version before ${newer:0:8}," \
-                        "and its message does not name $short"
-                    failed=1
-                fi
+                for u in "${undone[@]}"; do
+                    short="${u:0:7}"
+                    if ! grep -qiF "$short" <<<"$msg"; then
+                        echo "${c:0:8} puts $f back to a version that undoes ${u:0:8}," \
+                            "and its message does not name $short"
+                        failed=1
+                    fi
+                done
                 break
             fi
-            newer="$v"
+            undone+=("$v")
         done <<<"$versions"
     done <<<"$changes"
 done
