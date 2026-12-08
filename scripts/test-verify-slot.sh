@@ -119,6 +119,27 @@ out="$(VERIFY_SLOT_MAX_WAIT=soon "$SLOT" sh -c 'echo ran' 2>&1)" || st=$?
 echo go >"$WORKDIR/release3.fifo"
 wait "$holder"
 
+# 5b. With no host file the count is the cores over 8 jobs, at least 1: with
+# that many slots held, a run reports them all busy.
+rm "$COUNT"
+want=$(($(nproc) / 8))
+[ "$want" -ge 1 ] || want=1
+mkdir -p "$XDG_RUNTIME_DIR/dispatch-verify-slots"
+held=()
+i=0
+while [ "$i" -lt "$want" ]; do
+    exec {fd}>>"$XDG_RUNTIME_DIR/dispatch-verify-slots/slot.$i"
+    flock -n "$fd" || fail "default count: could not hold slot $i"
+    held+=("$fd")
+    i=$((i + 1))
+done
+st=0
+out="$(VERIFY_SLOT_MAX_WAIT=0 "$SLOT" sh -c 'echo ran' 2>&1)" || st=$?
+[ "$st" -eq 3 ] || fail "default count: expected exit 3 with $want slots held, got $st: $out"
+case "$out" in *"all $want busy"*) ;; *) fail "default count: expected $want slots: $out" ;; esac
+for fd in "${held[@]}"; do exec {fd}>&-; done
+echo 1 >"$COUNT"
+
 # 6. verify.sh takes VERIFY_SLOT_LEVEL only from the slot process that started
 # it. A copy of verify.sh runs beside the real slot script and stubs that say
 # what ran.
