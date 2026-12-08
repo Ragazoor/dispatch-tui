@@ -203,13 +203,14 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         epic_id: i64,
         keep: &std::collections::HashSet<&str>,
+        held: &std::collections::HashSet<&str>,
         ingest_host: &str,
     ) -> Result<(), String> {
         for task in Self::feed_tasks_in_epic(tables, epic_id, keep) {
             // KeepWorkedOnFeedTask, as the module: only an untouched task goes.
             if module::left_feed_is_deleted(&task) {
                 self.delete_feed_task(tables, task, ingest_host)?;
-            } else {
+            } else if !module::left_feed_is_held(&task, held) {
                 self.keep_left_feed_task(tables, task, ingest_host)?;
             }
         }
@@ -312,6 +313,7 @@ impl MemoryReducerCaller {
         items: Vec<module::FeedTaskUpsertItem>,
         created_by: &str,
         delete_absent: bool,
+        held: &std::collections::HashSet<&str>,
         ingest_host: &str,
     ) -> ReducerOutcome {
         if !tables.epics.contains_key(&epic_id) {
@@ -330,7 +332,7 @@ impl MemoryReducerCaller {
             let keep: std::collections::HashSet<&str> =
                 items.iter().map(|i| i.external_id.as_str()).collect();
             if let Err(why) =
-                self.delete_stale_feed_tasks_in_epic(tables, epic_id, &keep, ingest_host)
+                self.delete_stale_feed_tasks_in_epic(tables, epic_id, &keep, held, ingest_host)
             {
                 return ReducerOutcome::Refused(why);
             }
@@ -595,6 +597,7 @@ impl module::IngestStore for TablesIngest<'_> {
         items: Vec<module::FeedTaskUpsertItem>,
         created_by: &str,
         delete_absent: bool,
+        held: &HashSet<&str>,
     ) -> Result<(), String> {
         match self.caller.upsert_feed_tasks_inner(
             self.tables,
@@ -602,6 +605,7 @@ impl module::IngestStore for TablesIngest<'_> {
             items,
             created_by,
             delete_absent,
+            held,
             &self.host,
         ) {
             ReducerOutcome::Refused(why) => Err(why),
@@ -613,9 +617,10 @@ impl module::IngestStore for TablesIngest<'_> {
         &mut self,
         epic_id: i64,
         keep: &HashSet<&str>,
+        held: &HashSet<&str>,
     ) -> Result<(), String> {
         self.caller
-            .delete_stale_feed_tasks_in_epic(self.tables, epic_id, keep, &self.host)
+            .delete_stale_feed_tasks_in_epic(self.tables, epic_id, keep, held, &self.host)
     }
 
     fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {

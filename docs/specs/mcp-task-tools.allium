@@ -3171,22 +3171,24 @@ surface McpTaskTools {
     @guarantee ReviewTasksAreNotWrappedUp
         -- A review-tagged task is refused, whatever its status and whatever
         -- action is asked for. Such a task has no wrap-up to perform: it ends
-        -- when its PR merges, or when the agent hands it back to the user and
+        -- when its PR merges or closes (approving it does not end it:
+        -- feeds.allium, ApprovedReviewStaysOpen), or when the agent hands it
+        -- back to the user and
         -- the user takes it over. Nothing is committed, rebased, or PR'd on
         -- its behalf, so every one of the three actions would be a no-op that
         -- still spent an exit token.
         --
-        -- What cleans it up is the FEED's stale pass (feeds.allium:
-        -- AppendOnlyFeed's counterpart — a card whose PR has merged stops
-        -- being emitted and is deleted on the next poll), not
+        -- What finishes it is the FEED's stale pass (feeds.allium:
+        -- KeepWorkedOnFeedTask — a card whose PR has merged or closed stops
+        -- being emitted and moves to done on the next poll), not
         -- pr-workflow.allium's PollPrStatus. PollPrStatus filters on
         -- status = review with a pr-typed url, and a review task never
         -- reaches that pair: the only rule that sets it is the terminal
         -- ExitSessionViaMcp patch, which this guarantee makes unreachable.
         -- So a review task lives its whole life in running.
         --
-        -- That also bounds the claim. A feed-created review task is cleaned
-        -- up; a review task dispatched by hand is not, and after this refusal
+        -- That also bounds the claim. A feed-created review task is finished
+        -- by its feed; a review task dispatched by hand is not, and after this refusal
         -- nothing the agent can call releases its worktree or tmux window —
         -- the user closes it from the TUI. The limit is named rather than
         -- implying an auto-clean that only some of these tasks get.

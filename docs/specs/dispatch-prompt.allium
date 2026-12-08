@@ -565,8 +565,9 @@ rule RenderReleasePrRunbook {
         -- run (EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots). The
         -- trailing block is reduced to
         -- {learning_tools_instruction} alone, as for the other two review
-        -- runbooks: the task ends when its PR merges or the user takes it
-        -- over, never through /wrap-up (ReviewTasksAreNotWrappedUp in
+        -- runbooks: the task ends when its PR merges or closes (approving it
+        -- does not end it: feeds.allium, ApprovedReviewStaysOpen) or the user
+        -- takes it over, never through /wrap-up (ReviewTasksAreNotWrappedUp in
         -- mcp-task-tools.allium).
 }
 

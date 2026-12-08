@@ -333,6 +333,54 @@ fn an_identical_emission_writes_nothing_on_any_feed_shape() {
     }
 }
 
+/// `feeds.allium: ExcludeFromReviews`, `ApprovedReviewStaysOpen`, through the
+/// reducer: a review task in review is held while its PR is approved and
+/// open, and moves to done once the PR leaves the emission.
+#[test]
+fn an_approved_review_in_progress_stays_until_its_pr_leaves() {
+    let store = Store::new();
+    let epic = feed_epic(&store, "Reviews", 0);
+    let row = store.epic(epic);
+    store.db().epics().id().update(Epic {
+        feed_role: "reviews-parent".into(),
+        ..row
+    });
+    store.register_host_for(HOST_A, "alice");
+    let run = |signals: &[&str]| {
+        let mut item = feed_item("pr-1", "pr-1", "backlog");
+        item.url = "https://github.com/org/repo/pull/1".into();
+        item.url_type = "pr".into();
+        let items = if signals.is_empty() {
+            vec![]
+        } else {
+            vec![FeedIngestItem {
+                item,
+                signals: signals.iter().map(|s| s.to_string()).collect(),
+            }]
+        };
+        store
+            .call("alice", |ctx| {
+                ingest_feed(ctx, epic, items, false, CREATOR.into(), HOST_A.into())
+            })
+            .expect("ingest_feed");
+    };
+    run(&["team-request"]);
+    let id = by_external_id(&store, "pr-1")[0].id;
+    store
+        .call("alice", |ctx| {
+            patch_task(ctx, id, status_patch("review"), "operator".to_string())
+        })
+        .expect("to review");
+
+    run(&["reviewed", "approved"]);
+    assert_eq!(store.task(id).status, "review");
+    assert!(!store.task(id).left_feed);
+
+    run(&[]);
+    assert_eq!(store.task(id).status, "done");
+    assert!(store.task(id).left_feed);
+}
+
 /// An existing non-null url always wins over whatever the item carries; url
 /// and url_type move together, never one without the other.
 #[test]

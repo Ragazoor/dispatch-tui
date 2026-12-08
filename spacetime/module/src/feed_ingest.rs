@@ -72,11 +72,13 @@ pub trait IngestStore {
         items: Vec<FeedTaskUpsertItem>,
         created_by: &str,
         delete_absent: bool,
+        held: &HashSet<&str>,
     ) -> Result<(), String>;
     fn delete_stale_feed_tasks_in_epic(
         &mut self,
         epic_id: i64,
         keep: &HashSet<&str>,
+        held: &HashSet<&str>,
     ) -> Result<(), String>;
     fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String>;
     fn recalculate_epic_chain(&mut self, epic_id: i64);
@@ -141,15 +143,17 @@ impl IngestStore for ReducerStore<'_> {
         items: Vec<FeedTaskUpsertItem>,
         created_by: &str,
         delete_absent: bool,
+        held: &HashSet<&str>,
     ) -> Result<(), String> {
-        upsert_feed_tasks_inner(self.0, epic_id, items, created_by, delete_absent, &self.1)
+        upsert_feed_tasks_inner(self.0, epic_id, items, created_by, delete_absent, held, &self.1)
     }
     fn delete_stale_feed_tasks_in_epic(
         &mut self,
         epic_id: i64,
         keep: &HashSet<&str>,
+        held: &HashSet<&str>,
     ) -> Result<(), String> {
-        delete_stale_feed_tasks_in_epic(self.0, epic_id, keep, &self.1)
+        delete_stale_feed_tasks_in_epic(self.0, epic_id, keep, held, &self.1)
     }
     fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {
         delete_all_feed_tasks_in_epic(self.0, epic_id, &self.1)
@@ -257,7 +261,7 @@ fn ingest_flat(
     if !additive {
         store.drop_closed_retired(epic.id, &external_ids(&items));
     }
-    store.upsert_feed_tasks(epic.id, upsert_items(items), created_by, !additive)?;
+    store.upsert_feed_tasks(epic.id, upsert_items(items), created_by, !additive, &HashSet::new())?;
     store.recalculate_epic_chain(epic.id);
     Ok(())
 }
@@ -336,7 +340,7 @@ fn ingest_grouped(
     // otherwise remove a task still waiting to move to a later group.
     for (sub_id, group) in targets {
         moved_from.remove(&sub_id);
-        store.upsert_feed_tasks(sub_id, group, created_by, !additive)?;
+        store.upsert_feed_tasks(sub_id, group, created_by, !additive, &HashSet::new())?;
         store.recalculate_epic_chain(sub_id);
     }
     for source in moved_from {
@@ -348,10 +352,10 @@ fn ingest_grouped(
             .iter()
             .filter(|s| !group_names.contains(s.title.as_str()))
         {
-            store.upsert_feed_tasks(sub.id, Vec::new(), created_by, true)?;
+            store.upsert_feed_tasks(sub.id, Vec::new(), created_by, true, &HashSet::new())?;
             store.recalculate_epic_chain(sub.id);
         }
-        store.upsert_feed_tasks(epic.id, Vec::new(), created_by, true)?;
+        store.upsert_feed_tasks(epic.id, Vec::new(), created_by, true, &HashSet::new())?;
         store.recalculate_epic_chain(epic.id);
     }
     Ok(())
@@ -382,14 +386,16 @@ fn retired_without_task<'a>(
 }
 
 /// Delete stale feed tasks in every direct child epic of `parent`, keeping
-/// only `keep`. Manual tasks (`external_id` empty) are always preserved.
+/// only `keep` and leaving a worked-on task `held` names where it is.
+/// Manual tasks (`external_id` empty) are always preserved.
 fn delete_stale_in_children(
     store: &mut impl IngestStore,
     parent: i64,
     keep: &HashSet<&str>,
+    held: &HashSet<&str>,
 ) -> Result<(), String> {
     for child in store.child_epics(parent) {
-        store.delete_stale_feed_tasks_in_epic(child.id, keep)?;
+        store.delete_stale_feed_tasks_in_epic(child.id, keep, held)?;
     }
     Ok(())
 }
@@ -642,6 +648,12 @@ fn ingest_role_routed(
         store.drop_closed_retired(parent.id, &external_ids(&items));
     }
 
+    let held_ids: Vec<String> = items
+        .iter()
+        .filter(|i| held_by_approval(&i.signals))
+        .map(|i| i.item.external_id.clone())
+        .collect();
+    let held: HashSet<&str> = held_ids.iter().map(String::as_str).collect();
     let items: Vec<FeedIngestItem> = items
         .into_iter()
         .filter(|i| !excluded_from_reviews(&i.signals))
@@ -660,7 +672,7 @@ fn ingest_role_routed(
     } = routed;
 
     for (sub, group) in groups {
-        store.upsert_feed_tasks(sub, group, created_by, !additive)?;
+        store.upsert_feed_tasks(sub, group, created_by, !additive, &held)?;
     }
     // `feeds.allium: ReviewTaskModelIsSetByRole`: a PR inserted this cycle
     // takes its role's model. A refresh or a move writes none, so a model
@@ -685,9 +697,9 @@ fn ingest_role_routed(
     }
     if !additive {
         let keep: HashSet<&str> = all_external_ids.iter().map(String::as_str).collect();
-        delete_stale_in_children(store, parent.id, &keep)?;
+        delete_stale_in_children(store, parent.id, &keep, &held)?;
         for &sub in &roles {
-            delete_stale_in_children(store, sub, &keep)?;
+            delete_stale_in_children(store, sub, &keep, &held)?;
         }
         // A reviews parent holds no feed task directly: whatever is left on it
         // is a merged stray or a duplicate of a routed copy, removed whatever

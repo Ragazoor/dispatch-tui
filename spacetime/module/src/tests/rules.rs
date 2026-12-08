@@ -257,6 +257,18 @@ fn own_authored_and_settled_approved_prs_are_excluded() {
 }
 
 #[test]
+fn only_a_settled_approval_holds_a_worked_on_review() {
+    assert!(held_by_approval(&sig(&["approved"])));
+    assert!(held_by_approval(&sig(&["approved", "reviewed", "author-bot"])));
+    assert!(!held_by_approval(&sig(&[])));
+    assert!(!held_by_approval(&sig(&["reviewed"])));
+    assert!(!held_by_approval(&sig(&["author-me", "approved"])));
+    for s in ["direct-request", "team-request"] {
+        assert!(!held_by_approval(&sig(&["approved", s])), "{s}");
+    }
+}
+
+#[test]
 fn a_feed_item_url_names_its_repo_group() {
     assert_eq!(
         repo_name_from_url("https://github.com/org/my-repo/pull/42"),

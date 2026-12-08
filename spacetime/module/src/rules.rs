@@ -909,6 +909,14 @@ pub fn excluded_from_reviews(signals: &[String]) -> bool {
     has("approved") && !has("direct-request") && !has("team-request")
 }
 
+/// Whether [`excluded_from_reviews`] drops the item for rule 2 alone (a
+/// settled approval, not the user's own PR), so a running or review task for
+/// it is held where it is (`feeds.allium: ExcludeFromReviews`,
+/// `ApprovedReviewStaysOpen`).
+pub fn held_by_approval(signals: &[String]) -> bool {
+    excluded_from_reviews(signals) && !signals.iter().any(|x| x == "author-me")
+}
+
 /// The role a PR's signals route it to: one of [`ROLE_MY_REVIEWS`],
 /// [`ROLE_TEAM_REVIEWS`], [`ROLE_BOTS`]. Total, first match wins.
 ///

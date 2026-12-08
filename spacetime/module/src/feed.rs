@@ -238,19 +238,21 @@ pub fn refreshed_feed_task(existing: &Task, item: &FeedTaskUpsertItem, now: Stri
 
 /// The stale pass of `feeds.allium: UpsertFeedTasks` for one epic: every
 /// task in `epic_id` whose `external_id` is set and not in `keep` has left
-/// the feed. An untouched (backlog) one is deleted; a worked-on one is kept
-/// in done ([`keep_left_feed_task`]). Shared by [`upsert_feed_tasks_inner`]'s
+/// the feed. An untouched (backlog) one is deleted; one [`left_feed_is_held`]
+/// names is left alone; any other is kept in done ([`keep_left_feed_task`]).
+/// Shared by [`upsert_feed_tasks_inner`]'s
 /// single-epic pass and `feed_ingest.rs`'s per-child-epic loop.
 pub(crate) fn delete_stale_feed_tasks_in_epic(
     ctx: &ReducerContext,
     epic_id: i64,
     keep: &std::collections::HashSet<&str>,
+    held: &std::collections::HashSet<&str>,
     ingest_host: &str,
 ) -> Result<(), String> {
     for task in feed_tasks_in_epic(ctx, epic_id, keep) {
         if left_feed_is_deleted(&task) {
             delete_feed_task(ctx, task, ingest_host)?;
-        } else {
+        } else if !left_feed_is_held(&task, held) {
             keep_left_feed_task(ctx, task, ingest_host)?;
         }
     }
@@ -308,6 +310,13 @@ fn delete_feed_task(ctx: &ReducerContext, task: Task, ingest_host: &str) -> Resu
 /// kept (`KeepWorkedOnFeedTask`). Shared with the board's in-memory caller.
 pub fn left_feed_is_deleted(task: &Task) -> bool {
     task.status == BACKLOG && !task.left_feed
+}
+
+/// `feeds.allium: ApprovedReviewStaysOpen`: a running or review task whose
+/// item the cycle holds (an approved PR still open) is not treated as left.
+/// Shared with the board's in-memory caller.
+pub fn left_feed_is_held(task: &Task, held: &std::collections::HashSet<&str>) -> bool {
+    (task.status == RUNNING || task.status == REVIEW) && held.contains(task.external_id.as_str())
 }
 
 /// `feeds.allium: KeepWorkedOnFeedTask`'s decision for a feed task whose
@@ -382,6 +391,7 @@ pub(crate) fn upsert_feed_tasks_inner(
     items: Vec<FeedTaskUpsertItem>,
     created_by: &str,
     delete_absent: bool,
+    held: &std::collections::HashSet<&str>,
     ingest_host: &str,
 ) -> Result<(), String> {
     if ctx.db.epics().id().find(epic_id).is_none() {
@@ -397,7 +407,7 @@ pub(crate) fn upsert_feed_tasks_inner(
     if delete_absent {
         let keep: std::collections::HashSet<&str> =
             items.iter().map(|i| i.external_id.as_str()).collect();
-        delete_stale_feed_tasks_in_epic(ctx, epic_id, &keep, ingest_host)?;
+        delete_stale_feed_tasks_in_epic(ctx, epic_id, &keep, held, ingest_host)?;
     }
     Ok(())
 }

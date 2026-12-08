@@ -292,8 +292,8 @@ async fn role_routed_removes_existing_task_for_own_authored_pr() {
     .await;
 }
 
-/// Rule 2: the user approves a PR they had been reviewing. The card goes away
-/// on the next poll rather than lingering until the PR merges.
+/// Rule 2: the user approves a PR whose card nobody dispatched. The untouched
+/// card goes away on the next poll rather than lingering until the PR merges.
 #[tokio::test]
 async fn role_routed_removes_existing_task_for_approved_pr() {
     assert_newly_excluded_pr_loses_its_task(

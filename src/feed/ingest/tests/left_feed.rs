@@ -243,33 +243,187 @@ async fn additive_cycle_keeps_a_worked_on_task_where_it_is() {
     assert_eq!(reread(&db, task.id).await.status, TaskStatus::Running);
 }
 
-/// The role-routed path judges "left" against the filtered set: an approved
-/// PR (ExcludeFromReviews) has left, so a worked-on review moves to done.
-#[tokio::test]
-async fn approved_review_moves_to_done_on_the_role_routed_path() {
-    let db = Arc::new(Store::open_in_memory().unwrap());
+/// A role-routed reviews parent holding one dispatched review for `pr-1`,
+/// first emitted with `first`. Returns the parent and the task.
+async fn routed_review_of_pr_1(db: &Store, first: Vec<Signal>) -> (EpicId, Task) {
     let parent = db.create_epic("Reviews", "", None).await.unwrap();
-    let requested = vec![make_signal_item("pr-1", PR_1, vec![Signal::TeamRequest])];
-    run_role_routed_feed_sync(&*db, parent.id, entries(&requested, &[""], &["main"]))
+    let items = vec![make_signal_item("pr-1", PR_1, first)];
+    run_role_routed_feed_sync(db, parent.id, entries(&items, &[""], &["main"]))
         .await
         .unwrap();
-    let team = role_sub_epic(&db, parent.id, FeedRole::TeamReviews).await;
-    let task = db.list_tasks_for_epic(team).await.remove(0);
-    dispatch(&db, task.id).await;
+    let mut tasks = Vec::new();
+    for role in [FeedRole::MyReviews, FeedRole::TeamReviews, FeedRole::Bots] {
+        tasks.extend(
+            db.list_tasks_for_epic(role_sub_epic(db, parent.id, role).await)
+                .await,
+        );
+    }
+    let task = tasks.remove(0);
+    dispatch(db, task.id).await;
+    (parent.id, task)
+}
 
-    let approved = vec![make_signal_item("pr-1", PR_1, vec![Signal::Approved])];
-    let outcome = run_role_routed_feed_sync(&*db, parent.id, entries(&approved, &[""], &["main"]))
+async fn poll_routed(db: &Store, parent: EpicId, items: Vec<FeedItem>) {
+    let n = items.len();
+    run_role_routed_feed_sync(db, parent, entries(&items, &vec![""; n], &vec!["main"; n]))
         .await
         .unwrap();
+}
 
-    assert!(outcome.removed.is_empty(), "got {:?}", outcome.removed);
+async fn close_rows(db: &Store, task: TaskId) -> usize {
+    db.session_requests()
+        .await
+        .into_iter()
+        .filter(|r| r.task_id == task && r.kind == SessionRequestKind::Close)
+        .count()
+}
+
+/// `ExcludeFromReviews: ApprovedReviewStaysOpen`: approving a PR whose review
+/// is running leaves the task where it is, window open, until the PR leaves
+/// the emission (merged or closed).
+#[tokio::test]
+async fn approved_review_stays_open_until_its_pr_merges() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let (parent, task) = routed_review_of_pr_1(&db, vec![Signal::TeamRequest]).await;
+
+    let approved = vec![make_signal_item(
+        "pr-1",
+        PR_1,
+        vec![Signal::Reviewed, Signal::Approved],
+    )];
+    poll_routed(&db, parent, approved.clone()).await;
+    poll_routed(&db, parent, approved).await;
+
+    let held = reread(&db, task.id).await;
+    assert_eq!(held.status, TaskStatus::Running);
+    assert!(held.tmux_window.is_some(), "the agent window stays open");
+    assert_eq!(close_rows(&db, task.id).await, 0);
+
+    poll_routed(&db, parent, vec![]).await;
+
     assert_eq!(reread(&db, task.id).await.status, TaskStatus::Done);
+    assert_eq!(close_rows(&db, task.id).await, 1);
+}
 
-    // Review re-requested: the same card returns to backlog.
-    run_role_routed_feed_sync(&*db, parent.id, entries(&requested, &[""], &["main"]))
-        .await
-        .unwrap();
+/// A held review sits in a role sub-epic that still receives other PRs, so
+/// that sub-epic's own stale pass also sees it absent: it stays too.
+#[tokio::test]
+async fn approved_review_stays_open_beside_other_prs_in_its_sub_epic() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let (parent, task) = routed_review_of_pr_1(&db, vec![Signal::Reviewed]).await;
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Review),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+
+    poll_routed(
+        &db,
+        parent,
+        vec![
+            make_signal_item("pr-1", PR_1, vec![Signal::Reviewed, Signal::Approved]),
+            make_signal_item(
+                "pr-2",
+                "https://github.com/org/repo/pull/2",
+                vec![Signal::Reviewed],
+            ),
+        ],
+    )
+    .await;
+
+    assert_eq!(reread(&db, task.id).await.status, TaskStatus::Review);
+}
+
+/// A review requested again on a held card finds it where it was: nothing
+/// moves.
+#[tokio::test]
+async fn rerequested_review_on_a_held_card_leaves_it_where_it_is() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let (parent, task) = routed_review_of_pr_1(&db, vec![Signal::TeamRequest]).await;
+    poll_routed(
+        &db,
+        parent,
+        vec![make_signal_item(
+            "pr-1",
+            PR_1,
+            vec![Signal::Reviewed, Signal::Approved],
+        )],
+    )
+    .await;
+
+    poll_routed(
+        &db,
+        parent,
+        vec![make_signal_item(
+            "pr-1",
+            PR_1,
+            vec![Signal::Reviewed, Signal::Approved, Signal::TeamRequest],
+        )],
+    )
+    .await;
+
+    let task = reread(&db, task.id).await;
+    assert_eq!(task.status, TaskStatus::Running);
+    assert!(task.tmux_window.is_some());
+}
+
+/// Only running and review tasks are held: a review the user already marked
+/// done is kept as before, so a re-request reopens it.
+#[tokio::test]
+async fn done_review_is_kept_on_approval_and_reopens_on_rerequest() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let (parent, task) = routed_review_of_pr_1(&db, vec![Signal::TeamRequest]).await;
+    db.patch_task(
+        task.id,
+        &TaskPatch::new().status(TaskStatus::Done),
+        &crate::models::ChangeActor::Operator,
+    )
+    .await
+    .unwrap();
+
+    poll_routed(
+        &db,
+        parent,
+        vec![make_signal_item(
+            "pr-1",
+            PR_1,
+            vec![Signal::Reviewed, Signal::Approved],
+        )],
+    )
+    .await;
+    let kept = reread(&db, task.id).await;
+    assert_eq!(kept.status, TaskStatus::Done);
+
+    poll_routed(
+        &db,
+        parent,
+        vec![make_signal_item("pr-1", PR_1, vec![Signal::TeamRequest])],
+    )
+    .await;
     assert_eq!(reread(&db, task.id).await.status, TaskStatus::Backlog);
+}
+
+/// Only rule 2 holds: a PR that turns out to be the user's own is not review
+/// work, approved or not, so its running task moves to done.
+#[tokio::test]
+async fn own_authored_review_is_not_held_even_when_approved() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let (parent, task) = routed_review_of_pr_1(&db, vec![Signal::DirectRequest]).await;
+
+    poll_routed(
+        &db,
+        parent,
+        vec![make_signal_item(
+            "pr-1",
+            PR_1,
+            vec![Signal::AuthorMe, Signal::Approved],
+        )],
+    )
+    .await;
+
+    assert_eq!(reread(&db, task.id).await.status, TaskStatus::Done);
 }
 
 /// A grouped feed keeps a worked-on task in its repo sub-epic.
