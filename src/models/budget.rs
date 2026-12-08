@@ -124,11 +124,17 @@ impl BudgetSnapshot {
         self.five_hour.is_some() || self.seven_day.is_some()
     }
 
-    /// What to publish over `published`: this snapshot, given `published`'s
-    /// windows and their capture time when it has none of its own, or nothing
-    /// when its own windows are older than `published`'s
-    /// (observability.allium: OlderWindowsNeverReplaceNewer).
-    pub fn over(self, published: Option<&Self>) -> Option<Self> {
+    /// What to publish over the snapshot read as `published`: this snapshot,
+    /// given `published`'s windows and their capture time when it has none
+    /// of its own; nothing when its own windows are older than
+    /// `published`'s, or when it has none and `published` could not be read
+    /// (observability.allium: ModelOnlyWriteKeepsTheWindows,
+    /// OlderWindowsNeverReplaceNewer).
+    pub fn over(self, published: anyhow::Result<Option<Self>>) -> Option<Self> {
+        let published = match published {
+            Ok(published) => published,
+            Err(_) => return self.has_windows().then_some(self),
+        };
         let Some(p) = published.filter(|p| p.has_windows()) else {
             return Some(self);
         };

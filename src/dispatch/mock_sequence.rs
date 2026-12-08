@@ -477,10 +477,8 @@ struct Finish {
     /// Whether the `merge --abort` that follows exits non-zero.
     merge_abort_fails: bool,
     rebase: RebaseOutcome,
-    /// Whether the `rebase --abort` after a failed rebase exits non-zero.
-    rebase_abort_fails: bool,
-    /// Whether that abort answers git's "no rebase in progress".
-    rebase_abort_finds_nothing: bool,
+    /// How the `rebase --abort` after a failed rebase answers.
+    rebase_abort: RebaseAbortOutcome,
     fast_forward: CallOutcome,
 }
 
@@ -614,17 +612,22 @@ impl Finish {
             Step::PullMergeProbe => (None, MockProcessRunner::fail("")),
             Step::PullAbort if self.merge_abort_fails => (
                 None,
-                MockProcessRunner::fail("fatal: There is no merge to abort (MERGE_HEAD missing)."),
-            ),
-            Step::RebaseAbort if self.rebase_abort_finds_nothing => (
-                None,
-                MockProcessRunner::fail_with_code(128, "fatal: no rebase in progress"),
-            ),
-            Step::RebaseAbort if self.rebase_abort_fails => (
-                None,
                 MockProcessRunner::fail("fatal: Unable to create '.git/index.lock': File exists."),
             ),
-            Step::RebaseAbort | Step::PullAbort => (None, MockProcessRunner::ok()),
+            Step::RebaseAbort => match self.rebase_abort {
+                RebaseAbortOutcome::Ok => (None, MockProcessRunner::ok()),
+                RebaseAbortOutcome::Fails => (
+                    None,
+                    MockProcessRunner::fail(
+                        "fatal: Unable to create '.git/index.lock': File exists.",
+                    ),
+                ),
+                RebaseAbortOutcome::NothingInProgress => (
+                    None,
+                    MockProcessRunner::fail_with_code(128, "fatal: no rebase in progress"),
+                ),
+            },
+            Step::PullAbort => (None, MockProcessRunner::ok()),
             Step::FastForward => self
                 .fast_forward
                 .response(failure_stderr(Step::FastForward)),
@@ -712,6 +715,15 @@ enum ReusedBranch {
 /// Holds configuration only — no responses — so it stays usable for
 /// [`Self::index_of`] and [`Self::assert_matches`] after [`Self::runner`] has
 /// built the queue.
+/// How a finish's `git rebase --abort` answers.
+#[derive(Clone, Copy)]
+enum RebaseAbortOutcome {
+    Ok,
+    Fails,
+    /// git's "no rebase in progress": the rebase never started.
+    NothingInProgress,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct DispatchScript {
     default_branch: Option<&'static str>,
@@ -781,8 +793,7 @@ impl DispatchScript {
             pull_leaves_merge: true,
             merge_abort_fails: false,
             rebase: RebaseOutcome::Plain(CallOutcome::Ok),
-            rebase_abort_fails: false,
-            rebase_abort_finds_nothing: false,
+            rebase_abort: RebaseAbortOutcome::Ok,
             fast_forward: CallOutcome::Ok,
         });
         script
@@ -925,13 +936,13 @@ impl DispatchScript {
     /// The `rebase --abort` after a failed rebase exits non-zero, leaving the
     /// worktree mid-rebase.
     pub(crate) fn rebase_abort_fails(mut self) -> Self {
-        self.finish_mut().rebase_abort_fails = true;
+        self.finish_mut().rebase_abort = RebaseAbortOutcome::Fails;
         self
     }
 
     /// The `rebase --abort` after a failed rebase finds no rebase in progress.
     pub(crate) fn rebase_abort_finds_nothing(mut self) -> Self {
-        self.finish_mut().rebase_abort_finds_nothing = true;
+        self.finish_mut().rebase_abort = RebaseAbortOutcome::NothingInProgress;
         self
     }
 

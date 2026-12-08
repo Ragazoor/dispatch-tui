@@ -197,13 +197,7 @@ pub(crate) fn abort_merge_if_in_progress(
             ))
         }
     }
-    match git_checked(runner, dir, &["merge", "--abort"], timeout) {
-        Ok(_) => None,
-        Err(failure) => Some(format!(
-            "`git merge --abort` also failed: {}",
-            failure.detail()
-        )),
-    }
+    abort(runner, dir, "merge", timeout)
 }
 
 /// Abort a `rebase` or `merge` that stopped on a conflict, returning the

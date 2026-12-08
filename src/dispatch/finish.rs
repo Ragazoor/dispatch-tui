@@ -217,15 +217,15 @@ fn rebase_branch(
     abort_runner: &dyn ProcessRunner,
     timeout: Duration,
 ) -> FinishResult {
+    let aborted = |message: String| {
+        FinishError::Other(with_rebase_abort_failure(
+            message,
+            abort(abort_runner, worktree, "rebase", timeout),
+        ))
+    };
     let output = match git_checked(runner, worktree, &["rebase", base_branch], timeout) {
         Ok(_) => return Ok(()),
-        Err(GitFailure::Spawn(e)) => {
-            let abort_failure = abort(abort_runner, worktree, "rebase", timeout);
-            return Err(FinishError::Other(with_rebase_abort_failure(
-                format!("Failed to run git rebase: {e}"),
-                abort_failure,
-            )));
-        }
+        Err(GitFailure::Spawn(e)) => return Err(aborted(format!("Failed to run git rebase: {e}"))),
         Err(GitFailure::Exit(output)) => output,
     };
     let stderr = stderr_str(&output);
@@ -235,11 +235,7 @@ fn rebase_branch(
     // A conflict's files are read before the abort clears them
     // (`ConflictFilesCapturedBeforeAbort`); any other failure just aborts.
     if !is_conflict {
-        let abort_failure = abort(abort_runner, worktree, "rebase", timeout);
-        return Err(FinishError::Other(with_rebase_abort_failure(
-            format!("Rebase failed: {stderr}"),
-            abort_failure,
-        )));
+        return Err(aborted(format!("Rebase failed: {stderr}")));
     }
     let conflict = abort_after_conflict(abort_runner, worktree, "rebase", timeout);
     Err(FinishError::RebaseConflict {
