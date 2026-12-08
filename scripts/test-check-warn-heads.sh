@@ -127,6 +127,14 @@ if (cd "$WORKDIR" && bash "$CHECKER" >/dev/null 2>&1); then
     failures=$((failures + 1))
 fi
 
+# A src/ with no .rs file to scan fails too: nothing was checked.
+mkdir -p "$WORKDIR/src"
+printf 'not rust\n' >"$WORKDIR/src/notes.txt"
+if (cd "$WORKDIR" && bash "$CHECKER" >/dev/null 2>&1); then
+    echo "FAIL: a src/ with no .rs file passed" >&2
+    failures=$((failures + 1))
+fi
+
 if ((failures > 0)); then
     echo "test-check-warn-heads: $failures assertion(s) failed" >&2
     exit 1

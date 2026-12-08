@@ -21,6 +21,10 @@
 set -euo pipefail
 
 [ -d src ] || { echo "check-warn-heads: no src/ directory; run from the repo root" >&2; exit 1; }
+if [ -z "$(find src -name '*.rs' -type f -print -quit)" ]; then
+    echo "check-warn-heads: no .rs file under src/; nothing was scanned" >&2
+    exit 1
+fi
 
 hits=$(find src -name '*.rs' -type f -exec perl -e '
 use strict; use warnings;
