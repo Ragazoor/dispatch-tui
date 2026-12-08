@@ -288,8 +288,10 @@ contract RouteSignals {
 -- == Rule 2: settled approval ==
 --
 -- The user has already approved the PR and nobody has asked them to look
--- again. There is no review work left to do, so the card must not appear at
--- all — not in my_reviews, and not in team_reviews or bots either. This
+-- again. There is no new review work, so no card is created for it — not
+-- in my_reviews, and not in team_reviews or bots either — and an untouched
+-- one is removed. (A review already in progress stays: see APPROVED IS NOT
+-- FINISHED below.) This
 -- mirrors rule 1's shape deliberately: the question "is this review work for
 -- me" is answered once, before routing, rather than separately per sub-epic.
 --
@@ -2101,8 +2103,8 @@ rule UpsertFeedTasks {
         -- ONLY UNTOUCHED TASKS ARE REMOVED. A task still in backlog is one
         -- nobody worked on, and it goes. A task anywhere else — running,
         -- review or done — is one the user worked on, and deleting it would
-        -- erase the record of that work the moment the PR merged or the
-        -- PR merged. It is kept, in done (KeepWorkedOnFeedTask). A running or
+        -- erase the record of that work the moment the PR merged. It is
+        -- kept, in done (KeepWorkedOnFeedTask). A running or
         -- review task whose item is held (an approved PR still open) is
         -- left exactly as it is (ApprovedReviewStaysOpen).
         if not additive:
@@ -2990,7 +2992,10 @@ rule NewReviewRequestIsSignalled {
     -- as the insert.
     -- A task REOPENED by UpsertFeedTasks' coming-back clause (a done task
     -- with left_feed whose item is back — a review requested again) is
-    -- signalled the same way: it is new review work, not a refresh.
+    -- signalled the same way: it is new review work, not a refresh. A
+    -- review requested again on a card held through an approval
+    -- (ExcludeFromReviews: ApprovedReviewStaysOpen) is neither: the card
+    -- never left, so it is a refresh and gets no mark.
     ensures:
         for item in items where route(item.signals) in {my_reviews, team_reviews}:
             for task in inserted_or_reopened_tasks(epic, items)

@@ -1038,3 +1038,150 @@ fn memory_caller_keeps_a_kept_card_moved_to_backlog_and_refuses_a_bad_item() {
         assert!(task_of(&rows_mem, "bad-1").is_none());
     });
 }
+
+/// `feeds.allium: ExcludeFromReviews`, `ApprovedReviewStaysOpen`: on both
+/// sides a review in progress is held while its PR is approved and open, and
+/// moves to done once the PR leaves the emission.
+#[test]
+fn an_approved_review_in_progress_is_held_like_the_real_module() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+
+    let instance = Instance::published("memory-caller-approved-held");
+
+    let rows_real = Arc::new(SharedRows::new());
+    let rows_mem = Arc::new(SharedRows::new());
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    runtime.block_on(async move {
+        let connector = Arc::new(SpacetimeSdkConnector::new(
+            instance.database(),
+            rows_real.clone(),
+        ));
+        let accepted = connector
+            .connect(&instance.host(), None)
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        let mem = MemoryReducerCaller::new(rows_mem.clone(), clock)
+            .with_sender(accepted.identity.clone())
+            .with_identity_rules();
+        connector
+            .subscribe(&SubscriptionRequest::new(
+                accepted.identity.clone(),
+                "host-a",
+            ))
+            .await
+            .unwrap_or_else(|e| panic!("subscribe: {e}"));
+        let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
+        register_profiles(&real, &mem, &accepted.identity).await;
+        let identity = accepted.identity.clone();
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            caller
+                .register_host("host-a".into(), String::new(), identity.clone())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+
+        let mut woken = rows_real.changed();
+        macro_rules! wait_for {
+            ($cond:expr) => {
+                tokio::time::timeout(Duration::from_secs(10), async {
+                    while !$cond {
+                        woken.changed().await.expect("subscription must deliver");
+                    }
+                })
+                .await
+                .unwrap_or_else(|_| panic!("real store never reached the expected state"))
+            };
+        }
+
+        let parent = bindings::Epic {
+            title: "Reviews".into(),
+            feed_role: "reviews-parent".into(),
+            feed_command: "gh-reviews".into(),
+            feed_interval_secs: 60,
+            created_by: identity.clone(),
+            ..blank_epic()
+        };
+        let root = real.create_epic(parent.clone()).await.unwrap().0;
+        wait_for!(rows_real.epic(EpicId(root)).is_some());
+        mem.align_next_epic_id(root);
+        assert_eq!(mem.create_epic(parent).await.unwrap().0, root);
+
+        let pr = "https://github.com/org/repo/pull/1";
+        let ingest = |signals: &'static [&'static str]| {
+            let real = &real;
+            let mem = &mem;
+            let identity = identity.clone();
+            async move {
+                let items = if signals.is_empty() {
+                    vec![]
+                } else {
+                    vec![ingest_item("pr-1", pr, signals)]
+                };
+                real.ingest_feed(
+                    EpicId(root),
+                    items.clone(),
+                    false,
+                    identity.clone(),
+                    "host-a".into(),
+                )
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+                mem.ingest_feed(EpicId(root), items, false, identity, "host-a".into())
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+            }
+        };
+        let status_of = |rows: &SharedRows| {
+            rows.tasks()
+                .into_iter()
+                .find(|t| t.external_id.as_deref() == Some("pr-1"))
+                .map(|t| t.status)
+        };
+        let id_of = |rows: &SharedRows| {
+            rows.tasks()
+                .into_iter()
+                .find(|t| t.external_id.as_deref() == Some("pr-1"))
+                .unwrap()
+                .id
+        };
+
+        ingest(&["team-request"]).await;
+        wait_for!(status_of(&rows_real).is_some());
+        let review = bindings::TaskPatch {
+            status: Some("review".into()),
+            sub_status: Some("awaiting_review".into()),
+            ..blank_task_patch()
+        };
+        for (caller, id) in [
+            (&real as &dyn ReducerCaller, id_of(&rows_real)),
+            (&mem as &dyn ReducerCaller, id_of(&rows_mem)),
+        ] {
+            caller
+                .patch_task(id, review.clone(), "operator".into())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        wait_for!(status_of(&rows_real) == Some(TaskStatus::Review));
+
+        // Approved, still open: held in review on both sides.
+        ingest(&["reviewed", "approved"]).await;
+        assert_eq!(status_of(&rows_mem), Some(TaskStatus::Review));
+        // The PR leaves: done on both sides. Reaching done proves the held
+        // cycle wrote no left_feed mark, which would have stopped this move.
+        ingest(&[]).await;
+        assert_eq!(status_of(&rows_mem), Some(TaskStatus::Done));
+        wait_for!(status_of(&rows_real) == Some(TaskStatus::Done));
+    });
+}

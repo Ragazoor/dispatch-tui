@@ -306,6 +306,10 @@ impl MemoryReducerCaller {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "mirrors the module's upsert_feed_tasks_inner, one argument per argument"
+    )]
     pub(super) fn upsert_feed_tasks_inner(
         &self,
         tables: &mut Tables,
