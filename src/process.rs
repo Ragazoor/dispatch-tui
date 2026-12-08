@@ -230,7 +230,7 @@ pub(crate) fn non_interactive_env(
 /// The locale pinned for one program. git alone gets `LC_ALL=C`: callers tell
 /// its outcomes apart by its stderr wording (`crate::git::origin_github_repo`,
 /// `crate::dispatch::git_output`), which a translated git words otherwise.
-pub(crate) fn locale_env(program: &str) -> &'static [(&'static str, &'static str)] {
+fn locale_env(program: &str) -> &'static [(&'static str, &'static str)] {
     if program == "git" {
         &[("LC_ALL", "C")]
     } else {
