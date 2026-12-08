@@ -131,7 +131,14 @@ impl TaskService {
         if self.deadline_passed(&request) {
             return self.report_failure(&request, DEADLINE_PASSED, false).await;
         }
-        let task = match crate::service::read_task(&*self.db, request.task_id).await {
+        let task = match self
+            .read_claimed_task(
+                request.task_id,
+                request.deadline,
+                self.db.dispatch_request_changes(),
+            )
+            .await
+        {
             Ok(task) => task,
             Err(e) => {
                 return self
@@ -268,6 +275,32 @@ impl TaskService {
                     request,
                     "a host report got no answer, sending it again: {what}: {error:#}"
                 );
+            }
+        }
+    }
+
+    /// `dispatch.allium: AClaimedRowsTaskWaitsForTheStore`: read the task a
+    /// claimed row names. A miss on incomplete rows waits for the rows to be
+    /// seeded and reads again, until `deadline`. `changes` wakes the wait;
+    /// take it before calling.
+    pub(super) async fn read_claimed_task(
+        &self,
+        id: crate::models::TaskId,
+        deadline: chrono::DateTime<chrono::Utc>,
+        mut changes: tokio::sync::watch::Receiver<u64>,
+    ) -> Result<crate::models::Task, crate::service::ServiceError> {
+        loop {
+            match crate::service::read_task(&*self.db, id).await {
+                Err(crate::service::ServiceError::RowsIncomplete) => {
+                    tracing::info!(
+                        task_id = id.0,
+                        "the claimed row's task read missed on incomplete rows; waiting for the store"
+                    );
+                    if !self.wait_for_seeded_rows(deadline, &mut changes).await {
+                        return Err(crate::service::ServiceError::RowsIncomplete);
+                    }
+                }
+                read => return read,
             }
         }
     }

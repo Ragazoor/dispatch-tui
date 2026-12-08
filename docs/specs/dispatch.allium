@@ -161,6 +161,21 @@ contract DispatchRequestServing {
         -- The done report of a rebase (pr-workflow.allium: WrapUpRebase)
         -- follows the same rule.
 
+    @invariant AClaimedRowsTaskWaitsForTheStore
+        -- == A task read that says nothing ==
+        -- After its claim is accepted the host reads the row's task. A miss
+        -- while this board's rows are not complete (sync.allium: "A read by
+        -- id says which it was") says nothing about the task: the claim was
+        -- just written, so a reconnect in that window is the likely cause.
+        -- The host waits until the rows are seeded and reads again, as often
+        -- as the miss repeats, until the row's deadline. A read that finds
+        -- the task goes on to provision; a miss on complete rows fails the
+        -- row at once with "task deleted". At the deadline the host reports
+        -- failed with "the shared store is not connected or its rows have
+        -- not all arrived", not "deadline passed": the reason says why no
+        -- work started. The rebase of a wrap_up row (pr-workflow.allium:
+        -- WrapUpRebase) reads its task the same way.
+
     @invariant ARefusedReportTearsDown
         -- == A refused dispatched report ==
         -- Whatever refused it — the row failed under this host (below), the

@@ -1754,3 +1754,103 @@ async fn serving_a_close_row_of_a_feed_task_kills_the_window_and_leaves_the_pr()
     assert_eq!(calls.len(), 2, "{calls:?}");
     assert!(calls[1].contains("kill-window"), "{calls:?}");
 }
+
+// ===========================================================================
+// The task read after the claim: AClaimedRowsTaskWaitsForTheStore
+// ===========================================================================
+
+/// Request a wrap_up rebase of `task`, drop the task's row from this board's
+/// unseeded view and serve the row on a spawned task. Comes back once the
+/// claim has landed: the host's read then missed on incomplete rows and it is
+/// waiting (the in-memory caller never suspends, so nothing runs between the
+/// claim and the wait).
+async fn serve_rebase_with_the_task_undelivered(
+    fx: &Fx,
+    task: TaskId,
+    runner: Arc<dyn ProcessRunner>,
+) -> (
+    tokio::task::JoinHandle<crate::service::ServedSession>,
+    SessionRequestId,
+) {
+    let svc = fx.svc(runner);
+    let id = asked(svc.request_wrap_up(task, WrapUpMode::Rebase).await.unwrap());
+    let row = fx.row(id).await;
+    fx.rows.remove_task(task);
+    let served = tokio::spawn(async move { svc.serve_session_request(row).await });
+    while fx.row(id).await.state == SessionRequestState::Requested {
+        tokio::task::yield_now().await;
+    }
+    (served, id)
+}
+
+/// A reconnect right after the claim: the task read misses on incomplete
+/// rows, the host waits for the rows to be seeded, reads the task again and
+/// rebases.
+#[tokio::test]
+async fn a_rebase_whose_task_read_misses_on_incomplete_rows_waits_for_the_seeded_rows() {
+    let fx = fx();
+    let task = fx.running_task().await;
+
+    let (served, id) = serve_rebase_with_the_task_undelivered(
+        &fx,
+        task,
+        DispatchScript::finish().no_remote().shared_runner(),
+    )
+    .await;
+    assert_eq!(
+        fx.row(id).await.state,
+        SessionRequestState::Running,
+        "nothing is reported while the rows are incomplete"
+    );
+    let patch = crate::sync::encode::task_patch(&store::TaskPatch::new().description("again"));
+    fx.caller
+        .patch_task(task, patch, "operator".to_string())
+        .await
+        .unwrap();
+    assert!(
+        fx.rows.task(task).is_some(),
+        "the write delivered the task row"
+    );
+    fx.rows.mark_seeded();
+    let served = served.await.unwrap();
+
+    assert!(matches!(served.outcome, SessionOutcome::Done), "{served:?}");
+    assert_eq!(fx.row(id).await.state, SessionRequestState::Done);
+}
+
+/// The rows are not seeded before the row's deadline: the host fails the row
+/// with the reason that says why no git step ran.
+#[tokio::test]
+async fn a_rebase_whose_task_read_misses_until_the_deadline_fails_the_row() {
+    let fx = fx();
+    let task = fx.running_task().await;
+    let runner = Arc::new(MockProcessRunner::new(vec![]));
+
+    let (served, id) = serve_rebase_with_the_task_undelivered(&fx, task, runner.clone()).await;
+    let deadline = fx
+        .row(id)
+        .await
+        .deadline
+        .expect("a wrap_up row has a deadline");
+    fx.clock
+        .advance(deadline - crate::clock::Clock::now(&fx.clock) + chrono::Duration::seconds(1));
+    // Waking the host: it reads the clock before the rows.
+    fx.rows.mark_seeded();
+    let served = served.await.unwrap();
+
+    assert!(
+        !matches!(served.outcome, SessionOutcome::Done),
+        "{served:?}"
+    );
+    let row = fx.row(id).await;
+    assert_eq!(row.state, SessionRequestState::Failed);
+    assert_eq!(
+        row.reason.as_deref(),
+        Some(crate::service::ROWS_NOT_COMPLETE)
+    );
+    assert!(
+        runner.recorded_calls().is_empty(),
+        "{:?}",
+        runner.recorded_calls()
+    );
+}

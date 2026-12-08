@@ -1230,3 +1230,136 @@ async fn a_report_refused_until_the_deadline_is_torn_down() {
     );
     assert!(killed_a_window(&runner), "{:?}", runner.flattened_calls());
 }
+
+// ===========================================================================
+// The task read after the claim: AClaimedRowsTaskWaitsForTheStore
+// ===========================================================================
+
+/// Request a dispatch of `task`, drop the task's row from this board's
+/// unseeded view and serve the row on a spawned task. Comes back once the
+/// claim has landed: the host's read then missed on incomplete rows and it is
+/// waiting (the in-memory caller never suspends, so nothing runs between the
+/// claim and the wait).
+async fn serve_with_the_task_undelivered(
+    fx: &Fx,
+    task: &Task,
+    runner: Arc<dyn ProcessRunner>,
+) -> (tokio::task::JoinHandle<ServedDispatch>, DispatchRequestId) {
+    let id = requested(
+        fx.svc(MockProcessRunner::unused())
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap(),
+    );
+    let row = fx.row(id).await;
+    fx.rows.remove_task(task.id);
+    let svc = fx.svc(runner);
+    let served = tokio::spawn(async move { svc.serve_dispatch_request(row).await });
+    while fx.row(id).await.state == DispatchRequestState::Requested {
+        tokio::task::yield_now().await;
+    }
+    (served, id)
+}
+
+/// The store delivers the task row again, as a reseed would.
+async fn redeliver(fx: &Fx, task: TaskId) {
+    let patch = crate::sync::encode::task_patch(&store::TaskPatch::new().description("again"));
+    fx.caller
+        .patch_task(task, patch, "operator".to_string())
+        .await
+        .unwrap();
+    assert!(
+        fx.rows.task(task).is_some(),
+        "the write delivered the task row"
+    );
+}
+
+/// A reconnect right after the claim: the task read misses on incomplete
+/// rows, the host waits for the rows to be seeded, reads the task again and
+/// provisions.
+#[tokio::test]
+async fn a_task_read_on_incomplete_rows_waits_for_the_seeded_rows() {
+    let fx = fx();
+    let (task, _repo) = fx.backlog_task(None).await;
+
+    let (served, id) =
+        serve_with_the_task_undelivered(&fx, &task, DispatchScript::dispatch().shared_runner())
+            .await;
+    assert_eq!(
+        fx.row(id).await.state,
+        DispatchRequestState::Provisioning,
+        "nothing is reported while the rows are incomplete"
+    );
+    redeliver(&fx, task.id).await;
+    fx.rows.mark_seeded();
+    let outcome = served.await.unwrap();
+
+    assert!(
+        matches!(outcome, ServedDispatch::Dispatched(_)),
+        "the second read finds the task, got {outcome:?}"
+    );
+    assert_eq!(fx.row(id).await.state, DispatchRequestState::Dispatched);
+}
+
+/// The rows are not seeded before the row's deadline: the host fails the row
+/// with the reason that says why no work started, and runs nothing.
+#[tokio::test]
+async fn a_task_read_on_incomplete_rows_until_the_deadline_fails_the_row() {
+    let fx = fx();
+    let (task, _repo) = fx.backlog_task(None).await;
+    let runner = Arc::new(MockProcessRunner::new(vec![]));
+
+    let (served, id) = serve_with_the_task_undelivered(&fx, &task, runner.clone()).await;
+    let deadline = fx.row(id).await.deadline;
+    fx.clock
+        .advance(deadline - crate::clock::Clock::now(&fx.clock) + chrono::Duration::seconds(1));
+    // Waking the host: it reads the clock before the rows.
+    fx.rows.mark_seeded();
+    let outcome = served.await.unwrap();
+
+    assert!(
+        matches!(&outcome, ServedDispatch::Failed(r) if r == crate::service::ROWS_NOT_COMPLETE),
+        "expected the rows-incomplete reason, got {outcome:?}"
+    );
+    assert!(
+        runner.recorded_calls().is_empty(),
+        "{:?}",
+        runner.recorded_calls()
+    );
+}
+
+/// A miss on complete rows is a deleted task: the host fails the row at once.
+#[tokio::test]
+async fn a_task_missing_from_seeded_rows_fails_the_row_at_once() {
+    let fx = fx();
+    fx.rows.mark_seeded();
+    let (task, _repo) = fx.backlog_task(None).await;
+    let id = requested(
+        fx.svc(MockProcessRunner::unused())
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap(),
+    );
+    let row = fx.row(id).await;
+    fx.rows.remove_task(task.id);
+
+    let outcome = fx
+        .svc(MockProcessRunner::unused())
+        .serve_dispatch_request(row)
+        .await;
+
+    assert!(
+        matches!(&outcome, ServedDispatch::Failed(r) if r == "task deleted"),
+        "{outcome:?}"
+    );
+}

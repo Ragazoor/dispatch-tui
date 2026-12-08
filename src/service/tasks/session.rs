@@ -228,7 +228,14 @@ impl TaskService {
                 .report_session_failure(request, DEADLINE_PASSED, SessionFailure::Fault)
                 .await;
         }
-        let task = match crate::service::read_task(&*self.db, request.task_id).await {
+        let task = match self
+            .read_claimed_task(
+                request.task_id,
+                self.session_deadline(request),
+                self.db.session_request_changes(),
+            )
+            .await
+        {
             Ok(task) => task,
             Err(e) => {
                 let reason = crate::service::unreadable_task_reason(e);

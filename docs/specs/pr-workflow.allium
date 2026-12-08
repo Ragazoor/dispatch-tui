@@ -750,7 +750,9 @@ rule WrapUpRebase {
         -- HostRepeatsSessionRequestDone). A done report this board refused to
         -- send while it was not connected waits for the rows to be seeded and
         -- is sent again until the deadline (dispatch.allium:
-        -- ALocallyRefusedReportWaitsForTheStore).
+        -- ALocallyRefusedReportWaitsForTheStore). A read of the task that
+        -- misses on incomplete rows waits for them the same way before any
+        -- git step (dispatch.allium: AClaimedRowsTaskWaitsForTheStore).
         --
         -- Steps (all via finish_task in src/dispatch/finish.rs, run by this
         -- host's board when it serves the row; the MCP handler only waits on
