@@ -34,7 +34,7 @@ PIN_VERSION="3.6.1"
 SPEC_DIR="docs/specs"
 BASELINE="scripts/allium-check.baseline"
 
-if ! command -v allium >/dev/null 2>&1; then
+if ! command -v allium >/dev/null; then
     cat >&2 <<MSG
 check-allium: \`allium\` is not on PATH.
 Install it with:  cargo install allium-cli --locked --version $PIN_VERSION

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fail on a new `|| true` (or `|| :`) or `2>/dev/null` (or `&>/dev/null`) in the
-# repo's own shell scripts.
+# Fail on a new `|| true` (or `|| :`, `|| exit 0`, `|| echo`) or `2>/dev/null`
+# (or `&>/dev/null`, `>/dev/null 2>&1`) in the repo's own shell scripts.
 #
 # Each one turns a failing step into a silent pass: a gate that cannot read
 # its input reports success, a feed that cannot parse its listing reports
@@ -12,7 +12,7 @@
 # so a pasted copy needs its own. An entry no line matches fails, and so does
 # one with no reason.
 #
-# Scanned: scripts/*.sh other than the self-tests (scripts/test-*.sh, whose
+# Scanned: scripts/**/*.sh other than the self-tests (test-*.sh, whose
 # `|| true` captures the output of a run they expect to fail),
 # plugin/hooks/scripts/* and .githooks/*. Comment lines are skipped.
 #
@@ -26,10 +26,13 @@ ALLOW=scripts/shell-fallbacks.allow
 [ -d scripts ] || { echo "check-shell-fallbacks: no scripts/ under $root" >&2; exit 1; }
 [ -f "$ALLOW" ] || { echo "check-shell-fallbacks: no $ALLOW under $root" >&2; exit 1; }
 
-shopt -s nullglob
 files=()
-for f in scripts/*.sh plugin/hooks/scripts/* .githooks/*; do
-    case "$f" in scripts/test-*.sh) continue ;; esac
+while IFS= read -r f; do
+    case "$f" in */test-*.sh) continue ;; esac
+    files+=("$f")
+done < <(find scripts -name '*.sh' -type f | sort)
+shopt -s nullglob
+for f in plugin/hooks/scripts/* .githooks/*; do
     [ -f "$f" ] && files+=("$f")
 done
 shopt -u nullglob
@@ -41,7 +44,7 @@ fi
 # One line per fallback: path<TAB>line<TAB>text.
 hits="$(awk '
     /^[ \t]*#/ { next }
-    /\|\|[ \t]*(true|:)([^A-Za-z0-9_]|$)|(2|&)>[ \t]*\/dev\/null/ {
+    /\|\|[ \t]*(true|:|echo)([^A-Za-z0-9_]|$)|\|\|[ \t]*exit[ \t]+0([^0-9]|$)|(2|&)>[ \t]*\/dev\/null|>[ \t]*\/dev\/null[ \t]+2>&1/ {
         text = $0
         gsub(/^[ \t]+|[ \t]+$/, "", text)
         print FILENAME "\t" FNR "\t" text

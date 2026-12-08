@@ -31,7 +31,7 @@ if [ $# -eq 0 ]; then
     exit 2
 fi
 
-if ! command -v flock >/dev/null 2>&1; then
+if ! command -v flock >/dev/null; then
     echo "verify: flock not found (util-linux); cannot limit concurrent runs" >&2
     exit 2
 fi

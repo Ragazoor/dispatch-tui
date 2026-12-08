@@ -74,7 +74,7 @@ echo "spacetime module: cargo test"
 # OpenSSL rather than a vendored build (`OPENSSL_NO_VENDOR=1`, which needs
 # `openssl-devel`). A missing compiler is reported, not skipped, for the same
 # reason as the wasm target above.
-if ! command -v c++ >/dev/null 2>&1; then
+if ! command -v c++ >/dev/null; then
   cat >&2 <<'MSG'
 error: no C++ compiler on PATH; the in-memory reducer tests build V8.
   Fedora:  sudo dnf install gcc-c++ openssl-devel

@@ -21,7 +21,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="$root/spacetime/bindings/src"
 
-if ! command -v spacetime >/dev/null 2>&1; then
+if ! command -v spacetime >/dev/null; then
     echo "regenerate-spacetime-bindings: \`spacetime\` is not on PATH." >&2
     echo "Install it from https://spacetimedb.com/install and re-run." >&2
     exit 1

@@ -70,7 +70,7 @@ if [ "${1:-}" = "--check" ]; then
     exit 0
 fi
 
-if ! command -v spacetime >/dev/null 2>&1; then
+if ! command -v spacetime >/dev/null; then
     echo "build-managed-module: \`spacetime\` is not on PATH." >&2
     echo "Install it from https://spacetimedb.com/install and re-run." >&2
     exit 1

@@ -91,7 +91,7 @@ done
 setsid spacetime start --listen-addr "$STORE_ADDR" --data-dir "$D/stdb" --non-interactive \
     >"$D/stdb.log" 2>&1 </dev/null &
 wait_for 100 curl -sf "$STORE/v1/ping"
-spacetime publish -p "$REPO/spacetime/module" -s "$STORE" --yes dispatch >/dev/null 2>&1
+spacetime publish -p "$REPO/spacetime/module" -s "$STORE" --yes dispatch >/dev/null
 
 # The board runs with cwd $D, so fastembed's model cache lands on disk there.
 tm new-session -d -s dispatch -x "$COLS" -y "$ROWS" -c "$D" \

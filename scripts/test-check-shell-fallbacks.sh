@@ -15,11 +15,20 @@ printf '# header\n' >"$allow"
 printf 'set -e\nls\n# a comment || true is not a step\n' >"$tmp/scripts/a.sh"
 passes "a clean tree"
 
-for line in 'x=$(grep foo f || true)' 'cmd 2>/dev/null' 'cmd 2> /dev/null' 'cmd || :' 'cmd &>/dev/null'; do
+for line in 'x=$(grep foo f || true)' 'cmd 2>/dev/null' 'cmd 2> /dev/null' 'cmd || :' 'cmd &>/dev/null' \
+    'cmd >/dev/null 2>&1' 'cmd > /dev/null 2>&1' 'cmd || exit 0' 'cmd || echo "it failed"'; do
     printf '%s\n' "$line" >"$tmp/scripts/b.sh"
     fails "'$line' in a gate script"
 done
 rm "$tmp/scripts/b.sh"
+
+mkdir -p "$tmp/scripts/demo"
+printf 'tm kill-server 2>/dev/null || true\n' >"$tmp/scripts/demo/run.sh"
+fails "a script in a directory under scripts/"
+rm -r "$tmp/scripts/demo"
+printf 'cmd >/dev/null\nx || exit 1\necho done || exit 3\n' >"$tmp/scripts/e.sh"
+passes "stdout alone to /dev/null, and an exit with a failing status"
+rm "$tmp/scripts/e.sh"
 
 printf 'x=$(git branch 2>/dev/null)\n' >"$tmp/plugin/hooks/scripts/hook"
 fails "a hook script"

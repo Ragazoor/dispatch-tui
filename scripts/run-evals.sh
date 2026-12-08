@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if ! command -v claude >/dev/null 2>&1; then
+if ! command -v claude >/dev/null; then
     echo "run-evals: 'claude' is not on PATH" >&2
     exit 1
 fi
