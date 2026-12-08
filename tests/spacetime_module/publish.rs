@@ -99,6 +99,11 @@ fn only_the_publisher_may_claim_or_use_the_restore_only_reducers() {
 
     let board = instance.call_as("board", "claim_store_owner", &[]);
     assert!(!board.status.success(), "{}", describe(&board));
+    assert!(
+        describe(&board).contains("already has a recorded publisher"),
+        "{}",
+        describe(&board)
+    );
     for (reducer, args) in [
         ("set_schema_version", vec!["97"]),
         ("burn_id_sequence", vec!["\"tasks\"", "3"]),

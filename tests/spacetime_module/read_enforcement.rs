@@ -73,6 +73,13 @@ fn text(out: &std::process::Output) -> String {
     )
 }
 
+/// The store's answer to SQL on a private table, which it words as a missing
+/// one. Matched so a dropped connection cannot pass for a refusal.
+fn refused_as_private(out: &std::process::Output, table: &str) -> bool {
+    let got = text(out);
+    got.contains(&format!("no such table: `{table}`")) && got.contains("marked private")
+}
+
 #[test]
 fn a_person_who_follows_and_made_nothing_receives_none_of_anothers_work() {
     if !spacetime_available_or_skip() {
@@ -134,7 +141,7 @@ fn a_person_who_follows_and_made_nothing_receives_none_of_anothers_work() {
     for table in PRIVATE_TABLES {
         let out = instance.sql_as("carol", &format!("SELECT * FROM {table}"));
         assert!(
-            !out.status.success(),
+            !out.status.success() && refused_as_private(&out, table),
             "carol read the private table {table}: {}",
             text(&out)
         );
@@ -172,7 +179,9 @@ fn another_person_cannot_see_who_follows_an_epic() {
     // The table is private, so carol's SQL is refused outright.
     let out = instance.sql_as("carol", "SELECT * FROM subscriptions");
     assert!(
-        !out.status.success() && !text(&out).contains(&bob),
+        !out.status.success()
+            && refused_as_private(&out, "subscriptions")
+            && !text(&out).contains(&bob),
         "carol read the subscriptions table: {}",
         text(&out)
     );

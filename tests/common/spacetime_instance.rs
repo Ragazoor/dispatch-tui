@@ -462,20 +462,12 @@ impl Instance {
         )
     }
 
-    /// [`Self::call`], as the second identity `who`.
+    /// [`Self::call`], as the second identity `who`, with the same retry.
     pub fn call_as(&self, who: &str, reducer: &str, args: &[&str]) -> std::process::Output {
         let config = self.other_config_arg(who);
-        let mut argv = vec![
-            config,
-            "call".into(),
-            "-s".into(),
-            self.host(),
-            "-y".into(),
-            self.database().to_string(),
-            reducer.into(),
-        ];
-        argv.extend(args.iter().map(|a| (*a).to_string()));
-        run(None, &argv.iter().map(String::as_str).collect::<Vec<_>>())
+        self.retry_once(call_failed_before_send, || {
+            self.call_once(&config, reducer, args)
+        })
     }
 
     /// [`Self::identity`] of the second identity `who`; valid once it has
@@ -498,21 +490,11 @@ impl Instance {
     }
 
     /// One-off SQL as the second identity `who`, returned as it came, success
-    /// or not: a refusal is what a test of what `who` may read looks for.
+    /// or not: a refusal is what a test of what `who` may read looks for. A
+    /// transport error is retried once, as [`Self::sql`] does.
     pub fn sql_as(&self, who: &str, query: &str) -> std::process::Output {
-        run(
-            None,
-            &[
-                &self.other_config_arg(who),
-                "sql",
-                "-s",
-                &self.host(),
-                "--format",
-                "json",
-                self.database(),
-                query,
-            ],
-        )
+        let config = self.other_config_arg(who);
+        self.retry_once(is_transport_error, || self.sql_once(&config, query))
     }
 
     /// Subscribe as `who` (`None` is this instance's own identity) to
@@ -548,12 +530,15 @@ impl Instance {
     /// on the reducer request itself is returned as it is, since the store may
     /// have applied it.
     pub fn call(&self, reducer: &str, args: &[&str]) -> std::process::Output {
-        self.retry_once(call_failed_before_send, || self.call_once(reducer, args))
+        let config = self.config_arg();
+        self.retry_once(call_failed_before_send, || {
+            self.call_once(&config, reducer, args)
+        })
     }
 
-    fn call_once(&self, reducer: &str, args: &[&str]) -> std::process::Output {
+    fn call_once(&self, config_arg: &str, reducer: &str, args: &[&str]) -> std::process::Output {
         let mut argv = vec![
-            self.config_arg(),
+            config_arg.to_string(),
             "call".into(),
             "-s".into(),
             self.host(),
@@ -570,16 +555,17 @@ impl Instance {
     /// Like [`Instance::publish`], a transport error is retried once. A SQL
     /// error is never retried: it fails the test as it is.
     pub fn sql(&self, query: &str) -> String {
-        let out = self.retry_once(is_transport_error, || self.sql_once(query));
+        let config = self.config_arg();
+        let out = self.retry_once(is_transport_error, || self.sql_once(&config, query));
         assert!(out.status.success(), "{}", describe(&out));
         String::from_utf8_lossy(&out.stdout).into_owned()
     }
 
-    fn sql_once(&self, query: &str) -> std::process::Output {
+    fn sql_once(&self, config_arg: &str, query: &str) -> std::process::Output {
         run(
             None,
             &[
-                &self.config_arg(),
+                config_arg,
                 "sql",
                 "-s",
                 &self.host(),

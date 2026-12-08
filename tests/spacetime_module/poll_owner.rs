@@ -13,5 +13,10 @@ fn the_backlog_claim_reducers_are_gone() {
         instance.call("release_backlog_claim", &["1"]),
     ] {
         assert!(!out.status.success(), "{}", describe(&out));
+        assert!(
+            describe(&out).contains("No such reducer"),
+            "{}",
+            describe(&out)
+        );
     }
 }
