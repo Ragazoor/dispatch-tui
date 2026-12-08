@@ -256,6 +256,33 @@ fn git_in_unbounded_runs_without_a_timeout() {
     assert_eq!(runner.recorded_timeouts(), vec![None]);
 }
 
+fn lc_all_seen_by(output: anyhow::Result<std::process::Output>) -> String {
+    let output = output.unwrap();
+    assert!(output.status.success(), "{}", stderr_str(&output));
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+const PRINT_LC_ALL: [&str; 3] = ["-c", "alias.lcall=!printenv LC_ALL", "lcall"];
+
+#[test]
+fn git_in_runs_git_in_the_c_locale() {
+    let runner = crate::process::RealProcessRunner::default();
+    let output = git_in(
+        &runner,
+        env!("CARGO_MANIFEST_DIR"),
+        &PRINT_LC_ALL,
+        SUBPROCESS_TIMEOUT,
+    );
+    assert_eq!(lc_all_seen_by(output), "C");
+}
+
+#[test]
+fn git_in_unbounded_runs_git_in_the_c_locale() {
+    let runner = crate::process::RealProcessRunner::default();
+    let output = git_in_unbounded(&runner, env!("CARGO_MANIFEST_DIR"), &PRINT_LC_ALL);
+    assert_eq!(lc_all_seen_by(output), "C");
+}
+
 #[test]
 fn git_checked_passes_a_zero_exit_through() {
     let runner = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"out")]);

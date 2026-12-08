@@ -240,6 +240,15 @@ fn agent_binaries_stub_names_both_binaries_distinctly() {
 // --- RealProcessRunner::run_with_timeout ---
 
 #[test]
+fn real_run_with_timeout_leaves_a_non_git_child_in_the_operators_locale() {
+    let output = RealProcessRunner::default()
+        .run_with_timeout("sh", &["-c", "printenv LC_ALL"], Duration::from_secs(5))
+        .unwrap();
+    let ambient = crate::env::env_var("LC_ALL").unwrap_or_default();
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), ambient);
+}
+
+#[test]
 fn real_run_with_timeout_returns_output_on_success() {
     let runner = RealProcessRunner::default();
     let result = runner.run_with_timeout("true", &[], Duration::from_secs(5));

@@ -227,6 +227,17 @@ pub(crate) fn non_interactive_env(
     env
 }
 
+/// The locale pinned for one program. git alone gets `LC_ALL=C`: callers tell
+/// its outcomes apart by its stderr wording (`crate::git::origin_github_repo`,
+/// `crate::dispatch::git_output`), which a translated git words otherwise.
+pub(crate) fn locale_env(program: &str) -> &'static [(&'static str, &'static str)] {
+    if program == "git" {
+        &[("LC_ALL", "C")]
+    } else {
+        &[]
+    }
+}
+
 /// Start `command` as the leader of a new session (`setsid(2)`), so it has its
 /// own process group, for [`kill_process_group`], and **no controlling
 /// terminal**. A child that opens `/dev/tty` (an ssh passphrase, an https
@@ -359,6 +370,7 @@ pub(crate) fn run_bounded(
         ambient_ssh.as_deref(),
         ambient_askpass.as_deref(),
     ));
+    command.envs(locale_env(program).iter().copied());
     // Never the caller's stdin: the board's is the operator's terminal, and a
     // child that reads it (a test reaching an interactive prompt) blocks and
     // takes keystrokes from the board.
@@ -662,6 +674,7 @@ impl ProcessRunner for RealProcessRunner {
     fn run(&self, program: &str, args: &[&str]) -> Result<Output> {
         std::process::Command::new(program)
             .args(args)
+            .envs(locale_env(program).iter().copied())
             .output()
             .with_context(|| format!("failed to run {program}"))
     }

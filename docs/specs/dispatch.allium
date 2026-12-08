@@ -1950,6 +1950,11 @@ surface AgentLaunchCommand {
         -- unlock keys. A `GIT_SSH_COMMAND` the user set stays, with
         -- `-o BatchMode=yes` appended (git ranks it above `core.sshCommand`,
         -- so one is never invented). The user's own ssh config is not touched.
+        -- git alone also runs with `LC_ALL=C`, bounded or not: callers tell
+        -- its outcomes apart by its stderr wording ("not a git repository",
+        -- "no rebase in progress", "CONFLICT"), which a translated git would
+        -- word in the operator's language. gh, tmux and feed commands keep
+        -- the operator's locale.
 
     @guarantee SccacheServerStartsOutsideTheCap
         -- When RUSTC_WRAPPER=sccache is set, dispatch starts the sccache
