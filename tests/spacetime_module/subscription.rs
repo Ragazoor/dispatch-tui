@@ -24,7 +24,9 @@ fn a_cold_start_reaches_a_live_subscription_promptly() {
     if !spacetime_available_or_skip() {
         return;
     }
-    let instance = published_instance();
+    // A server of its own: the shared one is warm from whichever tests ran
+    // before this one.
+    let instance = Instance::published_on(Arc::new(Server::start()), "cold-start");
 
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (connect, subscribe, identity) = runtime.block_on(async {

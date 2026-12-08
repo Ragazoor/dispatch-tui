@@ -9,7 +9,7 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// How long to wait for a freshly spawned standalone instance to accept a
@@ -70,7 +70,11 @@ fn free_port() -> u16 {
 /// Its first publish of a module compiles the wasm, and later databases with
 /// the same wasm reuse that compile. That is why the tests share it.
 pub struct Server {
+    /// The reaper shell ([`REAPER`]) the server runs under.
     child: Child,
+    /// The write end of the reaper's stdin. Closing it, by a drop or by the
+    /// test process exiting, stops the server and removes [`Self::dir`].
+    reaper: Option<ChildStdin>,
     port: u16,
     dir: tempfile::TempDir,
     /// The first upload of the working-tree module, after which the server
@@ -78,11 +82,26 @@ pub struct Server {
     first_upload: std::sync::Once,
 }
 
-/// The server the live tests of this binary share. Each [`Instance`] holds a
-/// strong reference, so the server stops when the last one drops, rather
-/// than outliving the test process the way a `static` would.
-static SERVER: std::sync::Mutex<std::sync::Weak<Server>> =
-    std::sync::Mutex::new(std::sync::Weak::new());
+/// The server the live tests of this binary share, for the whole process. A
+/// `static` is never dropped: the server stops when the process exits and its
+/// end of the reaper's pipe closes.
+static SERVER: std::sync::OnceLock<std::sync::Arc<Server>> = std::sync::OnceLock::new();
+
+/// Runs `spacetime start` (`$2` on) until it exits or this shell's stdin
+/// reaches end of file, then removes the server's directory `$1`.
+///
+/// A background list's stdin is /dev/null unless redirected, hence fd 3.
+const REAPER: &str = r#"dir=$1; shift
+exec 3<&0
+"$@" </dev/null &
+server=$!
+{ read -r _ <&3; kill -KILL "$server"; } &
+reader=$!
+wait "$server"
+status=$?
+kill "$reader"
+rm -rf "$dir"
+exit "$status""#;
 
 /// The working-tree module, built once per test binary by [`Instance::published`].
 static MODULE_WASM: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
@@ -99,13 +118,9 @@ pub struct Instance {
 impl Server {
     /// The binary's running server, or a new one.
     fn shared() -> std::sync::Arc<Self> {
-        let mut slot = SERVER.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(server) = slot.upgrade() {
-            return server;
-        }
-        let server = std::sync::Arc::new(Self::start());
-        *slot = std::sync::Arc::downgrade(&server);
-        server
+        SERVER
+            .get_or_init(|| std::sync::Arc::new(Self::start()))
+            .clone()
     }
 
     pub fn start() -> Self {
@@ -129,8 +144,8 @@ impl Server {
     /// is not the one this call spawned: it lost a race for its port.
     pub fn try_start_on(port: u16) -> Option<Self> {
         let dir = tempfile::tempdir().expect("temp dir");
-        let child = spacetime_command(
-            None,
+        let mut child = reaped_spacetime_command(
+            dir.path(),
             &[
                 &format!("--config-path={}", dir.path().join("cli.toml").display()),
                 "start",
@@ -149,12 +164,14 @@ impl Server {
                 "--non-interactive",
             ],
         )
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn spacetime start");
 
         let mut server = Server {
+            reaper: child.stdin.take(),
             child,
             port,
             dir,
@@ -173,6 +190,11 @@ impl Server {
 
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// The directory holding the server's data, config and keys.
+    pub fn dir(&self) -> &Path {
+        self.dir.path()
     }
 
     /// Whether the server answering on the port signs with the key pair this
@@ -270,7 +292,11 @@ impl Instance {
     /// purely for readability in `spacetime` CLI output — collisions are
     /// already ruled out by [`NEXT_DATABASE_ID`].
     pub fn start(label: &str) -> Self {
-        let server = Server::shared();
+        Self::start_on(Server::shared(), label)
+    }
+
+    /// [`Self::start`] on `server` rather than the shared one.
+    pub fn start_on(server: std::sync::Arc<Server>, label: &str) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let issued = retry_transport(|| {
             ureq::post(format!("{}/v1/identity", server.host()))
@@ -315,9 +341,16 @@ impl Instance {
     /// The first upload to a server goes alone: started together, every
     /// upload compiles the wasm before any of them is cached.
     pub fn published(label: &str) -> Self {
-        let instance = Self::start(label);
+        Self::published_on(Server::shared(), label)
+    }
+
+    /// [`Self::published`] on `server` rather than the shared one.
+    pub fn published_on(server: std::sync::Arc<Server>, label: &str) -> Self {
+        let instance = Self::start_on(server, label);
         let mut uploaded = false;
-        instance.server.first_upload.call_once(|| {
+        // `_force`: a first upload that panicked leaves the next test to try
+        // again, not to fail on a poisoned `Once`.
+        instance.server.first_upload.call_once_force(|_| {
             instance.upload_module();
             uploaded = true;
         });
@@ -617,14 +650,10 @@ fn module_wasm() -> &'static [u8] {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        drop(self.reaper.take());
         #[expect(
             clippy::let_underscore_must_use,
-            reason = "a drop has no caller; the child may already have exited"
-        )]
-        let _ = self.child.kill();
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "a drop has no caller; the child was just killed"
+            reason = "a drop has no caller; the reaper ends once the server has"
         )]
         let _ = self.child.wait();
     }
@@ -659,13 +688,30 @@ pub const COVERAGE_ENV_VARS: [&str; 3] =
 pub fn spacetime_command(target_dir: Option<&Path>, args: &[&str]) -> Command {
     let mut command = Command::new("spacetime");
     command.args(args);
+    without_coverage(&mut command, target_dir);
+    command
+}
+
+/// [`spacetime_command`] under the [`REAPER`] shell, which removes `dir`
+/// once the server ends. Give it a piped stdin.
+fn reaped_spacetime_command(dir: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", REAPER, "sh"])
+        .arg(dir)
+        .arg("spacetime")
+        .args(args);
+    without_coverage(&mut command, None);
+    command
+}
+
+fn without_coverage(command: &mut Command, target_dir: Option<&Path>) {
     for var in COVERAGE_ENV_VARS {
         command.env_remove(var);
     }
     if let Some(dir) = target_dir {
         command.env("CARGO_TARGET_DIR", dir);
     }
-    command
 }
 
 /// Whether `stderr` from a failed `spacetime` call shows a dropped connection

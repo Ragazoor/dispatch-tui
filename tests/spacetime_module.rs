@@ -187,6 +187,41 @@ fn a_port_another_server_answers_on_is_not_adopted() {
     );
 }
 
+/// The binary's shared server lives as long as the test process, not as long
+/// as the instances on it: under `--test-threads=1` no instance is alive
+/// between two tests, and a server restarted per test is not shared.
+#[test]
+fn the_shared_server_outlives_the_instances_on_it() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+    let first = Instance::start("outlives").host();
+    let second = Instance::start("outlives").host();
+    assert_eq!(
+        first, second,
+        "the shared server restarted between instances"
+    );
+}
+
+/// A server whose owner lets go of it stops and takes its files with it. The
+/// shared server is never dropped; its owner lets go when the test process
+/// exits, through the same pipe.
+#[test]
+fn a_released_server_stops_and_removes_its_directory() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+    let server = Server::start();
+    let (port, dir) = (server.port(), server.dir().to_path_buf());
+    assert!(dir.is_dir(), "{}", dir.display());
+    drop(server);
+    assert!(
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
+        "the server still answers on port {port}"
+    );
+    assert!(!dir.exists(), "{} was left behind", dir.display());
+}
+
 /// Left to itself, `spacetime start` signs every login with
 /// `~/.config/spacetime/id_ecdsa` — the operator's own key — and creates it
 /// when it is missing. An instance signs with a pair in its own directory.
