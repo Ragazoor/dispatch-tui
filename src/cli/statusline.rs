@@ -39,24 +39,19 @@ pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
     let Some(snapshot) = BudgetSnapshot::from_status_payload(&payload, now) else {
         return false;
     };
-    let snapshot = if snapshot.has_windows() {
-        snapshot
-    } else {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the status line promises exit 0; without a readable previous snapshot it carries no windows over"
-        )]
-        let previous = BudgetSnapshot::load(snapshot_path).ok().flatten();
-        snapshot.carrying_windows_from(previous.as_ref())
-    };
-    let Ok(text) = serde_json::to_string(&snapshot) else {
-        return false;
-    };
-    write_atomically(snapshot_path, &text)
+    write_atomically(snapshot_path, |published| match published {
+        Ok(published) => snapshot.over(published.as_ref()),
+        Err(_) if snapshot.has_windows() => Some(snapshot),
+        Err(_) => None,
+    })
 }
 
-/// Publish `text` at `path` via a **uniquely named** temp file in the same
-/// directory, then rename.
+/// Publish what `decide` makes of the snapshot published at `path`, via a
+/// **uniquely named** temp file in the same directory, then rename. Nothing is
+/// published when `decide` returns `None`.
+///
+/// The published snapshot is read after the temp file exists, so the read is
+/// as close to the rename as it can be: every session writes this path.
 ///
 /// The unique name is load-bearing: every Claude session writes this same path
 /// concurrently. With a fixed temp name, writer A could rename bytes that writer
@@ -64,7 +59,10 @@ pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
 /// the wrong writer. With a unique temp file, each writer only ever renames its
 /// own complete bytes, so "last rename wins" is true — and since all writers
 /// report the same account-global value, that is the correct outcome.
-fn write_atomically(path: &Path, text: &str) -> bool {
+fn write_atomically(
+    path: &Path,
+    decide: impl FnOnce(anyhow::Result<Option<BudgetSnapshot>>) -> Option<BudgetSnapshot>,
+) -> bool {
     let Some(dir) = path.parent() else {
         return false;
     };
@@ -72,6 +70,12 @@ fn write_atomically(path: &Path, text: &str) -> bool {
         return false;
     }
     let Ok(mut file) = tempfile::NamedTempFile::new_in(dir) else {
+        return false;
+    };
+    let Some(snapshot) = decide(BudgetSnapshot::load(path)) else {
+        return false;
+    };
+    let Ok(text) = serde_json::to_string(&snapshot) else {
         return false;
     };
     if file.write_all(text.as_bytes()).is_err() {

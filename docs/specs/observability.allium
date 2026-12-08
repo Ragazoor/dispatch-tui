@@ -849,10 +849,27 @@ surface StatusLineDecorator {
         -- snapshot already published, and their own capture time
         -- (windows_captured_at), so the windows age and go stale from the
         -- write that reported them, not from the model-only write. With no
-        -- published snapshot, or one that cannot be read, the windows are
-        -- absent. Without this, a session that reports no rate_limits (an
+        -- published snapshot the windows are absent. A published snapshot
+        -- that cannot be read (anything but its absence) makes a model-only
+        -- write publish nothing: the snapshot may still hold a good reading,
+        -- and the board already shows the unreadable snapshot as an error,
+        -- once (dispatch.allium: TokenBudgetIndicator). Only a write with
+        -- windows of its own replaces it, so a login that never reports
+        -- rate_limits keeps a broken snapshot until one does or it is
+        -- removed. Without this, a session that reports no rate_limits (an
         -- API-key or cloud-provider login, or any session before its first
         -- reply) would turn an 85% reading into "no reading yet".
+
+    @guarantee OlderWindowsNeverReplaceNewer
+        -- Every write reads the published snapshot as late as it can, just
+        -- before it publishes. A model-only write carries the windows it
+        -- finds then (ModelOnlyWriteKeepsTheWindows). A write with windows
+        -- captured before the published windows were (windows_captured_at,
+        -- else captured_at) publishes nothing; at the same instant the
+        -- incoming write wins. The read and the publish are still not one
+        -- step: a write landing in the short gap between them can still be
+        -- replaced by older windows, whose capture time stays honest, and the
+        -- next windowed write replaces them.
 
     @guarantee WritesNothingButTheSnapshot
         -- The decorator never connects to the shared store, and the only
@@ -875,11 +892,9 @@ surface StatusLineDecorator {
         -- never a blend of two writers' values, never a partially written one.
         -- The one exception is ModelOnlyWriteKeepsTheWindows: a model-only
         -- write republishes the windows it read, still stamped with the
-        -- capture time of the session that reported them. The read and the
-        -- publish are not one step, so a windowed write landing between them
-        -- is overwritten by the older windows it read; their capture time
-        -- stays honest, and the next windowed write replaces them.
-        -- The last write wins, which is correct because both fields are
+        -- capture time of the session that reported them.
+        -- Apart from OlderWindowsNeverReplaceNewer, the last write wins,
+        -- which is correct because both fields are
         -- account-global: every session reports the same figures and the same
         -- model. Publishing also leaves nothing behind but the snapshot
         -- itself.

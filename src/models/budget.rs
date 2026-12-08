@@ -124,18 +124,23 @@ impl BudgetSnapshot {
         self.five_hour.is_some() || self.seven_day.is_some()
     }
 
-    /// This snapshot, given `previous`'s windows and their capture time
-    /// when it has none of its own.
-    pub fn carrying_windows_from(self, previous: Option<&Self>) -> Self {
-        match previous.filter(|p| p.has_windows()) {
-            Some(p) if !self.has_windows() => Self {
+    /// What to publish over `published`: this snapshot, given `published`'s
+    /// windows and their capture time when it has none of its own, or nothing
+    /// when its own windows are older than `published`'s
+    /// (observability.allium: OlderWindowsNeverReplaceNewer).
+    pub fn over(self, published: Option<&Self>) -> Option<Self> {
+        let Some(p) = published.filter(|p| p.has_windows()) else {
+            return Some(self);
+        };
+        if !self.has_windows() {
+            return Some(Self {
                 five_hour: p.five_hour,
                 seven_day: p.seven_day,
                 windows_captured_at: Some(p.windows_at()),
                 ..self
-            },
-            _ => self,
+            });
         }
+        (self.captured_at >= p.windows_at()).then_some(self)
     }
 
     /// The snapshot at `path`; `None` when there is no file.

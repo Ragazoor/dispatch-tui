@@ -76,14 +76,56 @@ fn a_windowed_write_after_a_carried_one_dates_the_windows_anew() {
 }
 
 #[test]
-fn model_only_write_over_an_unreadable_snapshot_writes_the_model() {
+fn model_only_write_over_an_unreadable_snapshot_writes_nothing() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("rate-limits.json");
     std::fs::write(&path, "{not json").unwrap();
-    assert!(record_snapshot(MODEL_ONLY, &path, 5));
+    assert!(!record_snapshot(MODEL_ONLY, &path, 5));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{not json");
+}
+
+#[test]
+fn windowed_write_over_an_unreadable_snapshot_replaces_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rate-limits.json");
+    std::fs::write(&path, "{not json").unwrap();
+    assert!(record_snapshot(PAYLOAD, &path, 5));
+    assert_eq!(read_snapshot(&path).captured_at, 5);
+}
+
+#[test]
+fn a_windowed_write_older_than_the_published_windows_writes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rate-limits.json");
+    assert!(record_snapshot(PAYLOAD, &path, 50));
+    let older = r#"{"rate_limits":{"five_hour":{"used_percentage":99.0,"resets_at":100}}}"#;
+    assert!(!record_snapshot(older, &path, 30));
     let snap = read_snapshot(&path);
-    assert_eq!(snap.model.as_deref(), Some("Opus"));
-    assert!(!snap.has_windows());
+    assert_eq!(snap.captured_at, 50);
+    assert_eq!(snap.five_hour.unwrap().used_percentage, 23.5);
+}
+
+#[test]
+fn a_windowed_write_older_than_carried_windows_writes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rate-limits.json");
+    assert!(record_snapshot(PAYLOAD, &path, 50));
+    assert!(record_snapshot(MODEL_ONLY, &path, 60));
+    assert!(!record_snapshot(PAYLOAD, &path, 40));
+    assert_eq!(read_snapshot(&path).windows_age(60), 10);
+}
+
+#[test]
+fn a_windowed_write_at_the_same_instant_replaces_the_published_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rate-limits.json");
+    assert!(record_snapshot(PAYLOAD, &path, 50));
+    let same = r#"{"rate_limits":{"five_hour":{"used_percentage":99.0,"resets_at":100}}}"#;
+    assert!(record_snapshot(same, &path, 50));
+    assert_eq!(
+        read_snapshot(&path).five_hour.unwrap().used_percentage,
+        99.0
+    );
 }
 
 #[test]
@@ -160,7 +202,10 @@ fn concurrent_writers_never_publish_foreign_or_torn_bytes() {
     // published by rename and never unlinked, every one of the reader's reads
     // must then find a whole snapshot — a miss is a failure, not a `continue`.
     const ROUNDS: usize = 200;
-    const WRITERS: [(f64, i64); 2] = [(11.0, 1), (99.0, 2)];
+    // Told apart by window, not capture time: both capture at the same
+    // instant, where neither yields (OlderWindowsNeverReplaceNewer).
+    const WRITERS: [(f64, i64); 2] = [(11.0, 7), (99.0, 8)];
+    const CAPTURED_AT: i64 = 1;
 
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("rate-limits.json");
@@ -169,17 +214,17 @@ fn concurrent_writers_never_publish_foreign_or_torn_bytes() {
 
     let writers: Vec<_> = WRITERS
         .iter()
-        .map(|&(pct, captured_at)| {
+        .map(|&(pct, resets_at)| {
             let path = path.clone();
             let barrier = barrier.clone();
             let published_tx = published_tx.clone();
             std::thread::spawn(move || {
                 let payload = format!(
-                    r#"{{"rate_limits":{{"five_hour":{{"used_percentage":{pct},"resets_at":7}}}}}}"#
+                    r#"{{"rate_limits":{{"five_hour":{{"used_percentage":{pct},"resets_at":{resets_at}}}}}}}"#
                 );
                 barrier.wait();
                 for round in 0..ROUNDS {
-                    assert!(record_snapshot(&payload, &path, captured_at));
+                    assert!(record_snapshot(&payload, &path, CAPTURED_AT));
                     if round == 0 {
                         let _ = published_tx.send(());
                     }
@@ -203,10 +248,11 @@ fn concurrent_writers_never_publish_foreign_or_torn_bytes() {
             .unwrap_or_else(|e| panic!("published snapshot disappeared: {e}"));
         let snap: BudgetSnapshot = serde_json::from_str(&text)
             .unwrap_or_else(|e| panic!("torn snapshot published: {e}: {text:?}"));
-        let pair = (snap.five_hour.unwrap().used_percentage, snap.captured_at);
+        let window = snap.five_hour.unwrap();
+        let pair = (window.used_percentage, window.resets_at);
         assert!(
             WRITERS.contains(&pair),
-            "blended snapshot: percentage {} paired with captured_at {}",
+            "blended snapshot: percentage {} paired with resets_at {}",
             pair.0,
             pair.1
         );
