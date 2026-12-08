@@ -8,20 +8,23 @@
 # code allows `unused` and `clippy::all` itself, as it did inside the root.
 #
 # It builds against the root Cargo.lock, from a copy of the crate and the lock
-# in a directory of this run's own under target/, so two runs at once never
-# share or delete each other's lock. Cargo first trims the copied lock to the
-# crate's own dependencies; a package version the root lock does not hold fails
-# the run, and the lint itself runs with --locked.
+# in target/bindings-lint/, which a run holds a flock on, so two runs in one
+# worktree take turns rather than share a half-written lock. The copy keeps
+# the sources' timestamps, so a warm run rebuilds nothing. Cargo first trims
+# the copied lock to the crate's own dependencies; a package version the root
+# lock does not hold fails the run, and the lint itself runs with --locked.
 #
 # Run from the repo root.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-mkdir -p target
-copy="$(mktemp -d target/bindings-lint.XXXXXX)"
-trap 'rm -rf "$copy"' EXIT
-cp -R spacetime/bindings/Cargo.toml spacetime/bindings/src "$copy/"
-cp Cargo.lock "$copy/Cargo.lock"
+copy=target/bindings-lint
+mkdir -p "$copy"
+exec 9>"$copy.lock"
+flock 9
+rm -rf "$copy/src"
+cp -Rp spacetime/bindings/Cargo.toml spacetime/bindings/src "$copy/"
+cp -p Cargo.lock "$copy/Cargo.lock"
 
 packages() { awk '/^name = /{n=$3} /^version = /{print n, $3}' "$1" | sort -u; }
 cargo metadata --format-version 1 --manifest-path "$copy/Cargo.toml" >"$copy/metadata.json"
