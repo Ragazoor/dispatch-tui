@@ -1827,6 +1827,11 @@ async fn a_rebase_whose_task_read_misses_until_the_deadline_fails_the_row() {
     let runner = Arc::new(MockProcessRunner::new(vec![]));
 
     let (served, id) = serve_rebase_with_the_task_undelivered(&fx, task, runner.clone()).await;
+    assert_eq!(
+        fx.row(id).await.state,
+        SessionRequestState::Running,
+        "the host waits for the rows until the deadline"
+    );
     let deadline = fx
         .row(id)
         .await

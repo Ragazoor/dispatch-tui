@@ -173,7 +173,9 @@ contract DispatchRequestServing {
         -- row at once with "task deleted". At the deadline the host reports
         -- failed with "the shared store is not connected or its rows have
         -- not all arrived", not "deadline passed": the reason says why no
-        -- work started. The rebase of a wrap_up row (pr-workflow.allium:
+        -- work started. If the module's backstop has already failed the row,
+        -- that report is refused and the row keeps the module's reason. The
+        -- rebase of a wrap_up row (pr-workflow.allium:
         -- WrapUpRebase) reads its task the same way.
 
     @invariant ARefusedReportTearsDown

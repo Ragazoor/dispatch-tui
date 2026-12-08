@@ -1315,6 +1315,11 @@ async fn a_task_read_on_incomplete_rows_until_the_deadline_fails_the_row() {
     let runner = Arc::new(MockProcessRunner::new(vec![]));
 
     let (served, id) = serve_with_the_task_undelivered(&fx, &task, runner.clone()).await;
+    assert_eq!(
+        fx.row(id).await.state,
+        DispatchRequestState::Provisioning,
+        "the host waits for the rows until the deadline"
+    );
     let deadline = fx.row(id).await.deadline;
     fx.clock
         .advance(deadline - crate::clock::Clock::now(&fx.clock) + chrono::Duration::seconds(1));
