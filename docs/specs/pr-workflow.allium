@@ -197,10 +197,12 @@ rule PrBodyPublishGate {
         -- publishes a PR body: `gh pr create`, or `gh pr edit` with a body
         -- flag (--body, -b, --body-file, -F). A `gh pr edit` that changes
         -- only the title, labels or reviewers is not gated. The command
-        -- counts only where a command starts (the start of the string, or
-        -- after ; & | ( or a backtick), so a commit message or heredoc
-        -- line that merely mentions one is not held to an editor run it
-        -- could never need.
+        -- counts only where the shell would run it: quoted text and heredoc
+        -- bodies are left out, and it must start the string or follow a
+        -- newline, ; & | ( or a backtick. A commit message that merely
+        -- mentions one is not held to an editor run it could never need.
+        -- PrLearningsGate's reminder uses the same match; it used to fire
+        -- on any mention.
         --
         -- Unlike PrLearningsGate this is enforcement: the writer of a body
         -- keeps lines because it knows why each is there, so the cut has to
@@ -229,7 +231,8 @@ rule PrBodyPublished {
         -- (pull-request-skill.allium: KeepsItCurrent) goes through the
         -- editor again. The edit is spent only when the command is let
         -- through, so a first `gh pr create` that PrLearningsGate blocks
-        -- keeps it for the rerun.
+        -- keeps it for the rerun. The hook does not see the command's
+        -- outcome: a publish that gh then refuses has still spent it.
 }
 
 surface PrBodyEditHook {

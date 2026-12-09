@@ -46,7 +46,7 @@ As an illustration, not a template: a PR adding a token-check endpoint that the 
 
 You know why each line of your draft is there, so you keep lines a reviewer would not miss, even with the rules above in front of you. So before you publish a body, with `gh pr create` or with `gh pr edit` and a body, start a fresh `dispatch:pr-body-editor` agent (the Agent tool's subagent type). Give it the range `origin/<base>...HEAD` to read, your draft title and body, the Body section above, and the repo's PR template or PR rules when there are any. Give it none of your own reasons for the lines. It returns a shorter body and each cut line with its reason; then publish the body it returns. You may put a cut line back only when the reviewer must act on it.
 
-Each publish needs its own run: a body you change after later pushes goes through the editor again before `gh pr edit`. Dispatch's PR gate blocks a body published without a run.
+Each publish needs its own run, even one that `gh` then refuses: a body you change after later pushes goes through the editor again before `gh pr edit`. Dispatch's PR gate blocks a body published without a run.
 
 ## Opening it
 

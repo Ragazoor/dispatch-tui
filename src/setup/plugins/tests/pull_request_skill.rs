@@ -122,7 +122,7 @@ fn pr_body_editor_agent_holds_its_checks() {
     );
     for (guarantee, needle) in [
         ("AFreshAgentCutsTheDraft", "would the reviewer miss it"),
-        ("AFreshAgentCutsTheDraft", "problem come first"),
+        ("AFreshAgentCutsTheDraft", "problem comes first"),
         ("AFreshAgentCutsTheDraft", "first 500 characters"),
         ("AFreshAgentCutsTheDraft", "Mermaid"),
         ("AFreshAgentCutsTheDraft", "each cut line with its reason"),

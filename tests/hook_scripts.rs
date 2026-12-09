@@ -611,7 +611,15 @@ fn a_command_that_only_mentions_a_pr_command_is_not_gated() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-x");
     let message = format!(r"git commit -m 'feat: x\n{} now waits'", gh("pr create"));
-    for command in [message, format!("echo {}", gh("pr edit 5 --body x"))] {
+    let heredoc = format!(
+        r#"git commit -m \"$(cat <<'EOF'\nfeat: x\n\n{} now waits\nEOF\n)\""#,
+        gh("pr create")
+    );
+    for command in [
+        message,
+        heredoc,
+        format!("echo {}", gh("pr edit 5 --body x")),
+    ] {
         let input = bash_payload(&repo, &command, "s1");
         let (code, calls) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
         assert_eq!(code, Some(0), "{command}");
@@ -626,6 +634,11 @@ fn a_pr_command_after_another_command_is_gated() {
     for command in [
         format!("cd /x && {}", gh("pr create --draft")),
         format!("git push; {} --body-file b.md", gh("pr edit 5")),
+        format!(r"git push -u origin b\n{}", gh("pr create --draft")),
+        format!(
+            r#"{} --body \"$(cat <<'EOF'\nbody\nEOF\n)\""#,
+            gh("pr create --draft --title t")
+        ),
     ] {
         let input = bash_payload(&repo, &command, "s1");
         let (code, _) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());

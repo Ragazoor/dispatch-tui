@@ -60,7 +60,8 @@ edit_file() {
 }
 
 if [ "$EVENT" = "SubagentStop" ]; then
-    [ "$(echo "$INPUT" | jq -r '.agent_type // empty')" = "$EDITOR" ] || exit 0
+    AGENT=$(echo "$INPUT" | jq -r '.agent_type // empty')
+    [ "$AGENT" = "$EDITOR" ] || exit 0
     EDIT=$(edit_file)
     if [ -z "$EDIT" ]; then
         echo "pr-gate-hook: no session id or data directory; the $EDITOR run is not recorded" >&2
@@ -72,19 +73,65 @@ if [ "$EVENT" = "SubagentStop" ]; then
 fi
 
 [ "$EVENT" = "PreToolUse" ] || exit 0
-[ "$(echo "$INPUT" | jq -r '.tool_name // empty')" = "Bash" ] || exit 0
+TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty')
+[ "$TOOL" = "Bash" ] || exit 0
 
 CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 
-# A `gh pr` command counts where a command starts: at the start of the string
-# or after ; & | ( or a backtick, not after a newline. A commit message or a
-# heredoc line that only mentions one is not gated.
+# The command with quoted text and heredoc bodies removed, and each newline
+# turned into ";", so only text the shell runs as commands is left.
+commands_only() {
+    printf '%s\n' "$1" | awk -v sq="'" '
+        BEGIN { q = ""; doc = "" }
+        {
+            line = $0
+            if (doc != "") {
+                t = line
+                if (strip) sub(/^\t+/, "", t)
+                if (t == doc) doc = ""
+                next
+            }
+            out = ""; pending = ""; i = 1; n = length(line)
+            while (i <= n) {
+                c = substr(line, i, 1)
+                if (q == sq) { if (c == sq) q = ""; i++; continue }
+                if (q == "\"") {
+                    if (c == "\\") { i += 2; continue }
+                    if (c == "\"") q = ""
+                    i++; continue
+                }
+                if (c == sq || c == "\"") { q = c; i++; continue }
+                if (substr(line, i, 2) == "<<" && substr(line, i, 3) != "<<<") {
+                    rest = substr(line, i + 2)
+                    s = 0
+                    if (substr(rest, 1, 1) == "-") { s = 1; rest = substr(rest, 2) }
+                    sub(/^[ \t]*/, "", rest)
+                    if (match(rest, "^[" sq "\"]?[A-Za-z_][A-Za-z0-9_]*[" sq "\"]?")) {
+                        d = substr(rest, 1, RLENGTH)
+                        gsub("[" sq "\"]", "", d)
+                        pending = d; strip = s
+                        i = n - length(rest) + RLENGTH + 1
+                        continue
+                    }
+                }
+                out = out c; i++
+            }
+            printf "%s;", out
+            if (pending != "") doc = pending
+        }'
+}
+
+# A `gh pr` command counts where a command starts, outside quotes and
+# heredocs: a commit message that only mentions one is not gated.
+RUN=$(commands_only "$CMD")
 AT='(^|[;&|(`])[[:space:]]*gh[[:space:]]+pr[[:space:]]+'
 CREATE=""
-if [[ "$CMD" =~ ${AT}create([[:space:]]|$) ]]; then
+if [[ "$RUN" =~ ${AT}create([[:space:]]|$|\;) ]]; then
     CREATE=1
-elif [[ "$CMD" =~ ${AT}edit([[:space:]]|$) ]]; then
-    [[ "$CMD" =~ (^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=]|$) ]] || exit 0
+elif [[ "$RUN" =~ ${AT}edit([[:space:]]|$|\;) ]]; then
+    if ! [[ "$RUN" =~ (^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=;]|$) ]]; then
+        exit 0
+    fi
 else
     exit 0
 fi
