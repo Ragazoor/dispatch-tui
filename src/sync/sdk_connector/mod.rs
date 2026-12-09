@@ -93,6 +93,11 @@ pub struct SpacetimeSdkConnector {
     /// Moves on every subscribe, install and disconnect, so only the current
     /// subscription's error is read as a drop ([`connect::SubscriptionWatch`]).
     subscription_generation: Arc<AtomicU64>,
+    /// The number of the installed connection, so only its close is read as
+    /// a drop ([`connect::DisconnectWatch`]).
+    live_connection: Arc<Mutex<Option<u64>>>,
+    /// The number the next opened connection gets.
+    next_connection: AtomicU64,
 }
 
 impl SpacetimeSdkConnector {
@@ -107,6 +112,8 @@ impl SpacetimeSdkConnector {
             released: AtomicBool::new(false),
             release_done: tokio::sync::OnceCell::new(),
             subscription_generation: Arc::new(AtomicU64::new(0)),
+            live_connection: Arc::new(Mutex::new(None)),
+            next_connection: AtomicU64::new(0),
         }
     }
 
@@ -121,6 +128,7 @@ impl SpacetimeSdkConnector {
     pub(super) fn install(
         &self,
         connection: Arc<DbConnection>,
+        number: u64,
         closed: oneshot::Receiver<()>,
     ) -> bool {
         let mut slot = self.connection.lock_unpoisoned();
@@ -132,6 +140,7 @@ impl SpacetimeSdkConnector {
             let _ = connection.disconnect();
             return false;
         }
+        self.make_live(Some(number));
         if let Some(previous) = slot.take() {
             #[expect(
                 clippy::let_underscore_must_use,
@@ -178,6 +187,11 @@ impl SpacetimeSdkConnector {
     /// otherwise four lines with its own `#[allow]`.
     pub(super) fn take_dropped(&self) -> Option<String> {
         self.dropped.lock_unpoisoned().take()
+    }
+
+    /// Which connection's close counts as a drop from now on: `None` for none.
+    pub(super) fn make_live(&self, number: Option<u64>) {
+        *self.live_connection.lock_unpoisoned() = number;
     }
 
     /// No subscription watched so far is current any more.

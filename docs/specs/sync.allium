@@ -1425,6 +1425,13 @@ rule ConnectionDropped {
         --
         -- The rows stop being complete when the drop is noticed, not at the
         -- next step (board_rows_complete).
+        --
+        -- Only the live connection can drop. A late close of one the board
+        -- has replaced or closed itself, or of one it never installed, is no
+        -- drop: it neither unseeds the rows nor reports one, or a reconnect
+        -- would leave the new connection's writes refused and its rows
+        -- incomplete until the next step reconnected again for nothing
+        -- (src/sync/sdk_connector/connect.rs::DisconnectWatch).
 }
 
 rule ASubscriptionTheStoreRefusesIsAnOutage {

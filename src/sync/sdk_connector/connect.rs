@@ -28,6 +28,7 @@ impl SpacetimeSdkConnector {
         (
             DbConnection,
             oneshot::Receiver<Result<(Identity, String), String>>,
+            u64,
             oneshot::Receiver<()>,
         ),
         ConnectError,
@@ -43,8 +44,8 @@ impl SpacetimeSdkConnector {
         // the only other way out.
         let (answer, identified) = answer_once::<Result<(Identity, String), String>>();
         let on_error = answer.clone();
-        let on_drop = Arc::clone(&self.dropped);
-        let rows = Arc::clone(&self.rows);
+        let watch = self.watch_connection();
+        let number = watch.number;
         let (closed, closed_rx) = answer_once::<()>();
 
         let built = tokio::task::spawn_blocking(move || {
@@ -63,7 +64,7 @@ impl SpacetimeSdkConnector {
                         || "the store closed the connection".to_string(),
                         |e| e.to_string(),
                     );
-                    connection_dropped(&on_drop, &rows, reason);
+                    watch.closed(reason);
                     closed(());
                 })
                 .build()
@@ -76,7 +77,7 @@ impl SpacetimeSdkConnector {
             Err(_elapsed) => return Err(ConnectError::timed_out(&target)),
         };
 
-        Ok((connection, identified, closed_rx))
+        Ok((connection, identified, number, closed_rx))
     }
 }
 
@@ -87,7 +88,7 @@ impl StoreConnector for SpacetimeSdkConnector {
             return Err(ConnectError::new(RELEASED));
         }
         let target = format!("{server}/{}", self.database);
-        let (connection, identified, closed) = self.open_connection(server, token).await?;
+        let (connection, identified, number, closed) = self.open_connection(server, token).await?;
 
         // Nothing arrives, and no callback fires, until the connection is being
         // advanced. This is the SDK's explicit requirement rather than an
@@ -133,7 +134,7 @@ impl StoreConnector for SpacetimeSdkConnector {
         }
 
         self.wire_rows(&connection);
-        if !self.install(Arc::new(connection), closed) {
+        if !self.install(Arc::new(connection), number, closed) {
             return Err(ConnectError::new(RELEASED));
         }
         Ok(Accepted {
@@ -144,7 +145,11 @@ impl StoreConnector for SpacetimeSdkConnector {
 
     async fn disconnect(&self) {
         self.supersede_subscription();
-        let previous = self.connection.lock_unpoisoned().take();
+        let previous = {
+            let mut slot = self.connection.lock_unpoisoned();
+            self.make_live(None);
+            slot.take()
+        };
         if let Some(connection) = previous {
             #[expect(
                 clippy::let_underscore_must_use,
@@ -233,6 +238,17 @@ impl StoreConnector for SpacetimeSdkConnector {
 }
 
 impl SpacetimeSdkConnector {
+    /// Watch the close of a connection about to be opened, under a number
+    /// no other connection has.
+    pub(super) fn watch_connection(&self) -> DisconnectWatch {
+        DisconnectWatch {
+            number: self.next_connection.fetch_add(1, Ordering::SeqCst) + 1,
+            live: Arc::clone(&self.live_connection),
+            dropped: Arc::clone(&self.dropped),
+            rows: Arc::clone(&self.rows),
+        }
+    }
+
     /// Watch a new subscription, superseding the one before it.
     pub(super) fn watch_subscription(&self) -> SubscriptionWatch {
         SubscriptionWatch {
@@ -278,6 +294,28 @@ impl SubscriptionWatch {
             &self.rows,
             format!("the store dropped this board's subscription: {reason}"),
         );
+    }
+}
+
+/// What a connection's `on_disconnect` means: a drop only while that
+/// connection is the installed one (`sync.allium: ConnectionDropped`). The
+/// SDK fires it on its own thread, possibly after the board has replaced or
+/// closed the connection.
+pub(super) struct DisconnectWatch {
+    pub(super) number: u64,
+    live: Arc<Mutex<Option<u64>>>,
+    dropped: Arc<Mutex<Option<String>>>,
+    rows: Arc<SharedRows>,
+}
+
+impl DisconnectWatch {
+    pub(super) fn closed(&self, reason: String) {
+        // Held across the drop, so an install cannot replace this connection
+        // between the check and the unseeding.
+        let live = self.live.lock_unpoisoned();
+        if *live == Some(self.number) {
+            connection_dropped(&self.dropped, &self.rows, reason);
+        }
     }
 }
 

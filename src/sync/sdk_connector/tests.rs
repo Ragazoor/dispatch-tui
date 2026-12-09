@@ -388,6 +388,62 @@ mod unconnected {
         assert_eq!(slot.lock().unwrap().as_deref(), Some("socket closed"));
     }
 
+    /// `sync.allium: ConnectionDropped`: the installed connection's close is a
+    /// drop, and unseeds the rows at once.
+    #[tokio::test]
+    async fn the_live_connections_close_is_a_drop() {
+        let rows = Arc::new(SharedRows::new());
+        let connector = SpacetimeSdkConnector::new("dispatch", rows.clone());
+        let watch = connector.watch_connection();
+        connector.make_live(Some(watch.number));
+        rows.mark_seeded();
+
+        watch.closed("socket closed".into());
+
+        assert!(!rows.is_seeded());
+        assert_eq!(
+            connector.take_drop().await.as_deref(),
+            Some("socket closed")
+        );
+    }
+
+    /// The close of a connection the board has replaced lands after the new
+    /// one's rows are seeded: it is not the new connection's outage.
+    #[tokio::test]
+    async fn a_replaced_connections_late_close_leaves_the_new_rows_seeded() {
+        let rows = Arc::new(SharedRows::new());
+        let connector = SpacetimeSdkConnector::new("dispatch", rows.clone());
+        let old = connector.watch_connection();
+        connector.make_live(Some(old.number));
+        let new = connector.watch_connection();
+        connector.make_live(Some(new.number));
+        rows.mark_seeded();
+
+        old.closed("the store closed the connection".into());
+
+        assert!(rows.is_seeded());
+        assert_eq!(connector.take_drop().await, None);
+    }
+
+    /// Neither a connection the board closed itself nor one it abandoned
+    /// before installing it reports a drop when its close lands.
+    #[tokio::test]
+    async fn a_closed_or_never_installed_connections_close_is_no_drop() {
+        let rows = Arc::new(SharedRows::new());
+        let connector = SpacetimeSdkConnector::new("dispatch", rows.clone());
+        let closed = connector.watch_connection();
+        connector.make_live(Some(closed.number));
+        connector.disconnect().await;
+        let abandoned = connector.watch_connection();
+        rows.mark_seeded();
+
+        closed.closed("late".into());
+        abandoned.closed("late".into());
+
+        assert!(rows.is_seeded());
+        assert_eq!(connector.take_drop().await, None);
+    }
+
     /// A late error from a subscription the board has since replaced, or from
     /// a connection it closed, is not this connection's outage.
     #[tokio::test]
