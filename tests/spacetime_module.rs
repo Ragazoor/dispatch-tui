@@ -222,7 +222,10 @@ fn the_shared_server_outlives_the_instances_on_it() {
         .expect("run the test alone");
     let report = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{report}");
-    assert!(report.contains("1 passed"), "the test did not run alone: {report}");
+    assert!(
+        report.contains("1 passed"),
+        "the test did not run alone: {report}"
+    );
 }
 
 /// A server whose owner lets go of it stops and takes its files with it. The
