@@ -15,18 +15,27 @@ use crate::models::FeedItem;
 /// rejection are properties of [`FeedItem`]'s `Deserialize` impl, so they
 /// apply to every caller identically and cannot diverge per path.
 ///
-/// The one CROSS-FIELD rule is, because serde's field attributes cannot see a
-/// sibling field and a shadow struct would duplicate every field. It runs via
-/// [`FeedItem::validate`], and being at the single decode point it is just as
-/// uniform: an offending item rejects the WHOLE emission, exactly as an unknown
-/// `tag` does, because both are producer bugs a silent per-item drop would
-/// hide. See `AReviewTaggedFeedItemNamesItsPr` in `docs/specs/feeds.allium`.
+/// The rules serde cannot express are: [`FeedItem::validate`] (an item's
+/// non-empty id and its cross-field review rule, which serde's field
+/// attributes cannot see) and the one rule across items, that no two share an
+/// `external_id`. An offending item rejects the WHOLE emission, exactly as an
+/// unknown `tag` does, because each is a producer bug a silent per-item drop
+/// would hide. See `AReviewTaggedFeedItemNamesItsPr` and
+/// `EveryItemHasItsOwnId` in `docs/specs/feeds.allium`.
 ///
 /// Presentation of the error stays with each caller.
 pub fn parse_feed_items(bytes: &[u8]) -> anyhow::Result<Vec<FeedItem>> {
     let items: Vec<FeedItem> = serde_json::from_slice(bytes)?;
+    let mut seen = std::collections::HashSet::new();
     for item in &items {
         item.validate().map_err(|e| anyhow::anyhow!(e))?;
+        if !seen.insert(item.external_id.as_str()) {
+            anyhow::bail!(
+                "feed emission names external_id {:?} more than once — see \
+EveryItemHasItsOwnId in docs/specs/feeds.allium.",
+                item.external_id
+            );
+        }
     }
     Ok(items)
 }

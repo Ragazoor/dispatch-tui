@@ -501,13 +501,24 @@ contract FeedItemParse {
         -- caller gets them identically and none can opt out.
 
     @invariant AReviewTaggedFeedItemNamesItsPr
-        -- The one CROSS-FIELD rule, and the one thing parse_feed_items checks
-        -- itself. An item whose `tag` satisfies core/TaskTag.is_review must
+        -- The one CROSS-FIELD rule of a single item. An item whose `tag` satisfies core/TaskTag.is_review must
         -- carry a `url` whose RESOLVED type is pr: its explicit `url_type`
         -- when it declares one, else the type inferred from the URL string. Anything else — an empty url, or one
         -- that types as issue, security_alert or other — REJECTS THE WHOLE
         -- EMISSION, exactly like an unknown `tag`, and for the same reason:
         -- both are producer bugs a silent drop would hide.
+
+    @invariant EveryItemHasItsOwnId
+        -- FeedItem.external_id is the item's identity in the store: tasks are
+        -- matched on it, and a task with an empty external_id is a manual one.
+        -- An item whose external_id is empty or only whitespace, or two items
+        -- of one emission with the same external_id, REJECT THE WHOLE
+        -- EMISSION, like an unknown `tag`. An empty id would match a manual
+        -- task and overwrite it; a repeated id would be written twice, and a
+        -- reviews emission could route the two copies to two role sub-epics.
+        -- The emptiness check is the item's (FeedItem::validate); the
+        -- repetition check is the one rule parse_feed_items applies across
+        -- items.
 
     @invariant PresentationIsNotShared
         -- Only the decode is common. The manual path renders a parse failure
@@ -3092,7 +3103,7 @@ rule ReviewTaskModelIsSetByRole {
 rule FeedCommandFailure {
     when: FeedCommandFailed(epic, error)
 
-    -- Failures fall into eight buckets, all handled identically from the
+    -- Failures fall into nine buckets, all handled identically from the
     -- user's perspective: the failure is logged at warn level, and the
     -- epic is not retried until its next interval, because FeedTick bumped
     -- the runner's last_run for it before requesting the cycle.
@@ -3127,6 +3138,12 @@ rule FeedCommandFailure {
     --      stdout or to stderr. Its process group is killed at once, as for
     --      bucket 7, and no output is parsed: a runaway command must not be
     --      able to fill the board's memory.
+    --   9. The epic read at the claim carries a feed_command this host may not
+    --      run (FeedCommandRunsOnSettersHost): another person set it after the
+    --      caller's own setter check. Like bucket 5 it comes BEFORE the exec,
+    --      and is checked on the same row whose command would run, so a
+    --      command changed between the caller's check and the claim never runs
+    --      under `sh -c` here.
     --
     -- Bucket 5 also covers the epic being deleted WHILE the command runs
     -- (it can run for minutes): the store then refuses the sync with

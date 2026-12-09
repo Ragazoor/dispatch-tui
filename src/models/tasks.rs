@@ -733,11 +733,12 @@ impl FeedItem {
         Some(self.url_type.unwrap_or_else(|| UrlType::infer(&self.url)))
     }
 
-    /// `Err` with a message naming this item when it breaks a cross-field
-    /// rule of the feed wire format.
+    /// `Err` with a message naming this item when it breaks a rule of the
+    /// feed wire format that serde cannot express.
     ///
-    /// Today there is one such rule: a review-tagged item must name a pull
-    /// request (`AReviewTaggedFeedItemNamesItsPr` in `docs/specs/feeds.allium`).
+    /// Its id must not be empty (`EveryItemHasItsOwnId`), and a review-tagged
+    /// item must name a pull request (`AReviewTaggedFeedItemNamesItsPr`, both
+    /// in `docs/specs/feeds.allium`).
     /// The dependabot runbook omits its author check on the strength of a feed
     /// having filtered by bot author, and that omission is only sound if a
     /// feed-created review task actually names the PR the feed listed.
@@ -747,6 +748,13 @@ impl FeedItem {
     /// field, and a shadow struct would duplicate every field. The single
     /// decode point calls this instead.
     pub fn validate(&self) -> Result<(), String> {
+        if self.external_id.trim().is_empty() {
+            return Err(format!(
+                "feed item {:?} has an empty external_id. Every item needs its own id — see \
+EveryItemHasItsOwnId in docs/specs/feeds.allium.",
+                self.title,
+            ));
+        }
         // Guarded before resolving, so a non-review item never pays the infer
         // scan — every CVE and fix item goes through here too.
         if !self.tag.is_review() {

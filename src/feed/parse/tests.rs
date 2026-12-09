@@ -257,3 +257,31 @@ fn the_rejection_names_the_item_and_the_tag() {
         "the error must name the tag that triggered the rule, got: {err}"
     );
 }
+
+#[test]
+fn an_item_with_an_empty_external_id_rejects_the_emission() {
+    let json = br#"[
+        {"external_id":"1","title":"A","description":"","status":"backlog","tag":"bug"},
+        {"external_id":"","title":"B","description":"","status":"backlog","tag":"bug"}
+    ]"#;
+    let err = parse_feed_items(json).unwrap_err().to_string();
+    assert!(err.contains("external_id"), "got: {err}");
+}
+
+#[test]
+fn an_item_with_a_whitespace_external_id_rejects_the_emission() {
+    let json =
+        br#"[{"external_id":"  ","title":"B","description":"","status":"backlog","tag":"bug"}]"#;
+    assert!(parse_feed_items(json).is_err());
+}
+
+#[test]
+fn two_items_with_the_same_external_id_reject_the_emission_naming_it() {
+    let json = br#"[
+        {"external_id":"pr:a/b#1","title":"A","description":"","status":"backlog","tag":"bug"},
+        {"external_id":"pr:a/b#2","title":"B","description":"","status":"backlog","tag":"bug"},
+        {"external_id":"pr:a/b#1","title":"C","description":"","status":"backlog","tag":"bug"}
+    ]"#;
+    let err = parse_feed_items(json).unwrap_err().to_string();
+    assert!(err.contains("pr:a/b#1"), "got: {err}");
+}
