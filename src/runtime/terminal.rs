@@ -57,6 +57,25 @@ pub(super) enum TerminalWait {
     HungUp,
 }
 
+/// crossterm's reads of the terminal, which it opens itself rather than
+/// through the descriptor the input thread waits on.
+pub(super) trait TerminalEvents: Send + 'static {
+    fn poll(&mut self, timeout: Duration) -> io::Result<bool>;
+    fn read(&mut self) -> io::Result<crossterm::event::Event>;
+}
+
+pub(super) struct CrosstermEvents;
+
+impl TerminalEvents for CrosstermEvents {
+    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
+        crossterm::event::poll(timeout)
+    }
+
+    fn read(&mut self) -> io::Result<crossterm::event::Event> {
+        crossterm::event::read()
+    }
+}
+
 /// Wait up to `timeout` for input on `tty`.
 #[cfg(target_os = "linux")]
 pub(super) fn wait_for_terminal(

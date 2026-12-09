@@ -1,6 +1,8 @@
 use super::*;
 use crate::models::test_pane_id;
 use crate::models::test_tmux_window;
+use crate::runtime::store_target::signalled_exit;
+use crate::runtime::terminal::release_terminal_on_termination;
 
 // `db` is the concrete `Arc<Store>` in this fixture (see `test_db`), so the
 // store traits must be in scope for their methods to resolve on it.

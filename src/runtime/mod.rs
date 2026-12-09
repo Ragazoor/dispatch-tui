@@ -1,7 +1,7 @@
 use crate::notify::notify;
 use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
-use crossterm::event::{self, Event};
+use crossterm::event::Event;
 use std::os::fd::AsFd;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -499,6 +499,7 @@ fn input_loop_should_stop(key_tx: &mpsc::UnboundedSender<crossterm::event::KeyEv
 /// terminal) and ends when `key_tx` is closed.
 fn spawn_input_thread(
     tty: std::os::fd::OwnedFd,
+    mut events: impl terminal::TerminalEvents,
     key_tx: mpsc::UnboundedSender<crossterm::event::KeyEvent>,
     msg_tx: mpsc::UnboundedSender<Message>,
     input_paused: Arc<AtomicBool>,
@@ -543,18 +544,18 @@ fn spawn_input_thread(
                 }
             };
             crossterm_may_hold_events = false;
-            match event::poll(crossterm_wait) {
+            match events.poll(crossterm_wait) {
                 Ok(true) => {}
                 Ok(false) => continue,
                 Err(e) => {
-                    back_off("read", &e);
+                    back_off("poll", &e);
                     continue;
                 }
             }
             // One read of the terminal can queue several events in crossterm,
             // where the terminal's own wait cannot see them.
             crossterm_may_hold_events = true;
-            match event::read() {
+            match events.read() {
                 Ok(Event::Key(key)) if key_tx.send(key).is_err() => break,
                 Ok(Event::Key(_)) => {}
                 Ok(Event::Resize(..)) => {
@@ -575,7 +576,13 @@ fn spawn_input_thread(
                         Message::System(crate::tui::messages::SystemMessage::FocusChanged(false)),
                     );
                 }
-                _ => {}
+                Ok(_) => {}
+                // A failing read says nothing about queued events; the next
+                // pass waits on the terminal, which is what sees a hang-up.
+                Err(e) => {
+                    crossterm_may_hold_events = false;
+                    back_off("read", &e);
+                }
             }
         }
     });
@@ -727,6 +734,7 @@ pub async fn run_tui(
     let input_paused = Arc::new(AtomicBool::new(false));
     spawn_input_thread(
         input_thread_tty,
+        terminal::CrosstermEvents,
         key_tx,
         runtime.msg_tx.clone(),
         input_paused,
@@ -1107,16 +1115,12 @@ use event_loop::{
 use event_loop::{await_split_restores, run_loop};
 #[cfg(test)]
 use store_target::record_store_server_for;
-#[cfg(test)]
-use store_target::signalled_exit;
 use store_target::{
     abort_managed_startup, claim_exit, clean_up_on_termination, connect_to_store,
     forget_stale_store_record_for, select_store_target, stop_managed_store_on_exit,
     watch_managed_store, ExitCause, ExitClaim, ManagedStoreGuard, SignalledExit, StoreRecordGuard,
     StoreTarget,
 };
-#[cfg(test)]
-use terminal::release_terminal_on_termination;
 use terminal::{enter_tui_terminal, hand_back_terminal, take_terminal, TerminalSlot};
 
 impl TuiRuntime {
