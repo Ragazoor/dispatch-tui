@@ -168,6 +168,26 @@ fn a_tracked_files_diff_is_read_no_further_than_the_cap() {
     assert_eq!(*runner.caps.lock().unwrap(), vec![DIFF_MAX_BYTES + 1]);
 }
 
+/// An untracked file within the cap is diffed against nothing through the
+/// same capped read.
+#[test]
+fn an_untracked_files_diff_is_read_no_further_than_the_cap() {
+    let repo = TestRepo::new();
+    repo.write("new.rs", "one\n");
+    let runner = CapRecorder::default();
+
+    file_diff(
+        repo.root(),
+        &ChangeSource::Unstaged,
+        Path::new("new.rs"),
+        &untracked_set(&["new.rs"]),
+        &runner,
+    )
+    .expect("file_diff");
+
+    assert_eq!(*runner.caps.lock().unwrap(), vec![DIFF_MAX_BYTES + 1]);
+}
+
 /// Refusing on size first must not turn a binary file into a too-large one:
 /// a NUL among its first bytes is git's own test for binary.
 #[test]

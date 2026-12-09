@@ -36,7 +36,7 @@ use crate::agent_tree::{
     changes::{ChangeSource, GIT_TIMEOUT},
     run::REFRESH_INTERVAL,
 };
-use crate::git::{git_error, git_in, run_git, run_git_capped, COULD_NOT_RUN_GIT};
+use crate::git::{git_error, git_in_capped, run_git, run_git_capped, COULD_NOT_RUN_GIT};
 use crate::models::TaskId;
 use crate::palette::{FG, GREEN, RED, YELLOW};
 use crate::process::{ProcessRunner, RealProcessRunner};
@@ -158,7 +158,7 @@ pub fn file_diff(
         // addition. `--no-index` exits 1 when the sides differ, which is the
         // whole point here.
         _ if untracked_here => {
-            let output = git_in(
+            let output = git_in_capped(
                 runner,
                 &root,
                 &[
@@ -170,6 +170,7 @@ pub fn file_diff(
                     &path_arg,
                 ],
                 GIT_TIMEOUT,
+                DIFF_MAX_BYTES + 1,
             )
             .context(COULD_NOT_RUN_GIT)?;
             match output.status.code() {

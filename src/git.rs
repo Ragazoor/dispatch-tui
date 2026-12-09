@@ -115,6 +115,17 @@ pub(crate) fn run_git(
     }
 }
 
+/// [`git_in`], keeping at most `max_stdout` bytes of git's stdout.
+pub(crate) fn git_in_capped(
+    runner: &dyn ProcessRunner,
+    dir: &str,
+    args: &[&str],
+    timeout: Duration,
+    max_stdout: usize,
+) -> anyhow::Result<Output> {
+    runner.run_with_timeout_capped("git", &with_dir(dir, args), timeout, max_stdout)
+}
+
 /// [`run_git`], reading at most `max_stdout` bytes of git's stdout.
 pub(crate) fn run_git_capped(
     runner: &dyn ProcessRunner,
@@ -123,9 +134,8 @@ pub(crate) fn run_git_capped(
     timeout: Duration,
     max_stdout: usize,
 ) -> anyhow::Result<String> {
-    let output = runner
-        .run_with_timeout_capped("git", &with_dir(dir, args), timeout, max_stdout)
-        .context(COULD_NOT_RUN_GIT)?;
+    let output =
+        git_in_capped(runner, dir, args, timeout, max_stdout).context(COULD_NOT_RUN_GIT)?;
     if !output.status.success() {
         return Err(git_error(&output));
     }
