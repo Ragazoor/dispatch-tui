@@ -203,8 +203,7 @@ rule PrBodyPublishGate {
         -- ; & | ( or a backtick, or be a command substitution anywhere. A
         -- commit message that merely mentions one is not held to an editor
         -- run it could never need.
-        -- PrLearningsGate's reminder uses the same match; it used to fire
-        -- on any mention.
+        -- PrLearningsGate's reminder uses the same match.
         --
         -- Unlike PrLearningsGate this is enforcement: the writer of a body
         -- keeps lines because it knows why each is there, so the cut has to
