@@ -521,6 +521,32 @@ fn wire_for_test(
     })
 }
 
+// startup.allium: ASignalledBoardRunsItsExit — a board that could not tell
+// where its window is renamed nothing, so its teardown names nothing either.
+#[tokio::test]
+async fn a_board_whose_window_probe_failed_leaves_the_window_name_alone_on_exit() {
+    let mut replies = vec![MockProcessRunner::fail("no current target")];
+    replies.extend((0..20).map(|_| MockProcessRunner::ok()));
+    let mock = MockProcessRunner::new(replies);
+    let wiring = wire_tmux_for_tui(
+        "http://127.0.0.1:3000",
+        7777,
+        Path::new("/data"),
+        &PrefixKeys::default(),
+        Some(test_pane_id("%7")),
+        &mock,
+    );
+    let wired_calls = mock.recorded_calls().len();
+    wiring.teardown.run(&mock);
+    let teardown_calls: Vec<_> = mock.recorded_calls().split_off(wired_calls);
+    assert!(
+        teardown_calls.iter().all(|(_, args)| !args
+            .iter()
+            .any(|a| a == "automatic-rename" || a == "rename-window")),
+        "{teardown_calls:?}"
+    );
+}
+
 // startup.allium: OneExitPerBoard — a signal caught while the board starts
 // keeps it from binding keys or renaming its window.
 #[tokio::test]

@@ -842,9 +842,9 @@ fn wire_tmux_for_tui(
         clippy::disallowed_methods,
         reason = "the error is pushed to setup_errors below"
     )]
-    let rename_pane = here.as_ref().ok().and(self_pane.as_ref());
+    let rename_pane = here.as_ref().ok().and(self_pane);
     let (prefix_keys, mut setup_errors) =
-        setup_tmux_for_tui(&session, rename_pane, keys, tmux_runner);
+        setup_tmux_for_tui(&session, rename_pane.as_ref(), keys, tmux_runner);
     match &here {
         Ok(_) => tmux::hide_open_agent_windows(&session, tmux_runner),
         Err(e) => setup_errors.push(format!(
@@ -859,7 +859,8 @@ fn wire_tmux_for_tui(
     TmuxWiring {
         teardown: TmuxTeardown {
             session,
-            self_pane,
+            // Only the pane this board renamed through: teardown names what setup named.
+            self_pane: rename_pane,
             original_window_name,
             prefix_keys,
         },

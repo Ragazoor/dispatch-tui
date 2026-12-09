@@ -38,8 +38,8 @@ use dispatch_tui::test_git::git;
 use dispatch_tui::tmux;
 
 use tmux_harness::{
-    await_stub_line, canonical, capture_cmd, read_now, stub_lines, tmux_available_or_skip,
-    StubLine, TmuxServer,
+    await_stub_line, canonical, capture_cmd, poll_until, read_now, stub_lines,
+    tmux_available_or_skip, StubLine, TmuxServer,
 };
 
 /// The board TUI window. Created first so it is the session's active window —
@@ -321,6 +321,26 @@ fn stub_for(fx: &Fixture, binary: &str) -> StubLine {
 // ---------------------------------------------------------------------------
 // Harness self-test
 // ---------------------------------------------------------------------------
+
+// startup.allium: ASignalledBoardRunsItsExit — a window whose old name cannot
+// be put back is handed to tmux's automatic rename, which takes TUI off it.
+#[test]
+fn a_window_handed_back_to_tmux_stops_being_named_tui() {
+    if !tmux_available_or_skip() {
+        return;
+    }
+    let server = TmuxServer::start();
+    server.tmux_ok(&["new-session", "-d", "-s", "t", "-n", "TUI"]);
+    let pane = test_pane_id(&server.pane_ids("TUI")[0]);
+
+    tmux::hand_window_name_back_to_tmux(&pane, &server.runner()).unwrap();
+
+    assert!(
+        poll_until(|| !server.has_window("TUI")),
+        "still named TUI: {:?}",
+        server.window_names()
+    );
+}
 
 /// The `-f /dev/null` isolation is invisible when it works, so assert it. A
 /// developer's `~/.tmux.conf` setting `pane-base-index`, `default-command` or a

@@ -653,7 +653,7 @@ pub fn start_board_window(
 /// `startup.allium`'s `config.board_window_marker`.
 pub fn mark_started_board_window(pane: Option<&PaneId>, runner: &dyn ProcessRunner) {
     let Some(pane) = pane else {
-        tracing::warn!("no $TMUX_PANE: the board's window stays unmarked, so the next launch will refuse to retire it");
+        tracing::warn!("no $TMUX_PANE: the board cannot mark its own window");
         return;
     };
     if let Err(e) = tmux::mark_board_window(pane, runner) {
