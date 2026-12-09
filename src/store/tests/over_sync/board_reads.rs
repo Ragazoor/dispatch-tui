@@ -37,7 +37,7 @@ async fn nothing_is_read_through_to_the_local_store() {
     assert!(nothing_delivered.list_epics().await.is_empty());
     assert!(nothing_delivered.list_repo_paths().await.is_empty());
     assert!(nothing_delivered.list_all_base_branches().await.is_empty());
-    assert_eq!(nothing_delivered.get_task(any_task).await, None);
+    assert_eq!(nothing_delivered.get_task(any_task).await.unwrap(), None);
 }
 
 // ---------------------------------------------------------------------------

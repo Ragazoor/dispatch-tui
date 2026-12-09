@@ -50,7 +50,7 @@ mod epic_tests {
             None,
         )
         .await;
-        let updated = rt.database.get_epic(epic.id).await.unwrap();
+        let updated = rt.database.get_epic(epic.id).await.unwrap().unwrap();
         assert_eq!(updated.status, models::TaskStatus::Running);
     }
 
@@ -116,7 +116,7 @@ mod epic_tests {
             in_memory.completed_at
         );
 
-        let db_epic = rt.database.get_epic(epic.id).await.unwrap();
+        let db_epic = rt.database.get_epic(epic.id).await.unwrap().unwrap();
         assert_eq!(
             in_memory.completed_at, db_epic.completed_at,
             "in-memory completed_at must match what was actually persisted"
@@ -171,7 +171,7 @@ mod epic_tests {
             "leaving Done must not clear the in-memory epic's completed_at"
         );
 
-        let db_epic = rt.database.get_epic(epic.id).await.unwrap();
+        let db_epic = rt.database.get_epic(epic.id).await.unwrap().unwrap();
         assert_eq!(
             db_epic.completed_at,
             Some(finished),

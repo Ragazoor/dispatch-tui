@@ -111,6 +111,7 @@ async fn observe_orchestrator(state: &McpState, event: OrchestratorEvent) -> Obs
             tracing::debug!(orchestrator = %name, "turn of an orchestrator this board does not hold");
             return ObserveOutcome::Applied;
         }
+        Err(e) if e.downcast_ref::<crate::store::RowsIncomplete>().is_some() => {}
         // The store holds the row, so the turn is still recorded; the hook
         // stays quiet (observability.allium:
         // ReadByKeyReportsAnUnreadableOrchestrationRow).

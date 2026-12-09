@@ -197,8 +197,12 @@ impl TaskService {
             params.url.as_ref(),
             Some(UrlUpdate::Set(u)) if u.is_pr()
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the prior row only words a nudge"
+        )]
         let prior = if params.status.is_some() {
-            self.db.get_task(task_id).await
+            self.db.get_task(task_id).await.ok().flatten()
         } else {
             None
         };
@@ -240,8 +244,17 @@ impl TaskService {
         // been stamped by the module, so the stamp is read back rather than
         // computed, and the TUI's in-memory copy agrees with the store. See
         // `UpdateTaskResult`.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the write landed; a stamp the rows cannot show yet is reported as not written"
+        )]
         let completed_at_after_write = if params.status == Some(TaskStatus::Done) {
-            self.db.get_task(task_id).await.map(|t| t.completed_at)
+            self.db
+                .get_task(task_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|t| t.completed_at)
         } else {
             patch.completed_at
         };

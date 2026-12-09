@@ -52,7 +52,7 @@ async fn an_epicless_signalled_task_is_created_without_a_mark() {
         .await
         .unwrap();
 
-    assert!(db.get_task(id).await.is_some());
+    assert!(db.get_task(id).await.unwrap().is_some());
     assert!(BoardReads::unseen_task_ids(&db).await.is_empty());
 }
 

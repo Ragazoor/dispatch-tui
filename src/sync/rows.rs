@@ -505,6 +505,24 @@ impl Rows {
     }
 }
 
+/// Why a read says nothing, in the words every answer about it uses.
+pub const ROWS_NOT_COMPLETE: &str =
+    "the shared store is not connected or its rows have not all arrived";
+
+/// A by-key read found no row while the rows were not complete
+/// (`sync.allium`: "A read by id says which it was"): the row may be there
+/// and not yet delivered, so the miss says nothing about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowsIncomplete;
+
+impl std::fmt::Display for RowsIncomplete {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(ROWS_NOT_COMPLETE)
+    }
+}
+
+impl std::error::Error for RowsIncomplete {}
+
 /// The live view of this board's subscriptions.
 ///
 /// Shared between the connection (which writes) and the board (which reads), so
@@ -1588,6 +1606,51 @@ impl SharedRows {
     /// applied and its initial rows are in.
     pub fn is_seeded(&self) -> bool {
         self.read(|rows| rows.seeded)
+    }
+
+    // -- By-key reads ------------------------------------------------------
+
+    /// What `find` finds, judged under the same lock as the rows'
+    /// completeness: a miss is `Ok(None)` only on seeded rows.
+    fn keyed<T>(&self, find: impl FnOnce(&Rows) -> Option<T>) -> Result<Option<T>, RowsIncomplete> {
+        self.read(|rows| match find(rows) {
+            Some(found) => Ok(Some(found)),
+            None if rows.seeded => Ok(None),
+            None => Err(RowsIncomplete),
+        })
+    }
+
+    /// [`Self::task`], as a by-key read.
+    pub fn find_task(&self, id: TaskId) -> Result<Option<Task>, RowsIncomplete> {
+        self.keyed(|rows| rows.tasks.get(&id.0).map(|t| rows.view(t)))
+    }
+
+    /// [`Self::epic`], as a by-key read.
+    pub fn find_epic(&self, id: EpicId) -> Result<Option<Epic>, RowsIncomplete> {
+        self.keyed(|rows| rows.epics.get(&id.0).cloned())
+    }
+
+    /// [`Self::setting`], as a by-key read.
+    pub fn find_setting(&self, key: &str) -> Result<Option<String>, RowsIncomplete> {
+        self.keyed(|rows| rows.setting(key))
+    }
+
+    /// [`Self::learning`], as a by-key read.
+    pub fn find_learning(&self, id: LearningId) -> Result<Option<Learning>, RowsIncomplete> {
+        self.keyed(|rows| rows.learnings.get(&id.0).map(|(l, _)| l.clone()))
+    }
+
+    /// The orchestrator row named `name`, as a by-key read.
+    pub fn find_orchestrator(
+        &self,
+        name: &str,
+    ) -> Result<Option<bindings::Orchestrator>, RowsIncomplete> {
+        self.keyed(|rows| {
+            rows.orchestrators
+                .values()
+                .find(|row| row.name == name)
+                .cloned()
+        })
     }
 
     // -- Reading -----------------------------------------------------------

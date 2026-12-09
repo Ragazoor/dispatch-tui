@@ -139,7 +139,7 @@ async fn deleting_a_package_removes_its_links_and_keeps_the_items() {
 
     assert!(db.list_work_packages().await.is_empty());
     assert!(db.list_work_package_links().await.is_empty());
-    assert!(db.get_task(t).await.is_some());
+    assert!(db.get_task(t).await.unwrap().is_some());
 }
 
 #[tokio::test]

@@ -33,7 +33,7 @@ async fn dispatch_task_dispatch_agent_claims_then_provisions() {
     .await;
     // The arm only asked: the request is the claim
     // (`DispatchClaimExclusive` in docs/specs/dispatch.allium).
-    let claimed = h.rt.database.get_task(id).await.unwrap();
+    let claimed = h.rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(claimed.status, models::TaskStatus::Running);
     assert!(claimed.worktree.is_none(), "nothing provisioned inline");
 
@@ -48,7 +48,7 @@ async fn dispatch_task_dispatch_agent_claims_then_provisions() {
         "Expected Dispatched, got: {msg:?}"
     );
     // The module, not the board, recorded where the agent landed.
-    let provisioned = h.rt.database.get_task(id).await.unwrap();
+    let provisioned = h.rt.database.get_task(id).await.unwrap().unwrap();
     assert!(provisioned.worktree.is_some());
 }
 

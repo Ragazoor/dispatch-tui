@@ -125,8 +125,10 @@ impl FeedCycle {
         // Missing before the exec: nothing deleted it under a running command,
         // so it warns like every other bucket (feeds.allium FeedCommandFailure
         // bucket 5). Only a deletion mid-cycle is `epic_gone`'s debug.
-        let Some(mut epic) = self.db.get_epic(self.epic_id).await else {
-            return self.fail(EPIC_GONE);
+        let mut epic = match self.db.get_epic(self.epic_id).await {
+            Ok(Some(epic)) => epic,
+            Ok(None) => return self.fail(EPIC_GONE),
+            Err(incomplete) => return self.fail(incomplete.to_string()),
         };
         let Some(feed_command) = epic.feed_command.take() else {
             return self.fail("epic has no feed command");
@@ -298,7 +300,7 @@ impl FeedCycle {
     /// The sync failed. If the epic was deleted while the command ran (it can
     /// run for minutes), the store's refusal is that race, not a fault.
     async fn fail_sync(&self, err: anyhow::Error) -> FeedCycleOutcome {
-        if self.db.get_epic(self.epic_id).await.is_none() {
+        if matches!(self.db.get_epic(self.epic_id).await, Ok(None)) {
             return self.epic_gone();
         }
         self.fail(format!("{err:#}"))

@@ -517,7 +517,7 @@ mod execute_commands {
         )
         .await;
 
-        let stored = rt.database.get_task(task.id).await.unwrap();
+        let stored = rt.database.get_task(task.id).await.unwrap().unwrap();
         assert_eq!(
             stored.title, "New title",
             "the cascaded follow-on command must reach the DB, not just the \
@@ -566,7 +566,7 @@ mod execute_commands {
             "the first queued command must run"
         );
         assert!(
-            rt.database.get_task(id).await.is_none(),
+            rt.database.get_task(id).await.unwrap().is_none(),
             "the second queued command must also run, not just the first"
         );
     }
@@ -640,7 +640,7 @@ mod host_reactor {
             row.reason
         );
         assert_eq!(
-            rt.database.get_task(task.id).await.unwrap().status,
+            rt.database.get_task(task.id).await.unwrap().unwrap().status,
             models::TaskStatus::Backlog,
             "the claim is released"
         );

@@ -343,8 +343,11 @@ async fn delete_removes_the_package_and_its_links_but_keeps_the_items() {
 
     assert!(f.db.list_work_packages().await.is_empty());
     assert!(f.db.list_work_package_links().await.is_empty());
-    assert!(f.db.get_task(t).await.is_some());
-    assert!(crate::store::EpicRead::get_epic(&*f.db, e).await.is_some());
+    assert!(f.db.get_task(t).await.unwrap().is_some());
+    assert!(crate::store::EpicRead::get_epic(&*f.db, e)
+        .await
+        .unwrap()
+        .is_some());
 }
 
 #[tokio::test]

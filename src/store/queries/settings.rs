@@ -25,7 +25,7 @@ impl super::super::SettingsStore for Store {
     }
 
     async fn get_setting_string(&self, key: &str) -> Result<Option<String>> {
-        Ok(self.rows.setting(key))
+        Ok(self.rows.find_setting(key)?)
     }
 
     async fn set_setting_string(&self, key: &str, value: &str) -> Result<()> {

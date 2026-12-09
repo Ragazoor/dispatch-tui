@@ -75,7 +75,7 @@ async fn flatten_preserves_manual_sub_epics() {
     let manual = db.create_epic("notes", "", Some(root.id)).await.unwrap(); // origin=Manual
     db.flatten_epic(root.id).await.unwrap();
     assert!(
-        db.get_epic(manual.id).await.is_some(),
+        db.get_epic(manual.id).await.unwrap().is_some(),
         "Manual sub-epic must survive flatten"
     );
 }
@@ -148,7 +148,7 @@ async fn rescope_learnings_when_repo_group_sub_epic_deleted_by_flatten() {
 
     // The sub-epic must be gone.
     assert!(
-        db.get_epic(sub_id).await.is_none(),
+        db.get_epic(sub_id).await.unwrap().is_none(),
         "sub-epic should be deleted after flatten"
     );
 
@@ -215,7 +215,7 @@ async fn rescope_learnings_when_repo_group_sub_epic_deleted_by_reroute() {
 
     // Alpha sub-epic must be gone.
     assert!(
-        db.get_epic(sub_id).await.is_none(),
+        db.get_epic(sub_id).await.unwrap().is_none(),
         "alpha sub-epic should be deleted after reroute"
     );
 

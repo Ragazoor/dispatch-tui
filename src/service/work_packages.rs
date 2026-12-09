@@ -118,7 +118,7 @@ impl WorkPackageService {
         for package in packages {
             let mut items = Vec::new();
             for link in links.iter().filter(|l| l.work_package_id == package.id) {
-                if let Some(resolved) = self.resolve(link.item).await {
+                if let Some(resolved) = self.resolve(link.item).await? {
                     items.push(resolved);
                 }
             }
@@ -195,22 +195,19 @@ impl WorkPackageService {
         }
     }
 
-    async fn resolve(&self, item: WorkPackageItem) -> Option<LinkedItem> {
-        let (title, status) = match item {
-            WorkPackageItem::Task(id) => {
-                let t = self.db.get_task(id).await?;
-                (t.title, t.status)
-            }
-            WorkPackageItem::Epic(id) => {
-                let e = self.db.get_epic(id).await?;
-                (e.title, e.status)
-            }
+    async fn resolve(
+        &self,
+        item: WorkPackageItem,
+    ) -> Result<Option<LinkedItem>, store::RowsIncomplete> {
+        let found = match item {
+            WorkPackageItem::Task(id) => self.db.get_task(id).await?.map(|t| (t.title, t.status)),
+            WorkPackageItem::Epic(id) => self.db.get_epic(id).await?.map(|e| (e.title, e.status)),
         };
-        Some(LinkedItem {
+        Ok(found.map(|(title, status)| LinkedItem {
             item,
             title,
             status,
-        })
+        }))
     }
 }
 

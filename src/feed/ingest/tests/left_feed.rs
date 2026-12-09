@@ -34,6 +34,7 @@ async fn poll_empty(db: &Store, epic: EpicId) -> FeedSyncOutcome {
 async fn reread(db: &Store, task: TaskId) -> Task {
     db.get_task(task)
         .await
+        .unwrap()
         .expect("the task is still on the board")
 }
 
@@ -61,7 +62,7 @@ async fn untouched_backlog_task_is_still_deleted_when_its_item_leaves() {
     let outcome = poll_empty(&db, epic).await;
 
     assert_eq!(outcome.removed.len(), 1);
-    assert!(db.get_task(task.id).await.is_none());
+    assert!(db.get_task(task.id).await.unwrap().is_none());
 }
 
 #[tokio::test]

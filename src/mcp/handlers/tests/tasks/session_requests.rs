@@ -340,7 +340,7 @@ async fn wrap_up_rebase_reports_a_failed_row_with_its_reason() {
 
     assert_error(&resp, "wrap_up failed: Rebase conflict on b in foo.rs");
     assert_eq!(
-        db.get_task(task).await.unwrap().sub_status,
+        db.get_task(task).await.unwrap().unwrap().sub_status,
         SubStatus::Conflict,
         "the module sets the flag, not the tool"
     );
@@ -412,7 +412,7 @@ async fn exit_session_answers_when_the_module_accepts_without_waiting_for_the_te
     let resp = exit_call(&state, task, &token, "done", None).await;
 
     assert_eq!(extract_response_text(&resp), "Session closed.");
-    let stored = db.get_task(task).await.unwrap();
+    let stored = db.get_task(task).await.unwrap().unwrap();
     assert_eq!(stored.status, TaskStatus::Done);
     assert!(stored.tmux_window.is_none());
     let exit_row = db
@@ -445,7 +445,7 @@ async fn exit_session_pr_takes_the_task_to_review_with_the_url() {
     .await;
 
     assert_eq!(extract_response_text(&resp), "Session closed.");
-    let stored = db.get_task(task).await.unwrap();
+    let stored = db.get_task(task).await.unwrap().unwrap();
     assert_eq!(stored.status, TaskStatus::Review);
     assert_eq!(
         stored.url.map(|u| u.url),
@@ -478,7 +478,10 @@ async fn exit_session_without_a_token_or_an_action_is_refused_in_the_tool() {
         &no_action,
         "action is required — pass the same action used in session_wrap-up",
     );
-    assert_eq!(db.get_task(task).await.unwrap().status, TaskStatus::Running);
+    assert_eq!(
+        db.get_task(task).await.unwrap().unwrap().status,
+        TaskStatus::Running
+    );
 }
 
 /// mcp-task-tools.allium: ExitSessionViaMcp. A token that is not a whole
@@ -507,7 +510,10 @@ async fn exit_session_with_a_token_that_is_not_a_number_is_refused_in_the_tool()
     )
     .await;
     assert_error(&no_action, "invalid exit token: abc");
-    assert_eq!(db.get_task(task).await.unwrap().status, TaskStatus::Running);
+    assert_eq!(
+        db.get_task(task).await.unwrap().unwrap().status,
+        TaskStatus::Running
+    );
 }
 
 /// The module's refusals reach the agent in the module's words, change
@@ -536,7 +542,10 @@ async fn a_refused_exit_session_carries_the_modules_words_and_leaves_the_token_v
         &exit_call(&state, task, &token, "pr", None).await,
         "pr_url is required for action 'pr'",
     );
-    assert_eq!(db.get_task(task).await.unwrap().status, TaskStatus::Running);
+    assert_eq!(
+        db.get_task(task).await.unwrap().unwrap().status,
+        TaskStatus::Running
+    );
 
     // Still valid.
     let ok = exit_call(&state, task, &token, "pr", Some("https://x/pull/1")).await;
@@ -642,7 +651,10 @@ async fn a_lost_exit_session_reply_is_settled_from_the_rows_as_accepted() {
     let resp = exit_call(&state, task, &token_in(&text), "done", None).await;
 
     assert_eq!(extract_response_text(&resp), "Session closed.");
-    assert_eq!(db.get_task(task).await.unwrap().status, TaskStatus::Done);
+    assert_eq!(
+        db.get_task(task).await.unwrap().unwrap().status,
+        TaskStatus::Done
+    );
 }
 
 /// A call that never reached the module did not take effect: no row consumed
@@ -662,7 +674,10 @@ async fn an_unsent_exit_session_is_an_error_saying_the_token_is_still_valid() {
     assert!(message.contains("did not take effect"), "{message}");
     assert!(message.contains("still alive"), "{message}");
     assert!(message.contains("call session_exit again"), "{message}");
-    assert_eq!(db.get_task(task).await.unwrap().status, TaskStatus::Running);
+    assert_eq!(
+        db.get_task(task).await.unwrap().unwrap().status,
+        TaskStatus::Running
+    );
 
     let retry = exit_call(&state, task, &token, "done", None).await;
     assert_eq!(extract_response_text(&retry), "Session closed.");
@@ -794,7 +809,10 @@ async fn update_tasks_done_closes_in_the_module_and_writes_a_close_row_without_a
         rows[0].tmux_window.is_some(),
         "the window the close cleared"
     );
-    assert_eq!(db.get_task(task).await.unwrap().status, TaskStatus::Done);
+    assert_eq!(
+        db.get_task(task).await.unwrap().unwrap().status,
+        TaskStatus::Done
+    );
 }
 
 /// The tool descriptions stay consistent with the spec: wrap_up says it

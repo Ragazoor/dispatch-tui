@@ -8,6 +8,7 @@ mod identity;
 mod learnings;
 mod open_in_memory_store;
 mod over_sync;
+mod rows_incomplete;
 mod settings;
 mod store_seam;
 mod tasks;
@@ -43,6 +44,7 @@ pub(super) async fn create_task_returning(
         .await?;
     db.get_task(id)
         .await
+        .unwrap()
         .ok_or_else(|| anyhow::anyhow!("Task {id} vanished after insert"))
 }
 

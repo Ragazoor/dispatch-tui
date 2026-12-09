@@ -111,7 +111,14 @@ async fn list_work_packages_shows_each_item_with_status_and_title() {
         text.contains(&format!(
             "- task {} [backlog] {}: the task",
             t.0,
-            state.db.get_task(t).await.unwrap().agent_name.unwrap()
+            state
+                .db
+                .get_task(t)
+                .await
+                .unwrap()
+                .unwrap()
+                .agent_name
+                .unwrap()
         )),
         "{text}"
     );
@@ -294,7 +301,7 @@ async fn work_package_delete_keeps_the_items() {
     );
     assert!(state.db.list_work_packages().await.is_empty());
     assert!(links(&state).await.is_empty());
-    assert!(state.db.get_task(t).await.is_some());
+    assert!(state.db.get_task(t).await.unwrap().is_some());
 }
 
 #[tokio::test]

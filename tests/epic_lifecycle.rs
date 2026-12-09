@@ -51,14 +51,14 @@ async fn full_epic_lifecycle() {
     .unwrap();
 
     // 3. Verify epic status is Backlog (new epics start as Backlog)
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
 
     // 4. Move epic status to Running
     db.patch_epic(epic.id, &EpicPatch::new().status(TaskStatus::Running))
         .await
         .unwrap();
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Running);
 
     // 5. Move all subtasks to Done. The shared store derives the epic's
@@ -77,14 +77,14 @@ async fn full_epic_lifecycle() {
     )
     .await
     .unwrap();
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Done);
 
     // 6. Delete epic cascades
     db.delete_epic(epic.id).await.unwrap();
-    assert!(db.get_epic(epic.id).await.is_none());
-    assert!(db.get_task(sub1).await.is_none());
-    assert!(db.get_task(sub2).await.is_none());
+    assert!(db.get_epic(epic.id).await.unwrap().is_none());
+    assert!(db.get_task(sub1).await.unwrap().is_none());
+    assert!(db.get_task(sub2).await.unwrap().is_none());
 }
 
 /// Regression: deleting an epic must not violate FK constraints from
@@ -138,8 +138,8 @@ async fn delete_epic_with_a_learning_referencing_a_subtask_succeeds() {
         .await
         .expect("a learning referencing a doomed subtask must not block the delete");
 
-    assert!(db.get_epic(epic.id).await.is_none());
-    assert!(db.get_task(task_id).await.is_none());
+    assert!(db.get_epic(epic.id).await.unwrap().is_none());
+    assert!(db.get_task(task_id).await.unwrap().is_none());
     let learning = db
         .get_learning(learning_id)
         .await
@@ -198,7 +198,7 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
     .await
     .unwrap();
     assert_eq!(
-        db.get_epic(epic.id).await.unwrap().status,
+        db.get_epic(epic.id).await.unwrap().unwrap().status,
         TaskStatus::Backlog,
         "epic should stay backlog while t1 is running"
     );
@@ -212,7 +212,7 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
     .await
     .unwrap();
     assert_eq!(
-        db.get_epic(epic.id).await.unwrap().status,
+        db.get_epic(epic.id).await.unwrap().unwrap().status,
         TaskStatus::Backlog,
         "epic should stay backlog while t1 is in review"
     );
@@ -226,7 +226,7 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
     .await
     .unwrap();
     assert_eq!(
-        db.get_epic(epic.id).await.unwrap().status,
+        db.get_epic(epic.id).await.unwrap().unwrap().status,
         TaskStatus::Backlog,
         "epic should stay backlog while t2 is still backlog"
     );
@@ -240,7 +240,7 @@ async fn epic_stays_in_backlog_while_tasks_active_auto_moves_to_done() {
     .await
     .unwrap();
     assert_eq!(
-        db.get_epic(epic.id).await.unwrap().status,
+        db.get_epic(epic.id).await.unwrap().unwrap().status,
         TaskStatus::Done,
         "epic should auto-move to done when all tasks are done"
     );

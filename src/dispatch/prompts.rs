@@ -91,10 +91,17 @@ pub struct EpicContext {
 
 impl EpicContext {
     /// Build epic context from the database for a task that belongs to an epic.
-    pub async fn from_db(task: &Task, db: &dyn store::TaskReadStore) -> Option<Self> {
-        let epic_id = task.epic_id?;
-        let epic = db.get_epic(epic_id).await?;
-        Some(Self::from_epic(epic, db).await)
+    pub async fn from_db(
+        task: &Task,
+        db: &dyn store::TaskReadStore,
+    ) -> Result<Option<Self>, store::RowsIncomplete> {
+        let Some(epic_id) = task.epic_id else {
+            return Ok(None);
+        };
+        let Some(epic) = db.get_epic(epic_id).await? else {
+            return Ok(None);
+        };
+        Ok(Some(Self::from_epic(epic, db).await?))
     }
 
     /// Build epic context from an epic row already in hand.
@@ -103,27 +110,34 @@ impl EpicContext {
     /// that skips [`from_db`](Self::from_db)'s re-read cannot skip the ancestry
     /// walk with it — which is exactly what a hand-written struct literal at
     /// such a call site did before this existed.
-    pub async fn from_epic(epic: crate::models::Epic, db: &dyn store::TaskReadStore) -> Self {
-        let under_cve_feed = Self::walk_to_cve_root(&epic, db).await;
-        let orchestrator = Self::covering_orchestrator(&epic, db).await;
-        EpicContext {
+    pub async fn from_epic(
+        epic: crate::models::Epic,
+        db: &dyn store::TaskReadStore,
+    ) -> Result<Self, store::RowsIncomplete> {
+        let under_cve_feed = Self::walk_to_cve_root(&epic, db).await?;
+        let orchestrator = Self::covering_orchestrator(&epic, db).await?;
+        Ok(EpicContext {
             epic_id: epic.id,
             epic_title: epic.title,
             under_cve_feed,
             orchestrator,
-        }
+        })
     }
 
     /// This machine's orchestrator of the epic that covers `epic`. A switch
     /// this board cannot decode answers `None` with a warning: the agent then
     /// asks the operator, as it would without an orchestrator, and the board
-    /// shows the unreadable row.
+    /// shows the unreadable row. Rows that are not complete name no
+    /// orchestrator either way: that is [`store::RowsIncomplete`].
     async fn covering_orchestrator(
         epic: &crate::models::Epic,
         db: &dyn store::TaskReadStore,
-    ) -> Option<String> {
+    ) -> Result<Option<String>, store::RowsIncomplete> {
         let covering = match store::covering(db, Some(epic.id)).await {
             Ok(found) => found,
+            Err(e) if e.downcast_ref::<store::RowsIncomplete>().is_some() => {
+                return Err(store::RowsIncomplete)
+            }
             Err(e) => {
                 tracing::warn!(
                     epic = epic.id.0,
@@ -132,21 +146,28 @@ impl EpicContext {
                 None
             }
         };
-        let (covering, _) = covering?;
+        let Some((covering, _)) = covering else {
+            return Ok(None);
+        };
         let host = db.host_id();
-        db.list_orchestrators()
-            .await
+        let (orchestrators, complete) = store::read_whole(db, db.list_orchestrators()).await;
+        match orchestrators
             .into_iter()
             .find(|o| o.epic_id == covering.id && o.host == host)
-            .map(|o| o.name)
+        {
+            Some(o) => Ok(Some(o.name)),
+            None if complete => Ok(None),
+            None => Err(store::RowsIncomplete),
+        }
     }
 
     /// True when `epic` or any ancestor of it carries `FeedRole::Cve`.
     ///
-    /// A read failure mid-walk answers `false` rather than propagating: the
+    /// A missing ancestor mid-walk answers `false` rather than failing: the
     /// consequence is a CVE task that gets the ordinary design step, which still
     /// gives the agent a workable prompt. Failing the dispatch
-    /// over it would be worse.
+    /// over it would be worse. A miss on incomplete rows is not a missing
+    /// ancestor, and is the caller's to wait out.
     ///
     /// The visited set is the cycle guard, mirroring
     /// `models::epics::epic_path` — the service layer prevents a cycle,
@@ -154,21 +175,24 @@ impl EpicContext {
     /// would do the same job approximately, and would put an arbitrary number
     /// in the spec that only exists because the guard was the weaker of the
     /// two.
-    async fn walk_to_cve_root(epic: &crate::models::Epic, db: &dyn store::TaskReadStore) -> bool {
+    async fn walk_to_cve_root(
+        epic: &crate::models::Epic,
+        db: &dyn store::TaskReadStore,
+    ) -> Result<bool, store::RowsIncomplete> {
         let mut seen: HashSet<EpicId> = HashSet::new();
         let mut cursor = epic.id;
         let mut role = epic.feed_role;
         let mut parent = epic.parent_epic_id;
         loop {
             if !seen.insert(cursor) {
-                return false; // cycle guard
+                return Ok(false); // cycle guard
             }
             if role == FeedRole::Cve {
-                return true;
+                return Ok(true);
             }
-            let Some(id) = parent else { return false };
-            let Some(row) = db.get_epic(id).await else {
-                return false;
+            let Some(id) = parent else { return Ok(false) };
+            let Some(row) = db.get_epic(id).await? else {
+                return Ok(false);
             };
             cursor = row.id;
             role = row.feed_role;

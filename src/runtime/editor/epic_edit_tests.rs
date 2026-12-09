@@ -45,7 +45,7 @@ async fn a_refused_epic_edit_emits_no_edited_message_and_writes_nothing() {
         app.error_popup()
     );
 
-    let after = db.get_epic(epic.id).await.unwrap();
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         after.title, "Original",
         "the title must not survive a refused edit"
@@ -63,7 +63,7 @@ async fn an_epic_edit_at_the_floor_is_applied() {
     rt.finalize_epic_edit(&mut app, epic.clone(), None, saved("Renamed", "60"))
         .await;
 
-    let after = db.get_epic(epic.id).await.unwrap();
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(after.title, "Renamed");
     assert_eq!(
         after.feed_interval_secs,
@@ -91,7 +91,7 @@ async fn changing_feed_command_against_a_foreign_owner_offers_a_takeover() {
         .await;
 
     assert_eq!(
-        db.get_epic(epic.id).await.unwrap().title,
+        db.get_epic(epic.id).await.unwrap().unwrap().title,
         "Renamed",
         "the edit itself must apply regardless of the prompt"
     );
@@ -139,7 +139,7 @@ async fn resubmitting_the_same_feed_command_offers_no_takeover() {
     )
     .await
     .unwrap();
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
     let (tx, _rx) = mpsc::unbounded_channel();
     db.claim_poll_owner(crate::models::PollScopeId::Epic(epic.id))
@@ -169,7 +169,7 @@ async fn clearing_feed_command_offers_no_takeover() {
     )
     .await
     .unwrap();
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
     let (tx, _rx) = mpsc::unbounded_channel();
     db.claim_poll_owner(crate::models::PollScopeId::Epic(epic.id))
@@ -187,7 +187,7 @@ async fn clearing_feed_command_offers_no_takeover() {
         .await;
 
     assert_eq!(
-        db.get_epic(epic.id).await.unwrap().feed_command,
+        db.get_epic(epic.id).await.unwrap().unwrap().feed_command,
         None,
         "an empty FEED_COMMAND section must clear the value"
     );
@@ -219,7 +219,7 @@ async fn an_epic_edit_writes_only_the_fields_the_user_changed() {
     )
     .await;
 
-    let after = db.get_epic(snapshot.id).await.unwrap();
+    let after = db.get_epic(snapshot.id).await.unwrap().unwrap();
     assert_eq!(after.description, "New desc");
     assert_eq!(after.title, "Renamed meanwhile", "title was reverted");
 }
@@ -249,7 +249,7 @@ async fn an_epic_save_with_any_parse_error_writes_nothing() {
         )
         .await;
 
-        let after = db.get_epic(epic.id).await.unwrap();
+        let after = db.get_epic(epic.id).await.unwrap().unwrap();
         assert_eq!(after.title, "Original", "{section}: the save was applied");
         let shown = app.error_popup().unwrap_or_default().to_string();
         assert!(
@@ -386,7 +386,7 @@ async fn a_refused_switch_refuses_the_rest_of_the_edit() {
     )
     .await;
 
-    assert_eq!(db.get_epic(epic.id).await.unwrap().title, "E");
+    assert_eq!(db.get_epic(epic.id).await.unwrap().unwrap().title, "E");
     assert!(db.epic_orchestration(epic.id).await.unwrap().is_none());
     assert!(
         app.error_popup()
@@ -420,7 +420,7 @@ async fn a_refused_switch_undoes_the_grouping_of_the_same_save() {
     )
     .await;
 
-    let after = db.get_epic(epic.id).await.unwrap();
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(after.title, "E");
     assert!(!after.group_by_repo);
     assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
@@ -438,7 +438,7 @@ fn saved_with_group(title: &str, feed_command: &str, interval: &str, group: &str
 
 /// Puts `epic` on the board as the store holds it.
 async fn on_board(db: &Store, app: &mut App, epic: crate::models::EpicId) {
-    let stored = db.get_epic(epic).await.unwrap();
+    let stored = db.get_epic(epic).await.unwrap().unwrap();
     app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
         vec![stored],
     )));
@@ -480,7 +480,7 @@ async fn grouping_on_moves_a_non_feed_epics_tasks_into_repo_sub_epics() {
     )
     .await;
 
-    assert!(db.get_epic(epic.id).await.unwrap().group_by_repo);
+    assert!(db.get_epic(epic.id).await.unwrap().unwrap().group_by_repo);
     assert!(db.list_tasks_for_epic(epic.id).await.is_empty());
     assert_eq!(db.list_sub_epics(epic.id).await.len(), 1);
     assert!(
@@ -502,7 +502,7 @@ async fn grouping_off_pulls_the_tasks_back_to_the_epic() {
         saved_with_group("Root", "", "", "on"),
     )
     .await;
-    let grouped = db.get_epic(epic.id).await.unwrap();
+    let grouped = db.get_epic(epic.id).await.unwrap().unwrap();
 
     rt.finalize_epic_edit(
         &mut app,
@@ -512,7 +512,7 @@ async fn grouping_off_pulls_the_tasks_back_to_the_epic() {
     )
     .await;
 
-    assert!(!db.get_epic(epic.id).await.unwrap().group_by_repo);
+    assert!(!db.get_epic(epic.id).await.unwrap().unwrap().group_by_repo);
     assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
 }
 
@@ -523,7 +523,7 @@ async fn an_empty_or_unparseable_grouping_section_leaves_the_flag() {
     db.patch_epic(epic.id, &crate::store::EpicPatch::new().group_by_repo(true))
         .await
         .unwrap();
-    let opened = db.get_epic(epic.id).await.unwrap();
+    let opened = db.get_epic(epic.id).await.unwrap().unwrap();
 
     rt.finalize_epic_edit(
         &mut app,
@@ -532,7 +532,7 @@ async fn an_empty_or_unparseable_grouping_section_leaves_the_flag() {
         saved_with_group("Root", "", "", ""),
     )
     .await;
-    assert!(db.get_epic(epic.id).await.unwrap().group_by_repo);
+    assert!(db.get_epic(epic.id).await.unwrap().unwrap().group_by_repo);
 
     rt.finalize_epic_edit(
         &mut app,
@@ -541,7 +541,7 @@ async fn an_empty_or_unparseable_grouping_section_leaves_the_flag() {
         saved_with_group("Renamed", "", "", "of"),
     )
     .await;
-    let after = db.get_epic(epic.id).await.unwrap();
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(after.group_by_repo, "a typo must not turn grouping off");
     assert_eq!(after.title, "Root", "a typo refuses the whole save");
     assert!(
@@ -565,7 +565,7 @@ async fn a_refused_grouping_leaves_the_epic_fields_unchanged() {
     )
     .await
     .unwrap();
-    let opened = db.get_epic(epic.id).await.unwrap();
+    let opened = db.get_epic(epic.id).await.unwrap().unwrap();
     let opened_again = opened.clone();
     on_board(&db, &mut app, epic.id).await;
 
@@ -577,7 +577,7 @@ async fn a_refused_grouping_leaves_the_epic_fields_unchanged() {
     )
     .await;
 
-    let after = db.get_epic(epic.id).await.unwrap();
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(after.title, "Log");
     let (_, _, content) =
         rt.editor_opening(EditKind::EpicEdit(Box::new(opened_again.clone()), None));
@@ -609,7 +609,7 @@ async fn a_refused_edit_sends_no_grouping_write() {
     )
     .await;
 
-    assert!(!db.get_epic(epic.id).await.unwrap().group_by_repo);
+    assert!(!db.get_epic(epic.id).await.unwrap().unwrap().group_by_repo);
 }
 
 /// The grouping write follows the fields write, so a feed command set in the
@@ -628,7 +628,7 @@ async fn grouping_set_with_a_new_feed_command_moves_no_task() {
     )
     .await;
 
-    let after = db.get_epic(epic.id).await.unwrap();
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(after.group_by_repo);
     assert_eq!(after.feed_command.as_deref(), Some("true"));
     assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
@@ -650,7 +650,7 @@ async fn the_edit_form_sets_and_clears_the_orchestrator_model() {
 
     rt.finalize_epic_edit(&mut app, epic.clone(), None, saved_with_model("sonnet"))
         .await;
-    let after = db.get_epic(epic.id).await.unwrap();
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         after.orchestrator_model,
         Some(crate::models::TaskModel::Sonnet)
@@ -659,5 +659,12 @@ async fn the_edit_form_sets_and_clears_the_orchestrator_model() {
 
     rt.finalize_epic_edit(&mut app, after, None, saved_with_model(""))
         .await;
-    assert_eq!(db.get_epic(epic.id).await.unwrap().orchestrator_model, None);
+    assert_eq!(
+        db.get_epic(epic.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .orchestrator_model,
+        None
+    );
 }

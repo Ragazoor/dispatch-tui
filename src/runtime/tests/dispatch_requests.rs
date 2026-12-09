@@ -44,6 +44,7 @@ async fn rig(runner: Arc<dyn ProcessRunner>) -> Rig {
 /// [`rig`] whose board identity the test holds, so it can leave it unsettled.
 async fn rig_with_identity(runner: Arc<dyn ProcessRunner>, identity: Arc<SettledIdentity>) -> Rig {
     let rows = Arc::new(SharedRows::new());
+    rows.mark_seeded();
     let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
     // Calls are sent as "test-user", who owns this host and the other one a
     // test seeds a request for (`store-split.allium`, D11).
@@ -115,7 +116,7 @@ impl Rig {
             )
             .await
             .unwrap();
-        (self.db.get_task(task.id).await.unwrap(), dir)
+        (self.db.get_task(task.id).await.unwrap().unwrap(), dir)
     }
 
     /// Apply the next message the runtime reported (the trust grant reports
@@ -232,7 +233,7 @@ async fn moving_a_dispatched_task_back_before_its_host_claims_cancels_it() {
         Some(crate::dispatch::MOVED_BACK_TO_BACKLOG)
     );
     assert_eq!(
-        r.db.get_task(task.id).await.unwrap().status,
+        r.db.get_task(task.id).await.unwrap().unwrap().status,
         models::TaskStatus::Backlog
     );
     for handle in r.rt.serve_dispatch_requests().await {
@@ -448,7 +449,7 @@ async fn the_host_serves_its_own_requested_rows_and_ignores_others() {
 
     let mine_row = r.db.dispatch_request(my_req).await.unwrap().unwrap();
     assert_eq!(mine_row.state, DispatchRequestState::Dispatched);
-    let stored = r.db.get_task(mine.id).await.unwrap();
+    let stored = r.db.get_task(mine.id).await.unwrap().unwrap();
     assert!(
         stored.worktree.is_some(),
         "the module recorded the worktree"
@@ -639,7 +640,7 @@ async fn startup_fails_interrupted_rows_then_serves_requested_ones() {
     assert_eq!(failed.state, DispatchRequestState::Failed);
     assert_eq!(failed.reason.as_deref(), Some("host restarted"));
     assert_eq!(
-        r.db.get_task(interrupted.id).await.unwrap().status,
+        r.db.get_task(interrupted.id).await.unwrap().unwrap().status,
         models::TaskStatus::Backlog,
         "the interrupted claim is released at once, not left for the timer"
     );
@@ -822,6 +823,7 @@ mod bootstrap {
                 .database
                 .get_task(row.task_id)
                 .await
+                .unwrap()
                 .unwrap()
                 .status,
             models::TaskStatus::Backlog,

@@ -68,11 +68,8 @@ async fn resolve_caller(
         CallerArg::Task(id) => Ok(LearningCaller::Task(Box::new(
             state.task_svc.get_task(id).await?,
         ))),
-        CallerArg::Orchestrator(name) => state
-            .db
-            .orchestrator_named(&name)
-            .await
-            .map_err(|e| crate::service::ServiceError::Undecodable(format!("{e:#}")))?
+        CallerArg::Orchestrator(name) => super::orchestration::orchestrator_named(state, &name)
+            .await?
             .map(|o| LearningCaller::Orchestrator(o.epic_id))
             .ok_or_else(|| {
                 crate::service::ServiceError::NotFound(

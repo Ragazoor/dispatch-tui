@@ -14,7 +14,7 @@ async fn create_and_get() {
         )
         .await
         .unwrap();
-    let task = db.get_task(id).await.expect("task should exist");
+    let task = db.get_task(id).await.unwrap().expect("task should exist");
     assert_eq!(task.id, id);
     assert_eq!(task.title, "My Task");
     assert_eq!(task.description, "A description");
@@ -64,7 +64,7 @@ async fn list_all() {
 #[tokio::test]
 async fn get_nonexistent() {
     let db = in_memory_db().await;
-    let result = db.get_task(TaskId(9999)).await;
+    let result = db.get_task(TaskId(9999)).await.unwrap();
     assert!(result.is_none());
 }
 
@@ -82,7 +82,7 @@ async fn create_task_with_plan() {
         )
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.plan_path.as_deref(), Some("docs/plan.md"));
 }
 
@@ -99,7 +99,7 @@ async fn create_task_without_plan() {
         )
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert!(task.plan_path.is_none());
 }
 
@@ -203,7 +203,7 @@ async fn patch_task_applies_all_fields() {
     db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Running);
     assert_eq!(task.plan_path.as_deref(), Some("plan.md"));
     assert_eq!(task.title, "new title");
@@ -229,7 +229,7 @@ async fn patch_task_none_fields_unchanged() {
     db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.title, "title");
     assert_eq!(task.plan_path.as_deref(), Some("plan.md"));
     assert_eq!(task.status, TaskStatus::Running);
@@ -245,7 +245,7 @@ async fn create_task_defaults_labels_to_empty() {
         )
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.labels, Vec::<String>::new());
 }
 
@@ -267,7 +267,7 @@ async fn patch_task_sets_labels() {
     )
     .await
     .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.labels, labels);
 }
 
@@ -282,7 +282,7 @@ async fn patch_task_round_trips_hook_event_timestamps() {
         .await
         .unwrap();
 
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert!(task.last_pre_tool_use_at.is_none());
     assert!(task.last_notification_at.is_none());
 
@@ -299,7 +299,7 @@ async fn patch_task_round_trips_hook_event_timestamps() {
     .await
     .unwrap();
 
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     let stored_pre = task.last_pre_tool_use_at.expect("pre_tool_use written");
     let stored_notif = task.last_notification_at.expect("notification written");
     assert!(
@@ -323,7 +323,7 @@ async fn patch_task_round_trips_peer_message_timestamps() {
         .await
         .unwrap();
 
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert!(task.last_peer_message_sent_at.is_none());
     assert!(task.last_peer_message_received_at.is_none());
 
@@ -339,7 +339,7 @@ async fn patch_task_round_trips_peer_message_timestamps() {
     .await
     .unwrap();
 
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     let stored_sent = task
         .last_peer_message_sent_at
         .expect("peer message sent timestamp written");
@@ -382,7 +382,7 @@ async fn patch_task_none_preserves_labels() {
     )
     .await
     .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.labels, labels);
 }
 
@@ -406,7 +406,7 @@ async fn patch_task_sets_tag() {
     )
     .await
     .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.tag, Some(TaskTag::Bug));
 }
 
@@ -437,7 +437,7 @@ async fn patch_task_clears_tag() {
     )
     .await
     .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert!(task.tag.is_none());
 }
 
@@ -459,7 +459,7 @@ async fn patch_task_clears_plan() {
     db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert!(task.plan_path.is_none());
 }
 
@@ -484,7 +484,7 @@ async fn patch_task_sets_dispatch_fields() {
     db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.worktree.as_deref(), Some("/repo/.worktrees/1-my-task"));
     assert_eq!(
         task.tmux_window.as_ref().map(|w| w.as_str()),
@@ -515,7 +515,7 @@ async fn patch_task_clears_dispatch_fields() {
     db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert!(task.worktree.is_some());
     assert!(task.tmux_window.is_some());
 
@@ -524,7 +524,7 @@ async fn patch_task_clears_dispatch_fields() {
     db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert!(task.worktree.is_none());
     assert!(task.tmux_window.is_none());
 }
@@ -551,7 +551,7 @@ async fn patch_task_status_and_dispatch_together() {
     db.patch_task(id, &patch, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Running);
     assert_eq!(task.worktree.as_deref(), Some("/repo/.worktrees/1-my-task"));
     assert_eq!(
@@ -609,7 +609,7 @@ async fn task_roundtrip_with_pr_fields() {
     .await
     .unwrap();
 
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.url, Some(url));
 }
 
@@ -626,7 +626,7 @@ async fn task_pr_fields_default_to_none() {
         )
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert!(task.url.is_none());
 }
 
@@ -654,7 +654,7 @@ async fn patch_sets_and_clears_typed_url_together() {
     )
     .await
     .unwrap();
-    let t = db.get_task(id).await.unwrap();
+    let t = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(
         t.url,
         Some(TaskUrl::new("https://github.com/o/r/pull/9", UrlType::Pr))
@@ -668,7 +668,7 @@ async fn patch_sets_and_clears_typed_url_together() {
     )
     .await
     .unwrap();
-    let t = db.get_task(id).await.unwrap();
+    let t = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(t.url, None);
 }
 
@@ -692,7 +692,7 @@ async fn patch_task_sets_sort_order() {
     )
     .await
     .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.sort_order, Some(500));
 }
 
@@ -723,7 +723,7 @@ async fn patch_task_clears_sort_order() {
     )
     .await
     .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.sort_order, None);
 }
 
@@ -748,7 +748,7 @@ async fn task_sub_status_persists() {
     )
     .await
     .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.sub_status, SubStatus::Stale);
 }
 
@@ -773,7 +773,7 @@ async fn task_sub_status_pr_closed_persists_for_review() {
     )
     .await
     .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.sub_status, SubStatus::PrClosed);
 }
 
@@ -790,7 +790,7 @@ async fn task_sub_status_defaults_to_none() {
         )
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.sub_status, SubStatus::None);
 }
 
@@ -809,7 +809,7 @@ async fn create_task_sets_default_sub_status_for_running() {
         )
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.sub_status, SubStatus::Active);
 }
 
@@ -826,7 +826,7 @@ async fn create_task_sets_default_sub_status_for_backlog() {
         )
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.sub_status, SubStatus::None);
 }
 
@@ -847,7 +847,7 @@ async fn create_task_with_epic_sort_tag_single_insert() {
         )
         .await
         .unwrap();
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.epic_id, Some(epic.id));
     assert_eq!(task.sort_order, Some(7));
     assert_eq!(task.tag, Some(TaskTag::Bug));
@@ -885,9 +885,9 @@ async fn batch_delete_removes_a_task_and_an_epic_subtree_together() {
 
     db.batch_delete(&[plain.id], &[epic.id]).await.unwrap();
 
-    assert!(db.get_task(plain.id).await.is_none());
-    assert!(db.get_task(in_epic_id).await.is_none());
-    assert!(db.get_epic(epic.id).await.is_none());
+    assert!(db.get_task(plain.id).await.unwrap().is_none());
+    assert!(db.get_task(in_epic_id).await.unwrap().is_none());
+    assert!(db.get_epic(epic.id).await.unwrap().is_none());
 }
 
 /// A selection holding an epic AND one of its own sub-epics is a legal batch:
@@ -912,8 +912,8 @@ async fn batch_delete_accepts_an_epic_and_its_own_sub_epic_in_either_order() {
             panic!("parent_first={parent_first}: nested selection must delete, got {e}")
         });
 
-        assert!(db.get_epic(parent.id).await.is_none());
-        assert!(db.get_epic(child.id).await.is_none());
+        assert!(db.get_epic(parent.id).await.unwrap().is_none());
+        assert!(db.get_epic(child.id).await.unwrap().is_none());
     }
 }
 

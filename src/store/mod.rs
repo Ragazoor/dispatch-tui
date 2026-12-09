@@ -15,7 +15,7 @@ pub use crate::models::{
     CreateLearningRow, CreateTaskRequest, EpicPatch, LearningFilter, LearningPatch, TaskPatch,
     UsageQuery,
 };
-pub use crate::sync::{HostStore, IdentityCredentialStore, SubscriptionStore};
+pub use crate::sync::{HostStore, IdentityCredentialStore, RowsIncomplete, SubscriptionStore};
 pub use board_reads::{read_whole, BoardReads, RowsComplete};
 
 #[cfg(test)]
@@ -95,14 +95,17 @@ pub struct DeleteCheck {
     pub refusal: Option<String>,
 }
 
-/// Read-only task queries. Infallible by signature: the read traits answer
-/// from the subscription's in-memory rows, so there is no read error to handle
-/// or inject. Held (via [`TaskReadStore`]) by non-service consumers so
+/// Read-only task queries, answered from the subscription's in-memory rows.
+/// The one read error is a by-key miss on rows that are not complete
+/// ([`RowsIncomplete`], `docs/adr/0003-by-key-reads-say-rows-incomplete.md`).
+/// Held (via [`TaskReadStore`]) by non-service consumers so
 /// a direct task *mutation* from a handler is a compile error — see the
 /// "Service layer is the mutation boundary" section of `docs/conventions.md`.
 #[async_trait::async_trait]
 pub trait TaskRead: Send + Sync {
-    async fn get_task(&self, id: TaskId) -> Option<Task>;
+    /// The task, `Ok(None)` when complete rows hold none, and
+    /// [`RowsIncomplete`] for a miss on rows that are not.
+    async fn get_task(&self, id: TaskId) -> std::result::Result<Option<Task>, RowsIncomplete>;
     /// Whether a task row exists, without materialising it. For callers whose
     /// only question is existence — typically to honour a `NotFound` contract
     /// before a mutation — where [`get_task`](Self::get_task) would decode every
@@ -707,7 +710,7 @@ pub async fn covering(
         let Some(id) = next else {
             return Ok(None);
         };
-        let Some(found) = db.get_epic(id).await else {
+        let Some(found) = db.get_epic(id).await? else {
             let key = id.0.to_string();
             if let Some(reason) = db
                 .unreadable_reason(crate::models::row_kind::EPIC, &key)
@@ -808,7 +811,8 @@ pub trait OrchestratorStore: Send + Sync {
     /// to its orchestrator even when the rest of its row cannot be decoded.
     async fn orchestrator_names(&self) -> Vec<(String, EpicId)>;
     /// The orchestrator that holds `name`, if this board holds it; an error
-    /// when it holds that row but cannot decode it.
+    /// when it holds that row but cannot decode it, and a [`RowsIncomplete`]
+    /// error for a miss on rows that are not complete.
     async fn orchestrator_named(&self, name: &str) -> Result<Option<crate::models::Orchestrator>>;
     /// `BoardRunsItsOrchestrators`'s create, once per epic and host.
     async fn ensure_orchestrator(&self, epic: EpicId, host: &str) -> Result<()>;
@@ -891,7 +895,9 @@ pub trait OrchestratorStore: Send + Sync {
 /// Read-only epic queries. Held (via [`TaskReadStore`]) by non-service consumers.
 #[async_trait::async_trait]
 pub trait EpicRead: Send + Sync {
-    async fn get_epic(&self, id: EpicId) -> Option<Epic>;
+    /// The epic, `Ok(None)` when complete rows hold none, and
+    /// [`RowsIncomplete`] for a miss on rows that are not.
+    async fn get_epic(&self, id: EpicId) -> std::result::Result<Option<Epic>, RowsIncomplete>;
     /// `epic` and every epic above it, as the strings an epic `scope_ref`
     /// holds (`core.allium: Learning.applies_to_dispatch`). Empty for no epic.
     async fn list_epic_scope_refs(&self, epic: Option<EpicId>) -> Vec<String> {
@@ -1093,6 +1099,7 @@ pub trait WorkPackageCrud: WorkPackageRead {
 pub trait SettingsStore: Send + Sync {
     async fn get_setting_bool(&self, key: &str) -> Result<Option<bool>>;
     async fn set_setting_bool(&self, key: &str, value: bool) -> Result<()>;
+    /// A [`RowsIncomplete`] error for a miss on rows that are not complete.
     async fn get_setting_string(&self, key: &str) -> Result<Option<String>>;
     async fn set_setting_string(&self, key: &str, value: &str) -> Result<()>;
     // -- Managed-feed config --
@@ -1240,6 +1247,7 @@ impl<T: WorkPackageCrud + TaskRead + EpicRead + RowsComplete> WorkPackageStore f
 pub trait LearningStore: Send + Sync {
     async fn create_learning(&self, row: CreateLearningRow<'_>) -> Result<LearningId>;
 
+    /// A [`RowsIncomplete`] error for a miss on rows that are not complete.
     async fn get_learning(&self, id: LearningId) -> Result<Option<Learning>>;
 
     async fn list_learnings(&self, filter: LearningFilter) -> Result<Vec<Learning>>;
@@ -2064,6 +2072,9 @@ pub async fn load_saved_board_filter(db: &dyn SettingsStore) -> crate::models::S
         .flatten();
     let hidden = match db.get_setting_string(HIDDEN_EPICS_KEY).await {
         Ok(hidden) => crate::models::parse_hide_list(hidden.as_deref()),
+        Err(e) if e.downcast_ref::<RowsIncomplete>().is_some() => {
+            crate::models::parse_hide_list(None)
+        }
         Err(e) => Err(crate::models::UnreadableHideList(format!("{e:#}"))),
     };
     crate::models::SavedBoardFilter::parse(repos.as_deref(), mode.as_deref(), hidden)

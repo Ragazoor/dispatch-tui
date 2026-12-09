@@ -158,7 +158,18 @@ impl PrReporter {
         // for the read; an open PR goes straight to the post.
         let effectful = matches!(status.state.to_uppercase().as_str(), "MERGED" | "CLOSED");
         let before = if effectful {
-            self.database.get_task(id).await
+            match self.database.get_task(id).await {
+                Ok(before) => before,
+                // The window a merge clears is the host's to kill, and only
+                // this read names it: the next poll posts it instead.
+                Err(incomplete) => {
+                    return PrMessage::CheckFailed {
+                        id,
+                        permanent: false,
+                        error: incomplete.to_string(),
+                    }
+                }
+            }
         } else {
             None
         };

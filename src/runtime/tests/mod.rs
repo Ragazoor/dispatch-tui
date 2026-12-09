@@ -1287,6 +1287,7 @@ async fn create_task_returning(
         .await?;
     db.get_task(id)
         .await
+        .unwrap()
         .ok_or_else(|| anyhow::anyhow!("Task {id} vanished after insert"))
 }
 
@@ -1374,7 +1375,12 @@ async fn exec_persist_task_saves_status_to_db() {
         crate::tui::commands::PersistFields::from_task(&task, crate::models::ChangeActor::Operator),
     )
     .await;
-    let db_task = rt.database.get_task(app.tasks()[0].id).await.unwrap();
+    let db_task = rt
+        .database
+        .get_task(app.tasks()[0].id)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(db_task.status, models::TaskStatus::Running);
     assert_eq!(db_task.worktree.as_deref(), Some("/repo/.worktrees/1-test"));
 }
@@ -1419,7 +1425,7 @@ async fn exec_persist_task_preserves_sub_status() {
     .await;
 
     // sub_status must survive the round-trip to DB
-    let db_task = rt.database.get_task(id).await.unwrap();
+    let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(db_task.sub_status, models::SubStatus::Approved);
 }
 
@@ -1479,7 +1485,7 @@ async fn exec_persist_task_from_a_stale_copy_leaves_the_pointers_alone() {
     )
     .await;
 
-    let db_task = rt.database.get_task(id).await.unwrap();
+    let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(db_task.worktree.as_deref(), Some("/repo/.worktrees/x"));
     assert_eq!(db_task.host.as_deref(), Some(crate::store::MEMORY_HOST_ID));
     assert_eq!(db_task.tmux_window, Some(window));
@@ -1502,7 +1508,7 @@ async fn exec_persist_task_releasing_clears_worktree_host_and_window() {
     )
     .await;
 
-    let db_task = rt.database.get_task(id).await.unwrap();
+    let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(db_task.worktree, None);
     assert_eq!(db_task.host, None);
     assert_eq!(db_task.tmux_window, None);
@@ -1525,7 +1531,7 @@ async fn exec_persist_task_releasing_the_window_keeps_the_worktree() {
     )
     .await;
 
-    let db_task = rt.database.get_task(id).await.unwrap();
+    let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(db_task.tmux_window, None);
     assert_eq!(db_task.worktree.as_deref(), Some("/repo/.worktrees/x"));
     assert_eq!(db_task.host.as_deref(), Some(crate::store::MEMORY_HOST_ID));
@@ -1581,7 +1587,7 @@ async fn exec_persist_task_does_not_overwrite_last_pre_tool_use_at() {
 
     // The hook's timestamp must survive — Persist owns status/sub_status,
     // not the activity stamp.
-    let db_task = rt.database.get_task(id).await.unwrap();
+    let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(
         db_task.last_pre_tool_use_at.map(|t| t.timestamp()),
         Some(hook_ts.timestamp()),
@@ -1655,7 +1661,7 @@ async fn exec_persist_task_writes_back_done_transition_completed_at_immediately(
         in_memory.completed_at
     );
 
-    let db_task = rt.database.get_task(id).await.unwrap();
+    let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(
         in_memory.completed_at, db_task.completed_at,
         "in-memory completed_at must match what was actually persisted"
@@ -1733,7 +1739,7 @@ async fn exec_persist_task_leaving_done_keeps_completed_at_and_sort_order() {
         "nor the manual ordering the task carried"
     );
 
-    let db_task = rt.database.get_task(id).await.unwrap();
+    let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(db_task.completed_at, Some(finished));
     assert_eq!(db_task.sort_order, Some(7));
 }
@@ -1854,7 +1860,7 @@ async fn exec_persist_task_write_back_does_not_resurrect_task_absent_from_board(
         "write-back re-inserted a task that is not on the board"
     );
     // The DB write itself still lands — only the in-memory splice is skipped.
-    let db_task = rt.database.get_task(task.id).await.unwrap();
+    let db_task = rt.database.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(db_task.status, models::TaskStatus::Done);
     assert!(db_task.completed_at.is_some());
 }
@@ -1891,7 +1897,7 @@ async fn exec_seed_activity_writes_only_timestamp() {
     let seed_at = chrono::Utc::now();
     rt.exec_seed_activity(&mut app, id, seed_at).await;
 
-    let db_task = rt.database.get_task(id).await.unwrap();
+    let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(
         db_task.last_pre_tool_use_at.map(|t| t.timestamp()),
         Some(seed_at.timestamp())

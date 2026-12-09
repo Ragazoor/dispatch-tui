@@ -55,6 +55,7 @@ struct Fx {
 
 fn fx() -> Fx {
     let rows = Arc::new(SharedRows::new());
+    rows.mark_seeded();
     let clock = FixedClock::new(
         chrono::Utc
             .with_ymd_and_hms(2026, 10, 12, 12, 0, 0)
@@ -1776,6 +1777,7 @@ async fn serve_rebase_with_the_task_undelivered(
     let id = asked(svc.request_wrap_up(task, WrapUpMode::Rebase).await.unwrap());
     let row = fx.row(id).await;
     fx.rows.remove_task(task);
+    fx.rows.mark_unseeded();
     let served = tokio::spawn(async move { svc.serve_session_request(row).await });
     while fx.row(id).await.state == SessionRequestState::Requested {
         tokio::task::yield_now().await;
@@ -1808,6 +1810,58 @@ async fn a_rebase_whose_task_read_misses_on_incomplete_rows_waits_for_the_seeded
 
     assert!(matches!(served.outcome, SessionOutcome::Done), "{served:?}");
     assert_eq!(fx.row(id).await.state, SessionRequestState::Done);
+}
+
+/// A reconnect before a close's PR step: the task read misses on incomplete
+/// rows, so the host waits for the rows and closes the PR once they are in,
+/// rather than taking the task as gone.
+#[tokio::test]
+async fn a_close_whose_task_read_misses_on_incomplete_rows_closes_the_pr_once_seeded() {
+    let fx = fx();
+    let task = fx.running_task().await;
+    let url = TaskUrl::new("https://github.com/o/r/pull/9".to_string(), UrlType::Pr);
+    fx.db
+        .patch_task(
+            task,
+            &store::TaskPatch::new().url(Some(&url)),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    fx.svc(MockProcessRunner::unused())
+        .close_task(task, &crate::models::ChangeActor::Operator)
+        .await
+        .unwrap();
+    let runner = Arc::new(MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+    ]));
+    let svc = fx.svc(runner.clone());
+    let row = fx.close_row(task).await;
+    fx.rows.remove_task(task);
+    fx.rows.mark_unseeded();
+
+    let served = tokio::spawn(async move {
+        let served = svc.serve_session_request(row).await;
+        (svc, served)
+    });
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+    assert!(!served.is_finished(), "the host waits for the rows");
+    redeliver(&fx.caller, &fx.rows, task).await;
+    fx.rows.mark_seeded();
+    let (svc, served) = served.await.unwrap();
+    svc.wait_for_background_pr_closes().await;
+
+    assert!(matches!(served.outcome, SessionOutcome::Done), "{served:?}");
+    let calls = runner.flattened_calls();
+    assert!(
+        calls
+            .iter()
+            .any(|c| c.contains("gh pr close https://github.com/o/r/pull/9")),
+        "{calls:?}"
+    );
 }
 
 /// The rows are not seeded before the row's deadline: the host fails the row

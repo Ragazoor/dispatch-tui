@@ -423,8 +423,24 @@ impl TaskService {
         if request.action == WrapUpMode::Pr {
             return;
         }
-        let Some(task) = self.db.get_task(request.task_id).await else {
-            return;
+        let task = match self
+            .read_claimed_task(
+                request.task_id,
+                self.session_deadline(request),
+                self.db.session_request_changes(),
+            )
+            .await
+        {
+            Ok(task) => task,
+            Err(crate::service::ServiceError::RowsIncomplete) => {
+                tracing::warn!(
+                    task_id = request.task_id.0,
+                    "the task's PR was not closed: {}",
+                    crate::service::ROWS_NOT_COMPLETE
+                );
+                return;
+            }
+            Err(_) => return,
         };
         if task.status != TaskStatus::Done {
             return;

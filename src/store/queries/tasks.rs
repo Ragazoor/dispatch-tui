@@ -12,8 +12,8 @@ use super::super::{
 
 #[async_trait::async_trait]
 impl super::super::TaskRead for Store {
-    async fn get_task(&self, id: TaskId) -> Option<Task> {
-        self.rows.task(id)
+    async fn get_task(&self, id: TaskId) -> Result<Option<Task>, crate::store::RowsIncomplete> {
+        self.rows.find_task(id)
     }
 
     async fn task_exists(&self, id: TaskId) -> bool {

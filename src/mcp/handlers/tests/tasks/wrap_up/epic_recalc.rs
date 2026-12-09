@@ -53,7 +53,7 @@ async fn wrap_up_done_recalculates_epic_status() {
         error_message(&resp)
     );
 
-    let epic_after_wrap_up = db.get_epic(epic.id).await.unwrap();
+    let epic_after_wrap_up = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_ne!(
         epic_after_wrap_up.status,
         TaskStatus::Done,
@@ -71,7 +71,7 @@ async fn wrap_up_done_recalculates_epic_status() {
     )
     .await;
 
-    let epic_after_close = db.get_epic(epic.id).await.unwrap();
+    let epic_after_close = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         epic_after_close.status,
         TaskStatus::Done,
@@ -118,7 +118,7 @@ async fn wrap_up_pr_recalculates_epic_status() {
         )
         .await
         .unwrap();
-    let epic_before = state.db.get_epic(epic.id).await.unwrap();
+    let epic_before = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_ne!(epic_before.status, TaskStatus::Done, "precondition");
 
     let resp = call(
@@ -133,7 +133,7 @@ async fn wrap_up_pr_recalculates_epic_status() {
         error_message(&resp)
     );
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Running,
@@ -163,7 +163,7 @@ async fn wrap_up_pr_recalculates_epic_status() {
 
     // Epic should still not be Done (task is Review, not Done)
     // but the recalc ran without panicking and the task is now Review.
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Review);
 }
 
@@ -228,10 +228,10 @@ async fn dispatch_task_recalculates_epic_status() {
     );
 
     // Task should now be Running and epic recalculated (still not Done — task just started)
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Running);
     // Epic recalc ran — epic should still be in backlog/non-done (task is running, not done)
-    let epic_after = db.get_epic(epic.id).await.unwrap();
+    let epic_after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_ne!(
         epic_after.status,
         TaskStatus::Done,

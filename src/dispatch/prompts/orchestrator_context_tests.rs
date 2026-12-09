@@ -17,7 +17,7 @@ async fn task_in(db: &Store, epic_id: EpicId) -> crate::models::Task {
         )
         .await
         .unwrap();
-    db.get_task(id).await.unwrap()
+    db.get_task(id).await.unwrap().unwrap()
 }
 
 async fn orchestrated_epic_with_a_sub_epic(db: &Store) -> (EpicId, EpicId) {
@@ -38,7 +38,7 @@ async fn a_covered_task_names_this_machines_orchestrator_of_the_covering_epic() 
     let name = db.list_orchestrators().await[0].name.clone();
     let task = task_in(&db, sub).await;
 
-    let ctx = EpicContext::from_db(&task, &db).await.unwrap();
+    let ctx = EpicContext::from_db(&task, &db).await.unwrap().unwrap();
 
     assert_eq!(ctx.orchestrator.as_deref(), Some(name.as_str()));
 }
@@ -49,7 +49,7 @@ async fn a_task_of_an_epic_with_no_orchestrator_names_none() {
     let epic = db.create_epic("E", "", None).await.unwrap();
     let task = task_in(&db, epic.id).await;
 
-    let ctx = EpicContext::from_db(&task, &db).await.unwrap();
+    let ctx = EpicContext::from_db(&task, &db).await.unwrap().unwrap();
 
     assert_eq!(ctx.orchestrator, None);
 }
@@ -60,9 +60,36 @@ async fn a_switched_on_epic_with_no_row_on_this_machine_names_none() {
     let (_, sub) = orchestrated_epic_with_a_sub_epic(&db).await;
     let task = task_in(&db, sub).await;
 
-    let ctx = EpicContext::from_db(&task, &db).await.unwrap();
+    let ctx = EpicContext::from_db(&task, &db).await.unwrap().unwrap();
 
     assert_eq!(ctx.orchestrator, None);
+}
+
+/// `sync.allium`: "A list has no miss": a switched-on epic whose
+/// orchestrator rows are not all in names no orchestrator either way.
+#[tokio::test]
+async fn a_covering_switch_read_on_incomplete_rows_is_rows_incomplete_not_none() {
+    let db = Store::open_in_memory().unwrap();
+    let (_, sub) = orchestrated_epic_with_a_sub_epic(&db).await;
+    let task = task_in(&db, sub).await;
+    db.notice_the_drop();
+
+    let ctx = EpicContext::from_db(&task, &db).await;
+
+    assert!(matches!(ctx, Err(crate::store::RowsIncomplete)));
+}
+
+/// A launch on rows a reconnect cleared gets no epic context by mistake.
+#[tokio::test]
+async fn an_epic_read_on_dropped_rows_is_rows_incomplete_not_no_context() {
+    let db = Store::open_in_memory().unwrap();
+    let epic = db.create_epic("E", "", None).await.unwrap();
+    let task = task_in(&db, epic.id).await;
+    db.lose_the_connection();
+
+    let ctx = EpicContext::from_db(&task, &db).await;
+
+    assert!(matches!(ctx, Err(crate::store::RowsIncomplete)));
 }
 
 fn ctx(orchestrator: Option<&str>) -> EpicContext {

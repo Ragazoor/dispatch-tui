@@ -78,12 +78,7 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn orchestrator_named(&self, name: &str) -> Result<Option<Orchestrator>> {
-        let Some(row) = self
-            .rows
-            .orchestrators()
-            .into_iter()
-            .find(|row| row.name == name)
-        else {
+        let Some(row) = self.rows.find_orchestrator(name)? else {
             return Ok(None);
         };
         crate::sync::decode::orchestrator(&row)

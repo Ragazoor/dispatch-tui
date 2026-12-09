@@ -45,20 +45,12 @@ pub(super) async fn ready_marker(
 ) -> Result<(ReadyMarker, Option<String>), ServiceError> {
     match identity {
         CallerIdentity::Session => Ok((ReadyMarker::Operator, None)),
-        CallerIdentity::Orchestrator(name) => {
-            let (named, complete) =
-                crate::store::read_whole(&*state.db, state.db.orchestrator_named(name)).await;
-            let named = named.map_err(|e| ServiceError::Undecodable(format!("{e:#}")))?;
-            if !complete {
-                Err(ServiceError::RowsIncomplete)
-            } else if named.is_some() {
-                Ok((ReadyMarker::Agent, Some(name.clone())))
-            } else {
-                Err(ServiceError::Validation(format!(
-                    "no orchestrator is named {name}; an orchestrator's ready mark names it"
-                )))
-            }
-        }
+        CallerIdentity::Orchestrator(name) => match orchestrator_named(state, name).await? {
+            Some(_) => Ok((ReadyMarker::Agent, Some(name.clone()))),
+            None => Err(ServiceError::Validation(format!(
+                "no orchestrator is named {name}; an orchestrator's ready mark names it"
+            ))),
+        },
         CallerIdentity::Task(task) => match task_agent_name(state, *task).await? {
             Some(name) => Ok((ReadyMarker::Agent, Some(name))),
             None => Err(ServiceError::Validation(format!(
@@ -67,6 +59,22 @@ pub(super) async fn ready_marker(
                 ))),
         },
     }
+}
+
+/// The orchestrator named `name`. `None` only from complete rows; a row
+/// this board holds but cannot decode is `Undecodable`.
+pub(super) async fn orchestrator_named(
+    state: &McpState,
+    name: &str,
+) -> Result<Option<crate::models::Orchestrator>, ServiceError> {
+    state
+        .db
+        .orchestrator_named(name)
+        .await
+        .map_err(|e| match ServiceError::from(e) {
+            ServiceError::Internal(e) => ServiceError::Undecodable(format!("{e:#}")),
+            other => other,
+        })
 }
 
 /// The refusal `ready: true` gets when the task will not be in backlog,

@@ -130,7 +130,10 @@ async fn update_tasks_accepts_agent_names_in_task_ids() {
     )
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
-    assert_eq!(state.db.get_task(id).await.unwrap().title, "by agent name");
+    assert_eq!(
+        state.db.get_task(id).await.unwrap().unwrap().title,
+        "by agent name"
+    );
 }
 
 #[tokio::test]

@@ -9,13 +9,13 @@ src/service/tasks/session.rs::report_rebase_done  3  one idempotent retry of the
 src/service/tasks/session.rs::report_session_done  2  one idempotent retry of the same report
 # Added when the checker learned loops and `self.<helper>()` calls (G4). Counts are
 # call sites summed through one level of helpers, so they move when a call is added.
-src/service/learnings.rs::query_learnings  2  one best-effort telemetry write per returned learning, in a loop; a failed one only logs
+src/service/learnings.rs::query_learnings  4  one best-effort telemetry write per returned learning, in a loop; a failed one only logs; seeding and still_seeded are reads whose names lack a read prefix
 src/service/tasks/crud.rs::create_task_signalled  2  delegates to create_task_inner (listed above): exclusive branches
 src/service/tasks/crud.rs::create_task_returning  2  delegates to create_task_inner (listed above): exclusive branches
 src/service/tasks/crud.rs::record_peer_message_sent  2  the sender's stamp, then a best-effort target stamp that only logs on failure; no half-change is observable
-src/service/tasks/dispatch.rs::serve_dispatch_request  10  the claim, then exactly one terminal report on exclusive early-return branches; report_provisioned retries once, idempotently
+src/service/tasks/dispatch.rs::serve_dispatch_request  15  the claim, then exactly one terminal report on exclusive early-return branches; report_provisioned retries once, idempotently; the inputs' wait (dispatch_request_changes, wait_for_seeded_rows) and launch_given_up's read_claimed_task only read
 src/service/tasks/session.rs::serve_rebase  9  exclusive terminal branches: one failure report, or one done report (itself listed above)
-src/service/tasks/session.rs::serve_teardown  4  a done report or a failure report on exclusive branches; the early-return failure paths are exclusive too
+src/service/tasks/session.rs::serve_teardown  5  a done report or a failure report on exclusive branches; the early-return failure paths are exclusive too; close_pr_of_exit's read_claimed_task only reads
 src/service/learnings.rs::list_for_curation  2  no write at all: orchestrator_log_of_epic, a read whose name lacks a read prefix, called in a loop
 src/service/tasks/dispatch.rs::send_report  4  resends one idempotent host report: the module accepts a repeat of a report that landed and changes nothing
 src/service/tasks/dispatch.rs::wait_for_seeded_rows  2  no write at all: rows_complete and changes.changed are reads whose names lack a read prefix

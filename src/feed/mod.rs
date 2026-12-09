@@ -476,10 +476,20 @@ impl FeedRunner {
             if !requests::claim_granted(&served, row.id, db.claim_feed_request(row.id).await) {
                 return;
             }
-            let Some(epic) = board_reads.get_epic(epic_id).await else {
-                let reported = db.report_feed_request_failed(row.id, EPIC_GONE).await;
-                report_outcome(&served, row.id, reported);
-                return;
+            let epic = match board_reads.get_epic(epic_id).await {
+                Ok(Some(epic)) => epic,
+                Ok(None) => {
+                    let reported = db.report_feed_request_failed(row.id, EPIC_GONE).await;
+                    report_outcome(&served, row.id, reported);
+                    return;
+                }
+                Err(incomplete) => {
+                    let reported = db
+                        .report_feed_request_failed(row.id, &incomplete.to_string())
+                        .await;
+                    report_outcome(&served, row.id, reported);
+                    return;
+                }
             };
             if !host_may_run_feed(&*board_reads, &host_id, &epic).await {
                 let reported = db
@@ -548,7 +558,11 @@ impl FeedRunner {
             return None;
         }
 
-        let epics = self.db.list_epics().await;
+        let (epics, complete) =
+            crate::store::read_whole(&*self.board_reads, self.db.list_epics()).await;
+        if !complete {
+            return None;
+        }
 
         let active_ids: std::collections::HashSet<EpicId> = epics.iter().map(|e| e.id).collect();
         self.last_run.retain(|id, _| active_ids.contains(id));

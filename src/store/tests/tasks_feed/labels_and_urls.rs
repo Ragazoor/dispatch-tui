@@ -129,7 +129,7 @@ async fn upsert_feed_tasks_replaces_labels_and_sort_order_on_conflict() {
     .await
     .unwrap();
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.labels,
         vec!["repo-a".to_string(), "security".to_string()],
@@ -225,7 +225,7 @@ async fn upsert_feed_tasks_preserves_wrap_up_mode_on_conflict() {
     .await
     .unwrap();
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.wrap_up_mode,
         Some(crate::models::WrapUpMode::Rebase),
@@ -379,7 +379,7 @@ async fn upsert_feed_tasks_backfills_null_pr_url_on_conflict() {
     .unwrap();
     let task_id = db.list_tasks_for_epic(epic.id).await[0].id;
     assert!(
-        db.get_task(task_id).await.unwrap().url.is_none(),
+        db.get_task(task_id).await.unwrap().unwrap().url.is_none(),
         "precondition: url is null after first upsert"
     );
 
@@ -398,7 +398,7 @@ async fn upsert_feed_tasks_backfills_null_pr_url_on_conflict() {
     .await
     .unwrap();
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.url.as_ref().map(|u| u.url.as_str()),
         Some("https://github.com/org/repo/pull/42"),
@@ -461,7 +461,7 @@ async fn upsert_feed_tasks_preserves_pr_url_on_conflict() {
     .await
     .unwrap();
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.url.as_ref().map(|u| u.url.as_str()),
         Some("https://github.com/org/repo/pull/999")
@@ -580,7 +580,7 @@ async fn upsert_feed_tasks_backfill_uses_declared_url_type() {
     .unwrap();
     let task_id = db.list_tasks_for_epic(epic.id).await[0].id;
     assert!(
-        db.get_task(task_id).await.unwrap().url.is_none(),
+        db.get_task(task_id).await.unwrap().unwrap().url.is_none(),
         "precondition: url is null after first upsert"
     );
 
@@ -601,7 +601,7 @@ async fn upsert_feed_tasks_backfill_uses_declared_url_type() {
     .await
     .unwrap();
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.url,
         Some(TaskUrl::new(alert_url, UrlType::SecurityAlert)),

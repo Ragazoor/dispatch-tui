@@ -88,11 +88,12 @@ There is no SQLite, and no handle without a store: every part of a `Store` is
 required. A test whose subject is the host file itself uses
 `Store::in_memory_with_host_file(dir)`; a fault it needs to inject (an
 unreadable host file) is injected with a replaced `host.json`. Reads answer
-from in-memory rows and are infallible by signature (no `Result`), so a read-error arm does not
-exist; a write fault is injected with a refusing
+from in-memory rows; the only read error is a by-key miss on rows that are not complete
+(`RowsIncomplete`), staged with `Store::lose_the_connection` or `Store::notice_the_drop`, so no
+other read-error arm exists; a write fault is injected with a refusing
 `ReducerCaller` (see `RecordingCaller` in `src/store/tests/over_sync/writes.rs`).
 
-`open_in_memory` marks its rows seeded. A test that builds a `Store` with `Store::new` over its own `SharedRows` must call `rows.mark_seeded()` itself before an MCP call: every store tool refuses while the rows are not complete (`mcp-task-tools.allium: ToolsWaitForCompleteRows`).
+`open_in_memory` marks its rows seeded. A test that builds a `Store` with `Store::new` over its own `SharedRows` must call `rows.mark_seeded()` itself before an MCP call: every store tool refuses while the rows are not complete (`mcp-task-tools.allium: ToolsWaitForCompleteRows`). It must also before it serves a dispatch or session request: a by-key miss on unseeded rows (an unset setting, a missing epic) makes the host wait for the rows until the row's deadline, and a test clock that never moves waits forever.
 
 ## Snapshot tests
 

@@ -79,7 +79,7 @@ async fn dispatch_task_persist_writes_status_to_db() {
     )
     .await;
 
-    let stored = rt.database.get_task(task.id).await.unwrap();
+    let stored = rt.database.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Running);
     assert_eq!(stored.sub_status, models::SubStatus::Active);
     assert_eq!(stored.worktree.as_deref(), Some("/wt"));
@@ -108,7 +108,7 @@ async fn dispatch_task_persist_surfaces_service_rejection_and_writes_nothing() {
     )
     .await;
 
-    let stored = rt.database.get_task(task.id).await.unwrap();
+    let stored = rt.database.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Backlog);
     assert_eq!(stored.worktree, None);
     let err = app.error_popup().unwrap_or_default();
@@ -126,7 +126,7 @@ async fn dispatch_task_delete_removes_the_row() {
     dispatch_one(&rt, &mut app, Command::Task(TaskCommand::Delete(task.id))).await;
 
     assert!(
-        rt.database.get_task(task.id).await.is_none(),
+        rt.database.get_task(task.id).await.unwrap().is_none(),
         "the task row should be gone"
     );
 }
@@ -157,7 +157,7 @@ async fn dispatch_task_clear_worktree_pointer_clears_both_pointers() {
     )
     .await;
 
-    let stored = rt.database.get_task(task.id).await.unwrap();
+    let stored = rt.database.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(stored.worktree, None);
     assert_eq!(stored.tmux_window, None);
     // Paired with `worktree` per core/Task's `HostTracksWorktree` invariant
@@ -187,7 +187,7 @@ async fn dispatch_task_move_to_epic_reparents_and_cascades_a_refresh() {
     )
     .await;
 
-    let stored = rt.database.get_task(task.id).await.unwrap();
+    let stored = rt.database.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(
         stored.epic_id,
         Some(epic_id),
@@ -238,7 +238,7 @@ async fn dispatch_task_patch_sub_status_writes_to_db() {
     )
     .await;
 
-    let stored = rt.database.get_task(task.id).await.unwrap();
+    let stored = rt.database.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(stored.sub_status, models::SubStatus::NeedsInput);
 }
 
@@ -316,7 +316,7 @@ async fn dispatch_work_package_commands_write_and_refresh_the_board() {
     assert!(rt.database.list_work_packages().await.is_empty());
     assert!(app.work_packages().is_empty());
     assert!(
-        rt.database.get_task(task.id).await.is_some(),
+        rt.database.get_task(task.id).await.unwrap().is_some(),
         "deleting a package keeps its tasks"
     );
 }
@@ -502,7 +502,7 @@ async fn dispatch_editor_finalize_result_persists_the_edit() {
     )
     .await;
 
-    let stored = rt.database.get_task(task.id).await.unwrap();
+    let stored = rt.database.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(stored.title, "New title");
     assert_eq!(stored.description, "New description");
 }
@@ -545,7 +545,7 @@ async fn dispatch_task_seed_activity_stamps_the_hook_column() {
     )
     .await;
 
-    let stored = rt.database.get_task(task.id).await.unwrap();
+    let stored = rt.database.get_task(task.id).await.unwrap().unwrap();
     assert!(
         stored.last_pre_tool_use_at.is_some(),
         "the activity timestamp must be seeded so the task is not immediately Stale"
@@ -571,11 +571,21 @@ async fn dispatch_task_batch_patch_sub_status_updates_every_task() {
     .await;
 
     assert_eq!(
-        rt.database.get_task(a.id).await.unwrap().sub_status,
+        rt.database
+            .get_task(a.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .sub_status,
         models::SubStatus::Stale
     );
     assert_eq!(
-        rt.database.get_task(b.id).await.unwrap().sub_status,
+        rt.database
+            .get_task(b.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .sub_status,
         models::SubStatus::Crashed
     );
 }
@@ -598,6 +608,7 @@ async fn seen_in_store(rt: &TuiRuntime, id: models::TaskId) -> models::WindowSee
     rt.database
         .get_task(id)
         .await
+        .unwrap()
         .unwrap()
         .window_seen()
         .expect("the task holds a window")
@@ -652,7 +663,7 @@ async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Review);
     assert_eq!(stored.sub_status, models::SubStatus::AwaitingReview);
     assert_eq!(stored.tmux_window, Some(window.clone()));
@@ -667,7 +678,7 @@ async fn a_crash_seen_on_a_stale_running_copy_keeps_the_stores_review() {
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Review);
     assert_eq!(stored.tmux_window, None);
     let copy = app.tasks().iter().find(|t| t.id == id).unwrap();
@@ -748,7 +759,7 @@ async fn a_late_window_gone_after_a_resume_leaves_the_live_agent() {
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.sub_status, models::SubStatus::Active);
     assert_eq!(stored.tmux_window, Some(new));
     assert!(!app.is_crashed(id));
@@ -784,7 +795,7 @@ async fn a_late_window_gone_from_before_a_crash_and_resume_leaves_the_resumed_ag
     ));
     run_task_commands(&rt, &mut app, cmds).await;
     assert_eq!(
-        rt.database.get_task(id).await.unwrap().sub_status,
+        rt.database.get_task(id).await.unwrap().unwrap().sub_status,
         models::SubStatus::Crashed
     );
     rt.db_write()
@@ -804,7 +815,7 @@ async fn a_late_window_gone_from_before_a_crash_and_resume_leaves_the_resumed_ag
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.sub_status, models::SubStatus::Active);
     assert_eq!(stored.tmux_window, Some(window));
     assert!(!app.is_crashed(id));
@@ -849,7 +860,7 @@ async fn a_release_on_a_stale_stopped_copy_leaves_the_resumed_agent() {
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Running);
     assert_eq!(stored.sub_status, models::SubStatus::Active);
     assert_eq!(stored.tmux_window, Some(window));
@@ -879,7 +890,7 @@ async fn a_crash_on_a_running_task_marks_it_crashed_in_the_store() {
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Running);
     assert_eq!(stored.sub_status, models::SubStatus::Crashed);
     assert_eq!(stored.tmux_window, None);
@@ -929,12 +940,17 @@ async fn a_reorder_on_a_stale_running_copy_keeps_the_stores_review() {
     assert!(!cmds.is_empty(), "the reorder persists both cards");
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Review);
     assert_eq!(stored.sub_status, models::SubStatus::AwaitingReview);
     assert_eq!(stored.tmux_window, None);
     assert_eq!(
-        rt.database.get_task(other.id).await.unwrap().status,
+        rt.database
+            .get_task(other.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .status,
         models::TaskStatus::Running
     );
     assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
@@ -970,7 +986,7 @@ async fn a_window_gone_on_a_stale_review_copy_keeps_the_stores_done() {
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Done);
     assert_eq!(stored.tmux_window, None);
 }
@@ -1011,7 +1027,7 @@ async fn dispatch_expire_background_wait_reaches_the_store_and_leaves_a_running_
 
     assert!(extra.is_empty());
     assert_eq!(
-        rt.database.get_task(a.id).await.unwrap().status,
+        rt.database.get_task(a.id).await.unwrap().unwrap().status,
         models::TaskStatus::Running
     );
 }
@@ -1038,7 +1054,7 @@ async fn dispatch_epic_persist_delete_and_toggles_reach_the_db() {
     )
     .await;
 
-    let stored = rt.database.get_epic(epic.id).await.unwrap();
+    let stored = rt.database.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Review);
     assert_eq!(stored.sort_order, Some(3));
 
@@ -1055,7 +1071,7 @@ async fn dispatch_epic_persist_delete_and_toggles_reach_the_db() {
         }),
     )
     .await;
-    assert!(rt.database.get_epic(epic.id).await.is_none());
+    assert!(rt.database.get_epic(epic.id).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -1075,7 +1091,7 @@ async fn dispatch_epic_reparent_moves_the_child() {
     )
     .await;
 
-    let stored = rt.database.get_epic(child.id).await.unwrap();
+    let stored = rt.database.get_epic(child.id).await.unwrap().unwrap();
     assert_eq!(stored.parent_epic_id, Some(parent.id));
 }
 

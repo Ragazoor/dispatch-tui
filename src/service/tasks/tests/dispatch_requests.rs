@@ -53,6 +53,7 @@ struct Fx {
 
 fn fx() -> Fx {
     let rows = Arc::new(SharedRows::new());
+    rows.mark_seeded();
     let clock = FixedClock::new(
         chrono::Utc
             .with_ymd_and_hms(2026, 10, 11, 12, 0, 0)
@@ -980,7 +981,7 @@ async fn a_dispatch_finished_past_the_deadline_is_torn_down_and_failed() {
         "{:?}",
         runner.inner.flattened_calls()
     );
-    let stored = fx.db.get_task(task.id).await.unwrap();
+    let stored = fx.db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(stored.status, TaskStatus::Backlog);
     assert!(
         stored.worktree.is_none(),
@@ -1072,7 +1073,7 @@ async fn a_lost_reply_to_a_recorded_report_keeps_the_dispatch() {
         "a dispatched row keeps its agent: {:?}",
         runner.flattened_calls()
     );
-    let stored = fx.db.get_task(task.id).await.unwrap();
+    let stored = fx.db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(
         stored.worktree.as_deref(),
         Some(result.worktree_path.as_str())
@@ -1115,7 +1116,7 @@ async fn a_report_that_fails_twice_is_torn_down_and_failed() {
     assert_eq!(fx.row(id).await.state, DispatchRequestState::Failed);
     assert!(killed_a_window(&runner), "{:?}", runner.flattened_calls());
     assert_eq!(
-        fx.db.get_task(task.id).await.unwrap().status,
+        fx.db.get_task(task.id).await.unwrap().unwrap().status,
         TaskStatus::Backlog
     );
 }
@@ -1159,7 +1160,7 @@ async fn serve_until_refused_locally(
 ) -> (
     tokio::task::JoinHandle<ServedDispatch>,
     DispatchRequestId,
-    Arc<MockProcessRunner>,
+    Arc<OnCall>,
 ) {
     let id = requested(
         fx.svc(MockProcessRunner::unused())
@@ -1174,7 +1175,12 @@ async fn serve_until_refused_locally(
     );
     fx.caller
         .fail_next("report_dispatch_provisioned", InjectedFault::NotConnected);
-    let runner = Arc::new(script_with_spare_teardown());
+    let rows = fx.rows.clone();
+    let runner = Arc::new(OnCall {
+        inner: script_with_spare_teardown(),
+        needle: "new-window",
+        action: Mutex::new(Some(Box::new(move || rows.mark_unseeded()))),
+    });
     let svc = fx.svc(runner.clone());
     let row = fx.row(id).await;
     let served = tokio::spawn(async move { svc.serve_dispatch_request(row).await });
@@ -1206,7 +1212,11 @@ async fn a_report_refused_during_a_reconnect_is_sent_once_the_rows_are_seeded() 
         "the resent report lands, got {outcome:?}"
     );
     assert_eq!(fx.row(id).await.state, DispatchRequestState::Dispatched);
-    assert!(!killed_a_window(&runner), "{:?}", runner.flattened_calls());
+    assert!(
+        !killed_a_window(&runner.inner),
+        "{:?}",
+        runner.inner.flattened_calls()
+    );
 }
 
 /// The store does not come back before the row's deadline: the host stops
@@ -1228,7 +1238,11 @@ async fn a_report_refused_until_the_deadline_is_torn_down() {
         matches!(&outcome, ServedDispatch::Failed(r) if r == crate::dispatch::DEADLINE_PASSED),
         "expected deadline passed, got {outcome:?}"
     );
-    assert!(killed_a_window(&runner), "{:?}", runner.flattened_calls());
+    assert!(
+        killed_a_window(&runner.inner),
+        "{:?}",
+        runner.inner.flattened_calls()
+    );
 }
 
 // ===========================================================================
@@ -1265,6 +1279,7 @@ async fn serve_with_the_task_undelivered(
     runner: Arc<dyn ProcessRunner>,
 ) -> (tokio::task::JoinHandle<ServedDispatch>, DispatchRequestId) {
     let (row, id) = requested_without_its_task(fx, task).await;
+    fx.rows.mark_unseeded();
     let svc = fx.svc(runner);
     let served = tokio::spawn(async move { svc.serve_dispatch_request(row).await });
     while fx.row(id).await.state == DispatchRequestState::Requested {

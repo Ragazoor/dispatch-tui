@@ -183,6 +183,7 @@ async fn create_task_stamps_a_task_created_straight_into_done() {
         .get_task(id)
         .await
         .unwrap()
+        .unwrap()
         .completed_at
         .expect("a task created in Done carries a completion time");
     assert!(
@@ -206,7 +207,7 @@ async fn create_task_does_not_stamp_a_task_created_outside_done() {
         .await
         .unwrap();
 
-    assert_eq!(db.get_task(id).await.unwrap().completed_at, None);
+    assert_eq!(db.get_task(id).await.unwrap().unwrap().completed_at, None);
 }
 
 #[tokio::test]

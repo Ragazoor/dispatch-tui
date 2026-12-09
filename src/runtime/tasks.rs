@@ -737,8 +737,8 @@ impl TuiRuntime {
     /// (`agents.allium: BoardMessagesNameTasksAndEpics`).
     async fn task_label(&self, id: TaskId) -> String {
         match self.database.get_task(id).await {
-            Some(task) => task.label(),
-            None => "the task".to_string(),
+            Ok(Some(task)) => task.label(),
+            Ok(None) | Err(_) => "the task".to_string(),
         }
     }
 
@@ -1158,13 +1158,15 @@ impl TuiRuntime {
         let tx = self.msg_tx.clone();
         tokio::spawn(async move {
             match db.get_task(task_id).await {
-                Some(task) => {
+                Ok(Some(task)) => {
                     notify(
                         &tx,
                         Message::Task(crate::tui::messages::TaskMessage::Updated(Box::new(task))),
                     );
                 }
-                None => {
+                // The full reload reads the rows whole, and says when they
+                // are not.
+                Ok(None) | Err(_) => {
                     TuiRuntime::reload_board(db, tx).await;
                 }
             }
@@ -1178,7 +1180,7 @@ impl TuiRuntime {
         tx: tokio::sync::mpsc::UnboundedSender<Message>,
         epic_id: crate::models::EpicId,
     ) {
-        let Some(epic) = db.get_epic(epic_id).await else {
+        let Ok(Some(epic)) = db.get_epic(epic_id).await else {
             TuiRuntime::reload_board(db, tx).await;
             return;
         };
@@ -1404,20 +1406,22 @@ impl TuiRuntime {
         };
         // Read at resume, not at dispatch: a model changed while the agent was
         // stopped takes effect here (`tasks.allium: SetModel`).
-        let Some((model, tag)) = self
-            .database
-            .get_task(id)
-            .await
-            .map(|t| (t.launch_model(), t.tag))
-        else {
-            notify(
-                &tx,
-                Message::Task(crate::tui::messages::TaskMessage::ResumeFailed {
-                    id,
-                    error: "Resume failed: the task was not found".to_string(),
-                }),
-            );
-            return;
+        let (model, tag) = match self.database.get_task(id).await {
+            Ok(Some(t)) => (t.launch_model(), t.tag),
+            read => {
+                let why = match read {
+                    Err(incomplete) => incomplete.to_string(),
+                    Ok(_) => "the task was not found".to_string(),
+                };
+                notify(
+                    &tx,
+                    Message::Task(crate::tui::messages::TaskMessage::ResumeFailed {
+                        id,
+                        error: format!("Resume failed: {why}"),
+                    }),
+                );
+                return;
+            }
         };
         let worktree_path = worktree.unwrap_or_default();
         let runner = self.runner.clone();

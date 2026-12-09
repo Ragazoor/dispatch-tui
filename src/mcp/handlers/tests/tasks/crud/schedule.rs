@@ -43,7 +43,7 @@ async fn create_task_with_a_schedule_is_armed_by_the_store() {
     )
     .await;
     let id = extract_created_task_id(&resp);
-    let task = state.db.get_task(id).await.unwrap();
+    let task = state.db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.schedule.as_deref(), Some("0 9 * * 1"));
     let due = task.next_due.expect("the store arms next_due");
     assert_eq!(due.format("%a %H:%M").to_string(), "Mon 09:00");
@@ -86,12 +86,12 @@ async fn update_tasks_sets_and_clears_a_schedule() {
     )
     .await;
     assert!(!is_error(&resp), "{}", extract_response_text(&resp));
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.schedule.as_deref(), Some("30 6 * * *"));
     assert!(task.next_due.is_some());
 
     update(&state, json!({ "task_ids": [task_id.0], "schedule": "" })).await;
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!((task.schedule, task.next_due), (None, None));
 }
 
@@ -115,7 +115,10 @@ async fn update_tasks_refuses_a_one_off_schedule_outside_backlog() {
         text.contains("a schedule on a non-phoenix task needs it in backlog"),
         "{text}"
     );
-    assert_eq!(state.db.get_task(task_id).await.unwrap().schedule, None);
+    assert_eq!(
+        state.db.get_task(task_id).await.unwrap().unwrap().schedule,
+        None
+    );
 }
 
 /// One call arms both: the schedule sees the phoenix flag the same call sets.
@@ -135,7 +138,7 @@ async fn update_tasks_arms_phoenix_and_schedule_together_outside_backlog() {
     )
     .await;
     assert!(!is_error(&resp), "{}", extract_response_text(&resp));
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert!(task.phoenix);
     assert_eq!(task.schedule.as_deref(), Some("0 9 * * 1"));
     assert_eq!(task.next_due, None, "the successor arms it, not this run");
@@ -153,7 +156,7 @@ async fn done_cannot_travel_with_a_schedule() {
     let text = format!("{}{}", extract_response_text(&resp), error_message(&resp));
     assert!(text.contains("schedule"), "{text}");
     assert_ne!(
-        state.db.get_task(task_id).await.unwrap().status,
+        state.db.get_task(task_id).await.unwrap().unwrap().status,
         TaskStatus::Done
     );
 }

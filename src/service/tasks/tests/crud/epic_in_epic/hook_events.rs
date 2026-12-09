@@ -103,11 +103,13 @@ async fn record_peer_message_sent_resolves_an_agent_name_to_its_task() {
         .get_task(target)
         .await
         .unwrap()
+        .unwrap()
         .last_peer_message_received_at
         .is_some());
     assert!(db
         .get_task(sender)
         .await
+        .unwrap()
         .unwrap()
         .last_peer_message_received_at
         .is_none());
@@ -1202,7 +1204,7 @@ async fn generic_persist_does_not_clobber_the_subagent_count() {
     let svc = task_svc(&db);
     let id = create_running_task(&svc, SubStatus::Active).await;
 
-    let snapshot = db.get_task(id).await.unwrap();
+    let snapshot = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(snapshot.live_subagents, 0);
 
     db.subagent_start(id, "a1", "s1", chrono::Utc::now())
@@ -1219,7 +1221,7 @@ async fn generic_persist_does_not_clobber_the_subagent_count() {
     .await
     .unwrap();
 
-    let reread = db.get_task(id).await.unwrap();
+    let reread = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(
         reread.live_subagents, 1,
         "a generic persist must not overwrite the hook-owned count"

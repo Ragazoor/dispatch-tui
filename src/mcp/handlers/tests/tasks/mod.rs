@@ -302,7 +302,7 @@ async fn update_epic_title() {
     assert!(text.contains("updated"));
     assert!(text.contains("title"));
 
-    let updated = state.db.get_epic(epic.id).await.unwrap();
+    let updated = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(updated.title, "New Title");
 }
 
@@ -330,7 +330,7 @@ async fn update_epic_mark_done() {
         "response should mention status field: {text}"
     );
 
-    let updated = state.db.get_epic(epic.id).await.unwrap();
+    let updated = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(updated.status, crate::models::TaskStatus::Done);
 }
 
@@ -358,7 +358,7 @@ async fn update_epic_multiple_fields() {
     .await;
     assert!(resp.error.is_none());
 
-    let updated = state.db.get_epic(epic.id).await.unwrap();
+    let updated = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(updated.title, "New");
     assert_eq!(updated.description, "new desc");
 }
@@ -412,7 +412,7 @@ async fn update_epic_plan() {
         "response should mention plan: {text}"
     );
 
-    let updated = state.db.get_epic(epic.id).await.unwrap();
+    let updated = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         updated.plan_path.as_deref(),
         Some("docs/plans/epic-plan.md")
@@ -459,7 +459,7 @@ async fn update_epic_feed_command_set() {
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
-    let updated = state.db.get_epic(epic.id).await.unwrap();
+    let updated = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(updated.feed_command.as_deref(), Some("echo []"));
 }
 
@@ -491,7 +491,7 @@ async fn update_epic_feed_command_clear() {
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
-    let updated = state.db.get_epic(epic.id).await.unwrap();
+    let updated = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(
         updated.feed_command.is_none(),
         "feed_command should be cleared"
@@ -526,7 +526,7 @@ async fn update_epic_feed_command_absent_preserves_existing() {
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
-    let updated = state.db.get_epic(epic.id).await.unwrap();
+    let updated = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(updated.feed_command.as_deref(), Some("keep me"));
 }
 
@@ -550,7 +550,7 @@ async fn update_epic_feed_interval_secs_set() {
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
-    let updated = state.db.get_epic(epic.id).await.unwrap();
+    let updated = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(updated.feed_interval_secs, Some(60));
 }
 
@@ -582,7 +582,7 @@ async fn update_epic_feed_interval_secs_clear() {
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
-    let updated = state.db.get_epic(epic.id).await.unwrap();
+    let updated = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(
         updated.feed_interval_secs.is_none(),
         "feed_interval_secs should be cleared"

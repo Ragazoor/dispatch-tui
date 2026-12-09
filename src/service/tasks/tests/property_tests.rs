@@ -150,7 +150,7 @@ proptest! {
             if let Some(status) = last {
                 db.create_task(create(status), &crate::models::ChangeActor::Operator).await.unwrap();
             }
-            db.get_epic(epic.id).await.unwrap().status
+            db.get_epic(epic.id).await.unwrap().unwrap().status
         });
 
         prop_assert_eq!(

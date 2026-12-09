@@ -149,15 +149,31 @@ impl TaskService {
 
         // The prologue reads the store, so it happens before the task is
         // handed to the blocking pool.
-        let inputs =
+        let mut changes = self.db.dispatch_request_changes();
+        let inputs = loop {
             match dispatch::prepare_inputs(&*self.db, &task, self.bots_conf.as_deref()).await {
-                Ok(inputs) => inputs,
+                Ok(inputs) => break inputs,
+                Err(e) if e.downcast_ref::<crate::store::RowsIncomplete>().is_some() => {
+                    tracing::info!(
+                        task_id = task.id.0,
+                        "the launch's inputs missed on incomplete rows; waiting for the store"
+                    );
+                    if !self
+                        .wait_for_seeded_rows(request.deadline, &mut changes)
+                        .await
+                    {
+                        return self
+                            .report_failure(&request, crate::service::ROWS_NOT_COMPLETE, false)
+                            .await;
+                    }
+                }
                 Err(e) => {
                     return self
                         .report_failure(&request, &format!("{e:#}"), dispatch::is_setup_refusal(&e))
                         .await
                 }
-            };
+            }
+        };
         let runner = DeadlineRunner::new(
             Arc::clone(&self.runner),
             Arc::clone(&self.clock),
@@ -350,7 +366,19 @@ impl TaskService {
     /// The reason to record when the operator moved the request's task to
     /// backlog or done meanwhile, as this host's view reads it now.
     async fn launch_given_up(&self, request: &DispatchRequest) -> Option<&'static str> {
-        match self.db.get_task(request.task_id).await?.status {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a task the rows never showed keeps the report's own refusal as the reason"
+        )]
+        let task = self
+            .read_claimed_task(
+                request.task_id,
+                request.deadline,
+                self.db.dispatch_request_changes(),
+            )
+            .await
+            .ok()?;
+        match task.status {
             TaskStatus::Backlog => Some(MOVED_BACK_TO_BACKLOG),
             TaskStatus::Done => Some(MOVED_TO_DONE),
             _ => None,

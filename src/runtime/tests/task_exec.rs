@@ -378,7 +378,7 @@ async fn exec_dispatch_sends_dispatched_message() {
 
     // The request is the claim, and it owns the Running write
     // (`DispatchClaimExclusive` in docs/specs/dispatch.allium).
-    let claimed = db.get_task(id).await.unwrap();
+    let claimed = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(claimed.status, models::TaskStatus::Running);
     assert!(
         claimed.last_pre_tool_use_at.is_some(),
@@ -519,7 +519,7 @@ async fn exec_dispatch_agent_lost_claim_provisions_nothing() {
     );
     // The winner's claim is untouched: still Running, still unprovisioned,
     // still theirs to finish.
-    let after = db.get_task(task.id).await.unwrap();
+    let after = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(after.status, models::TaskStatus::Running);
     assert!(after.worktree.is_none());
 }
@@ -567,7 +567,7 @@ async fn exec_dispatch_failure_fails_the_request_and_releases_the_claim() {
     assert_eq!(row.state, models::DispatchRequestState::Failed);
     assert!(row.reason.is_some(), "the failure carries its reason");
     assert_eq!(
-        db.get_task(task.id).await.unwrap().status,
+        db.get_task(task.id).await.unwrap().unwrap().status,
         models::TaskStatus::Backlog,
         "the module released the claim"
     );
@@ -790,7 +790,7 @@ async fn exec_cleanup_failure_keeps_the_worktree_pointer() {
     });
     handle.await.unwrap();
 
-    let row = rt.database.get_task(id).await.unwrap();
+    let row = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(
         row.worktree.as_deref(),
         Some(worktree),
@@ -875,6 +875,7 @@ async fn exec_cleanup_failure_does_not_delete_the_row() {
         .database
         .get_task(id)
         .await
+        .unwrap()
         .expect("the row must survive a failed removal");
     assert_eq!(row.status, models::TaskStatus::Done);
     assert_eq!(row.worktree.as_deref(), Some(worktree));
@@ -1217,7 +1218,7 @@ async fn exec_check_pr_status_posts_merged_and_the_module_moves_the_task_to_done
         }
         other => panic!("expected Merged, got {other:?}"),
     }
-    let stored = db.get_task(id).await.unwrap();
+    let stored = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.status, models::TaskStatus::Done);
     assert!(stored.tmux_window.is_none(), "the module clears the window");
     assert!(stored.completed_at.is_some());
@@ -1244,7 +1245,7 @@ async fn exec_check_pr_status_open_posts_the_decision_and_the_module_sets_the_su
         Message::Pr(crate::tui::messages::PrMessage::ReviewState(got)) if got == id
     ));
     assert_eq!(
-        db.get_task(id).await.unwrap().sub_status,
+        db.get_task(id).await.unwrap().unwrap().sub_status,
         models::SubStatus::Approved
     );
 }
@@ -1270,7 +1271,7 @@ async fn exec_check_pr_status_closed_posts_and_the_module_marks_pr_closed() {
         Message::Pr(crate::tui::messages::PrMessage::Closed(got)) if got == id
     ));
     assert_eq!(
-        db.get_task(id).await.unwrap().sub_status,
+        db.get_task(id).await.unwrap().unwrap().sub_status,
         models::SubStatus::PrClosed
     );
 }
@@ -1327,7 +1328,7 @@ async fn exec_check_pr_status_a_state_the_module_refuses_is_a_permanent_failure(
         other => panic!("expected CheckFailed, got {other:?}"),
     }
     assert_eq!(
-        db.get_task(id).await.unwrap().sub_status,
+        db.get_task(id).await.unwrap().unwrap().sub_status,
         models::SubStatus::AwaitingReview
     );
 }
@@ -1345,7 +1346,7 @@ async fn exec_report_pr_unreadable_marks_the_task_pr_unreachable() {
         .unwrap();
 
     assert_eq!(
-        db.get_task(id).await.unwrap().sub_status,
+        db.get_task(id).await.unwrap().unwrap().sub_status,
         models::SubStatus::PrUnreachable
     );
 }
@@ -1538,7 +1539,7 @@ async fn exec_quick_dispatch_failure_leaves_the_created_task_in_backlog() {
     assert_eq!(row.mode, models::DispatchMode::Quick);
     assert_eq!(row.state, models::DispatchRequestState::Failed);
     assert_eq!(
-        db.get_task(created_id).await.unwrap().status,
+        db.get_task(created_id).await.unwrap().unwrap().status,
         models::TaskStatus::Backlog
     );
 }
@@ -1699,7 +1700,7 @@ async fn exec_patch_sub_status_updates_db() {
     rt.exec_patch_sub_status(&mut app, id, models::SubStatus::NeedsInput)
         .await;
 
-    let db_task = rt.database.get_task(id).await.unwrap();
+    let db_task = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(db_task.sub_status, models::SubStatus::NeedsInput);
     assert!(app.error_popup().is_none());
 }
@@ -1736,7 +1737,7 @@ async fn exec_move_task_to_epic_links_and_refreshes() {
     rt.exec_move_task_to_epic(&mut app, id, Some(epic.id)).await;
 
     assert_eq!(
-        rt.database.get_task(id).await.unwrap().epic_id,
+        rt.database.get_task(id).await.unwrap().unwrap().epic_id,
         Some(epic.id)
     );
     // Board reflects the new membership after refresh.
@@ -1770,7 +1771,10 @@ async fn exec_move_task_to_epic_detaches_to_none() {
 
     rt.exec_move_task_to_epic(&mut app, id, None).await;
 
-    assert_eq!(rt.database.get_task(id).await.unwrap().epic_id, None);
+    assert_eq!(
+        rt.database.get_task(id).await.unwrap().unwrap().epic_id,
+        None
+    );
     assert!(app.error_popup().is_none());
 }
 
@@ -1794,7 +1798,10 @@ async fn exec_move_task_to_epic_shows_error_for_missing_epic() {
         .await;
 
     assert!(app.error_popup().is_some());
-    assert_eq!(rt.database.get_task(id).await.unwrap().epic_id, None);
+    assert_eq!(
+        rt.database.get_task(id).await.unwrap().unwrap().epic_id,
+        None
+    );
 }
 
 #[tokio::test]
@@ -1862,7 +1869,7 @@ async fn exec_batch_move_clears_the_selection_of_what_it_moved() {
         .await;
 
     assert_eq!(
-        rt.database.get_task(id).await.unwrap().epic_id,
+        rt.database.get_task(id).await.unwrap().unwrap().epic_id,
         Some(epic.id)
     );
     assert!(app.selected_tasks().is_empty());

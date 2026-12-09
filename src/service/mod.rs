@@ -49,9 +49,9 @@ pub async fn read_task<D: crate::store::TaskRead + crate::store::RowsComplete + 
     db: &D,
     id: crate::models::TaskId,
 ) -> Result<crate::models::Task, ServiceError> {
-    match crate::store::read_whole(db, db.get_task(id)).await {
-        (Some(task), _) => Ok(task),
-        (None, complete) => Err(task_missing(db, id, complete).await),
+    match db.get_task(id).await? {
+        Some(task) => Ok(task),
+        None => Err(task_missing(db, id, true).await),
     }
 }
 
@@ -75,9 +75,9 @@ pub async fn read_epic<
     db: &D,
     id: crate::models::EpicId,
 ) -> Result<crate::models::Epic, ServiceError> {
-    match crate::store::read_whole(db, db.get_epic(id)).await {
-        (Some(epic), _) => Ok(epic),
-        (None, complete) => Err(epic_missing(db, id, complete).await),
+    match db.get_epic(id).await? {
+        Some(epic) => Ok(epic),
+        None => Err(epic_missing(db, id, true).await),
     }
 }
 
@@ -153,9 +153,7 @@ pub enum ServiceError {
     RowsIncomplete,
 }
 
-/// Why a read says nothing, in the words every answer about it uses.
-pub const ROWS_NOT_COMPLETE: &str =
-    "the shared store is not connected or its rows have not all arrived";
+pub use crate::sync::ROWS_NOT_COMPLETE;
 
 impl ServiceError {
     /// Whether this board refused to send the call: it was not connected
@@ -200,10 +198,19 @@ impl From<anyhow::Error> for ServiceError {
     /// board being broken: it travels as `Validation`, carrying the store's own
     /// reason, so MCP answers invalid-params with wording an agent can act on.
     fn from(e: anyhow::Error) -> Self {
+        if e.downcast_ref::<crate::sync::RowsIncomplete>().is_some() {
+            return ServiceError::RowsIncomplete;
+        }
         match e.downcast_ref::<crate::sync::writes::StoreRefusal>() {
             Some(refusal) => ServiceError::Validation(refusal.0.clone()),
             None => ServiceError::Internal(e),
         }
+    }
+}
+
+impl From<crate::sync::RowsIncomplete> for ServiceError {
+    fn from(_: crate::sync::RowsIncomplete) -> Self {
+        ServiceError::RowsIncomplete
     }
 }
 

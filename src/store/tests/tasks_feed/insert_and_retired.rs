@@ -326,7 +326,7 @@ async fn deleting_a_second_task_for_an_already_retired_id_is_a_no_op_on_the_reco
     db.delete_task(second.id)
         .await
         .expect("retiring an id that is already retired must not fail the delete");
-    assert!(db.get_task(second.id).await.is_none());
+    assert!(db.get_task(second.id).await.unwrap().is_none());
 
     upsert(&db, epic.id, &[make_feed_item("dup", "Again")]).await;
     assert!(

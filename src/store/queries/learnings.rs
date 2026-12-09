@@ -21,7 +21,7 @@ impl super::super::LearningStore for Store {
     }
 
     async fn get_learning(&self, id: LearningId) -> Result<Option<Learning>> {
-        Ok(self.rows.learning(id))
+        Ok(self.rows.find_learning(id)?)
     }
 
     async fn list_learnings(&self, filter: LearningFilter) -> Result<Vec<Learning>> {

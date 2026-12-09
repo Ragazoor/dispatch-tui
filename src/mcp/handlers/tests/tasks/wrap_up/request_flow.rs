@@ -421,7 +421,7 @@ async fn wrap_up_done_returns_exit_token() {
         assert_no_retro_instruction("done", &text);
     }
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Running,
@@ -479,7 +479,7 @@ async fn wrap_up_pr_defers_review_and_url_to_exit_session() {
         error_message(&resp)
     );
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Running,
@@ -681,7 +681,7 @@ async fn wrap_up_rebase_conflict_returns_error() {
 
     assert_error(&resp, "conflict");
     assert_error(&resp, "foo.rs");
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Review,
@@ -739,7 +739,7 @@ async fn wrap_up_rebase_dirty_primary_worktree_returns_error() {
         !error_text.to_lowercase().contains("rebase conflict"),
         "dirty primary worktree must not be reported as a rebase conflict, got: {error_text}"
     );
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Review,
@@ -797,7 +797,7 @@ async fn wrap_up_rebase_not_on_main_returns_error() {
     .await;
 
     assert_error(&resp, "not on main");
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Review,
@@ -844,6 +844,6 @@ async fn update_task_status_recalculates_epic_status() {
     );
 
     // Epic stays in backlog (running tasks do not auto-advance)
-    let epic = state.db.get_epic(epic.id).await.unwrap();
+    let epic = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
 }

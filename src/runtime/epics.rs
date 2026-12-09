@@ -172,10 +172,16 @@ impl TuiRuntime {
                     return;
                 }
             };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a read the rows cannot answer only leaves the switched-off note unsaid"
+        )]
         let before = self
             .board_reads
             .get_epic(id)
             .await
+            .ok()
+            .flatten()
             .map(|e| e.parent_epic_id);
         self.exec_patch_epic(
             app,
@@ -188,10 +194,16 @@ impl TuiRuntime {
         .await;
         // The reply names the switches the move turned off
         // (ReparentEpicFromTui), once the move is known to have landed.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a read the rows cannot answer only leaves the switched-off note unsaid"
+        )]
         let landed = self
             .board_reads
             .get_epic(id)
             .await
+            .ok()
+            .flatten()
             .map(|e| e.parent_epic_id);
         if let Some((above, off)) = moved.filter(|(_, off)| !off.is_empty()) {
             if landed == Some(new_parent) && landed != before {
@@ -255,15 +267,19 @@ impl TuiRuntime {
             // command itself.
             // An epic deleted since the keypress is the cycle's bucket 5, not
             // a refusal of this host (feeds.allium: ManualFeedTrigger).
-            let Some(epic) = board_reads.get_epic(epic_id).await else {
-                notify(
-                    &tx,
-                    Message::Feed(FeedMessage::Failed {
-                        epic_title,
-                        error: crate::feed::EPIC_GONE.to_string(),
-                    }),
-                );
-                return;
+            let epic = match board_reads.get_epic(epic_id).await {
+                Ok(Some(epic)) => epic,
+                read => {
+                    let error = match read {
+                        Err(incomplete) => incomplete.to_string(),
+                        Ok(_) => crate::feed::EPIC_GONE.to_string(),
+                    };
+                    notify(
+                        &tx,
+                        Message::Feed(FeedMessage::Failed { epic_title, error }),
+                    );
+                    return;
+                }
             };
             if !crate::feed::host_may_run_feed(&*board_reads, &host_id, &epic).await {
                 notify(

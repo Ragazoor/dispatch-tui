@@ -386,8 +386,17 @@ impl EpicService {
         // What this call wrote to completed_at. A call that sets Done may have
         // been stamped by the module, so the stamp is read back rather than
         // computed or taken from the patch. See `UpdateEpicResult`.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the write landed; a stamp the rows cannot show yet is reported as not written"
+        )]
         let completed_at_after_write = if params.status == Some(TaskStatus::Done) {
-            self.db.get_epic(epic_id).await.map(|e| e.completed_at)
+            self.db
+                .get_epic(epic_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|e| e.completed_at)
         } else {
             patch.completed_at
         };

@@ -492,7 +492,7 @@ async fn seed_task(db: &dyn crate::store::TaskStore) -> models::Task {
         )
         .await
         .unwrap();
-    db.get_task(id).await.unwrap()
+    db.get_task(id).await.unwrap().unwrap()
 }
 
 #[tokio::test]
@@ -521,7 +521,7 @@ async fn finalize_task_edit_persists_changes() {
     .await;
 
     // The DB row should reflect the edits.
-    let updated = db.get_task(task.id).await.unwrap();
+    let updated = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(updated.title, "New title");
     assert_eq!(updated.description, "New description");
     assert_eq!(updated.repo_path, "/new/repo");
@@ -554,7 +554,7 @@ async fn finalize_task_edit_persists_url() {
     )
     .await;
 
-    let updated = db.get_task(task.id).await.unwrap();
+    let updated = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(
         updated.url,
         Some(TaskUrl::new("https://github.com/o/r/pull/9", UrlType::Pr))
@@ -584,7 +584,7 @@ async fn finalize_task_edit_clears_url_when_section_emptied() {
         )
         .await
         .unwrap();
-    let task = db.get_task(task.id).await.unwrap();
+    let task = db.get_task(task.id).await.unwrap().unwrap();
     assert!(task.url.is_some());
     let mut app = App::new(vec![task.clone()]);
 
@@ -597,7 +597,7 @@ async fn finalize_task_edit_clears_url_when_section_emptied() {
     )
     .await;
 
-    let updated = db.get_task(task.id).await.unwrap();
+    let updated = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(updated.url, None);
     assert_eq!(app.tasks()[0].url, None);
 }
@@ -625,7 +625,7 @@ async fn finalize_task_edit_clears_plan_when_section_emptied() {
     )
     .await;
 
-    let updated = db.get_task(task.id).await.unwrap();
+    let updated = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(updated.plan_path, None, "DB plan_path should be cleared");
     assert_eq!(app.tasks()[0].plan_path, None);
 }
@@ -649,7 +649,7 @@ async fn finalize_task_edit_clears_tag_when_section_emptied() {
         )
         .await
         .unwrap();
-    let task = db.get_task(task.id).await.unwrap();
+    let task = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(task.tag, Some(TaskTag::Bug), "precondition: task has a tag");
     let mut app = App::new(vec![task.clone()]);
 
@@ -662,7 +662,7 @@ async fn finalize_task_edit_clears_tag_when_section_emptied() {
     )
     .await;
 
-    let updated = db.get_task(task.id).await.unwrap();
+    let updated = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(updated.tag, None, "DB tag should be cleared");
     assert_eq!(app.tasks()[0].tag, None);
 }
@@ -776,7 +776,7 @@ async fn finalize_task_edit_keeps_a_status_change_made_while_the_editor_was_open
     )
     .await;
 
-    let updated = db.get_task(snapshot.id).await.unwrap();
+    let updated = db.get_task(snapshot.id).await.unwrap().unwrap();
     assert_eq!(updated.description, "Edited desc");
     assert_eq!(updated.status, TaskStatus::Review, "status was reverted");
     assert_eq!(
@@ -840,7 +840,7 @@ async fn finalize_task_edit_cancelled_does_not_change_db() {
     )
     .await;
 
-    let still = db.get_task(task.id).await.unwrap();
+    let still = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(still.title, task.title);
     assert_eq!(still.description, task.description);
 }
@@ -937,7 +937,7 @@ async fn a_task_save_with_any_parse_error_writes_nothing() {
         )
         .await;
 
-        let after = db.get_task(task.id).await.unwrap();
+        let after = db.get_task(task.id).await.unwrap().unwrap();
         assert_eq!(
             after.title, "Original title",
             "{section}: the save was applied"
@@ -967,7 +967,7 @@ async fn a_task_save_with_an_unparseable_url_type_writes_nothing() {
     )
     .await;
 
-    let after = db.get_task(task.id).await.unwrap();
+    let after = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(after.title, "Original title");
     assert_eq!(after.url, None);
 }
@@ -1045,14 +1045,14 @@ async fn a_reopened_save_compares_with_the_first_snapshot() {
         )
         .await
         .unwrap();
-    let fresh = db.get_task(task.id).await.unwrap();
+    let fresh = db.get_task(task.id).await.unwrap().unwrap();
 
     let (kind, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(fresh)));
     let fixed = task_text_with_on(&content, "TAG", "bug");
     rt.exec_finalize_editor_result(&mut app, kind, EditorOutcome::Saved(fixed))
         .await;
 
-    let after = db.get_task(task.id).await.unwrap();
+    let after = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(after.title, "Retitled");
     assert_eq!(after.tag, Some(models::TaskTag::Bug));
     assert_eq!(after.status, TaskStatus::Review, "status was reverted");
@@ -1074,7 +1074,10 @@ async fn an_untouched_reopened_save_drops_the_kept_text() {
     rt.exec_finalize_editor_result(&mut app, kind, EditorOutcome::Saved(content))
         .await;
 
-    assert_eq!(db.get_task(task.id).await.unwrap().title, "Original title");
+    assert_eq!(
+        db.get_task(task.id).await.unwrap().unwrap().title,
+        "Original title"
+    );
     let (_, _, content) = rt.editor_opening(EditKind::TaskEdit(Box::new(task.clone())));
     assert_eq!(content, crate::editor::format_editor_content(&task));
 }

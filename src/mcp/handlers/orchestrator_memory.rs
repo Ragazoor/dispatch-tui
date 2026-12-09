@@ -14,6 +14,7 @@ use crate::models::{
     Epic, Orchestrator, OrchestratorLogEntry, Task, TaskChange, TaskId,
     ORCHESTRATOR_LOG_SHOWN as LOG_SHOWN,
 };
+use crate::service::ServiceError;
 
 use super::types::{
     deserialize_flexible_i64, deserialize_flexible_id, deserialize_optional_flexible_i64,
@@ -37,25 +38,25 @@ async fn calling_orchestrator(
     state: &McpState,
     identity: &CallerIdentity,
     tool: &str,
-) -> Result<Orchestrator, String> {
+) -> Result<Orchestrator, ServiceError> {
     let CallerIdentity::Orchestrator(name) = identity else {
-        return Err(format!(
+        return Err(ServiceError::Validation(format!(
             "{tool} is an orchestrator's tool: only an epic's orchestrator calls it"
-        ));
+        )));
     };
-    state
-        .db
-        .orchestrator_named(name)
-        .await
-        .map_err(|e| format!("{e:#}"))?
-        .ok_or_else(|| format!("no orchestrator is named {name}"))
+    super::orchestration::orchestrator_named(state, name)
+        .await?
+        .ok_or_else(|| ServiceError::Validation(format!("no orchestrator is named {name}")))
 }
 
 macro_rules! orchestrator_or_refuse {
     ($state:expr, $id:expr, $identity:expr, $tool:literal) => {
         match calling_orchestrator($state, $identity, $tool).await {
             Ok(o) => o,
-            Err(why) => return JsonRpcResponse::err($id, INVALID_PARAMS, why),
+            Err(ServiceError::RowsIncomplete) => {
+                return service_err_to_response($id, ServiceError::RowsIncomplete)
+            }
+            Err(why) => return JsonRpcResponse::err($id, INVALID_PARAMS, why.to_string()),
         }
     };
 }
@@ -386,6 +387,9 @@ pub(super) async fn handle_orchestrator_restart(
     let epic = crate::models::EpicId(a.epic_id);
     let covering = match crate::store::covering(&*state.db, Some(epic)).await {
         Ok(found) => found,
+        Err(e) if e.downcast_ref::<crate::store::RowsIncomplete>().is_some() => {
+            return service_err_to_response(id, ServiceError::RowsIncomplete)
+        }
         Err(e) => {
             return JsonRpcResponse::err(
                 id,
@@ -402,13 +406,15 @@ pub(super) async fn handle_orchestrator_restart(
         );
     };
     let host = crate::store::HostStore::host_id(&*state.db).to_string();
-    let Some(o) = state
-        .db
-        .list_orchestrators()
-        .await
+    let (orchestrators, complete) =
+        crate::store::read_whole(&*state.db, state.db.list_orchestrators()).await;
+    let Some(o) = orchestrators
         .into_iter()
         .find(|o| o.epic_id == covering.id && o.host == host)
     else {
+        if !complete {
+            return service_err_to_response(id, ServiceError::RowsIncomplete);
+        }
         return JsonRpcResponse::err(
             id,
             INVALID_PARAMS,

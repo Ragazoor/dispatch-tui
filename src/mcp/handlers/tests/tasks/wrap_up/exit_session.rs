@@ -112,7 +112,7 @@ async fn exit_session_rebase_closes_session_in_one_call() {
     let resp = close_session_via_mcp(&state, task_id, WrapUpAction::Rebase).await;
 
     assert_eq!(extract_response_text(&resp), "Session closed.");
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert!(task.tmux_window.is_none());
     assert_eq!(task.status, TaskStatus::Done);
     assert_eq!(task.sub_status, SubStatus::default_for(TaskStatus::Done));
@@ -125,7 +125,7 @@ async fn exit_session_done_closes_session_in_one_call() {
     let resp = close_session_via_mcp(&state, task_id, WrapUpAction::Done).await;
 
     assert_eq!(extract_response_text(&resp), "Session closed.");
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert!(task.tmux_window.is_none());
     assert_eq!(task.status, TaskStatus::Done);
 }
@@ -137,7 +137,7 @@ async fn exit_session_pr_sets_review_and_url() {
     let resp = close_session_via_mcp(&state, task_id, WrapUpAction::Pr).await;
 
     assert_eq!(extract_response_text(&resp), "Session closed.");
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert!(task.tmux_window.is_none());
     assert_eq!(task.status, TaskStatus::Review);
     assert_eq!(task.sub_status, SubStatus::default_for(TaskStatus::Review));
@@ -165,7 +165,7 @@ async fn exit_session_pr_without_pr_url_errors() {
     .await;
     assert_error(&resp, "pr_url");
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Running,
@@ -198,7 +198,7 @@ async fn exit_session_action_mismatch_errors() {
     .await;
     assert_error(&resp, "rebase");
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Running,
@@ -309,7 +309,7 @@ async fn exit_session_full_flow_rebase() {
     .await;
     assert_eq!(extract_response_text(&close_resp), "Session closed.");
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Done);
     assert!(task.tmux_window.is_none());
 }
@@ -512,7 +512,7 @@ async fn wrap_up_rebase_does_not_kill_window() {
     )
     .await;
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     // tmux_window must NOT be cleared — exit_session owns the window kill.
     assert!(
         task.tmux_window.is_some(),
@@ -542,7 +542,7 @@ async fn exit_session_marks_task_done_with_no_epic() {
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Done);
     assert_eq!(task.sub_status, SubStatus::default_for(TaskStatus::Done));
     assert!(task.tmux_window.is_none());
@@ -579,7 +579,7 @@ async fn exit_session_already_done_task_stays_done() {
     )
     .await;
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Done);
     assert!(task.tmux_window.is_none());
 }
@@ -598,7 +598,7 @@ async fn exit_session_recalculates_epic_status() {
         )
         .await
         .unwrap();
-    let epic_before = state.db.get_epic(epic.id).await.unwrap();
+    let epic_before = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_ne!(
         epic_before.status,
         TaskStatus::Done,
@@ -616,7 +616,7 @@ async fn exit_session_recalculates_epic_status() {
     )
     .await;
 
-    let epic_after = state.db.get_epic(epic.id).await.unwrap();
+    let epic_after = state.db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         epic_after.status,
         TaskStatus::Done,
@@ -651,7 +651,7 @@ async fn exit_session_resets_sub_status_to_default_for_done() {
     )
     .await;
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Done);
     assert_eq!(
         task.sub_status,
@@ -682,7 +682,7 @@ async fn exit_session_emits_refresh_after_done_patch() {
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
     // DB must already be Done by the time the Refresh fires.
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Done);
 
     let event = rx
@@ -742,7 +742,7 @@ async fn wrap_up_then_exit_session_end_to_end() {
     )
     .await
     .unwrap();
-    let epic_before = db.get_epic(epic.id).await.unwrap();
+    let epic_before = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_ne!(epic_before.status, TaskStatus::Done);
 
     let resp = call(
@@ -756,7 +756,7 @@ async fn wrap_up_then_exit_session_end_to_end() {
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
-    let after_wrap_up = db.get_task(task_id).await.unwrap();
+    let after_wrap_up = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         after_wrap_up.status,
         TaskStatus::Running,
@@ -766,7 +766,7 @@ async fn wrap_up_then_exit_session_end_to_end() {
         after_wrap_up.tmux_window.is_some(),
         "after wrap_up: tmux_window must be preserved"
     );
-    let epic_after_wrap_up = db.get_epic(epic.id).await.unwrap();
+    let epic_after_wrap_up = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         epic_after_wrap_up.status, epic_before.status,
         "after wrap_up: epic status must not change"
@@ -787,7 +787,7 @@ async fn wrap_up_then_exit_session_end_to_end() {
     .await;
     assert!(close_resp.error.is_none(), "{:?}", close_resp.error);
 
-    let final_task = db.get_task(task_id).await.unwrap();
+    let final_task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(final_task.status, TaskStatus::Done);
     assert_eq!(
         final_task.sub_status,
@@ -795,7 +795,7 @@ async fn wrap_up_then_exit_session_end_to_end() {
     );
     assert!(final_task.tmux_window.is_none());
 
-    let final_epic = db.get_epic(epic.id).await.unwrap();
+    let final_epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         final_epic.status,
         TaskStatus::Done,
@@ -855,7 +855,7 @@ async fn wrap_up_done_defers_done_transition_to_exit_session() {
         "response should mention done action, got: {text}"
     );
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Running,
@@ -873,7 +873,7 @@ async fn wrap_up_done_defers_done_transition_to_exit_session() {
         })),
     )
     .await;
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Done,

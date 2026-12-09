@@ -176,8 +176,12 @@ async fn update_repo_path_reroutes_within_grouped_epic() {
     .await
     .unwrap();
 
-    let reloaded = db.get_task(task.id).await.unwrap();
-    let placed = db.get_epic(reloaded.epic_id.unwrap()).await.unwrap();
+    let reloaded = db.get_task(task.id).await.unwrap().unwrap();
+    let placed = db
+        .get_epic(reloaded.epic_id.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(placed.title, "beta");
 }
 
@@ -227,7 +231,7 @@ async fn move_task_to_grouped_epic_routes_into_sub_epic() {
         "task must NOT be placed directly on the grouped root"
     );
     let placed_id = task.epic_id.expect("task must have an epic");
-    let placed = db.get_epic(placed_id).await.unwrap();
+    let placed = db.get_epic(placed_id).await.unwrap().unwrap();
     assert_eq!(
         placed.origin,
         crate::models::EpicOrigin::RepoGroup,

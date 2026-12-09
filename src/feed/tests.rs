@@ -173,7 +173,7 @@ async fn tick_done_epic_moves_to_backlog_when_new_feed_tasks_added() {
         .expect("channel closed");
 
     // After the feed adds a new backlog task, the epic must regress to backlog.
-    let refreshed = db.get_epic(epic.id).await.unwrap();
+    let refreshed = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         refreshed.status,
         TaskStatus::Backlog,
@@ -997,7 +997,7 @@ async fn tick_done_epic_grouped_moves_to_backlog_when_new_feed_tasks_added() {
 
     // After the feed adds a new backlog task into a sub-epic, the parent
     // epic must regress to backlog.
-    let refreshed = db.get_epic(epic.id).await.unwrap();
+    let refreshed = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         refreshed.status,
         TaskStatus::Backlog,
@@ -1787,6 +1787,26 @@ async fn tick_empty_array_creates_no_tasks() {
 }
 
 // --- cache / EpicChanged invalidation tests ---
+
+/// sync.allium: "A list has no miss". A tick on rows a reconnect cleared
+/// reads no epics, which says nothing: the cache and every last run stay.
+#[tokio::test]
+async fn a_tick_on_dropped_rows_keeps_the_cache_and_the_last_runs() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let epic = db.create_epic("Feed Epic", "", None).await.unwrap();
+    db.patch_epic(epic.id, &EpicPatch::new().feed_command(Some("echo '[]'")))
+        .await
+        .unwrap();
+    let (mut runner, _rx) = make_runner(db.clone());
+    runner.tick().await;
+    runner.last_run.insert(epic.id, Instant::now());
+    db.lose_the_connection();
+
+    runner.tick().await;
+
+    assert_eq!(runner.any_feed_cmds, Some(true));
+    assert!(runner.last_run.contains_key(&epic.id));
+}
 
 #[tokio::test]
 async fn tick_sets_cache_to_false_when_no_feed_commands() {

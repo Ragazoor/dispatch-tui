@@ -36,7 +36,7 @@ async fn update_task_sets_sub_status() {
         "response should mention sub_status: {text}"
     );
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.sub_status, crate::models::SubStatus::NeedsInput);
 }
 
@@ -124,7 +124,7 @@ async fn update_task_sub_status_with_status_change() {
     .await;
     assert!(resp.error.is_none(), "expected success: {:?}", resp.error);
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Review);
     assert_eq!(task.sub_status, crate::models::SubStatus::Approved);
 }
@@ -158,7 +158,7 @@ async fn update_task_status_running_with_needs_input() {
     .await;
     assert!(resp.error.is_none(), "expected success: {:?}", resp.error);
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Running);
     assert_eq!(task.sub_status, crate::models::SubStatus::NeedsInput);
 }
@@ -330,7 +330,7 @@ async fn update_task_valid_tag() {
     }
 
     // Verify last tag persisted
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.tag, Some(crate::models::TaskTag::Chore));
 }
 
@@ -380,7 +380,7 @@ async fn update_task_sets_epic_id() {
         "response should list epic_id: {text}"
     );
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.epic_id, Some(epic.id));
 }
 
@@ -400,7 +400,7 @@ async fn update_task_sort_order() {
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.sort_order, Some(42));
 }
 
@@ -728,7 +728,7 @@ async fn wrap_up_rebase_does_not_change_status() {
     let text = extract_response_text(&resp);
     assert!(text.contains("wrap_up complete"));
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Review,
@@ -773,7 +773,7 @@ async fn wrap_up_rebase_does_not_recalculate_epic_status() {
     )
     .await
     .unwrap();
-    let epic_status_before = db.get_epic(epic.id).await.unwrap().status;
+    let epic_status_before = db.get_epic(epic.id).await.unwrap().unwrap().status;
 
     let resp = call(
         &state,
@@ -786,7 +786,7 @@ async fn wrap_up_rebase_does_not_recalculate_epic_status() {
     .await;
     assert!(resp.error.is_none(), "{:?}", resp.error);
 
-    let epic_after = db.get_epic(epic.id).await.unwrap();
+    let epic_after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         epic_after.status, epic_status_before,
         "wrap_up must not recalculate epic status — that runs at exit_session"

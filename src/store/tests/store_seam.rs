@@ -36,7 +36,7 @@ async fn the_store_reaches_every_shared_table() {
 
     // epics
     let epic = shared.create_epic("Epic", "", None).await.unwrap();
-    assert!(shared.get_epic(epic.id).await.is_some());
+    assert!(shared.get_epic(epic.id).await.unwrap().is_some());
 
     // tasks
     let task_id = shared
@@ -49,7 +49,7 @@ async fn the_store_reaches_every_shared_table() {
         )
         .await
         .unwrap();
-    assert!(shared.get_task(task_id).await.is_some());
+    assert!(shared.get_task(task_id).await.unwrap().is_some());
 
     // task_subagents (the entry belongs to the task's current agent)
     shared.give_agent(task_id);

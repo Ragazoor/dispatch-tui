@@ -182,7 +182,7 @@ async fn update_task_with_base_branch_updates_it() {
     .await;
 
     assert!(resp.error.is_none(), "{:?}", resp.error);
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.base_branch, "release/2.0");
 }
 
@@ -463,7 +463,7 @@ async fn update_task_pr_finalisation_reports_an_unreadable_reflection_setting() 
     assert!(text.contains("were written"), "{text}");
     assert!(text.contains("learning_reflection_enabled"), "{text}");
     assert!(text.contains("dispatch learning-reflection"), "{text}");
-    let task = state.db.get_task(task_id).await.unwrap();
+    let task = state.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Review);
 }
 
@@ -887,7 +887,7 @@ async fn create_task_explicit_null_epic_creates_a_standalone_task() {
     )
     .await;
     let new_id = extract_created_task_id(&resp);
-    let t = state.db.get_task(new_id).await.unwrap();
+    let t = state.db.get_task(new_id).await.unwrap().unwrap();
     assert_eq!(t.epic_id, None);
 }
 
@@ -1007,7 +1007,7 @@ async fn create_task_accepts_phoenix() {
     .await;
 
     let id = extract_created_task_id(&resp);
-    let task = state.db.get_task(id).await.unwrap();
+    let task = state.db.get_task(id).await.unwrap().unwrap();
     assert!(task.phoenix);
 }
 
@@ -1015,7 +1015,7 @@ async fn create_task_accepts_phoenix() {
 async fn create_task_defaults_phoenix_to_false() {
     let state = test_state().await;
     let task_id = create_task_fixture(&state).await;
-    assert!(!state.db.get_task(task_id).await.unwrap().phoenix);
+    assert!(!state.db.get_task(task_id).await.unwrap().unwrap().phoenix);
 }
 
 #[tokio::test]
@@ -1032,7 +1032,7 @@ async fn update_task_sets_and_clears_phoenix() {
         })),
     )
     .await;
-    assert!(state.db.get_task(task_id).await.unwrap().phoenix);
+    assert!(state.db.get_task(task_id).await.unwrap().unwrap().phoenix);
 
     call(
         &state,
@@ -1043,7 +1043,7 @@ async fn update_task_sets_and_clears_phoenix() {
         })),
     )
     .await;
-    assert!(!state.db.get_task(task_id).await.unwrap().phoenix);
+    assert!(!state.db.get_task(task_id).await.unwrap().unwrap().phoenix);
 }
 
 /// Omitting the field is a no-op, not a clear — the same nullable-boolean
@@ -1072,7 +1072,7 @@ async fn update_task_omitting_phoenix_leaves_it_alone() {
     )
     .await;
 
-    assert!(state.db.get_task(task_id).await.unwrap().phoenix);
+    assert!(state.db.get_task(task_id).await.unwrap().unwrap().phoenix);
 }
 
 /// So a dispatched agent wrapping up knows it is finishing THIS run of a

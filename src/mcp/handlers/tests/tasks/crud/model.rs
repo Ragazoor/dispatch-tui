@@ -43,7 +43,7 @@ async fn create(state: &Arc<McpState>, extra: serde_json::Value) -> JsonRpcRespo
 async fn create_task_stores_the_model() {
     let state = test_state().await;
     let id = extract_created_task_id(&create(&state, json!({ "model": "opus" })).await);
-    let task = state.db.get_task(id).await.unwrap();
+    let task = state.db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.model, Some(TaskModel::Opus));
 }
 
@@ -51,7 +51,7 @@ async fn create_task_stores_the_model() {
 async fn create_task_without_a_model_leaves_it_unset() {
     let state = test_state().await;
     let id = extract_created_task_id(&create(&state, json!({})).await);
-    let task = state.db.get_task(id).await.unwrap();
+    let task = state.db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.model, None);
     assert_eq!(task.launch_model(), TaskModel::Opus);
 }
@@ -72,13 +72,13 @@ async fn update_tasks_sets_and_clears_the_model() {
     let resp = update(&state, json!({ "task_ids": [id.0], "model": "haiku" })).await;
     assert!(!is_error(&resp), "{}", error_message(&resp));
     assert_eq!(
-        state.db.get_task(id).await.unwrap().model,
+        state.db.get_task(id).await.unwrap().unwrap().model,
         Some(TaskModel::Haiku)
     );
 
     let resp = update(&state, json!({ "task_ids": [id.0], "model": null })).await;
     assert!(!is_error(&resp), "{}", error_message(&resp));
-    assert_eq!(state.db.get_task(id).await.unwrap().model, None);
+    assert_eq!(state.db.get_task(id).await.unwrap().unwrap().model, None);
 }
 
 #[tokio::test]

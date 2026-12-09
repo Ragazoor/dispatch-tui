@@ -554,6 +554,7 @@ impl LearningService {
         &self,
         params: QueryLearningsParams,
     ) -> Result<Vec<Learning>, ServiceError> {
+        let entry = self.db.seeding().await;
         let task = super::read_task(&*self.db, params.task_id).await?;
 
         let query_text = params
@@ -569,6 +570,9 @@ impl LearningService {
                 params.limit,
             )
             .await?;
+        if !self.db.still_seeded(entry).await {
+            return Err(ServiceError::RowsIncomplete);
+        }
 
         for l in &ranked {
             if let Err(e) = self

@@ -1494,14 +1494,25 @@ pub async fn handle_mcp(
         "initialize" => negotiate_initialize(id, req.params),
         "ping" => JsonRpcResponse::ok(id, json!({})),
         "tools/list" => JsonRpcResponse::ok(id, tool_definitions()),
-        "resources/list" | "resources/read" if !state.db.rows_complete().await => {
-            JsonRpcResponse::err(id, INTERNAL_ERROR, ROWS_INCOMPLETE)
-        }
-        "resources/list" => {
-            context::handle_resources_list(&state, id, &identity_result, req.params).await
-        }
-        "resources/read" => {
-            context::handle_resources_read(&state, id, &identity_result, req.params).await
+        "resources/list" | "resources/read" => {
+            let entry = state.db.seeding().await;
+            if entry.is_none() {
+                return (
+                    StatusCode::OK,
+                    Json(JsonRpcResponse::err(id, INTERNAL_ERROR, ROWS_INCOMPLETE)),
+                )
+                    .into_response();
+            }
+            let resp = if req.method == "resources/list" {
+                context::handle_resources_list(&state, id, &identity_result, req.params).await
+            } else {
+                context::handle_resources_read(&state, id, &identity_result, req.params).await
+            };
+            if state.db.still_seeded(entry).await {
+                resp
+            } else {
+                JsonRpcResponse::err(resp.id, INTERNAL_ERROR, ROWS_INCOMPLETE)
+            }
         }
         "tools/call" => handle_tools_call(&state, id, &identity_result, req.params).await,
         other => JsonRpcResponse::err(id, METHOD_NOT_FOUND, format!("Method not found: {other}")),

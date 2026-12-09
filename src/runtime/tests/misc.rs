@@ -262,6 +262,38 @@ mod load_init_helpers {
 mod prepare_inputs {
     use super::*;
 
+    /// A launch's inputs read on rows a reconnect cleared: no agent, epic or
+    /// review command is taken as absent (`dispatch.allium:
+    /// AClaimedRowsTaskWaitsForTheStore`).
+    #[tokio::test]
+    async fn prepare_inputs_on_dropped_rows_is_rows_incomplete() {
+        let db = Arc::new(crate::store::Store::open_in_memory().unwrap());
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        let task_id = db
+            .create_task(
+                CreateTaskRequest {
+                    epic_id: Some(epic.id),
+                    ..CreateTaskRequest::fixture("title", "/repo/a")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap();
+        db.give_agent(task_id);
+        let task = db.get_task(task_id).await.unwrap().unwrap();
+        db.lose_the_connection();
+
+        let err = crate::dispatch::prepare_inputs(&*db, &task, None)
+            .await
+            .err()
+            .expect("no inputs from dropped rows");
+
+        assert!(
+            err.downcast_ref::<crate::store::RowsIncomplete>().is_some(),
+            "{err:#}"
+        );
+    }
+
     #[tokio::test]
     async fn prepare_inputs_reads_epic_context_and_retrieves_no_learnings() {
         use crate::embeddings::serialize_embedding;
@@ -282,7 +314,7 @@ mod prepare_inputs {
             )
             .await
             .unwrap();
-        let task = db.get_task(task_id).await.unwrap();
+        let task = db.get_task(task_id).await.unwrap().unwrap();
         db.create_learning(CreateLearningRow {
             kind: LearningKind::Convention,
             summary: "Use Arc for shared state.",
@@ -331,7 +363,7 @@ mod review_command_input {
             )
             .await
             .unwrap();
-        let task = db.get_task(task_id).await.unwrap();
+        let task = db.get_task(task_id).await.unwrap().unwrap();
         give_current_agent(&rt, task.id).await;
         if let Some(v) = saved {
             db.set_setting_string("review_command", v).await.unwrap();
@@ -387,7 +419,7 @@ mod bot_logins_input {
             )
             .await
             .unwrap();
-        let mut task = db.get_task(task_id).await.unwrap();
+        let mut task = db.get_task(task_id).await.unwrap().unwrap();
         give_current_agent(&rt, task.id).await;
         task.tag = tag;
         crate::dispatch::prepare_inputs(&*db, &task, bots_conf).await
@@ -689,6 +721,9 @@ mod bootstrap {
     fn test_store_with(data_dir: &Path, connector: Arc<dyn StoreConnector>) -> StoreParts {
         use crate::sync as sy;
         let rows = Arc::new(sy::SharedRows::new());
+        // A scripted connector seeds nothing: the rows stand for an applied
+        // subscription, as a production connect leaves them.
+        rows.mark_seeded();
         let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
         let reducer_caller: Arc<dyn sy::ReducerCaller> = Arc::new(
             sy::memory_caller::MemoryReducerCaller::new(rows.clone(), clock.clone()),

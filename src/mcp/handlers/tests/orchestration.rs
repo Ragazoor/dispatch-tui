@@ -175,7 +175,7 @@ async fn a_ready_only_call_leaves_updated_at_alone() {
     let state = test_state().await;
     let e = epic(&state, "E", None).await;
     let task = task_in(&state, e, json!({})).await;
-    let before = state.db.get_task(task).await.unwrap().updated_at;
+    let before = state.db.get_task(task).await.unwrap().unwrap().updated_at;
 
     ok_text(
         &tool(
@@ -186,7 +186,10 @@ async fn a_ready_only_call_leaves_updated_at_alone() {
         .await,
     );
 
-    assert_eq!(state.db.get_task(task).await.unwrap().updated_at, before);
+    assert_eq!(
+        state.db.get_task(task).await.unwrap().unwrap().updated_at,
+        before
+    );
 }
 
 #[tokio::test]
@@ -208,7 +211,7 @@ async fn ready_on_a_task_leaving_backlog_is_refused_before_any_write() {
         error_message(&resp)
     );
     assert_eq!(
-        state.db.get_task(task).await.unwrap().status,
+        state.db.get_task(task).await.unwrap().unwrap().status,
         crate::models::TaskStatus::Backlog
     );
     assert!(state.db.ready_mark(task).await.unwrap().is_none());
@@ -459,7 +462,7 @@ async fn the_orchestrator_arguments_go_in_a_call_of_their_own() {
         error_message(&resp)
     );
     assert!(state.db.epic_orchestration(e).await.unwrap().is_none());
-    assert_eq!(state.db.get_epic(e).await.unwrap().title, "E");
+    assert_eq!(state.db.get_epic(e).await.unwrap().unwrap().title, "E");
 }
 
 #[tokio::test]
@@ -551,7 +554,7 @@ async fn an_agent_with_no_name_cannot_mark_and_nothing_is_written() {
         error_message(&resp)
     );
     assert!(state.db.ready_mark(task).await.unwrap().is_none());
-    assert_eq!(state.db.get_task(task).await.unwrap().title, "T");
+    assert_eq!(state.db.get_task(task).await.unwrap().unwrap().title, "T");
 }
 
 /// The real task service, with `mark_task_ready` refused as the store would
@@ -624,7 +627,10 @@ async fn a_refused_mark_after_the_fields_says_the_fields_landed() {
         message.contains("the fields were written (title), but the ready mark was not"),
         "{message}"
     );
-    assert_eq!(state.db.get_task(task).await.unwrap().title, "renamed");
+    assert_eq!(
+        state.db.get_task(task).await.unwrap().unwrap().title,
+        "renamed"
+    );
 }
 
 #[tokio::test]
@@ -895,7 +901,7 @@ async fn an_orchestrators_close_is_logged_with_its_reason() {
     let outside = task_in(&state, other, json!({})).await;
     let status = |id: TaskId| {
         let state = state.clone();
-        async move { state.db.get_task(id).await.unwrap().status }
+        async move { state.db.get_task(id).await.unwrap().unwrap().status }
     };
 
     let missing = tool_as(
@@ -1010,7 +1016,7 @@ async fn an_orchestrators_close_of_a_task_with_a_pr_is_refused() {
     );
     assert!(message.contains("raise a waiting item"), "{message}");
     assert_eq!(
-        state.db.get_task(task).await.unwrap().status,
+        state.db.get_task(task).await.unwrap().unwrap().status,
         TaskStatus::Backlog
     );
     assert!(state.db.orchestrator_log_of_epic(e).await.is_empty());
@@ -1629,7 +1635,7 @@ async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
         )
         .await,
     );
-    let epic_now = state.db.get_epic(e).await.unwrap();
+    let epic_now = state.db.get_epic(e).await.unwrap().unwrap();
     assert_eq!(epic_now.orchestrator_model, Some(TaskModel::Haiku));
     assert_eq!(epic_now.title, "E2");
     assert!(epic_detail(&state, e)
@@ -1656,7 +1662,16 @@ async fn epic_update_sets_and_clears_the_orchestrator_model_on_or_off() {
         )
         .await,
     );
-    assert_eq!(state.db.get_epic(e).await.unwrap().orchestrator_model, None);
+    assert_eq!(
+        state
+            .db
+            .get_epic(e)
+            .await
+            .unwrap()
+            .unwrap()
+            .orchestrator_model,
+        None
+    );
     assert!(epic_detail(&state, e).await.contains(
         "\nOrchestrator: on, start rule marked_only, limit 3 (default), model Claude Code's default"
     ));
@@ -1674,7 +1689,13 @@ async fn the_model_outlives_a_switch_off() {
         ok_text(&tool(&state, "epic_update", args).await);
     }
     assert_eq!(
-        state.db.get_epic(e).await.unwrap().orchestrator_model,
+        state
+            .db
+            .get_epic(e)
+            .await
+            .unwrap()
+            .unwrap()
+            .orchestrator_model,
         Some(TaskModel::Fable)
     );
 }
@@ -1691,7 +1712,16 @@ async fn the_orchestrator_model_does_not_travel_with_the_switch() {
     .await;
     assert!(is_error(&resp));
     assert!(state.db.epic_orchestration(e).await.unwrap().is_none());
-    assert_eq!(state.db.get_epic(e).await.unwrap().orchestrator_model, None);
+    assert_eq!(
+        state
+            .db
+            .get_epic(e)
+            .await
+            .unwrap()
+            .unwrap()
+            .orchestrator_model,
+        None
+    );
 }
 
 #[tokio::test]
@@ -1716,7 +1746,13 @@ async fn a_sub_epic_shows_its_own_model_under_its_parents_orchestrator() {
         .await,
     );
     assert_eq!(
-        state.db.get_epic(child).await.unwrap().orchestrator_model,
+        state
+            .db
+            .get_epic(child)
+            .await
+            .unwrap()
+            .unwrap()
+            .orchestrator_model,
         None
     );
     let plain = epic_detail(&state, child).await;

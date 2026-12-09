@@ -18,7 +18,7 @@ async fn create_epic_defaults_origin_manual_and_patch_cannot_claim_repo_group() 
     let patch = crate::store::EpicPatch::new().origin(crate::models::EpicOrigin::RepoGroup);
     // `epics.allium: RepoGroupOriginIsSetByRouting`: routing sets the origin, a patch never does.
     assert!(db.patch_epic(root.id, &patch).await.is_err());
-    let reloaded = db.get_epic(root.id).await.unwrap();
+    let reloaded = db.get_epic(root.id).await.unwrap().unwrap();
     assert_eq!(reloaded.origin, crate::models::EpicOrigin::Manual);
 }
 
@@ -41,7 +41,7 @@ async fn the_created_epic_reply_names_who_set_its_feed_command() {
         .unwrap();
     assert!(created.feed_setter.is_some(), "{created:?}");
     assert_eq!(
-        db.get_epic(created.id).await.unwrap().feed_setter,
+        db.get_epic(created.id).await.unwrap().unwrap().feed_setter,
         created.feed_setter
     );
 }
@@ -57,7 +57,7 @@ async fn create_and_get_epic() {
     assert_eq!(epic.description, "Rewrite auth");
     assert_eq!(epic.status, TaskStatus::Backlog);
 
-    let fetched = db.get_epic(epic.id).await.unwrap();
+    let fetched = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(fetched.id, epic.id);
     assert_eq!(fetched.title, "Auth Rewrite");
 }
@@ -74,7 +74,7 @@ async fn list_epics() {
 #[tokio::test]
 async fn get_epic_nonexistent() {
     let db = in_memory_db().await;
-    assert!(db.get_epic(EpicId(999)).await.is_none());
+    assert!(db.get_epic(EpicId(999)).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -91,9 +91,9 @@ async fn delete_epic_multi_level_sub_epics() {
         .await
         .expect("deep delete should succeed");
 
-    assert!(db.get_epic(root.id).await.is_none());
-    assert!(db.get_epic(child.id).await.is_none());
-    assert!(db.get_epic(grandchild.id).await.is_none());
+    assert!(db.get_epic(root.id).await.unwrap().is_none());
+    assert!(db.get_epic(child.id).await.unwrap().is_none());
+    assert!(db.get_epic(grandchild.id).await.unwrap().is_none());
     assert_eq!(db.list_epics().await.len(), 0);
 }
 
@@ -111,7 +111,7 @@ async fn patch_epic_status() {
     db.patch_epic(epic.id, &EpicPatch::new().status(TaskStatus::Running))
         .await
         .unwrap();
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Running);
 }
 
@@ -125,7 +125,7 @@ async fn patch_epic_feed_role_persists() {
     )
     .await
     .unwrap();
-    let got = db.get_epic(e.id).await.unwrap();
+    let got = db.get_epic(e.id).await.unwrap().unwrap();
     assert_eq!(got.feed_role, crate::models::FeedRole::ReviewsParent);
 }
 
@@ -137,7 +137,7 @@ async fn patch_epic_title() {
     db.patch_epic(epic.id, &EpicPatch::new().title("New Title"))
         .await
         .unwrap();
-    let updated = db.get_epic(epic.id).await.unwrap();
+    let updated = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(updated.title, "New Title");
     assert_eq!(updated.description, "desc"); // unchanged
 }
@@ -164,13 +164,13 @@ async fn task_epic_id_roundtrip() {
     )
     .await
     .unwrap();
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.epic_id, Some(epic.id));
 
     db.set_task_epic_id(task_id, None, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert!(task.epic_id.is_none());
 }
 
@@ -217,7 +217,7 @@ async fn patch_epic_plan() {
     db.patch_epic(epic.id, &EpicPatch::new().plan_path(Some("docs/plan.md")))
         .await
         .unwrap();
-    let updated = db.get_epic(epic.id).await.unwrap();
+    let updated = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(updated.plan_path.as_deref(), Some("docs/plan.md"));
 }
 
@@ -232,7 +232,7 @@ async fn patch_epic_clear_plan() {
     db.patch_epic(epic.id, &EpicPatch::new().plan_path(None))
         .await
         .unwrap();
-    let updated = db.get_epic(epic.id).await.unwrap();
+    let updated = db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(updated.plan_path.is_none());
 }
 
@@ -260,7 +260,7 @@ async fn recalculate_epic_status_running_task_leaves_epic_in_backlog() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
 }
 
@@ -290,7 +290,7 @@ async fn recalculate_epic_status_running_task_leaves_review_epic_unchanged() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Review); // manual placement preserved
 }
 
@@ -313,7 +313,7 @@ async fn recalculate_epic_status_backlog_task_leaves_review_epic_unchanged() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Review); // manual placement preserved
 }
 
@@ -354,7 +354,7 @@ async fn recalculate_epic_status_review_epic_stays_when_one_task_done_one_runnin
         .await
         .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     // t1 still running, t2 done — not all done, not done-regression → no change
     assert_eq!(epic.status, TaskStatus::Review);
 }
@@ -391,7 +391,7 @@ async fn recalculate_epic_status_all_done() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Done);
 }
 
@@ -418,7 +418,7 @@ async fn recalculate_epic_status_all_done_stamps_completed_at() {
     let before = chrono::Utc::now() - chrono::Duration::seconds(1);
     let after = chrono::Utc::now() + chrono::Duration::seconds(1);
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Done);
     let completed_at = epic
         .completed_at
@@ -465,7 +465,7 @@ async fn recalculate_epic_status_done_regression_keeps_completed_at() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
     assert_eq!(
         epic.completed_at,
@@ -500,7 +500,7 @@ async fn recalculate_epic_status_already_done_noop_leaves_completed_at_untouched
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Done);
     assert_eq!(
         epic.completed_at,
@@ -541,7 +541,7 @@ async fn recalculate_epic_status_mixed_review_done_leaves_epic_in_backlog() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog); // not all done → no auto-advance
 }
 
@@ -590,7 +590,7 @@ async fn recalculate_epic_status_mixed_review_running_leaves_epic_in_backlog() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
 }
 
@@ -623,7 +623,7 @@ async fn update_task_to_review_leaves_epic_in_backlog() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
 }
 
@@ -656,7 +656,7 @@ async fn update_task_to_running_leaves_epic_in_backlog() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
 }
 
@@ -680,7 +680,7 @@ async fn epic_stays_backlog_when_review_task_completes() {
         .await
         .unwrap();
     assert_eq!(
-        db.get_epic(epic.id).await.unwrap().status,
+        db.get_epic(epic.id).await.unwrap().unwrap().status,
         TaskStatus::Backlog // running+review tasks → no auto-advance
     );
 
@@ -696,7 +696,7 @@ async fn epic_stays_backlog_when_review_task_completes() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog); // t1 still running → not all done
 }
 
@@ -731,10 +731,10 @@ async fn update_task_with_substatus_keeps_task_running_and_epic_in_backlog() {
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog); // running task → epic stays in backlog
 
-    let task = db.get_task(task.id).await.unwrap();
+    let task = db.get_task(task.id).await.unwrap().unwrap();
     assert_eq!(task.sub_status, SubStatus::NeedsInput);
 }
 
@@ -748,7 +748,7 @@ async fn patch_epic_no_changes_is_noop() {
     let epic = db.create_epic("Title", "desc", None).await.unwrap();
     // Empty patch — has_changes() is false, so this should succeed without touching DB
     db.patch_epic(epic.id, &EpicPatch::new()).await.unwrap();
-    let fetched = db.get_epic(epic.id).await.unwrap();
+    let fetched = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(fetched.title, "Title");
 }
 
@@ -761,14 +761,14 @@ async fn patch_epic_sort_order() {
     db.patch_epic(epic.id, &EpicPatch::new().sort_order(Some(42)))
         .await
         .unwrap();
-    let updated = db.get_epic(epic.id).await.unwrap();
+    let updated = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(updated.sort_order, Some(42));
 
     // Clear sort_order
     db.patch_epic(epic.id, &EpicPatch::new().sort_order(None))
         .await
         .unwrap();
-    let cleared = db.get_epic(epic.id).await.unwrap();
+    let cleared = db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(cleared.sort_order.is_none());
 }
 
@@ -798,7 +798,7 @@ async fn recalculate_epic_status_done_regresses_to_backlog_when_running_task_add
     .await
     .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Backlog);
 }
 
@@ -811,7 +811,7 @@ async fn recalculate_epic_status_no_active_children_leaves_status_unchanged() {
         .await
         .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Running);
 }
 
@@ -833,7 +833,7 @@ async fn recalculate_epic_status_all_done_stays_done_when_already_done() {
         .await
         .unwrap();
 
-    let epic = db.get_epic(epic.id).await.unwrap();
+    let epic = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(epic.status, TaskStatus::Done);
 }
 
@@ -854,12 +854,12 @@ async fn patch_epic_feed_append_only_persists() {
     db.patch_epic(epic.id, &EpicPatch::new().feed_append_only(true))
         .await
         .unwrap();
-    let updated = db.get_epic(epic.id).await.unwrap();
+    let updated = db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(updated.feed_append_only);
     db.patch_epic(epic.id, &EpicPatch::new().feed_append_only(false))
         .await
         .unwrap();
-    let re_disabled = db.get_epic(epic.id).await.unwrap();
+    let re_disabled = db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(!re_disabled.feed_append_only);
 }
 
@@ -877,12 +877,12 @@ async fn patch_epic_group_by_repo_persists() {
     db.patch_epic(epic.id, &EpicPatch::new().group_by_repo(true))
         .await
         .unwrap();
-    let updated = db.get_epic(epic.id).await.unwrap();
+    let updated = db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(updated.group_by_repo);
     db.patch_epic(epic.id, &EpicPatch::new().group_by_repo(false))
         .await
         .unwrap();
-    let re_disabled = db.get_epic(epic.id).await.unwrap();
+    let re_disabled = db.get_epic(epic.id).await.unwrap().unwrap();
     assert!(!re_disabled.group_by_repo);
 }
 
@@ -941,7 +941,7 @@ async fn sub_epic_has_parent_id() {
         .unwrap();
     assert_eq!(child.parent_epic_id, Some(parent.id));
 
-    let fetched = db.get_epic(child.id).await.unwrap();
+    let fetched = db.get_epic(child.id).await.unwrap().unwrap();
     assert_eq!(fetched.parent_epic_id, Some(parent.id));
 }
 
@@ -1014,10 +1014,10 @@ async fn recalculate_parent_status_from_sub_epic() {
     // Recalculating the sub-epic should also propagate up to the parent.
     // Running tasks do not auto-advance epics — both stay in backlog.
 
-    let updated_child = db.get_epic(child.id).await.unwrap();
+    let updated_child = db.get_epic(child.id).await.unwrap().unwrap();
     assert_eq!(updated_child.status, TaskStatus::Backlog);
 
-    let updated_parent = db.get_epic(parent.id).await.unwrap();
+    let updated_parent = db.get_epic(parent.id).await.unwrap().unwrap();
     assert_eq!(updated_parent.status, TaskStatus::Backlog);
 }
 
@@ -1120,7 +1120,7 @@ async fn delete_epic_retires_its_feed_tasks_under_the_surviving_feed_epic() {
     mark_all_done(&db, sub.id).await;
 
     db.delete_epic(sub.id).await.unwrap();
-    assert!(db.get_epic(sub.id).await.is_none());
+    assert!(db.get_epic(sub.id).await.unwrap().is_none());
 
     let again = db.create_epic("repo-a", "", Some(root.id)).await.unwrap();
     upsert_ids(&db, again.id, &["pr-1", "pr-2", "pr-3"]).await;
@@ -1148,7 +1148,7 @@ async fn delete_epic_of_the_feed_epic_itself_takes_its_retired_records_with_it()
     db.delete_epic(root.id)
         .await
         .expect("deleting a feed epic that holds retired records must succeed");
-    assert!(db.get_epic(root.id).await.is_none());
+    assert!(db.get_epic(root.id).await.unwrap().is_none());
 
     let fresh = root_feed_epic(&db, "Fresh feed").await;
     upsert_ids(&db, fresh.id, &["ext-1"]).await;

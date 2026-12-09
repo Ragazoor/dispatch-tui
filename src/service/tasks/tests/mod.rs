@@ -100,7 +100,10 @@ async fn create_and_update_expand_tilde_against_the_service_home() {
         )
         .await
         .unwrap();
-    assert_eq!(db.get_task(id).await.unwrap().repo_path, "/h/created");
+    assert_eq!(
+        db.get_task(id).await.unwrap().unwrap().repo_path,
+        "/h/created"
+    );
 
     svc.update_task(
         UpdateTaskParams::for_task(id).repo_path("~/updated".to_string()),
@@ -108,7 +111,10 @@ async fn create_and_update_expand_tilde_against_the_service_home() {
     )
     .await
     .unwrap();
-    assert_eq!(db.get_task(id).await.unwrap().repo_path, "/h/updated");
+    assert_eq!(
+        db.get_task(id).await.unwrap().unwrap().repo_path,
+        "/h/updated"
+    );
 }
 
 mod background_wait;

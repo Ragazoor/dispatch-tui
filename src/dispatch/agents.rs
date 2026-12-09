@@ -869,7 +869,7 @@ pub async fn prepare_inputs(
     bots_conf: Option<&std::path::Path>,
 ) -> Result<DispatchInputs> {
     let agent_name = current_agent_name(db, task.id).await?;
-    let epic_ctx = EpicContext::from_db(task, db).await;
+    let epic_ctx = EpicContext::from_db(task, db).await?;
     let review_command = effective_review_command(
         db.get_setting_string(REVIEW_COMMAND_KEY)
             .await
@@ -897,10 +897,13 @@ pub async fn current_agent_name(
     db: &dyn crate::store::TaskReadStore,
     task: TaskId,
 ) -> Result<String> {
-    db.current_agent(task)
-        .await
-        .map(|agent| agent.name)
-        .with_context(|| format!("task {task} has no current agent to name the session after"))
+    match crate::store::read_whole(db, db.current_agent(task)).await {
+        (Some(agent), _) => Ok(agent.name),
+        (None, false) => Err(crate::store::RowsIncomplete.into()),
+        (None, true) => {
+            anyhow::bail!("task {task} has no current agent to name the session after")
+        }
+    }
 }
 
 /// Fetch the verify command for a repository path from the settings store.

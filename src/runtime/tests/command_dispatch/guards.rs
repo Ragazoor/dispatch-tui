@@ -109,7 +109,7 @@ async fn a_guarded_cleanup_of_a_task_not_done_in_the_store_runs_no_teardown() {
         "no git or tmux command may run: {:?}",
         h.mock.recorded_calls()
     );
-    assert!(h.rt.database.get_task(task.id).await.is_some());
+    assert!(h.rt.database.get_task(task.id).await.unwrap().is_some());
 }
 
 #[tokio::test]
@@ -178,7 +178,7 @@ async fn deleting_a_task_that_is_not_done_in_the_store_changes_nothing() {
         .await;
 
     assert!(refused(&h.next_msg().await));
-    assert!(h.rt.database.get_task(task.id).await.is_some());
+    assert!(h.rt.database.get_task(task.id).await.unwrap().is_some());
 }
 
 #[tokio::test]
@@ -195,8 +195,8 @@ async fn batch_deleting_with_one_item_not_done_in_the_store_changes_nothing() {
     .await;
 
     assert!(refused(&h.next_msg().await));
-    assert!(h.rt.database.get_task(done.id).await.is_some());
-    assert!(h.rt.database.get_task(live.id).await.is_some());
+    assert!(h.rt.database.get_task(done.id).await.unwrap().is_some());
+    assert!(h.rt.database.get_task(live.id).await.unwrap().is_some());
 }
 
 // -----------------------------------------------------------------------
@@ -395,7 +395,7 @@ async fn a_batch_that_goes_through_tears_down_after_the_delete() {
         h.next_msg().await,
         Message::Task(crate::tui::messages::TaskMessage::BatchDeleted)
     ));
-    assert!(h.rt.database.get_task(a.id).await.is_none());
+    assert!(h.rt.database.get_task(a.id).await.unwrap().is_none());
     assert!(matches!(
         h.next_msg().await,
         Message::Task(crate::tui::messages::TaskMessage::CleanupSucceeded { .. })
@@ -425,7 +425,7 @@ async fn a_batch_that_goes_through_reports_it_so_the_selection_can_clear() {
         h.next_msg().await,
         Message::Task(crate::tui::messages::TaskMessage::BatchDeleted)
     ));
-    assert!(h.rt.database.get_task(a.id).await.is_none());
+    assert!(h.rt.database.get_task(a.id).await.unwrap().is_none());
 }
 
 #[tokio::test]

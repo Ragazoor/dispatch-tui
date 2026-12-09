@@ -7,8 +7,8 @@ use super::super::{EpicPatch, Store};
 
 #[async_trait::async_trait]
 impl super::super::EpicRead for Store {
-    async fn get_epic(&self, id: EpicId) -> Option<Epic> {
-        self.rows.epic(id)
+    async fn get_epic(&self, id: EpicId) -> Result<Option<Epic>, crate::store::RowsIncomplete> {
+        self.rows.find_epic(id)
     }
 
     async fn list_epics(&self) -> Vec<Epic> {

@@ -1,0 +1,103 @@
+//! `sync.allium`: "A read by id says which it was", at the store's own
+//! by-key reads: a miss on rows that are not complete is `RowsIncomplete`,
+//! never an absent row.
+
+use super::*;
+use crate::store::RowsIncomplete;
+
+fn is_rows_incomplete(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<RowsIncomplete>().is_some()
+}
+
+#[tokio::test]
+async fn a_task_miss_on_dropped_rows_is_rows_incomplete() {
+    let db = in_memory_db().await;
+    db.lose_the_connection();
+
+    assert!(matches!(db.get_task(TaskId(1)).await, Err(RowsIncomplete)));
+}
+
+#[tokio::test]
+async fn a_task_miss_on_complete_rows_is_absent() {
+    let db = in_memory_db().await;
+
+    assert!(matches!(db.get_task(TaskId(4242)).await, Ok(None)));
+}
+
+#[tokio::test]
+async fn a_task_the_noticed_drop_still_holds_is_found() {
+    let db = in_memory_db().await;
+    let id = create_task_returning(&db, "T", "", "/repo", None, TaskStatus::Backlog)
+        .await
+        .unwrap()
+        .id;
+    db.notice_the_drop();
+
+    assert_eq!(db.get_task(id).await.unwrap().unwrap().id, id);
+}
+
+#[tokio::test]
+async fn an_epic_miss_on_dropped_rows_is_rows_incomplete() {
+    let db = in_memory_db().await;
+    db.lose_the_connection();
+
+    assert!(matches!(db.get_epic(EpicId(1)).await, Err(RowsIncomplete)));
+}
+
+#[tokio::test]
+async fn an_epic_miss_on_complete_rows_is_absent() {
+    let db = in_memory_db().await;
+
+    assert!(matches!(db.get_epic(EpicId(4242)).await, Ok(None)));
+}
+
+#[tokio::test]
+async fn an_orchestrator_miss_on_dropped_rows_is_rows_incomplete() {
+    let db = in_memory_db().await;
+    db.lose_the_connection();
+
+    let err = db.orchestrator_named("alda").await.unwrap_err();
+    assert!(is_rows_incomplete(&err), "{err:#}");
+}
+
+#[tokio::test]
+async fn an_orchestrator_miss_on_complete_rows_is_absent() {
+    let db = in_memory_db().await;
+
+    assert!(db.orchestrator_named("alda").await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_setting_miss_on_dropped_rows_is_rows_incomplete() {
+    let db = in_memory_db().await;
+    db.lose_the_connection();
+
+    let err = db.get_setting_string("theme").await.unwrap_err();
+    assert!(is_rows_incomplete(&err), "{err:#}");
+}
+
+#[tokio::test]
+async fn a_setting_miss_on_complete_rows_is_unset() {
+    let db = in_memory_db().await;
+
+    assert_eq!(db.get_setting_string("theme").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_learning_miss_on_dropped_rows_is_rows_incomplete() {
+    let db = in_memory_db().await;
+    db.lose_the_connection();
+
+    let err = db
+        .get_learning(crate::models::LearningId(1))
+        .await
+        .unwrap_err();
+    assert!(is_rows_incomplete(&err), "{err:#}");
+}
+
+#[test]
+fn a_rows_incomplete_store_error_is_the_services_rows_incomplete() {
+    let err = crate::service::ServiceError::from(anyhow::Error::new(RowsIncomplete));
+
+    assert!(matches!(err, crate::service::ServiceError::RowsIncomplete));
+}

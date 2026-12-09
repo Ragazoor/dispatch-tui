@@ -16,7 +16,7 @@ async fn close_task_done_moves_task_to_done_and_clears_the_window() {
         .await
         .unwrap();
 
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Done);
     assert_eq!(task.sub_status, SubStatus::default_for(TaskStatus::Done));
     assert!(task.tmux_window.is_none());
@@ -56,7 +56,7 @@ async fn close_task_recalculates_the_parent_epic() {
         .await
         .unwrap();
 
-    let after = db.get_epic(epic.id).await.unwrap();
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
     assert_eq!(
         after.status,
         TaskStatus::Done,
@@ -212,7 +212,7 @@ async fn a_request_moves_the_task_running_without_provisioning() {
 
     requested(request(&svc, id).await);
 
-    let claimed = db.get_task(id).await.unwrap();
+    let claimed = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(claimed.status, TaskStatus::Running);
     assert_eq!(
         claimed.sub_status,
@@ -255,7 +255,7 @@ async fn a_request_clears_leftover_subagents_without_flipping() {
 
     requested(request(&svc, id).await);
 
-    let task = db.get_task(id).await.unwrap();
+    let task = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(task.live_subagents, 0, "a fresh dispatch starts from zero");
     assert!(!task.stop_pending);
     assert_eq!(
@@ -292,7 +292,7 @@ async fn a_refused_request_writes_nothing() {
 
     // A refused request must not stamp last_pre_tool_use_at on someone
     // else's task, nor leave a row behind.
-    let after = db.get_task(id).await.unwrap();
+    let after = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(after.status, TaskStatus::Review);
     assert_eq!(after.sub_status, SubStatus::default_for(TaskStatus::Review));
     assert!(
@@ -369,7 +369,7 @@ async fn a_failed_request_returns_the_task_to_backlog() {
         .await
         .unwrap());
 
-    let released = db.get_task(id).await.unwrap();
+    let released = db.get_task(id).await.unwrap().unwrap();
     assert_eq!(released.status, TaskStatus::Backlog);
     assert_eq!(
         released.sub_status,

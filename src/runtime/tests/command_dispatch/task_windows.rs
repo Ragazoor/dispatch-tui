@@ -37,6 +37,7 @@ async fn dispatch_task_clear_subagents_drops_the_live_count() {
             .get_task(task.id)
             .await
             .unwrap()
+            .unwrap()
             .live_subagents,
         1,
         "precondition: one live subagent"
@@ -49,6 +50,7 @@ async fn dispatch_task_clear_subagents_drops_the_live_count() {
         h.rt.database
             .get_task(task.id)
             .await
+            .unwrap()
             .unwrap()
             .live_subagents,
         0

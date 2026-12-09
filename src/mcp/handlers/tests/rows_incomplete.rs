@@ -179,6 +179,144 @@ async fn an_orchestrators_ready_mark_on_dropped_rows_is_rows_incomplete() {
     );
 }
 
+/// An orchestrator memory tool past the gate on dropped rows: the caller's
+/// own row is not "no orchestrator is named".
+#[tokio::test]
+async fn an_orchestrators_tool_on_dropped_rows_says_not_connected() {
+    let (state, store) = state_and_store();
+    store.lose_the_connection();
+
+    let resp = super::super::orchestrator_memory::handle_summary_record(
+        &state,
+        Some(json!(1)),
+        &CallerIdentity::Orchestrator("alda".into()),
+        json!({ "text": "done" }),
+    )
+    .await;
+
+    let text = text_of(&resp);
+    assert!(text.contains("not connected"), "{text}");
+    assert!(!text.contains("no orchestrator"), "{text}");
+}
+
+async fn switched_on_epic(state: &McpState) -> crate::models::EpicId {
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+    state
+        .db_write()
+        .switch_orchestrator_on(epic, None, None)
+        .await
+        .unwrap();
+    epic
+}
+
+/// orchestrator_restart on rows a reconnect cleared: the epic's switch is
+/// not "no orchestrator covers".
+#[tokio::test]
+async fn an_orchestrator_restart_on_dropped_rows_says_not_connected() {
+    let (state, store) = state_and_store();
+    let epic = switched_on_epic(&state).await;
+    store.lose_the_connection();
+
+    let resp = super::super::orchestrator_memory::handle_orchestrator_restart(
+        &state,
+        Some(json!(1)),
+        &CallerIdentity::Session,
+        json!({ "epic_id": epic.0 }),
+    )
+    .await;
+
+    let text = text_of(&resp);
+    assert!(text.contains("not connected"), "{text}");
+    assert!(!text.contains("no orchestrator"), "{text}");
+}
+
+/// orchestrator_restart on rows whose drop was noticed: the epic is still
+/// shown, but its orchestrator rows may not all be in.
+#[tokio::test]
+async fn an_orchestrator_restart_on_noticed_drop_rows_says_not_connected() {
+    let (state, store) = state_and_store();
+    let epic = switched_on_epic(&state).await;
+    store.notice_the_drop();
+
+    let resp = super::super::orchestrator_memory::handle_orchestrator_restart(
+        &state,
+        Some(json!(1)),
+        &CallerIdentity::Session,
+        json!({ "epic_id": epic.0 }),
+    )
+    .await;
+
+    let text = text_of(&resp);
+    assert!(text.contains("not connected"), "{text}");
+    assert!(!text.contains("no orchestrator on this machine"), "{text}");
+}
+
+/// agent-health.allium: OrchestratorHooks. A Stop whose orchestrator the
+/// board does not find on incomplete rows still goes to the store.
+#[tokio::test]
+async fn an_orchestrators_stop_on_dropped_rows_is_still_recorded() {
+    use crate::hooks::wire::{HookRequest, HookResponse, ObserveOutcome, OrchestratorEvent};
+    let (state, store) = state_and_store();
+    let epic = switched_on_epic(&state).await;
+    let host = state.db.host_id().to_string();
+    state.db.ensure_orchestrator(epic, &host).await.unwrap();
+    let row = state.db.list_orchestrators().await.remove(0);
+    state
+        .db
+        .start_orchestrator_session(row.id, &host, false)
+        .await
+        .unwrap();
+    store.lose_the_connection();
+
+    let request = HookRequest::ObserveOrchestrator(OrchestratorEvent::Stop {
+        name: row.name.clone(),
+    });
+    let axum::Json(answer) = crate::mcp::handlers::hooks::handle_hook(
+        axum::extract::State(state.clone()),
+        axum::Json(request),
+    )
+    .await;
+
+    assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
+    let after = state
+        .db
+        .list_orchestrators()
+        .await
+        .into_iter()
+        .find(|o| o.id == row.id)
+        .expect("the store sends back the row the turn changed");
+    assert!(after.last_turn_at.is_some());
+}
+
+/// learning_search ranks and records only from rows complete since the call
+/// began: none here, so it records nothing and says not connected.
+#[tokio::test]
+async fn a_learning_search_on_incomplete_rows_is_rows_incomplete() {
+    let (state, store) = state_and_store();
+    let task = create_task_fixture(&state).await;
+    store.notice_the_drop();
+
+    let found = state
+        .learning_svc
+        .query_learnings(crate::service::QueryLearningsParams {
+            task_id: task,
+            query: None,
+            tag_filter: vec![],
+            limit: 5,
+        })
+        .await;
+
+    assert!(
+        matches!(found, Err(ServiceError::RowsIncomplete)),
+        "{found:?}"
+    );
+}
+
 /// A read-only tool whose rows drop between the entry check and its answer:
 /// an empty list would be wrong without saying so.
 #[tokio::test]

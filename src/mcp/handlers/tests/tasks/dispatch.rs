@@ -239,7 +239,14 @@ async fn update_task_done_kills_the_tmux_window() {
         "expected exactly one tmux kill-window call: {:?}",
         fx.kill_window_calls()
     );
-    assert!(fx.db.get_task(closing).await.unwrap().tmux_window.is_none());
+    assert!(fx
+        .db
+        .get_task(closing)
+        .await
+        .unwrap()
+        .unwrap()
+        .tmux_window
+        .is_none());
     let close_rows: Vec<_> = fx
         .db
         .session_requests()
@@ -259,7 +266,7 @@ async fn update_task_done_kills_the_tmux_window() {
 async fn update_task_done_failed_close_leaves_the_task_unchanged() {
     let fx = CloseFixture::with_failing_close().await;
     let closing = fx.closing_subtask(None).await;
-    let before = fx.db.get_task(closing).await.unwrap();
+    let before = fx.db.get_task(closing).await.unwrap().unwrap();
 
     let resp = fx.close_via_update_task(closing).await;
     assert_eq!(
@@ -273,7 +280,7 @@ async fn update_task_done_failed_close_leaves_the_task_unchanged() {
         extract_response_text(&resp)
     );
 
-    let after = fx.db.get_task(closing).await.unwrap();
+    let after = fx.db.get_task(closing).await.unwrap().unwrap();
     assert_eq!(
         after.status, before.status,
         "a close that did not persist must not move the task"
@@ -304,11 +311,11 @@ async fn exit_session_in_an_epic_leaves_its_backlog_subtask_alone() {
     let resp = fx.close(closing, WrapUpAction::Done).await;
     assert_eq!(extract_response_text(&resp), "Session closed.");
     assert_eq!(
-        fx.db.get_task(closing).await.unwrap().status,
+        fx.db.get_task(closing).await.unwrap().unwrap().status,
         TaskStatus::Done
     );
 
-    let untouched = fx.db.get_task(next).await.unwrap();
+    let untouched = fx.db.get_task(next).await.unwrap().unwrap();
     assert_eq!(untouched.status, TaskStatus::Backlog);
     assert!(untouched.worktree.is_none());
     assert!(untouched.tmux_window.is_none());
@@ -331,7 +338,7 @@ async fn exit_session_without_epic_closes() {
     let resp = fx.close(closing, WrapUpAction::Done).await;
     assert_eq!(extract_response_text(&resp), "Session closed.");
     assert_eq!(
-        fx.db.get_task(closing).await.unwrap().status,
+        fx.db.get_task(closing).await.unwrap().unwrap().status,
         TaskStatus::Done
     );
 }
@@ -362,7 +369,7 @@ impl crate::service::TaskServiceApiStub for FailingCloseTaskService {
         task_id: crate::models::TaskId,
     ) -> Result<crate::models::Task, crate::service::ServiceError> {
         let db = self.db.get().expect("db is bound by the fixture");
-        db.get_task(task_id).await.ok_or_else(|| {
+        db.get_task(task_id).await.unwrap().ok_or_else(|| {
             crate::service::ServiceError::NotFound(format!("task {task_id} not found"))
         })
     }
@@ -405,7 +412,7 @@ impl crate::service::TaskServiceApiStub for LostClaimTaskService {
         task_id: crate::models::TaskId,
     ) -> Result<crate::models::Task, crate::service::ServiceError> {
         let db = self.db.get().expect("db is bound by the fixture");
-        db.get_task(task_id).await.ok_or_else(|| {
+        db.get_task(task_id).await.unwrap().ok_or_else(|| {
             crate::service::ServiceError::NotFound(format!("task {task_id} not found"))
         })
     }
@@ -435,7 +442,7 @@ async fn a_refused_exit_session_changes_nothing_and_kills_nothing() {
     let fx = CloseFixture::new().await;
     let closing = fx.closing_subtask(None).await;
     let token = seed_exit_token(&fx.state, closing, WrapUpAction::Done).await;
-    let before = fx.db.get_task(closing).await.unwrap();
+    let before = fx.db.get_task(closing).await.unwrap().unwrap();
     let rows_before = fx.db.session_requests().await.len();
 
     // The action differs from the one the token was issued for.
@@ -450,7 +457,7 @@ async fn a_refused_exit_session_changes_nothing_and_kills_nothing() {
     .await;
 
     assert!(is_error(&resp));
-    let after = fx.db.get_task(closing).await.unwrap();
+    let after = fx.db.get_task(closing).await.unwrap().unwrap();
     assert_eq!(after.status, before.status);
     assert_eq!(after.sub_status, before.sub_status);
     assert_eq!(
@@ -498,13 +505,14 @@ async fn exit_session_successful_close_kills_the_tmux_window() {
         .get_task(closing)
         .await
         .unwrap()
+        .unwrap()
         .tmux_window
         .expect("closing_subtask must have a tmux window");
 
     let resp = fx.close(closing, WrapUpAction::Done).await;
     assert!(resp.error.is_none(), "close must succeed: {:?}", resp.error);
     assert_eq!(
-        fx.db.get_task(closing).await.unwrap().status,
+        fx.db.get_task(closing).await.unwrap().unwrap().status,
         TaskStatus::Done,
         "the Done write lands with the row the teardown is served from"
     );
@@ -591,7 +599,7 @@ async fn wrap_up_rebase_preserves_tmux_window() {
         "response should instruct agent to call exit_session; got: {text}"
     );
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Review,
@@ -648,7 +656,7 @@ async fn wrap_up_rebase_conflict_sets_conflict_substatus() {
     .await;
 
     assert_error(&resp, "conflict");
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Review,
@@ -700,7 +708,7 @@ async fn wrap_up_rebase_clears_conflict_substatus_on_non_conflict_error() {
     .unwrap();
 
     // Verify conflict is set before wrap_up
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.sub_status, SubStatus::Conflict);
 
     let _resp = call(
@@ -713,7 +721,7 @@ async fn wrap_up_rebase_clears_conflict_substatus_on_non_conflict_error() {
     )
     .await;
 
-    let task = db.get_task(task_id).await.unwrap();
+    let task = db.get_task(task_id).await.unwrap().unwrap();
     assert_ne!(
         task.sub_status,
         SubStatus::Conflict,
@@ -762,7 +770,7 @@ async fn dispatch_task_dispatches_backlog_task() {
     );
 
     // task_dispatch is synchronous — no sleep needed
-    let task = fx.db.get_task(task_id).await.unwrap();
+    let task = fx.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Running);
     assert!(
         task.worktree.is_some(),
@@ -971,7 +979,7 @@ async fn dispatch_task_lost_claim_provisions_nothing() {
         "a lost claim must run no provisioning commands at all, got: {:?}",
         fx.runner.recorded_calls()
     );
-    let task = fx.db.get_task(task_id).await.unwrap();
+    let task = fx.db.get_task(task_id).await.unwrap().unwrap();
     assert!(task.worktree.is_none());
     assert!(task.tmux_window.is_none());
 }
@@ -994,7 +1002,7 @@ async fn dispatch_task_releases_the_claim_when_provisioning_fails() {
     assert_error(&resp, "dispatch failed");
     // Every task_dispatch text names the task as a task ref.
     assert_error(&resp, &task_ref_of(&fx.state, task_id).await);
-    let task = fx.db.get_task(task_id).await.unwrap();
+    let task = fx.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Backlog,
@@ -1068,7 +1076,7 @@ async fn dispatch_task_respects_tag_routing() {
         text.contains("dispatched"),
         "Expected dispatch confirmation, got: {text}"
     );
-    let task = fx.db.get_task(task_id).await.unwrap();
+    let task = fx.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(task.status, TaskStatus::Running);
 }
 
@@ -1159,7 +1167,7 @@ async fn dispatch_task_returns_error_when_dispatch_fails() {
     assert!(is_error(&resp), "expected error when dispatch fails");
 
     // Task status must remain Backlog — dispatch failure must not leave it as Running
-    let task = fx.db.get_task(task_id).await.unwrap();
+    let task = fx.db.get_task(task_id).await.unwrap().unwrap();
     assert_eq!(
         task.status,
         TaskStatus::Backlog,

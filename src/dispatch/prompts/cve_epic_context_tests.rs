@@ -15,7 +15,7 @@ async fn task_in_epic(db: &Store, epic_id: EpicId) -> crate::models::Task {
         )
         .await
         .unwrap();
-    db.get_task(id).await.unwrap()
+    db.get_task(id).await.unwrap().unwrap()
 }
 
 /// The managed epic carrying `role`, provisioned the way the board does it.
@@ -41,7 +41,7 @@ async fn a_task_on_the_cve_root_is_under_the_cve_feed() {
     let db = Store::open_in_memory().unwrap();
     let cve = managed_epic(&db, FeedRole::Cve).await;
     let task = task_in_epic(&db, cve).await;
-    let ctx = EpicContext::from_db(&task, &db).await.unwrap();
+    let ctx = EpicContext::from_db(&task, &db).await.unwrap().unwrap();
     assert!(ctx.under_cve_feed, "the CVE root itself must answer true");
 }
 
@@ -84,14 +84,14 @@ async fn a_task_on_a_repo_group_sub_epic_of_the_cve_root_is_under_the_cve_feed()
         .unwrap()
         .id;
     assert_eq!(
-        db.get_epic(group).await.unwrap().feed_role,
+        db.get_epic(group).await.unwrap().unwrap().feed_role,
         FeedRole::None,
         "the grouping sub-epic carries no role of its own — that is the \
 whole reason the answer is an ancestry walk"
     );
 
     let task = task_in_epic(&db, group).await;
-    let ctx = EpicContext::from_db(&task, &db).await.unwrap();
+    let ctx = EpicContext::from_db(&task, &db).await.unwrap().unwrap();
     assert!(
         ctx.under_cve_feed,
         "a grouped CVE board must still answer true"
@@ -106,7 +106,7 @@ async fn an_ordinary_epic_tree_is_not_under_the_cve_feed() {
 
     for epic_id in [root, child] {
         let task = task_in_epic(&db, epic_id).await;
-        let ctx = EpicContext::from_db(&task, &db).await.unwrap();
+        let ctx = EpicContext::from_db(&task, &db).await.unwrap().unwrap();
         assert!(
             !ctx.under_cve_feed,
             "epic #{} is not a CVE feed epic",
@@ -122,6 +122,6 @@ async fn the_reviews_tree_is_not_under_the_cve_feed() {
     let db = Store::open_in_memory().unwrap();
     let bots = managed_epic(&db, FeedRole::Bots).await;
     let task = task_in_epic(&db, bots).await;
-    let ctx = EpicContext::from_db(&task, &db).await.unwrap();
+    let ctx = EpicContext::from_db(&task, &db).await.unwrap().unwrap();
     assert!(!ctx.under_cve_feed, "a reviews sub-epic is not CVE work");
 }

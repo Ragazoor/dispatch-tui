@@ -532,7 +532,7 @@ async fn flat_sync_rehomes_tasks_from_existing_repo_group_subepic_and_deletes_it
     assert_eq!(parent_tasks[0].external_id.as_deref(), Some("cve-1"));
 
     assert!(
-        db.get_epic(sub).await.is_none(),
+        db.get_epic(sub).await.unwrap().is_none(),
         "emptied RepoGroup sub-epic is deleted"
     );
 }
@@ -575,7 +575,7 @@ async fn flat_sync_preserves_manual_sub_epic() {
         .unwrap();
 
     assert!(
-        db.get_epic(manual.id).await.is_some(),
+        db.get_epic(manual.id).await.unwrap().is_some(),
         "manual sub-epic survives flat-path reconciliation"
     );
     let manual_tasks = db.list_tasks_for_epic(manual.id).await;
@@ -690,6 +690,7 @@ async fn grouped_sync_moves_between_present_sub_epics_before_any_delete() {
 
     let row = crate::store::TaskRead::get_task(&*db, moving.id)
         .await
+        .unwrap()
         .expect("the moved row survives");
     assert_eq!(row.epic_id, Some(sub_named(&db, parent.id, "repo-a").await));
     assert!(outcome.removed.is_empty());
