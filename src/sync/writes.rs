@@ -62,6 +62,17 @@ pub enum ReducerOutcome {
     Refused(String),
 }
 
+/// Whether `why`, the store's refusal of `mark_agent_crashed` or
+/// `release_agent_window`, is one a stale board copy earns: the row moved on,
+/// or its agent holds another window or launch. Any other refusal is a fault
+/// (`agent-health.allium: DetectCrashedAgent`). The wording is the module's
+/// (`check_crash`, `check_stopped_window_release`).
+pub fn is_stale_window_gone_refusal(why: &str) -> bool {
+    why.ends_with(" is not running")
+        || why.ends_with(" is running")
+        || why.contains(" no longer holds window ")
+}
+
 /// The store declined a mutation, and why.
 ///
 /// A type of its own, inside the `anyhow` chain, so a layer that has to answer

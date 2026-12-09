@@ -512,7 +512,7 @@ fn window_gone_applied(answer: ReducerOutcome, id: TaskId, write: &str) -> bool 
     match answer {
         ReducerOutcome::Applied(_) => true,
         ReducerOutcome::Refused(why) => {
-            if !dispatch_spacetime_module::is_stale_window_gone_refusal(&why) {
+            if !crate::sync::writes::is_stale_window_gone_refusal(&why) {
                 tracing::warn!(
                     task_id = id.0,
                     write,

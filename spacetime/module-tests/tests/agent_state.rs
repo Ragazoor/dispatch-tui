@@ -213,36 +213,6 @@ fn release_agent_window_refuses_a_late_window_gone_from_an_earlier_launch() {
     try_release(&store, id, &window_of(id)).expect("the live launch's window is released");
 }
 
-/// `agent-health.allium: DetectCrashedAgent`: the refusals a stale board copy
-/// earns are told apart from the faults, on the reducers' own answers.
-#[test]
-fn a_stale_copy_refusal_is_told_apart_from_a_fault() {
-    let (store, id) = running_task();
-    let other_launch = try_crash_at(&store, id, &window_of(id), launch_of(&store, id) + 1)
-        .expect_err("another launch");
-    let still_running = try_release(&store, id, &window_of(id)).expect_err("running");
-    try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
-    let not_running = try_crash(&store, id, &window_of(id)).expect_err("stopped");
-    for why in [other_launch, still_running, not_running] {
-        assert!(is_stale_window_gone_refusal(&why), "{why}");
-    }
-
-    let missing = try_crash_at(&store, 999, "task-999", 1).expect_err("no task");
-    let bad_actor = store
-        .call("alice", |ctx| {
-            mark_agent_crashed(ctx, id, window_of(id), 1, "nobody".into())
-        })
-        .expect_err("not an actor");
-    let foreign_host = store
-        .call("bob", |ctx| {
-            release_agent_window(ctx, id, window_of(id), 1, "system:health".into())
-        })
-        .expect_err("not bob's host");
-    for why in [missing, bad_actor, foreign_host] {
-        assert!(!is_stale_window_gone_refusal(&why), "{why}");
-    }
-}
-
 fn window_of(id: i64) -> String {
     format!("task-{id}")
 }

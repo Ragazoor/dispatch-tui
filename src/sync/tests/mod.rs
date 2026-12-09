@@ -19,6 +19,7 @@ mod seeded;
 mod session_requests;
 mod unreadable;
 mod view_updates;
+mod window_gone;
 
 use super::{Accepted, ConnectError, StoreConnector, SubscriptionRequest};
 use async_trait::async_trait;
