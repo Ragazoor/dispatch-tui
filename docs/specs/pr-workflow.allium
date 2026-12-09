@@ -196,11 +196,13 @@ rule PrBodyPublishGate {
         -- Fires from the pr-gate-hook PreToolUse hook on a Bash command that
         -- publishes a PR body: `gh pr create`, or `gh pr edit` with a body
         -- flag (--body, -b, --body-file, -F). A `gh pr edit` that changes
-        -- only the title, labels or reviewers is not gated. The command
-        -- counts only where the shell would run it: quoted text and heredoc
-        -- bodies are left out, and it must start the string or follow a
-        -- newline, ; & | ( or a backtick. A commit message that merely
-        -- mentions one is not held to an editor run it could never need.
+        -- only the title, labels or reviewers is not gated; the body flag
+        -- counts only within the edit command itself. The command counts
+        -- where the shell would run it: quoted text and heredoc bodies are
+        -- left out, and it must start the string or follow a newline,
+        -- ; & | ( or a backtick, or be a command substitution anywhere. A
+        -- commit message that merely mentions one is not held to an editor
+        -- run it could never need.
         -- PrLearningsGate's reminder uses the same match; it used to fire
         -- on any mention.
         --

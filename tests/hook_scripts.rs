@@ -574,7 +574,11 @@ fn only_the_editor_agent_counts_and_only_in_its_session() {
 fn a_pr_edit_without_a_body_is_not_gated() {
     let dir = tempfile::tempdir().unwrap();
     let repo = repo_on_branch(dir.path(), "7-x");
-    for command in [gh("pr edit 5 --title t"), gh("pr edit 5 --add-label x")] {
+    for command in [
+        gh("pr edit 5 --title t"),
+        gh("pr edit 5 --add-label x"),
+        format!("{}; grep -F x f", gh("pr edit 5 --title t")),
+    ] {
         let input = bash_payload(&repo, &command, "s1");
         let (code, calls) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
         assert_eq!(code, Some(0), "{command}");
@@ -635,6 +639,8 @@ fn a_pr_command_after_another_command_is_gated() {
         format!("cd /x && {}", gh("pr create --draft")),
         format!("git push; {} --body-file b.md", gh("pr edit 5")),
         format!(r"git push -u origin b\n{}", gh("pr create --draft")),
+        format!(r#"URL=\"$({})\""#, gh("pr create --draft")),
+        format!(r#"echo \"$({} --body x)\""#, gh("pr edit 5")),
         format!(
             r#"{} --body \"$(cat <<'EOF'\nbody\nEOF\n)\""#,
             gh("pr create --draft --title t")

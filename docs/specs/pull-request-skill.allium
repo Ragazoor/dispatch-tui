@@ -255,7 +255,7 @@ surface PullRequestSession {
         -- comparison): a before/after table, an input -> output table, a
         -- small Mermaid diagram of a flow or a sequence, or a short
         -- example. It follows the opening rather than replacing it, and the
-        -- editor agent suggests one where the draft has prose of that kind
+        -- editor agent puts one in where the draft has prose of that kind
         -- (AFreshAgentCutsTheDraft). What a reviewer must not miss (a
         -- breaking change, a deploy order, a change another team must make,
         -- something left out on purpose that the reviewer must act on) is said once, plainly
@@ -264,13 +264,15 @@ surface PullRequestSession {
     @guarantee AFreshAgentCutsTheDraft
         -- Before it publishes a body, the writer starts a fresh
         -- dispatch:pr-body-editor agent and gives it only the range
-        -- origin/<base>...HEAD to read, the draft title and body, and the
-        -- skill's Body rules, with none of its own reasons for the lines.
+        -- origin/<base>...HEAD to read, the draft title and body, the
+        -- skill's Body rules and the repo's PR template or PR rules when
+        -- there are any, with none of its own reasons for the lines.
         -- The editor asks of each line whether the reviewer would miss it,
         -- whether the problem comes first, whether the first 500
         -- characters say what the PR is and why it exists, and whether a
-        -- picture would say something faster. It returns a shorter body and
-        -- each cut line with its reason, and the writer publishes that body
+        -- picture would say something faster. It returns a shorter body,
+        -- each cut line with its reason, and a new title only when the
+        -- draft's breaks TitleIsOneAction; the writer publishes that body
         -- (EditTheDraftWithAFreshAgent).
 
     @guarantee CutLinesStayCut

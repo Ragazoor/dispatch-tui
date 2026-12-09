@@ -67,8 +67,11 @@ if [ "$EVENT" = "SubagentStop" ]; then
         echo "pr-gate-hook: no session id or data directory; the $EDITOR run is not recorded" >&2
         exit 0
     fi
-    mkdir -p "$(dirname "$EDIT")" && touch "$EDIT" ||
+    # mkdir without -p: the hook never creates the data directory itself.
+    DIR=$(dirname "$EDIT")
+    if ! { [ -d "$DIR" ] || mkdir "$DIR"; } || ! touch "$EDIT"; then
         echo "pr-gate-hook: cannot record the $EDITOR run in $EDIT" >&2
+    fi
     exit 0
 fi
 
@@ -100,6 +103,8 @@ commands_only() {
                     if (c == "\"") q = ""
                     i++; continue
                 }
+                if (c == "\\") { out = out "_"; i += 2; continue }
+                if (c == "\\") { out = out "_"; i += 2; continue }
                 if (c == sq || c == "\"") { q = c; i++; continue }
                 if (substr(line, i, 2) == "<<" && substr(line, i, 3) != "<<<") {
                     rest = substr(line, i + 2)
@@ -122,14 +127,20 @@ commands_only() {
 }
 
 # A `gh pr` command counts where a command starts, outside quotes and
-# heredocs: a commit message that only mentions one is not gated.
+# heredocs, or as a command substitution anywhere: a commit message that only
+# mentions one is not gated.
 RUN=$(commands_only "$CMD")
 AT='(^|[;&|(`])[[:space:]]*gh[[:space:]]+pr[[:space:]]+'
+SUB='(\$\(|`)[[:space:]]*gh[[:space:]]+pr[[:space:]]+'
 CREATE=""
-if [[ "$RUN" =~ ${AT}create([[:space:]]|$|\;) ]]; then
+if [[ "$RUN" =~ ${AT}create([[:space:]]|$|\;) || "$CMD" =~ ${SUB}create([[:space:]]|$|\)) ]]; then
     CREATE=1
-elif [[ "$RUN" =~ ${AT}edit([[:space:]]|$|\;) ]]; then
-    if ! [[ "$RUN" =~ (^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=;]|$) ]]; then
+elif [[ "$RUN" =~ ${AT}edit([[:space:]]|$|\;) || "$CMD" =~ ${SUB}edit([[:space:]]|$|\)) ]]; then
+    # The flags of the edit command alone, up to the next command.
+    FLAGS=${CMD#*gh pr edit}
+    STOPS=';&|)`'$'\n'
+    FLAGS=${FLAGS%%[$STOPS]*}
+    if ! [[ "$FLAGS" =~ (^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=]|$) ]]; then
         exit 0
     fi
 else

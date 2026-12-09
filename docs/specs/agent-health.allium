@@ -1388,7 +1388,10 @@ rule UndeliveredPeerMessage {
 -- answer is printed as the PostToolUse hook's additionalContext for the
 -- sender to read. HookNeverOpensTheStore covers both; the outcome
 -- guarantees below do not, because an event they could merely drop is
--- not what they have.
+-- not what they have. The PR gate also runs on SubagentStop, where it
+-- resolves no task and sends nothing to the board: it only records a run
+-- of the PR body editor on this machine (pr-workflow.allium:
+-- PrBodyEditorFinished).
 --
 -- A third kind travels this way from the agent-tree companion and diff
 -- panes rather than from a hook: ObservedEvent::PaneKey, one per
@@ -1487,7 +1490,11 @@ surface HookDelivery {
     @guarantee HookNeverOpensTheStore
         -- A process delivering one of the events above opens no store, not
         -- even to read: no connection to the shared store and no local file.
-        -- Running it does not create the data directory. This is
+        -- Running it does not create the data directory. The local files a
+        -- hook does write are not a store: hooks.log (AHookThatResolvesNoTaskSaysSo)
+        -- and the PR gate's per-session marker of a body editor run
+        -- (pr-workflow.allium: PrBodyEdit), both inside a data directory
+        -- that already exists. This is
         -- structural, not incidental: it is what HooksWriteThroughTheBoard
         -- rests on. A new event added beside these that reached for the
         -- store directly would make every hook process a store client and
