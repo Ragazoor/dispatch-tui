@@ -187,20 +187,42 @@ fn a_port_another_server_answers_on_is_not_adopted() {
     );
 }
 
+/// Set in the child process [`the_shared_server_outlives_the_instances_on_it`]
+/// starts, which runs that test and no other.
+const RUNS_ALONE: &str = "DISPATCH_TEST_SHARED_SERVER_ALONE";
+
 /// The binary's shared server lives as long as the test process, not as long
 /// as the instances on it: under `--test-threads=1` no instance is alive
 /// between two tests, and a server restarted per test is not shared.
+///
+/// In a parallel run another test's instance keeps the server alive, so the
+/// check runs in a child process of this binary that runs this test alone.
 #[test]
 fn the_shared_server_outlives_the_instances_on_it() {
     if !spacetime_available_or_skip() {
         return;
     }
-    let first = Instance::start("outlives").host();
-    let second = Instance::start("outlives").host();
-    assert_eq!(
-        first, second,
-        "the shared server restarted between instances"
-    );
+    if std::env::var_os(RUNS_ALONE).is_some() {
+        let first = Instance::start("outlives").host();
+        let second = Instance::start("outlives").host();
+        assert_eq!(
+            first, second,
+            "the shared server restarted between instances"
+        );
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().expect("test binary path"))
+        .args([
+            "--exact",
+            "the_shared_server_outlives_the_instances_on_it",
+            "--test-threads=1",
+        ])
+        .env(RUNS_ALONE, "1")
+        .output()
+        .expect("run the test alone");
+    let report = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{report}");
+    assert!(report.contains("1 passed"), "the test did not run alone: {report}");
 }
 
 /// A server whose owner lets go of it stops and takes its files with it. The
