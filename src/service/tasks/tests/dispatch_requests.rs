@@ -1186,7 +1186,7 @@ async fn serve_through_report_faults(
         fx.caller.fail_next("report_dispatch_provisioned", *fault);
     }
     let served = tokio::spawn(async move { svc.serve_dispatch_request(row).await });
-    while fx.caller.fault_pending("report_dispatch_provisioned") {
+    while fx.caller.fault_pending("report_dispatch_provisioned") && !served.is_finished() {
         tokio::task::yield_now().await;
         during(fx);
     }
