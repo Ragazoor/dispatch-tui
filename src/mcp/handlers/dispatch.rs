@@ -1444,6 +1444,29 @@ fn list_read_kinds(tool_name: &str) -> &'static [&'static str] {
 /// shared store (`mcp-task-tools.allium: ToolsWaitForCompleteRows`).
 const STORE_FREE_TOOLS: &[&str] = &["usage-limit_read", "keybinding_search", "keybinding_set"];
 
+/// `resources/list` or `resources/read` past the entry check, which found
+/// the rows complete under `entry`: an answer from rows that stopped being
+/// complete since is replaced by the not-connected error.
+pub(super) async fn answer_resources(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &Result<CallerIdentity, crate::mcp::identity::IdentityError>,
+    method: &str,
+    params: Option<Value>,
+    entry: Option<u64>,
+) -> JsonRpcResponse {
+    let resp = if method == "resources/list" {
+        context::handle_resources_list(state, id, identity, params).await
+    } else {
+        context::handle_resources_read(state, id, identity, params).await
+    };
+    if state.db.still_seeded(entry).await {
+        resp
+    } else {
+        JsonRpcResponse::err(resp.id, INTERNAL_ERROR, ROWS_INCOMPLETE)
+    }
+}
+
 pub(super) const ROWS_INCOMPLETE: &str =
     "The shared store is not connected, or its rows have not all \
 arrived yet, so this call was not run: nothing was read or changed. Call it again shortly.";
@@ -1494,26 +1517,12 @@ pub async fn handle_mcp(
         "initialize" => negotiate_initialize(id, req.params),
         "ping" => JsonRpcResponse::ok(id, json!({})),
         "tools/list" => JsonRpcResponse::ok(id, tool_definitions()),
-        "resources/list" | "resources/read" => {
-            let entry = state.db.seeding().await;
-            if entry.is_none() {
-                return (
-                    StatusCode::OK,
-                    Json(JsonRpcResponse::err(id, INTERNAL_ERROR, ROWS_INCOMPLETE)),
-                )
-                    .into_response();
+        method @ ("resources/list" | "resources/read") => match state.db.seeding().await {
+            None => JsonRpcResponse::err(id, INTERNAL_ERROR, ROWS_INCOMPLETE),
+            entry => {
+                answer_resources(&state, id, &identity_result, method, req.params, entry).await
             }
-            let resp = if req.method == "resources/list" {
-                context::handle_resources_list(&state, id, &identity_result, req.params).await
-            } else {
-                context::handle_resources_read(&state, id, &identity_result, req.params).await
-            };
-            if state.db.still_seeded(entry).await {
-                resp
-            } else {
-                JsonRpcResponse::err(resp.id, INTERNAL_ERROR, ROWS_INCOMPLETE)
-            }
-        }
+        },
         "tools/call" => handle_tools_call(&state, id, &identity_result, req.params).await,
         other => JsonRpcResponse::err(id, METHOD_NOT_FOUND, format!("Method not found: {other}")),
     };

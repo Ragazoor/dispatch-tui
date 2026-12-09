@@ -317,6 +317,29 @@ async fn a_learning_search_on_incomplete_rows_is_rows_incomplete() {
     );
 }
 
+/// resources/read whose rows drop between the entry check and its answer: a
+/// task read from them would be wrong without saying so.
+#[tokio::test]
+async fn a_resource_read_from_rows_dropped_since_the_entry_check_is_refused() {
+    let (state, store) = state_and_store();
+    let task = create_task_fixture(&state).await;
+    let entry = state.db.seeding().await;
+    store.notice_the_drop();
+
+    let resp = super::super::dispatch::answer_resources(
+        &state,
+        Some(json!(1)),
+        &Ok(CallerIdentity::Session),
+        "resources/read",
+        Some(json!({ "uri": format!("dispatch://task/{}", task.0) })),
+        entry,
+    )
+    .await;
+
+    assert!(is_error(&resp), "{resp:?}");
+    assert!(error_message(&resp).contains("not connected"), "{resp:?}");
+}
+
 /// A read-only tool whose rows drop between the entry check and its answer:
 /// an empty list would be wrong without saying so.
 #[tokio::test]

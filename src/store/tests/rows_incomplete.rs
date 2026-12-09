@@ -101,3 +101,29 @@ fn a_rows_incomplete_store_error_is_the_services_rows_incomplete() {
 
     assert!(matches!(err, crate::service::ServiceError::RowsIncomplete));
 }
+
+/// `orchestrators.allium`'s `covering`: a switch the rows may not have
+/// delivered yet is not "no switch covers the epic".
+#[tokio::test]
+async fn covering_on_incomplete_rows_without_the_switch_is_rows_incomplete() {
+    let db = in_memory_db().await;
+    let epic = db.create_epic("E", "", None).await.unwrap().id;
+    db.switch_orchestrator_on(epic, None, None).await.unwrap();
+    db.rows.remove_epic_orchestration(epic);
+    db.notice_the_drop();
+
+    let err = crate::store::covering(&db, Some(epic)).await.unwrap_err();
+
+    assert!(is_rows_incomplete(&err), "{err:#}");
+}
+
+#[tokio::test]
+async fn covering_on_complete_rows_without_a_switch_is_none() {
+    let db = in_memory_db().await;
+    let epic = db.create_epic("E", "", None).await.unwrap().id;
+
+    assert!(crate::store::covering(&db, Some(epic))
+        .await
+        .unwrap()
+        .is_none());
+}

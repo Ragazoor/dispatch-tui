@@ -700,8 +700,19 @@ pub trait PollOwnershipStore: Send + Sync {
 const MAX_CHAIN: usize = 64;
 
 /// `orchestrators.allium`'s `covering(epic)`: the switch on `epic` or on its
-/// nearest ancestor that has one, with that epic.
+/// nearest ancestor that has one, with that epic. Finding none says so only
+/// from complete rows; otherwise it is a [`RowsIncomplete`] error.
 pub async fn covering(
+    db: &dyn TaskReadStore,
+    epic: Option<EpicId>,
+) -> Result<Option<(crate::models::Epic, crate::models::EpicOrchestration)>> {
+    match read_whole(db, covering_walk(db, epic)).await {
+        (Ok(None), false) => Err(RowsIncomplete.into()),
+        (found, _) => found,
+    }
+}
+
+async fn covering_walk(
     db: &dyn TaskReadStore,
     epic: Option<EpicId>,
 ) -> Result<Option<(crate::models::Epic, crate::models::EpicOrchestration)>> {
