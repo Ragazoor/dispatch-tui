@@ -230,7 +230,7 @@ Claims checked in `docs/invariants.md`: `McpState.db` is `Arc<dyn store::TaskRea
 ## 5. Standing items and decisions
 
 **Standing items.**
-- E16's residue (live `~` rows need a hand edit, no normalising pass): third run, no action.
+- E16's residue: dropped (D19).
 - H5 (selected commit falls back past 50): filed 2026-12-05, closed with no commit. Refile.
 - "A sibling path forgets the rule its fix added", ninth run: B3, B4, B10, B12.
 - "Graduated checks miss cases", sixth run: B24–B27. Each gate catches its original bug and every earlier variant; the misses are forms no code uses today.
@@ -242,11 +242,11 @@ Claims checked in `docs/invariants.md`: `McpState.db` is `Arc<dyn store::TaskRea
 - `src/runtime/pr.rs` still drops two `JoinError`s with `let Ok(..) = .. else { return }`; the panic hook logs the panic, so only the "task ended" line is missing.
 - A11's hold covers the whole host: one undecodable row stalls every orchestrator on it. That is the spec's choice.
 
-**Decisions to take** (asked 2026-12-09; answers recorded below).
-- **D16 (B3–B7, C4).** Graduate the class: a store read that misses on incomplete rows returns a typed error at the store layer, so a caller cannot read it as absence, instead of fixing each site.
-- **D17 (B11).** While the hide-list is unreadable, closing the overlay saves the hide-list only if the operator toggled a hide in it.
-- **D18 (B22).** Replace "an unanswered report is sent once more" with "wait for the store, then resend until the row deadline".
-- **D19 (E16 residue).** File a normalising pass for stored `~` paths, or drop the item.
+**Decided 2026-12-09** (the operator took each recommendation).
+- **D16 (B3–B7, C4).** The class graduates: a store read that misses on incomplete rows returns a typed error at the store layer, so no caller can read it as absence. One package; the six sites follow from it.
+- **D17 (B11).** While the hide-list is unreadable, closing the overlay saves the hide-list only if the operator toggled a hide in it; repo and package filters still save. Spec change in `board-layout.allium`.
+- **D18 (B22).** `dispatch.allium: AnUnansweredReportIsSentOnceMore` becomes "wait for the store, then resend until the row deadline".
+- **D19 (E16 residue).** Dropped from the standing items.
 
 ## 6. Areas read
 
