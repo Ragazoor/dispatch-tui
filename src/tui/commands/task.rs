@@ -116,7 +116,6 @@ impl PersistFields {
         completed_at: Option<chrono::DateTime<chrono::Utc>>,
     ) -> Self {
         self = self.without_board_copies();
-        self.tmux_window = None;
         self.status_write = StatusWrite::Neither;
         self.sort_order = sort_order;
         self.completed_at = completed_at;

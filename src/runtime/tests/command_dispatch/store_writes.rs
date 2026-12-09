@@ -628,6 +628,29 @@ fn seen_by_tick(app: &mut App, id: models::TaskId) -> models::WindowSeen {
         .expect("the tick checks the task's window")
 }
 
+/// The store moves `id` to `status` and `sub_status`, and this board, the
+/// task's host, refreshes its copy.
+async fn store_moves_to(
+    rt: &TuiRuntime,
+    app: &mut App,
+    id: models::TaskId,
+    status: models::TaskStatus,
+    sub_status: models::SubStatus,
+) {
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(status)
+                .sub_status(sub_status),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
+    dispatch_one(rt, app, Command::Task(TaskCommand::RefreshFromDb)).await;
+}
+
 async fn run_task_commands(rt: &TuiRuntime, app: &mut App, cmds: Vec<Command>) {
     for cmd in cmds {
         if matches!(cmd, Command::Task(_)) {
@@ -952,18 +975,14 @@ async fn a_crash_refused_for_a_stale_copy_is_not_logged() {
 async fn a_late_window_gone_after_a_resume_onto_the_held_name_leaves_the_agent() {
     let (rt, mut app) = test_runtime().await;
     let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
-    rt.db_write()
-        .patch_task(
-            id,
-            &crate::store::TaskPatch::new()
-                .status(models::TaskStatus::Review)
-                .sub_status(models::SubStatus::AwaitingReview),
-            &models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
-    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    store_moves_to(
+        &rt,
+        &mut app,
+        id,
+        models::TaskStatus::Review,
+        models::SubStatus::AwaitingReview,
+    )
+    .await;
     let late = seen_by_tick(&mut app, id);
 
     let cmds = app.update(Message::Task(crate::tui::messages::TaskMessage::Resumed {
@@ -994,18 +1013,14 @@ async fn a_late_window_gone_after_a_resume_onto_the_held_name_leaves_the_agent()
 async fn a_late_window_gone_after_a_retry_resume_leaves_the_agent() {
     let (rt, mut app) = test_runtime().await;
     let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
-    rt.db_write()
-        .patch_task(
-            id,
-            &crate::store::TaskPatch::new()
-                .status(models::TaskStatus::Running)
-                .sub_status(models::SubStatus::Stale),
-            &models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
-    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    store_moves_to(
+        &rt,
+        &mut app,
+        id,
+        models::TaskStatus::Running,
+        models::SubStatus::Stale,
+    )
+    .await;
     let late = seen_by_tick(&mut app, id);
 
     app.update(Message::Task(
@@ -1034,18 +1049,14 @@ async fn a_late_window_gone_after_a_retry_resume_leaves_the_agent() {
 async fn a_crash_seen_before_a_running_cards_persist_still_lands() {
     let (rt, mut app) = test_runtime().await;
     let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
-    rt.db_write()
-        .patch_task(
-            id,
-            &crate::store::TaskPatch::new()
-                .status(models::TaskStatus::Running)
-                .sub_status(models::SubStatus::Active),
-            &models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
-    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    store_moves_to(
+        &rt,
+        &mut app,
+        id,
+        models::TaskStatus::Running,
+        models::SubStatus::Active,
+    )
+    .await;
     let seen = seen_by_tick(&mut app, id);
     let before = seen_in_store(&rt, id).await;
     let card = app.tasks().iter().find(|t| t.id == id).unwrap().clone();
