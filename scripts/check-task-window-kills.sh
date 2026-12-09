@@ -7,10 +7,16 @@
 # A kill is any mention of tmux::kill_window, kill_window_if_present,
 # kill_window_at (any kill_window* name) or kill_pane outside its definition:
 # a call, a function pointer (`let k = tmux::kill_window`) or an import, renamed
-# or not. A raw tmux argument is one too: "kill-" and any command ("kill-window",
-# "kill-ses"), or the abbreviations "killw" and "killp". Two functions of one name in one
-# file that both kill fail, since one allow entry would cover both. Each one is charged to the fn it sits in, as
-# path::fn; a function definition line is not a kill.
+# or not. A raw tmux command is one too, anywhere on the line, a longer string
+# or a format! included: kill- and any command (kill-window, kill-ses, kill-{}),
+# the abbreviations killw and killp, and respawn-window, respawn-pane,
+# respawnw, respawnp, unlink-window and unlinkw, which kill what runs there
+# with -k. The flag is not looked for, since it can sit on another line. A
+# command counts where a quote, a flag or the line's end follows it, so prose
+# such as "kill-window failed" does not. Two
+# functions of one name in one file that both kill fail, since one allow entry
+# would cover both. Each one is charged to the fn it sits in, as path::fn; a
+# function definition line is not a kill.
 #
 # Test code is out of scope: test files (tests.rs, tests/, *_tests.rs) and the
 # item a #[cfg(test)] marks. Comment lines are skipped.
@@ -63,7 +69,7 @@ hits=$(
             fn = s
             defs[fn]++
         }
-        /(^|[^A-Za-z0-9_])(kill_window[A-Za-z0-9_]*|kill_pane)([^A-Za-z0-9_]|$)|"kill(w|p|-[a-z]+)"/ {
+        /(^|[^A-Za-z0-9_])(kill_window[A-Za-z0-9_]*|kill_pane)([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_-])(kill(-[a-z{}]*|[wp])|respawn-(window|pane)|respawn[wp]|unlink-window|unlinkw)([^A-Za-z0-9_ \t-]|[ \t]+-|$)/ {
             if ($0 ~ /fn[ \t]+(kill_window[A-Za-z0-9_]*|kill_pane)\(/) next
             key = FILENAME "::" (fn == "" ? "<top>" : fn)
             print key

@@ -8,6 +8,9 @@ src/tmux.rs::kill_window  the verb, behind kill_task_window
 src/tmux.rs::kill_window_at  the verb against a resolved pane id
 src/tmux.rs::kill_window_if_present  the verb's if-present wrapper, for windows that are not task windows
 src/tmux.rs::kill_pane  the verb
+src/tmux.rs::respawn_pane  the verb, which replaces a pane's shell with -k
+src/tmux.rs::respawn_pane_running  the verb, which replaces a pane's program with -k
+src/tmux.rs::ensure_split_hook  the split hook's respawn -k, of the pane the split just made
 # The two helpers' home, and the panes and windows dispatch itself made.
 src/dispatch/split_panes.rs::kill_task_window  the helper: kills only once the window is known not to be a leftover
 src/dispatch/split_panes.rs::drain_pinned_from_window  kills only the companion panes dispatch marked
@@ -23,3 +26,5 @@ src/dispatch/orchestrator.rs::launch_orchestrator  an epic orchestrator's window
 src/dispatch/orchestrator.rs::end_orchestrator  an epic orchestrator's window; its side pane is dispatch's own
 src/runtime/editor.rs::drop  the editor window
 src/startup/retire.rs::retire_board_window_with  the board's own window, once its pinned agents are returned
+# Text that names a kill and runs none.
+src/startup/launch.rs::message  a hint naming the command for the operator to run

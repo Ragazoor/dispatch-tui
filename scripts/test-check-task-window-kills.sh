@@ -46,6 +46,24 @@ for call in 'let k = crate::tmux::kill_window; k(&w, &r)' 'let k = tmux::kill_pa
   rm "$tmp/src/service/bad.rs"
 done
 
+# A kill inside a longer string, a built command and a respawn or unlink, which
+# kills what runs there with -k, are kills too.
+for call in 'run_shell(r, "tmux kill-window -t {id}")' 'run(r, &["kill-window -t x"])' \
+            'run(r, &[&format!("kill-{}", what), "-t", t])' 'run(r, &["killw -t x"])' \
+            'run(r, &["respawn-pane", "-k", "-t", p])' 'run(r, &["respawn-window", "-k", "-t", w])' \
+            'run(r, &["respawnp", "-k", "-t", p])' 'run(r, &["unlink-window", "-k", "-t", w])' \
+            'run(r, &["unlinkw", "-k", "-t", w])' 'hook("run-shell \\"respawn-pane -k -t x\\"")'; do
+  case_file bad.rs "fn a() {\n    $call;\n}\n"
+  fails "$call"
+  rm "$tmp/src/service/bad.rs"
+done
+case_file bad.rs 'fn a() {\n    let args = vec![\n        "respawn-pane",\n        "-k",\n        "-t",\n    ];\n}\n'
+fails "a respawn whose -k is on the next line"
+rm "$tmp/src/service/bad.rs"
+case_file ok2.rs 'fn a() {\n    warn!("respawn-pane failed: {e:#}");\n    warn!("tmux kill-window failed: {e:#}");\n    let skill = "killer";\n    let s = "the kill-and-retry dialog";\n}\n'
+passes "log messages naming a command, and words that start with kill"
+rm "$tmp/src/service/ok2.rs"
+
 # An aliased import hides the verb's name from the call pattern.
 case_file alias.rs 'use crate::tmux::kill_window as close_window;\nfn a() {\n    close_window(&w, &r);\n}\n'
 fails "an aliased kill_window import"
