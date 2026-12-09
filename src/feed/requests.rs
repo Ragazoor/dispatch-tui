@@ -141,8 +141,6 @@ pub(super) async fn serve_teardowns(
     for (ids, handle) in handles {
         let Some(results) = crate::app_log::join_logged(handle, "feed request teardown").await
         else {
-            // Nothing was reported, so the rows are still running in the
-            // store: hand them back for the tick after the re-claim grace.
             for id in ids {
                 served.forget(id);
             }
