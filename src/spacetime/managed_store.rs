@@ -315,41 +315,30 @@ fn http_get_body(address: &str, path: &str, timeout: Duration) -> Option<String>
         clippy::disallowed_methods,
         reason = "a probe: any failure answers None, \"no body\""
     )]
-    let target = address.to_socket_addrs().ok()?.next()?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a probe: any failure answers None, \"no body\""
-    )]
-    let mut stream = TcpStream::connect_timeout(&target, timeout).ok()?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a probe: any failure answers None, \"no body\""
-    )]
-    stream.set_read_timeout(Some(timeout)).ok()?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a probe: any failure answers None, \"no body\""
-    )]
-    stream.set_write_timeout(Some(timeout)).ok()?;
-    let request = format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a probe: any failure answers None, \"no body\""
-    )]
-    stream.write_all(request.as_bytes()).ok()?;
-    let mut seen = Vec::new();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a probe: any failure answers None, \"no body\""
-    )]
-    stream.take(64 * 1024).read_to_end(&mut seen).ok()?;
+    let seen = read_http_reply(address, path, timeout).ok()?;
     let text = String::from_utf8_lossy(&seen).into_owned();
     #[expect(
         clippy::disallowed_methods,
-        reason = "a probe: any failure answers None, \"no body\""
+        reason = "a probe: a status line with no number answers None, \"no body\""
     )]
     let code = text.split_whitespace().nth(1)?.parse::<u16>().ok()?;
     (code == 200).then_some(text)
+}
+
+/// The raw reply to a GET of `path` on `address`, at most 64 KiB.
+fn read_http_reply(address: &str, path: &str, timeout: Duration) -> std::io::Result<Vec<u8>> {
+    let target = address
+        .to_socket_addrs()?
+        .next()
+        .ok_or_else(|| std::io::Error::other("the address resolves to nothing"))?;
+    let mut stream = TcpStream::connect_timeout(&target, timeout)?;
+    stream.set_read_timeout(Some(timeout))?;
+    stream.set_write_timeout(Some(timeout))?;
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes())?;
+    let mut seen = Vec::new();
+    stream.take(64 * 1024).read_to_end(&mut seen)?;
+    Ok(seen)
 }
 
 /// The hex identity after `owner_identity` in the store's description of a

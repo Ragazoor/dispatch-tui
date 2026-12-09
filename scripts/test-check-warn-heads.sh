@@ -151,29 +151,25 @@ expect 0 src/a.rs 'fn f() {
     tracing::warn!(concat!("could not check a window", ": {name}"));
 }' 'a concat! message with a static head passes'
 
-# A src/ that holds only test files scans nothing, and fails.
+# $1 assertion label: the tree as set up scans nothing, so the run fails.
+expect_scan_fails() {
+    if (cd "$WORKDIR" && bash "$CHECKER" >/dev/null 2>&1); then
+        echo "FAIL: $1 passed" >&2
+        failures=$((failures + 1))
+    fi
+}
+
 rm -rf "${WORKDIR:?}/src"
 mkdir -p "$WORKDIR/src/thing"
 printf 'fn t() {}\n' >"$WORKDIR/src/thing/tests.rs"
-if (cd "$WORKDIR" && bash "$CHECKER" >/dev/null 2>&1); then
-    echo "FAIL: a src/ of test files only passed" >&2
-    failures=$((failures + 1))
-fi
+expect_scan_fails "a src/ of test files only"
 
-# A scan that cannot read its directory fails rather than passing.
 rm -rf "${WORKDIR:?}/src"
-if (cd "$WORKDIR" && bash "$CHECKER" >/dev/null 2>&1); then
-    echo "FAIL: a tree without src/ passed" >&2
-    failures=$((failures + 1))
-fi
+expect_scan_fails "a tree without src/"
 
-# A src/ with no .rs file to scan fails too: nothing was checked.
 mkdir -p "$WORKDIR/src"
 printf 'not rust\n' >"$WORKDIR/src/notes.txt"
-if (cd "$WORKDIR" && bash "$CHECKER" >/dev/null 2>&1); then
-    echo "FAIL: a src/ with no .rs file passed" >&2
-    failures=$((failures + 1))
-fi
+expect_scan_fails "a src/ with no .rs file"
 
 if ((failures > 0)); then
     echo "test-check-warn-heads: $failures assertion(s) failed" >&2

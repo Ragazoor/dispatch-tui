@@ -1,6 +1,8 @@
 //! Locks that keep working after a thread panicked while holding them.
 
-use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{
+    LockResult, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard,
+};
 
 /// Takes a lock even when it is poisoned. A panic while the lock was held
 /// leaves the data as that thread last wrote it, and the panic itself is the
@@ -12,18 +14,10 @@ pub(crate) trait Unpoisoned<T> {
 
 impl<T> Unpoisoned<T> for Mutex<T> {
     fn lock_unpoisoned(&self) -> MutexGuard<'_, T> {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a poisoned lock still guards the data the panicking thread left"
-        )]
-        self.lock().unwrap_or_else(PoisonError::into_inner)
+        recover(self.lock())
     }
     fn get_mut_unpoisoned(&mut self) -> &mut T {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a poisoned lock still guards the data the panicking thread left"
-        )]
-        self.get_mut().unwrap_or_else(PoisonError::into_inner)
+        recover(self.get_mut())
     }
 }
 
@@ -35,17 +29,18 @@ pub(crate) trait RwUnpoisoned<T> {
 
 impl<T> RwUnpoisoned<T> for RwLock<T> {
     fn read_unpoisoned(&self) -> RwLockReadGuard<'_, T> {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a poisoned lock still guards the data the panicking thread left"
-        )]
-        self.read().unwrap_or_else(PoisonError::into_inner)
+        recover(self.read())
     }
     fn write_unpoisoned(&self) -> RwLockWriteGuard<'_, T> {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a poisoned lock still guards the data the panicking thread left"
-        )]
-        self.write().unwrap_or_else(PoisonError::into_inner)
+        recover(self.write())
     }
+}
+
+/// The guard a lock call returned, poisoned or not.
+fn recover<G>(result: LockResult<G>) -> G {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a poisoned lock still guards the data the panicking thread left"
+    )]
+    result.unwrap_or_else(PoisonError::into_inner)
 }

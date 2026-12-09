@@ -212,11 +212,7 @@ fn the_shared_server_outlives_the_instances_on_it() {
         return;
     }
     let output = std::process::Command::new(std::env::current_exe().expect("test binary path"))
-        .args([
-            "--exact",
-            "the_shared_server_outlives_the_instances_on_it",
-            "--test-threads=1",
-        ])
+        .args(["--exact", "the_shared_server_outlives_the_instances_on_it"])
         .env(RUNS_ALONE, "1")
         .output()
         .expect("run the test alone");
