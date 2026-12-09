@@ -250,13 +250,7 @@ fn git_gets_c_messages_and_no_language() {
 fn git_keeps_a_utf8_lc_all_for_every_category_but_messages() {
     let env = locale_env("git", Some("sv_SE.UTF-8"));
     assert!(env.set.contains(&("LC_MESSAGES", "C".to_string())));
-    for category in [
-        "LC_CTYPE",
-        "LC_COLLATE",
-        "LC_NUMERIC",
-        "LC_TIME",
-        "LC_MONETARY",
-    ] {
+    for category in NON_MESSAGE_CATEGORIES {
         assert!(
             env.set.contains(&(category, "sv_SE.UTF-8".to_string())),
             "{category}: {:?}",

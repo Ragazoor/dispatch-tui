@@ -644,7 +644,9 @@ pub fn start_board_window(
 ) -> anyhow::Result<()> {
     let command: Vec<&str> = argv.iter().map(String::as_str).collect();
     let pane = tmux::new_window_in_session_running(session, &BOARD_WINDOW_NAME, &command, runner)?;
-    mark_started_board_window(Some(&pane), runner);
+    if let Err(e) = tmux::mark_board_window(&pane, runner) {
+        tracing::warn!("could not mark the new board's window: {e:#}");
+    }
     Ok(())
 }
 

@@ -145,9 +145,9 @@ fn the_published_snapshot_is_read_after_the_temp_file_exists() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("rate-limits.json");
     let mut entries_at_read = None;
-    let published = write_atomically(&path, |_| {
+    let published = write_atomically(&path, || {
         entries_at_read = Some(std::fs::read_dir(tmp.path()).unwrap().count());
-        BudgetSnapshot::from_status_payload(&serde_json::from_str(PAYLOAD).unwrap(), 1)
+        Some(PAYLOAD.to_string())
     });
     assert!(published);
     assert_eq!(
@@ -161,7 +161,7 @@ fn the_published_snapshot_is_read_after_the_temp_file_exists() {
 fn a_write_that_decides_against_publishing_leaves_nothing() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("rate-limits.json");
-    assert!(!write_atomically(&path, |_| None));
+    assert!(!write_atomically(&path, || None));
     assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
 }
 

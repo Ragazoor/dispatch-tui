@@ -634,10 +634,8 @@ pub fn new_window_in_session_running(
         "--",
     ];
     args.extend(command.iter().copied());
-    let output = run_checked(runner, &args, "new-window")?;
-    let printed = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    PaneId::from_owned(printed)
-        .map_err(|printed| anyhow::anyhow!("new-window named no pane: {printed:?}"))
+    let raw = run_checked_stdout(runner, &args, "new-window")?;
+    pane_id_from_output(raw, "new-window")
 }
 
 /// Where the calling process is: its session, its window's name, and how many

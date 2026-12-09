@@ -39,15 +39,19 @@ pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
     let Some(snapshot) = BudgetSnapshot::from_status_payload(&payload, now) else {
         return false;
     };
-    write_atomically(snapshot_path, |published| snapshot.over(published))
+    write_atomically(snapshot_path, || {
+        let snapshot = snapshot.over(BudgetSnapshot::load(snapshot_path))?;
+        serde_json::to_string(&snapshot).ok()
+    })
 }
 
-/// Publish what `decide` makes of the snapshot published at `path`, via a
-/// **uniquely named** temp file in the same directory, then rename. Nothing is
-/// published when `decide` returns `None`.
+/// Publish the text `decide` returns at `path`, via a **uniquely named** temp
+/// file in the same directory, then rename. Nothing is published when
+/// `decide` returns `None`.
 ///
-/// The published snapshot is read after the temp file exists, so the read is
-/// as close to the rename as it can be: every session writes this path.
+/// `decide` runs after the temp file exists, so a read of the published
+/// snapshot inside it is as close to the rename as it can be: every session
+/// writes this path.
 ///
 /// The unique name is load-bearing: every Claude session writes this same path
 /// concurrently. With a fixed temp name, writer A could rename bytes that writer
@@ -56,10 +60,7 @@ pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
 /// own complete bytes, so the last rename wins — and since all writers report
 /// the same account-global value, that is the correct outcome, once
 /// [`BudgetSnapshot::over`] has kept older windows from replacing newer ones.
-fn write_atomically(
-    path: &Path,
-    decide: impl FnOnce(anyhow::Result<Option<BudgetSnapshot>>) -> Option<BudgetSnapshot>,
-) -> bool {
+fn write_atomically(path: &Path, decide: impl FnOnce() -> Option<String>) -> bool {
     let Some(dir) = path.parent() else {
         return false;
     };
@@ -69,10 +70,7 @@ fn write_atomically(
     let Ok(mut file) = tempfile::NamedTempFile::new_in(dir) else {
         return false;
     };
-    let Some(snapshot) = decide(BudgetSnapshot::load(path)) else {
-        return false;
-    };
-    let Ok(text) = serde_json::to_string(&snapshot) else {
+    let Some(text) = decide() else {
         return false;
     };
     if file.write_all(text.as_bytes()).is_err() {
