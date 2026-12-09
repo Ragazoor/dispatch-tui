@@ -151,6 +151,7 @@ const STDERR_GRACE: Duration = Duration::from_millis(100);
 /// reach the caller (callers classify failures from stderr).
 fn drain(
     mut pipe: impl std::io::Read + Send + 'static,
+    cap: Option<usize>,
 ) -> (Arc<Mutex<Vec<u8>>>, std::sync::mpsc::Receiver<()>) {
     let buf = Arc::new(Mutex::new(Vec::new()));
     let (tx, rx) = std::sync::mpsc::channel();
@@ -160,7 +161,11 @@ fn drain(
         loop {
             match pipe.read(&mut chunk) {
                 Ok(0) | Err(_) => break,
-                Ok(n) => sink.lock_unpoisoned().extend_from_slice(&chunk[..n]),
+                Ok(n) => {
+                    let mut buf = sink.lock_unpoisoned();
+                    let room = cap.map_or(n, |cap| cap.saturating_sub(buf.len()).min(n));
+                    buf.extend_from_slice(&chunk[..room]);
+                }
             }
         }
         #[expect(
@@ -396,6 +401,18 @@ pub(crate) fn run_bounded(
     stdin: Option<&str>,
     timeout: Duration,
 ) -> Result<Output> {
+    run_bounded_capped(program, args, stdin, timeout, None)
+}
+
+/// [`run_bounded`], keeping at most `stdout_cap` bytes of stdout. The rest is
+/// still read and dropped, so the child never blocks on a full pipe.
+fn run_bounded_capped(
+    program: &str,
+    args: &[&str],
+    stdin: Option<&str>,
+    timeout: Duration,
+    stdout_cap: Option<usize>,
+) -> Result<Output> {
     let ambient_ssh = crate::env::env_var("GIT_SSH_COMMAND");
     let ambient_askpass = crate::env::env_var("SSH_ASKPASS_REQUIRE");
     use std::io::Write;
@@ -443,9 +460,9 @@ pub(crate) fn run_bounded(
     }
 
     #[expect(clippy::expect_used, reason = "invariant: we set Stdio::piped() above")]
-    let (stdout_buf, stdout_eof) = drain(child.stdout.take().expect("stdout is piped"));
+    let (stdout_buf, stdout_eof) = drain(child.stdout.take().expect("stdout is piped"), stdout_cap);
     #[expect(clippy::expect_used, reason = "invariant: we set Stdio::piped() above")]
-    let (stderr_buf, stderr_eof) = drain(child.stderr.take().expect("stderr is piped"));
+    let (stderr_buf, stderr_eof) = drain(child.stderr.take().expect("stderr is piped"), None);
 
     let deadline = std::time::Instant::now() + timeout;
     let remaining = || deadline.saturating_duration_since(std::time::Instant::now());
@@ -502,6 +519,23 @@ pub trait ProcessRunner: Send + Sync {
     )]
     fn run_with_timeout(&self, program: &str, args: &[&str], _timeout: Duration) -> Result<Output> {
         self.run(program, args)
+    }
+
+    /// [`Self::run_with_timeout`], keeping at most `max_stdout` bytes of
+    /// stdout, for a caller that refuses output past a size anyway.
+    ///
+    /// The default cuts the whole output down afterwards; a real runner
+    /// overrides it so the excess is never held in memory.
+    fn run_with_timeout_capped(
+        &self,
+        program: &str,
+        args: &[&str],
+        timeout: Duration,
+        max_stdout: usize,
+    ) -> Result<Output> {
+        let mut output = self.run_with_timeout(program, args, timeout)?;
+        output.stdout.truncate(max_stdout);
+        Ok(output)
     }
 
     /// Start a program that may hand off to a long-lived process of its own
@@ -731,6 +765,16 @@ impl ProcessRunner for RealProcessRunner {
         // No stdin payload: the child's stdin is /dev/null, not the board's
         // terminal. See [`run_bounded`] for the hazards handled.
         run_bounded(program, args, None, timeout)
+    }
+
+    fn run_with_timeout_capped(
+        &self,
+        program: &str,
+        args: &[&str],
+        timeout: Duration,
+        max_stdout: usize,
+    ) -> Result<Output> {
+        run_bounded_capped(program, args, None, timeout, Some(max_stdout))
     }
 
     fn launch(

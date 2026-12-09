@@ -101,6 +101,73 @@ fn an_untracked_file_over_the_cap_is_refused_without_asking_git() {
     assert!(runner.recorded_calls().is_empty());
 }
 
+/// Records the cap of every capped run and runs it for real.
+#[derive(Default)]
+struct CapRecorder {
+    inner: RealProcessRunner,
+    caps: std::sync::Mutex<Vec<usize>>,
+}
+
+impl crate::process::ProcessRunner for CapRecorder {
+    fn run(&self, program: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
+        self.inner.run(program, args)
+    }
+    fn run_with_timeout(
+        &self,
+        program: &str,
+        args: &[&str],
+        timeout: std::time::Duration,
+    ) -> anyhow::Result<std::process::Output> {
+        self.inner.run_with_timeout(program, args, timeout)
+    }
+    fn run_with_timeout_capped(
+        &self,
+        program: &str,
+        args: &[&str],
+        timeout: std::time::Duration,
+        max_stdout: usize,
+    ) -> anyhow::Result<std::process::Output> {
+        self.caps.lock().unwrap().push(max_stdout);
+        self.inner
+            .run_with_timeout_capped(program, args, timeout, max_stdout)
+    }
+}
+
+/// A tracked file's diff is read only up to one byte past the cap: enough
+/// to know it is too large, never the whole of it.
+#[test]
+fn a_tracked_files_diff_is_read_no_further_than_the_cap() {
+    let repo = TestRepo::new();
+    repo.write(
+        "big.txt", "seed
+",
+    );
+    repo.commit_all("seed");
+    repo.write(
+        "big.txt",
+        &"x
+"
+        .repeat(DIFF_MAX_BYTES),
+    );
+    let runner = CapRecorder::default();
+
+    let diff = file_diff(
+        repo.root(),
+        &ChangeSource::Unstaged,
+        Path::new("big.txt"),
+        &untracked_set(&[]),
+        &runner,
+    )
+    .expect("file_diff")
+    .expect("a refusal");
+
+    assert_eq!(
+        diff.content,
+        FileDiffContent::Refused(DiffRefusal::TooLarge)
+    );
+    assert_eq!(*runner.caps.lock().unwrap(), vec![DIFF_MAX_BYTES + 1]);
+}
+
 /// Refusing on size first must not turn a binary file into a too-large one:
 /// a NUL among its first bytes is git's own test for binary.
 #[test]

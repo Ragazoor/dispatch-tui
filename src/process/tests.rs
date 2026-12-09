@@ -346,6 +346,33 @@ fn real_run_with_timeout_missing_binary_returns_error() {
     );
 }
 
+// --- a capped run ---
+
+/// A capped run keeps at most the cap of the child's stdout, and still
+/// drains the rest, so a child that writes far more finishes normally.
+#[test]
+fn a_capped_run_keeps_only_the_cap_and_lets_the_child_finish() {
+    let out = RealProcessRunner::default()
+        .run_with_timeout_capped(
+            "sh",
+            &["-c", "head -c 3000000 /dev/zero"],
+            Duration::from_secs(10),
+            1000,
+        )
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(out.stdout.len(), 1000);
+}
+
+#[test]
+fn a_capped_run_through_a_runner_without_its_own_cap_is_cut_to_the_cap() {
+    let runner = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"0123456789")]);
+    let out = runner
+        .run_with_timeout_capped("git", &["diff"], Duration::from_secs(1), 4)
+        .unwrap();
+    assert_eq!(out.stdout, b"0123");
+}
+
 // --- run_bounded ---
 //
 // The one bounded-child primitive: `run_with_timeout` delegates to it, and so

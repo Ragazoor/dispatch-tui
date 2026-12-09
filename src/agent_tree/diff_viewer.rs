@@ -36,7 +36,7 @@ use crate::agent_tree::{
     changes::{ChangeSource, GIT_TIMEOUT},
     run::REFRESH_INTERVAL,
 };
-use crate::git::{git_error, git_in, run_git, COULD_NOT_RUN_GIT};
+use crate::git::{git_error, git_in, run_git, run_git_capped, COULD_NOT_RUN_GIT};
 use crate::models::TaskId;
 use crate::palette::{FG, GREEN, RED, YELLOW};
 use crate::process::{ProcessRunner, RealProcessRunner};
@@ -181,7 +181,14 @@ pub fn file_diff(
         // like a ref ("main", "HEAD") is still read as a path.
         _ => {
             args.extend(["--", &path_arg]);
-            run_git(runner, &root, &literal_paths(args), GIT_TIMEOUT)?
+            // One byte past the cap is enough to refuse it as too large.
+            run_git_capped(
+                runner,
+                &root,
+                &literal_paths(args),
+                GIT_TIMEOUT,
+                DIFF_MAX_BYTES + 1,
+            )?
         }
     };
 

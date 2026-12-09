@@ -115,6 +115,23 @@ pub(crate) fn run_git(
     }
 }
 
+/// [`run_git`], reading at most `max_stdout` bytes of git's stdout.
+pub(crate) fn run_git_capped(
+    runner: &dyn ProcessRunner,
+    dir: &str,
+    args: &[&str],
+    timeout: Duration,
+    max_stdout: usize,
+) -> anyhow::Result<String> {
+    let output = runner
+        .run_with_timeout_capped("git", &with_dir(dir, args), timeout, max_stdout)
+        .context(COULD_NOT_RUN_GIT)?;
+    if !output.status.success() {
+        return Err(git_error(&output));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
 /// Git's own first line of stderr, as an error. That line is what reaches the
 /// agent-tree pane's border, so every caller needs it to say the same kind of
 /// thing.
