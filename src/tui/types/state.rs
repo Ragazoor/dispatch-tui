@@ -775,7 +775,7 @@ pub struct FilterState {
     /// Work packages the user hid; each hides its own card only.
     pub hidden_packages: HashSet<WorkPackageId>,
     /// The saved epic hide-list could not be read at startup, so
-    /// `hidden_epics` started empty; the next overlay close saves over it.
+    /// `hidden_epics` started empty (`board-layout.allium: BoardHides`).
     pub hide_list_unreadable: bool,
 }
 

@@ -366,8 +366,6 @@ fn an_unreadable_saved_hide_list_is_said_until_a_hide_saves_a_new_one() {
     assert!(!screen_has(&mut app, "Saved hide-list was unreadable"));
 }
 
-/// Decision D17: an untouched close never overwrites an unreadable list, and
-/// the hold stays; the other filters still save.
 #[test]
 fn an_untouched_close_keeps_an_unreadable_hide_list_and_the_hold() {
     let mut app = unreadable_app();
@@ -404,8 +402,6 @@ fn a_repo_or_package_change_does_not_save_an_unreadable_hide_list() {
     assert!(app.filter.hide_list_unreadable);
 }
 
-/// "Toggled", not "changed": hiding and showing an epic again in one visit
-/// still saves, so the operator can write an empty list over a bad one.
 #[test]
 fn a_hide_toggled_on_and_off_saves_the_empty_list_over_an_unreadable_one() {
     let mut app = unreadable_app();
@@ -416,8 +412,6 @@ fn a_hide_toggled_on_and_off_saves_the_empty_list_over_an_unreadable_one() {
     assert!(!app.filter.hide_list_unreadable);
 }
 
-/// A list read as "nothing hidden" without being read for sure (rows not yet
-/// complete) is never written back by an untouched close.
 #[test]
 fn an_untouched_close_saves_no_hide_list() {
     let mut app = app();
