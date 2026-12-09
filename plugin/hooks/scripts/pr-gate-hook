@@ -137,16 +137,26 @@ RUN=$(commands_only "$CMD")
 VERB='gh[[:space:]]+pr[[:space:]]+(create|edit)([[:space:]][^;&|)`]*)?($|[;&|)`])'
 AT='(^|[;&|(`])[[:space:]]*'$VERB
 SUB='(\$\(|`)[[:space:]]*'$VERB
-if [[ "$RUN" =~ $AT ]] || [[ "$CMD" =~ $SUB ]]; then
-    CREATE=""
-    [ "${BASH_REMATCH[2]}" = edit ] || CREATE=1
-    FLAGS=${BASH_REMATCH[3]}
-else
-    exit 0
-fi
-if [ -z "$CREATE" ] && ! [[ "$FLAGS" =~ (^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=]|$) ]]; then
-    exit 0
-fi
+CREATE=""
+BODY=""
+# Every match counts, not only the first: an edit of the title must not
+# carry a create after it through.
+scan() {
+    local rest=$1 whole flags
+    while [[ "$rest" =~ $2 ]]; do
+        whole=${BASH_REMATCH[0]}
+        flags=${BASH_REMATCH[3]}
+        if [ "${BASH_REMATCH[2]}" = create ]; then
+            CREATE=1
+        elif [[ "$flags" =~ (^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=]|$) ]]; then
+            BODY=1
+        fi
+        rest=${rest#*"$whole"}
+    done
+}
+scan "$RUN" "$AT"
+scan "$CMD" "$SUB"
+[ -n "$CREATE$BODY" ] || exit 0
 
 # Task ID: DISPATCH_TASK_ID (the launch task), else the git branch ({id}-{slug}); fall back to walking the
 # cwd for a "<digits>-" path segment (mirrors task-status-hook).
