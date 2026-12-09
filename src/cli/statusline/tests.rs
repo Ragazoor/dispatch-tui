@@ -138,6 +138,33 @@ fn a_windowed_write_at_the_same_instant_replaces_the_published_one() {
     );
 }
 
+// observability.allium: OlderWindowsNeverReplaceNewer — the published
+// snapshot is read as late as it can be, once the temp file exists.
+#[test]
+fn the_published_snapshot_is_read_after_the_temp_file_exists() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rate-limits.json");
+    let mut entries_at_read = None;
+    let published = write_atomically(&path, |_| {
+        entries_at_read = Some(std::fs::read_dir(tmp.path()).unwrap().count());
+        BudgetSnapshot::from_status_payload(&serde_json::from_str(PAYLOAD).unwrap(), 1)
+    });
+    assert!(published);
+    assert_eq!(
+        entries_at_read,
+        Some(1),
+        "only the temp file, before the publish"
+    );
+}
+
+#[test]
+fn a_write_that_decides_against_publishing_leaves_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rate-limits.json");
+    assert!(!write_atomically(&path, |_| None));
+    assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
+}
+
 #[test]
 fn neither_field_writes_nothing() {
     let tmp = tempfile::tempdir().unwrap();
