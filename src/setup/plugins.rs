@@ -14,8 +14,9 @@ pub(super) static PLUGIN_DIR: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/p
 
 /// Directories under `plugin/` that are embedded by `include_dir!` but are
 /// local development fixtures, never installed. `plugin/evals/` holds the
-/// `claude plugin eval` cases (see "Agent-behaviour evals" in docs/testing.md).
-const DEV_ONLY_DIRS: &[&str] = &["evals"];
+/// `claude plugin eval` cases (see "Agent-behaviour evals" in docs/testing.md),
+/// `plugin/tests/` the mod's `claude plugin test` files ("Plugin mod tests").
+const DEV_ONLY_DIRS: &[&str] = &["evals", "tests"];
 
 pub(super) fn is_dev_only(path: &Path) -> bool {
     DEV_ONLY_DIRS.iter().any(|d| path.starts_with(d))

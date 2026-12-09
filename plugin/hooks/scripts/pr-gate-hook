@@ -11,33 +11,8 @@
 
 set -euo pipefail
 
-data_dir() {
-    local data="${DISPATCH_DATA_DIR:-}"
-    if [ -z "$data" ]; then
-        case "${XDG_DATA_HOME:-}" in
-            /*) data="$XDG_DATA_HOME/dispatch" ;;
-            *) case "${HOME:-}" in /*) data="$HOME/.local/share/dispatch" ;; esac ;;
-        esac
-    fi
-    echo "$data"
-}
-
-# Says that no task id resolved, on stderr and in hooks.log in the data
-# directory, where the operator can read it (AHookThatResolvesNoTaskSaysSo).
-no_task() {
-    local line="pr-gate-hook: no task id from DISPATCH_TASK_ID, the branch or the cwd; $1"
-    local data
-    data=$(data_dir)
-    echo "$line" >&2
-    if [ -z "$data" ]; then
-        echo "pr-gate-hook: no data directory (\$HOME is not absolute); hooks.log not written" >&2
-        return
-    fi
-    local log="$data/hooks.log"
-    if ! printf '%s %s (cwd %s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$line" "${CWD:-?}" >>"$log"; then
-        echo "pr-gate-hook: cannot append to $log" >&2
-    fi
-}
+# shellcheck source=hook-common.sh
+. "$(dirname "${BASH_SOURCE[0]}")/hook-common.sh"
 
 INPUT=$(cat)
 
@@ -179,7 +154,7 @@ fi
 if [ -z "$ID" ]; then
     # Exit 0: exit 2 would block the agent's command
     # (AHookThatResolvesNoTaskSaysSo in docs/specs/agent-health.allium).
-    no_task "PR gate skipped ($EVENT)"
+    no_task pr-gate-hook "PR gate skipped ($EVENT)"
     exit 0
 fi
 

@@ -363,6 +363,14 @@ Things that trip up a new case: an `llm` grader needs `focus: trace` or it reads
 
 `plugin/` is embedded with `include_dir!`, so `plugin/evals/` is compiled into the binary too, but the installer skips it (`src/setup/plugins.rs::is_dev_only`) and removes a copy left by an older install. `plugin/evals/results/` is gitignored.
 
+## Plugin mod tests
+
+`plugin/hooks/session-state.ts` is a Claude Code mod, not a shell hook. Its tests are `plugin/tests/*.test.ts`, run by `claude plugin test plugin`; `tests/plugin_mod_tests.rs` runs that command under `cargo test` and prints `skipping` where no `claude` on `PATH` has it (CI has none). `plugin/tests/` is never installed (`DEV_ONLY_DIRS` in `src/setup/plugins.rs`). The test kit runs the mod with no real process, so a test answers `process.run`, `process.hookEnv` and `session.cwd` itself with `on(...)`.
+
+`plugin/tsconfig.json` extends `.claude-plugin/types/tsconfig.json`, which Claude Code writes into the installed copy (`~/.claude/plugins/local/dispatch/`), not into the repo. Point an editor at the installed copy's types to type-check the mod.
+
+What the test kit cannot show is the environment the mod's `task-status-hook` gets. A live check on Claude Code 2.1.341 (2026-12-09), with a throwaway plugin whose mod wrote `env` and `pwd` from a `session.state` hook under `claude -p`: a `$.process.run` child inherits Claude Code's own environment, so `DISPATCH_TASK_ID` and `DISPATCH_ORCHESTRATOR` arrive with or without `hookEnv()`, whose variables (`CLAUDE_PLUGIN_ROOT` and the like) are set over it; the child's working directory is the session's. Repeat the check if a Claude Code release changes `ProcessRunInit.env` ("Variables set over the host process's own environment").
+
 ## Coverage
 
 CI's `coverage` job runs `cargo tarpaulin --engine llvm --out xml --out stdout --exclude-files 'spacetime/bindings/*' --exclude-files 'spacetime/module/*' --timeout 600 --fail-under 86` (`--out Html` locally). It is **gated**: coverage below the floor fails the job. Each tarpaulin invocation re-runs the whole suite, so both output formats come from one run — don't add a second invocation to render another format.

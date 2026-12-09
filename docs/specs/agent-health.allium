@@ -879,12 +879,18 @@ rule HookSessionState {
     @guidance
         -- The mod (plugin/hooks/session-state.ts) only forwards: it pipes
         -- each change between busy and not busy to task-status-hook as a
-        -- SessionState payload, which
+        -- SessionState payload carrying the session's cwd, read at the
+        -- change, which
         -- resolves the task like every other hook and calls
         -- `dispatch hook <id> session_busy` or `session_idle`. waiting
         -- reports idle: the Notification hook already raises the block, and
         -- a second raiser would need its own clear rule. An orchestrator's
         -- session reports nothing (OrchestratorHooks: OnlyAStopIsReported).
+        -- The script runs in Claude Code's own environment with the hook
+        -- variables set over it, so DISPATCH_TASK_ID and
+        -- DISPATCH_ORCHESTRATOR reach it as they reach a hook, and its
+        -- working directory is the session's (docs/testing.md, "Plugin mod
+        -- tests", records the live check).
         --
         -- The flag only lengthens the stale threshold (ClassifyAgentActivity)
         -- and stamps nothing, so a report that arrives late or is lost costs
@@ -1461,11 +1467,24 @@ surface HookDelivery {
         -- writes one line saying no task id resolved, so an agent that stops
         -- reporting leaves a trace. The line goes to stderr and, with the
         -- time and the hook's cwd, is appended to hooks.log in the data
-        -- directory (DISPATCH_DATA_DIR, else XDG_DATA_HOME/dispatch, else
-        -- ~/.local/share/dispatch): Claude Code does not show the stderr of
-        -- a hook that exits 0, so the file is the trace the operator reads.
-        -- A write that fails says so on stderr, and the hook still exits 0.
-        -- The file is only appended to; nothing trims it.
+        -- directory: Claude Code does not show the stderr of a hook that
+        -- exits 0, so the file is the trace the operator reads. A write that
+        -- fails says so on stderr, and the hook still exits 0.
+        --
+        -- The data directory is the board's, DISPATCH_BOARD_DATA_DIR, which
+        -- the board publishes on its tmux session and so reaches every agent
+        -- window in it (startup.allium: THE DATA DIRECTORY GOES BESIDE
+        -- THEM); else DISPATCH_DATA_DIR, else XDG_DATA_HOME/dispatch, else
+        -- ~/.local/share/dispatch. So a board started with --data-dir finds
+        -- its agents' lines beside its own files. The PR gate's per-session
+        -- marker (pr-workflow.allium: PrBodyEdit) uses the same directory.
+        --
+        -- The log stays small: an append that finds hooks.log at 256 KiB or
+        -- more first moves it to hooks.log.1, replacing the one there. Every
+        -- event of a task-less session with the plugin on writes a line, so
+        -- without the move the file would grow for as long as the plugin is
+        -- installed. The two files keep the latest lines, about 512 KiB at
+        -- most.
 
     @guarantee HooksWriteThroughTheBoard
         -- A hook delivers its event to the running board and never to the

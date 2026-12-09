@@ -88,16 +88,30 @@ fn run_script_with_stderr(
     repo: &Path,
     dir: &Path,
 ) -> (Option<i32>, String, String) {
+    let env: Vec<(&str, &str)> = task_id
+        .map(|id| ("DISPATCH_TASK_ID", id))
+        .into_iter()
+        .collect();
+    run_script_with_env(name, input, &env, dispatch_exit, repo, dir)
+}
+
+/// [`run_script_with_stderr`] with `env` set on the script, run from `cwd`.
+fn run_script_with_env(
+    name: &str,
+    input: &str,
+    env: &[(&str, &str)],
+    dispatch_exit: i32,
+    cwd: &Path,
+    dir: &Path,
+) -> (Option<i32>, String, String) {
     let (bin, log) = fake_dispatch(dir, dispatch_exit);
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let mut cmd = script_command::plugin_script_command(&script(name), &path);
-    cmd.current_dir(repo)
+    cmd.current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    if let Some(id) = task_id {
-        cmd.env("DISPATCH_TASK_ID", id);
-    }
+    cmd.envs(env.iter().copied());
     // Never the operator's data directory: a hook that resolves no task
     // appends to hooks.log there. A test may put a file at `data` first.
     let data = dir.join("data");
@@ -302,6 +316,116 @@ fn a_hook_that_resolves_no_task_exits_cleanly_and_says_so() {
             "{name} hooks.log: {log}"
         );
     }
+}
+
+/// The plugin's session-state mod sends no cwd on older plugin copies; the
+/// script still reports to the launch task, or from the session's working
+/// directory to the branch's task (`agent-health.allium: HookSessionState`).
+#[test]
+fn a_session_state_with_no_cwd_still_reaches_its_task() {
+    let input = r#"{"hook_event_name":"SessionState","status":"busy"}"#;
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-hotfix");
+    let (code, calls, _) = run_script_with_env(
+        "task-status-hook",
+        input,
+        &[("DISPATCH_TASK_ID", "42")],
+        0,
+        &repo,
+        dir.path(),
+    );
+    assert_eq!(code, Some(0));
+    assert_eq!(calls.trim(), "hook 42 session_busy");
+
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-hotfix");
+    let sub = repo.join("src/deep");
+    std::fs::create_dir_all(&sub).unwrap();
+    let (_, calls, _) = run_script_with_env("task-status-hook", input, &[], 0, &sub, dir.path());
+    assert_eq!(calls.trim(), "hook 7 session_busy");
+}
+
+/// A miss is logged in the board's data directory, which the board publishes
+/// on its tmux session, over `DISPATCH_DATA_DIR`
+/// (`agent-health.allium: AHookThatResolvesNoTaskSaysSo`).
+#[test]
+fn a_hook_logs_its_miss_in_the_boards_data_directory() {
+    for (name, event, extra) in no_task_cases() {
+        let dir = tempfile::tempdir().unwrap();
+        let board = dir.path().join("board");
+        std::fs::create_dir(&board).unwrap();
+        let repo = repo_on_branch(dir.path(), "no-id-here");
+        let input = payload(&repo, event, &extra);
+        let env = [("DISPATCH_BOARD_DATA_DIR", board.to_str().unwrap())];
+        let (code, _, _) = run_script_with_env(name, &input, &env, 0, &repo, dir.path());
+        assert_eq!(code, Some(0), "{name}");
+        let log = std::fs::read_to_string(board.join("hooks.log")).unwrap_or_default();
+        assert!(
+            log.contains(&format!("{name}: no task id")),
+            "{name} board hooks.log: {log:?}"
+        );
+        assert!(
+            !dir.path().join("data/hooks.log").exists(),
+            "{name} wrote DISPATCH_DATA_DIR's log"
+        );
+    }
+}
+
+/// A hooks.log of 256 KiB or more is moved to hooks.log.1 before the next
+/// line, replacing the old one, so the log stays small.
+#[test]
+fn a_full_hooks_log_is_moved_aside_before_the_next_line() {
+    for (name, event, extra) in no_task_cases() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        std::fs::create_dir(&data).unwrap();
+        let full = "x".repeat(256 * 1024);
+        std::fs::write(data.join("hooks.log"), &full).unwrap();
+        std::fs::write(data.join("hooks.log.1"), "older").unwrap();
+        let repo = repo_on_branch(dir.path(), "no-id-here");
+        let input = payload(&repo, event, &extra);
+        let (code, _, _) = run_script_with_env(name, &input, &[], 0, &repo, dir.path());
+        assert_eq!(code, Some(0), "{name}");
+        assert_eq!(
+            std::fs::read_to_string(data.join("hooks.log.1")).unwrap(),
+            full,
+            "{name}"
+        );
+        let log = std::fs::read_to_string(data.join("hooks.log")).unwrap();
+        assert_eq!(log.lines().count(), 1, "{name} hooks.log: {log:?}");
+        assert!(
+            log.contains(&format!("{name}: no task id")),
+            "{name} hooks.log: {log:?}"
+        );
+    }
+}
+
+/// A log below the limit is appended to and nothing is moved.
+#[test]
+fn a_hooks_log_below_the_limit_is_appended_to() {
+    for (name, event, extra) in no_task_cases() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        std::fs::create_dir(&data).unwrap();
+        let earlier = "x".repeat(256 * 1024 - 1);
+        std::fs::write(data.join("hooks.log"), &earlier).unwrap();
+        let repo = repo_on_branch(dir.path(), "no-id-here");
+        let input = payload(&repo, event, &extra);
+        run_script_with_env(name, &input, &[], 0, &repo, dir.path());
+        let log = std::fs::read_to_string(data.join("hooks.log")).unwrap();
+        assert!(log.starts_with(&earlier), "{name}");
+        assert!(!data.join("hooks.log.1").exists(), "{name}");
+    }
+}
+
+/// Each hook script with an event that makes it look for a task.
+fn no_task_cases() -> [(&'static str, &'static str, String); 2] {
+    let cmd = ["gh pr", "create"].join(" ");
+    let gate = format!(r#","tool_name":"Bash","tool_input":{{"command":"{cmd}"}}"#);
+    [
+        ("task-status-hook", "Stop", String::new()),
+        ("pr-gate-hook", "PreToolUse", gate),
+    ]
 }
 
 /// A hooks.log that cannot be written still lets the hook exit 0, and says so.

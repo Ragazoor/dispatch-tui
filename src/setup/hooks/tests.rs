@@ -142,8 +142,6 @@ fn spawn_hook_harness(
     std::path::PathBuf,
     String,
 ) {
-    use std::os::unix::fs::PermissionsExt;
-
     let tmp = tempfile::tempdir().expect("tempdir");
     let repo = tmp.path().join("repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -152,12 +150,7 @@ fn spawn_hook_harness(
     crate::test_git::git(&repo, &["add", "."]);
     crate::test_git::git(&repo, &["commit", "-q", "-m", "init"]);
 
-    // Drop the embedded script to a real file so bash can execute it.
-    let script_path = tmp.path().join("task-status-hook");
-    std::fs::write(&script_path, hook_script()).unwrap();
-    let mut perm = std::fs::metadata(&script_path).unwrap().permissions();
-    perm.set_mode(0o755);
-    std::fs::set_permissions(&script_path, perm).unwrap();
+    let script_path = drop_embedded_scripts(tmp.path(), "task-status-hook");
 
     // Shim `dispatch` on PATH so we can observe the call without invoking
     // the real binary or touching the live database.
@@ -624,6 +617,22 @@ fn subagent_events_do_not_stamp_activity() {
     );
 }
 
+/// Drop every embedded hook script, the helper they source included, into
+/// `dir` as real executable files, and return the path of `name`.
+#[cfg(unix)]
+fn drop_embedded_scripts(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let scripts = PLUGIN_DIR
+        .get_dir("hooks/scripts")
+        .expect("hooks/scripts must be embedded");
+    for file in scripts.files() {
+        let path = dir.join(file.path().file_name().expect("a script file name"));
+        std::fs::write(&path, file.contents()).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    dir.join(name)
+}
+
 fn pr_gate_hook_script() -> &'static str {
     PLUGIN_DIR
         .get_file("hooks/scripts/pr-gate-hook")
@@ -700,7 +709,6 @@ fn hooks_json_registers_pr_gate_hook_on_subagent_stop() {
 #[test]
 fn pr_gate_hook_invokes_gate_only_for_gh_pr_create() {
     use std::io::Write;
-    use std::os::unix::fs::PermissionsExt;
     use std::process::Stdio;
 
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -711,12 +719,7 @@ fn pr_gate_hook_invokes_gate_only_for_gh_pr_create() {
     crate::test_git::git(&repo, &["add", "."]);
     crate::test_git::git(&repo, &["commit", "-q", "-m", "init"]);
 
-    // Drop the embedded script to a real executable file.
-    let script_path = tmp.path().join("pr-gate-hook");
-    std::fs::write(&script_path, pr_gate_hook_script()).unwrap();
-    let mut perm = std::fs::metadata(&script_path).unwrap().permissions();
-    perm.set_mode(0o755);
-    std::fs::set_permissions(&script_path, perm).unwrap();
+    let script_path = drop_embedded_scripts(tmp.path(), "pr-gate-hook");
 
     // Shim `dispatch` on PATH (exit 0 so the script doesn't abort on block).
     let bin = tmp.path().join("bin");

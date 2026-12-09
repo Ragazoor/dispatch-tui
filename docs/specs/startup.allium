@@ -2493,7 +2493,9 @@ rule PublishTheBoardsStoreOnItsSession {
         -- file and write their log in the board's data directory, not in
         -- whatever DISPATCH_DATA_DIR or the default names (cli.allium:
         -- PaneRenderersAskTheBoard; keybindings.allium:
-        -- PanesLoadTheirOwnTable). The same reasoning as WHY TWO holds: the
+        -- PanesLoadTheirOwnTable), and so the plugin's hook scripts write
+        -- hooks.log and the PR gate's markers there (agent-health.allium:
+        -- AHookThatResolvesNoTaskSaysSo). The same reasoning as WHY TWO holds: the
         -- operator's input, --data-dir and DISPATCH_DATA_DIR, is never
         -- written by the board, and `dispatch tui` never reads the board's
         -- variable, so a board restarted in that session without --data-dir

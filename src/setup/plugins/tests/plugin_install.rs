@@ -177,6 +177,17 @@ fn install_does_not_ship_the_evals_directory() {
 }
 
 #[test]
+fn install_does_not_ship_the_mod_tests() {
+    let dir = tempfile::tempdir().unwrap();
+    install_plugin_in(dir.path()).unwrap();
+    assert!(
+        !dir.path().join("tests").exists(),
+        "plugin/tests/ holds the mod's `claude plugin test` files and must not be installed"
+    );
+    assert!(dir.path().join("hooks/session-state.ts").is_file());
+}
+
+#[test]
 fn install_removes_evals_left_by_an_older_install() {
     let dir = tempfile::tempdir().unwrap();
     write_all_plugin_files(dir.path());
