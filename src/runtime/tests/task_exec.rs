@@ -657,6 +657,28 @@ async fn exec_batch_check_windows_stays_silent_when_tmux_cannot_be_spawned() {
 }
 
 #[tokio::test]
+async fn exec_batch_check_windows_stays_silent_when_tmux_refuses_the_query() {
+    let db = test_db().await;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mock = Arc::new(MockProcessRunner::new(vec![MockProcessRunner::fail(
+        "error connecting to /tmp/tmux-1000/default (Permission denied)",
+    )]));
+    let rt = make_runtime(db.clone(), tx, mock).await;
+
+    rt.exec_batch_check_windows(vec![(
+        TaskId(1),
+        crate::models::test_window_seen("task-1", 1),
+    )])
+    .await
+    .unwrap();
+
+    assert!(
+        rx.try_recv().is_err(),
+        "a refused window query must not read as every window being gone"
+    );
+}
+
+#[tokio::test]
 async fn exec_jump_to_tmux_failure_shows_error() {
     let db = test_db().await;
     let (tx, mut rx) = mpsc::unbounded_channel();
