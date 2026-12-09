@@ -61,6 +61,10 @@ Answer after the fix is pushed, so the reviewer can see it. Read the thread agai
 
 Do not resolve threads; the reviewer does that after checking the fix. Answer only in the PR: no Slack or other messages to people. Write a bare `@name` only to notify a real login.
 
+## Learning
+
+After you answer a comment, ask whether it shows something the next agent should have known: a correction, a convention, a design or style choice. Any trusted author's comment counts, the operator's and a colleague's alike. Nothing to learn is the common answer. When there is a lesson, route it as /dispatch:learnings says ("Repo home first" and "Preferences and decisions"): a small edit to its home in this repo goes on this PR's branch, with the PR body kept true; a lesson with no such home is recorded with `learning_record`; a personal preference is never recorded, but proposed to the operator as a line for their global rules.
+
 ## Watching
 
 Check once now, then wait on the harness, not in a tight loop. Use a `Monitor` whose script polls every five minutes or more and prints a line when something changes, an edit included, for example:
@@ -89,4 +93,4 @@ An inline or conversation comment's `updated_at` and a review's body are in the 
 
 ## Stopping
 
-Watching ends when the PR is merged or closed, or when the operator says so. Then tell the operator what you answered and what is still open. Do not start /dispatch:wrap-up yourself. A PR owner never takes the wrap-up done path: it closes the linked PR.
+Watching ends when the PR is merged or closed, or when the operator says so. Then tell the operator what you answered, what is still open, and each lesson and where it went. Do not start /dispatch:wrap-up yourself. A PR owner never takes the wrap-up done path: it closes the linked PR.

@@ -38,6 +38,13 @@
 --     not.
 --   - Watching never finishes the task. A PR owner's task must not close
 --     its PR, which the done path of /wrap-up would do.
+--   - The agent learns from each comment it answers, while the comment and
+--     its fix are in front of it. The wrap-up retro runs before the PR
+--     exists and the merge closes the task with no agent awake, so a review
+--     on GitHub is learnt from here or nowhere. The lesson is routed as the
+--     /learnings skill routes any finding (learnings-skill.allium:
+--     RepoHomeFirst, TriageDecidesTheHome); this skill adds no home of its
+--     own.
 
 use "./core.allium" as core
 
@@ -86,6 +93,8 @@ entity ReviewComment {
     -- True when the thread is resolved on GitHub.
     thread_resolved: Boolean
     outcome: unanswered | fixed | no_change
+    -- What the agent learnt from the comment once it was answered.
+    lesson: unconsidered | nothing | repo_home | recorded | proposed_to_operator
 
     needs_answer:
         author_trusted
@@ -124,6 +133,7 @@ rule ResolveComment {
     requires: comment.needs_answer
 
     ensures: comment.outcome = resolution_for(comment)
+    ensures: LessonConsidered(comment: comment)
 
     @guidance
         -- The agent checks the claim against the code before it acts
@@ -132,6 +142,27 @@ rule ResolveComment {
         -- what changed. A comment that needs no change gets the reason.
         -- A request that changes the design or the scope goes to the
         -- operator first (AsksBeforeADesignChange).
+}
+
+rule LearnFromAnsweredComment {
+    when: LessonConsidered(comment)
+
+    requires: comment.outcome != unanswered
+    requires: comment.lesson = unconsidered
+
+    ensures: comment.lesson = lesson_for(comment)
+
+    @guidance
+        -- After the reply, the agent asks whether the comment shows something
+        -- the next agent should have known: a correction, a convention, a
+        -- design or style choice. Any trusted author's comment counts, the
+        -- operator's and a colleague's alike. nothing is the common answer.
+        -- A lesson with a home in this repo that a small edit holds goes on
+        -- the PR's branch (repo_home), and the PR body stays true
+        -- (KeepsThePrShape); one with no such home is recorded in the
+        -- knowledge base (recorded); a personal preference, one that would
+        -- hold in another repo, is never recorded but proposed to the
+        -- operator as a line for their global rules (proposed_to_operator).
 }
 
 rule BackToWatching {
@@ -290,6 +321,17 @@ surface PrMonitoringSession {
         -- watch wakes the agent when a comment is added or edited, and
         -- prints one line when its checks keep failing, so a watch that
         -- cannot reach GitHub is not silent.
+
+    @guarantee LearnsFromEachAnsweredComment
+        -- After it answers a comment, the agent considers the lesson in it
+        -- and routes one as the /learnings skill says: a small edit to a home
+        -- in this repo on the PR's branch, else a knowledge-base entry, and a
+        -- personal preference only as a proposal to the operator
+        -- (LearnFromAnsweredComment).
+
+    @guarantee ReportNamesTheLessons
+        -- The report at the end of watching names each lesson and where it
+        -- went, beside what was answered and what is still open.
 
     @guarantee MonitoringNeverWrapsUp
         -- Watching stops when the PR is merged or closed, or when the

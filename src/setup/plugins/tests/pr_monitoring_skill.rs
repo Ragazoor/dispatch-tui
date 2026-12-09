@@ -70,6 +70,16 @@ fn pr_monitoring_skill_text_holds_each_session_guarantee() {
         ),
         ("WatchesAtALongInterval", "updated_at"),
         ("WatchesAtALongInterval", "polls in a row"),
+        ("LearnsFromEachAnsweredComment", "/dispatch:learnings"),
+        (
+            "LearnsFromEachAnsweredComment",
+            "something the next agent should have known",
+        ),
+        (
+            "LearnsFromEachAnsweredComment",
+            "Nothing to learn is the common answer",
+        ),
+        ("ReportNamesTheLessons", "each lesson and where it went"),
     ] {
         assert!(
             content.contains(needle),
