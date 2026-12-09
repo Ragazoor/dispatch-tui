@@ -2346,3 +2346,50 @@ fn the_served_set_drops_ids_whose_rows_are_no_longer_open() {
 
     assert_eq!(served.len(), 0);
 }
+
+/// A runner whose every call panics, as a teardown that hits a bug would.
+struct PanickingRunner;
+
+impl ProcessRunner for PanickingRunner {
+    fn run(&self, _program: &str, _args: &[&str]) -> anyhow::Result<std::process::Output> {
+        panic!("teardown bug");
+    }
+}
+
+/// A teardown whose serve panicked never reported, so its row is still
+/// running in the store. Its id is handed back, and a later tick offers it
+/// again once the store lets it be re-claimed.
+#[tokio::test]
+async fn a_teardown_whose_serve_panicked_is_handed_back() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let epic = db.create_epic("Asked", "", None).await.unwrap();
+    db.patch_epic(epic.id, &EpicPatch::new().feed_command(Some("true")))
+        .await
+        .unwrap();
+    db.claim_poll_owner(crate::models::PollScopeId::Epic(epic.id))
+        .await
+        .unwrap();
+    db.seed_feed_refresh_request(epic.id, "other-host").await;
+    let seeded = db.feed_requests().await.remove(0);
+    let row = crate::models::FeedRequest {
+        kind: crate::models::FeedRequestKind::Teardown,
+        worktree: Some("/repo/.worktrees/gone".into()),
+        ..seeded
+    };
+    let served = requests::ServedRequests::default();
+    let owner = row.requested_by.clone();
+    let host = row.host.clone();
+    let rows = vec![row.clone()];
+    assert_eq!(
+        requests::rows_to_serve(rows.clone(), &host, &owner, &served).len(),
+        1
+    );
+
+    requests::serve_teardowns(db, Arc::new(PanickingRunner), rows.clone(), served.clone()).await;
+
+    assert_eq!(
+        requests::rows_to_serve(rows, &host, &owner, &served).len(),
+        1,
+        "a panicked serve must not keep its row marked served"
+    );
+}

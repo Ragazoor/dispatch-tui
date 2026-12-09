@@ -1848,7 +1848,11 @@ rule HostClaimsFeedRequest {
         -- claim was refused or never reached the store hands the row back, and
         -- offers it again on its next tick, so a transport error does not
         -- drop a request for the life of the board; a running row inside the
-        -- grace is offered again every tick until the grace passes.
+        -- grace is offered again every tick until the grace passes. A teardown
+        -- whose serve ended without a report (it panicked) hands its row back
+        -- the same way, so the row is claimed again once the grace passes.
+        -- Pinned by
+        -- src/feed/tests.rs::a_teardown_whose_serve_panicked_is_handed_back.
 }
 
 rule HostReportsFeedRequestDone {

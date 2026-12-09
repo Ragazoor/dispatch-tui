@@ -120,23 +120,32 @@ pub(super) async fn serve_teardowns(
     let mut handles = Vec::new();
     for (_repo, rows) in by_repo {
         let runner = Arc::clone(&runner);
-        handles.push(tokio::task::spawn_blocking(move || {
-            rows.into_iter()
-                .map(|row| {
-                    let result = crate::dispatch::teardown_task(
-                        &row.repo_path,
-                        row.worktree.as_deref(),
-                        row.tmux_window.as_ref(),
-                        &*runner,
-                    );
-                    (row.id, result.map_err(|f| f.to_string()))
-                })
-                .collect::<Vec<_>>()
-        }));
+        let ids: Vec<FeedRequestId> = rows.iter().map(|row| row.id).collect();
+        handles.push((
+            ids,
+            tokio::task::spawn_blocking(move || {
+                rows.into_iter()
+                    .map(|row| {
+                        let result = crate::dispatch::teardown_task(
+                            &row.repo_path,
+                            row.worktree.as_deref(),
+                            row.tmux_window.as_ref(),
+                            &*runner,
+                        );
+                        (row.id, result.map_err(|f| f.to_string()))
+                    })
+                    .collect::<Vec<_>>()
+            }),
+        ));
     }
-    for handle in handles {
+    for (ids, handle) in handles {
         let Some(results) = crate::app_log::join_logged(handle, "feed request teardown").await
         else {
+            // Nothing was reported, so the rows are still running in the
+            // store: hand them back for the tick after the re-claim grace.
+            for id in ids {
+                served.forget(id);
+            }
             continue;
         };
         for (id, result) in results {
