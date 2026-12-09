@@ -505,11 +505,22 @@ impl TaskService {
             clippy::disallowed_methods,
             reason = "the closure above logs the error"
         )]
-        let recorded = match self
-            .db
-            .report_session_request_failed(id, reason, kind == SessionFailure::Conflict)
-            .await
-        {
+        let report = self
+            .send_report(
+                "failure report",
+                id.0,
+                self.session_deadline(request),
+                self.db.session_request_changes(),
+                || {
+                    self.db.report_session_request_failed(
+                        id,
+                        reason,
+                        kind == SessionFailure::Conflict,
+                    )
+                },
+            )
+            .await;
+        let recorded = match report {
             Ok(true) => reason.to_string(),
             Ok(false) => self
                 .db

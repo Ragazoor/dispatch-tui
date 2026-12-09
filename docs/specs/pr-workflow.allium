@@ -840,12 +840,15 @@ rule WrapUpRebase {
         --
         -- A REFUSED DONE REPORT (the row failed under this host, or the
         -- deadline passed before the report landed) leaves the rebase in
-        -- git and issues no token; nothing is rolled back. A done report that
-        -- gets no answer is sent once more (store-split.allium:
-        -- HostRepeatsSessionRequestDone). A done report this board refused to
-        -- send while it was not connected waits for the rows to be seeded and
-        -- is sent again until the deadline (dispatch.allium:
-        -- ALocallyRefusedReportWaitsForTheStore). A read of the task that
+        -- git and issues no token; nothing is rolled back. A done or failed
+        -- report that gets no answer is sent again until the deadline
+        -- (dispatch.allium: AnUnansweredReportIsSentUntilTheDeadline;
+        -- store-split.allium: HostRepeatsSessionRequestDone). A done or
+        -- failed report this board refused to send while it was not
+        -- connected waits for the rows to be seeded and is sent again until
+        -- the deadline (dispatch.allium:
+        -- ALocallyRefusedReportWaitsForTheStore), so a conflict found during
+        -- a reconnect still reaches the module. A read of the task that
         -- misses on incomplete rows waits for them the same way before any
         -- git step (dispatch.allium: AClaimedRowsTaskWaitsForTheStore).
         --

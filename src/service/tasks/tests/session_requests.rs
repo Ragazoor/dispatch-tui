@@ -506,6 +506,81 @@ async fn serve_reports_a_conflict_and_the_module_sets_the_sub_status() {
     );
 }
 
+/// `dispatch.allium: ALocallyRefusedReportWaitsForTheStore`, for a failure
+/// report: a conflict this board refused to report during a reconnect is
+/// sent again once the rows are seeded, and the module still sets Conflict.
+#[tokio::test]
+async fn a_conflict_refused_during_a_reconnect_still_sets_the_sub_status() {
+    let fx = fx();
+    let task = fx.running_task().await;
+    let rows = fx.rows.clone();
+    let svc = fx.svc(Arc::new(OnCall {
+        inner: DispatchScript::finish()
+            .no_remote()
+            .rebase_conflicts_in_stderr(&["foo.rs"])
+            .runner(),
+        needle: "rebase",
+        action: Mutex::new(Some(Box::new(move || rows.mark_unseeded()))),
+    }));
+    let id = asked(svc.request_wrap_up(task, WrapUpMode::Rebase).await.unwrap());
+    fx.caller
+        .fail_next("report_session_request_failed", InjectedFault::NotConnected);
+    let row = fx.row(id).await;
+    let served = tokio::spawn(async move { svc.serve_session_request(row).await });
+    while fx.caller.fault_pending("report_session_request_failed") {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        fx.row(id).await.state,
+        SessionRequestState::Running,
+        "nothing is sent while the rows are not seeded"
+    );
+    fx.rows.mark_seeded();
+
+    let served = served.await.unwrap();
+
+    let SessionOutcome::Failed(reason) = &served.outcome else {
+        panic!("expected Failed, got {served:?}");
+    };
+    assert!(reason.contains("foo.rs"), "{reason}");
+    assert_eq!(fx.row(id).await.state, SessionRequestState::Failed);
+    assert_eq!(
+        fx.db.get_task(task).await.unwrap().unwrap().sub_status,
+        SubStatus::Conflict
+    );
+}
+
+/// A failure report whose reply was lost landed: its resend is refused, as
+/// the row is failed already, and the host answers with the recorded reason.
+#[tokio::test]
+async fn a_failure_report_whose_reply_was_lost_keeps_the_recorded_reason() {
+    let fx = fx();
+    let task = fx.running_task().await;
+    let svc = fx.svc(
+        DispatchScript::finish()
+            .no_remote()
+            .rebase_conflicts_in_stderr(&["foo.rs"])
+            .shared_runner(),
+    );
+    let id = asked(svc.request_wrap_up(task, WrapUpMode::Rebase).await.unwrap());
+    fx.caller
+        .fail_next("report_session_request_failed", InjectedFault::ReplyLost);
+
+    let served = svc.serve_session_request(fx.row(id).await).await;
+
+    let SessionOutcome::Failed(reason) = &served.outcome else {
+        panic!("expected Failed, got {served:?}");
+    };
+    assert!(reason.contains("foo.rs"), "{reason}");
+    let row = fx.row(id).await;
+    assert_eq!(row.state, SessionRequestState::Failed);
+    assert_eq!(row.reason.as_deref(), Some(reason.as_str()));
+    assert_eq!(
+        svc.get_task(task).await.unwrap().sub_status,
+        SubStatus::Conflict
+    );
+}
+
 /// Any other failure — a dirty primary worktree here — is reported with
 /// conflict = false, so the task is NOT flagged: there was never a rebase to
 /// conflict.
@@ -931,7 +1006,7 @@ async fn a_rebase_finishing_past_the_deadline_is_reported_failed_but_still_rebas
     assert_eq!(row.reason.as_deref(), Some("deadline passed"));
 }
 
-/// A done report that got no answer is sent once more: the module accepts a
+/// A done report that got no answer is sent again: the module accepts a
 /// repeat of a report that already landed (`HostRepeatsSessionRequestDone`).
 #[tokio::test]
 async fn an_unanswered_done_report_is_sent_again() {
@@ -950,7 +1025,7 @@ async fn an_unanswered_done_report_is_sent_again() {
 
 /// `dispatch.allium: ALocallyRefusedReportWaitsForTheStore`, for the done
 /// report of a rebase: a report this board refused to send waits for seeded
-/// rows and does not use up the one resend.
+/// rows and is sent again.
 #[tokio::test]
 async fn a_done_report_refused_locally_is_sent_again() {
     let fx = fx();
@@ -958,11 +1033,7 @@ async fn a_done_report_refused_locally_is_sent_again() {
     let task = fx.running_task().await;
     let svc = fx.svc(DispatchScript::finish().no_remote().shared_runner());
     let id = asked(svc.request_wrap_up(task, WrapUpMode::Rebase).await.unwrap());
-    for fault in [
-        InjectedFault::NotConnected,
-        InjectedFault::NotConnected,
-        InjectedFault::Unsent,
-    ] {
+    for fault in [InjectedFault::NotConnected, InjectedFault::NotConnected] {
         fx.caller.fail_next("report_session_request_done", fault);
     }
 

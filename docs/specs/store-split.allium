@@ -1100,9 +1100,9 @@ rule HostRepeatsDispatchedReport {
         -- already dispatched is accepted with no further writes — not the
         -- row, the task, the epic rollup or the timer — whatever the clock
         -- says now. It is what lets the host settle a dispatched report that
-        -- ended in a transport error by simply sending it once more
-        -- (dispatch.allium: DispatchRequestServing, "A report that ends in a
-        -- transport error"). A report naming a different worktree or window,
+        -- ended in a transport error by sending it again
+        -- (dispatch.allium: AnUnansweredReportIsSentUntilTheDeadline). A
+        -- report naming a different worktree or window,
         -- or on a row that failed, is still refused.
 }
 
@@ -1125,6 +1125,11 @@ rule HostReportsDispatchFailed {
         -- ProvisioningStopsAtTheDeadline). The claim is released by
         -- ReleaseClaimOfFailedRequest, the same rule every failure uses.
         -- Also cancels the request's scheduled timer.
+        --
+        -- A REPEATED FAILURE REPORT IS REFUSED: the row is failed by then. A
+        -- host whose failure report got no answer sends it again
+        -- (dispatch.allium: AnUnansweredReportIsSentUntilTheDeadline) and,
+        -- on the refusal, reads the reason the row recorded.
 }
 
 rule DispatchRequestTimesOut {
@@ -1472,6 +1477,13 @@ rule HostReportsSessionRequestFailed {
         -- A failed exit_session or close row (the teardown failed) does NOT
         -- revert the close (W5, X1): the task stays Done or Review, and the
         -- row records the reason.
+        --
+        -- A REPEATED FAILURE REPORT IS REFUSED, as for
+        -- HostReportsDispatchFailed: the host resends one that got no answer,
+        -- or that its own board refused during a reconnect (dispatch.allium:
+        -- AnUnansweredReportIsSentUntilTheDeadline,
+        -- ALocallyRefusedReportWaitsForTheStore), so a conflict reported
+        -- during a reconnect still sets the Conflict sub_status.
 }
 
 rule RequestExitSession {

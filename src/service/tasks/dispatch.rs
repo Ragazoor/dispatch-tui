@@ -251,12 +251,10 @@ impl TaskService {
         self.report_failure(&request, &reason, false).await
     }
 
-    /// `dispatch.allium: AnUnansweredReportIsSentOnceMore` and
+    /// `dispatch.allium: AnUnansweredReportIsSentUntilTheDeadline` and
     /// `ALocallyRefusedReportWaitsForTheStore`: send a host report until the
-    /// module answers it. A send that got no answer is repeated once; a send
-    /// this board refused itself waits for the rows to be seeded and is
-    /// repeated until `deadline`. `changes` wakes the wait; take it before
-    /// the first send.
+    /// module answers it or `deadline` passes. `changes` wakes the waits;
+    /// take it before the first send.
     pub(super) async fn send_report<F, Fut>(
         &self,
         what: &str,
@@ -269,30 +267,44 @@ impl TaskService {
         F: Fn() -> Fut,
         Fut: std::future::Future<Output = anyhow::Result<bool>>,
     {
-        let mut resent_unanswered = false;
         loop {
             let error = match send().await {
                 Err(error) => error,
                 answered => return answered,
             };
-            if NotConnected::is(&error) {
+            let waited = if NotConnected::is(&error) {
                 tracing::info!(
                     request,
                     "the {what} was not sent; waiting for the store: {error:#}"
                 );
-                if !self.wait_for_seeded_rows(deadline, &mut changes).await {
-                    return Err(error);
-                }
-            } else if resent_unanswered {
-                return Err(error);
+                self.wait_for_seeded_rows(deadline, &mut changes).await
             } else {
-                resent_unanswered = true;
                 tracing::warn!(
                     request,
-                    "a host report got no answer, sending it again: {what}: {error:#}"
+                    "the {what} got no answer; sending it again once the store moves: {error:#}"
                 );
+                self.wait_for_rows_to_move(deadline, &mut changes).await
+            };
+            if !waited {
+                return Err(error);
             }
         }
+    }
+
+    /// Wait until the rows change at least once and are then seeded: `true`,
+    /// or `false` once `deadline` has passed first.
+    async fn wait_for_rows_to_move(
+        &self,
+        deadline: chrono::DateTime<chrono::Utc>,
+        changes: &mut tokio::sync::watch::Receiver<u64>,
+    ) -> bool {
+        let Ok(left) = (deadline - self.clock.now()).to_std() else {
+            return false;
+        };
+        matches!(
+            tokio::time::timeout(left, changes.changed()).await,
+            Ok(Ok(()))
+        ) && self.wait_for_seeded_rows(deadline, changes).await
     }
 
     /// `dispatch.allium: AClaimedRowsTaskWaitsForTheStore`: read the task a
@@ -413,7 +425,16 @@ impl TaskService {
             );
         }
         let id = request.id;
-        let recorded = match self.db.report_dispatch_failed(id, reason).await {
+        let report = self
+            .send_report(
+                "failure report",
+                id.0,
+                request.deadline,
+                self.db.dispatch_request_changes(),
+                || self.db.report_dispatch_failed(id, reason),
+            )
+            .await;
+        let recorded = match report {
             Ok(true) => reason.to_string(),
             Ok(false) => self
                 .row_reason(id)

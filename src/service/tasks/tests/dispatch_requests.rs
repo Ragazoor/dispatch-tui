@@ -507,6 +507,82 @@ async fn serve_reports_a_provisioning_failure_and_the_module_releases_the_claim(
     assert!(stored.tmux_window.is_none());
 }
 
+/// `dispatch.allium: ALocallyRefusedReportWaitsForTheStore`, for the failure
+/// report: one this board refused itself is sent again once the rows are
+/// seeded, so the module fails the row and releases the claim now, not at
+/// the backstop.
+#[tokio::test]
+async fn a_failure_report_refused_locally_is_sent_again() {
+    let fx = fx();
+    let (task, _repo) = fx.backlog_task(None).await;
+    let svc = fx.svc(
+        DispatchScript::dispatch()
+            .fails_at(Step::NewWindow)
+            .shared_runner(),
+    );
+    let id = requested(
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
+    );
+    fx.caller
+        .fail_next("report_dispatch_failed", InjectedFault::NotConnected);
+
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
+
+    let ServedDispatch::Failed(reason) = outcome else {
+        panic!("expected Failed, got {outcome:?}");
+    };
+    let row = fx.row(id).await;
+    assert_eq!(row.state, DispatchRequestState::Failed);
+    assert_eq!(row.reason.as_deref(), Some(reason.as_str()));
+    assert_eq!(
+        fx.db.get_task(task.id).await.unwrap().unwrap().status,
+        TaskStatus::Backlog,
+        "the module released the claim"
+    );
+}
+
+/// A failure report whose reply was lost landed: its resend is refused, as
+/// the row is failed already, and the host answers with the reason the row
+/// recorded.
+#[tokio::test]
+async fn a_failure_report_whose_reply_was_lost_keeps_the_recorded_reason() {
+    let fx = fx();
+    let (task, _repo) = fx.backlog_task(None).await;
+    let svc = fx.svc(
+        DispatchScript::dispatch()
+            .fails_at(Step::NewWindow)
+            .shared_runner(),
+    );
+    let id = requested(
+        svc.request_dispatch(
+            task.id,
+            DispatchOrigin::User,
+            Some(DispatchMode::Dispatch),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap(),
+    );
+    fx.caller
+        .fail_next("report_dispatch_failed", InjectedFault::ReplyLost);
+
+    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
+
+    let ServedDispatch::Failed(reason) = outcome else {
+        panic!("expected Failed, got {outcome:?}");
+    };
+    let row = fx.row(id).await;
+    assert_eq!(row.state, DispatchRequestState::Failed);
+    assert_eq!(row.reason.as_deref(), Some(reason.as_str()));
+}
+
 // ===========================================================================
 // ProvisioningStopsAtTheDeadline
 // ===========================================================================
@@ -1080,38 +1156,122 @@ async fn a_lost_reply_to_a_recorded_report_keeps_the_dispatch() {
     );
 }
 
-/// The report never reached the module: the row is still provisioning, so the
-/// host sends it once more, and the retry lands.
+/// Serve a request whose provisioning succeeds on a spawned task, with
+/// `faults` queued on `report_dispatch_provisioned`. The test moves the
+/// store with `during` until they are all consumed and with `after` once
+/// they are: the host waits for the rows to move before it resends
+/// (`dispatch.allium: AnUnansweredReportIsSentUntilTheDeadline`).
+async fn serve_through_report_faults(
+    fx: &Fx,
+    task: &Task,
+    faults: &[InjectedFault],
+    during: impl Fn(&Fx),
+    after: impl Fn(&Fx),
+) -> (ServedDispatch, DispatchRequestId, Arc<MockProcessRunner>) {
+    let id = requested(
+        fx.svc(MockProcessRunner::unused())
+            .request_dispatch(
+                task.id,
+                DispatchOrigin::User,
+                Some(DispatchMode::Dispatch),
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap(),
+    );
+    let runner = Arc::new(script_with_spare_teardown());
+    let svc = fx.svc(runner.clone());
+    let row = fx.row(id).await;
+    for fault in faults {
+        fx.caller.fail_next("report_dispatch_provisioned", *fault);
+    }
+    let served = tokio::spawn(async move { svc.serve_dispatch_request(row).await });
+    while fx.caller.fault_pending("report_dispatch_provisioned") {
+        tokio::task::yield_now().await;
+        during(fx);
+    }
+    after(fx);
+    (served.await.unwrap(), id, runner)
+}
+
+/// A reconnect: the rows drop and are seeded again.
+fn reconnect(fx: &Fx) {
+    fx.rows.mark_unseeded();
+    fx.rows.mark_seeded();
+}
+
+/// The report never reached the module: the row is still provisioning, so
+/// the host sends it again once the store has moved, and the resend lands.
 #[tokio::test]
-async fn an_unsent_report_is_retried_once() {
+async fn an_unsent_report_is_sent_again_after_a_reconnect() {
     let fx = fx();
     let (task, _repo) = fx.backlog_task(None).await;
 
     let (outcome, id, runner) =
-        serve_with_report_faults(&fx, &task, &[InjectedFault::Unsent]).await;
+        serve_through_report_faults(&fx, &task, &[InjectedFault::Unsent], |_| {}, reconnect).await;
 
     assert!(
         matches!(outcome, ServedDispatch::Dispatched(_)),
-        "the retried report lands, got {outcome:?}"
+        "the resent report lands, got {outcome:?}"
     );
     assert_eq!(fx.row(id).await.state, DispatchRequestState::Dispatched);
     assert!(!killed_a_window(&runner), "{:?}", runner.flattened_calls());
 }
 
-/// Both sends fail: the host cannot learn the outcome, so it tears down what
-/// it made and reports the failure, which the module accepts while the row
-/// is still provisioning.
+/// The first send lands, its reply is lost, and the resend made inside the
+/// same outage gets no answer either: the host keeps resending across the
+/// reconnect instead of tearing down an agent the module holds as
+/// dispatched.
 #[tokio::test]
-async fn a_report_that_fails_twice_is_torn_down_and_failed() {
+async fn reports_unanswered_through_an_outage_are_resent_until_one_lands() {
     let fx = fx();
     let (task, _repo) = fx.backlog_task(None).await;
 
-    let (outcome, id, runner) =
-        serve_with_report_faults(&fx, &task, &[InjectedFault::Unsent, InjectedFault::Unsent]).await;
+    let (outcome, id, runner) = serve_through_report_faults(
+        &fx,
+        &task,
+        &[
+            InjectedFault::ReplyLost,
+            InjectedFault::Unsent,
+            InjectedFault::Unsent,
+        ],
+        reconnect,
+        reconnect,
+    )
+    .await;
 
     assert!(
-        matches!(outcome, ServedDispatch::Failed(_)),
-        "expected Failed, got {outcome:?}"
+        matches!(outcome, ServedDispatch::Dispatched(_)),
+        "the agent is kept, got {outcome:?}"
+    );
+    assert_eq!(fx.row(id).await.state, DispatchRequestState::Dispatched);
+    assert!(!killed_a_window(&runner), "{:?}", runner.flattened_calls());
+}
+
+/// No resend is answered before the row's deadline: the host cannot learn the
+/// outcome, so it tears down what it made and reports the failure, which the
+/// module accepts while the row is still provisioning.
+#[tokio::test]
+async fn a_report_unanswered_until_the_deadline_is_torn_down_and_failed() {
+    let fx = fx();
+    let (task, _repo) = fx.backlog_task(None).await;
+
+    let (outcome, id, runner) = serve_through_report_faults(
+        &fx,
+        &task,
+        &[InjectedFault::Unsent],
+        |_| {},
+        |fx| {
+            // Far past any row's deadline.
+            fx.clock.advance(chrono::Duration::days(1));
+            reconnect(fx);
+        },
+    )
+    .await;
+
+    assert!(
+        matches!(&outcome, ServedDispatch::Failed(r) if r == crate::dispatch::DEADLINE_PASSED),
+        "expected deadline passed, got {outcome:?}"
     );
     assert_eq!(fx.row(id).await.state, DispatchRequestState::Failed);
     assert!(killed_a_window(&runner), "{:?}", runner.flattened_calls());
@@ -1119,35 +1279,6 @@ async fn a_report_that_fails_twice_is_torn_down_and_failed() {
         fx.db.get_task(task.id).await.unwrap().unwrap().status,
         TaskStatus::Backlog
     );
-}
-
-/// `dispatch.allium: ALocallyRefusedReportWaitsForTheStore`: a report this
-/// board refused to send did not reach the module, so it does not use up the
-/// one resend a report that got no answer has. Two local refusals and one
-/// unsent send still end with the agent kept.
-#[tokio::test]
-async fn a_report_refused_locally_does_not_use_up_the_resend() {
-    let fx = fx();
-    fx.rows.mark_seeded();
-    let (task, _repo) = fx.backlog_task(None).await;
-
-    let (outcome, id, runner) = serve_with_report_faults(
-        &fx,
-        &task,
-        &[
-            InjectedFault::NotConnected,
-            InjectedFault::NotConnected,
-            InjectedFault::Unsent,
-        ],
-    )
-    .await;
-
-    assert!(
-        matches!(outcome, ServedDispatch::Dispatched(_)),
-        "a local refusal keeps the agent, got {outcome:?}"
-    );
-    assert_eq!(fx.row(id).await.state, DispatchRequestState::Dispatched);
-    assert!(!killed_a_window(&runner), "{:?}", runner.flattened_calls());
 }
 
 /// Serve `id` on a spawned task with one local refusal queued on the

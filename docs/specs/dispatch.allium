@@ -130,36 +130,49 @@ contract DispatchRequestServing {
         -- HostClaimsDispatch). The retry ends when the row stops being
         -- requested — claimed, or failed by the backstop at its deadline.
 
-    @invariant AnUnansweredReportIsSentOnceMore
+    @invariant AnUnansweredReportIsSentUntilTheDeadline
         -- == A report that ends in a transport error ==
-        -- A dispatched report that gets no answer may or may not have been
-        -- recorded. The host sends it once more: the module accepts a repeat
-        -- of a report that already landed and changes nothing
-        -- (store-split.allium: HostRepeatsDispatchedReport), so an accepted
-        -- retry means the agent is kept, whichever send landed. A refused
-        -- retry is a refused report (below): the host tears down and reports
-        -- the failure. A retry that also gets no answer leaves the outcome
-        -- unknown; the host tears down and reports the failure, which the
-        -- module accepts while the row is still provisioning.
+        -- A host report that gets no answer may or may not have been
+        -- recorded, and the outage that lost the answer usually lasts longer
+        -- than one immediate retry. The host waits for this board's rows to
+        -- move (a drop, a reseed, or any row arriving, the report's own
+        -- effect included) and then for them to be seeded, and sends the
+        -- report again, as often as it gets no answer, until the row's
+        -- deadline. Every resend is safe: the module accepts a repeat of a
+        -- dispatched or done report that already landed and changes nothing
+        -- (store-split.allium: HostRepeatsDispatchedReport,
+        -- HostRepeatsSessionRequestDone), so an accepted resend means the
+        -- agent is kept, whichever send landed; a repeated failure report
+        -- is refused, and the host reads the row's recorded reason. A refused
+        -- resend of a dispatched report is a refused report (below): the
+        -- host tears down and reports the failure. At the deadline the
+        -- outcome is still unknown; the host tears down and reports the
+        -- failure, which the module accepts while the row is still
+        -- provisioning and its backstop records otherwise.
         --
-        -- A report this board refused to send is not one that got no answer
-        -- (ALocallyRefusedReportWaitsForTheStore below), and does not use up
-        -- the one resend.
+        -- Waiting for the rows to move, not resending at once, keeps a dead
+        -- socket whose drop has not been noticed yet from spinning the host
+        -- through failed sends.
 
     @invariant ALocallyRefusedReportWaitsForTheStore
         -- == A report this board refused to send ==
-        -- A dispatched report that this board refused itself, because it was
+        -- A host report that this board refused itself, because it was
         -- not connected or its rows were not seeded (sync.allium:
         -- AWriteWithNoConnectionIsRefused), certainly did not reach the
         -- module. Provisioning takes seconds, and a reconnect in that time is
         -- ordinary, so the refusal never tears the agent down. The host waits
         -- until the rows are seeded again and sends the report once more, as
         -- often as it is refused this way, until the row's deadline. Only an
-        -- answer from the module (above) or the deadline passing ends it; at
+        -- answer from the module or the deadline passing ends it; at
         -- the deadline the host tears down and reports "deadline passed",
         -- which the module's backstop records if that report is refused too.
-        -- The done report of a rebase (pr-workflow.allium: WrapUpRebase)
-        -- follows the same rule.
+        --
+        -- This and AnUnansweredReportIsSentUntilTheDeadline hold for every
+        -- report a host makes on a dispatch or session request: the
+        -- dispatched and failed reports here, and the done and failed reports
+        -- of a session request (pr-workflow.allium: WrapUpRebase,
+        -- ExitSessionTeardown). A rebase conflict reported during a reconnect
+        -- still reaches the module, so the task gets its Conflict sub-status.
 
     @invariant AClaimedRowsTaskWaitsForTheStore
         -- == A task read that says nothing ==
