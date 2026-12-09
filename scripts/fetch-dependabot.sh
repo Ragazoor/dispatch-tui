@@ -28,14 +28,9 @@ if [[ -f "$SCRIPT_DIR/repos.conf" ]]; then
   # shellcheck source=repos.conf
   source "$SCRIPT_DIR/repos.conf"
 fi
-declare -A seen_repo=()
-unique_repos=()
-for repo in ${REPOS[@]+"${REPOS[@]}"}; do
-  [[ -n "${seen_repo[$repo]+x}" ]] && continue
-  seen_repo[$repo]=1
-  unique_repos+=("$repo")
-done
-REPOS=(${unique_repos[@]+"${unique_repos[@]}"})
+if [[ ${#REPOS[@]} -gt 0 ]]; then
+  mapfile -t REPOS < <(printf '%s\n' "${REPOS[@]}" | awk '!seen[$0]++')
+fi
 
 # Bot logins: edit bots.conf in the same directory (SSOT, shared with
 # fetch-reviews.sh). An absent or empty BOT_AUTHORS falls back to
