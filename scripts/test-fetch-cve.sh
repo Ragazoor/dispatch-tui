@@ -20,6 +20,8 @@
 #   - a repo whose GraphQL and PR-list calls fail still emits every alert,
 #     unlinked, and says so on stderr
 #   - a PR list that hits its limit warns on stderr
+#   - fetch-cve, fetch-security and fetch-dependabot read a repo listed twice
+#     in repos.conf once, so no external_id repeats
 #
 # Run from the repo root:  bash scripts/test-fetch-cve.sh
 # Exits 0 on success, non-zero with a diagnostic on the first failed assertion.
@@ -117,6 +119,12 @@ JSON
   exit 0
 fi
 
+if [[ "$args" == "api /repos/"* ]]; then
+  repo="${args#api /repos/}"
+  echo "${repo%% *}"
+  exit 0
+fi
+
 echo "stub gh: unexpected args: $args" >&2
 exit 1
 STUB
@@ -209,5 +217,15 @@ assert "fetch-security items declare url_type security_alert and carry no fix li
 grep -q "acme/broken" "$WORKDIR/err" || fail "fetch-security.sh must warn on stderr naming an unreadable repo"
 grep -q -- '--paginate.*acme/app/dependabot/alerts' "$WORKDIR/gh-args.log" ||
   fail "fetch-security.sh must fetch every page of alerts"
+
+# A repo listed twice in repos.conf is read once: a repeated external_id
+# refuses the whole emission (feeds.allium: EveryItemHasItsOwnId).
+cp "$SCRIPT_DIR/fetch-dependabot.sh" "$WORKDIR/fetch-dependabot.sh"
+echo 'REPOS=("acme/app" "acme/app")' >"$WORKDIR/repos.conf"
+for script in fetch-cve fetch-security fetch-dependabot; do
+  output="$(PATH="$WORKDIR:$PATH" bash "$WORKDIR/$script.sh" 2>"$WORKDIR/err")"
+  assert "$script reads a repeated repo once" \
+    'length > 0 and ([.[].external_id] | length) == ([.[].external_id] | unique | length)'
+done
 
 echo "test-fetch-cve: OK"

@@ -26,6 +26,14 @@ if [[ -f "$SCRIPT_DIR/repos.conf" ]]; then
   # shellcheck source=repos.conf
   source "$SCRIPT_DIR/repos.conf"
 fi
+declare -A seen_repo=()
+unique_repos=()
+for repo in ${REPOS[@]+"${REPOS[@]}"}; do
+  [[ -n "${seen_repo[$repo]+x}" ]] && continue
+  seen_repo[$repo]=1
+  unique_repos+=("$repo")
+done
+REPOS=(${unique_repos[@]+"${unique_repos[@]}"})
 # ---------------------------------------------------------------------------
 
 # The bots whose PRs may be linked as an alert's fix: Dependabot always, plus

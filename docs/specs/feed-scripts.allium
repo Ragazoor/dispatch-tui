@@ -27,7 +27,12 @@
 -- The `.conf` files:
 --   - repos.conf     REPOS, the "<org>/<repo>" list. Read by fetch-cve.sh,
 --                    fetch-security.sh, fetch-dependabot.sh and the
---                    repo-scoped passes of fetch-reviews.sh.
+--                    repo-scoped passes of fetch-reviews.sh. fetch-cve.sh,
+--                    fetch-security.sh and fetch-dependabot.sh read a repo
+--                    listed twice once, keeping the first: a repeated
+--                    external_id would refuse the whole emission
+--                    (feeds.allium: EveryItemHasItsOwnId). Pinned by
+--                    scripts/test-fetch-cve.sh.
 --   - org.conf       ORGS. Read only by fetch-reviews.sh's org-scoped pass.
 --   - teams.conf     TEAMS, "<org>/<team-slug>" entries. Read only by
 --                    fetch-reviews.sh's team pass.
