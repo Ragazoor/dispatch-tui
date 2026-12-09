@@ -3914,8 +3914,9 @@ surface AgentTreeCompanionPane {
         -- becoming `src` and `src/tui`), it moves to the row for its
         -- deepest path (`tui`). Only when that row is hidden under a
         -- collapsed directory does the cursor go to the first row. Where a
-        -- file and a folder share a name, both stand at the same path; the
-        -- cursor keeps the kind of row it was on, file or folder.
+        -- file and a folder already share a name, both stand at the same
+        -- path; a split or merge above them keeps the cursor on the kind of
+        -- row it was on, file or folder.
         --
         -- No key moves the cursor off the tree either: h or Left on a closed
         -- top-level row has no parent to step out to, so it does nothing and
@@ -4333,8 +4334,10 @@ surface AgentTreeCompanionPane {
         -- processes can see the file.
         --
         -- It is not durable state and nothing reads it back after the tree
-        -- exits: KillAgentTreeDiffPaneWithItsTree empties the set, so a file
-        -- left behind by a killed renderer describes nothing. A fresh renderer
+        -- exits: KillAgentTreeDiffPaneWithItsTree empties the set, unless a
+        -- newer renderer has marked the diff pane as its own and the set is
+        -- that renderer's now, so a file left behind by a killed renderer
+        -- describes nothing. A fresh renderer
         -- writes the whole branch, with no fork point yet, as the selection
         -- at startup, before the diff pane can be split, so a stale selection
         -- or a stale fork point is never read either. The fork point follows

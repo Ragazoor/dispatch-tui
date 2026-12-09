@@ -12,8 +12,9 @@
 //! two processes can see the file, and it is what makes the tree's row markers
 //! unable to disagree with the pane below them (`NodeDiffOpenMatchesOpenSet`).
 //!
-//! Nothing here is durable state. The tree empties the set when it exits, so a
-//! file left behind by a killed renderer describes nothing. A missing file is
+//! Nothing here is durable state. The tree empties the set when it exits,
+//! unless a newer tree has taken the diff pane over and the set is that tree's,
+//! so a file left behind by a killed renderer describes nothing. A missing file is
 //! "nothing open"; a file that does not parse is an error the diff pane shows
 //! (`RefreshAgentTreeDiff`), never read as something the user did not open.
 

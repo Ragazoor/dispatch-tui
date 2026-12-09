@@ -484,7 +484,7 @@ pub(crate) fn give_terminal_back(wait: std::time::Duration) {
         )]
         let _ = (
             disable_raw_mode(),
-            execute!(io::stdout(), LeaveAlternateScreen),
+            execute!(io::stdout(), LeaveAlternateScreen, crossterm::cursor::Show),
         );
         #[expect(
             clippy::let_underscore_must_use,
