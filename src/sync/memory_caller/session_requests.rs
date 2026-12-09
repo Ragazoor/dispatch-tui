@@ -408,8 +408,7 @@ impl MemoryReducerCaller {
         let epic_id = self.route_to_repo_group(tables, closed.epic_id, &closed.repo_path);
         let successor = module::phoenix_successor(closed, epic_id, stamp, &self.sender);
         let actor = module::system_actor(module::SYSTEM_SCHEDULE);
-        self.write_task_copied_from(tables, successor, &actor, closed)
-            .is_ok()
+        self.write_task(tables, successor, &actor).is_ok()
     }
 
     pub(super) fn apply_fail_interrupted_session_requests(

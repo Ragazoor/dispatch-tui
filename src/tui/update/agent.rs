@@ -780,7 +780,7 @@ impl App {
             )
         });
         if let Some(task) = self.find_task_mut(id) {
-            task.tmux_window = Some(tmux_window);
+            task.tmux_window = Some(tmux_window.clone());
             task.status = TaskStatus::Running;
             task.sub_status = SubStatus::Active;
             // Match DispatchTask: seed last_pre_tool_use_at so the tick
@@ -790,7 +790,8 @@ impl App {
             // cannot clobber a hook-written stamp.
             let seed_at = chrono::Utc::now();
             task.last_pre_tool_use_at = Some(seed_at);
-            let fields = crate::tui::commands::PersistFields::from_task(task, actor).resuming();
+            let fields =
+                crate::tui::commands::PersistFields::from_task(task, actor).resuming(tmux_window);
             self.sync_board_selection();
             self.status
                 .set(format!("{} resumed", self.board.task_label(id)));

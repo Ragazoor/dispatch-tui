@@ -1407,35 +1407,6 @@ async fn close_task_respawns_a_phoenix_task() {
     assert!(successor.phoenix);
 }
 
-/// `tasks.allium: ModelIsAKnownAlias`: the successor's copied model is not
-/// re-judged, so a recurring task stored before the rule with an unknown
-/// model keeps recurring.
-#[tokio::test]
-async fn close_task_respawns_a_phoenix_task_stored_with_an_unknown_model() {
-    let (caller, _rows) = caller();
-    let task = dispatched_task_in(
-        &caller,
-        bindings::Task {
-            phoenix: true,
-            ..blank_task()
-        },
-    )
-    .await;
-    if let Some(row) = caller.lock().tasks.get_mut(&task.0) {
-        row.model = "gpt-9".into();
-    }
-
-    assert!(close(&caller, task).await.won());
-
-    // The board cannot read the unknown alias, so the rows are read here.
-    let tables = caller.lock();
-    assert!(!tables.tasks[&task.0].phoenix, "the flag moved");
-    assert!(tables
-        .tasks
-        .values()
-        .any(|t| t.id != task.0 && t.status == "backlog" && t.phoenix && t.model == "gpt-9"));
-}
-
 #[tokio::test]
 async fn close_task_on_a_missing_task_is_refused() {
     let (caller, _rows) = caller();

@@ -75,7 +75,7 @@ impl PersistFields {
             status: task.status,
             sub_status: task.sub_status,
             worktree: task.worktree.clone(),
-            tmux_window: task.tmux_window.clone(),
+            tmux_window: None,
             host: task.host.clone(),
             url: task.url.clone(),
             sort_order: task.sort_order,
@@ -124,8 +124,10 @@ impl PersistFields {
     }
 
     /// Send the status, sub_status and window a resume sets, and none of the
-    /// board's other fields, which can be older than the store's.
-    pub fn resuming(self) -> Self {
+    /// board's other fields, which can be older than the store's. The window
+    /// write is a new launch (`core.allium: Agent.window_launch`).
+    pub fn resuming(mut self, window: TmuxWindow) -> Self {
+        self.tmux_window = Some(window);
         self.without_board_copies()
     }
 

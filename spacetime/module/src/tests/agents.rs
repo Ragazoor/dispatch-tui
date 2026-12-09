@@ -402,7 +402,7 @@ fn a_patch_names_session_facts_for_the_agent() {
         title: Some("x".into()),
         ..TaskPatch::default()
     }));
-    let applied = apply_session_patch(blank_agent(), &patch, false);
+    let applied = apply_session_patch(blank_agent(), &patch);
     assert_eq!(applied.tmux_window, "task-1");
     assert_eq!(applied.last_pre_tool_use_at, "2026-10-16 12:00:00");
     assert_eq!(applied.live_subagents, 3);

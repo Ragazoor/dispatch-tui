@@ -498,14 +498,8 @@ use super::*;
 /// (`agent-health.allium: DetectCrashedAgent`). A board on an older build
 /// calls the reducers with the wrong arguments.
 ///
-/// Bumped: a write that repeats the window the agent holds, with no move into
-/// running, no longer counts a launch (`core.allium: Agent.window_launch`),
-/// and a phoenix successor's copied model is judged against its predecessor's
-/// (`tasks.allium: ModelIsAKnownAlias`). A board on an older build mirrors
-/// the old count and drops the successor the store writes.
-///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 91;
+pub const RULES_VERSION: i64 = 90;
 
 /// The rules version that trims the task changes a store kept from before
 /// `TaskChangesKeepTheNewest` held: a store stamped with anything older has

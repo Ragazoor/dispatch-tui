@@ -987,8 +987,49 @@ async fn a_late_window_gone_after_a_resume_onto_the_held_name_leaves_the_agent()
     assert!(!app.is_crashed(id));
 }
 
-/// A generic persist of a running card repeats its window; a crash seen
-/// before it still lands.
+/// `dispatch.allium: RetryResume`: a stale running agent is resumed into a
+/// window of the same name while the store still names the old one. A tick's
+/// `WindowGone` from before the retry does not crash the resumed agent.
+#[tokio::test]
+async fn a_late_window_gone_after_a_retry_resume_leaves_the_agent() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Running)
+                .sub_status(models::SubStatus::Stale),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    let late = seen_by_tick(&mut app, id);
+
+    app.update(Message::Task(
+        crate::tui::messages::TaskMessage::RetryResume(id),
+    ));
+    let cmds = app.update(Message::Task(crate::tui::messages::TaskMessage::Resumed {
+        id,
+        tmux_window: window.clone(),
+    }));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id, late),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.sub_status, models::SubStatus::Active);
+    assert_eq!(stored.tmux_window, Some(window));
+    assert!(!app.is_crashed(id));
+}
+
+/// A generic persist of a running card sends no window, so the launch stays
+/// and a crash seen before it still lands.
 #[tokio::test]
 async fn a_crash_seen_before_a_running_cards_persist_still_lands() {
     let (rt, mut app) = test_runtime().await;
@@ -1006,6 +1047,7 @@ async fn a_crash_seen_before_a_running_cards_persist_still_lands() {
     app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
     dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
     let seen = seen_by_tick(&mut app, id);
+    let before = seen_in_store(&rt, id).await;
     let card = app.tasks().iter().find(|t| t.id == id).unwrap().clone();
     assert_eq!(card.tmux_window, Some(window));
     dispatch_one(
@@ -1016,6 +1058,11 @@ async fn a_crash_seen_before_a_running_cards_persist_still_lands() {
         )),
     )
     .await;
+    assert_eq!(
+        seen_in_store(&rt, id).await,
+        before,
+        "a generic persist is no launch"
+    );
 
     let cmds = app.update(Message::Task(
         crate::tui::messages::TaskMessage::WindowGone(id, seen),

@@ -1472,22 +1472,6 @@ fn memory_caller_matches_the_real_reducers() {
         assert_eq!(crash_real, crash_mem, "crash for another window");
         compare_task(task_id_real.0);
 
-        // A running row's persist that repeats the held window is no launch
-        // (`core.allium: Agent.window_launch`), so a check issued before it
-        // still names the live launch.
-        let launch_before = seen_real(&held).launch;
-        let repeat = || bindings::TaskPatch {
-            tmux_window: Some(held.as_str().to_string()),
-            title: Some("repeat".into()),
-            ..blank_task_patch()
-        };
-        real.patch_task(task_id_real, repeat(), "operator".to_string()).await.unwrap().applied().unwrap();
-        wait_for!(rows_real.task(task_id_real).is_some_and(|t| t.title == "repeat"));
-        mem.patch_task(task_id_mem, repeat(), "operator".to_string()).await.unwrap().applied().unwrap();
-        compare_task(task_id_real.0);
-        assert_eq!(seen_real(&held).launch, launch_before, "a repeat is no launch");
-        assert_eq!(seen_mem(&held).launch, seen_real(&held).launch);
-
         // A live subagent and a deferred Stop, for the crash to void.
         real.subagent_start(
             task_id_real,

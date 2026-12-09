@@ -2721,9 +2721,7 @@ rule ModelIsAKnownAlias {
     -- patch, a feed ingest, a respawn. A restore (a seed) brings its rows
     -- back as they were and is not judged, as in BaseBranchIsABranchName.
     -- model_changed is true for an insert and for a write whose model
-    -- differs from the stored row's. A phoenix successor is the one insert
-    -- judged against another row: it copies its predecessor's model, so
-    -- model_changed compares with that.
+    -- differs from the stored row's.
     when: TaskModelWriteRequested(written, model_changed)
 
     requires: not model_changed or written.model = null or written.model in core/TaskModel
@@ -2745,10 +2743,11 @@ rule ModelIsAKnownAlias {
         -- opus, fable)", which reaches an MCP caller as invalid params. The
         -- empty value is null, and always passes. An unchanged stored value
         -- is not re-judged, so a row stored before the rule stays writable;
-        -- a phoenix successor copies its predecessor's model, which is not
-        -- re-judged either, so a recurring task stored with an unknown one
-        -- keeps recurring (PhoenixRespawn). Unlike BaseBranchIsABranchName:
-        -- an unknown model still launches, a refused base branch does not.
+        -- a phoenix successor copies its predecessor's model, so a
+        -- predecessor stored with an unknown one gets no successor, and its
+        -- close still completes (PhoenixRespawn). Such a predecessor is
+        -- already unreadable on every board, whose model list is this one,
+        -- so a successor could never be dispatched either.
 }
 
 rule BatchSubStatusPatchSkipsIllegalEntries {
