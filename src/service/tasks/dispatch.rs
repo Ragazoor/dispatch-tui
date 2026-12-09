@@ -238,7 +238,7 @@ impl TaskService {
                 .await
                 .unwrap_or("the dispatched report was refused")
                 .to_string(),
-            // Still unknown after the resend. The failure report below lands
+            // Unknown, and the host can wait no longer. The failure report below lands
             // while the row is still provisioning and releases the claim now,
             // rather than when the backstop fires.
             Err(e) => format!("could not report the dispatch: {e:#}"),

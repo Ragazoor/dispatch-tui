@@ -501,10 +501,6 @@ impl TaskService {
                 "session request failed: {reason}"
             );
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the closure above logs the error"
-        )]
         let report = self
             .send_report(
                 "failure report",
@@ -520,6 +516,10 @@ impl TaskService {
                 },
             )
             .await;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the closure above logs the error"
+        )]
         let recorded = match report {
             Ok(true) => reason.to_string(),
             Ok(false) => self
