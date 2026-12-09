@@ -628,21 +628,34 @@ pub fn restart_in_session(
             }
         }
     }
-    let command: Vec<&str> = argv.iter().map(String::as_str).collect();
-    if let Err(e) =
-        tmux::new_window_in_session_running(session, &BOARD_WINDOW_NAME, &command, runner)
-    {
+    if let Err(e) = start_board_window(session, argv, runner) {
         tracing::error!("could not start the board: session '{session}': {e}");
         return StartupAbort::LaunchRejected;
     }
     exec_tmux(&attach_argv(session)).into()
 }
 
+/// Start the board from `argv` in a new window of `session`, and mark that
+/// window as the board's before the board has started.
+pub fn start_board_window(
+    session: &str,
+    argv: &[String],
+    runner: &dyn ProcessRunner,
+) -> anyhow::Result<()> {
+    let command: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let pane = tmux::new_window_in_session_running(session, &BOARD_WINDOW_NAME, &command, runner)?;
+    mark_started_board_window(Some(&pane), runner);
+    Ok(())
+}
+
 /// Mark the window tmux just started this board in as the board's, before
 /// the board's slow startup, so a launch in the meantime can retire it.
 /// `startup.allium`'s `config.board_window_marker`.
 pub fn mark_started_board_window(pane: Option<&PaneId>, runner: &dyn ProcessRunner) {
-    let Some(pane) = pane else { return };
+    let Some(pane) = pane else {
+        tracing::warn!("no $TMUX_PANE: the board's window stays unmarked, so the next launch will refuse to retire it");
+        return;
+    };
     if let Err(e) = tmux::mark_board_window(pane, runner) {
         tracing::warn!("could not mark the board's window: {e:#}");
     }

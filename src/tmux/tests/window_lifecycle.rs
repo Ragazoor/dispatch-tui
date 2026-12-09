@@ -730,15 +730,20 @@ fn session_exists_is_an_error_when_tmux_cannot_be_asked() {
 fn new_window_in_session_running_names_and_selects_the_window() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b""), // duplicate-name check
-        MockProcessRunner::ok(),                // new-window
+        MockProcessRunner::ok_with_stdout(b"%12\n"), // new-window
     ]);
-    new_window_in_session_running(
+    let pane = new_window_in_session_running(
         "dispatch",
         &TmuxWindow::from_static("TUI"),
         &["/bin/dispatch", "tui"],
         &mock,
     )
     .unwrap();
+    assert_eq!(
+        pane,
+        test_pane_id("%12"),
+        "the new window's pane, for its mark"
+    );
     let calls = mock.recorded_calls();
     let (_, args) = calls.last().unwrap();
     assert_eq!(
@@ -749,6 +754,9 @@ fn new_window_in_session_running_names_and_selects_the_window() {
             "=dispatch:",
             "-n",
             "TUI",
+            "-P",
+            "-F",
+            "#{pane_id}",
             "--",
             "/bin/dispatch",
             "tui"
@@ -832,8 +840,8 @@ fn new_window_in_session_running_refuses_a_name_already_in_that_session() {
 #[test]
 fn new_window_in_session_running_scopes_the_duplicate_check_to_the_session() {
     let mock = MockProcessRunner::new(vec![
-        MockProcessRunner::ok_with_stdout(b""), // duplicate check
-        MockProcessRunner::ok(),                // new-window
+        MockProcessRunner::ok_with_stdout(b""),      // duplicate check
+        MockProcessRunner::ok_with_stdout(b"%12\n"), // new-window
     ])
     .with_queued_window_lookup();
     new_window_in_session_running(
@@ -855,6 +863,21 @@ fn new_window_in_session_running_scopes_the_duplicate_check_to_the_session() {
              own refuse the replacement board: {:?}",
         calls[0].1
     );
+}
+
+#[test]
+fn new_window_in_session_running_is_an_error_when_tmux_names_no_pane() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b""), // duplicate check
+        MockProcessRunner::ok_with_stdout(b""), // new-window
+    ]);
+    assert!(new_window_in_session_running(
+        "dispatch",
+        &TmuxWindow::from_static("TUI"),
+        &["/bin/dispatch"],
+        &mock
+    )
+    .is_err());
 }
 
 #[test]

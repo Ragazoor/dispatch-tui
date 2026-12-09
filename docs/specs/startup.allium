@@ -953,9 +953,15 @@ config {
 
     -- The window option the board sets on its window while that window is
     -- its own, and the mark retire_board_window requires beside
-    -- config.board_window_name (RetiringClosesOnlyAMarkedWindow). The board
-    -- sets it as it starts in a window created for it, and as it renames a
-    -- window of the operator's to config.board_window_name. Its tmux teardown
+    -- config.board_window_name (RetiringClosesOnlyAMarkedWindow). A launch
+    -- that starts the board in a new window of an existing session
+    -- (restart_in_session) sets it as soon as tmux has made the window, so a
+    -- launch in the gap before the board starts retires that window rather
+    -- than refusing it as one the board does not own. The board sets it too
+    -- as it starts in a window created for it (the only mark on the cold
+    -- path, whose launch has become the tmux client by then), warning when it
+    -- has no $TMUX_PANE to find its window by, and as it renames a window of
+    -- the operator's to config.board_window_name. Its tmux teardown
     -- clears it before it puts back the window's old name, and also where it
     -- keeps the name because the window's panes could not be listed. A window
     -- still holding a pinned agent keeps both, for the next launch to retire.

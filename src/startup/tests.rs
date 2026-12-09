@@ -1110,6 +1110,44 @@ fn a_started_board_marks_its_window() {
     );
 }
 
+// startup.allium: config.board_window_marker — the restart path marks the
+// window it started the board in before it hands over.
+#[test]
+fn a_restart_marks_the_board_window_it_starts() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b""),     // duplicate check
+        MockProcessRunner::ok_with_stdout(b"%9\n"), // new-window
+        MockProcessRunner::ok(),                    // set-option: the mark
+    ]);
+    start_board_window("work", &["/bin/dispatch".to_string()], &mock).unwrap();
+    let calls = mock.recorded_calls();
+    assert_eq!(
+        calls.last().unwrap().1,
+        vec!["set-option", "-w", "-t", "%9", "@dispatch_board", "1"]
+    );
+}
+
+#[test]
+fn a_restart_whose_mark_fails_still_starts_the_board() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b""),     // duplicate check
+        MockProcessRunner::ok_with_stdout(b"%9\n"), // new-window
+        MockProcessRunner::fail("set-option refused"),
+    ]);
+    assert!(start_board_window("work", &["/bin/dispatch".to_string()], &mock).is_ok());
+}
+
+#[tokio::test]
+async fn a_started_board_without_a_pane_warns_that_it_left_its_window_unmarked() {
+    let mock = MockProcessRunner::new(vec![]);
+    let log = crate::test_log::logged_during(|| async {
+        mark_started_board_window(None, &mock);
+    })
+    .await;
+    assert!(log.contains("WARN") && log.contains("$TMUX_PANE"), "{log}");
+    assert!(mock.recorded_calls().is_empty());
+}
+
 #[test]
 fn a_board_window_that_would_not_close_is_named_in_its_own_session() {
     let message = StartupAbort::PreviousBoardNotRetired {

@@ -612,7 +612,7 @@ pub fn new_window_in_session_running(
     name: &TmuxWindow,
     command: &[&str],
     runner: &dyn ProcessRunner,
-) -> Result<()> {
+) -> Result<PaneId> {
     if command.is_empty() {
         bail!("new_window_in_session_running: command must not be empty");
     }
@@ -622,10 +622,22 @@ pub fn new_window_in_session_running(
     // previous one.
     refuse_duplicate_window_name_in_session(session, name, None, runner)?;
     let target = format!("={session}:");
-    let mut args: Vec<&str> = vec!["new-window", "-t", &target, "-n", name.as_str(), "--"];
+    let mut args: Vec<&str> = vec![
+        "new-window",
+        "-t",
+        &target,
+        "-n",
+        name.as_str(),
+        "-P",
+        "-F",
+        "#{pane_id}",
+        "--",
+    ];
     args.extend(command.iter().copied());
-    run_checked(runner, &args, "new-window")?;
-    Ok(())
+    let output = run_checked(runner, &args, "new-window")?;
+    let printed = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    PaneId::from_owned(printed)
+        .map_err(|printed| anyhow::anyhow!("new-window named no pane: {printed:?}"))
 }
 
 /// Where the calling process is: its session, its window's name, and how many
