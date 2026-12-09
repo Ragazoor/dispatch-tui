@@ -173,3 +173,68 @@ async fn grouped_ingest_creates_repo_group_sub_epics_that_flat_ingest_flattens()
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0].external_id.as_deref(), Some("a"));
 }
+
+/// `store-split.allium: IdentitiesAreTheCallers`: an inserted feed task is
+/// stamped with the caller, whatever `created_by` the ingest names, as the
+/// module's `ingest_feed` does.
+#[tokio::test]
+async fn ingest_feed_stamps_the_caller_not_the_claimed_creator() {
+    let (caller, _rows) = caller();
+    let caller = caller.with_sender("alice").with_identity_rules();
+    caller
+        .register_host("laptop".into(), "l".into(), "alice".into())
+        .await
+        .unwrap();
+    let epic_id = caller
+        .create_epic(bindings::Epic {
+            created_by: "alice".into(),
+            ..blank_epic()
+        })
+        .await
+        .unwrap();
+
+    caller
+        .ingest_feed(
+            epic_id,
+            vec![feed_item("a")],
+            false,
+            "forged".into(),
+            "laptop".into(),
+        )
+        .await
+        .unwrap()
+        .applied()
+        .unwrap();
+
+    let stamped: Vec<String> = caller
+        .lock()
+        .tasks
+        .values()
+        .map(|t| t.created_by.clone())
+        .collect();
+    assert_eq!(stamped, vec!["alice".to_string()]);
+}
+
+/// An ingest that updates a task no longer in the store is refused, as the
+/// module's `ReducerStore::update_task` refuses it, rather than logged and
+/// skipped. No ingest path reaches it today.
+#[test]
+fn an_ingest_update_of_a_missing_task_is_refused() {
+    use dispatch_spacetime_module::IngestStore;
+    let (caller, _rows) = caller();
+    let mut tables = caller.lock();
+    let mut store = crate::sync::memory_caller::feed::TablesIngest {
+        caller: &caller,
+        tables: &mut tables,
+        host: "laptop".into(),
+    };
+    let row = dispatch_spacetime_module::Task {
+        id: 42,
+        ..dispatch_spacetime_module::blank_task()
+    };
+
+    assert_eq!(
+        store.update_task(row),
+        Err(dispatch_spacetime_module::ingest_task_gone(42))
+    );
+}

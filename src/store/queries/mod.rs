@@ -173,12 +173,13 @@ impl Store {
         };
         // Deliberately NOT `require_identity`: a feed sync is best-effort and
         // must not be refused because this install has never connected to a
-        // shared store. An unsettled identity stamps an honestly empty
-        // `created_by` (`feeds.allium: IngestFeedEmission`); pinned by
-        // `feed_upsert_with_no_settled_identity_still_applies_with_an_empty_created_by`.
+        // shared store. An unsettled identity sends an empty `created_by`;
+        // the store stamps the caller whatever is sent (`store-split.allium:
+        // IdentitiesAreTheCallers`). Pinned by
+        // `feed_upsert_with_no_settled_identity_still_applies_sending_an_empty_created_by`.
         #[expect(
             clippy::disallowed_methods,
-            reason = "IngestFeedEmission: an unsettled identity stamps an empty created_by, as the comment says"
+            reason = "an unsettled identity sends an empty created_by, which the store replaces with the caller"
         )]
         let created_by = self
             .identity

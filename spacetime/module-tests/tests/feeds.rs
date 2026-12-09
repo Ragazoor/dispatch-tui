@@ -417,11 +417,12 @@ fn feed_upsert_stamps_completion_only_on_a_genuine_insert() {
     );
 }
 
-/// A newly-inserted feed task stamps `created_by` from the caller, and a later
-/// re-poll of the same item leaves it untouched (`core.allium: Task.created_by`,
-/// `feeds.allium: UpsertFeedTasks`).
+/// A newly-inserted feed task is stamped with the caller, whatever
+/// `created_by` the call names, and a later re-poll of the same item leaves it
+/// untouched (`store-split.allium: IdentitiesAreTheCallers`, `feeds.allium:
+/// UpsertFeedTasks`).
 #[test]
-fn feed_upsert_stamps_created_by_on_insert_only() {
+fn feed_upsert_stamps_the_caller_on_insert_only() {
     let store = Store::new();
     let epic = plain_epic(&store, "E", 0);
 
@@ -429,24 +430,35 @@ fn feed_upsert_stamps_created_by_on_insert_only() {
         &store,
         epic,
         vec![feed_item("ext-1", "t", "backlog")],
-        "host-a",
+        "forged",
     );
     assert_eq!(
         by_external_id(&store, "ext-1")[0].created_by,
-        "host-a",
-        "a genuine insert must stamp created_by from the caller"
+        identity_of("alice"),
+        "a genuine insert must stamp the caller, not the claimed creator"
     );
 
+    store.register_host_for(HOST_A, "alice");
+    store
+        .call("alice", |ctx| {
+            let old = ctx.db.tasks().iter().next().expect("the task");
+            ctx.db.tasks().id().update(Task {
+                created_by: "earlier".into(),
+                ..old
+            });
+            Ok::<(), String>(())
+        })
+        .expect("seeding an earlier creator");
     ingest(
         &store,
         epic,
         vec![feed_item("ext-1", "updated", "backlog")],
-        "host-b",
+        "forged",
     );
     assert_eq!(
         by_external_id(&store, "ext-1")[0].created_by,
-        "host-a",
-        "a re-poll from a different host must not overwrite created_by"
+        "earlier",
+        "a re-poll must not overwrite created_by"
     );
 }
 

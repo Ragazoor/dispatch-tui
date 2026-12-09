@@ -369,6 +369,7 @@ impl MemoryReducerCaller {
         if let Err(why) = module::check_ingest_claim(claim.as_deref(), &host, epic_id.0) {
             return Ok(ReducerOutcome::Refused(why));
         }
+        let created_by = self.scope().stamp(created_by);
         let dry_run = self.dry_run();
         let mut copy = tables.clone();
         let mut trial = TablesIngest {
@@ -506,11 +507,11 @@ impl MemoryReducerCaller {
 /// [`module::IngestStore`] over this double's rows, so `ingest_feed` runs the
 /// module's own body. Each method is the double's twin of the module helper
 /// of the same name.
-struct TablesIngest<'a> {
-    caller: &'a MemoryReducerCaller,
-    tables: &'a mut Tables,
+pub(super) struct TablesIngest<'a> {
+    pub(super) caller: &'a MemoryReducerCaller,
+    pub(super) tables: &'a mut Tables,
     /// The host running the ingest (the module's `ReducerStore.1`).
-    host: String,
+    pub(super) host: String,
 }
 
 impl module::IngestStore for TablesIngest<'_> {
@@ -556,13 +557,9 @@ impl module::IngestStore for TablesIngest<'_> {
         self.caller.write_epic(self.tables, row)
     }
 
-    fn update_task(&mut self, row: module::Task) {
-        // An update never brings a deleted row back: the module's
-        // `tasks().id().update` aborts the whole ingest on a missing row, so a
-        // twin that re-inserted it would pass where the real store fails.
+    fn update_task(&mut self, row: module::Task) -> Result<(), String> {
         let Some(prior) = self.tables.tasks.get(&row.id).cloned() else {
-            tracing::error!(task = row.id, "feed ingest updated a task it had deleted");
-            return;
+            return Err(module::ingest_task_gone(row.id));
         };
         if prior.epic_id != row.epic_id {
             self.caller.clear_unseen_for_task(self.tables, row.id);
@@ -573,6 +570,7 @@ impl module::IngestStore for TablesIngest<'_> {
         self.caller
             .record_task_changes(self.tables, Some(&prior), &row, &actor);
         self.caller.rows.upsert_task(&row.mirror());
+        Ok(())
     }
 
     fn find_or_create_repo_group(&mut self, root: i64, title: &str, created_by: String) -> i64 {

@@ -1902,14 +1902,14 @@ rule UpsertFeedTasks {
     --     item.external_id, base_branch = the resolved default branch
     --     of resolved_path[item] (read from `origin/HEAD`, falling
     --     back to "main" when resolved_path is empty or the ref is
-    --     missing), epic = epic, created_by = core/local_host().owner — recording
-    --     which host's feed run produced this row, the same field
-    --     core/Task.created_by already carries for hand-created tasks (see
-    --     core.allium). Stamped on insert only, per created_by's existing
-    --     "stamped once, never rewritten" rule; a re-poll's update branch
-    --     below never touches it. Null when this install has never connected
-    --     to a shared store (core/local_host().owner is then null), exactly like
-    --     any other created_by write. Additionally, when item.url is non-empty,
+    --     missing), epic = epic, created_by = caller() — the identity the
+    --     ingest runs as, whatever created_by the board's call names
+    --     (store-split.allium: IdentitiesAreTheCallers), recording whose
+    --     feed run produced this row, the same field core/Task.created_by
+    --     already carries for hand-created tasks (see core.allium). Stamped
+    --     on insert only, per created_by's existing "stamped once, never
+    --     rewritten" rule; a re-poll's update branch below never touches it.
+    --     Additionally, when item.url is non-empty,
     --     the inserted Task's url is set from item.url with url_type
     --     resolved by precedence: an explicit item.url_type wins; when
     --     absent the type is INFERRED from the URL string — a "/pull/"
@@ -2034,7 +2034,7 @@ rule UpsertFeedTasks {
                     completed_at: if item.status = done: now else: null,
                     external_id: item.external_id,
                     epic: epic,
-                    created_by: core/local_host().owner,
+                    created_by: caller(),
                     base_branch: detect_default_branch(resolved),
                     -- url built from item.url whenever non-empty; null
                     -- otherwise. url_type precedence: explicit
@@ -2132,8 +2132,8 @@ rule UpsertFeedTasks {
                         FeedTaskLeftFeed(task: task, ingest_host: host)
 
     @guidance
-        -- created_by = core/local_host().owner records which host's feed run
-        -- actually produced a task, independent of PollOwner
+        -- created_by = caller() records whose feed run actually produced a
+        -- task, independent of PollOwner
         -- (core.allium)/FeedTick's ownership claim above — a feed script
         -- still executes locally on whatever host runs it (it needs that
         -- machine's gh credentials), and this is what makes the row say so

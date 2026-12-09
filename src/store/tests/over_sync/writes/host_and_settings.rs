@@ -145,7 +145,7 @@ async fn ingest_feed_is_one_call_and_reports_only_confirmed_removals() {
 /// whole sync being refused. `core.allium: Task.created_by`;
 /// `feeds.allium: IngestFeedEmission`.
 #[tokio::test]
-async fn feed_upsert_with_no_settled_identity_still_applies_with_an_empty_created_by() {
+async fn feed_upsert_with_no_settled_identity_still_applies_sending_an_empty_created_by() {
     let (writer, sent) = writer_with_no_identity(RecordingCaller::default());
 
     writer

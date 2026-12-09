@@ -411,8 +411,9 @@ contract StoreWriteChecks {
         -- Every identity a write records is the caller's, never a client's
         -- claim:
         --   - created_by on a created task (create_task,
-        --     create_task_signalled), epic (create_epic) or work package is
-        --     the caller, whatever the row says;
+        --     create_task_signalled, and a feed task ingest_feed inserts),
+        --     epic (create_epic) or work package is the caller, whatever the
+        --     row or argument says;
         --   - a task created with no epic, or detached from its epic
         --     (set_task_epic, update_task), lands on the caller's own user
         --     board: owner = the caller, whatever the argument says. A task

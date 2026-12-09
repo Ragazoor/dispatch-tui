@@ -13,6 +13,11 @@
 use super::*;
 use std::collections::{HashMap, HashSet};
 
+/// The refusal for a feed ingest that updates a task no longer in the store.
+pub fn ingest_task_gone(task_id: i64) -> String {
+    format!("feed ingest updated task {task_id}, which no longer exists")
+}
+
 /// The refusal for an epic whose `feed_role` is one of the three role
 /// sub-epic roles but which carries a feed command.
 pub const ROLE_SUB_EPIC_FEED_REFUSED: &str =
@@ -62,7 +67,7 @@ pub trait IngestStore {
     /// per-person marks': leaving the epic ends unseen marks. A feed move only
     /// re-routes a task and never sets Done, so it has no finish to end
     /// bookmarks for (`end_marks_on_finish` is the other writers' seam).
-    fn update_task(&mut self, row: Task);
+    fn update_task(&mut self, row: Task) -> Result<(), String>;
     fn find_or_create_repo_group(&mut self, root: i64, title: &str, created_by: String) -> i64;
     fn flatten_epic(&mut self, root: i64) -> Result<(), String>;
     fn drop_closed_retired(&mut self, feed_epic_id: i64, keep: &HashSet<&str>);
@@ -116,17 +121,16 @@ impl IngestStore for ReducerStore<'_> {
     fn insert_epic(&mut self, row: Epic) -> i64 {
         self.0.db.epics().insert(row).id
     }
-    fn update_task(&mut self, row: Task) {
-        let prior = self.0.db.tasks().id().find(row.id);
-        if let Some(prior) = prior.as_ref() {
-            if prior.epic_id != row.epic_id {
-                clear_unseen_for_task(self.0, row.id);
-            }
+    fn update_task(&mut self, row: Task) -> Result<(), String> {
+        let Some(prior) = self.0.db.tasks().id().find(row.id) else {
+            return Err(ingest_task_gone(row.id));
+        };
+        if prior.epic_id != row.epic_id {
+            clear_unseen_for_task(self.0, row.id);
         }
         let row = self.0.db.tasks().id().update(row);
-        if let Some(prior) = prior.as_ref() {
-            record_task_changes(self.0, Some(prior), &row, &system_actor(SYSTEM_FEED));
-        }
+        record_task_changes(self.0, Some(&prior), &row, &system_actor(SYSTEM_FEED));
+        Ok(())
     }
     fn find_or_create_repo_group(&mut self, root: i64, title: &str, created_by: String) -> i64 {
         find_or_create_repo_group(self.0, root, title, created_by)
@@ -173,8 +177,8 @@ impl IngestStore for ReducerStore<'_> {
 /// anything (a degraded emission, or an append-only epic): items are
 /// inserted, refreshed and moved, and nothing absent from `items` is deleted.
 /// The module cannot re-derive it, because what degrades an emission is the
-/// script's stderr and exit status. `created_by` is stamped on every task
-/// inserted, as `upsert_feed_tasks` documents.
+/// script's stderr and exit status. Every task inserted is stamped with the
+/// caller (`caller_stamp`), whatever `created_by` names.
 #[spacetimedb::reducer]
 pub fn ingest_feed(
     ctx: &ReducerContext,
@@ -196,6 +200,7 @@ pub fn ingest_feed(
         .filter(&epic_id)
         .find(|p| p.scope == POLL_SCOPE_EPIC);
     check_ingest_claim(claim.as_ref().map(|p| p.host.as_str()), &host, epic_id)?;
+    let created_by = caller_stamp(ctx, created_by);
     ingest_into(
         &mut ReducerStore(ctx, host),
         epic_id,
@@ -333,7 +338,7 @@ fn ingest_grouped(
                 })
             }
         };
-        moved_from.extend(move_into_group(store, &mut placed, sub_id, &group));
+        moved_from.extend(move_into_group(store, &mut placed, sub_id, &group)?);
         targets.push((sub_id, group));
     }
     // Every move lands before any group's upsert: a group's stale delete would
@@ -452,7 +457,7 @@ fn move_into_group(
     placed: &mut HashMap<String, Task>,
     target: i64,
     group: &[FeedTaskUpsertItem],
-) -> HashSet<i64> {
+) -> Result<HashSet<i64>, String> {
     let in_target: HashSet<String> = store
         .tasks_in_epic(target)
         .into_iter()
@@ -470,19 +475,23 @@ fn move_into_group(
             continue;
         }
         sources.insert(task.epic_id);
-        move_feed_task(store, task, target);
+        move_feed_task(store, task, target)?;
     }
-    sources
+    Ok(sources)
 }
 
 /// Move a feed task to `target`. Only epic_id and updated_at change, so
 /// status, sub_status, repo_path, worktree, tmux_window and sort_order
 /// survive; the upsert that follows refreshes the feed-owned fields. `task`
 /// is updated in place to the row as written.
-fn move_feed_task(store: &mut impl IngestStore, task: &mut Task, target: i64) {
+fn move_feed_task(
+    store: &mut impl IngestStore,
+    task: &mut Task,
+    target: i64,
+) -> Result<(), String> {
     task.epic_id = target;
     task.updated_at = store.now();
-    store.update_task(task.clone());
+    store.update_task(task.clone())
 }
 
 /// Index `epic_id`'s feed tasks by `external_id` into `existing`.
@@ -545,7 +554,7 @@ fn route_and_move(
     existing: &HashMap<String, Task>,
     roles: [i64; 3],
     identity: &str,
-) -> RoutedItems {
+) -> Result<RoutedItems, String> {
     let [my, team, bots] = roles;
     let mut groups: HashMap<i64, Vec<FeedTaskUpsertItem>> = HashMap::new();
     let mut all_external_ids: HashSet<String> = HashSet::new();
@@ -582,7 +591,7 @@ fn route_and_move(
         // (`UpsertFeedTasks` reopens a done task marked `left_feed`).
         let found = existing.get(&item.external_id);
         if let Some(task) = found.filter(|t| t.epic_id != target) {
-            move_feed_task(store, &mut task.clone(), target);
+            move_feed_task(store, &mut task.clone(), target)?;
         }
         if found.is_none_or(reopens_on_return) && (role_target == my || role_target == team) {
             new_review_requests
@@ -604,13 +613,13 @@ fn route_and_move(
         }
         groups.entry(target).or_default().push(item.clone());
     }
-    RoutedItems {
+    Ok(RoutedItems {
         groups,
         all_external_ids,
         repo_group_cache,
         new_review_requests,
         new_review_models,
-    }
+    })
 }
 
 /// `feeds.allium: ReviewTaskModelIsSetByRole`: the model a PR inserted into My
@@ -660,7 +669,7 @@ fn ingest_role_routed(
     let candidates: Vec<&str> = items.iter().map(|i| i.item.external_id.as_str()).collect();
     let dropped = retired_without_task(store, parent.id, &candidates);
 
-    let routed = route_and_move(store, &items, &dropped, &existing, roles, &identity);
+    let routed = route_and_move(store, &items, &dropped, &existing, roles, &identity)?;
     let RoutedItems {
         groups,
         all_external_ids,
@@ -679,7 +688,7 @@ fn ingest_role_routed(
         for mut task in store.tasks_in_epic(target) {
             if let Some(model) = models.get(&task.external_id) {
                 task.model = (*model).to_string();
-                store.update_task(task);
+                store.update_task(task)?;
             }
         }
     }
