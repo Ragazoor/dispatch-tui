@@ -512,10 +512,80 @@ fn the_hint_bar_names_the_cards_keys() {
     let mut app = orchestrator_app(vec![], vec![make_epic(10)], on_ten());
     on_first_card(&mut app);
     let buf = render_to_buffer(&mut app, 160, 40);
-    for want in ["[Enter] open", "[Space] orchestrator", "[e]dit"] {
+    for want in [
+        "[Enter] open",
+        "[Space] orchestrator",
+        "[e]dit",
+        "[x] delete",
+    ] {
         assert!(buffer_contains(&buf, want), "missing {want:?}");
     }
-    assert!(!buffer_contains(&buf, "[x] delete"));
+}
+
+#[test]
+fn x_on_a_card_asks_then_deletes_its_epic() {
+    let mut app = orchestrator_app(
+        vec![epic_task(1, 10, TaskStatus::Done)],
+        vec![make_epic(10)],
+        on_ten(),
+    );
+    on_first_card(&mut app);
+    assert!(key(&mut app, KeyCode::Char('x')).is_empty());
+    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
+    let cmds = key(&mut app, KeyCode::Char('y'));
+    assert!(
+        cmds.iter().any(|c| matches!(
+            c,
+            Command::Epic(EpicCommand::Delete { id, .. }) if *id == EpicId(10)
+        )),
+        "{cmds:?}"
+    );
+}
+
+#[test]
+fn x_on_a_card_with_unfinished_work_refuses() {
+    let mut app = orchestrator_app(
+        vec![epic_task(1, 10, TaskStatus::Backlog)],
+        vec![make_epic(10)],
+        on_ten(),
+    );
+    on_first_card(&mut app);
+    assert!(key(&mut app, KeyCode::Char('x')).is_empty());
+    assert!(matches!(app.input.mode, InputMode::Normal));
+    assert!(
+        app.status
+            .message
+            .as_deref()
+            .is_some_and(|m| m.contains("Cannot delete epic")),
+        "{:?}",
+        app.status.message
+    );
+}
+
+#[test]
+fn x_deletes_the_card_not_a_selection_from_flat() {
+    let mut app = App::new(vec![
+        epic_task(1, 10, TaskStatus::Done),
+        make_task(2, TaskStatus::Done),
+    ]);
+    app.board.epics = vec![make_epic(10)];
+    app.set_local_host_id(HERE.to_string());
+    refresh(&mut app, on_ten());
+    app.update(Message::Task(
+        crate::tui::messages::TaskMessage::ToggleSelect(TaskId(2)),
+    ));
+    cycle_lens_to(&mut app, Lens::Orchestrators);
+    on_first_card(&mut app);
+    key(&mut app, KeyCode::Char('x'));
+    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
+    let cmds = key(&mut app, KeyCode::Char('y'));
+    assert!(
+        cmds.iter()
+            .all(|c| !matches!(c, Command::Task(TaskCommand::BatchDelete { .. }))),
+        "{cmds:?}"
+    );
+    assert!(app.board.find_task(TaskId(2)).is_some());
+    assert!(app.selected_tasks().contains(&TaskId(2)));
 }
 
 #[test]
@@ -580,7 +650,7 @@ fn every_other_card_key_does_nothing() {
     );
     on_first_card(&mut app);
     for c in [
-        'x', 'm', 'w', 'v', 'H', 'L', 'J', 'K', 'b', 'i', 'Y', 'R', 'z', 'Z',
+        'm', 'w', 'v', 'H', 'L', 'J', 'K', 'b', 'i', 'Y', 'R', 'z', 'Z',
     ] {
         let cmds = key(&mut app, KeyCode::Char(c));
         assert!(

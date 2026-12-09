@@ -415,8 +415,9 @@ rule ConfirmDeleteEpic {
         -- board, or whose subtree now holds unfinished work, deletes nothing,
         -- and the status bar says why.
         --
-        -- Reached from 'x' on a single selected epic (tasks.allium:
-        -- DeleteKeyRouting). A multi-selection containing epics goes through
+        -- Reached from 'x' on a single selected epic, or on an orchestrator
+        -- card in the orchestrator view (tasks.allium: DeleteKeyRouting). A
+        -- multi-selection containing epics goes through
         -- BatchDelete instead, which applies the same guard per epic and
         -- refuses the whole batch if any epic (or any selected task) fails.
         --

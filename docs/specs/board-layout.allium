@@ -933,17 +933,19 @@ given {
 -- on_orchestrator_card): Enter opens the epic view, which this lens
 -- reads flat; Space and O open this machine's orchestrator's window, as
 -- Space on a task card goes to its agent; e opens the epic's edit form,
--- where the orchestrator's switch, start rule and limit live. The cursor keys
--- move as on any card. Every other card key does nothing there: a card cannot
--- be selected, moved, reordered, reparented, linked, folded or deleted from
--- this view.
+-- where the orchestrator's switch, start rule and limit live; x deletes the
+-- epic as x deletes an epic card (epics.allium: ConfirmDeleteEpic, under its
+-- every-task-done guard), so a finished orchestrated epic can be cleared from
+-- here. The cursor keys move as on any card. Every other card key does
+-- nothing there: a card cannot be selected, moved, reordered, reparented,
+-- linked or folded from this view.
 --
 -- No selection acts here. The view draws no select-all row, and the keys
--- that act on selected cards (x, H/L, m, w, J/K, v, a, Esc's
--- clear_selection and the like) do nothing, even while a selection made
--- under another lens exists: a destructive key must not act on cards the
--- view does not show. The selection itself is kept, so it is back when the
--- operator steps to flat.
+-- that act on selected cards (H/L, m, w, J/K, v, a, Esc's clear_selection
+-- and the like) do nothing, even while a selection made under another lens
+-- exists: a destructive key must not act on cards the view does not show.
+-- x acts on the card under the cursor only, never on that selection. The
+-- selection itself is kept, so it is back when the operator steps to flat.
 --
 -- The cards are a rendered answer like every other card: they follow the
 -- orchestrator rows, the open items and the tasks on every board reload, and

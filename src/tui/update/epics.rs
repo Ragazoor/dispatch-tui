@@ -394,7 +394,9 @@ impl App {
     }
 
     pub(in crate::tui) fn handle_confirm_delete_epic(&mut self) -> Vec<Command> {
-        if let Some(ColumnItem::Epic(epic)) = self.selected_column_item() {
+        if let Some(ColumnItem::Epic(epic) | ColumnItem::Orchestrator(epic)) =
+            self.selected_column_item()
+        {
             let id = epic.id;
             let title = truncate_title(&epic.title, TITLE_DISPLAY_LENGTH);
             if let Some(refusal) = self.epic_delete_refusal(id) {

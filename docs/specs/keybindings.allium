@@ -496,7 +496,9 @@ enum KeyReceiver { dispatch | tmux }
 --                              orchestrator view's card,         (the epic itself, no
 --                              board-layout.allium:              descent);
 --                              "Orchestrator View"; not an       Space: open_orchestrator
---                              epic card)                        (what O does there)
+--                              epic card)                        (what O does there);
+--                                                                x: delete_task (deletes the
+--                                                                epic, as on an epic card)
 --   on_epic_card              "on an epic card"                 Space: enter_epic;
 --                                                                Enter: jump_to_deepest_epic;
 --                                                                m: reparent_epic; H/L;

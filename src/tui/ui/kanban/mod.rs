@@ -770,6 +770,7 @@ pub(in crate::tui) fn orchestrator_action_hints(
         "orchestrator",
     );
     bar.push(None, "edit_task", "e", "edit");
+    bar.push(None, "delete_task", "x", "delete");
     bar.push(None, "cycle_lens_forward", "Tab", "lens");
     bar.push(None, "open_board_filter", "f", "filter");
     bar.push(None, "search_tasks", "/", "search");

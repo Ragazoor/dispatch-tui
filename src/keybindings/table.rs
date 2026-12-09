@@ -348,7 +348,7 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         &["x"],
         None,
         "delete_task",
-        "Move the task to Done (with confirmation); on a task already in Done, delete it instead. On an epic, delete it and its whole subtask subtree, guarded on every task in it being Done. On a work package card, delete the package (its links only, with confirmation). In a multi-selection of tasks: all Done means delete, otherwise the not-yet-Done tasks move to Done",
+        "Move the task to Done (with confirmation); on a task already in Done, delete it instead. On an epic, or on an orchestrator card (its epic), delete it and its whole subtask subtree, guarded on every task in it being Done. On a work package card, delete the package (its links only, with confirmation). In a multi-selection of tasks: all Done means delete, otherwise the not-yet-Done tasks move to Done",
     ),
     normal(&["v"], None, "toggle_select", "Toggle selection of the card"),
     normal(

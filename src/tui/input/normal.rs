@@ -9,7 +9,6 @@ use super::key_event;
 /// The board.normal actions that act on the selection, or on a task or epic
 /// card, and so do nothing in the orchestrator view.
 const ACTS_ON_CARDS_OR_SELECTION: &[&str] = &[
-    "delete_task",
     "move_task_forward",
     "move_task_backward",
     "move_task_to_epic",
@@ -329,9 +328,10 @@ impl App {
     /// Completing is the common case and deleting the exception, so 'x' only
     /// deletes a task that already sits in Done; anything else moves straight
     /// to Done via the ConfirmDone prompt. A selection containing an epic
-    /// always goes to the batch-delete confirmation, guarded per item.
+    /// always goes to the batch-delete confirmation, guarded per item. The
+    /// orchestrator view acts on its card only, never on the selection.
     fn handle_key_delete_item(&mut self) -> Vec<Command> {
-        if self.has_selection() {
+        if self.has_selection() && !self.view().orchestrator_view() {
             self.delete_selected_items()
         } else {
             self.delete_cursor_item()
@@ -367,7 +367,7 @@ impl App {
     /// The single-item half of [`Self::handle_key_delete_item`].
     fn delete_cursor_item(&mut self) -> Vec<Command> {
         let (id, done, title) = match self.selected_column_item() {
-            Some(ColumnItem::Epic(_)) => {
+            Some(ColumnItem::Epic(_) | ColumnItem::Orchestrator(_)) => {
                 return self.update(Message::Epic(
                     crate::tui::messages::EpicMessage::ConfirmDelete,
                 ));
