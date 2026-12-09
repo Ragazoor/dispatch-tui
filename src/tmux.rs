@@ -1535,6 +1535,12 @@ pub const PANE_CONTENT_DIFF: &str = "diff";
 /// [`PANE_CONTENT_OPTION`] value for a pane running the user's editor.
 pub const PANE_CONTENT_EDITOR: &str = "editor";
 
+/// Pane option on the diff-role pane naming the tree pane that last used it.
+/// A tree that is leaving retires the pane only while it still names that
+/// tree's own pane. See docs/specs/agent-tree.allium's
+/// `KillAgentTreeDiffPaneWithItsTree`.
+pub const PANE_OWNER_OPTION: &str = "@dispatch_diff_owner";
+
 /// Set a pane-scoped tmux user option (`@name`). The pane-level sibling of
 /// [`set_window_dispatch_dir`]'s `set-option -w`.
 ///
@@ -1923,22 +1929,25 @@ pub fn pane_roles(
         .collect()
 }
 
-/// Every pane in `target`'s window marked with `role_option`, with the value of
-/// `content_option` on it (empty when unset), read in ONE `list-panes`.
+/// Every pane in `target`'s window marked with `role_option`, with the values
+/// of `content_option` and `owner_option` on it (empty when unset), read in
+/// ONE `list-panes`.
 ///
 /// Two lookups would read the window at two moments, and a pane closed between
 /// them would be reported by the first and gone for the second.
-pub fn pane_roles_with_content(
+pub fn pane_roles_with_marks(
     target: &str,
     role_option: &str,
     content_option: &str,
+    owner_option: &str,
     runner: &dyn ProcessRunner,
-) -> Result<Vec<(PaneId, String, String)>> {
+) -> Result<Vec<PaneMarks>> {
     let resolved = window_target(target, runner)?;
     let format = format!(
-        "#{{pane_id}} {} {}",
+        "#{{pane_id}} {} {} {}",
         option_format(role_option),
-        option_format(content_option)
+        option_format(content_option),
+        option_format(owner_option)
     );
     let out = run_checked_stdout(
         runner,
@@ -1947,20 +1956,31 @@ pub fn pane_roles_with_content(
     )?;
     out.lines()
         .filter_map(|line| {
-            let mut fields = line.splitn(3, ' ');
+            let mut fields = line.splitn(4, ' ');
             let id = fields.next().filter(|id| !id.is_empty())?;
             let role = fields.next().filter(|role| !role.is_empty())?;
             let content = fields.next().unwrap_or("");
-            Some((id, role, content))
+            let owner = fields.next().unwrap_or("").trim_end();
+            Some((id, role, content, owner))
         })
-        .map(|(id, role, content)| {
-            Ok((
-                pane_id_from_output(id.to_string(), "list-panes")?,
-                role.to_string(),
-                content.to_string(),
-            ))
+        .map(|(id, role, content, owner)| {
+            Ok(PaneMarks {
+                pane: pane_id_from_output(id.to_string(), "list-panes")?,
+                role: role.to_string(),
+                content: content.to_string(),
+                owner: owner.to_string(),
+            })
         })
         .collect()
+}
+
+/// One pane's marks, as [`pane_roles_with_marks`] reads them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaneMarks {
+    pub pane: PaneId,
+    pub role: String,
+    pub content: String,
+    pub owner: String,
 }
 
 /// Pane ids in `target`'s window whose pane-scoped user option `option` is set to

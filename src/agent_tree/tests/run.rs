@@ -429,7 +429,7 @@ fn leaving_the_tree_retires_the_diff_pane_even_when_the_write_fails() {
         my_window: None,
     };
     let runner = crate::process::MockProcessRunner::new(vec![
-        crate::process::MockProcessRunner::ok_with_stdout(b"%2 agent_tree \n%9 diff diff\n"),
+        crate::process::MockProcessRunner::ok_with_stdout(b"%2 agent_tree  \n%9 diff diff %2\n"),
         crate::process::MockProcessRunner::ok(),
     ]);
     let mut state = browse_state();
@@ -441,6 +441,84 @@ fn leaving_the_tree_retires_the_diff_pane_even_when_the_write_fails() {
         runner.flattened_calls().last().map(String::as_str),
         Some("tmux kill-pane -t %9")
     );
+}
+
+/// `KillAgentTreeDiffPaneWithItsTree`: a tree that is leaving acts only on
+/// the diff pane whose owner mark names its own pane. A pane another tree
+/// has marked since — a quick hide-then-show — or one no tree marked keeps
+/// running, and the open set the newer tree writes is left alone.
+#[test]
+fn leaving_the_tree_leaves_a_diff_pane_it_does_not_own() {
+    for listing in [
+        &b"%3 agent_tree  \n%9 diff diff %3\n"[..],
+        &b"%3 agent_tree  \n%9 diff diff \n"[..],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (worktree, _) =
+            crate::worktree_admin::tests::make_linked_worktree(dir.path(), "42-fix");
+        let worktree = PathBuf::from(worktree);
+        let theirs = vec![PathBuf::from("b.rs")];
+        crate::agent_tree::open_set::write_open_set(&worktree.to_string_lossy(), &theirs).unwrap();
+        let context = DiffPaneContext {
+            root: &worktree,
+            data_dir: Path::new("/data"),
+            task_id: TaskId(42),
+            key_table: crate::keybindings::KEY_BINDINGS,
+            my_pane: Some(crate::models::test_pane_id("%2")),
+            my_window: None,
+        };
+        let runner = crate::process::MockProcessRunner::new(vec![
+            crate::process::MockProcessRunner::ok_with_stdout(listing),
+        ]);
+        let mut state = browse_state();
+        state.open_diffs.insert(PathBuf::from("a.rs"));
+
+        tear_down_diff_pane(&context, &mut state, &runner, false);
+
+        let calls = runner.flattened_calls();
+        assert!(!calls.iter().any(|c| c.contains("kill-pane")), "{calls:?}");
+        assert_eq!(
+            crate::agent_tree::open_set::read_open_set(&worktree.to_string_lossy()).unwrap(),
+            theirs
+        );
+    }
+}
+
+/// With its own diff pane gone, or tmux unable to say, a leaving tree
+/// empties the open set: no other tree has taken the window over.
+#[test]
+fn leaving_the_tree_empties_the_open_set_when_no_other_tree_owns_the_pane() {
+    for answer in [
+        crate::process::MockProcessRunner::ok_with_stdout(b"%2 agent_tree  \n"),
+        crate::process::MockProcessRunner::fail("no server running"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (worktree, _) =
+            crate::worktree_admin::tests::make_linked_worktree(dir.path(), "42-fix");
+        let worktree = PathBuf::from(worktree);
+        crate::agent_tree::open_set::write_open_set(
+            &worktree.to_string_lossy(),
+            &[PathBuf::from("a.rs")],
+        )
+        .unwrap();
+        let context = DiffPaneContext {
+            root: &worktree,
+            data_dir: Path::new("/data"),
+            task_id: TaskId(42),
+            key_table: crate::keybindings::KEY_BINDINGS,
+            my_pane: Some(crate::models::test_pane_id("%2")),
+            my_window: None,
+        };
+        let runner = crate::process::MockProcessRunner::new(vec![answer]);
+
+        tear_down_diff_pane(&context, &mut browse_state(), &runner, false);
+
+        assert!(
+            crate::agent_tree::open_set::read_open_set(&worktree.to_string_lossy())
+                .unwrap()
+                .is_empty()
+        );
+    }
 }
 
 /// When tmux kills the tree's pane its id resolves to nothing, so the

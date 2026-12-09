@@ -22,8 +22,8 @@ use dispatch_tui::agent_tree::diff_pane::{close_diff_pane, reconcile_diff_pane, 
 use dispatch_tui::dispatch;
 use dispatch_tui::models::{test_pane_id, test_tmux_window, PaneId, TaskId};
 use dispatch_tui::tmux::{
-    PANE_CONTENT_DIFF, PANE_CONTENT_EDITOR, PANE_CONTENT_OPTION, PANE_ROLE_AGENT_TREE,
-    PANE_ROLE_DIFF, PANE_ROLE_OPTION,
+    PANE_CONTENT_DIFF, PANE_CONTENT_EDITOR, PANE_CONTENT_OPTION, PANE_OWNER_OPTION,
+    PANE_ROLE_AGENT_TREE, PANE_ROLE_DIFF, PANE_ROLE_OPTION,
 };
 
 use tmux_harness::{await_stub_line, stub_lines, tmux_available_or_skip, StubLine, TmuxServer};
@@ -487,7 +487,7 @@ fn the_diff_pane_is_retired_by_window_after_the_tree_pane_is_gone() {
 
     fx.server
         .tmux_ok(&["kill-pane", "-t", fx.tree_pane.as_str()]);
-    close_diff_pane(WINDOW, &fx.server.runner()).expect("close by window");
+    close_diff_pane(WINDOW, &fx.tree_pane, &fx.server.runner()).expect("close by window");
 
     assert!(!fx.server.pane_exists(&diff), "the diff pane must go");
     assert!(fx.server.pane_exists(&fx.agent_pane), "the agent stays");
@@ -502,7 +502,29 @@ fn retiring_by_window_leaves_a_running_editor_alone() {
 
     fx.server
         .tmux_ok(&["kill-pane", "-t", fx.tree_pane.as_str()]);
-    close_diff_pane(WINDOW, &fx.server.runner()).expect("close by window");
+    close_diff_pane(WINDOW, &fx.tree_pane, &fx.server.runner()).expect("close by window");
 
     assert!(fx.server.pane_exists(&editor), "the editor must survive");
+}
+
+/// `KillAgentTreeDiffPaneWithItsTree`: the pane a tree opened carries its
+/// owner mark, and a tree that is not named there leaves the pane running.
+#[test]
+fn retiring_by_window_leaves_a_diff_pane_another_tree_owns() {
+    let Some(fx) = setup_or_skip() else { return };
+    fx.reconcile(true);
+    let diff = fx.diff_pane().expect("diff pane");
+    assert_eq!(
+        fx.server.pane_option(&diff, PANE_OWNER_OPTION),
+        fx.tree_pane.as_str()
+    );
+
+    let still_ours = close_diff_pane(WINDOW, &test_pane_id("%999"), &fx.server.runner())
+        .expect("close by window");
+
+    assert!(!still_ours);
+    assert!(
+        fx.server.pane_exists(&diff),
+        "another tree's pane must stay"
+    );
 }

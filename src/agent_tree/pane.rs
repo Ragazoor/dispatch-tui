@@ -471,6 +471,32 @@ pub(crate) fn with_pane_terminal<T>(
     result
 }
 
+/// Give the terminal back as the guards below do on an ordinary exit, from a
+/// path that does not unwind to them: a signal's. Bounded by `wait`, since the
+/// terminal may be gone and the render loop may hold stdout while blocked on
+/// it; past that the exit goes ahead without it.
+pub(crate) fn give_terminal_back(wait: std::time::Duration) {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the process is exiting; a terminal it cannot restore has nowhere to report to"
+        )]
+        let _ = (
+            disable_raw_mode(),
+            execute!(io::stdout(), LeaveAlternateScreen),
+        );
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the caller may have stopped waiting"
+        )]
+        let _ = done.send(());
+    });
+    if finished.recv_timeout(wait).is_err() {
+        tracing::warn!("could not give the terminal back before exiting");
+    }
+}
+
 /// Leaves raw mode when dropped.
 struct RawModeGuard;
 

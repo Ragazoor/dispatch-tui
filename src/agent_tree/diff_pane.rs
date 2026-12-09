@@ -24,8 +24,8 @@ use anyhow::{Context, Result};
 use crate::models::{PaneId, TaskId};
 use crate::process::ProcessRunner;
 use crate::tmux::{
-    self, PANE_CONTENT_DIFF, PANE_CONTENT_EDITOR, PANE_CONTENT_OPTION, PANE_ROLE_DIFF,
-    PANE_ROLE_OPTION,
+    self, PaneMarks, PANE_CONTENT_DIFF, PANE_CONTENT_EDITOR, PANE_CONTENT_OPTION,
+    PANE_OWNER_OPTION, PANE_ROLE_DIFF, PANE_ROLE_OPTION,
 };
 
 /// Height of the lower pane as a percentage of the AGENT WINDOW, spanning its
@@ -54,13 +54,22 @@ pub const NOT_IN_TMUX: &str = "not running inside tmux ($TMUX_PANE is unset)";
 /// other would let a close take the tree away. Role and content come from one
 /// `list-panes`, so a pane closed in between cannot read as a diff.
 fn existing_lower_pane(target: &str, runner: &dyn ProcessRunner) -> Result<Option<(PaneId, bool)>> {
-    Ok(
-        tmux::pane_roles_with_content(target, PANE_ROLE_OPTION, PANE_CONTENT_OPTION, runner)
-            .context("failed to look for an existing diff pane")?
-            .into_iter()
-            .find(|(_, role, _)| role == PANE_ROLE_DIFF)
-            .map(|(pane, _, content)| (pane, content == PANE_CONTENT_EDITOR)),
+    Ok(lower_pane_marks(target, runner)?
+        .map(|marks| (marks.pane, marks.content == PANE_CONTENT_EDITOR)))
+}
+
+/// This agent window's lower pane with its marks, read in one `list-panes`.
+fn lower_pane_marks(target: &str, runner: &dyn ProcessRunner) -> Result<Option<PaneMarks>> {
+    Ok(tmux::pane_roles_with_marks(
+        target,
+        PANE_ROLE_OPTION,
+        PANE_CONTENT_OPTION,
+        PANE_OWNER_OPTION,
+        runner,
     )
+    .context("failed to look for an existing diff pane")?
+    .into_iter()
+    .find(|marks| marks.role == PANE_ROLE_DIFF))
 }
 
 /// Make the open set and the panes agree: split a diff pane when something is
@@ -94,6 +103,7 @@ pub fn reconcile_diff_pane(
     ) {
         // The diff renderer already there reads the new open set by itself.
         (true, Some((pane, false))) => {
+            mark_owner_logged(&pane, my_pane, runner);
             focus(&pane, runner);
             Ok(())
         }
@@ -115,14 +125,21 @@ pub fn reconcile_diff_pane(
     }
 }
 
-/// Retire the diff pane in `target` (a window name, or a pane in it), leaving
-/// a pane that runs the editor (`EditorPaneOutlivesItsTree`). The tree's
-/// teardown, which runs after tmux may already have killed the tree's own
-/// pane, so it looks the window up by name (`KillAgentTreeDiffPaneWithItsTree`).
-pub fn close_diff_pane(target: &str, runner: &dyn ProcessRunner) -> Result<()> {
-    match existing_lower_pane(target, runner)? {
-        Some((pane, false)) => tmux::kill_pane(&pane, runner),
-        Some((_, true)) | None => Ok(()),
+/// Retire the diff pane in `target` (a window name, or a pane in it) when its
+/// owner mark names `tree`, leaving a pane that runs the editor
+/// (`EditorPaneOutlivesItsTree`). The tree's teardown, which runs after tmux
+/// may already have killed the tree's own pane, so it looks the window up by
+/// name (`KillAgentTreeDiffPaneWithItsTree`).
+///
+/// Whether the window is still `tree`'s to tidy: false when its diff pane is
+/// marked as another tree's, or as no tree's, which leave the open set to
+/// whoever writes it now.
+pub fn close_diff_pane(target: &str, tree: &PaneId, runner: &dyn ProcessRunner) -> Result<bool> {
+    match lower_pane_marks(target, runner)? {
+        None => Ok(true),
+        Some(marks) if marks.owner != tree.as_str() => Ok(false),
+        Some(marks) if marks.content == PANE_CONTENT_EDITOR => Ok(true),
+        Some(marks) => tmux::kill_pane(&marks.pane, runner).map(|()| true),
     }
 }
 
@@ -219,8 +236,18 @@ fn show_in_lower_pane(
             pane
         }
     };
+    mark_owner_logged(&pane, my_pane, runner);
     focus(&pane, runner);
     Ok(())
+}
+
+/// Record that `tree` is the tree pane using `pane` now. Logged on failure:
+/// the pane is open and showing the file, and a tree whose mark is missing
+/// only leaves the pane running when it exits.
+fn mark_owner_logged(pane: &PaneId, tree: &PaneId, runner: &dyn ProcessRunner) {
+    if let Err(e) = tmux::set_pane_option(pane, PANE_OWNER_OPTION, tree.as_str(), runner) {
+        tracing::warn!(%pane, error = %e, "failed to mark the lower pane with its tree");
+    }
 }
 
 /// Move tmux focus to the lower pane the user just opened a file in
@@ -293,6 +320,7 @@ mod tests {
         MockProcessRunner::new(vec![
             MockProcessRunner::ok_with_stdout(b"%1 \n%2 agent_tree\n"),
             MockProcessRunner::ok_with_stdout(b"%9\n"),
+            MockProcessRunner::ok(),
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
@@ -400,7 +428,7 @@ mod tests {
     /// only focus moves (FocusFollowsTheOpenedFile).
     #[test]
     fn opening_another_diff_reuses_the_pane_and_moves_focus_to_it() {
-        let runner = existing_pane(vec![MockProcessRunner::ok()]);
+        let runner = existing_pane(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
 
         reconcile_diff_pane(
             &test_pane_id("%2"),
@@ -412,7 +440,11 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(runner.flattened_calls().len(), 2, "lookup and focus only");
+        assert_eq!(
+            runner.flattened_calls().len(),
+            3,
+            "lookup, owner mark and focus only"
+        );
         assert_focus_moved_to_the_lower_pane(&runner);
     }
 
@@ -420,7 +452,10 @@ mod tests {
     /// failed move is logged, not reported as a failed open.
     #[test]
     fn a_failed_focus_move_still_counts_as_opened() {
-        let runner = existing_pane(vec![MockProcessRunner::fail("no such pane")]);
+        let runner = existing_pane(vec![
+            MockProcessRunner::ok(),
+            MockProcessRunner::fail("no such pane"),
+        ]);
 
         assert!(reconcile_diff_pane(
             &test_pane_id("%2"),
@@ -485,6 +520,7 @@ mod tests {
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
         ]);
 
         reconcile_diff_pane(
@@ -537,6 +573,7 @@ mod tests {
             MockProcessRunner::fail("unknown option"),
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
         ]);
 
         assert!(reconcile_diff_pane(
@@ -548,6 +585,59 @@ mod tests {
             &runner
         )
         .is_ok());
+    }
+
+    /// `KillAgentTreeDiffPaneWithItsTree`: the lower pane the tree splits, or
+    /// finds in place and moves focus to, carries an owner mark naming the
+    /// tree's own pane, so a tree that is leaving knows the pane is still its.
+    #[test]
+    fn the_pane_a_tree_opens_a_diff_in_is_marked_as_its_own() {
+        let mark = "tmux set-option -p -t %9 @dispatch_diff_owner %2".to_string();
+        let split = no_pane_then_split();
+        let reused = existing_pane(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
+        for runner in [split, reused] {
+            reconcile_diff_pane(
+                &test_pane_id("%2"),
+                db(),
+                TaskId(42),
+                worktree(),
+                true,
+                &runner,
+            )
+            .unwrap();
+
+            let calls = runner.flattened_calls();
+            assert!(calls.contains(&mark), "{calls:?}");
+            assert_focus_moved_to_the_lower_pane(&runner);
+        }
+    }
+
+    /// The same mark when the pane is handed to the editor.
+    #[test]
+    fn the_pane_a_tree_opens_the_editor_in_is_marked_as_its_own() {
+        let wt = worktree_with_file();
+        let runner = existing_pane(vec![
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
+        ]);
+
+        show_in_editor(
+            &test_pane_id("%2"),
+            wt.path(),
+            Path::new("a.rs"),
+            &editor(),
+            "Space",
+            &runner,
+        )
+        .unwrap();
+
+        let calls = runner.flattened_calls();
+        assert!(
+            calls.contains(&"tmux set-option -p -t %9 @dispatch_diff_owner %2".to_string()),
+            "{calls:?}"
+        );
     }
 
     // ---- OpenAgentTreeFileInEditor / ShowDiffInLowerPane ------------------
@@ -606,6 +696,7 @@ mod tests {
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
         ]);
 
         show_in_editor(
@@ -619,7 +710,7 @@ mod tests {
         .unwrap();
 
         let calls = runner.flattened_calls();
-        assert_eq!(calls.len(), 4, "{calls:?}");
+        assert_eq!(calls.len(), 5, "{calls:?}");
         assert!(
             calls[1].contains("@dispatch_pane_content") && calls[1].ends_with("editor"),
             "the editor mark must be written before the editor starts; {calls:?}"
@@ -754,6 +845,7 @@ mod tests {
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
+            MockProcessRunner::ok(),
         ]);
 
         reconcile_diff_pane(
@@ -808,6 +900,7 @@ mod tests {
     fn v_while_the_editor_shows_replaces_it_with_the_new_file() {
         let wt = worktree_with_file();
         let runner = existing_editor_pane(vec![
+            MockProcessRunner::ok(),
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),
             MockProcessRunner::ok(),

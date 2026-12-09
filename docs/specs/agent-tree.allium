@@ -613,10 +613,18 @@ entity AgentTreePane {
     -- diff_pane is null.
     diff_pane_content: LowerPaneContent when diff_pane != null
 
-    -- Whether dispatch created diff_pane. Always true: the lower pane is
-    -- only ever one this renderer split itself (see SplitAgentTreeDiffPane);
-    -- dispatch never takes over a pane it did not create. Kept as a field so a
-    -- reader sees the ownership rule instead of inferring it.
+    -- Whether diff_pane is this renderer's own. Always true for the lower
+    -- pane a live renderer works with: it is one dispatch split (see
+    -- SplitAgentTreeDiffPane); dispatch never takes over a pane it did not
+    -- create. Kept as a field so a reader sees the ownership rule instead of
+    -- inferring it.
+    --
+    -- Recorded on the pane itself, as an owner mark naming the tree pane of
+    -- the renderer that last split it, showed a file in it or found it in
+    -- place and moved focus to it. A renderer started in a window whose
+    -- diff pane a gone tree left behind writes its own mark on first use,
+    -- so the pane is never owned by two live renderers. A pane with no
+    -- owner mark is no renderer's.
     diff_pane_is_ours: Boolean when diff_pane != null
 
     -- Whether tmux focus is in the lower pane. Every rule that opens a file
@@ -2208,18 +2216,33 @@ rule KillAgentTreeDiffPaneWithItsTree {
     -- exited. The diff pane goes with it, and the open set goes with them.
     when: pane: AgentTreePane.status transitions_to hidden
 
-    -- An editor pane is left running (EditorPaneOutlivesItsTree, below).
+    -- An editor pane is left running (EditorPaneOutlivesItsTree, below), and
+    -- a diff pane another renderer has since marked as its own is left to it.
     ensures:
-        if pane.diff_pane != null and pane.diff_pane_content = diff:
+        if pane.diff_pane != null and pane.diff_pane_is_ours and pane.diff_pane_content = diff:
             pane.diff_pane = null
-    ensures: pane.open_diff_paths = []
+    ensures:
+        if pane.diff_pane = null or pane.diff_pane_is_ours:
+            pane.open_diff_paths = []
 
     @guidance
         -- The renderer exiting includes tmux killing its pane, which sends it
         -- SIGHUP, and a SIGTERM. It catches both and runs the same teardown
         -- at once, then exits: its render loop may be blocked on the terminal
         -- tmux took away. By then its own pane may be gone, so the teardown
-        -- finds the diff pane through the window name it read at start.
+        -- finds the diff pane through the window name it read at start, and
+        -- acts on it only when the pane's owner mark still names its own tree
+        -- pane. A quick hide-then-show starts a new renderer in the same
+        -- window before the old one's teardown runs; the new one marks the
+        -- diff pane as its own as soon as it uses it, so the old one leaves
+        -- both that pane and the open set the new one writes. When the window
+        -- has no diff pane, or tmux cannot answer, the open set is emptied.
+        --
+        -- On a signal the renderer then gives the terminal back (raw mode off,
+        -- the alternate screen left), as its ordinary exit does, and exits
+        -- with 128 plus the signal's number: 129 on SIGHUP, 143 on SIGTERM.
+        -- The terminal may be gone, so the give-back is bounded and never
+        -- holds up the exit.
         --
         -- == EditorPaneOutlivesItsTree ==
         -- Keys that would only retire the lower pane — `q`, hiding the tree, a

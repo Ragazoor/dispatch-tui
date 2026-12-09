@@ -222,19 +222,30 @@ pub(crate) fn tear_down_diff_pane(
     retire_diff_pane(
         &context.root.to_string_lossy(),
         teardown_target(context),
+        context.my_pane.as_ref(),
         runner,
     );
 }
 
-/// Empty the recorded open set and retire the diff pane in `target`: the one
-/// teardown both ways out share, the loop's and a signal's. Failures are only
-/// logged: the renderer is leaving and has nowhere to show them.
-fn retire_diff_pane(root: &str, target: Option<&str>, runner: &dyn ProcessRunner) {
+/// Retire this tree's diff pane in `target` and empty the recorded open set,
+/// unless another tree has since taken the pane over: the one teardown both
+/// ways out share, the loop's and a signal's. Failures are only logged: the
+/// renderer is leaving and has nowhere to show them.
+fn retire_diff_pane(
+    root: &str,
+    target: Option<&str>,
+    tree: Option<&crate::models::PaneId>,
+    runner: &dyn ProcessRunner,
+) {
+    let still_ours = match (target, tree) {
+        (Some(target), Some(tree)) => close_diff_pane_logged(target, tree, runner),
+        _ => true,
+    };
+    if !still_ours {
+        return;
+    }
     if let Err(e) = crate::agent_tree::open_set::write_open_set(root, &[]) {
         tracing::warn!(root, error = %format!("{e:#}"), "failed to record the emptied open set");
-    }
-    if let Some(target) = target {
-        close_diff_pane_logged(target, runner);
     }
 }
 
@@ -249,11 +260,21 @@ fn teardown_target<'a>(context: &'a DiffPaneContext<'_>) -> Option<&'a str> {
     }
 }
 
-fn close_diff_pane_logged(target: &str, runner: &dyn ProcessRunner) {
-    if let Err(e) = crate::agent_tree::diff_pane::close_diff_pane(target, runner) {
-        // DEBUG: the commonest way here is the whole window closing, which
-        // takes the diff pane with it and leaves nothing to look up.
-        tracing::debug!(target, error = %format!("{e:#}"), "could not retire the diff pane");
+/// [`crate::agent_tree::diff_pane::close_diff_pane`], logging a failure and
+/// counting it as a window still this tree's to tidy.
+fn close_diff_pane_logged(
+    target: &str,
+    tree: &crate::models::PaneId,
+    runner: &dyn ProcessRunner,
+) -> bool {
+    match crate::agent_tree::diff_pane::close_diff_pane(target, tree, runner) {
+        Ok(still_ours) => still_ours,
+        Err(e) => {
+            // DEBUG: the commonest way here is the whole window closing, which
+            // takes the diff pane with it and leaves nothing to look up.
+            tracing::debug!(target, error = %format!("{e:#}"), "could not retire the diff pane");
+            true
+        }
     }
 }
 
@@ -743,8 +764,13 @@ fn own_window(pane: &crate::models::PaneId, runner: &dyn ProcessRunner) -> Optio
     }
 }
 
+/// How long a signalled tree waits to give the terminal back before it exits
+/// regardless (`KillAgentTreeDiffPaneWithItsTree`).
+const TERMINAL_GIVE_BACK_WAIT: Duration = Duration::from_millis(500);
+
 /// On SIGHUP (what tmux sends when it kills the pane) or SIGTERM, empty the
-/// open set, retire the diff pane and exit (`KillAgentTreeDiffPaneWithItsTree`).
+/// open set, retire the diff pane, give the terminal back and exit with 128
+/// plus the signal's number (`KillAgentTreeDiffPaneWithItsTree`).
 /// Done from the signal's own task: the render loop may be blocked writing to
 /// the terminal tmux took away, and never come round to a teardown of its own.
 /// Without a handler either signal ends the process without unwinding.
@@ -764,16 +790,23 @@ fn tear_down_on_signal(
     };
     let root = context.root.to_string_lossy().into_owned();
     let target = teardown_target(context).map(str::to_string);
+    let tree = context.my_pane.clone();
     tokio::spawn(async move {
-        tokio::select! {
-            _ = hangup.recv() => {}
-            _ = terminate.recv() => {}
-        }
+        let signal = tokio::select! {
+            _ = hangup.recv() => libc::SIGHUP,
+            _ = terminate.recv() => libc::SIGTERM,
+        };
         // An editor in the pane may hold unsaved edits (EditorPaneOutlivesItsTree).
         if !editor_took_over.load(std::sync::atomic::Ordering::Relaxed) {
-            retire_diff_pane(&root, target.as_deref(), &RealProcessRunner::default());
+            retire_diff_pane(
+                &root,
+                target.as_deref(),
+                tree.as_ref(),
+                &RealProcessRunner::default(),
+            );
         }
-        std::process::exit(0);
+        crate::agent_tree::pane::give_terminal_back(TERMINAL_GIVE_BACK_WAIT);
+        std::process::exit(128 + signal);
     });
 }
 
