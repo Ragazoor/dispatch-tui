@@ -232,9 +232,10 @@ rule ToolsWaitForCompleteRows {
     --     a learning read from rows a reconnect was emptying would be wrong
     --     without saying so. resources/read holds to the same, as a JSON-RPC
     --     error. learning_search records which learnings it returned; it
-    --     ranks only from rows complete since the call began and records
-    --     only while they still are, so an answer it replaces with the
-    --     not-connected error recorded nothing.
+    --     ranks only from rows complete since the call began, and when they
+    --     stopped being complete before it records, it records nothing and
+    --     answers the not-connected error. A drop while it records can still
+    --     leave records behind an answer that is then refused.
     --   - An answer after a write tool's first write stands as it is: it
     --     reports what landed, and saying nothing changed would be false.
     ensures: StoreNotConnectedError()
