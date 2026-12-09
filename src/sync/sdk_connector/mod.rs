@@ -140,7 +140,7 @@ impl SpacetimeSdkConnector {
             let _ = connection.disconnect();
             return false;
         }
-        self.make_live(None);
+        self.retire_live();
         if let Some(previous) = slot.take() {
             #[expect(
                 clippy::let_underscore_must_use,
@@ -148,20 +148,7 @@ impl SpacetimeSdkConnector {
             )]
             let _ = previous.disconnect();
         }
-        // Held while the rows and the drop slot are cleared, so a close of the
-        // new connection in that window waits, then counts as its drop.
-        let mut live = self.live_connection.lock_unpoisoned();
-        // Rows cleared on EVERY install, after the old connection is closed. Its
-        // late callbacks can land after `disconnect` cleared the rows, and
-        // the new subscription re-delivers from scratch, so anything here
-        // now is stale.
-        self.rows.clear();
-        // The drop slot likewise: a drop recorded for the old connection must
-        // not surface as an outage of the connection that just succeeded —
-        // which would take the board down one step after it came up.
-        self.take_dropped();
-        *live = Some(number);
-        drop(live);
+        self.start_fresh(number);
         self.supersede_subscription();
         *self.closed.lock_unpoisoned() = Some(closed);
         *slot = Some(connection);
@@ -193,9 +180,27 @@ impl SpacetimeSdkConnector {
         self.dropped.lock_unpoisoned().take()
     }
 
-    /// Which connection's close counts as a drop from now on: `None` for none.
-    pub(super) fn make_live(&self, number: Option<u64>) {
-        *self.live_connection.lock_unpoisoned() = number;
+    /// No connection's close counts as a drop from now on.
+    pub(super) fn retire_live(&self) {
+        *self.live_connection.lock_unpoisoned() = None;
+    }
+
+    /// Clear what an earlier connection left, and make connection `number`
+    /// the one whose close counts as a drop. Held while the rows and the drop
+    /// slot are cleared, so a close of the new connection in that window
+    /// waits, then counts as its drop.
+    pub(super) fn start_fresh(&self, number: u64) {
+        let mut live = self.live_connection.lock_unpoisoned();
+        // Rows cleared on EVERY install, after the old connection is closed.
+        // Its late callbacks can land after `disconnect` cleared the rows, and
+        // the new subscription re-delivers from scratch, so anything here now
+        // is stale.
+        self.rows.clear();
+        // The drop slot likewise: a drop recorded for the old connection must
+        // not surface as an outage of the connection that just succeeded —
+        // which would take the board down one step after it came up.
+        self.take_dropped();
+        *live = Some(number);
     }
 
     /// No subscription watched so far is current any more.

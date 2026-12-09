@@ -298,13 +298,8 @@ impl TaskService {
         deadline: chrono::DateTime<chrono::Utc>,
         changes: &mut tokio::sync::watch::Receiver<u64>,
     ) -> bool {
-        let Ok(left) = (deadline - self.clock.now()).to_std() else {
-            return false;
-        };
-        matches!(
-            tokio::time::timeout(left, changes.changed()).await,
-            Ok(Ok(()))
-        ) && self.wait_for_seeded_rows(deadline, changes).await
+        self.wait_for_change(deadline, changes).await
+            && self.wait_for_seeded_rows(deadline, changes).await
     }
 
     /// `dispatch.allium: AClaimedRowsTaskWaitsForTheStore`: read the task a
@@ -348,16 +343,26 @@ impl TaskService {
             if self.db.rows_complete().await {
                 return true;
             }
-            let Ok(left) = (deadline - now).to_std() else {
-                return false;
-            };
-            if !matches!(
-                tokio::time::timeout(left, changes.changed()).await,
-                Ok(Ok(()))
-            ) {
+            if !self.wait_for_change(deadline, changes).await {
                 return false;
             }
         }
+    }
+
+    /// Wait for the next change of the rows: `true`, or `false` once
+    /// `deadline` has passed first.
+    async fn wait_for_change(
+        &self,
+        deadline: chrono::DateTime<chrono::Utc>,
+        changes: &mut tokio::sync::watch::Receiver<u64>,
+    ) -> bool {
+        let Ok(left) = (deadline - self.clock.now()).to_std() else {
+            return false;
+        };
+        matches!(
+            tokio::time::timeout(left, changes.changed()).await,
+            Ok(Ok(()))
+        )
     }
 
     async fn report_provisioned(

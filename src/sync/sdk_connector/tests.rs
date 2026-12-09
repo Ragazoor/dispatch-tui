@@ -395,7 +395,7 @@ mod unconnected {
         let rows = Arc::new(SharedRows::new());
         let connector = SpacetimeSdkConnector::new("dispatch", rows.clone());
         let watch = connector.watch_connection();
-        connector.make_live(Some(watch.number));
+        connector.start_fresh(watch.number);
         rows.mark_seeded();
 
         watch.closed("socket closed".into());
@@ -414,9 +414,9 @@ mod unconnected {
         let rows = Arc::new(SharedRows::new());
         let connector = SpacetimeSdkConnector::new("dispatch", rows.clone());
         let old = connector.watch_connection();
-        connector.make_live(Some(old.number));
+        connector.start_fresh(old.number);
         let new = connector.watch_connection();
-        connector.make_live(Some(new.number));
+        connector.start_fresh(new.number);
         rows.mark_seeded();
 
         old.closed("the store closed the connection".into());
@@ -432,7 +432,7 @@ mod unconnected {
         let rows = Arc::new(SharedRows::new());
         let connector = SpacetimeSdkConnector::new("dispatch", rows.clone());
         let closed = connector.watch_connection();
-        connector.make_live(Some(closed.number));
+        connector.start_fresh(closed.number);
         connector.disconnect().await;
         let abandoned = connector.watch_connection();
         rows.mark_seeded();

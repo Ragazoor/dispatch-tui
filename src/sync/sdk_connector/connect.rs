@@ -147,7 +147,7 @@ impl StoreConnector for SpacetimeSdkConnector {
         self.supersede_subscription();
         let previous = {
             let mut slot = self.connection.lock_unpoisoned();
-            self.make_live(None);
+            self.retire_live();
             slot.take()
         };
         if let Some(connection) = previous {
