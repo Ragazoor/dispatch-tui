@@ -22,6 +22,35 @@ for line in 'x=$(grep foo f || true)' 'cmd 2>/dev/null' 'cmd 2> /dev/null' 'cmd 
 done
 rm "$tmp/scripts/b.sh"
 
+for line in 'cmd || return 0' 'cmd || continue' 'cmd || break' 'cmd >&/dev/null' 'cmd >& /dev/null' \
+    'cmd 2>>/dev/null' 'cmd &>>/dev/null' 'set +e' 'set +eu' 'x; set +e'; do
+    printf '%s\n' "$line" >"$tmp/scripts/b.sh"
+    fails "'$line' in a gate script"
+done
+rm "$tmp/scripts/b.sh"
+
+# A test that ends the script, the loop or the function early is control flow,
+# but not when the test runs a command of its own.
+printf '[ -n "$f" ] || continue\n[[ -f x ]] || return 0\n[ "$a" = b ] || break\necho x >&2\n' >"$tmp/scripts/e.sh"
+passes "a test before || continue, || return 0 or || break, and a write to stderr"
+for line in '[ "$(risky)" = a ] || exit 0' '[ "`risky`" = a ] || exit 0' \
+    '[ -n "$f" ] && [ "$a" != b ] || continue' '[ -f x ]; risky ] || exit 0'; do
+    printf '%s\n' "$line" >"$tmp/scripts/e.sh"
+    fails "'$line'"
+done
+rm "$tmp/scripts/e.sh"
+
+# A script under scripts/ without the .sh suffix is scanned by its shebang.
+printf '#!/usr/bin/env bash\nrun || true\n' >"$tmp/scripts/tool"
+fails "a shell script without .sh, found by its shebang"
+printf '#!/bin/sh\nrun 2>/dev/null\n' >"$tmp/scripts/tool"
+fails "an sh script without .sh"
+printf '#!/usr/bin/env python3\nprint("|| true")\n' >"$tmp/scripts/tool"
+passes "a python script"
+printf '#!/usr/bin/env bash\nout=$(run 2>&1) || true\n' >"$tmp/scripts/test-tool"
+passes "a self-test without .sh"
+rm "$tmp/scripts/tool" "$tmp/scripts/test-tool"
+
 mkdir -p "$tmp/scripts/demo"
 printf 'tm kill-server 2>/dev/null || true\n' >"$tmp/scripts/demo/run.sh"
 fails "a script in a directory under scripts/"

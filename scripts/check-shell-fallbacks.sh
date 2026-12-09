@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Fail on a new `|| true` (or `|| :`, `|| exit 0`, `|| echo`) or `2>/dev/null`
-# (or `&>/dev/null`, `>/dev/null 2>&1`) in the repo's own shell scripts.
+# Fail on a new `|| true` (or `|| :`, `|| exit 0`, `|| return 0`, `|| continue`,
+# `|| break`, `|| echo`), `2>/dev/null` (or `2>>`, `&>`, `>&`, `>/dev/null 2>&1`)
+# or `set +e` in the repo's own shell scripts. A `[ … ]` or `[[ … ]]` test
+# alone before `|| exit 0`, `|| return 0`, `|| continue` or `|| break` is
+# control flow and not counted, unless it holds `$(`, a backtick, `&&` or `;`.
 #
 # Each one turns a failing step into a silent pass: a gate that cannot read
 # its input reports success, a feed that cannot parse its listing reports
@@ -12,7 +15,8 @@
 # so a pasted copy needs its own. An entry no line matches fails, and so does
 # one with no reason.
 #
-# Scanned: scripts/**/*.sh other than the self-tests (test-*.sh, whose
+# Scanned: scripts/**/*.sh and any other file under scripts/ with a shell
+# shebang, other than the self-tests (test-*, whose
 # `|| true` captures the output of a run they expect to fail),
 # plugin/hooks/scripts/* and .githooks/*. Comment lines are skipped.
 #
@@ -26,11 +30,19 @@ ALLOW=scripts/shell-fallbacks.allow
 [ -d scripts ] || { echo "check-shell-fallbacks: no scripts/ under $root" >&2; exit 1; }
 [ -f "$ALLOW" ] || { echo "check-shell-fallbacks: no $ALLOW under $root" >&2; exit 1; }
 
+shell_shebang='^#!.*[/ ](ba|da|k|z)?sh([[:space:]]|$)'
 files=()
 while IFS= read -r f; do
-    case "$f" in */test-*.sh) continue ;; esac
+    case "$f" in */test-*) continue ;; esac
+    case "$f" in
+        *.sh) ;;
+        *)
+            first="$(head -n 1 -- "$f")"
+            [[ "$first" =~ $shell_shebang ]] || continue
+            ;;
+    esac
     files+=("$f")
-done < <(find scripts -name '*.sh' -type f | sort)
+done < <(find scripts -type f | sort)
 shopt -s nullglob
 for f in plugin/hooks/scripts/* .githooks/*; do
     [ -f "$f" ] && files+=("$f")
@@ -44,9 +56,11 @@ fi
 # One line per fallback: path<TAB>line<TAB>text.
 hits="$(awk '
     /^[ \t]*#/ { next }
-    # A test that ends the script early is control flow, not a hidden failure.
-    /^[ \t]*\[\[? [^|]*\]\]?[ \t]*\|\|[ \t]*exit[ \t]+0[ \t]*$/ { next }
-    /\|\|[ \t]*(true|:|echo)([^A-Za-z0-9_]|$)|\|\|[ \t]*exit[ \t]+0([^0-9]|$)|(2|&)>[ \t]*\/dev\/null|>[ \t]*\/dev\/null[ \t]+2>&1/ {
+    # A test that ends the script, the loop or the function early is control
+    # flow, not a hidden failure, unless the test runs a command of its own.
+    /^[ \t]*\[\[? [^|]*\]\]?[ \t]*\|\|[ \t]*(exit[ \t]+0|return[ \t]+0|continue|break)[ \t]*$/ &&
+        !/\$\(|`|&&|;/ { next }
+    /\|\|[ \t]*(true|:|echo|continue|break)([^A-Za-z0-9_]|$)|\|\|[ \t]*(exit|return)[ \t]+0([^0-9]|$)|(2|&)>>?[ \t]*\/dev\/null|>&[ \t]*\/dev\/null|>[ \t]*\/dev\/null[ \t]+2>&1|(^|[^A-Za-z0-9_])set[ \t]+\+[A-Za-z]*e/ {
         text = $0
         gsub(/^[ \t]+|[ \t]+$/, "", text)
         print FILENAME "\t" FNR "\t" text

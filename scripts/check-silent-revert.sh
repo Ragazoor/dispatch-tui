@@ -40,7 +40,8 @@ for c in $commits; do
     changes="$(g diff-tree --no-commit-id -r --raw --no-abbrev --diff-filter=M "$c")"
     msg=""
     while read -r _ _ par cur _ f; do
-        [ -n "$f" ] && [ "$cur" != "$par" ] || continue
+        [ -n "$f" ] || continue
+        [ "$cur" != "$par" ] || continue
         versions="$(g log -n "$DEPTH" --raw --no-abbrev --format=%H "$c^" -- "$f")"
         # The commits that changed f after the version being walked, newest first.
         undone=()
