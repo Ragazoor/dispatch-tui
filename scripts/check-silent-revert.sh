@@ -14,7 +14,9 @@
 #
 # Known limits: a stale commit that also edits the file it reverts is not
 # caught, since its blob matches no older version. Merge commits are skipped.
-# A file C adds or deletes is not looked at.
+# A file C adds or deletes is not looked at. A file's history stops at its
+# last rename (git log -- F does not follow it), so a version from before the
+# rename is not compared.
 #
 # Usage:  ./scripts/check-silent-revert.sh [base] [head]   (main, HEAD)
 # Self-test: scripts/test-check-silent-revert.sh
