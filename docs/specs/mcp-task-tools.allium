@@ -220,12 +220,21 @@ rule ToolsWaitForCompleteRows {
     --     agent with no name, never "no agent name to mark with". From
     --     complete rows, a task with no agent is still the agent kind with
     --     no name.
+    --   - An orchestrator's tools read the caller's own orchestrator row by
+    --     name, and orchestrator_restart reads the epic's orchestrator. A
+    --     read of them that was not complete is the not-connected error,
+    --     never "no orchestrator is named X" or "no orchestrator on this
+    --     machine".
     --   - A read-only tool (its annotations say readOnlyHint) answers only
     --     from rows complete for the whole call: when the rows stopped being
     --     complete between the check and its answer, the answer is replaced
     --     by the not-connected error above. A list, a verify command line or
     --     a learning read from rows a reconnect was emptying would be wrong
-    --     without saying so.
+    --     without saying so. resources/read holds to the same, as a JSON-RPC
+    --     error. learning_search records which learnings it returned; it
+    --     ranks only from rows complete since the call began and records
+    --     only while they still are, so an answer it replaces with the
+    --     not-connected error recorded nothing.
     --   - An answer after a write tool's first write stands as it is: it
     --     reports what landed, and saying nothing changed would be false.
     ensures: StoreNotConnectedError()

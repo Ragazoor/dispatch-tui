@@ -215,14 +215,26 @@ entity BoardConnection {
     -- rows are not complete it prunes no selection, parked epic or other
     -- remembered id.
     --
-    -- A READ BY ID SAYS WHICH IT WAS. A service read of one task, epic or
-    -- work package by its id that finds no row answers "not found" only
-    -- when the rows were complete under the same seeding before and after
-    -- the read. Otherwise it answers "rows incomplete": a result of its own
-    -- kind, not an absent row, so no caller mistakes it for one. A row the
-    -- read does find is returned as it is, complete rows or not. Board and
-    -- host callers that skip an absent task (a deleted task's hook, a
-    -- delete's guard) do not skip this one.
+    -- A READ BY ID SAYS WHICH IT WAS. A read of one row by its key (a task,
+    -- epic or work package by id, an orchestrator by name, a setting by key,
+    -- a learning by id) that finds no row answers "not found" only when the
+    -- rows were complete at that read; a service read made of several takes
+    -- them complete under the same seeding before and after. Otherwise it
+    -- answers "rows incomplete": a result of its own kind, not an absent
+    -- row, so no caller mistakes it for one. The store's own by-key reads
+    -- answer it, so every caller, board, host loop or tool, must say what it
+    -- does with it. A row the read does find is returned as it is, complete
+    -- rows or not. Board and host callers that skip an absent task (a
+    -- deleted task's hook, a delete's guard) do not skip this one; a host
+    -- loop serving a claimed request waits for the rows instead
+    -- (dispatch.allium: AClaimedRowsTaskWaitsForTheStore).
+    --
+    -- A LIST HAS NO MISS. A read of many rows answers what the rows hold. A
+    -- caller that takes a row as absent from a list, or acts on an empty one
+    -- (a feed tick that forgets its epics' last runs, a restart that finds
+    -- no orchestrator of the epic), reads it under one seeding before and
+    -- after and judges absence only when it was complete. The board's own
+    -- draw reads lists as they are (above).
 
     -- Whether startup has finished with this connection. False from creation
     -- until the first attempt has been answered and its subscription applied;

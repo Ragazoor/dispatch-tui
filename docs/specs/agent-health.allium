@@ -1603,7 +1603,10 @@ surface OrchestratorHooks {
         -- The delivery is HookDelivery's: through the running board, never
         -- the store, bounded, and dropped when no board answers. A name that
         -- is no orchestrator's any more (its switch went off) succeeds
-        -- quietly, as MissingTaskSucceeds does for a task. A Stop for an
+        -- quietly, as MissingTaskSucceeds does for a task. A name the board
+        -- does not find while its rows are not complete (sync.allium:
+        -- board_rows_complete()) says nothing: the Stop goes to the store,
+        -- which judges the name itself. A Stop for an
         -- orchestrator whose row is down is refused by the store
         -- (orchestrators.allium: OrchestratorTurnClearsTheRestartFlag) and
         -- reported as a failed delivery.

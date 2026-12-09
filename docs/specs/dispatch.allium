@@ -177,6 +177,17 @@ contract DispatchRequestServing {
         -- that report is refused and the row keeps the module's reason. The
         -- rebase of a wrap_up row (pr-workflow.allium:
         -- WrapUpRebase) reads its task the same way.
+        --
+        -- The host's later reads for the same row wait the same way: the
+        -- launch's inputs (the epic's context and this host's review
+        -- command), the task a refused dispatched report is judged against
+        -- (ARefusedReportTearsDown), and the task whose PR a teardown closes
+        -- (store-split.allium's exit and close). None of them takes a miss
+        -- on incomplete rows as "no epic", "no review command set", "the
+        -- task was not moved" or "no task, so no PR". At the deadline the
+        -- launch fails with the reason above; a refused report keeps its
+        -- generic reason; and a PR close is skipped with a warning that
+        -- names the task.
 
     @invariant ARefusedReportTearsDown
         -- == A refused dispatched report ==
