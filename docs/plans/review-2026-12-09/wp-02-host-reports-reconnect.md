@@ -8,6 +8,8 @@ This work package addresses findings from the codebase review `docs/plans/2026-1
 
 **Decided by the operator (D18, 2026-12-09):** `dispatch.allium: AnUnansweredReportIsSentOnceMore` becomes "wait for the store, then resend until the row deadline"; resends are idempotent (`HostRepeatsDispatchedReport`).
 
+Overlap: narve (#99916, store reads on incomplete rows) also edits `src/service/tasks/{dispatch,session}.rs` (B3); coordinate with that agent through ListAgents/SendMessage.
+
 ## Findings
 
 ### 🟠 B1

@@ -32,6 +32,10 @@ This work package addresses findings from the codebase review `docs/plans/2026-1
 
 **B18. Low — the input thread's hang-up loop has no test.** `src/runtime/mod.rs::spawn_input_thread` (HungUp arm, `crossterm_may_hold_events` drain). *Verified by the reviewer.* `3143253d` refactored exactly this loop; deleting either branch leaves the suite green. Fix: an injected pty; hang up → `TerminalLost` and the thread ends; two keys in one burst both arrive.
 
+### 🟡 B29
+
+**B29. Low — a test-only import in main code, and unlogged input read errors.** `src/runtime/mod.rs` (`#[cfg(test)] use terminal::release_terminal_on_termination;`, used only by tests; production calls the full path), `::spawn_input_thread` (`event::read()` errors fall into `_ => {}`). *Verified by the reviewer.* The import is test-only code in a main module; `startup.allium` says other read failures are logged, but the loop logs only on the next poll's error. Fix: import it in the tests; log the read error once per back-off.
+
 ## Changes
 
 | File | Change |
@@ -39,7 +43,7 @@ This work package addresses findings from the codebase review `docs/plans/2026-1
 | `src/runtime/tests/` | B13 three tests of exec_batch_check_windows; B18 input-thread test |
 | `src/cli/statusline.rs, docs/specs/observability.allium` | B14 |
 | `src/process.rs` | B15 LC_MESSAGES only |
-| `src/runtime/mod.rs, src/startup/launch.rs` | B16, B17 |
+| `src/runtime/mod.rs, src/startup/launch.rs` | B16, B17, B29 |
 
 ## Verification
 

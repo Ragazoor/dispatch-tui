@@ -8,6 +8,8 @@ This work package addresses findings from the codebase review `docs/plans/2026-1
 
 **Decided by the operator (D16, 2026-12-09):** fix the class at the store layer, not site by site. A store read (`get_task`, `get_epic`, `orchestrator_named`, `list_epics`, `get_setting_string`, learnings, …) that misses while the rows are incomplete returns a typed error (as `ServiceError::RowsIncomplete` already does in `src/service/mod.rs::read_task`), so the compiler makes each caller decide. Then fix the sites below on top of it. Write the rule into `docs/specs/sync.allium` first (next to `AnAbsentRowDrivesNoDestructiveAction`) and record the store-API choice in an ADR under `docs/adr/`.
 
+Overlap: amira (#99917, host reports during a reconnect) also edits `src/service/tasks/{dispatch,session}.rs`; coordinate with that agent through ListAgents/SendMessage.
+
 ## Findings
 
 ### 🟠 B3
@@ -32,7 +34,7 @@ This work package addresses findings from the codebase review `docs/plans/2026-1
 
 ### 🟠 C4
 
-**C4. Medium — the feed runner stops polling every feed after a reconnect.** `src/feed/mod.rs::FeedRunner::list_epics_for_tick` (`any_feed_cmds` cache; `last_run.retain`). *Verified.* A tick on cleared rows reads no epics, caches `Some(false)` and forgets every last-run time. Only `epic_changed_tx` resets the cache, and only a local MCP event sends on it; a reseed does not. Every feed is unpolled until an unrelated local event or a restart. `sync.allium`: an absent row says nothing while the rows are incomplete. Fix: read under `read_whole(&*self.board_reads, ..)`; on incomplete rows return `None` without touching the cache or `last_run`; a test. Part of D16.
+**C4. Medium — the feed runner stops polling every feed after a reconnect.** `src/feed/mod.rs::FeedRunner::list_epics_for_tick` (`any_feed_cmds` cache; `last_run.retain`). *Verified.* A tick on cleared rows reads no epics, caches `Some(false)` and forgets every last-run time. Only `epic_changed_tx` resets the cache, and only a local MCP event sends on it; a reseed does not. Every feed is unpolled until an unrelated local event or a restart. The same empty read gives new items `repo_path = ""`, which later polls keep. `sync.allium`: an absent row says nothing while the rows are incomplete. Fix: read under `read_whole(&*self.board_reads, ..)`; on incomplete rows return `None` without touching the cache or `last_run`; a test. Part of D16.
 
 ## Decisions
 

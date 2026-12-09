@@ -19,7 +19,7 @@ Main themes: the ten 2026-12-05 work packages (epic #69739, all done and archive
 
 ## 1. Executive summary
 
-- **The 2026-12-05 round landed almost in full: 40 of 48 fixed**, 6 partly, 1 open (H5, no commit), 1 moot by decision (A19). All ten tasks of epic #69739 are done and each left commits on `main`.
+- **The 2026-12-05 round landed almost in full: 41 of 48 fixed**, 5 partly, 1 open (H5, no commit), 1 moot by decision (A19). All ten tasks of epic #69739 are done and each left commits on `main`.
 - **"Absent rows read as an answer" survives in sibling paths (B3–B7, C4).** A21's fix gated MCP tool entry and typed the service misses. Orchestrator tools, the orchestrator Stop hook, the serve paths' later reads and the feed runner still read a miss on unseeded rows as "not there". This class has now appeared in two runs, so the deliverable is a structural check, not more one-off fixes (decision D16).
 - **A1's fix covers the success reports only (B1, Medium).** A failure report refused during a reconnect is logged and dropped, so a rebase conflict reads as "deadline passed".
 - **Feeds, the fresh area, have three Medium gaps:** the runner stops polling after a reconnect (C4), an empty or repeated `external_id` is accepted (C5), and the cycle does not re-check who set the command it runs (C6).
@@ -52,7 +52,7 @@ Main themes: the ten 2026-12-05 work packages (epic #69739, all done and archive
 | A21 | MCP reads answer from empty rows | **Partly fixed** | 0374299b, b8de49af, 73462565, 67945a83, bfedb694, 3c09fec0, a2cccec8, a52e38b3, 97603e6e; siblings B4–B7 |
 | A22 | Stored-`~` schedule error every tick | Fixed | 0cb49bd2 |
 | A23 | Status-line race; corrupt snapshot overwritten | **Partly fixed** | 3ed4fd61 (newer kept, corrupt kept); read-then-rename race open and widened (B14) |
-| W1 | Unknown model holds orchestrators | **Partly fixed** | ceb7c410 (refused on write, twin, conformance); rows already stored with an unknown alias are left (B10) |
+| W1 | Unknown model holds orchestrators | Fixed | ceb7c410 (refused on write, twin, conformance); rows stored before it are left on purpose (the board validated models before, so none are expected); phoenix residue B10 |
 | W2 | Malformed hide-list unhides everything | Fixed | dfb76583, 177160e7; new risk B11, sibling B12 |
 | W3 | Hide prompt clears the selection | Fixed | b28e4279 |
 | W4 | Hidden epic says "no open work" | Fixed | dfb76583 (`report_not_started`) |
@@ -78,7 +78,7 @@ Main themes: the ten 2026-12-05 work packages (epic #69739, all done and archive
 | O6 | Ready key clears an agent's mark | Fixed (D15, spec line) | 02fb4df9 (`tasks.allium: ClearReadyMark`) |
 | Z5 | Seed normalisers leave no trace | Fixed | ceb7c410 (store log only) |
 
-Yield: **40 of 48 fixed**. Partly: A1, A21, A23, W1, P3, H4. Open: H5. Moot: A19.
+Yield: **41 of 48 fixed**. Partly: A1, A21, A23, P3, H4. Open: H5. Moot: A19.
 
 Regression chains: A1 fix (227196c9) → B1, B22; A5 fix (45ef2126) → B2; `b3b26826` → B3; A21 fix (a2cccec8) → B4; A21 class → B5, B6, B7, C4; A7 fix (5388c93d, 4ab85773) → B8; `c063444b` → B9; W1 fix (ceb7c410) → B10; W2 fix (dfb76583) → B11, B12; `2a499ada` → B13; A23 fix (3ed4fd61) → `7dfd0c48` → B14; `68b9493c` → B15; A3 fix (037d54c5) → B16, B17; H6 fix (076e48aa) → B19; H7 fix (8b9c277e) → B20; H3 fix (275c0e33) → B21; A17 fix (ae832894) → B23; A14/A15/A16 fixes → B24–B26; W6 fix (b1db7942) → B28; `c25e6beb` → `acd4457b` → C1, C2; `34eb7758` → `acd4457b` → C3.
 
@@ -92,7 +92,7 @@ Every module finding with a twin counterpart must be mirrored in `src/sync/memor
 
 **B2. Medium (plausible) — the disconnect callback of a replaced connection unseeds the new connection's rows.** `src/sync/sdk_connector/connect.rs::open_connection` (the `on_disconnect` closure calls `connection_dropped` with no generation check); `src/sync/sdk_connector/mod.rs` `disconnect`/`abandon` do not wait on `closed`. *Verified* (closure); timing *Plausible*. Chain: A5 fix (45ef2126) made the callback unseed. If the old connection's callback lands after the new subscription applied, every write is refused as not connected, the board shows incomplete rows, and the next step reconnects again for nothing. `SubscriptionWatch::errored` already checks `is_current`. Fix: capture the generation in the closure and ignore a stale callback, or wait on `closed` in `disconnect`/`abandon` before clearing. Test: fire the old closure after the new seeding; rows stay seeded.
 
-**B3. Medium (plausible) — serve paths' reads after the claim still read a miss on incomplete rows as an answer.** `src/service/tasks/session.rs::close_pr_of_exit` (`get_task` → `None` → return), `src/dispatch/agents.rs::prepare_inputs` (missing setting → default review command; missing epic → no epic context), `src/service/tasks/dispatch.rs::launch_given_up`. *Verified* (shape). Chain: `b3b26826` fixed only `read_claimed_task`. A reconnect between teardown and `close_pr_of_exit` skips `gh pr close` silently, leaving a Done task with an open PR; one before `prepare_inputs` launches an agent without its epic context. Fix: read through the same wait, or under `read_whole`, and fail or wait on incomplete rows. Part of D16.
+**B3. Medium (plausible) — serve paths' reads after the claim still read a miss on incomplete rows as an answer.** `src/service/tasks/session.rs::close_pr_of_exit` (`get_task` → `None` → return), `src/dispatch/agents.rs::prepare_inputs` (missing setting → default review command; missing epic → no epic context), `src/service/tasks/dispatch.rs::launch_given_up`. *Verified* (`close_pr_of_exit`); the other two *Verified by the reviewer*. Chain: `b3b26826` fixed only `read_claimed_task`. A reconnect between teardown and `close_pr_of_exit` skips `gh pr close` silently, leaving a Done task with an open PR; one before `prepare_inputs` launches an agent without its epic context. Fix: read through the same wait, or under `read_whole`, and fail or wait on incomplete rows. Part of D16.
 
 **B4. Medium — orchestrator tools answer "no orchestrator is named X" from unseeded rows.** `src/mcp/handlers/orchestrator_memory.rs::calling_orchestrator` (`orchestrator_named(..).ok_or_else(..)`), `::handle_orchestrator_restart` (`covering`, `list_orchestrators().find`). *Verified.* Chain: `a2cccec8` converted the same miss in `orchestration.rs::ready_marker` and left these. The entry gate passes, the rows drop before the read, and the orchestrator gets INVALID_PARAMS about its own identity; it may abandon a summary or an answer record. `mcp-task-tools.allium: ToolsWaitForCompleteRows` says every tool that reads by key answers not-connected. Fix: read under `read_whole`; on a miss with incomplete rows return `ROWS_INCOMPLETE`; one shared helper for all three; cases in `tests/rows_incomplete.rs`.
 
@@ -122,7 +122,7 @@ Every module finding with a twin counterpart must be mirrored in `src/sync/memor
 
 ### 3.3 Feeds (fresh area)
 
-**C4. Medium — the feed runner stops polling every feed after a reconnect.** `src/feed/mod.rs::FeedRunner::list_epics_for_tick` (`any_feed_cmds` cache; `last_run.retain`). *Verified.* A tick on cleared rows reads no epics, caches `Some(false)` and forgets every last-run time. Only `epic_changed_tx` resets the cache, and only a local MCP event sends on it; a reseed does not. Every feed is unpolled until an unrelated local event or a restart. `sync.allium`: an absent row says nothing while the rows are incomplete. Fix: read under `read_whole(&*self.board_reads, ..)`; on incomplete rows return `None` without touching the cache or `last_run`; a test. Part of D16.
+**C4. Medium — the feed runner stops polling every feed after a reconnect.** `src/feed/mod.rs::FeedRunner::list_epics_for_tick` (`any_feed_cmds` cache; `last_run.retain`). *Verified.* A tick on cleared rows reads no epics, caches `Some(false)` and forgets every last-run time. Only `epic_changed_tx` resets the cache, and only a local MCP event sends on it; a reseed does not. Every feed is unpolled until an unrelated local event or a restart. The same empty read gives new items `repo_path = ""`, which later polls keep. `sync.allium`: an absent row says nothing while the rows are incomplete. Fix: read under `read_whole(&*self.board_reads, ..)`; on incomplete rows return `None` without touching the cache or `last_run`; a test. Part of D16.
 
 **C5. Medium — an empty or repeated `external_id` is accepted.** `src/feed/parse.rs::parse_feed_items`, `src/models/tasks.rs::FeedItem::validate`; consumers `spacetime/module/src/feed.rs::upsert_feed_item`, `feed_ingest.rs::route_and_move`. *Verified* (parse); module effect *Verified by the reviewer*. `feeds.allium` says ids are unique per feed. An empty id matches the epic's manual tasks (empty `external_id`) and overwrites one of them; a repeated id in a reviews emission is routed to two role sub-epics and creates two permanent copies. Fix (spec first, `FeedItemParse`): refuse the whole emission on an empty or repeated id; tests; optionally refuse an empty id in `ingest_into` too.
 
@@ -154,6 +154,8 @@ Every module finding with a twin counterpart must be mirrored in `src/sync/memor
 
 **B18. Low — the input thread's hang-up loop has no test.** `src/runtime/mod.rs::spawn_input_thread` (HungUp arm, `crossterm_may_hold_events` drain). *Verified by the reviewer.* `3143253d` refactored exactly this loop; deleting either branch leaves the suite green. Fix: an injected pty; hang up → `TerminalLost` and the thread ends; two keys in one burst both arrive.
 
+**B29. Low — a test-only import in main code, and unlogged input read errors.** `src/runtime/mod.rs` (`#[cfg(test)] use terminal::release_terminal_on_termination;`, used only by tests; production calls the full path), `::spawn_input_thread` (`event::read()` errors fall into `_ => {}`). *Verified by the reviewer.* The import is test-only code in a main module; `startup.allium` says other read failures are logged, but the loop logs only on the next poll's error. Fix: import it in the tests; log the read error once per back-off.
+
 **B19. Low (plausible) — the agent tree's signal teardown can race a quick hide-then-show and skips the terminal restore.** `src/agent_tree/run.rs::tear_down_on_signal`, `::retire_diff_pane`. *Verified by the reviewer.* Chain: H6 fix (076e48aa). The old process, retiring by window name, can empty the new tree's open set and kill its diff pane; `exit(0)` skips the raw-mode restore. Fix (spec first, `KillAgentTreeDiffPaneWithItsTree`): kill only the diff pane id this tree created; restore the terminal; exit `128+signal`.
 
 **B20. Low — the epic pane's and resume worker's stopped-reader notices have no test.** `src/agent_tree/epic_pane.rs::run_loop`, `src/agent_tree/run.rs::ResumeRequests::drain` (overwrites any notice). *Verified by the reviewer.* Fix: one test each; set the notice only when none is shown.
@@ -176,7 +178,7 @@ Every module finding with a twin counterpart must be mirrored in `src/sync/memor
 
 ### 3.7 Mutation table (graduated gates changed this round)
 
-Each mutation applied in a throwaway copy of `0d35df3f` outside the worktree, the gate run alone. Full table: reviewer G8's notes, summarised here.
+Each mutation applied in a throwaway copy of `0d35df3f` outside the worktree, the gate run alone.
 
 | Gate | Mutation | Result |
 |---|---|---|
@@ -219,13 +221,13 @@ Each mutation applied in a throwaway copy of `0d35df3f` outside the worktree, th
 | src/runtime/orchestrator_host.rs | 49 | 2981 | +320 −41 |
 | src/mcp/handlers/tests/mod.rs | 49 | 2072 | +59 −0 |
 
-Changed since 2026-12-05: `src/runtime/orchestrator_host.rs` entered (49 changes, **2,981 lines**, +320 in range): it is now the largest busy file, and B4/B5's neighbour code lives beside it. `src/runtime/tests/mod.rs` entered (+257). `src/sync/sdk_connector/callers.rs` and `src/dispatch/agents.rs` stayed; `src/spacetime/bindings/mod.rs` is still counted but moved out in `2bdba9ac`. Busy-and-large five: `src/runtime/orchestrator_host.rs`, `src/sync/rows.rs`, `src/runtime/tasks.rs`, `src/store/mod.rs`, `src/runtime/mod.rs`, all read through their commits this run.
+Changed since 2026-12-05: `src/runtime/orchestrator_host.rs` entered (49 changes, **2,981 lines**, +320 in range): it is now the largest busy file. `src/runtime/tests/mod.rs` entered (+257). `src/sync/sdk_connector/callers.rs` and `src/dispatch/agents.rs` stayed; `src/spacetime/bindings/mod.rs` is still counted but moved out in `2bdba9ac`. Busy-and-large five: `src/runtime/orchestrator_host.rs`, `src/sync/rows.rs`, `src/runtime/tasks.rs`, `src/store/mod.rs`, `src/runtime/mod.rs`, all read through their commits this run.
 
 **Lint exemptions** (method: every non-test `src` `.rs` file, inline `#[cfg(test)]` modules dropped, each `#[allow(`/`#[expect(` attribute bracket-matched across lines, counted once per lint it names; the same script gives last run's 181 at `577af68d`): **165** attributes, all `#[expect]` with a reason, 0 `#[allow]`. `disallowed_methods` 122, `let_underscore_must_use` 41, `map_err_ignore` 3 (164 attributes; two name two lints), plus 1 `clippy::allow_attributes`. Still on a `fn`/`impl` line: 48 (P3).
 
 **Agent context** (`wc -w`; 2026-12-05 → now): `CLAUDE.md` 2,541 → 2,551; `docs/invariants.md` 1,497 → 1,497; `docs/conventions.md` 18,247 → 18,557; `docs/reference.md` 13,202 → 13,301; `docs/testing.md` 12,752 → 13,222 (+4%); `docs/module-map.md` 5,311 → 5,362; `docs/architecture.md` 3,417; `docs/how-to.md` 2,756 → 2,816; `docs/mcp.md` 2,798 → 2,929; `docs/mcp-tool-design.md` 1,467. All: 63,988 → 65,119 (+2%).
 
-Claims checked in `docs/invariants.md`: `McpState.db` is `Arc<dyn store::TaskReadStore>`; `serve_dispatch_request` is called only from `src/runtime/dispatch_host.rs` and `serve_session_request` only from `src/runtime/session_host.rs`; `tests/module_layering.rs::lower_layers_do_not_import_higher_ones`, `src/store/tests/over_sync/writes/host_and_settings.rs::every_store_mutation_reaches_the_transport` and `tests/no_legacy_database.rs::dispatch_links_no_sqlite` exist; `tests/build_profile.rs` pins `test-support` as default; `RULES_VERSION` = `BOARD_RULES_VERSION` = 90. All hold. Stale: `observability.allium: OlderWindowsNeverReplaceNewer` (B14); `docs/testing.md` on the kill gate's `"kill-<anything>"` (B24).
+Claims checked in `docs/invariants.md`: `McpState.db` is `Arc<dyn store::TaskReadStore>`; `serve_dispatch_request` is called only from `src/runtime/dispatch_host.rs` and `serve_session_request` only from `src/runtime/session_host.rs`; `tests/module_layering.rs::lower_layers_do_not_import_higher_ones`, `src/store/tests/over_sync/writes/host_and_settings.rs::every_store_mutation_reaches_the_transport` and `tests/no_legacy_database.rs::dispatch_links_no_sqlite` exist; `tests/build_profile.rs` pins `test-support` as default; `RULES_VERSION` = `BOARD_RULES_VERSION` = 90. All hold. Stale: `observability.allium: OlderWindowsNeverReplaceNewer` (B14); `docs/testing.md` on the kill gate's `"kill-<anything>"` (B24); `feeds.allium: UpsertFeedTasks` on a failing `list_repo_paths_saved_by_this_host`, which cannot fail any more. Prose rules a check enforces: not re-checked this run (deferred twice now).
 
 ## 5. Standing items and decisions
 
@@ -248,11 +250,11 @@ Claims checked in `docs/invariants.md`: `McpState.db` is `Arc<dyn store::TaskRea
 - **D18 (B22).** `dispatch.allium: AnUnansweredReportIsSentOnceMore` becomes "wait for the store, then resend until the row deadline".
 - **D19 (E16 residue).** Dropped from the standing items.
 
-**Filed:** epic #69743 (under Dispatch #314), plans in `docs/plans/review-2026-12-09/`: B3–B7, C4 → narve (#99916); B1, B2, B22 → amira (#99917); C5–C10 → anahi (#99918); B8–B10 → judit (#99919); B11, B12 → anais (#99920); C1–C3, B23 → anand (#99921); B13–B18 → fausta (#99922); H5, H4 residue, B19–B21 → andile (#99923); B24–B28, P3 residue → giorgio (#99924). Not filed: none.
+**Filed:** epic #69743 (under Dispatch #314), plans in `docs/plans/review-2026-12-09/`: B3–B7, C4 → narve (#99916); B1, B2, B22 → amira (#99917); C5–C10 → anahi (#99918); B8–B10 → judit (#99919); B11, B12 → anais (#99920); C1–C3, B23 → anand (#99921); B13–B18, B29 → fausta (#99922); H5, H4 residue, B19–B21 → andile (#99923); B24–B28, P3 residue → giorgio (#99924). Not filed: none.
 
 ## 6. Areas read
 
-- Every code commit in `577af68d..0d35df3f` (111), split by path among eight reviewers; coverage checked by script. Read in full except: test-only hunks and snapshot files (skimmed); `d2723d2c` (132 files) read through its core files and every removed non-attribute line; `cdecfaa1`, `e5633f13`, `4cb7b913`, `a1a5c632`, `af8d34fb`, `ba4869ae`, `6d4a8aff`, `e93a6be0`, `d9614f52`, `d97d7b81`, `142421ee`, `1ea7a65d` skimmed. Deleted lines of every refactor, style and "simplify" commit read.
+- Every code commit in `577af68d..0d35df3f` (111), split by path among eight reviewers; coverage checked by script. Read in full except: test-only hunks and snapshot files (skimmed); `d2723d2c` (132 files) read through its core files and every removed non-attribute line; `cdecfaa1`, `e5633f13`, `4cb7b913`, `a1a5c632`, `af8d34fb`, `ba4869ae`, `6d4a8aff`, `e93a6be0`, `d9614f52`, `d97d7b81`, `142421ee`, `1ea7a65d` skimmed (I read the deleted lines of `e93a6be0`, `6d4a8aff`, `ba4869ae` myself). Deleted lines of every refactor, style and "simplify" commit read.
 - **Fresh area: `src/feed/`**, every non-test file in full (`mod`, `cycle`, `exec`, `parse`, `requests` and the rest, about 1,800 lines), with the module's `feed_ingest.rs`, `feed.rs`, `feed_request.rs` and the twin's `feed.rs`, `feed_requests.rs`. Oracle: `feeds.allium`. Script execution (process groups, timeouts, 32 MiB caps, stderr notices, environment) is sound.
 - Mutation-tested: `scripts/check-{silent-revert,warn-heads,task-window-kills,shell-fallbacks}.sh` (§3.7).
 - Not read in depth: `src/mcp/handlers/` outside the diffs (11,008 lines, the busiest directory), `src/sync/memory_caller/` beyond compared rules, `src/tui/` outside the diffs. The next run's fresh-area pick could be `src/mcp/handlers/` or `src/sync/memory_caller/`.
