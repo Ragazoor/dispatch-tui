@@ -32,6 +32,10 @@ const CHAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Parse the payload and atomically publish a snapshot. Returns whether a
 /// snapshot was written. Never panics; every failure is a silent `false`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a snapshot that cannot be serialised is not published, like every other failure here"
+)]
 pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
     let Ok(payload) = serde_json::from_str::<serde_json::Value>(stdin) else {
         return false;
