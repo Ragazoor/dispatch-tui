@@ -962,7 +962,7 @@ async fn a_crash_refused_for_a_stale_copy_is_not_logged() {
 
     assert!(!log.contains("refused a window-gone write"), "{log}");
     assert_eq!(
-        rt.database.get_task(id).await.unwrap().status,
+        rt.database.get_task(id).await.unwrap().unwrap().status,
         models::TaskStatus::Review
     );
 }
@@ -991,7 +991,7 @@ async fn a_late_window_gone_after_a_resume_onto_the_held_name_leaves_the_agent()
     }));
     run_task_commands(&rt, &mut app, cmds).await;
     assert_eq!(
-        rt.database.get_task(id).await.unwrap().status,
+        rt.database.get_task(id).await.unwrap().unwrap().status,
         models::TaskStatus::Running
     );
 
@@ -1000,7 +1000,7 @@ async fn a_late_window_gone_after_a_resume_onto_the_held_name_leaves_the_agent()
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.sub_status, models::SubStatus::Active);
     assert_eq!(stored.tmux_window, Some(window));
     assert!(!app.is_crashed(id));
@@ -1037,7 +1037,7 @@ async fn a_late_window_gone_after_a_retry_resume_leaves_the_agent() {
     ));
     run_task_commands(&rt, &mut app, cmds).await;
 
-    let stored = rt.database.get_task(id).await.unwrap();
+    let stored = rt.database.get_task(id).await.unwrap().unwrap();
     assert_eq!(stored.sub_status, models::SubStatus::Active);
     assert_eq!(stored.tmux_window, Some(window));
     assert!(!app.is_crashed(id));
@@ -1081,7 +1081,7 @@ async fn a_crash_seen_before_a_running_cards_persist_still_lands() {
     run_task_commands(&rt, &mut app, cmds).await;
 
     assert_eq!(
-        rt.database.get_task(id).await.unwrap().sub_status,
+        rt.database.get_task(id).await.unwrap().unwrap().sub_status,
         models::SubStatus::Crashed
     );
 }
