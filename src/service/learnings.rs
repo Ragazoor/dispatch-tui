@@ -554,7 +554,9 @@ impl LearningService {
         &self,
         params: QueryLearningsParams,
     ) -> Result<Vec<Learning>, ServiceError> {
-        let entry = self.db.seeding().await;
+        let Some(entry) = self.db.seeding().await else {
+            return Err(ServiceError::RowsIncomplete);
+        };
         let task = super::read_task(&*self.db, params.task_id).await?;
 
         let query_text = params
@@ -570,7 +572,7 @@ impl LearningService {
                 params.limit,
             )
             .await?;
-        if !self.db.still_seeded(entry).await {
+        if !self.db.still_seeded(Some(entry)).await {
             return Err(ServiceError::RowsIncomplete);
         }
 

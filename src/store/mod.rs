@@ -695,6 +695,32 @@ pub trait PollOwnershipStore: Send + Sync {
     async fn override_poll_owner(&self, target: PollScopeId) -> Result<()>;
 }
 
+/// Whether `error` is a by-key miss on incomplete rows ([`RowsIncomplete`]).
+pub fn is_rows_incomplete(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<RowsIncomplete>().is_some()
+}
+
+/// This host's orchestrator of the epic whose switch covers `epic`. None
+/// only from complete rows; a switch this board cannot decode is an error.
+pub async fn covering_orchestrator_on(
+    db: &dyn TaskReadStore,
+    epic: EpicId,
+    host: &str,
+) -> Result<Option<crate::models::Orchestrator>> {
+    let Some((covering, _)) = covering(db, Some(epic)).await? else {
+        return Ok(None);
+    };
+    let (orchestrators, complete) = read_whole(db, db.list_orchestrators()).await;
+    match orchestrators
+        .into_iter()
+        .find(|o| o.epic_id == covering.id && o.host == host)
+    {
+        Some(o) => Ok(Some(o)),
+        None if complete => Ok(None),
+        None => Err(RowsIncomplete.into()),
+    }
+}
+
 /// How far up an epic chain [`covering`] climbs before it gives up on a
 /// chain that does not end.
 const MAX_CHAIN: usize = 64;
@@ -2083,9 +2109,7 @@ pub async fn load_saved_board_filter(db: &dyn SettingsStore) -> crate::models::S
         .flatten();
     let hidden = match db.get_setting_string(HIDDEN_EPICS_KEY).await {
         Ok(hidden) => crate::models::parse_hide_list(hidden.as_deref()),
-        Err(e) if e.downcast_ref::<RowsIncomplete>().is_some() => {
-            crate::models::parse_hide_list(None)
-        }
+        Err(e) if is_rows_incomplete(&e) => crate::models::parse_hide_list(None),
         Err(e) => Err(crate::models::UnreadableHideList(format!("{e:#}"))),
     };
     crate::models::SavedBoardFilter::parse(repos.as_deref(), mode.as_deref(), hidden)

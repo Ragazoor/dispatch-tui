@@ -133,31 +133,16 @@ impl EpicContext {
         epic: &crate::models::Epic,
         db: &dyn store::TaskReadStore,
     ) -> Result<Option<String>, store::RowsIncomplete> {
-        let covering = match store::covering(db, Some(epic.id)).await {
-            Ok(found) => found,
-            Err(e) if e.downcast_ref::<store::RowsIncomplete>().is_some() => {
-                return Err(store::RowsIncomplete)
-            }
+        match store::covering_orchestrator_on(db, epic.id, db.host_id()).await {
+            Ok(found) => Ok(found.map(|o| o.name)),
+            Err(e) if store::is_rows_incomplete(&e) => Err(store::RowsIncomplete),
             Err(e) => {
                 tracing::warn!(
                     epic = epic.id.0,
                     "no orchestrator named in the prompt: {e:#}"
                 );
-                None
+                Ok(None)
             }
-        };
-        let Some((covering, _)) = covering else {
-            return Ok(None);
-        };
-        let host = db.host_id();
-        let (orchestrators, complete) = store::read_whole(db, db.list_orchestrators()).await;
-        match orchestrators
-            .into_iter()
-            .find(|o| o.epic_id == covering.id && o.host == host)
-        {
-            Some(o) => Ok(Some(o.name)),
-            None if complete => Ok(None),
-            None => Err(store::RowsIncomplete),
         }
     }
 

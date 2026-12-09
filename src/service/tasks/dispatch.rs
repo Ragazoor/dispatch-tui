@@ -153,7 +153,7 @@ impl TaskService {
         let inputs = loop {
             match dispatch::prepare_inputs(&*self.db, &task, self.bots_conf.as_deref()).await {
                 Ok(inputs) => break inputs,
-                Err(e) if e.downcast_ref::<crate::store::RowsIncomplete>().is_some() => {
+                Err(e) if crate::store::is_rows_incomplete(&e) => {
                     tracing::info!(
                         task_id = task.id.0,
                         "the launch's inputs missed on incomplete rows; waiting for the store"

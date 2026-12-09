@@ -198,7 +198,7 @@ impl From<anyhow::Error> for ServiceError {
     /// board being broken: it travels as `Validation`, carrying the store's own
     /// reason, so MCP answers invalid-params with wording an agent can act on.
     fn from(e: anyhow::Error) -> Self {
-        if e.downcast_ref::<crate::sync::RowsIncomplete>().is_some() {
+        if crate::store::is_rows_incomplete(&e) {
             return ServiceError::RowsIncomplete;
         }
         match e.downcast_ref::<crate::sync::writes::StoreRefusal>() {

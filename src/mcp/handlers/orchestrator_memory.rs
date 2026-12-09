@@ -53,9 +53,7 @@ macro_rules! orchestrator_or_refuse {
     ($state:expr, $id:expr, $identity:expr, $tool:literal) => {
         match calling_orchestrator($state, $identity, $tool).await {
             Ok(o) => o,
-            Err(ServiceError::RowsIncomplete) => {
-                return service_err_to_response($id, ServiceError::RowsIncomplete)
-            }
+            Err(e @ ServiceError::RowsIncomplete) => return service_err_to_response($id, e),
             Err(why) => return JsonRpcResponse::err($id, INVALID_PARAMS, why.to_string()),
         }
     };
@@ -387,7 +385,7 @@ pub(super) async fn handle_orchestrator_restart(
     let epic = crate::models::EpicId(a.epic_id);
     let covering = match crate::store::covering(&*state.db, Some(epic)).await {
         Ok(found) => found,
-        Err(e) if e.downcast_ref::<crate::store::RowsIncomplete>().is_some() => {
+        Err(e) if crate::store::is_rows_incomplete(&e) => {
             return service_err_to_response(id, ServiceError::RowsIncomplete)
         }
         Err(e) => {

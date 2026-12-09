@@ -5,9 +5,7 @@
 use super::*;
 use crate::store::RowsIncomplete;
 
-fn is_rows_incomplete(e: &anyhow::Error) -> bool {
-    e.downcast_ref::<RowsIncomplete>().is_some()
-}
+use crate::store::is_rows_incomplete;
 
 #[tokio::test]
 async fn a_task_miss_on_dropped_rows_is_rows_incomplete() {

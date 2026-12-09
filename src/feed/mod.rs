@@ -478,15 +478,12 @@ impl FeedRunner {
             }
             let epic = match board_reads.get_epic(epic_id).await {
                 Ok(Some(epic)) => epic,
-                Ok(None) => {
-                    let reported = db.report_feed_request_failed(row.id, EPIC_GONE).await;
-                    report_outcome(&served, row.id, reported);
-                    return;
-                }
-                Err(incomplete) => {
-                    let reported = db
-                        .report_feed_request_failed(row.id, &incomplete.to_string())
-                        .await;
+                read => {
+                    let reason = match read {
+                        Err(incomplete) => incomplete.to_string(),
+                        Ok(_) => EPIC_GONE.to_string(),
+                    };
+                    let reported = db.report_feed_request_failed(row.id, &reason).await;
                     report_outcome(&served, row.id, reported);
                     return;
                 }
