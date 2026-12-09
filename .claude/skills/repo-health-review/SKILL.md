@@ -189,7 +189,9 @@ Write `docs/plans/<YYYY-MM-DD>-codebase-review.md` with:
 7. Areas read: every module this run read in full.
 
 The findings section is the input for `/decompose-review`, so keep each finding
-self-contained. Give new findings id letters no recent report used, so a
-new id never reads as a row of the status table. The review's epic goes under
+self-contained. Read every reviewer's notes and commits-read lists, not only its
+findings: on 2026-12-09 a note held a finding (a test-only import) and the
+reason behind a status row (W1). Give new findings id letters no recent report used, so a
+new id never reads as a row of the status table. By 2026-12-09 only B and C were left unused across the last four reports; from then on, reuse a letter none of the last three reports used. The review's epic goes under
 the Dispatch epic (#314), not under the review task's own epic (the user's
 choice on 2026-11-26).
