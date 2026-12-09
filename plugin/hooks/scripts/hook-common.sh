@@ -15,23 +15,24 @@ data_dir() {
 }
 
 # Says that no task id resolved, on stderr and in hooks.log in the data
-# directory, where the operator can read it. $1 names the hook, $2 what it
-# skipped; CWD is the payload's.
+# directory, where the operator can read it. $1 says what the hook skipped;
+# CWD is the payload's.
 no_task() {
-    local line="$1: no task id from DISPATCH_TASK_ID, the branch or the cwd; $2"
+    local name="${0##*/}"
+    local line="$name: no task id from DISPATCH_TASK_ID, the branch or the cwd; $1"
     local data size
     data=$(data_dir)
     echo "$line" >&2
     if [ -z "$data" ]; then
-        echo "$1: no data directory (\$HOME is not absolute); hooks.log not written" >&2
+        echo "$name: no data directory (\$HOME is not absolute); hooks.log not written" >&2
         return
     fi
     local log="$data/hooks.log"
     if [ -f "$log" ] && size=$(wc -c <"$log") && [ "$size" -ge 262144 ] \
         && ! mv -f "$log" "$log.1"; then
-        echo "$1: cannot move $log aside" >&2
+        echo "$name: cannot move $log aside" >&2
     fi
     if ! printf '%s %s (cwd %s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$line" "${CWD:-?}" >>"$log"; then
-        echo "$1: cannot append to $log" >&2
+        echo "$name: cannot append to $log" >&2
     fi
 }

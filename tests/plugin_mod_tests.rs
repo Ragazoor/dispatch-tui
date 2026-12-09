@@ -21,8 +21,7 @@ fn the_plugin_mod_tests_pass() {
     }
     let plugin = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("plugin");
     let out = Command::new("claude")
-        .arg("plugin")
-        .arg("test")
+        .args(["plugin", "test"])
         .arg(&plugin)
         .output()
         .unwrap();

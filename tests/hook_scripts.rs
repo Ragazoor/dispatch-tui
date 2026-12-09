@@ -343,6 +343,13 @@ fn a_session_state_with_no_cwd_still_reaches_its_task() {
     std::fs::create_dir_all(&sub).unwrap();
     let (_, calls, _) = run_script_with_env("task-status-hook", input, &[], 0, &sub, dir.path());
     assert_eq!(calls.trim(), "hook 7 session_busy");
+
+    // Outside git, the walk up the working directory finds the id.
+    let dir = tempfile::tempdir().unwrap();
+    let sub = dir.path().join("55-task/src");
+    std::fs::create_dir_all(&sub).unwrap();
+    let (_, calls, _) = run_script_with_env("task-status-hook", input, &[], 0, &sub, dir.path());
+    assert_eq!(calls.trim(), "hook 55 session_busy");
 }
 
 /// A miss is logged in the board's data directory, which the board publishes

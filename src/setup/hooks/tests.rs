@@ -617,20 +617,14 @@ fn subagent_events_do_not_stamp_activity() {
     );
 }
 
-/// Drop every embedded hook script, the helper they source included, into
-/// `dir` as real executable files, and return the path of `name`.
+/// Install the embedded plugin under `dir` as the installer does, and return
+/// the path of the hook script `name`. Its own folder: the installer removes
+/// whatever else it finds there.
 #[cfg(unix)]
 fn drop_embedded_scripts(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    let scripts = PLUGIN_DIR
-        .get_dir("hooks/scripts")
-        .expect("hooks/scripts must be embedded");
-    for file in scripts.files() {
-        let path = dir.join(file.path().file_name().expect("a script file name"));
-        std::fs::write(&path, file.contents()).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    dir.join(name)
+    let plugin = dir.join("plugin");
+    super::super::plugins::install_plugin_in(&plugin).expect("install the plugin");
+    plugin.join("hooks/scripts").join(name)
 }
 
 fn pr_gate_hook_script() -> &'static str {

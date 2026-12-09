@@ -15,6 +15,8 @@ set -euo pipefail
 
 INPUT=$(cat)
 CWD=$(echo "$INPUT" | jq -r '.cwd // empty')
+# A payload with no cwd (an older session-state mod) runs in the session's.
+CWD="${CWD:-$PWD}"
 EVENT=$(echo "$INPUT" | jq -r '.hook_event_name // empty')
 
 # DISPATCH_ORCHESTRATOR names an epic orchestrator's session, which is no
@@ -58,7 +60,7 @@ fi
 if [ -z "$ID" ]; then
     # Exit 0: a non-zero exit would block the agent's Stop or tool call
     # (AHookThatResolvesNoTaskSaysSo in docs/specs/agent-health.allium).
-    no_task task-status-hook "$EVENT not reported"
+    no_task "$EVENT not reported"
     exit 0
 fi
 

@@ -154,7 +154,7 @@ fi
 if [ -z "$ID" ]; then
     # Exit 0: exit 2 would block the agent's command
     # (AHookThatResolvesNoTaskSaysSo in docs/specs/agent-health.allium).
-    no_task pr-gate-hook "PR gate skipped ($EVENT)"
+    no_task "PR gate skipped ($EVENT)"
     exit 0
 fi
 
