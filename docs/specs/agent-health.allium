@@ -1471,10 +1471,11 @@ surface HookDelivery {
         -- exits 0, so the file is the trace the operator reads. A write that
         -- fails says so on stderr, and the hook still exits 0.
         --
-        -- The data directory is the board's, DISPATCH_BOARD_DATA_DIR, which
-        -- the board publishes on its tmux session and so reaches every agent
-        -- window in it (startup.allium: THE DATA DIRECTORY GOES BESIDE
-        -- THEM); else DISPATCH_DATA_DIR, else XDG_DATA_HOME/dispatch, else
+        -- Hooks find the data directory in DISPATCH_BOARD_DATA_DIR first:
+        -- the board publishes it on its tmux session, so the agent windows
+        -- it opens there carry it (startup.allium: THE DATA DIRECTORY GOES
+        -- BESIDE THEM). A window opened before the board published it, or a
+        -- session tmux could not name, has none. Else DISPATCH_DATA_DIR, else XDG_DATA_HOME/dispatch, else
         -- ~/.local/share/dispatch. So a board started with --data-dir finds
         -- its agents' lines beside its own files. The PR gate's per-session
         -- marker (pr-workflow.allium: PrBodyEdit) uses the same directory.

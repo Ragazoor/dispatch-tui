@@ -11,9 +11,9 @@ export const register: Register = on => {
     const busy = e.status === 'busy'
     if (busy !== reported) {
       env ??= await $.process.hookEnv()
-      const cwd = await $.session.cwd()
-      const payload = JSON.stringify({ hook_event_name: 'SessionState', status: e.status, cwd })
       try {
+        const cwd = await $.session.cwd()
+        const payload = JSON.stringify({ hook_event_name: 'SessionState', status: e.status, cwd })
         const ran = await $.process.run([`${$.plugin.root}/hooks/scripts/task-status-hook`], {
           stdin: payload,
           env,

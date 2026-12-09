@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # task-status-hook — Bridge between Claude Code hooks and dispatch.
 #
-# Installed alongside dispatch (or symlinked into PATH).
+# Installed with the dispatch plugin, beside hook-common.sh, which it sources.
 # Called by Claude Code PreToolUse, Stop, and Notification hooks with JSON on stdin.
 # Takes the task ID from DISPATCH_TASK_ID (set when dispatch launched the
 # window), falling back to the branch/worktree name, and forwards the event

@@ -27,11 +27,9 @@ no_task() {
         return
     fi
     local log="$data/hooks.log"
-    if [ -f "$log" ]; then
-        size=$(wc -c <"$log")
-        if [ "$size" -ge 262144 ] && ! mv -f "$log" "$log.1"; then
-            echo "$1: cannot move $log aside" >&2
-        fi
+    if [ -f "$log" ] && size=$(wc -c <"$log") && [ "$size" -ge 262144 ] \
+        && ! mv -f "$log" "$log.1"; then
+        echo "$1: cannot move $log aside" >&2
     fi
     if ! printf '%s %s (cwd %s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$line" "${CWD:-?}" >>"$log"; then
         echo "$1: cannot append to $log" >&2

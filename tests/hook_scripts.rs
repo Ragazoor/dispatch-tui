@@ -400,6 +400,25 @@ fn a_full_hooks_log_is_moved_aside_before_the_next_line() {
     }
 }
 
+/// A hooks.log the hook cannot read still lets it exit 0, and says so.
+#[test]
+fn a_hook_with_an_unreadable_log_still_exits_cleanly() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let log = data.join("hooks.log");
+    std::fs::write(&log, "x").unwrap();
+    std::fs::set_permissions(&log, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let repo = repo_on_branch(dir.path(), "no-id-here");
+    let input = payload(&repo, "Stop", "");
+    let (code, calls, stderr) =
+        run_script_with_env("task-status-hook", &input, &[], 0, &repo, dir.path());
+    assert_eq!(code, Some(0), "stderr: {stderr}");
+    assert_eq!(calls, "");
+    assert!(stderr.contains("cannot append"), "stderr: {stderr}");
+}
+
 /// A log below the limit is appended to and nothing is moved.
 #[test]
 fn a_hooks_log_below_the_limit_is_appended_to() {
