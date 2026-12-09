@@ -1,12 +1,13 @@
 use super::*;
 
-/// The pull-request skill body with every run of whitespace folded to one
-/// space, so a phrase the Markdown wraps across lines still matches.
+/// `text` with every run of whitespace folded to one space, so a phrase the
+/// Markdown wraps across lines still matches.
+fn folded(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn pull_request_text() -> String {
-    skill_body("pull-request")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    folded(&skill_body("pull-request"))
 }
 
 /// /pull-request guides an agent through one PR. Each guarantee of
@@ -99,14 +100,13 @@ fn pull_request_skill_is_a_guide_not_a_template() {
 }
 
 fn pr_body_editor_text() -> String {
-    PLUGIN_DIR
-        .get_file("agents/pr-body-editor.md")
-        .expect("agents/pr-body-editor.md must be embedded")
-        .contents_utf8()
-        .expect("UTF-8")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    folded(
+        PLUGIN_DIR
+            .get_file("agents/pr-body-editor.md")
+            .expect("agents/pr-body-editor.md must be embedded")
+            .contents_utf8()
+            .expect("UTF-8"),
+    )
 }
 
 /// The agent the skill starts and the PR gate counts (`AFreshAgentCutsTheDraft`

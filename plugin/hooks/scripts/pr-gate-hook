@@ -11,8 +11,6 @@
 
 set -euo pipefail
 
-# Says that no task id resolved, on stderr and in hooks.log in the data
-# directory, where the operator can read it (AHookThatResolvesNoTaskSaysSo).
 data_dir() {
     local data="${DISPATCH_DATA_DIR:-}"
     if [ -z "$data" ]; then
@@ -24,6 +22,8 @@ data_dir() {
     echo "$data"
 }
 
+# Says that no task id resolved, on stderr and in hooks.log in the data
+# directory, where the operator can read it (AHookThatResolvesNoTaskSaysSo).
 no_task() {
     local line="pr-gate-hook: no task id from DISPATCH_TASK_ID, the branch or the cwd; $1"
     local data
@@ -45,22 +45,22 @@ INPUT=$(cat)
 # (OrchestratorHooks in docs/specs/agent-health.allium).
 [ -z "${DISPATCH_ORCHESTRATOR:-}" ] || exit 0
 
-EVENT=$(echo "$INPUT" | jq -r '.hook_event_name // empty')
+# One jq for every field; the unit separator keeps empty fields in place.
+IFS=$'\x1f' read -r EVENT TOOL AGENT SESSION CWD < <(echo "$INPUT" |
+    jq -r '[.hook_event_name, .tool_name, .agent_type, .session_id, .cwd] | map(. // "" | tostring) | join("\u001f")')
 EDITOR="dispatch:pr-body-editor"
 
 # The edit file for this session, or empty when the session id or the data
 # directory cannot name one.
 edit_file() {
-    local session data
-    session=$(echo "$INPUT" | jq -r '.session_id // empty')
-    [[ "$session" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
+    local data
+    [[ "$SESSION" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
     data=$(data_dir)
     [ -n "$data" ] || return 0
-    echo "$data/pr-body-edits/$session"
+    echo "$data/pr-body-edits/$SESSION"
 }
 
 if [ "$EVENT" = "SubagentStop" ]; then
-    AGENT=$(echo "$INPUT" | jq -r '.agent_type // empty')
     [ "$AGENT" = "$EDITOR" ] || exit 0
     EDIT=$(edit_file)
     if [ -z "$EDIT" ]; then
@@ -76,10 +76,14 @@ if [ "$EVENT" = "SubagentStop" ]; then
 fi
 
 [ "$EVENT" = "PreToolUse" ] || exit 0
-TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty')
 [ "$TOOL" = "Bash" ] || exit 0
 
 CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
+# Most commands never mention one; skip the parse below for them.
+case "$CMD" in
+    *gh*pr*) ;;
+    *) exit 0 ;;
+esac
 
 # The command with quoted text and heredoc bodies removed, and each newline
 # turned into ";", so only text the shell runs as commands is left.
@@ -104,7 +108,6 @@ commands_only() {
                     i++; continue
                 }
                 if (c == "\\") { out = out "_"; i += 2; continue }
-                if (c == "\\") { out = out "_"; i += 2; continue }
                 if (c == sq || c == "\"") { q = c; i++; continue }
                 if (substr(line, i, 2) == "<<" && substr(line, i, 3) != "<<<") {
                     rest = substr(line, i + 2)
@@ -126,28 +129,24 @@ commands_only() {
         }'
 }
 
-# A `gh pr` command counts where a command starts, outside quotes and
-# heredocs, or as a command substitution anywhere: a commit message that only
-# mentions one is not gated.
+# A `gh pr create` or `gh pr edit` counts where a command starts, outside
+# quotes and heredocs, or as a command substitution anywhere: a commit
+# message that only mentions one is not gated. Group 3 holds its flags, up
+# to the next command.
 RUN=$(commands_only "$CMD")
-AT='(^|[;&|(`])[[:space:]]*gh[[:space:]]+pr[[:space:]]+'
-SUB='(\$\(|`)[[:space:]]*gh[[:space:]]+pr[[:space:]]+'
-CREATE=""
-if [[ "$RUN" =~ ${AT}create([[:space:]]|$|\;) || "$CMD" =~ ${SUB}create([[:space:]]|$|\)) ]]; then
-    CREATE=1
-elif [[ "$RUN" =~ ${AT}edit([[:space:]]|$|\;) || "$CMD" =~ ${SUB}edit([[:space:]]|$|\)) ]]; then
-    # The flags of the edit command alone, up to the next command.
-    FLAGS=${CMD#*gh pr edit}
-    STOPS=';&|)`'$'\n'
-    FLAGS=${FLAGS%%[$STOPS]*}
-    if ! [[ "$FLAGS" =~ (^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=]|$) ]]; then
-        exit 0
-    fi
+VERB='gh[[:space:]]+pr[[:space:]]+(create|edit)([[:space:]][^;&|)`]*)?($|[;&|)`])'
+AT='(^|[;&|(`])[[:space:]]*'$VERB
+SUB='(\$\(|`)[[:space:]]*'$VERB
+if [[ "$RUN" =~ $AT ]] || [[ "$CMD" =~ $SUB ]]; then
+    CREATE=""
+    [ "${BASH_REMATCH[2]}" = edit ] || CREATE=1
+    FLAGS=${BASH_REMATCH[3]}
 else
     exit 0
 fi
-
-CWD=$(echo "$INPUT" | jq -r '.cwd // empty')
+if [ -z "$CREATE" ] && ! [[ "$FLAGS" =~ (^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=]|$) ]]; then
+    exit 0
+fi
 
 # Task ID: DISPATCH_TASK_ID (the launch task), else the git branch ({id}-{slug}); fall back to walking the
 # cwd for a "<digits>-" path segment (mirrors task-status-hook).

@@ -640,6 +640,12 @@ fn a_pr_command_after_another_command_is_gated() {
         format!("git push; {} --body-file b.md", gh("pr edit 5")),
         format!(r"git push -u origin b\n{}", gh("pr create --draft")),
         format!(r#"URL=\"$({})\""#, gh("pr create --draft")),
+        ["gh  pr", "edit 5 --body x"].join(" "),
+        format!(
+            r#"echo \"{}\"; {} --body x"#,
+            gh("pr edit"),
+            gh("pr edit 5")
+        ),
         format!(r#"echo \"$({} --body x)\""#, gh("pr edit 5")),
         format!(
             r#"{} --body \"$(cat <<'EOF'\nbody\nEOF\n)\""#,
