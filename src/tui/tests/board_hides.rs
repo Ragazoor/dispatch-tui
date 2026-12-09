@@ -292,9 +292,8 @@ fn hiding_an_epic_changes_the_layout_fingerprint() {
 
 #[test]
 fn closing_the_filter_overlay_persists_both_hide_lists_sorted() {
-    use crate::tui::commands::SettingsCommand;
-    let mut app = tree_app();
     use crate::tui::messages::BoardFilterMessage;
+    let mut app = tree_app();
     app.filter.hidden_epics.insert(EpicId(9));
     app.filter.hidden_packages.insert(WorkPackageId(4));
     app.update(Message::BoardFilter(BoardFilterMessage::Start));
@@ -302,18 +301,14 @@ fn closing_the_filter_overlay_persists_both_hide_lists_sorted() {
         EpicId(2),
     )));
     let cmds = app.update(Message::BoardFilter(BoardFilterMessage::Close));
-    let saved = |want: &str| {
-        cmds.iter().find_map(|c| match c {
-            Command::Settings(SettingsCommand::PersistStringSetting { key, value })
-                if key == want =>
-            {
-                Some(value.clone())
-            }
-            _ => None,
-        })
-    };
-    assert_eq!(saved("hidden_epics").as_deref(), Some("[2,9]"));
-    assert_eq!(saved("hidden_packages").as_deref(), Some("[4]"));
+    assert_eq!(
+        persisted_setting(&cmds, "hidden_epics").as_deref(),
+        Some("[2,9]")
+    );
+    assert_eq!(
+        persisted_setting(&cmds, "hidden_packages").as_deref(),
+        Some("[4]")
+    );
 }
 
 #[test]

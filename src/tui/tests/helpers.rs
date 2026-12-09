@@ -82,6 +82,26 @@ pub(in crate::tui) fn without_branch_probe(cmds: Vec<Command>) -> Vec<Command> {
         .collect()
 }
 
+/// The string settings `cmds` persist, as (key, value), in order.
+pub(in crate::tui) fn persisted_settings(cmds: &[Command]) -> Vec<(String, String)> {
+    cmds.iter()
+        .filter_map(|c| match c {
+            Command::Settings(crate::tui::commands::SettingsCommand::PersistStringSetting {
+                key,
+                value,
+            }) => Some((key.clone(), value.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The value `cmds` persist under `key`, if any.
+pub(in crate::tui) fn persisted_setting(cmds: &[Command], key: &str) -> Option<String> {
+    persisted_settings(cmds)
+        .into_iter()
+        .find_map(|(k, v)| (k == key).then_some(v))
+}
+
 /// A lone `g` press only starts the pending `gg`-chord window (see
 /// `InteractionState::pending_chord`); this backdates it past
 /// `CHORD_TIMEOUT` and ticks to simulate the user going idle, so tests can

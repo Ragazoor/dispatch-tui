@@ -304,24 +304,8 @@ fn screen_has(app: &mut App, text: &str) -> bool {
     buffer_contains(&render_to_buffer(app, 160, 40), text)
 }
 
-/// The settings a close saves, as (key, value).
-fn saved(cmds: &[Command]) -> Vec<(String, String)> {
-    cmds.iter()
-        .filter_map(|c| match c {
-            Command::Settings(crate::tui::commands::SettingsCommand::PersistStringSetting {
-                key,
-                value,
-            }) => Some((key.clone(), value.clone())),
-            _ => None,
-        })
-        .collect()
-}
-
 fn saved_hide_list(cmds: &[Command]) -> Option<String> {
-    saved(cmds)
-        .into_iter()
-        .find(|(k, _)| k == crate::tui::HIDDEN_EPICS_KEY)
-        .map(|(_, v)| v)
+    persisted_setting(cmds, crate::tui::HIDDEN_EPICS_KEY)
 }
 
 fn unreadable_app() -> App {
@@ -349,12 +333,6 @@ fn an_unreadable_saved_hide_list_is_said_until_a_hide_saves_a_new_one() {
         &mut app,
         "Saved hide-list was unreadable; it starts empty."
     ));
-    press(&mut app, KeyCode::Char('q'));
-    press(&mut app, KeyCode::Char('f'));
-    assert!(
-        screen_has(&mut app, "Saved hide-list was unreadable"),
-        "an untouched close keeps the line"
-    );
     press(&mut app, KeyCode::Tab);
     press(&mut app, KeyCode::Char(' '));
 
@@ -374,7 +352,10 @@ fn an_untouched_close_keeps_an_unreadable_hide_list_and_the_hold() {
 
     assert_eq!(saved_hide_list(&cmds), None, "{cmds:?}");
     assert!(app.filter.hide_list_unreadable);
-    let keys: Vec<String> = saved(&cmds).into_iter().map(|(k, _)| k).collect();
+    let keys: Vec<String> = persisted_settings(&cmds)
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect();
     assert_eq!(
         keys,
         vec![

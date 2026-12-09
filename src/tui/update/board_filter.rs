@@ -288,14 +288,15 @@ impl App {
         self.reset_column_scroll();
         let mut paths: Vec<_> = self.filter.repos.iter().cloned().collect();
         paths.sort();
-        let save_hide_list = self.filter_overlay.epic_hides_toggled;
-        let hide_list = save_hide_list.then(|| {
-            (
+        let mut settings = Vec::with_capacity(4);
+        if self.filter_overlay.epic_hides_toggled {
+            settings.push((
                 crate::tui::HIDDEN_EPICS_KEY,
                 sorted_ids_json(self.filter.hidden_epics.iter().map(|e| e.0)),
-            )
-        });
-        let settings = [
+            ));
+            self.filter.hide_list_unreadable = false;
+        }
+        settings.extend([
             (
                 crate::tui::HIDDEN_PACKAGES_KEY,
                 sorted_ids_json(self.filter.hidden_packages.iter().map(|p| p.0)),
@@ -308,15 +309,11 @@ impl App {
                 crate::models::REPO_FILTER_MODE_KEY,
                 self.filter.mode.as_str().to_string(),
             ),
-        ];
-        let cmds = hide_list
+        ]);
+        let cmds = settings
             .into_iter()
-            .chain(settings)
             .flat_map(|(key, value)| Self::persist_setting(key, value))
             .collect();
-        if save_hide_list {
-            self.filter.hide_list_unreadable = false;
-        }
         self.ask_to_detach_newly_hidden_agents();
         cmds
     }
