@@ -112,6 +112,8 @@ rule PrLearningsGate {
         -- against it before running the command again; the flag persists so
         -- subsequent attempts and resumed sessions pass. One-time reminder,
         -- not enforcement: dispatch does not verify the skill was loaded.
+        -- The check that is enforced is the body editor's run, which the
+        -- same hook makes before it asks this gate (PrBodyPublishGate).
         --
         -- The gate reaches the board rather than the database, like every
         -- other hook (agent-health.allium: HookDelivery). It differs from the
@@ -148,6 +150,95 @@ rule PrLearningsGate {
         --
         -- The rule and task.pr_learnings_gate_shown_at keep their
         -- "learnings" name: renaming the stored field is a module migration.
+}
+
+-- One finished run of the PR body editor agent (dispatch:pr-body-editor)
+-- that no publish has spent yet, per Claude Code session. The hook keeps it
+-- as a file in the data directory of the agent's machine; it is never in the
+-- store, so this gate needs no module change.
+entity PrBodyEdit {
+    session_id: String
+}
+
+rule PrBodyEditorFinished {
+    when: PrBodyEditorStopped(session_id)
+
+    let existing = PrBodyEdit{session_id: session_id}
+
+    ensures:
+        if not exists existing:
+            PrBodyEdit.created(session_id: session_id)
+
+    @guidance
+        -- Fires from a Claude Code SubagentStop hook (pr-gate-hook) whose
+        -- agent_type is dispatch:pr-body-editor. Claude Code, not the
+        -- writing agent, says which agent stopped, so the writer cannot
+        -- mark an edit it did not run. Two runs before one publish still
+        -- buy one publish.
+}
+
+rule PrBodyPublishGate {
+    when: PrBodyPublishAttempted(task, session_id)
+
+    let edit = PrBodyEdit{session_id: session_id}
+
+    -- PrBodyPublishBlocked and PrBodyPublishPassed are the hook's verdict:
+    -- observable output. A pass goes on to PrLearningsGate for a
+    -- `gh pr create`; only a command that gate also lets through spends the
+    -- edit (PrBodyPublished).
+    ensures:
+        if exists edit:
+            PrBodyPublishPassed(task: task)
+        else:
+            PrBodyPublishBlocked(task: task)
+
+    @guidance
+        -- Fires from the pr-gate-hook PreToolUse hook on a Bash command that
+        -- publishes a PR body: `gh pr create`, or `gh pr edit` with a body
+        -- flag (--body, -b, --body-file, -F). A `gh pr edit` that changes
+        -- only the title, labels or reviewers is not gated. The command
+        -- counts only where a command starts (the start of the string, or
+        -- after ; & | ( or a backtick), so a commit message or heredoc
+        -- line that merely mentions one is not held to an editor run it
+        -- could never need.
+        --
+        -- Unlike PrLearningsGate this is enforcement: the writer of a body
+        -- keeps lines because it knows why each is there, so the cut has to
+        -- come from an agent that does not (pull-request-skill.allium:
+        -- AFreshAgentCutsTheDraft), and a rule it may skip is the problem
+        -- this gate exists for. The block message names the editor agent
+        -- and the /pull-request skill.
+        --
+        -- It is still bounded. It applies only to a session with a dispatch
+        -- task (the same task resolution as PrLearningsGate; an orchestrator
+        -- is never gated), and a payload with no usable session_id, or a
+        -- data directory the hook cannot resolve, lets the command through
+        -- and says so on stderr: an edit the hook cannot record is not the
+        -- agent's fault.
+}
+
+rule PrBodyPublished {
+    when: PrBodyPublishAllowed(task, session_id)
+
+    let edit = PrBodyEdit{session_id: session_id}
+
+    ensures: not exists edit
+
+    @guidance
+        -- One edit buys one publish: a body changed after later pushes
+        -- (pull-request-skill.allium: KeepsItCurrent) goes through the
+        -- editor again. The edit is spent only when the command is let
+        -- through, so a first `gh pr create` that PrLearningsGate blocks
+        -- keeps it for the rerun.
+}
+
+surface PrBodyEditHook {
+    facing _: core/Agent
+
+    provides:
+        PrBodyEditorStopped(session_id)
+        PrBodyPublishAttempted(task, session_id)
+        PrBodyPublishAllowed(task, session_id)
 }
 
 rule PollPrStatus {

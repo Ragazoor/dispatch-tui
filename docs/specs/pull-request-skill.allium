@@ -12,7 +12,9 @@
 --           points agents at it (pr-workflow.allium: PrLearningsGate); the
 --           /wrap-up pr path's own steps, its verify re-run and the pr_url
 --           it passes to session_exit (wrap-up-skill.allium: WrapUpSession;
---           pr-workflow.allium: WrapUpPr); PR polling and merge detection
+--           pr-workflow.allium: WrapUpPr); the hook that blocks a body
+--           published without the editor agent's run (pr-workflow.allium:
+--           PrBodyPublishGate); PR polling and merge detection
 --           (pr-workflow.allium); answering review comments
 --           (pr-monitoring-skill.allium).
 --
@@ -34,6 +36,12 @@
 --     opening carries the PR.
 --   - No template. The body takes the shape of the change; a repo's own PR
 --     template or PR rules come first, and this skill fills the gaps.
+--   - A fresh agent cuts the draft. The writer knows why each line is
+--     there, so it keeps lines a reviewer would not miss, even with the
+--     rules in front of it. An agent that has only the diff, the draft and
+--     the Body rules has no such reasons. Its shorter body is the one
+--     published, and pr-workflow.allium: PrBodyPublishGate holds every
+--     publish to a run of it.
 --   - A body describes the PR as it is now. Later pushes edit it; they do
 --     not append a log of review rounds.
 
@@ -55,12 +63,13 @@ entity PullRequestWork {
     -- The PR's URL; absent until it exists.
     url: String?
 
-    stage: scoping | writing | creating | open
+    stage: scoping | writing | editing | creating | open
 
     transitions stage {
         scoping -> writing
-        writing -> creating
-        writing -> open
+        writing -> editing
+        editing -> creating
+        editing -> open
         creating -> open
         open -> writing
     }
@@ -111,11 +120,7 @@ rule WriteTitleAndBody {
 
     ensures: work.title = title_for(work)
     ensures: work.body = body_for(work)
-    ensures:
-        if work.is_open:
-            work.stage = open
-        else:
-            work.stage = creating
+    ensures: work.stage = editing
 
     @guidance
         -- The title follows TitleIsOneAction. The body serves
@@ -124,6 +129,24 @@ rule WriteTitleAndBody {
         -- LeavesOutWhatTheReviewerHas.
         -- On an open PR this is the re-check after a later push
         -- (KeepsItCurrent).
+}
+
+rule EditTheDraftWithAFreshAgent {
+    when: work: PullRequestWork.stage transitions_to editing
+
+    ensures: work.body = edited_body(work)
+    ensures:
+        if work.is_open:
+            work.stage = open
+        else:
+            work.stage = creating
+
+    @guidance
+        -- Before the body is published, by gh pr create or by gh pr edit
+        -- with a body, a fresh dispatch:pr-body-editor agent cuts it
+        -- (AFreshAgentCutsTheDraft, CutLinesStayCut,
+        -- TheEditorKeepsWhatIsNotItsToCut). A body edit on an open PR goes
+        -- through it again.
 }
 
 rule CreatePullRequest {
@@ -227,10 +250,38 @@ surface PullRequestSession {
         -- before/after, a few lines of example or a small diagram. A bug fix
         -- may need only two sentences, and a small config change two or
         -- three: the problem, the fix and the one caveat, with no
-        -- before/after table. What a reviewer must not miss (a
+        -- before/after table. A visual is the first choice wherever prose
+        -- describes a shape (a flow, a mapping, a state change, a
+        -- comparison): a before/after table, an input -> output table, a
+        -- small Mermaid diagram of a flow or a sequence, or a short
+        -- example. It follows the opening rather than replacing it, and the
+        -- editor agent suggests one where the draft has prose of that kind
+        -- (AFreshAgentCutsTheDraft). What a reviewer must not miss (a
         -- breaking change, a deploy order, a change another team must make,
         -- something left out on purpose that the reviewer must act on) is said once, plainly
         -- (WriteTitleAndBody).
+
+    @guarantee AFreshAgentCutsTheDraft
+        -- Before it publishes a body, the writer starts a fresh
+        -- dispatch:pr-body-editor agent and gives it only the range
+        -- origin/<base>...HEAD to read, the draft title and body, and the
+        -- skill's Body rules, with none of its own reasons for the lines.
+        -- The editor asks of each line whether the reviewer would miss it,
+        -- whether the problem comes first, whether the first 500
+        -- characters say what the PR is and why it exists, and whether a
+        -- picture would say something faster. It returns a shorter body and
+        -- each cut line with its reason, and the writer publishes that body
+        -- (EditTheDraftWithAFreshAgent).
+
+    @guarantee CutLinesStayCut
+        -- The writer may put a cut line back only when the reviewer must
+        -- act on it (EditTheDraftWithAFreshAgent).
+
+    @guarantee TheEditorKeepsWhatIsNotItsToCut
+        -- The editor leaves the attribution footer, the HTML comment for a
+        -- reviewing agent, the sections a repo's PR template or PR rules
+        -- ask for (the writer passes those rules along) and the argument of
+        -- an ADR or RFC PR (EditTheDraftWithAFreshAgent).
 
     @guarantee LeavesOutWhatTheReviewerHas
         -- No summary section and no recap: the diff shows the files, CI the

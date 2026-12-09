@@ -1,27 +1,34 @@
 #!/usr/bin/env bash
-# pr-gate-hook — Before a task's first `gh pr create`, remind the agent to load
-# the /pull-request skill.
+# pr-gate-hook — Holds a task's PR body to a run of the dispatch:pr-body-editor
+# agent, and before its first `gh pr create` reminds it of the /pull-request
+# skill (PrBodyEditorFinished, PrBodyPublishGate, PrBodyPublished and
+# PrLearningsGate in docs/specs/pr-workflow.allium).
 #
-# Registered as a Claude Code PreToolUse hook. Acts only on Bash `gh pr create`
-# commands: resolves the task ID from the git branch (same as task-status-hook)
-# and delegates to `dispatch pr-gate <id>`, which blocks the first attempt
-# (exit 2 + reminder on stderr) and allows subsequent attempts (exit 0).
-# Every other tool/command is a no-op.
+# SubagentStop of that agent records one edit for the session. A Bash
+# `gh pr create`, or `gh pr edit` with a body flag, is blocked (exit 2) until
+# one is recorded; a `gh pr create` then goes on to `dispatch pr-gate <id>`.
+# A command let through spends the edit. Everything else is a no-op.
 
 set -euo pipefail
 
 # Says that no task id resolved, on stderr and in hooks.log in the data
 # directory, where the operator can read it (AHookThatResolvesNoTaskSaysSo).
-no_task() {
-    local line="pr-gate-hook: no task id from DISPATCH_TASK_ID, the branch or the cwd; $1"
+data_dir() {
     local data="${DISPATCH_DATA_DIR:-}"
-    echo "$line" >&2
     if [ -z "$data" ]; then
         case "${XDG_DATA_HOME:-}" in
             /*) data="$XDG_DATA_HOME/dispatch" ;;
             *) case "${HOME:-}" in /*) data="$HOME/.local/share/dispatch" ;; esac ;;
         esac
     fi
+    echo "$data"
+}
+
+no_task() {
+    local line="pr-gate-hook: no task id from DISPATCH_TASK_ID, the branch or the cwd; $1"
+    local data
+    data=$(data_dir)
+    echo "$line" >&2
     if [ -z "$data" ]; then
         echo "pr-gate-hook: no data directory (\$HOME is not absolute); hooks.log not written" >&2
         return
@@ -39,22 +46,48 @@ INPUT=$(cat)
 [ -z "${DISPATCH_ORCHESTRATOR:-}" ] || exit 0
 
 EVENT=$(echo "$INPUT" | jq -r '.hook_event_name // empty')
-TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty')
+EDITOR="dispatch:pr-body-editor"
 
-# Only gate Bash `gh pr create` on a PreToolUse event.
+# The edit file for this session, or empty when the session id or the data
+# directory cannot name one.
+edit_file() {
+    local session data
+    session=$(echo "$INPUT" | jq -r '.session_id // empty')
+    [[ "$session" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
+    data=$(data_dir)
+    [ -n "$data" ] || return 0
+    echo "$data/pr-body-edits/$session"
+}
+
+if [ "$EVENT" = "SubagentStop" ]; then
+    [ "$(echo "$INPUT" | jq -r '.agent_type // empty')" = "$EDITOR" ] || exit 0
+    EDIT=$(edit_file)
+    if [ -z "$EDIT" ]; then
+        echo "pr-gate-hook: no session id or data directory; the $EDITOR run is not recorded" >&2
+        exit 0
+    fi
+    mkdir -p "$(dirname "$EDIT")" && touch "$EDIT" ||
+        echo "pr-gate-hook: cannot record the $EDITOR run in $EDIT" >&2
+    exit 0
+fi
+
 [ "$EVENT" = "PreToolUse" ] || exit 0
-[ "$TOOL" = "Bash" ] || exit 0
+[ "$(echo "$INPUT" | jq -r '.tool_name // empty')" = "Bash" ] || exit 0
 
-# Read command only after confirming this is a Bash PreToolUse event (cheap guard first).
 CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 
-# Substring match is intentional: any command string containing "gh pr create" triggers
-# the gate. A rare false positive costs at most one block; after that the flag is set and
-# the gate never fires again.
-case "$CMD" in
-    *"gh pr create"*) ;;
-    *) exit 0 ;;
-esac
+# A `gh pr` command counts where a command starts: at the start of the string
+# or after ; & | ( or a backtick, not after a newline. A commit message or a
+# heredoc line that only mentions one is not gated.
+AT='(^|[;&|(`])[[:space:]]*gh[[:space:]]+pr[[:space:]]+'
+CREATE=""
+if [[ "$CMD" =~ ${AT}create([[:space:]]|$) ]]; then
+    CREATE=1
+elif [[ "$CMD" =~ ${AT}edit([[:space:]]|$) ]]; then
+    [[ "$CMD" =~ (^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=]|$) ]] || exit 0
+else
+    exit 0
+fi
 
 CWD=$(echo "$INPUT" | jq -r '.cwd // empty')
 
@@ -83,6 +116,21 @@ if [ -z "$ID" ]; then
     exit 0
 fi
 
-# Delegate to the gate. `exec` propagates its exit code (2 = block, 0 = allow)
-# and its stderr (the reminder) straight to Claude Code.
-exec dispatch pr-gate "$ID"
+EDIT=$(edit_file)
+if [ -z "$EDIT" ]; then
+    echo "pr-gate-hook: no session id or data directory; the PR body is let through without the $EDITOR check" >&2
+elif [ ! -e "$EDIT" ]; then
+    echo "Before publishing this PR body, start a fresh \`$EDITOR\` agent as the dispatch \`pull-request\` skill says (the Skill tool's \`dispatch:pull-request\`, or \`context_read\` with \`skill://pull-request/SKILL.md\`), and publish the body it returns. Each publish of a body needs its own run." >&2
+    exit 2
+fi
+
+# The board's one-time reminder for a `gh pr create`. Its exit code (2 =
+# block, 0 = allow, anything else = failed open) and stderr go to Claude Code.
+CODE=0
+if [ -n "$CREATE" ]; then
+    dispatch pr-gate "$ID" || CODE=$?
+fi
+if [ "$CODE" != 2 ] && [ -n "$EDIT" ]; then
+    rm -f "$EDIT"
+fi
+exit "$CODE"

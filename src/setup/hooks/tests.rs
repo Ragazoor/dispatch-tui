@@ -683,6 +683,19 @@ fn hooks_json_registers_pr_gate_hook() {
     );
 }
 
+/// `PrBodyEditorFinished` in `docs/specs/pr-workflow.allium`: the gate
+/// learns of the editor's run from SubagentStop.
+#[test]
+fn hooks_json_registers_pr_gate_hook_on_subagent_stop() {
+    let value = hooks_json_value();
+    let commands = hook_commands_for_event(&value, "SubagentStop");
+    assert!(commands.iter().any(|c| c.contains("task-status-hook")));
+    assert!(
+        commands.iter().any(|c| c.contains("pr-gate-hook")),
+        "pr-gate-hook must be registered under SubagentStop"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn pr_gate_hook_invokes_gate_only_for_gh_pr_create() {

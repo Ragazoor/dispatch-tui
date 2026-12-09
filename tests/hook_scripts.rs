@@ -472,3 +472,163 @@ fn a_failed_orchestrator_stop_never_blocks_the_stop() {
     assert_eq!(code, Some(1));
     assert_eq!(calls.trim(), "hook-orchestrator zlata stop");
 }
+
+// ---------------------------------------------------------------------------
+// The PR body editor gate (`PrBodyPublishGate` in docs/specs/pr-workflow.allium)
+// ---------------------------------------------------------------------------
+
+const EDITOR: &str = "dispatch:pr-body-editor";
+
+fn bash_payload(repo: &Path, command: &str, session: &str) -> String {
+    let extra = format!(
+        r#","session_id":"{session}","tool_name":"Bash","tool_input":{{"command":"{command}"}}"#
+    );
+    payload(repo, "PreToolUse", &extra)
+}
+
+fn editor_stopped(repo: &Path, agent_type: &str, session: &str) -> String {
+    let extra = format!(r#","session_id":"{session}","agent_id":"a1","agent_type":"{agent_type}""#);
+    payload(repo, "SubagentStop", &extra)
+}
+
+fn gh(words: &str) -> String {
+    ["gh", words].join(" ")
+}
+
+#[test]
+fn a_pr_body_is_not_published_before_the_editor_ran() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-x");
+    for command in [gh("pr create --draft"), gh("pr edit 5 --body-file b.md")] {
+        let input = bash_payload(&repo, &command, "s1");
+        let (code, calls, stderr) =
+            run_script_with_stderr("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        assert_eq!(code, Some(2), "{command}: {stderr}");
+        assert_eq!(calls, "", "{command} asked the board");
+        assert!(stderr.contains(EDITOR), "{command}: {stderr}");
+        assert!(stderr.contains("pull-request"), "{command}: {stderr}");
+    }
+}
+
+#[test]
+fn one_editor_run_buys_one_publish() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-x");
+    let stop = editor_stopped(&repo, EDITOR, "s1");
+    let (code, _) = run_script("pr-gate-hook", &stop, Some("42"), 0, &repo, dir.path());
+    assert_eq!(code, Some(0));
+
+    let create = bash_payload(&repo, &gh("pr create --draft"), "s1");
+    let (code, calls) = run_script("pr-gate-hook", &create, Some("42"), 0, &repo, dir.path());
+    assert_eq!(code, Some(0));
+    assert_eq!(calls.trim(), "pr-gate 42");
+
+    let edit = bash_payload(&repo, &gh("pr edit 5 --body x"), "s1");
+    let (code, _) = run_script("pr-gate-hook", &edit, Some("42"), 0, &repo, dir.path());
+    assert_eq!(code, Some(2), "the edit was spent by the create");
+}
+
+#[test]
+fn a_body_edit_after_a_new_editor_run_does_not_ask_the_board() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-x");
+    let stop = editor_stopped(&repo, EDITOR, "s1");
+    run_script("pr-gate-hook", &stop, Some("42"), 0, &repo, dir.path());
+    let edit = bash_payload(&repo, &gh("pr edit 5 -F b.md"), "s1");
+    let (code, calls) = run_script("pr-gate-hook", &edit, Some("42"), 0, &repo, dir.path());
+    assert_eq!(code, Some(0));
+    assert_eq!(calls, "", "PrLearningsGate is for gh pr create only");
+}
+
+#[test]
+fn a_publish_the_reminder_blocks_keeps_the_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-x");
+    let stop = editor_stopped(&repo, EDITOR, "s1");
+    run_script("pr-gate-hook", &stop, Some("42"), 0, &repo, dir.path());
+    let create = bash_payload(&repo, &gh("pr create"), "s1");
+    let (code, _) = run_script("pr-gate-hook", &create, Some("42"), 2, &repo, dir.path());
+    assert_eq!(code, Some(2), "the board's reminder blocks");
+    let (code, calls) = run_script("pr-gate-hook", &create, Some("42"), 0, &repo, dir.path());
+    assert_eq!(code, Some(0), "the rerun still holds the edit");
+    assert!(calls.trim().ends_with("pr-gate 42"));
+}
+
+#[test]
+fn only_the_editor_agent_counts_and_only_in_its_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-x");
+    for stop in [
+        editor_stopped(&repo, "general-purpose", "s1"),
+        editor_stopped(&repo, EDITOR, "s2"),
+    ] {
+        run_script("pr-gate-hook", &stop, Some("42"), 0, &repo, dir.path());
+    }
+    let create = bash_payload(&repo, &gh("pr create"), "s1");
+    let (code, calls) = run_script("pr-gate-hook", &create, Some("42"), 0, &repo, dir.path());
+    assert_eq!(code, Some(2));
+    assert_eq!(calls, "");
+}
+
+#[test]
+fn a_pr_edit_without_a_body_is_not_gated() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-x");
+    for command in [gh("pr edit 5 --title t"), gh("pr edit 5 --add-label x")] {
+        let input = bash_payload(&repo, &command, "s1");
+        let (code, calls) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        assert_eq!(code, Some(0), "{command}");
+        assert_eq!(calls, "", "{command}");
+    }
+}
+
+#[test]
+fn a_session_with_no_task_is_not_held_to_the_editor() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "no-id-here");
+    let input = bash_payload(&repo, &gh("pr create"), "s1");
+    let (code, calls) = run_script("pr-gate-hook", &input, None, 0, &repo, dir.path());
+    assert_eq!(code, Some(0));
+    assert_eq!(calls, "");
+}
+
+#[test]
+fn a_payload_with_no_usable_session_lets_the_publish_through_and_says_so() {
+    for session in ["", "../evil"] {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = repo_on_branch(dir.path(), "7-x");
+        let input = bash_payload(&repo, &gh("pr create"), session);
+        let (code, calls, stderr) =
+            run_script_with_stderr("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        assert_eq!(code, Some(0), "{session:?}: {stderr}");
+        assert_eq!(calls.trim(), "pr-gate 42");
+        assert!(stderr.contains("session"), "{session:?}: {stderr}");
+    }
+}
+
+#[test]
+fn a_command_that_only_mentions_a_pr_command_is_not_gated() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-x");
+    let message = format!(r"git commit -m 'feat: x\n{} now waits'", gh("pr create"));
+    for command in [message, format!("echo {}", gh("pr edit 5 --body x"))] {
+        let input = bash_payload(&repo, &command, "s1");
+        let (code, calls) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        assert_eq!(code, Some(0), "{command}");
+        assert_eq!(calls, "", "{command}");
+    }
+}
+
+#[test]
+fn a_pr_command_after_another_command_is_gated() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_on_branch(dir.path(), "7-x");
+    for command in [
+        format!("cd /x && {}", gh("pr create --draft")),
+        format!("git push; {} --body-file b.md", gh("pr edit 5")),
+    ] {
+        let input = bash_payload(&repo, &command, "s1");
+        let (code, _) = run_script("pr-gate-hook", &input, Some("42"), 0, &repo, dir.path());
+        assert_eq!(code, Some(2), "{command}");
+    }
+}

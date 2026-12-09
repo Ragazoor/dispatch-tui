@@ -20,6 +20,7 @@ fn plugin_embeds_required_files() {
         "hooks/hooks.json",
         "hooks/scripts/task-status-hook",
         "hooks/scripts/pr-gate-hook",
+        "agents/pr-body-editor.md",
         "skills/wrap-up/SKILL.md",
         "skills/pull-request/SKILL.md",
         "skills/retro/SKILL.md",

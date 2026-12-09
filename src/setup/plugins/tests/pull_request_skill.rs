@@ -56,6 +56,13 @@ fn pull_request_skill_text_holds_each_session_guarantee() {
         ("KeepsItCurrent", "not a log of review rounds"),
         ("DiffsAgainstTheRemoteBase", "git fetch origin <base>"),
         ("DiffsAgainstTheRemoteBase", "origin/<base>...HEAD"),
+        ("AFreshAgentCutsTheDraft", "`dispatch:pr-body-editor`"),
+        ("AFreshAgentCutsTheDraft", "none of your own reasons"),
+        ("AFreshAgentCutsTheDraft", "publish the body it returns"),
+        ("CutLinesStayCut", "put a cut line back only"),
+        ("TheEditorKeepsWhatIsNotItsToCut", "the repo's PR template"),
+        ("ShowsTheChangeWhereItHasAShape", "Mermaid"),
+        ("ShowsTheChangeWhereItHasAShape", "input → output table"),
     ] {
         assert!(
             content.contains(needle),
@@ -87,6 +94,46 @@ fn pull_request_skill_is_a_guide_not_a_template() {
                 .split(|c: char| !c.is_alphanumeric())
                 .any(|w| w == shout),
             "pull-request skill is a guide; found the all-caps rule word {shout}"
+        );
+    }
+}
+
+fn pr_body_editor_text() -> String {
+    PLUGIN_DIR
+        .get_file("agents/pr-body-editor.md")
+        .expect("agents/pr-body-editor.md must be embedded")
+        .contents_utf8()
+        .expect("UTF-8")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The agent the skill starts and the PR gate counts (`AFreshAgentCutsTheDraft`
+/// and `TheEditorKeepsWhatIsNotItsToCut` in
+/// `docs/specs/pull-request-skill.allium`; `PrBodyEditorFinished` in
+/// `docs/specs/pr-workflow.allium` names it `dispatch:pr-body-editor`).
+#[test]
+fn pr_body_editor_agent_holds_its_checks() {
+    let text = pr_body_editor_text();
+    assert!(
+        text.starts_with("--- name: pr-body-editor "),
+        "frontmatter name"
+    );
+    for (guarantee, needle) in [
+        ("AFreshAgentCutsTheDraft", "would the reviewer miss it"),
+        ("AFreshAgentCutsTheDraft", "problem come first"),
+        ("AFreshAgentCutsTheDraft", "first 500 characters"),
+        ("AFreshAgentCutsTheDraft", "Mermaid"),
+        ("AFreshAgentCutsTheDraft", "each cut line with its reason"),
+        ("TheEditorKeepsWhatIsNotItsToCut", "attribution footer"),
+        ("TheEditorKeepsWhatIsNotItsToCut", "HTML comment"),
+        ("TheEditorKeepsWhatIsNotItsToCut", "PR template"),
+        ("TheEditorKeepsWhatIsNotItsToCut", "ADR"),
+    ] {
+        assert!(
+            text.contains(needle),
+            "pr-body-editor must hold {guarantee}: missing {needle:?}"
         );
     }
 }
