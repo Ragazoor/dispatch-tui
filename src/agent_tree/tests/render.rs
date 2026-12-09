@@ -920,6 +920,29 @@ fn the_cursor_stays_on_a_folder_merged_into_a_longer_row() {
     assert_eq!(rig.selected(), vec!["a/b".to_string()]);
 }
 
+/// A file and a folder of the same name stand at the same path: the cursor
+/// on either keeps its own row when a refresh splits the row above them.
+#[test]
+fn the_cursor_keeps_its_row_where_a_file_and_a_folder_share_a_name() {
+    let changes = [deleted("a/b/foo"), added("a/b/foo/bar.rs")];
+    for (before, after) in [
+        (["a/b", "foo"], ["a", "b", "foo"]),
+        (["a/b", "foo/"], ["a", "b", "foo/"]),
+    ] {
+        let mut rig = KeyRig::new(&changes);
+        let before: Vec<String> = before.iter().map(|s| s.to_string()).collect();
+        rig.state.tree_state.select(before.clone());
+        rig.draw();
+        assert_eq!(rig.selected(), before);
+
+        let mut more = changes.to_vec();
+        more.push(modified("a/x.rs"));
+        rig.refresh(&more);
+
+        assert_eq!(rig.selected(), after.map(String::from).to_vec());
+    }
+}
+
 /// The path the user takes: a fresh pane opens on the agents view, the tree
 /// arrives while hidden, and `s` shows it with the cursor drawn on its
 /// first row.

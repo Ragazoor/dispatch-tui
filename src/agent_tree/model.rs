@@ -98,18 +98,25 @@ pub struct TreeNode {
 impl TreeNode {
     /// The widget identifiers of the row standing at `path` (relative path
     /// segments): the row for exactly that path, or the merged row that
-    /// absorbed it as one of its links.
-    pub fn row_at_path(&self, path: &[&str]) -> Option<Vec<String>> {
+    /// absorbed it as one of its links. Where a file and a folder both stand
+    /// at `path`, the one whose identifier is `leaf` wins.
+    pub fn row_at_path(&self, path: &[&str], leaf: &str) -> Option<Vec<String>> {
         let mut node = self;
         let mut rest = path;
         let mut ids = Vec::new();
         while !rest.is_empty() {
-            let (child, used) = node.children.iter().find_map(|child| {
+            let fitting = node.children.iter().filter_map(|child| {
                 let segments: Vec<&str> = child.name.split('/').collect();
                 let used = segments.len().min(rest.len());
                 let fits = child.kind == TreeNodeKind::Directory || used == rest.len();
                 (fits && segments[..used] == rest[..used]).then_some((child, used))
-            })?;
+            });
+            let (child, used) = fitting
+                .clone()
+                .find(|(child, used)| {
+                    *used == rest.len() && widget_id(&node.children, child) == leaf
+                })
+                .or_else(|| fitting.clone().next())?;
             ids.push(widget_id(&node.children, child));
             rest = &rest[used..];
             node = child;

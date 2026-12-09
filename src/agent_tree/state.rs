@@ -475,7 +475,7 @@ impl RenderState {
             .filter(|segment| !segment.is_empty())
             .collect();
         let target = root
-            .row_at_path(&path)
+            .row_at_path(&path, selected.last().map_or("", String::as_str))
             .filter(|ids| self.is_visible_row(root, ids))
             .or_else(|| {
                 root.children

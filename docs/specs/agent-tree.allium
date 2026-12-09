@@ -3886,7 +3886,9 @@ surface AgentTreeCompanionPane {
         -- moves to that longer row; on a merged row that split (`src/tui`
         -- becoming `src` and `src/tui`), it moves to the row for its
         -- deepest path (`tui`). Only when that row is hidden under a
-        -- collapsed directory does the cursor go to the first row.
+        -- collapsed directory does the cursor go to the first row. Where a
+        -- file and a folder share a name, both stand at the same path; the
+        -- cursor keeps the kind of row it was on, file or folder.
         --
         -- No key moves the cursor off the tree either: h or Left on a closed
         -- top-level row has no parent to step out to, so it does nothing and
