@@ -248,6 +248,8 @@ Claims checked in `docs/invariants.md`: `McpState.db` is `Arc<dyn store::TaskRea
 - **D18 (B22).** `dispatch.allium: AnUnansweredReportIsSentOnceMore` becomes "wait for the store, then resend until the row deadline".
 - **D19 (E16 residue).** Dropped from the standing items.
 
+**Filed:** epic #69743 (under Dispatch #314), plans in `docs/plans/review-2026-12-09/`: B3–B7, C4 → narve (#99916); B1, B2, B22 → amira (#99917); C5–C10 → anahi (#99918); B8–B10 → judit (#99919); B11, B12 → anais (#99920); C1–C3, B23 → anand (#99921); B13–B18 → fausta (#99922); H5, H4 residue, B19–B21 → andile (#99923); B24–B28, P3 residue → giorgio (#99924). Not filed: none.
+
 ## 6. Areas read
 
 - Every code commit in `577af68d..0d35df3f` (111), split by path among eight reviewers; coverage checked by script. Read in full except: test-only hunks and snapshot files (skimmed); `d2723d2c` (132 files) read through its core files and every removed non-attribute line; `cdecfaa1`, `e5633f13`, `4cb7b913`, `a1a5c632`, `af8d34fb`, `ba4869ae`, `6d4a8aff`, `e93a6be0`, `d9614f52`, `d97d7b81`, `142421ee`, `1ea7a65d` skimmed. Deleted lines of every refactor, style and "simplify" commit read.
