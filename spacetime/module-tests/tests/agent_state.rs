@@ -154,18 +154,75 @@ fn give_window(store: &Store, task: i64, window: &str) {
         .expect("a window");
 }
 
-/// `core.allium: Agent.window_launch`: the dispatch report and every later
-/// window write count one, a write of the same name included.
+/// A resume: the task moves back into running with its window, under the
+/// same name.
+fn resume(store: &Store, task: i64) {
+    store
+        .call("alice", |ctx| {
+            patch_task(
+                ctx,
+                task,
+                TaskPatch {
+                    status: Some("running".into()),
+                    sub_status: Some("active".into()),
+                    tmux_window: Some(window_of(task)),
+                    ..TaskPatch::default()
+                },
+                "operator".to_string(),
+            )
+        })
+        .expect("a resume");
+}
+
+/// `core.allium: Agent.window_launch`: the dispatch report counts one, and
+/// so does a window written to an agent that does not hold it. A write that
+/// repeats the held window, as the board's generic persist of a running card
+/// does, is no launch.
 #[test]
-fn every_window_written_to_the_agent_counts_a_launch() {
+fn a_window_the_agent_did_not_hold_counts_a_launch_and_a_repeat_does_not() {
     let (store, id) = running_task();
     assert_eq!(launch_of(&store, id), 1);
 
     give_window(&store, id, &window_of(id));
-    assert_eq!(launch_of(&store, id), 2);
+    assert_eq!(launch_of(&store, id), 1, "a repeat of the held window");
 
     try_crash(&store, id, &window_of(id)).expect("the crash applies");
-    assert_eq!(launch_of(&store, id), 2, "a cleared window is no launch");
+    assert_eq!(launch_of(&store, id), 1, "a cleared window is no launch");
+
+    give_window(&store, id, &window_of(id));
+    assert_eq!(launch_of(&store, id), 2, "a window given after the crash");
+}
+
+/// A generic persist of a running card between a window check and its report
+/// leaves the launch the check saw, so the real crash still applies.
+#[test]
+fn a_crash_seen_before_a_repeat_window_write_still_applies() {
+    let (store, id) = running_task();
+    let seen = launch_of(&store, id);
+    give_window(&store, id, &window_of(id));
+
+    try_crash_at(&store, id, &window_of(id), seen).expect("the crash applies");
+
+    assert_eq!(store.task(id).sub_status, "crashed");
+}
+
+/// The stopped agent still names its window (its release has not landed)
+/// when a resume writes the same name back with the move into running. That
+/// is a new launch, so a late `WindowGone` from before the resume does not
+/// crash the resumed agent.
+#[test]
+fn a_resume_onto_the_held_window_name_counts_a_launch() {
+    let (store, id) = running_task();
+    try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
+    let old = launch_of(&store, id);
+    assert_eq!(current(&store, id).tmux_window, window_of(id));
+
+    resume(&store, id);
+
+    assert_eq!(launch_of(&store, id), old + 1);
+    assert!(try_crash_at(&store, id, &window_of(id), old).is_err());
+    assert_eq!(store.task(id).sub_status, "active");
+    assert_eq!(current(&store, id).tmux_window, window_of(id));
 }
 
 /// A crash cleared the window and a resume gave the agent one of the same
@@ -205,12 +262,43 @@ fn release_agent_window_refuses_a_late_window_gone_from_an_earlier_launch() {
     let (store, id) = running_task();
     try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
     let old = launch_of(&store, id);
+    try_release(&store, id, &window_of(id)).expect("the first window is released");
     give_window(&store, id, &window_of(id));
 
     assert!(try_release_at(&store, id, &window_of(id), old).is_err());
 
     assert_eq!(current(&store, id).tmux_window, window_of(id));
     try_release(&store, id, &window_of(id)).expect("the live launch's window is released");
+}
+
+/// `agent-health.allium: DetectCrashedAgent`: the refusals a stale board copy
+/// earns are told apart from the faults, on the reducers' own answers.
+#[test]
+fn a_stale_copy_refusal_is_told_apart_from_a_fault() {
+    let (store, id) = running_task();
+    let other_launch = try_crash_at(&store, id, &window_of(id), launch_of(&store, id) + 1)
+        .expect_err("another launch");
+    let still_running = try_release(&store, id, &window_of(id)).expect_err("running");
+    try_stop(&store, id, "2026-10-10 13:00:00.000").expect("stop");
+    let not_running = try_crash(&store, id, &window_of(id)).expect_err("stopped");
+    for why in [other_launch, still_running, not_running] {
+        assert!(is_stale_window_gone_refusal(&why), "{why}");
+    }
+
+    let missing = try_crash_at(&store, 999, "task-999", 1).expect_err("no task");
+    let bad_actor = store
+        .call("alice", |ctx| {
+            mark_agent_crashed(ctx, id, window_of(id), 1, "nobody".into())
+        })
+        .expect_err("not an actor");
+    let foreign_host = store
+        .call("bob", |ctx| {
+            release_agent_window(ctx, id, window_of(id), 1, "system:health".into())
+        })
+        .expect_err("not bob's host");
+    for why in [missing, bad_actor, foreign_host] {
+        assert!(!is_stale_window_gone_refusal(&why), "{why}");
+    }
 }
 
 fn window_of(id: i64) -> String {

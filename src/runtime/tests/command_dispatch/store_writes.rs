@@ -867,6 +867,167 @@ async fn a_release_on_a_stale_stopped_copy_leaves_the_resumed_agent() {
     assert!(app.error_popup().is_none(), "{:?}", app.error_popup());
 }
 
+/// `agent-health.allium: DetectCrashedAgent`: a refusal that is a fault, not
+/// a stale copy, leaves a warning naming the task and the store's reason.
+#[tokio::test]
+async fn a_refused_window_gone_write_for_a_missing_task_is_logged() {
+    let (rt, mut app) = test_runtime().await;
+    let id = models::TaskId(9999);
+    let seen = models::WindowSeen {
+        window: models::TmuxWindow::for_task(id),
+        launch: 1,
+    };
+    let log = crate::test_log::logged_during(|| async {
+        dispatch_one(
+            &rt,
+            &mut app,
+            Command::Task(TaskCommand::MarkAgentCrashed {
+                id,
+                seen: seen.clone(),
+            }),
+        )
+        .await;
+        dispatch_one(
+            &rt,
+            &mut app,
+            Command::Task(TaskCommand::ReleaseAgentWindow { id, seen }),
+        )
+        .await;
+    })
+    .await;
+
+    let warnings: Vec<&str> = log
+        .lines()
+        .filter(|l| l.contains("WARN") && l.contains("refused a window-gone write"))
+        .collect();
+    assert_eq!(warnings.len(), 2, "{log}");
+    for line in warnings {
+        assert!(
+            line.contains("task_id=9999") && line.contains("not found"),
+            "{line}"
+        );
+    }
+}
+
+/// A refusal a stale board copy earns leaves no trace.
+#[tokio::test]
+async fn a_crash_refused_for_a_stale_copy_is_not_logged() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    let seen = seen_in_store(&rt, id).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Review)
+                .sub_status(models::SubStatus::AwaitingReview),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    stale_running_copy(&mut app, id, window);
+
+    let log = crate::test_log::logged_during(|| async {
+        dispatch_one(
+            &rt,
+            &mut app,
+            Command::Task(TaskCommand::MarkAgentCrashed { id, seen }),
+        )
+        .await;
+    })
+    .await;
+
+    assert!(!log.contains("refused a window-gone write"), "{log}");
+    assert_eq!(
+        rt.database.get_task(id).await.unwrap().status,
+        models::TaskStatus::Review
+    );
+}
+
+/// `core.allium: Agent.window_launch`: the stopped agent still names its
+/// window when a resume writes the same name back. A tick's `WindowGone` from
+/// before the resume lands once the board reads the task running; the resume
+/// was a new launch, so the resumed agent is not crashed.
+#[tokio::test]
+async fn a_late_window_gone_after_a_resume_onto_the_held_name_leaves_the_agent() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Review)
+                .sub_status(models::SubStatus::AwaitingReview),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    let late = seen_by_tick(&mut app, id);
+
+    let cmds = app.update(Message::Task(crate::tui::messages::TaskMessage::Resumed {
+        id,
+        tmux_window: window.clone(),
+    }));
+    run_task_commands(&rt, &mut app, cmds).await;
+    assert_eq!(
+        rt.database.get_task(id).await.unwrap().status,
+        models::TaskStatus::Running
+    );
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id, late),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    let stored = rt.database.get_task(id).await.unwrap();
+    assert_eq!(stored.sub_status, models::SubStatus::Active);
+    assert_eq!(stored.tmux_window, Some(window));
+    assert!(!app.is_crashed(id));
+}
+
+/// A generic persist of a running card repeats its window; a crash seen
+/// before it still lands.
+#[tokio::test]
+async fn a_crash_seen_before_a_running_cards_persist_still_lands() {
+    let (rt, mut app) = test_runtime().await;
+    let (id, window) = super::task_with_store_pointers(&rt, &mut app).await;
+    rt.db_write()
+        .patch_task(
+            id,
+            &crate::store::TaskPatch::new()
+                .status(models::TaskStatus::Running)
+                .sub_status(models::SubStatus::Active),
+            &models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+    app.set_local_host_id(crate::store::MEMORY_HOST_ID.to_string());
+    dispatch_one(&rt, &mut app, Command::Task(TaskCommand::RefreshFromDb)).await;
+    let seen = seen_by_tick(&mut app, id);
+    let card = app.tasks().iter().find(|t| t.id == id).unwrap().clone();
+    assert_eq!(card.tmux_window, Some(window));
+    dispatch_one(
+        &rt,
+        &mut app,
+        Command::Task(TaskCommand::Persist(
+            crate::tui::commands::PersistFields::from_task(&card, models::ChangeActor::Operator),
+        )),
+    )
+    .await;
+
+    let cmds = app.update(Message::Task(
+        crate::tui::messages::TaskMessage::WindowGone(id, seen),
+    ));
+    run_task_commands(&rt, &mut app, cmds).await;
+
+    assert_eq!(
+        rt.database.get_task(id).await.unwrap().sub_status,
+        models::SubStatus::Crashed
+    );
+}
+
 /// The crash itself still lands on a task the store has running.
 #[tokio::test]
 async fn a_crash_on_a_running_task_marks_it_crashed_in_the_store() {

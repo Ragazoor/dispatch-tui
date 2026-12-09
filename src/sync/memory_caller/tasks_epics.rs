@@ -11,7 +11,7 @@ use crate::spacetime::bindings;
 
 use super::super::encode;
 use super::super::writes::{ReducerOutcome, StoreRefusal};
-use super::{MemoryReducerCaller, Tables, DONE, MAX_EPIC_DEPTH};
+use super::{MemoryReducerCaller, Tables, DONE, MAX_EPIC_DEPTH, RUNNING};
 
 impl MemoryReducerCaller {
     /// Mirrors the module's `write_task`: validates ownership and status,
@@ -21,10 +21,32 @@ impl MemoryReducerCaller {
     pub(super) fn write_task(
         &self,
         tables: &mut Tables,
-        mut row: module::Task,
+        row: module::Task,
         actor: &str,
     ) -> Result<(), String> {
-        Self::validate_task_write(tables, &row, &self.now())?;
+        self.store_task(tables, row, actor, None)
+    }
+
+    /// Mirrors the module's `write_task_copied_from`: the model rule judges
+    /// a new row copied from `source` against `source`.
+    pub(super) fn write_task_copied_from(
+        &self,
+        tables: &mut Tables,
+        row: module::Task,
+        actor: &str,
+        source: &module::Task,
+    ) -> Result<(), String> {
+        self.store_task(tables, row, actor, Some(source))
+    }
+
+    fn store_task(
+        &self,
+        tables: &mut Tables,
+        mut row: module::Task,
+        actor: &str,
+        copied_from: Option<&module::Task>,
+    ) -> Result<(), String> {
+        Self::validate_task_write_copied_from(tables, &row, &self.now(), copied_from)?;
         // Mirrors the module's `store_task`: a created row is armed from its
         // own schedule (schedules.allium: SetSchedule) and takes its
         // repository's wrap-up default.
@@ -86,12 +108,22 @@ impl MemoryReducerCaller {
         row: &module::Task,
         now: &str,
     ) -> Result<(), String> {
+        Self::validate_task_write_copied_from(tables, row, now, None)
+    }
+
+    fn validate_task_write_copied_from(
+        tables: &Tables,
+        row: &module::Task,
+        now: &str,
+        copied_from: Option<&module::Task>,
+    ) -> Result<(), String> {
         module::validate_task_ownership(row.epic_id, &row.owner)
             .map_err(|why| format!("task {}: {why}", row.id))?;
         module::validate_status("task", row.id, &row.status)?;
-        module::check_sub_status_write(tables.tasks.get(&row.id), row)?;
-        module::check_base_branch_write(tables.tasks.get(&row.id), row)?;
-        module::check_model_write(tables.tasks.get(&row.id), row)?;
+        let prior = tables.tasks.get(&row.id);
+        module::check_sub_status_write(prior, row)?;
+        module::check_base_branch_write(prior, row)?;
+        module::check_model_write(prior.or(copied_from), row)?;
         if row.id == 0 {
             module::arm_created_task(row.clone(), now)?;
         }
@@ -448,8 +480,9 @@ impl MemoryReducerCaller {
             return Ok(ReducerOutcome::Refused(why));
         }
         // The session facts go to the current agent (agents.allium, A4).
+        let enters_running = prior_status != RUNNING && row.status == RUNNING;
         module::update_current_agent(&mut self.agent_store(tables), id.0, |agent| {
-            module::apply_session_patch(agent, &session_patch)
+            module::apply_session_patch(agent, &session_patch, enters_running)
         });
 
         if (store_owns_completion || !caller_named_a_completion)

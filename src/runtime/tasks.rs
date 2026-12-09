@@ -486,7 +486,7 @@ impl TuiRuntime {
     }
 
     /// Ask the store to release the window; the board mirrors it only when
-    /// the store did, and a refusal is silent
+    /// the store did, and a refusal shows no error
     /// (`agent-health.allium: ForgetWindowOfStoppedAgent`).
     pub(super) async fn exec_release_agent_window(
         &self,

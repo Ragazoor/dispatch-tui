@@ -205,11 +205,11 @@ fn an_epic_stored_with_an_unknown_orchestrator_model_stays_writable() {
     assert_eq!(store.epic(epic).title, "renamed");
 }
 
-/// A phoenix successor copies its predecessor's model, so a predecessor
-/// stored before the rule with an unknown one gets no successor; its close
-/// still completes, as for `BaseBranchIsABranchName`.
+/// A phoenix successor copies its predecessor's model, which is not
+/// re-judged: a recurring task stored before the rule with an unknown model
+/// keeps recurring, and its flag moves to the successor.
 #[test]
-fn a_phoenix_task_with_an_unknown_model_closes_without_a_successor() {
+fn a_phoenix_task_with_an_unknown_model_respawns_with_it() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
     let id = store.create("alice", epic_task("t", epic, "review"));
@@ -230,5 +230,13 @@ fn a_phoenix_task_with_an_unknown_model_closes_without_a_successor() {
         })
         .expect("the close completes");
     assert_eq!(store.task(id).status, "done");
-    assert_eq!(store.db().tasks().iter().count(), 1);
+    assert!(!store.task(id).phoenix, "the flag moved");
+    let successor = store
+        .db()
+        .tasks()
+        .iter()
+        .find(|t| t.id != id)
+        .expect("a successor");
+    assert_eq!(successor.model, UNKNOWN);
+    assert!(successor.phoenix);
 }

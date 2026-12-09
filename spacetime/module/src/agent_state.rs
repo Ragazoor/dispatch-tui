@@ -608,9 +608,23 @@ pub fn check_crash(
     launch_seen: i64,
 ) -> Result<(), String> {
     if row.status != RUNNING {
-        return Err(format!("task {} is not running", row.id));
+        return Err(format!("task {} {NOT_RUNNING}", row.id));
     }
     check_holds_window(row.id, agent, window_seen, launch_seen)
+}
+
+const NOT_RUNNING: &str = "is not running";
+const STILL_RUNNING: &str = "is running";
+const HOLDS_ANOTHER_WINDOW: &str = "no longer holds window";
+
+/// Whether `why`, a refusal of [`mark_agent_crashed`] or
+/// [`release_agent_window`], is one a stale board copy earns: the row moved
+/// on, or its agent holds another window or launch. Any other refusal is a
+/// fault (`agent-health.allium: DetectCrashedAgent`).
+pub fn is_stale_window_gone_refusal(why: &str) -> bool {
+    why.ends_with(&format!(" {NOT_RUNNING}"))
+        || why.ends_with(&format!(" {STILL_RUNNING}"))
+        || why.contains(&format!(" {HOLDS_ANOTHER_WINDOW} "))
 }
 
 /// The agent-holds-the-window half of [`check_crash`] and
@@ -627,7 +641,7 @@ fn check_holds_window(
     });
     if !holds {
         return Err(format!(
-            "task {id} no longer holds window {window_seen:?} from launch {launch_seen}"
+            "task {id} {HOLDS_ANOTHER_WINDOW} {window_seen:?} from launch {launch_seen}"
         ));
     }
     Ok(())
@@ -663,7 +677,7 @@ pub fn check_stopped_window_release(
     launch_seen: i64,
 ) -> Result<(), String> {
     if row.status == RUNNING {
-        return Err(format!("task {} is running", row.id));
+        return Err(format!("task {} {STILL_RUNNING}", row.id));
     }
     check_holds_window(row.id, agent, window_seen, launch_seen)
 }

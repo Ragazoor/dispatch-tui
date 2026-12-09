@@ -240,6 +240,13 @@ rule DetectCrashedAgent {
         -- The board marks its copy, sets the status line and sends the
         -- notification only when the store applied the crash. A repeat
         -- WindowGone for the same window is refused, so it notifies once.
+        -- A refusal shows the operator no error. The refusals above (the row
+        -- is not running, or its agent no longer holds that window from that
+        -- launch) are a stale copy at work and leave no trace. Any other
+        -- refusal (the task is gone, the actor or the host is refused) is a
+        -- fault that would leave the task running on a dead window with the
+        -- tick re-reporting it, so the board writes a warning to app.log
+        -- naming the task and the store's reason.
         -- Implementation: src/tui/update/agent.rs::App::handle_window_gone
         -- asks; src/tui/update/agent.rs::App::handle_crash_applied acts on
         -- the store's answer.
@@ -279,7 +286,9 @@ rule ForgetWindowOfStoppedAgent {
         -- no deferred Stop (core.allium: PendingStopOnlyWhileRunning), so
         -- there is none to clear.
         -- The board clears its copy's window only when the store applied the
-        -- release.
+        -- release. A refusal for any reason but the two above (the row is
+        -- running, or its agent no longer holds that window from that launch)
+        -- is a fault, logged as DetectCrashedAgent's is.
         -- Implementation: src/tui/update/agent.rs::App::handle_window_gone
         -- asks; src/tui/update/agent.rs::App::handle_window_released acts on
         -- the store's answer.

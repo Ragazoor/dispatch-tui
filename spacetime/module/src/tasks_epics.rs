@@ -18,7 +18,18 @@ use super::*;
 pub(crate) fn write_task(ctx: &ReducerContext, row: Task, actor: &str) -> Result<(), String> {
     // The six live-session facts are the current agent's since A4: the Task
     // row never holds one, whatever the caller built it from.
-    store_task(ctx, without_session_facts(row), Some(actor)).map(|_| ())
+    store_task(ctx, without_session_facts(row), Some(actor), None).map(|_| ())
+}
+
+/// [`write_task`] for a new row that copies `source`'s values: the model
+/// rule judges it against `source` (`tasks.allium: ModelIsAKnownAlias`).
+pub(crate) fn write_task_copied_from(
+    ctx: &ReducerContext,
+    row: Task,
+    actor: &str,
+    source: &Task,
+) -> Result<(), String> {
+    store_task(ctx, without_session_facts(row), Some(actor), Some(source)).map(|_| ())
 }
 
 /// [`write_task`] without blanking the six session facts: for `seed_tasks`
@@ -28,7 +39,7 @@ pub(crate) fn write_task_keeping_session_facts(
     ctx: &ReducerContext,
     row: Task,
 ) -> Result<(), String> {
-    store_task(ctx, row, None).map(|_| ())
+    store_task(ctx, row, None, None).map(|_| ())
 }
 
 /// The body of [`write_task_keeping_session_facts`], answering the row as
@@ -36,7 +47,12 @@ pub(crate) fn write_task_keeping_session_facts(
 /// [`create_task_signalled`] needs it in the same transaction.
 /// `actor` is who made the write; `None` for a restore, which records no
 /// change (`tasks.allium: TaskWriteRecordsItsChange`).
-fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Task, String> {
+fn store_task(
+    ctx: &ReducerContext,
+    row: Task,
+    actor: Option<&str>,
+    copied_from: Option<&Task>,
+) -> Result<Task, String> {
     validate_task_ownership(row.epic_id, &row.owner)
         .map_err(|why| format!("task {}: {why}", row.id))?;
     validate_status("task", row.id, &row.status)?;
@@ -52,7 +68,7 @@ fn store_task(ctx: &ReducerContext, row: Task, actor: Option<&str>) -> Result<Ta
     // to the rule.
     if actor.is_some() {
         check_base_branch_write(prior.as_ref(), &row)?;
-        check_model_write(prior.as_ref(), &row)?;
+        check_model_write(prior.as_ref().or(copied_from), &row)?;
     }
     // A TASK BORN IN DONE IS A COMPLETED TASK. `stamps_completion` covers every
     // TRANSITION into done, but a create is not a transition, and a Done card
@@ -558,6 +574,7 @@ pub fn create_task_signalled(ctx: &ReducerContext, row: Task, actor: String) -> 
             ..row
         }),
         Some(&actor),
+        None,
     )?;
     mark_task_unseen_for_everyone(ctx, stored.id, epic_id);
     recalculate_epic_chain(ctx, epic_id);
@@ -629,8 +646,9 @@ pub(crate) fn patch_task_row(
     // Before any write, so a refusal leaves the row and its agent untouched.
     row = schedule_after_patch(&prior_status, row, schedule.as_deref(), &now(ctx))?;
     // The session facts go to the current agent (`agents.allium`, A4).
+    let enters_running = prior_status != RUNNING && row.status == RUNNING;
     update_current_agent(&mut AgentTables(ctx), id, |agent| {
-        apply_session_patch(agent, &session_patch)
+        apply_session_patch(agent, &session_patch, enters_running)
     });
 
     // The completion stamp is the store's, not the caller's, unless the caller

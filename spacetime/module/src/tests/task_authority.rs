@@ -76,7 +76,7 @@ fn inserts_a_client_built_task(body: &str) -> bool {
 
 /// Where the reducer first writes a task row.
 fn first_write(body: &str) -> Option<usize> {
-    ["write_task(", "store_task("]
+    ["write_task(", "write_task_copied_from(", "store_task("]
         .iter()
         .filter_map(|call| body.find(call))
         .min()

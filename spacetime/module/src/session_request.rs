@@ -773,7 +773,7 @@ pub(crate) fn respawn_phoenix_successor_of(
 ) -> bool {
     let epic_id = route_to_repo_group(ctx, closed.epic_id, &closed.repo_path);
     let successor = phoenix_successor(closed, epic_id, stamp, &caller_identity(ctx));
-    write_task(ctx, successor, &system_actor(SYSTEM_SCHEDULE)).is_ok()
+    write_task_copied_from(ctx, successor, &system_actor(SYSTEM_SCHEDULE), closed).is_ok()
 }
 
 // -- Reducers -----------------------------------------------------------------

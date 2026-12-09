@@ -279,7 +279,7 @@ fn every_field_of_a_task_patch_reaches_the_row() {
     assert_eq!(row.live_subagents, 0);
     assert!(!row.stop_pending);
     assert_eq!(row.stop_pending_at, "");
-    let agent = apply_session_patch(blank_agent(), &session);
+    let agent = apply_session_patch(blank_agent(), &session, false);
     assert_eq!(agent.tmux_window, MARK);
     assert_eq!(agent.last_pre_tool_use_at, MARK);
     assert_eq!(agent.last_notification_at, MARK);

@@ -390,11 +390,11 @@ impl TaskCrud for Store {
         seen: &crate::models::WindowSeen,
         actor: &ChangeActor,
     ) -> Result<bool> {
-        Ok(self
+        let answer = self
             .caller
             .mark_agent_crashed(id, seen.clone(), actor.as_store())
-            .await?
-            .won())
+            .await?;
+        Ok(window_gone_applied(answer, id, "crash"))
     }
 
     async fn release_agent_window(
@@ -403,11 +403,11 @@ impl TaskCrud for Store {
         seen: &crate::models::WindowSeen,
         actor: &ChangeActor,
     ) -> Result<bool> {
-        Ok(self
+        let answer = self
             .caller
             .release_agent_window(id, seen.clone(), actor.as_store())
-            .await?
-            .won())
+            .await?;
+        Ok(window_gone_applied(answer, id, "window release"))
     }
 
     async fn record_pre_tool_use(
@@ -501,5 +501,26 @@ impl super::super::PollOwnershipStore for Store {
             .override_poll_owner(target, self.host.clone())
             .await?
             .applied()
+    }
+}
+
+/// Whether the store applied a window-gone write. A refusal a stale board
+/// copy earns is silent; any other leaves a warning, since the task would
+/// stay on a dead window with nothing else saying why
+/// (`agent-health.allium: DetectCrashedAgent`).
+fn window_gone_applied(answer: ReducerOutcome, id: TaskId, write: &str) -> bool {
+    match answer {
+        ReducerOutcome::Applied(_) => true,
+        ReducerOutcome::Refused(why) => {
+            if !dispatch_spacetime_module::is_stale_window_gone_refusal(&why) {
+                tracing::warn!(
+                    task_id = id.0,
+                    write,
+                    reason = %why,
+                    "the shared store refused a window-gone write"
+                );
+            }
+            false
+        }
     }
 }
