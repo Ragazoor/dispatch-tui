@@ -7,7 +7,7 @@ fn folded(text: &str) -> String {
 }
 
 fn pull_request_text() -> String {
-    folded(&skill_body("pull-request"))
+    folded(skill_body("pull-request"))
 }
 
 /// /pull-request guides an agent through one PR. Each guarantee of
