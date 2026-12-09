@@ -110,6 +110,27 @@ fn spawn_epic_view_poller(
     (crate::agent_tree::pane::Feed::new(reads), poller)
 }
 
+/// Take every board read that has arrived since the last pass, jumping to a
+/// resumed agent's window when a read shows it attached. A reader that has
+/// stopped says so once. Whether anything arrived.
+fn drain_epic_reads(
+    reads: &EpicReads,
+    state: &mut RenderState,
+    runner: &dyn ProcessRunner,
+) -> bool {
+    let mut read_any = false;
+    let stopped = reads.drain(|read| {
+        read_any = true;
+        if let Some(window) = adopt_epic_read(state, read) {
+            jump_to_agent(&window, state, runner);
+        }
+    });
+    if stopped {
+        adopt_epic_read(state, Err(crate::agent_tree::pane::reader_stopped("epic")));
+    }
+    read_any || stopped
+}
+
 fn run_loop<B: Backend>(
     terminal: &mut Terminal<B>,
     state: &mut RenderState,
@@ -129,17 +150,7 @@ fn run_loop<B: Backend>(
     );
     loop {
         dirty |= resumes.drain(state);
-        let mut read_any = false;
-        let stopped = reads.drain(|read| {
-            read_any = true;
-            if let Some(window) = adopt_epic_read(state, read) {
-                jump_to_agent(&window, state, runner);
-            }
-        });
-        if stopped {
-            read_any = true;
-            adopt_epic_read(state, Err(crate::agent_tree::pane::reader_stopped("epic")));
-        }
+        let read_any = drain_epic_reads(reads, state, runner);
         let now = std::time::Instant::now();
         if session_check.due(now) {
             session_check.mark(now);
@@ -344,6 +355,26 @@ mod tests {
             b"1 dispatch epic-7\n",
         )]);
         assert!(session_gone(&mut state, Some(&pane), &alone));
+    }
+
+    /// An epic reader that has stopped says so once, like the agents
+    /// section's reader.
+    #[test]
+    fn a_stopped_epic_reader_raises_its_notice_once() {
+        use crate::agent_tree::state::Notice;
+        let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let feed: EpicReads = crate::agent_tree::pane::Feed::new(rx);
+        drop(tx);
+        let runner = crate::process::MockProcessRunner::new(vec![]);
+
+        assert!(drain_epic_reads(&feed, &mut state, &runner));
+        let notice = state.notice.take().expect("a notice");
+        assert!(matches!(notice, Notice::AgentList(_)), "{notice:?}");
+        assert!(notice.text().contains("stopped"), "{notice:?}");
+
+        assert!(!drain_epic_reads(&feed, &mut state, &runner));
+        assert_eq!(state.notice, None);
     }
 
     #[test]

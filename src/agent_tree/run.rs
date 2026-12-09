@@ -385,6 +385,8 @@ pub(crate) struct ResumeRequests {
         TaskId,
         Result<crate::hooks::wire::PaneResumeAnswer, String>,
     )>,
+    /// The worker has stopped and the pane has not said so yet.
+    stop_unsaid: std::cell::Cell<bool>,
 }
 
 impl ResumeRequests {
@@ -397,17 +399,22 @@ impl ResumeRequests {
     }
 
     /// Take every answer that has arrived since the last pass. A worker
-    /// that has stopped says so once. Whether anything changed.
+    /// that has stopped says so once, as soon as no other notice is shown.
+    /// Whether anything changed.
     pub(crate) fn drain(&self, state: &mut RenderState) -> bool {
         let mut any = false;
-        let stopped = self.answers.drain(|(task, answer)| {
+        if self.answers.drain(|(task, answer)| {
             state.adopt_resume_answer(task, answer);
             any = true;
-        });
-        if stopped {
+        }) {
+            self.stop_unsaid.set(true);
+        }
+        let say_stopped = self.stop_unsaid.get() && state.notice.is_none();
+        if say_stopped {
+            self.stop_unsaid.set(false);
             state.notice = Some(Notice::agent_jump("the resume worker has stopped"));
         }
-        any || stopped
+        any || say_stopped
     }
 }
 
@@ -434,6 +441,7 @@ pub(crate) fn spawn_resume_worker(
         ResumeRequests {
             requests,
             answers: crate::agent_tree::pane::Feed::new(answers),
+            stop_unsaid: std::cell::Cell::new(false),
         },
         handle,
     )

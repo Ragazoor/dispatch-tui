@@ -340,6 +340,47 @@ fn a_stopped_agent_reader_raises_its_notice_once() {
     assert_eq!(state.notice, None);
 }
 
+struct NoBoard;
+
+#[async_trait::async_trait]
+impl crate::agent_tree::pane::PaneViewSource for NoBoard {
+    async fn pane_view(&self, _task_id: TaskId) -> anyhow::Result<crate::hooks::wire::PaneView> {
+        anyhow::bail!("not asked in these tests")
+    }
+    async fn resume_agent(
+        &self,
+        _task_id: TaskId,
+    ) -> anyhow::Result<crate::hooks::wire::PaneResumeAnswer> {
+        anyhow::bail!("not asked in these tests")
+    }
+    fn board_address(&self) -> String {
+        "127.0.0.1:8899".into()
+    }
+}
+
+/// A resume worker that has stopped says so once, and never over another
+/// notice: it waits until nothing else is shown.
+#[tokio::test]
+async fn a_stopped_resume_worker_says_so_once_when_nothing_else_is_shown() {
+    let (resumes, worker) = spawn_resume_worker(std::sync::Arc::new(NoBoard));
+    worker.abort();
+    assert!(worker.await.is_err());
+    let mut state = browse_state();
+    state.notice = Some(Notice::git("git is busy"));
+
+    resumes.drain(&mut state);
+    assert_eq!(state.notice, Some(Notice::git("git is busy")));
+
+    state.notice = None;
+    resumes.drain(&mut state);
+    let notice = state.notice.take().expect("a notice");
+    assert!(matches!(notice, Notice::AgentJump(_)), "{notice:?}");
+    assert!(notice.text().contains("stopped"), "{notice:?}");
+
+    resumes.drain(&mut state);
+    assert_eq!(state.notice, None);
+}
+
 // ---- the open set on disk follows the tree (NodeDiffOpenMatchesOpenSet) ----
 
 /// A linked worktree whose open-set file cannot be written until the

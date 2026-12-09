@@ -2645,6 +2645,8 @@ rule AgentTreeCommitListFailureKeepsLastList {
         -- stopped, rather than leaving the list frozen with nothing to say
         -- so; the same holds for the agents section's reader
         -- (AgentTreeAgentListFailureKeepsLastList) and for the resume worker.
+        -- The resume worker has no section of its own, so its notice never
+        -- replaces another one: it waits until no other notice is shown.
 }
 
 rule SelectAgentTreeSource {
