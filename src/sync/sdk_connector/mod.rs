@@ -140,7 +140,7 @@ impl SpacetimeSdkConnector {
             let _ = connection.disconnect();
             return false;
         }
-        self.make_live(Some(number));
+        self.make_live(None);
         if let Some(previous) = slot.take() {
             #[expect(
                 clippy::let_underscore_must_use,
@@ -148,16 +148,20 @@ impl SpacetimeSdkConnector {
             )]
             let _ = previous.disconnect();
         }
+        // Held while the rows and the drop slot are cleared, so a close of the
+        // new connection in that window waits, then counts as its drop.
+        let mut live = self.live_connection.lock_unpoisoned();
         // Rows cleared on EVERY install, after the old connection is closed. Its
         // late callbacks can land after `disconnect` cleared the rows, and
         // the new subscription re-delivers from scratch, so anything here
         // now is stale.
         self.rows.clear();
-        // The drop slot likewise. Closing the
-        // old connection fires its own `on_disconnect` on the SDK's thread, and
-        // that report must not surface as an outage of the connection that just
-        // succeeded — which would take the board down one step after it came up.
+        // The drop slot likewise: a drop recorded for the old connection must
+        // not surface as an outage of the connection that just succeeded —
+        // which would take the board down one step after it came up.
         self.take_dropped();
+        *live = Some(number);
+        drop(live);
         self.supersede_subscription();
         *self.closed.lock_unpoisoned() = Some(closed);
         *slot = Some(connection);
