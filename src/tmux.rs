@@ -1554,6 +1554,11 @@ pub fn mark_board_window(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()
     set_window_option_at(pane.as_str(), BOARD_WINDOW_OPTION, "1", runner)
 }
 
+/// Let tmux name the window holding `pane` again, after its running command.
+pub fn hand_window_name_back_to_tmux(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
+    set_window_option_at(pane.as_str(), "automatic-rename", "on", runner)
+}
+
 /// Clear the board's mark from the window holding `pane`.
 pub fn clear_board_window_mark(pane: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
     unset_window_option_at(pane.as_str(), BOARD_WINDOW_OPTION, runner)

@@ -3141,7 +3141,12 @@ surface BoardLifecycle {
         -- key bound to a board that is gone, and then puts back the name its
         -- window had before the board renamed it to TUI, clearing the board's
         -- mark (config.board_window_marker) first. The next launch retires only
-        -- a window with both (RetiringClosesOnlyAMarkedWindow). The one exception, on this exit and on a quit
+        -- a window with both (RetiringClosesOnlyAMarkedWindow). When that name
+        -- is unknown (tmux reported one the board cannot use) or cannot be put
+        -- back, the board hands the name back to tmux instead (its automatic
+        -- rename), so the window does not stay named TUI without the mark,
+        -- which would stop every later launch in the session
+        -- (board_window_not_owned). The one exception, on this exit and on a quit
         -- whose split restore ran out its time (split-pane.allium:
         -- QuitCompletesOnRestoreTimeout), is a window that still holds
         -- a pinned agent beside the board: it keeps the name TUI, because that

@@ -242,8 +242,10 @@ fn teardown_tmux_for_tui(
     match tmux::panes_with_home_in_window_of(pane, runner) {
         Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => {
             clear_board_window_mark(pane, runner);
-            if let Some(name) = original_name {
-                restore_window_name(session, pane, name, runner);
+            let restored =
+                original_name.is_some_and(|name| restore_window_name(session, pane, name, runner));
+            if !restored {
+                hand_window_name_back_to_tmux(pane, runner);
             }
         }
         Ok(_) => {
@@ -273,23 +275,36 @@ fn clear_board_window_mark(pane: &PaneId, runner: &dyn ProcessRunner) {
 }
 
 /// Put back the name this board's window had before it was renamed to TUI.
+/// `false` only when the window is still there under the name TUI.
 fn restore_window_name(
     session: &str,
     pane: &PaneId,
     name: &TmuxWindow,
     runner: &dyn ProcessRunner,
-) {
+) -> bool {
     match tmux::rename_window_in_session(session, pane.as_str(), name, runner) {
-        Ok(()) => {}
+        Ok(()) => true,
         Err(e) if tmux::is_no_server_error(&e) => {
             tracing::debug!("this window's name {name} went with the tmux server: {e:#}");
+            true
         }
         Err(e) if matches!(tmux::pane_exists(pane, runner), Ok(false)) => {
             tracing::debug!(
                 "not restoring this window's name {name}: this board's pane is gone: {e:#}"
             );
+            true
         }
-        Err(e) => tracing::warn!("could not restore this window's name: {name}: {e:#}"),
+        Err(e) => {
+            tracing::warn!("could not restore this window's name: {name}: {e:#}");
+            false
+        }
+    }
+}
+
+/// The window keeps no name TUI without the board's mark: tmux names it.
+fn hand_window_name_back_to_tmux(pane: &PaneId, runner: &dyn ProcessRunner) {
+    if let Err(e) = tmux::hand_window_name_back_to_tmux(pane, runner) {
+        tracing::warn!("could not hand this window's name back to tmux: {e:#}");
     }
 }
 
