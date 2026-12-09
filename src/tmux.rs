@@ -1929,25 +1929,19 @@ pub fn pane_roles(
         .collect()
 }
 
-/// Every pane in `target`'s window marked with `role_option`, with the values
-/// of `content_option` and `owner_option` on it (empty when unset), read in
-/// ONE `list-panes`.
+/// Every pane in `target`'s window with a [`PANE_ROLE_OPTION`], with its
+/// [`PANE_CONTENT_OPTION`] and [`PANE_OWNER_OPTION`] (empty when unset), read
+/// in ONE `list-panes`.
 ///
 /// Two lookups would read the window at two moments, and a pane closed between
 /// them would be reported by the first and gone for the second.
-pub fn pane_roles_with_marks(
-    target: &str,
-    role_option: &str,
-    content_option: &str,
-    owner_option: &str,
-    runner: &dyn ProcessRunner,
-) -> Result<Vec<PaneMarks>> {
+pub fn pane_marks(target: &str, runner: &dyn ProcessRunner) -> Result<Vec<PaneMarks>> {
     let resolved = window_target(target, runner)?;
     let format = format!(
         "#{{pane_id}} {} {} {}",
-        option_format(role_option),
-        option_format(content_option),
-        option_format(owner_option)
+        option_format(PANE_ROLE_OPTION),
+        option_format(PANE_CONTENT_OPTION),
+        option_format(PANE_OWNER_OPTION)
     );
     let out = run_checked_stdout(
         runner,
@@ -1974,7 +1968,7 @@ pub fn pane_roles_with_marks(
         .collect()
 }
 
-/// One pane's marks, as [`pane_roles_with_marks`] reads them.
+/// One pane's marks, as [`pane_marks`] reads them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaneMarks {
     pub pane: PaneId,

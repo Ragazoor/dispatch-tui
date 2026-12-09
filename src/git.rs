@@ -86,7 +86,11 @@ pub(crate) fn git_checked(
     args: &[&str],
     timeout: Duration,
 ) -> Result<Output, GitFailure> {
-    let output = git_in(runner, dir, args, timeout).map_err(GitFailure::Spawn)?;
+    checked(git_in(runner, dir, args, timeout))
+}
+
+fn checked(output: anyhow::Result<Output>) -> Result<Output, GitFailure> {
+    let output = output.map_err(GitFailure::Spawn)?;
     if output.status.success() {
         Ok(output)
     } else {
@@ -108,7 +112,11 @@ pub(crate) fn run_git(
     args: &[&str],
     timeout: Duration,
 ) -> anyhow::Result<String> {
-    match git_checked(runner, dir, args, timeout) {
+    stdout_or_error(git_checked(runner, dir, args, timeout))
+}
+
+fn stdout_or_error(checked: Result<Output, GitFailure>) -> anyhow::Result<String> {
+    match checked {
         Ok(output) => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),
         Err(GitFailure::Spawn(e)) => Err(e).context(COULD_NOT_RUN_GIT),
         Err(GitFailure::Exit(output)) => Err(git_error(&output)),
@@ -134,12 +142,9 @@ pub(crate) fn run_git_capped(
     timeout: Duration,
     max_stdout: usize,
 ) -> anyhow::Result<String> {
-    let output =
-        git_in_capped(runner, dir, args, timeout, max_stdout).context(COULD_NOT_RUN_GIT)?;
-    if !output.status.success() {
-        return Err(git_error(&output));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    stdout_or_error(checked(git_in_capped(
+        runner, dir, args, timeout, max_stdout,
+    )))
 }
 
 /// Git's own first line of stderr, as an error. That line is what reaches the

@@ -105,18 +105,22 @@ impl TreeNode {
         let mut rest = path;
         let mut ids = Vec::new();
         while !rest.is_empty() {
-            let fitting = node.children.iter().filter_map(|child| {
-                let segments: Vec<&str> = child.name.split('/').collect();
-                let used = segments.len().min(rest.len());
-                let fits = child.kind == TreeNodeKind::Directory || used == rest.len();
-                (fits && segments[..used] == rest[..used]).then_some((child, used))
-            });
-            let (child, used) = fitting
-                .clone()
+            let fitting: Vec<(&TreeNode, usize)> = node
+                .children
+                .iter()
+                .filter_map(|child| {
+                    let segments: Vec<&str> = child.name.split('/').collect();
+                    let used = segments.len().min(rest.len());
+                    let fits = child.kind == TreeNodeKind::Directory || used == rest.len();
+                    (fits && segments[..used] == rest[..used]).then_some((child, used))
+                })
+                .collect();
+            let &(child, used) = fitting
+                .iter()
                 .find(|(child, used)| {
                     *used == rest.len() && widget_id(&node.children, child) == leaf
                 })
-                .or_else(|| fitting.clone().next())?;
+                .or_else(|| fitting.first())?;
             ids.push(widget_id(&node.children, child));
             rest = &rest[used..];
             node = child;

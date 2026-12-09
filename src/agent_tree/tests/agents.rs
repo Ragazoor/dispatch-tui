@@ -721,7 +721,7 @@ fn the_commits_border_names_the_keys_that_leave_it() {
 
 // ---- PanesReadThroughTheBoard: the agents section's read (task #4982)
 
-struct FakeBoard(std::result::Result<crate::hooks::wire::PaneView, String>);
+pub(super) struct FakeBoard(pub(super) std::result::Result<crate::hooks::wire::PaneView, String>);
 
 #[async_trait::async_trait]
 impl crate::agent_tree::pane::PaneViewSource for FakeBoard {

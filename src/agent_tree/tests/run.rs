@@ -340,29 +340,13 @@ fn a_stopped_agent_reader_raises_its_notice_once() {
     assert_eq!(state.notice, None);
 }
 
-struct NoBoard;
-
-#[async_trait::async_trait]
-impl crate::agent_tree::pane::PaneViewSource for NoBoard {
-    async fn pane_view(&self, _task_id: TaskId) -> anyhow::Result<crate::hooks::wire::PaneView> {
-        anyhow::bail!("not asked in these tests")
-    }
-    async fn resume_agent(
-        &self,
-        _task_id: TaskId,
-    ) -> anyhow::Result<crate::hooks::wire::PaneResumeAnswer> {
-        anyhow::bail!("not asked in these tests")
-    }
-    fn board_address(&self) -> String {
-        "127.0.0.1:8899".into()
-    }
-}
-
 /// A resume worker that has stopped says so once, and never over another
 /// notice: it waits until nothing else is shown.
 #[tokio::test]
 async fn a_stopped_resume_worker_says_so_once_when_nothing_else_is_shown() {
-    let (resumes, worker) = spawn_resume_worker(std::sync::Arc::new(NoBoard));
+    let (resumes, worker) = spawn_resume_worker(std::sync::Arc::new(super::agents::FakeBoard(
+        Err("no board".into()),
+    )));
     worker.abort();
     assert!(worker.await.is_err());
     let mut state = browse_state();
