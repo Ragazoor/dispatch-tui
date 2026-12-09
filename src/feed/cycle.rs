@@ -130,6 +130,9 @@ impl FeedCycle {
             Ok(None) => return self.fail(EPIC_GONE),
             Err(incomplete) => return self.fail(incomplete.to_string()),
         };
+        if !super::host_may_run_feed(&*self.board_reads, self.db.host_id(), &epic).await {
+            return self.fail("the feed command runs only on its author's host");
+        }
         let Some(feed_command) = epic.feed_command.take() else {
             return self.fail("epic has no feed command");
         };

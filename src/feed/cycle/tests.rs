@@ -77,6 +77,26 @@ async fn a_cycle_whose_epic_is_gone_fails_without_running_the_command() {
     );
 }
 
+/// feeds.allium `FeedCommandFailure` bucket 9: the command the cycle reads was
+/// set by another person, after the caller's own setter check. It must not run
+/// here (`FeedCommandRunsOnSettersHost`).
+#[tokio::test]
+async fn a_cycle_whose_command_another_person_set_fails_without_running_it() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let sentinel = dir.path().join("command-ran");
+    let epic_id = reviews_parent_with_sentinel_command(&db, &sentinel).await;
+    db.seed_feed_setter(epic_id, "someone-else");
+
+    let err = failure(cycle(db, epic_id).run().await);
+
+    assert!(err.contains("author"), "got: {err}");
+    assert!(
+        !sentinel.exists(),
+        "another person's command must never run here"
+    );
+}
+
 /// Bucket 5, before the exec: an epic already missing when the cycle claims
 /// it was not deleted under a running command, so it is logged at warn like
 /// every other bucket (feeds.allium: FeedCommandFailure).

@@ -3190,6 +3190,9 @@ rule FeedCommandFailure {
         -- src/feed/cycle/tests.rs::a_cycle_whose_epic_is_gone_fails_without_running_the_command
         -- and the mid-cycle deletion by
         -- src/feed/cycle/tests.rs::a_sync_refused_because_the_epic_was_deleted_mid_cycle_is_not_a_warning.
+        -- Bucket 9 calls src/feed/mod.rs::host_may_run_feed on the row
+        -- FeedCycle::run read, pinned by
+        -- src/feed/cycle/tests.rs::a_cycle_whose_command_another_person_set_fails_without_running_it.
         -- Bucket 7 is exec_feed_command's tokio::time::timeout around the
         -- child (see SerialisedFeedCycle's BOUNDED COST note above for why
         -- src/process.rs::run_bounded couldn't be reused for this call site).
