@@ -304,15 +304,40 @@ fn screen_has(app: &mut App, text: &str) -> bool {
     buffer_contains(&render_to_buffer(app, 160, 40), text)
 }
 
+/// The settings a close saves, as (key, value).
+fn saved(cmds: &[Command]) -> Vec<(String, String)> {
+    cmds.iter()
+        .filter_map(|c| match c {
+            Command::Settings(crate::tui::commands::SettingsCommand::PersistStringSetting {
+                key,
+                value,
+            }) => Some((key.clone(), value.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+fn saved_hide_list(cmds: &[Command]) -> Option<String> {
+    saved(cmds)
+        .into_iter()
+        .find(|(k, _)| k == crate::tui::HIDDEN_EPICS_KEY)
+        .map(|(_, v)| v)
+}
+
+fn unreadable_app() -> App {
+    let mut app = app();
+    app.hide_list_was_unreadable(&crate::models::UnreadableHideList("bad".into()));
+    app
+}
+
 /// board-layout.allium: "Hiding stops the hidden work on this machine". A
 /// saved hide-list the board cannot read starts it with no epic hidden, says
-/// so on the board and in the overlay, and the next close saves over it.
+/// so on the board and in the overlay, until a close after a hide saves a new
+/// list (SaveBoardFilterOnClose).
 #[test]
-fn an_unreadable_saved_hide_list_is_said_until_the_overlay_saves_a_new_one() {
+fn an_unreadable_saved_hide_list_is_said_until_a_hide_saves_a_new_one() {
     use crossterm::event::KeyCode;
-    let mut app = app();
-
-    app.hide_list_was_unreadable(&crate::models::UnreadableHideList("bad".into()));
+    let mut app = unreadable_app();
 
     assert!(screen_has(
         &mut app,
@@ -324,14 +349,94 @@ fn an_unreadable_saved_hide_list_is_said_until_the_overlay_saves_a_new_one() {
         &mut app,
         "Saved hide-list was unreadable; it starts empty."
     ));
+    press(&mut app, KeyCode::Char('q'));
+    press(&mut app, KeyCode::Char('f'));
+    assert!(
+        screen_has(&mut app, "Saved hide-list was unreadable"),
+        "an untouched close keeps the line"
+    );
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Char(' '));
 
     let cmds = press(&mut app, KeyCode::Char('q'));
 
-    assert!(
-        cmds.iter()
-            .any(|c| format!("{c:?}").contains(crate::tui::HIDDEN_EPICS_KEY)),
-        "{cmds:?}"
-    );
+    assert_eq!(saved_hide_list(&cmds).as_deref(), Some("[1]"), "{cmds:?}");
+    press(&mut app, KeyCode::Esc);
     press(&mut app, KeyCode::Char('f'));
     assert!(!screen_has(&mut app, "Saved hide-list was unreadable"));
+}
+
+/// Decision D17: an untouched close never overwrites an unreadable list, and
+/// the hold stays; the other filters still save.
+#[test]
+fn an_untouched_close_keeps_an_unreadable_hide_list_and_the_hold() {
+    let mut app = unreadable_app();
+
+    let cmds = hide_and_close(&mut app, &[]);
+
+    assert_eq!(saved_hide_list(&cmds), None, "{cmds:?}");
+    assert!(app.filter.hide_list_unreadable);
+    let keys: Vec<String> = saved(&cmds).into_iter().map(|(k, _)| k).collect();
+    assert_eq!(
+        keys,
+        vec![
+            crate::tui::HIDDEN_PACKAGES_KEY.to_string(),
+            crate::models::REPO_FILTER_KEY.to_string(),
+            crate::models::REPO_FILTER_MODE_KEY.to_string(),
+        ]
+    );
+}
+
+#[test]
+fn a_repo_or_package_change_does_not_save_an_unreadable_hide_list() {
+    let mut app = unreadable_app();
+    filter(&mut app, BoardFilterMessage::Start);
+    filter(&mut app, BoardFilterMessage::Toggle("/repo".into()));
+    filter(&mut app, BoardFilterMessage::ToggleMode);
+    filter(
+        &mut app,
+        BoardFilterMessage::TogglePackage(crate::models::WorkPackageId(7)),
+    );
+
+    let cmds = filter(&mut app, BoardFilterMessage::Close);
+
+    assert_eq!(saved_hide_list(&cmds), None, "{cmds:?}");
+    assert!(app.filter.hide_list_unreadable);
+}
+
+/// "Toggled", not "changed": hiding and showing an epic again in one visit
+/// still saves, so the operator can write an empty list over a bad one.
+#[test]
+fn a_hide_toggled_on_and_off_saves_the_empty_list_over_an_unreadable_one() {
+    let mut app = unreadable_app();
+
+    let cmds = hide_and_close(&mut app, &[1, 1]);
+
+    assert_eq!(saved_hide_list(&cmds).as_deref(), Some("[]"), "{cmds:?}");
+    assert!(!app.filter.hide_list_unreadable);
+}
+
+/// A list read as "nothing hidden" without being read for sure (rows not yet
+/// complete) is never written back by an untouched close.
+#[test]
+fn an_untouched_close_saves_no_hide_list() {
+    let mut app = app();
+    app.set_board_hides(Default::default(), Default::default());
+
+    let cmds = hide_and_close(&mut app, &[]);
+
+    assert_eq!(saved_hide_list(&cmds), None, "{cmds:?}");
+}
+
+#[test]
+fn a_toggle_in_a_later_visit_saves_the_whole_list() {
+    let mut app = app();
+    hide_and_close(&mut app, &[1]);
+    app.handle_key_confirm_detach_tmux("n", false);
+
+    let untouched = hide_and_close(&mut app, &[]);
+    let toggled = hide_and_close(&mut app, &[3]);
+
+    assert_eq!(saved_hide_list(&untouched), None);
+    assert_eq!(saved_hide_list(&toggled).as_deref(), Some("[1,3]"));
 }

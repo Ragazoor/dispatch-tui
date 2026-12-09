@@ -114,6 +114,7 @@ impl App {
         } else {
             hidden.insert(id);
         }
+        self.filter_overlay.epic_hides_toggled = true;
         // Showing a hidden done epic again drops its row unless `d` is on.
         self.clamp_epic_cursor();
         self.after_filter_change()
@@ -287,11 +288,14 @@ impl App {
         self.reset_column_scroll();
         let mut paths: Vec<_> = self.filter.repos.iter().cloned().collect();
         paths.sort();
-        let settings = [
+        let save_hide_list = self.filter_overlay.epic_hides_toggled;
+        let hide_list = save_hide_list.then(|| {
             (
                 crate::tui::HIDDEN_EPICS_KEY,
                 sorted_ids_json(self.filter.hidden_epics.iter().map(|e| e.0)),
-            ),
+            )
+        });
+        let settings = [
             (
                 crate::tui::HIDDEN_PACKAGES_KEY,
                 sorted_ids_json(self.filter.hidden_packages.iter().map(|p| p.0)),
@@ -305,11 +309,14 @@ impl App {
                 self.filter.mode.as_str().to_string(),
             ),
         ];
-        let cmds = settings
+        let cmds = hide_list
             .into_iter()
+            .chain(settings)
             .flat_map(|(key, value)| Self::persist_setting(key, value))
             .collect();
-        self.filter.hide_list_unreadable = false;
+        if save_hide_list {
+            self.filter.hide_list_unreadable = false;
+        }
         self.ask_to_detach_newly_hidden_agents();
         cmds
     }

@@ -882,6 +882,9 @@ pub struct FilterOverlayState {
     /// The epic hide-list as it stood when the overlay opened
     /// (`board-layout.allium: RememberHidesAtOpen`).
     pub hidden_epics_at_open: std::collections::HashSet<EpicId>,
+    /// Space was pressed on an epic row since the overlay opened
+    /// (`board-layout.allium: SaveBoardFilterOnClose`).
+    pub epic_hides_toggled: bool,
 }
 
 // ---------------------------------------------------------------------------

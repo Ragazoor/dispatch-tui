@@ -1003,7 +1003,8 @@ given {
 -- State model:
 --   - Persisted, like the repo selection and its include/exclude mode: both
 --     hide-lists are saved as this host's settings when the overlay closes
---     (SaveBoardFilterOnClose), and read back at startup. The
+--     (SaveBoardFilterOnClose; the epic list only after a Space on an epic
+--     row in that visit), and read back at startup. The
 --     whole board filter therefore survives a restart; only the lens does
 --     not. Re-hiding the same epics after every restart would be the cost of
 --     the alternative, and the badge below keeps a forgotten hide visible.
@@ -1048,13 +1049,16 @@ given {
 -- A saved epic hide-list this board cannot read stops work rather than
 -- restarting it. The board starts with no epic hidden and says so twice: an
 -- error naming the list, and a line in the [f] overlay ("Saved hide-list
--- was unreadable; it starts empty.") until the overlay next closes.
+-- was unreadable; it starts empty.") until a close saves a new list.
 -- Meanwhile its orchestrator tick holds (orchestrators.allium:
 -- BoardRunsItsOrchestrators), this machine's MCP starts and resumes are
 -- refused, and its reads say the hidden marks are unknown
--- (mcp-task-tools.allium: "Hidden work is marked"). The next close of the overlay saves the board's
--- list over the bad one, as every close does (SaveBoardFilterOnClose): the
--- operator re-hides first, then closes.
+-- (mcp-task-tools.allium: "Hidden work is marked"). Only a close after a
+-- Space on an epic row saves the board's list over the bad one
+-- (SaveBoardFilterOnClose): the operator re-hides first, then closes. A close
+-- that only changed the repo filter or the package hide-list, or changed
+-- nothing, leaves the bad value, the line and the hold as they are, so a
+-- value someone could still repair is never overwritten by accident.
 -- An orchestrator of a SHOWN epic above a hidden sub-epic keeps running. It
 -- sees the hidden work marked and leaves it alone by its own judgement
 -- (orchestrators.allium: OrchestratorPrompt, HiddenWorkIsLeftAlone).
@@ -1717,6 +1721,13 @@ entity BoardHides {
     hidden_packages: Set<wp/WorkPackage>
     -- The epic hide-list as it stood when the [f] overlay last opened.
     hidden_epics_at_open: Set<core/Epic>
+    -- Space was pressed on an epic row since the [f] overlay last opened,
+    -- whether or not the list ends up different.
+    epic_hides_toggled: Boolean
+    -- The saved epic hide-list could not be read when the board started, so
+    -- hidden_epics started empty ("Hiding stops the hidden work on this
+    -- machine"). Stays set until a close saves a list over it.
+    hide_list_unreadable: Boolean
 
     -- An epic is hidden when it or any ancestor is on the list.
     epic_is_hidden(epic):
@@ -1809,6 +1820,7 @@ rule ToggleHiddenEpic {
                 board_view.hides.hidden_epics.remove(sub_epic)
         else:
             board_view.hides.hidden_epics.add(epic)
+        board_view.hides.epic_hides_toggled = true
 
     @guidance
         -- Space on an epic row in the overlay's Epics tab. The tab works like
@@ -1836,6 +1848,7 @@ rule ToggleHiddenWorkPackage {
 rule RememberHidesAtOpen {
     when: OpenBoardFilter()
     ensures: board_view.hides.hidden_epics_at_open = board_view.hides.hidden_epics
+    ensures: board_view.hides.epic_hides_toggled = false
 }
 
 rule AskToDetachNewlyHiddenAgents {
@@ -1877,7 +1890,9 @@ rule DetachNewlyHiddenAgents {
 rule SaveBoardFilterOnClose {
     when: CloseBoardFilter()
     ensures:
-        settings/SaveSetting(key: "hidden_epics", value: id_list(board_view.hides.hidden_epics))
+        if board_view.hides.epic_hides_toggled:
+            settings/SaveSetting(key: "hidden_epics", value: id_list(board_view.hides.hidden_epics))
+            board_view.hides.hide_list_unreadable = false
         settings/SaveSetting(key: "hidden_packages", value: id_list(board_view.hides.hidden_packages))
 
     @guidance
@@ -1886,6 +1901,14 @@ rule SaveBoardFilterOnClose {
         -- (key "repo_filter") and its include/exclude mode
         -- ("repo_filter_mode"); this spec does not model those as state, so
         -- they are named here rather than in the ensures.
+        --
+        -- The epic hide-list is saved only after a Space on an epic row in
+        -- this visit, so a close never writes a list the operator did not
+        -- touch. While the saved list is unreadable the board holds an empty
+        -- one it never read, and the same holds if a read ever found the
+        -- store's rows not yet complete and took "nothing hidden": an
+        -- untouched close leaves the saved value, and the hold, as they are.
+        -- Toggling a hide on and off again still saves.
         --
         -- == Black boxes ==
         -- id_list(set) is the ids in the set, sorted, as the setting's
