@@ -240,6 +240,51 @@ fn agent_binaries_stub_names_both_binaries_distinctly() {
 // --- RealProcessRunner::run_with_timeout ---
 
 #[test]
+fn git_gets_c_messages_and_no_language() {
+    let env = locale_env("git", None);
+    assert_eq!(env.set, vec![("LC_MESSAGES", "C".to_string())]);
+    assert_eq!(env.remove, ["LANGUAGE", "LC_ALL"]);
+}
+
+#[test]
+fn git_keeps_a_utf8_lc_all_for_every_category_but_messages() {
+    let env = locale_env("git", Some("sv_SE.UTF-8"));
+    assert!(env.set.contains(&("LC_MESSAGES", "C".to_string())));
+    for category in [
+        "LC_CTYPE",
+        "LC_COLLATE",
+        "LC_NUMERIC",
+        "LC_TIME",
+        "LC_MONETARY",
+    ] {
+        assert!(
+            env.set.contains(&(category, "sv_SE.UTF-8".to_string())),
+            "{category}: {:?}",
+            env.set
+        );
+    }
+    assert!(env.remove.contains(&"LC_ALL"));
+    assert_eq!(
+        env.set.iter().filter(|(k, _)| *k == "LC_MESSAGES").count(),
+        1,
+        "{:?}",
+        env.set
+    );
+}
+
+#[test]
+fn git_ignores_a_blank_lc_all() {
+    assert_eq!(locale_env("git", Some("")), locale_env("git", None));
+}
+
+#[test]
+fn other_programs_keep_the_whole_locale() {
+    let env = locale_env("gh", Some("sv_SE.UTF-8"));
+    assert!(env.set.is_empty());
+    assert!(env.remove.is_empty());
+}
+
+#[test]
 fn real_run_with_timeout_leaves_a_non_git_child_in_the_operators_locale() {
     let output = RealProcessRunner::default()
         .run_with_timeout("sh", &["-c", "printenv LC_ALL"], Duration::from_secs(5))

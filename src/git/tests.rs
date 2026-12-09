@@ -256,31 +256,37 @@ fn git_in_unbounded_runs_without_a_timeout() {
     assert_eq!(runner.recorded_timeouts(), vec![None]);
 }
 
-fn lc_all_seen_by(output: anyhow::Result<std::process::Output>) -> String {
+fn locale_seen_by(output: anyhow::Result<std::process::Output>) -> String {
     let output = output.unwrap();
     assert!(output.status.success(), "{}", stderr_str(&output));
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
-const PRINT_LC_ALL: [&str; 3] = ["-c", "alias.lcall=!printenv LC_ALL", "lcall"];
+const PRINT_LOCALE: [&str; 3] = [
+    "-c",
+    "alias.locale=!echo \"messages=$LC_MESSAGES all=${LC_ALL-unset} language=${LANGUAGE-unset}\"",
+    "locale",
+];
+
+const C_MESSAGES_ONLY: &str = "messages=C all=unset language=unset";
 
 #[test]
-fn git_in_runs_git_in_the_c_locale() {
+fn git_in_runs_git_with_c_messages_only() {
     let runner = crate::process::RealProcessRunner::default();
     let output = git_in(
         &runner,
         env!("CARGO_MANIFEST_DIR"),
-        &PRINT_LC_ALL,
+        &PRINT_LOCALE,
         SUBPROCESS_TIMEOUT,
     );
-    assert_eq!(lc_all_seen_by(output), "C");
+    assert_eq!(locale_seen_by(output), C_MESSAGES_ONLY);
 }
 
 #[test]
-fn git_in_unbounded_runs_git_in_the_c_locale() {
+fn git_in_unbounded_runs_git_with_c_messages_only() {
     let runner = crate::process::RealProcessRunner::default();
-    let output = git_in_unbounded(&runner, env!("CARGO_MANIFEST_DIR"), &PRINT_LC_ALL);
-    assert_eq!(lc_all_seen_by(output), "C");
+    let output = git_in_unbounded(&runner, env!("CARGO_MANIFEST_DIR"), &PRINT_LOCALE);
+    assert_eq!(locale_seen_by(output), C_MESSAGES_ONLY);
 }
 
 #[test]

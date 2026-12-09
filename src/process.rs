@@ -227,15 +227,58 @@ pub(crate) fn non_interactive_env(
     env
 }
 
-/// The locale pinned for one program. git alone gets `LC_ALL=C`: callers tell
-/// its outcomes apart by its stderr wording (`crate::git::origin_github_repo`,
-/// `crate::dispatch::git_output`), which a translated git words otherwise.
-fn locale_env(program: &str) -> &'static [(&'static str, &'static str)] {
-    if program == "git" {
-        &[("LC_ALL", "C")]
-    } else {
-        &[]
+/// The locale changes for one program's child.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct LocaleEnv {
+    pub(crate) set: Vec<(&'static str, String)>,
+    pub(crate) remove: &'static [&'static str],
+}
+
+impl LocaleEnv {
+    fn apply(&self, command: &mut std::process::Command) {
+        for name in self.remove {
+            command.env_remove(name);
+        }
+        command.envs(self.set.iter().map(|(k, v)| (k, v)));
     }
+}
+
+/// Every locale category but `LC_MESSAGES`.
+const NON_MESSAGE_CATEGORIES: [&str; 11] = [
+    "LC_CTYPE",
+    "LC_COLLATE",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "LC_MONETARY",
+    "LC_PAPER",
+    "LC_NAME",
+    "LC_ADDRESS",
+    "LC_TELEPHONE",
+    "LC_MEASUREMENT",
+    "LC_IDENTIFICATION",
+];
+
+/// The locale pinned for one program. git alone gets its messages in C:
+/// callers tell its outcomes apart by its stderr wording
+/// (`crate::git::origin_github_repo`, `crate::dispatch::git_output`), which a
+/// translated git words otherwise. `LANGUAGE` goes because gettext reads it
+/// first; `ambient_lc_all` goes because it outranks `LC_MESSAGES`.
+pub(crate) fn locale_env(program: &str, ambient_lc_all: Option<&str>) -> LocaleEnv {
+    if program != "git" {
+        return LocaleEnv::default();
+    }
+    let mut set = vec![("LC_MESSAGES", "C".to_string())];
+    if let Some(all) = ambient_lc_all.filter(|v| !v.is_empty()) {
+        set.extend(NON_MESSAGE_CATEGORIES.map(|c| (c, all.to_string())));
+    }
+    LocaleEnv {
+        set,
+        remove: &["LANGUAGE", "LC_ALL"],
+    }
+}
+
+fn apply_locale(command: &mut std::process::Command, program: &str) {
+    locale_env(program, crate::env::env_var("LC_ALL").as_deref()).apply(command);
 }
 
 /// Start `command` as the leader of a new session (`setsid(2)`), so it has its
@@ -370,7 +413,7 @@ pub(crate) fn run_bounded(
         ambient_ssh.as_deref(),
         ambient_askpass.as_deref(),
     ));
-    command.envs(locale_env(program).iter().copied());
+    apply_locale(&mut command, program);
     // Never the caller's stdin: the board's is the operator's terminal, and a
     // child that reads it (a test reaching an interactive prompt) blocks and
     // takes keystrokes from the board.
@@ -672,9 +715,10 @@ impl ProcessRunner for RealProcessRunner {
         reason = "the unbounded run is the trait's own contract; callers that can stall use run_with_timeout"
     )]
     fn run(&self, program: &str, args: &[&str]) -> Result<Output> {
-        std::process::Command::new(program)
-            .args(args)
-            .envs(locale_env(program).iter().copied())
+        let mut command = std::process::Command::new(program);
+        command.args(args);
+        apply_locale(&mut command, program);
+        command
             .output()
             .with_context(|| format!("failed to run {program}"))
     }

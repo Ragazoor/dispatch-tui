@@ -1950,12 +1950,17 @@ surface AgentLaunchCommand {
         -- unlock keys. A `GIT_SSH_COMMAND` the user set stays, with
         -- `-o BatchMode=yes` appended (git ranks it above `core.sshCommand`,
         -- so one is never invented). The user's own ssh config is not touched.
-        -- git alone also runs with `LC_ALL=C`, bounded or not: callers tell
-        -- its outcomes apart by its stderr wording ("not a git repository",
-        -- "no rebase in progress", "CONFLICT"), which a translated git would
-        -- word in the operator's language. gh, tmux and feed commands keep
-        -- the operator's locale. What git starts (hooks on worktree add,
-        -- rebase or merge; ssh) inherits `LC_ALL=C` too.
+        -- git alone also runs with its messages in the C locale, bounded or
+        -- not: callers tell its outcomes apart by its stderr wording ("not a
+        -- git repository", "no rebase in progress", "CONFLICT"), which a
+        -- translated git would word in the operator's language. Only the
+        -- messages change: git gets `LC_MESSAGES=C` and no `LANGUAGE`, and
+        -- an `LC_ALL` the operator set is removed and its value given to
+        -- every other locale category, since it would outrank
+        -- `LC_MESSAGES`. Character type, sorting and the rest stay the
+        -- operator's, so what git starts (hooks on worktree add, rebase or
+        -- merge; editors; ssh) keeps a UTF-8 locale. gh, tmux and feed
+        -- commands keep the operator's locale whole.
 
     @guarantee SccacheServerStartsOutsideTheCap
         -- When RUSTC_WRAPPER=sccache is set, dispatch starts the sccache
