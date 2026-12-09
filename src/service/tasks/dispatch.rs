@@ -281,7 +281,7 @@ impl TaskService {
             } else {
                 tracing::warn!(
                     request,
-                    "the {what} got no answer; sending it again once the store moves: {error:#}"
+                    "a host report got no answer; sending it again once the store moves: {what}: {error:#}"
                 );
                 self.wait_for_rows_to_move(deadline, &mut changes).await
             };
