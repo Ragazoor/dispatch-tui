@@ -12,8 +12,12 @@
 # line directly above it, for a value the feed folds anyway (a number, which
 # becomes N) or a message that is a whole error whose own head is static.
 #
+# The macro may take (), [] or {}, and its message may be a plain or raw
+# string literal or a concat! of literals.
+#
 # Test code is skipped: files under a tests/ directory, tests.rs, *_tests.rs,
-# and inline "#[cfg(test)] mod <name> {" blocks up to their column-0 "}".
+# and inline "#[cfg(test)] mod <name> {" blocks up to their column-0 "}". A
+# src/ with no other .rs file fails, since nothing was scanned.
 #
 # Behaviour is pinned by scripts/test-check-warn-heads.sh.
 #
@@ -21,15 +25,23 @@
 set -euo pipefail
 
 [ -d src ] || { echo "check-warn-heads: no src/ directory; run from the repo root" >&2; exit 1; }
-if [ -z "$(find src -name '*.rs' -type f -print -quit)" ]; then
-    echo "check-warn-heads: no .rs file under src/; nothing was scanned" >&2
+files=()
+while IFS= read -r f; do
+    case "$f" in */tests/* | */tests.rs | *_tests.rs) continue ;; esac
+    files+=("$f")
+done < <(find src -name '*.rs' -type f | sort)
+if [ "${#files[@]}" -eq 0 ]; then
+    echo "check-warn-heads: no non-test .rs file under src/; nothing was scanned" >&2
     exit 1
 fi
 
-hits=$(find src -name '*.rs' -type f -exec perl -e '
+hits=$(perl -e '
 use strict; use warnings;
+# A string literal at the start of $_[0]: "…" or r#"…"#, with any number of #.
+sub literal { $_[0] =~ /^("(?:[^"\\]|\\.)*"|r(#*)".*?"\2)/s ? $1 : undef }
+# The text a literal holds.
+sub body { my $l = shift; $l =~ /^r(#*)"(.*)"\1$/s ? $2 : substr($l, 1, -1) }
 for my $f (@ARGV) {
-    next if $f =~ m{(^|/)tests/} || $f =~ m{(^|/)([a-z0-9_]+_)?tests\.rs$};
     open my $fh, "<", $f or die "check-warn-heads: cannot read $f\n";
     my @lines = <$fh>;
     close $fh;
@@ -44,18 +56,20 @@ for my $f (@ARGV) {
         }
     }
     my $src = join "", @lines;
-    while ($src =~ /\b(?:warn|error)!\(/g) {
+    while ($src =~ /\b(?:warn|error)!\s*[([{]/g) {
         my $start = $-[0];
         my $i = pos($src);
         # Split the arguments at top-level commas, skipping string literals.
         my ($depth, $arg, @args) = (1, "");
         while ($i < length($src) && $depth > 0) {
             my $c = substr($src, $i, 1);
-            if ($c eq "\"") {
-                substr($src, $i) =~ /^("(?:[^"\\]|\\.)*")/s or last;
-                $arg .= $1;
-                $i += length($1);
-                next;
+            if (($c eq "\"" || $c eq "r") && substr($src, $i - 1, 1) !~ /[A-Za-z0-9_]/) {
+                if (defined(my $lit = literal(substr($src, $i)))) {
+                    $arg .= $lit;
+                    $i += length($lit);
+                    next;
+                }
+                last if $c eq "\"";
             }
             if ($c =~ /[([{]/) { $depth++ }
             elsif ($c =~ /[)\]}]/) { $depth--; last if $depth == 0 }
@@ -64,7 +78,24 @@ for my $f (@ARGV) {
             $i++;
         }
         push @args, $arg;
-        my ($msg) = map { /^\s*"((?:[^"\\]|\\.)*)"\s*$/s ? $1 : () } @args;
+        my $msg;
+        for my $a (@args) {
+            (my $t = $a) =~ s/^\s+|\s+$//g;
+            # A concat! of literals reads as the literals joined.
+            if ($t =~ /^concat!\s*[([{](.*)[)\]}]$/s) {
+                my ($rest, $joined) = ($1, "");
+                while (1) {
+                    $rest =~ s/^[\s,]+//;
+                    my $lit = literal($rest);
+                    last unless defined $lit;
+                    $joined .= body($lit);
+                    $rest = substr($rest, length $lit);
+                }
+                $t = "\"$joined\"" if $rest eq "";
+            }
+            my $lit = literal($t);
+            if (defined $lit && $lit eq $t) { $msg = body($lit); last }
+        }
         next unless defined $msg;
         pos($src) = $i;
         my $line = 1 + (substr($src, 0, $start) =~ tr/\n//);
@@ -82,7 +113,7 @@ for my $f (@ARGV) {
         print "$f:$line: \"$msg\"\n" if $head =~ /\{/;
     }
 }
-' {} +)
+' "${files[@]}")
 
 if [ -n "$hits" ]; then
     echo "check-warn-heads: a value in a warn!/error! message head:" >&2

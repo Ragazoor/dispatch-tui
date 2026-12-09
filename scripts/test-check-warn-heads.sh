@@ -23,6 +23,7 @@ expect() {
 
     rm -rf "${WORKDIR:?}/src"
     mkdir -p "$WORKDIR/src" "$WORKDIR/$(dirname "$relpath")"
+    printf 'fn base() {}\n' >"$WORKDIR/src/base.rs"
     printf '%s\n' "$body" >"$WORKDIR/$relpath"
 
     local got=0
@@ -119,6 +120,45 @@ mod tests {
 expect 0 src/thing/tests.rs 'fn t() {
     tracing::warn!("in a test {x}");
 }' 'a test file is not checked'
+
+expect 1 src/a.rs 'fn f() {
+    tracing::warn!(r#"could not check {name}: {e}"#);
+}' 'a raw string message is checked'
+
+expect 1 src/a.rs 'fn f() {
+    tracing::warn!(r"could not check {name}: {e}");
+}' 'a raw string without hashes is checked'
+
+expect 0 src/a.rs 'fn f() {
+    tracing::warn!(r#"could not read a "quoted" file: {path}"#);
+}' 'a raw string holding quotes, with a static head, passes'
+
+expect 1 src/a.rs 'fn f() {
+    tracing::warn!{"could not check {name}: {e}"};
+}' 'a warn! with braces is checked'
+
+expect 1 src/a.rs 'fn f() {
+    tracing::error![
+        "could not check {name}: {e}"
+    ];
+}' 'an error! with brackets is checked'
+
+expect 1 src/a.rs 'fn f() {
+    tracing::warn!(concat!("could not check ", "{name}: {e}"));
+}' 'a concat! message is checked'
+
+expect 0 src/a.rs 'fn f() {
+    tracing::warn!(concat!("could not check a window", ": {name}"));
+}' 'a concat! message with a static head passes'
+
+# A src/ that holds only test files scans nothing, and fails.
+rm -rf "${WORKDIR:?}/src"
+mkdir -p "$WORKDIR/src/thing"
+printf 'fn t() {}\n' >"$WORKDIR/src/thing/tests.rs"
+if (cd "$WORKDIR" && bash "$CHECKER" >/dev/null 2>&1); then
+    echo "FAIL: a src/ of test files only passed" >&2
+    failures=$((failures + 1))
+fi
 
 # A scan that cannot read its directory fails rather than passing.
 rm -rf "${WORKDIR:?}/src"
