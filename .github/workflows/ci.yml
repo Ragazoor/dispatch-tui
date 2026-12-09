@@ -483,6 +483,12 @@ jobs:
       - name: Self-test the warn-heads checker
         run: bash ./scripts/test-check-warn-heads.sh
 
+      - name: Reject a banned-call expect that covers a whole item
+        run: ./scripts/check-statement-expects.sh
+
+      - name: Self-test the statement-expects checker
+        run: bash ./scripts/test-check-statement-expects.sh
+
       - name: Reject unaligned twin creates in conformance tests
         run: ./scripts/check-conformance-ids.sh
 

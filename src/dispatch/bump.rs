@@ -440,11 +440,11 @@ fn table_kind(description: &str) -> Option<BumpKind> {
 /// The leading integer of a version component, ignoring any suffix — `3` from
 /// `3-rc1`, `0` from `0+build2`. A component with no leading digit reads as 0,
 /// which makes a malformed version compare equal rather than panic.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a version part with no leading digits counts as 0"
-)]
 fn component(v: &str, index: usize) -> u64 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a version part with no leading digits counts as 0"
+    )]
     v.split('.')
         .nth(index)
         .map(|part| {

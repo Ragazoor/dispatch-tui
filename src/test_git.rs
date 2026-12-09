@@ -30,11 +30,11 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
 
 /// [`git`] without the success assertion, for a caller that expects git to
 /// FAIL and wants to read why.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "test support: a hung git fails the test run, not a user's board"
-)]
 pub fn try_git(dir: &Path, args: &[&str]) -> Output {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "test support: a hung git fails the test run, not a user's board"
+    )]
     Command::new("git")
         .current_dir(dir)
         .args(args)

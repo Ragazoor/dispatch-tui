@@ -300,11 +300,11 @@ async fn now_or_never<T>(fut: impl std::future::Future<Output = T>) -> Option<T>
 
 /// The next stdout line, or `None` at the end of the stream, on a read error
 /// or when there is no stream.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a read error ends the stream like EOF; the helper's exit is what gets reported"
-)]
 async fn next_line(lines: &mut Option<Lines<BufReader<ChildStdout>>>) -> Option<String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a read error ends the stream like EOF; the helper's exit is what gets reported"
+    )]
     lines.as_mut()?.next_line().await.ok().flatten()
 }
 

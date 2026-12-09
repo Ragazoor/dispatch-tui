@@ -892,11 +892,11 @@ impl TuiRuntime {
     }
 
     /// [`Self::expand_home`], showing a failure on the board.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the map_err above shows the error on the board"
-    )]
     fn expand_home_or_report(&self, app: &mut App, path: &str) -> Option<String> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the map_err above shows the error on the board"
+        )]
         self.expand_home(path)
             .map_err(|e| {
                 app.update(Message::System(crate::tui::messages::SystemMessage::Error(

@@ -32,10 +32,6 @@ const CHAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Parse the payload and atomically publish a snapshot. Returns whether a
 /// snapshot was written. Never panics; every failure is a silent `false`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a snapshot that cannot be serialised is not published, like every other failure here"
-)]
 pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
     let Ok(payload) = serde_json::from_str::<serde_json::Value>(stdin) else {
         return false;
@@ -43,6 +39,10 @@ pub fn record_snapshot(stdin: &str, snapshot_path: &Path, now: i64) -> bool {
     let Some(snapshot) = BudgetSnapshot::from_status_payload(&payload, now) else {
         return false;
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a snapshot that cannot be serialised is not published, like every other failure here"
+    )]
     write_atomically(snapshot_path, || {
         let snapshot = snapshot.over(BudgetSnapshot::load(snapshot_path))?;
         serde_json::to_string(&snapshot).ok()
@@ -93,14 +93,14 @@ fn write_atomically(path: &Path, decide: impl FnOnce() -> Option<String>) -> boo
 /// [`crate::process::run_bounded`]'s, and documented there. All this adds is the
 /// translation of every failure into an empty string: a blank status line rather
 /// than a broken one.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the lossy decode keeps what the chain printed"
-)]
 fn run_chain(chain: &str, stdin: &str, timeout: Duration) -> String {
     match run_bounded("sh", &["-c", chain], Some(stdin), timeout) {
         // Deliberately not conditioned on the exit status: a chain that exits
         // non-zero having printed something still had a status line to show.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the lossy decode keeps what the chain printed"
+        )]
         Ok(output) => String::from_utf8(output.stdout)
             .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
         Err(_) => String::new(),

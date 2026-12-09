@@ -43,11 +43,11 @@ impl super::super::EpicRead for Store {
             .map_err(|e| super::unreadable("the orchestrator switch of epic", id.0, &e))
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "BulkReadSkipsUndecodableRow: the row is left out here and listed by SharedRows::unreadable_rows"
-    )]
     async fn list_epic_orchestrations(&self) -> Vec<crate::models::EpicOrchestration> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "BulkReadSkipsUndecodableRow: the row is left out here and listed by SharedRows::unreadable_rows"
+        )]
         self.rows
             .epic_orchestrations()
             .iter()

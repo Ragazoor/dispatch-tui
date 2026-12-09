@@ -200,10 +200,6 @@ impl TaskService {
 
     /// The row's deadline, or one a fresh row of its kind would have if the row
     /// carries none (a host-work row always does).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the timeout constants fit a chrono::Duration"
-    )]
     fn session_deadline(&self, request: &SessionRequest) -> chrono::DateTime<chrono::Utc> {
         request.deadline.unwrap_or_else(|| {
             let budget = match request.kind {
@@ -212,8 +208,13 @@ impl TaskService {
                     dispatch::EXIT_SESSION_TEARDOWN_TIMEOUT
                 }
             };
-            request.requested_at
-                + chrono::Duration::from_std(budget).unwrap_or_else(|_| chrono::Duration::zero())
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the timeout constants fit a chrono::Duration"
+            )]
+            let budget =
+                chrono::Duration::from_std(budget).unwrap_or_else(|_| chrono::Duration::zero());
+            request.requested_at + budget
         })
     }
 

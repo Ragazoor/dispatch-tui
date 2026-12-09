@@ -167,6 +167,8 @@ fn pre_push_hook_runs_full_check_sequence() {
         "scripts/test-check-retired-ids.sh",
         "scripts/check-home-lookups.sh",
         "scripts/test-check-home-lookups.sh",
+        "scripts/check-statement-expects.sh",
+        "scripts/test-check-statement-expects.sh",
         "scripts/test-check-commit-msg.sh",
         "scripts/test-gates.sh",
         "scripts/test-verify-slot.sh",

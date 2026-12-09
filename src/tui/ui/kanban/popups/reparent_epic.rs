@@ -218,10 +218,6 @@ pub(in crate::tui) fn tree_state_at(
     state
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "children carry distinct epic ids, so TreeItem::new's duplicate-identifier error cannot happen"
-)]
 fn build_epic_nodes(
     epics: &[&Epic],
     eligible_ids: &HashSet<EpicId>,
@@ -244,6 +240,10 @@ fn build_epic_nodes(
                     Text::from(e.title.clone()),
                 ))
             } else {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "children carry distinct epic ids, so TreeItem::new's duplicate-identifier error cannot happen"
+                )]
                 tui_tree_widget::TreeItem::new(id, Text::from(e.title.clone()), children).ok()
             }
         })

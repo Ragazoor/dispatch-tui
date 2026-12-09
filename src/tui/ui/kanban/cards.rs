@@ -287,11 +287,11 @@ const DISPATCHING_SPINNER: [&str; 10] = [
 ];
 
 /// A count as the label shows it: never negative.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "saturates: a count past the type's range draws at its maximum"
-)]
 fn count_u32(n: i64) -> u32 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "saturates: a count past the type's range draws at its maximum"
+    )]
     u32::try_from(n.max(0)).unwrap_or(u32::MAX)
 }
 

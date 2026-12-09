@@ -310,10 +310,6 @@ fn http_get(address: &str, path: &str, timeout: Duration) -> HttpReply {
 /// (capped). `None` for anything else. The database's description is small, so
 /// the cap is generous; the body is searched, not decoded, so a chunked reply
 /// reads the same as a plain one.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a probe: any failure answers None, \"no body\""
-)]
 fn http_get_body(address: &str, path: &str, timeout: Duration) -> Option<String> {
     #[expect(
         clippy::disallowed_methods,
@@ -325,11 +321,27 @@ fn http_get_body(address: &str, path: &str, timeout: Duration) -> Option<String>
         reason = "a probe: any failure answers None, \"no body\""
     )]
     let mut stream = TcpStream::connect_timeout(&target, timeout).ok()?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a probe: any failure answers None, \"no body\""
+    )]
     stream.set_read_timeout(Some(timeout)).ok()?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a probe: any failure answers None, \"no body\""
+    )]
     stream.set_write_timeout(Some(timeout)).ok()?;
     let request = format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a probe: any failure answers None, \"no body\""
+    )]
     stream.write_all(request.as_bytes()).ok()?;
     let mut seen = Vec::new();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a probe: any failure answers None, \"no body\""
+    )]
     stream.take(64 * 1024).read_to_end(&mut seen).ok()?;
     let text = String::from_utf8_lossy(&seen).into_owned();
     #[expect(
@@ -663,10 +675,6 @@ pub fn listener_pids(runner: &dyn ProcessRunner, address: &str) -> Result<Vec<u3
 }
 
 /// The process group `pid` is in, from `ps`; `None` when `ps` cannot say.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a parser: an input that does not parse answers None, which is this function's result"
-)]
 pub fn process_group_of(runner: &dyn ProcessRunner, pid: u32) -> Option<u32> {
     #[expect(
         clippy::disallowed_methods,
@@ -682,6 +690,10 @@ pub fn process_group_of(runner: &dyn ProcessRunner, pid: u32) -> Option<u32> {
     if !out.status.success() {
         return None;
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
 
@@ -922,11 +934,11 @@ impl SpacetimeManagedStore {
 
     /// `kill` with `args`: whether it succeeded, `None` when it could not be
     /// run or timed out.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a kill that could not run did not succeed, which is what None-to-false says"
-    )]
     fn kill(&self, args: &[&str]) -> Option<bool> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a kill that could not run did not succeed, which is what None-to-false says"
+        )]
         self.runner
             .run_with_timeout("kill", args, HELPER_TIMEOUT)
             .ok()
@@ -949,12 +961,12 @@ pub fn parse_ss_pids(output: &str) -> Vec<u32> {
 }
 
 /// The pids in `lsof -t` output: one per line.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "lsof prints a header and other lines that are not pids"
-)]
 pub fn parse_lsof_pids(output: &str) -> Vec<u32> {
     let mut pids: Vec<u32> = Vec::new();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "lsof prints a header and other lines that are not pids"
+    )]
     for pid in output.lines().filter_map(|l| l.trim().parse::<u32>().ok()) {
         if !pids.contains(&pid) {
             pids.push(pid);

@@ -71,10 +71,6 @@ impl ChangeActor {
     }
 
     /// The store's spelling read back; `None` for one no writer makes.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a parser: an input that does not parse answers None, which is this function's result"
-    )]
     pub fn parse(s: &str) -> Option<Self> {
         if s == "operator" {
             return Some(ChangeActor::Operator);
@@ -88,6 +84,10 @@ impl ChangeActor {
         if let Some(name) = s.strip_prefix(ORCHESTRATOR_PREFIX) {
             return (!name.is_empty()).then(|| ChangeActor::Orchestrator(name.to_string()));
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a parser: an input that does not parse answers None, which is this function's result"
+        )]
         s.strip_prefix(SYSTEM_PREFIX)
             .and_then(|c| c.parse().ok())
             .map(ChangeActor::System)

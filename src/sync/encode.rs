@@ -42,11 +42,11 @@ use crate::spacetime::bindings;
 const NO_LABELS: &str = "[]";
 
 /// `list` as the JSON array text the store keeps.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "serializing a list of strings cannot fail"
-)]
 fn json_list(list: &[String]) -> String {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "serializing a list of strings cannot fail"
+    )]
     serde_json::to_string(list).unwrap_or_else(|_| NO_LABELS.to_string())
 }
 
@@ -490,10 +490,6 @@ pub fn feed_task_upsert_item(
 
 /// The wire form of one parsed feed item for `ingest_feed`: the task fields
 /// of [`feed_task_upsert_item`] plus the signals the module routes by.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a signal serializes to a JSON string; one that does not is not a name"
-)]
 pub fn feed_ingest_item(
     item: &crate::models::FeedItem,
     repo_path: &str,
@@ -501,6 +497,10 @@ pub fn feed_ingest_item(
 ) -> bindings::FeedIngestItem {
     bindings::FeedIngestItem {
         item: feed_task_upsert_item(item, repo_path, base_branch),
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a signal serializes to a JSON string; one that does not is not a name"
+        )]
         signals: item
             .signals
             .iter()

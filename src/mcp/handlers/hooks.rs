@@ -75,11 +75,11 @@ pub async fn handle_hook_body(
 
 /// Whether the `Content-Type` is `application/json` (parameters such as
 /// `charset` ignored).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a non-ASCII content type is not JSON"
-)]
 fn is_json_content_type(headers: &HeaderMap) -> bool {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a non-ASCII content type is not JSON"
+    )]
     headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())

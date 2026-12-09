@@ -145,21 +145,25 @@ pub struct SavedBoardFilter {
 
 impl SavedBoardFilter {
     /// Parse the three saved setting values, each as read from the store.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a malformed saved repo filter filters nothing, as load_saved_board_filter's doc says of an unreadable row"
-    )]
     pub fn parse(
         repos: Option<&str>,
         mode: Option<&str>,
         hidden_epics: Result<HashSet<EpicId>, UnreadableHideList>,
     ) -> Self {
         SavedBoardFilter {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a malformed saved repo filter filters nothing, as load_saved_board_filter's doc says of an unreadable row"
+            )]
             repos: repos
                 .and_then(|v| serde_json::from_str::<Vec<String>>(v).ok())
                 .unwrap_or_default()
                 .into_iter()
                 .collect(),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a malformed saved filter mode reads as the default mode, as load_saved_board_filter's doc says of an unreadable repo row"
+            )]
             mode: mode.and_then(|v| v.parse().ok()).unwrap_or_default(),
             hidden_epics,
         }

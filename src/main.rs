@@ -841,11 +841,11 @@ fn write_snapshot(out: &str, snapshot: &dispatch_tui::spacetime::Snapshot) -> Re
 
 /// The home directory `~` in a command's path argument expands against.
 /// `None` when `$HOME` is unusable, which leaves `~` as typed.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "an unusable $HOME leaves ~ as typed"
-)]
 fn cli_home() -> Option<String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an unusable $HOME leaves ~ as typed"
+    )]
     dispatch_tui::setup::home_dir()
         .ok()
         .and_then(|home| home.to_str().map(str::to_owned))

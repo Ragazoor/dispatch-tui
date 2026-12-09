@@ -192,10 +192,6 @@ where
 
 /// A positive `limit`, as an integer or a numeric string like the other
 /// integer arguments. Zero and negatives are rejected.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the error is replaced by one that names the bad limit"
-)]
 pub(super) fn deserialize_optional_limit<'de, D>(
     deserializer: D,
 ) -> Result<Option<std::num::NonZeroUsize>, D::Error>
@@ -205,6 +201,10 @@ where
     use serde::de::Error;
     match deserialize_optional_flexible_i64(deserializer)? {
         None => Ok(None),
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the error is replaced by one that names the bad limit"
+        )]
         Some(n) => usize::try_from(n)
             .ok()
             .and_then(std::num::NonZeroUsize::new)

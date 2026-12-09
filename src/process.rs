@@ -513,11 +513,11 @@ pub trait ProcessRunner: Send + Sync {
     ///
     /// The default implementation ignores `timeout` and delegates to `run()`.
     /// Override this on real runners that can actually spawn and kill children.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a runner that cannot spawn (a test double) has no child to bound"
-    )]
     fn run_with_timeout(&self, program: &str, args: &[&str], _timeout: Duration) -> Result<Output> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a runner that cannot spawn (a test double) has no child to bound"
+        )]
         self.run(program, args)
     }
 
@@ -698,12 +698,12 @@ fn program_in_dirs(name: &str, mut dirs: impl Iterator<Item = std::path::PathBuf
 }
 
 #[cfg(unix)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "an unreadable file is not an executable to run"
-)]
 fn is_executable_file(path: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an unreadable file is not an executable to run"
+    )]
     std::fs::metadata(path)
         .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
         .unwrap_or(false)
@@ -744,14 +744,14 @@ impl RealProcessRunner {
 }
 
 impl ProcessRunner for RealProcessRunner {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the unbounded run is the trait's own contract; callers that can stall use run_with_timeout"
-    )]
     fn run(&self, program: &str, args: &[&str]) -> Result<Output> {
         let mut command = std::process::Command::new(program);
         command.args(args);
         apply_locale(&mut command, program);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the unbounded run is the trait's own contract; callers that can stall use run_with_timeout"
+        )]
         command
             .output()
             .with_context(|| format!("failed to run {program}"))

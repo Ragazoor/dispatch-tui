@@ -29,11 +29,11 @@ fn by_epic(
 
 #[async_trait::async_trait]
 impl super::super::OrchestratorStore for Store {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "BulkReadSkipsUndecodableRow: the row is left out here and listed by SharedRows::unreadable_rows"
-    )]
     async fn list_orchestrators(&self) -> Vec<Orchestrator> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "BulkReadSkipsUndecodableRow: the row is left out here and listed by SharedRows::unreadable_rows"
+        )]
         self.rows
             .orchestrators()
             .iter()

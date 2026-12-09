@@ -106,11 +106,11 @@ fn unexpected_answer(response: HookResponse) -> anyhow::Error {
 /// something this version cannot read. An answer the board *did* give travels
 /// back intact for the caller to interpret, because the two kinds of hook act
 /// on those answers differently.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the timeout becomes the error returned"
-)]
 async fn send(port: u16, request: &HookRequest) -> Result<HookResponse> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the timeout becomes the error returned"
+    )]
     tokio::time::timeout(DELIVERY_TIMEOUT, exchange(port, request))
         .await
         .unwrap_or_else(|_| {
@@ -378,15 +378,15 @@ pub async fn fetch_epic_pane_view(port: u16, epic_id: EpicId) -> Result<wire::Ep
 
 /// One companion-pane call to the board on `port`, bounded by
 /// [`DELIVERY_TIMEOUT`]. Every failure names the address tried.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the timeout becomes the error returned"
-)]
 async fn ask_board<Req, Resp>(port: u16, path: &str, request: &Req) -> Result<Resp>
 where
     Req: serde::Serialize,
     Resp: serde::de::DeserializeOwned,
 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the timeout becomes the error returned"
+    )]
     tokio::time::timeout(DELIVERY_TIMEOUT, post_json(port, path, request))
         .await
         .unwrap_or_else(|_| Err(anyhow::anyhow!("no answer within {DELIVERY_TIMEOUT:?}")))

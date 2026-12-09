@@ -31,11 +31,11 @@ use super::Store;
 /// Every row that decodes. A row that does not is left out here and listed
 /// by `SharedRows::unreadable_rows` (observability.allium:
 /// `BulkReadSkipsUndecodableRow`).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "BulkReadSkipsUndecodableRow: the row is left out here and listed by SharedRows::unreadable_rows"
-)]
 fn decoded<R, T, E>(rows: Vec<R>, decode: impl Fn(&R) -> std::result::Result<T, E>) -> Vec<T> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "BulkReadSkipsUndecodableRow: the row is left out here and listed by SharedRows::unreadable_rows"
+    )]
     rows.iter().filter_map(|row| decode(row).ok()).collect()
 }
 

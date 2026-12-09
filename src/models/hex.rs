@@ -18,14 +18,14 @@ pub fn encode(bytes: &[u8]) -> String {
 }
 
 /// The bytes `s` spells, or `None` if it is empty, odd-length or not hex.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a parser: an input that does not parse answers None, which is this function's result"
-)]
 pub fn decode(s: &str) -> Option<Vec<u8>> {
     if s.is_empty() || !s.len().is_multiple_of(2) || !s.is_ascii() {
         return None;
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a parser: an input that does not parse answers None, which is this function's result"
+    )]
     (0..s.len())
         .step_by(2)
         .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())

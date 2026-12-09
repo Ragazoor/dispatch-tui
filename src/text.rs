@@ -21,10 +21,10 @@ pub const BREADCRUMB_SEGMENT_MAX_CHARS: usize = 30;
 
 /// `n` as a `u16`, or `u16::MAX` when it does not fit: a size past the
 /// terminal's range draws at the edge.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "saturates: a count past the type's range draws at its maximum"
-)]
 pub fn saturating_u16(n: impl TryInto<u16>) -> u16 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "saturates: a count past the type's range draws at its maximum"
+    )]
     n.try_into().unwrap_or(u16::MAX)
 }

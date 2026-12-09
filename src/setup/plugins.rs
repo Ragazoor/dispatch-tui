@@ -314,15 +314,15 @@ fn already_declined(
 /// manifest, the declined-overwrite record). MISSING, UNREADABLE OR MALFORMED
 /// reads as EMPTY and never raises: each is a cache of consent, so losing one
 /// costs a question, never a write.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a malformed consent record reads as empty, as the doc says: losing one costs a question, never a write"
-)]
 fn read_scripts_record<T: serde::de::DeserializeOwned + Default>(data_dir: &Path, name: &str) -> T {
     let path = installed_script_path(data_dir, name);
     let Ok(raw) = fs::read_to_string(&path) else {
         return T::default();
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a malformed consent record reads as empty, as the doc says: losing one costs a question, never a write"
+    )]
     serde_json::from_str(&raw).unwrap_or_default()
 }
 
