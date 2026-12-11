@@ -37,14 +37,26 @@
 -- fields (core.allium: WaitingItem.epic optional, is_own_item, answered_by,
 -- answer_rule, notified_at, ABoardAnswerCitesItsRule,
 -- OwnItemsAreTheOperatorsToAnswer) and the store's answer by who answered
--- (orchestrators.allium: OperatorAnswersAWaitingItem). Built on the board
+-- (orchestrators.allium: OperatorAnswersAWaitingItem); the BoardOrchestrator
+-- and BoardLogEntry rows (core.allium); its caller identity and the gate on
+-- its tools (mcp-task-tools.allium: BoardOrchestratorToolsOnly); its
+-- session, run by the board under B29's gate (BoardRunsItsBoardOrchestrator
+-- through OperatorOpensTheBoardOrchestrator, the B key included); its hooks
+-- and wakes (agent-health.allium: BoardOrchestratorHooks,
+-- BoardOrchestratorWakes, a slot freeing aside); its prompt
+-- (dispatch-prompt.allium: BoardOrchestratorSessionPrompt); its reads and
+-- its open (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp, the limit
+-- aside); its rules files (orchestrator-rules.allium:
+-- WhatTheBoardOrchestratorLoads); its name (agents.allium:
+-- BoardOrchestratorNameIsNoTaskOrEpic). Built on the board
 -- (board-layout.allium: "Inbox", "Status Bar Segment", JumpToInbox;
 -- keybindings.allium: board.inbox): the inbox lens, its I key, its list and
--- answer (OperatorAnswersInTheInbox), and the status bar segment's N waiting,
--- M down and running/limit, with config.board_max_orchestrators. Not yet:
--- the segment's name and state, the inbox's "Answered by <name>" group and
--- its B key, which come with the BoardOrchestrator row. waits_on_operator
--- reads no pass-on until the log is built. Nothing else here is built yet. Every other spec still describes the system as it runs. Each
+-- answer (OperatorAnswersInTheInbox), and the status bar segment with its
+-- name and state, N waiting, M down and running/limit, with
+-- config.board_max_orchestrators. Not yet: the inbox's "Answered by <name>"
+-- group. waits_on_operator reads no pass-on until the log is built. Nothing
+-- else here is built yet. Every other spec still describes the system as it
+-- runs. Each
 -- build step moves
 -- the facts it implements into the specs that own them (the list is under
 -- "What the build changes elsewhere", at the end) in the same change as its
@@ -196,7 +208,8 @@
 --   - B30, a start resumes the conversation the board orchestrator last
 --     held on this machine when there is one, as an epic orchestrator's
 --     does (orchestrators.allium: StartOrchestratorSession), and its log
---     says "session resumed".
+--     says "session resumed". While B29's gate holds, a start after a
+--     death follows StartBoardOrchestratorSession's guidance.
 --   - B31, its down item (B10) is resolved by the store when a session
 --     started after it completes its first turn: the session worked, as B24
 --     says for an epic orchestrator the board orchestrator restarted.
@@ -363,6 +376,14 @@ rule StartBoardOrchestratorSession {
         -- (BoardOrchestratorIdentity) and its name as its session name, and
         -- a launch that cannot give it that identity fails before a window
         -- opens. The window gets its side pane (BoardOrchestratorPane).
+        --
+        -- resumed (B30) differs from the epic orchestrator's choice in one
+        -- case. While B29's gate holds, every session ends as a lost window,
+        -- which counts as a death. So a start the operator opened after a
+        -- death still resumes when the session that died completed a turn
+        -- (last_turn_at at or after started_at). A start after a death that
+        -- came before any turn is fresh: that conversation may be what
+        -- killed it.
 }
 
 rule BoardOrchestratorThatKeepsDyingWaitsForTheOperator {
@@ -1076,7 +1097,7 @@ surface BoardOrchestratorMcpTools {
         -- name, state, the limit, the live epic orchestrators and the
         -- candidates, oldest ready first, and the open items of this
         -- machine (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp). The
-        -- limit and the candidates join it with the slot count's build step. waiting-item_search, scoped to this machine:
+        -- limit joins it with the slot count's build step. waiting-item_search, scoped to this machine:
         -- the inbox with its groups, each item's pass-on reason and rule
         -- citation. board-orchestrator-log_search: its log, newest first.
         -- All read-only and from any caller.
@@ -1093,9 +1114,8 @@ surface BoardOrchestratorMcpTools {
 
 -- Each of these is true once its build step lands, and moves to its owner
 -- then:
---   - core.allium: Orchestrator gets board_restarted; BoardOrchestrator and
---     BoardLogEntry move there; OrchestratorNamesAreUnique covers board
---     orchestrators; ChangeActorKind gets board_orchestrator.
+--   - core.allium: Orchestrator gets board_restarted; ChangeActorKind gets
+--     board_orchestrator.
 --   - orchestrators.allium: O16 and OrchestratorPassesOnToTheOperator, the item sibling of
 --     NotifyEpicFinished: an item of an epic notifies at the raise only
 --     while board_is_down(host), and sets notified_at only then; otherwise at the
@@ -1110,8 +1130,7 @@ surface BoardOrchestratorMcpTools {
 --   - orchestrator-rules.allium: RuleProposal.orchestrator may be a board
 --     orchestrator; ProposeRuleChange and BoardFileIsNotAnEpicOrchestratorsToChange
 --     allow general.md and board.md for it (B27), and orchestrator-rule_propose raises its
---     proposal as its own item (no epic); orchestrator-rules_read returns
---     general.md and board.md to it; orchestrator-rule_write takes it and
+--     proposal as its own item (no epic); orchestrator-rule_write takes it and
 --     writes general.md or board.md, and WriteNeedsTheOperatorsAnswer checks "the
 --     caller's own item" (no epic) in place of "an item of the caller's
 --     epic", besides answered_by = operator, "Write it" picked with nothing typed, and
@@ -1124,7 +1143,7 @@ surface BoardOrchestratorMcpTools {
 --     ResolveWaitingItemViaMcp takes the board orchestrator only for its
 --     own answered items (B21) and the keeps-dying item it may resolve
 --     (B24), so it cannot end another item unanswered; waiting-item_search takes a machine scope; the
---     new tools of BoardOrchestratorMcpTools; the caller identity.
+--     writes of BoardOrchestratorMcpTools.
 --   - epics.allium: UpdateEpicViaMcp's switch refuses the board
 --     orchestrator, whose switch goes through orchestrator-switch_set and its
 --     limit, hidden and open-item checks.
@@ -1132,19 +1151,14 @@ surface BoardOrchestratorMcpTools {
 --     registered owner turns that host's switch; the board orchestrator's
 --     caller identity counts as its own host's owner for that check and is
 --     refused for any other host.
---   - agent-health.allium: the board orchestrator's hooks and its wake
---     (BoardOrchestratorWakeEvents, an answer to its own item included),
---     beside OrchestratorWakeEvents.
+--   - agent-health.allium: a slot freeing under the limit joins
+--     BoardOrchestratorWakes.
 --   - epic-pane.allium: the board orchestrator's pane, Agents and Decisions
 --     views only; the Decisions view shows answered_by and answer_rule,
 --     and its count is waits_on_operator.
---   - board-layout.allium ("Inbox", "Status Bar Segment"): the segment's
---     name and state, the inbox's "Answered by <name>" group with its rule
---     citations and the pass-on reason in its detail (the inbox lens, its
---     badge, the rest of the segment and board.inbox are built).
---   - agents.allium: the picker and the name resolution cover the board
---     orchestrator.
---   - dispatch-prompt.allium: the board orchestrator's session prompt
---     (BoardOrchestratorPrompt).
---   - observability.allium: the board orchestrator row and its log among the
---     kinds an unreadable row holds the tick for.
+--   - board-layout.allium ("Inbox"): the inbox's "Answered by <name>" group
+--     with its rule citations and the pass-on reason in its detail (the
+--     inbox lens, its badge, the segment and board.inbox are built).
+--   - dispatch-prompt.allium: BoardOrchestratorSessionPrompt loses B29's
+--     interim part and gains the answer, the pass-on and the dialog
+--     (AsksWhenTheOperatorIsPresent) with the build step that adds them.
