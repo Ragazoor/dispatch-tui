@@ -457,6 +457,8 @@ impl ReducerCaller for RecordingCaller {
         _id: i64,
         _option: i64,
         _text: String,
+        _answered_by: String,
+        _answer_rule: String,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("answer_waiting_item"))
     }

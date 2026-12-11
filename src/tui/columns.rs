@@ -430,7 +430,10 @@ impl<'a> BoardView<'a> {
                 acc = fnv_fold(acc, fnv_bytes(r.host.as_bytes()));
             }
             for i in &o.open_items {
-                acc = fnv_fold(fnv_fold(acc, i.id as u64), i.epic_id.0 as u64);
+                acc = fnv_fold(
+                    fnv_fold(acc, i.id as u64),
+                    i.epic_id.map_or(0, |e| e.0) as u64,
+                );
                 acc = fnv_fold(acc, u64::from(i.answer.is_some()));
             }
         }

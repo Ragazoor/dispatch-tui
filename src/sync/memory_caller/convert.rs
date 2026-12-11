@@ -340,6 +340,9 @@ impl Mirror for bindings::WaitingItem {
             answered_at: self.answered_at,
             answer_option: self.answer_option,
             answer_text: self.answer_text,
+            answered_by: self.answered_by,
+            answer_rule: self.answer_rule,
+            notified_at: self.notified_at,
         }
     }
 }
@@ -363,6 +366,9 @@ impl Mirror for module::WaitingItem {
             answered_at: self.answered_at,
             answer_option: self.answer_option,
             answer_text: self.answer_text,
+            answered_by: self.answered_by,
+            answer_rule: self.answer_rule,
+            notified_at: self.notified_at,
         }
     }
 }

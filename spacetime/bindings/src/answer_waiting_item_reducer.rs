@@ -10,6 +10,8 @@ pub(super) struct AnswerWaitingItemArgs {
     pub id: i64,
     pub option: i64,
     pub text: String,
+    pub answered_by: String,
+    pub answer_rule: String,
 }
 
 impl From<AnswerWaitingItemArgs> for super::Reducer {
@@ -18,6 +20,8 @@ impl From<AnswerWaitingItemArgs> for super::Reducer {
             id: args.id,
             option: args.option,
             text: args.text,
+            answered_by: args.answered_by,
+            answer_rule: args.answer_rule,
         }
     }
 }
@@ -37,8 +41,15 @@ pub trait answer_waiting_item {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`answer_waiting_item:answer_waiting_item_then`] to run a callback after the reducer completes.
-    fn answer_waiting_item(&self, id: i64, option: i64, text: String) -> __sdk::Result<()> {
-        self.answer_waiting_item_then(id, option, text, |_, _| {})
+    fn answer_waiting_item(
+        &self,
+        id: i64,
+        option: i64,
+        text: String,
+        answered_by: String,
+        answer_rule: String,
+    ) -> __sdk::Result<()> {
+        self.answer_waiting_item_then(id, option, text, answered_by, answer_rule, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `answer_waiting_item` to run as soon as possible,
@@ -52,6 +63,8 @@ pub trait answer_waiting_item {
         id: i64,
         option: i64,
         text: String,
+        answered_by: String,
+        answer_rule: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -65,12 +78,22 @@ impl answer_waiting_item for super::RemoteReducers {
         id: i64,
         option: i64,
         text: String,
+        answered_by: String,
+        answer_rule: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(AnswerWaitingItemArgs { id, option, text }, callback)
+        self.imp.invoke_reducer_with_callback(
+            AnswerWaitingItemArgs {
+                id,
+                option,
+                text,
+                answered_by,
+                answer_rule,
+            },
+            callback,
+        )
     }
 }

@@ -39,7 +39,7 @@ fn orchestrator(epic: i64, host: &str, live: bool) -> Orchestrator {
 fn item(id: i64, epic: i64, host: &str, task: Option<i64>) -> WaitingItem {
     WaitingItem {
         id,
-        epic_id: EpicId(epic),
+        epic_id: Some(EpicId(epic)),
         host: host.to_string(),
         task_id: task.map(TaskId),
         about: format!("question {id}"),
@@ -48,6 +48,7 @@ fn item(id: i64, epic: i64, host: &str, task: Option<i64>) -> WaitingItem {
         options: vec![],
         answer: None,
         raised_at: chrono::Utc::now(),
+        notified_at: None,
         resolved_at: None,
     }
 }
@@ -268,6 +269,29 @@ fn an_item_notifies_once_on_its_own_machine_and_the_first_reload_is_the_baseline
         EpicMessage::OrchestrationRefreshed(Box::new(board)),
     );
     assert!(notifications(&cmds).is_empty(), "an item notifies once");
+}
+
+/// An item with no epic is the board orchestrator's own
+/// (`core.allium: WaitingItem.is_own_item`): it notifies under its name.
+#[test]
+fn the_board_orchestrators_own_item_notifies_without_an_epic() {
+    let mut board = on_ten(false);
+    let mut app = covered_app(board.clone());
+    app.set_notifications_enabled(true);
+
+    board.open_items.push(WaitingItem {
+        epic_id: None,
+        ..item(4, 10, HERE, None)
+    });
+    let cmds = press(
+        &mut app,
+        EpicMessage::OrchestrationRefreshed(Box::new(board)),
+    );
+
+    let sent = notifications(&cmds);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].0, "The board orchestrator waits for you");
+    assert_eq!(sent[0].1, "question 4");
 }
 
 #[test]

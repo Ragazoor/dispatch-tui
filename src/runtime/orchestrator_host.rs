@@ -585,7 +585,10 @@ impl OrchestratorHost {
             let reads = wake::EpicReads {
                 tasks: mine,
                 ready,
-                items: items.iter().filter(|i| i.epic_id == o.epic_id).collect(),
+                items: items
+                    .iter()
+                    .filter(|i| i.epic_id == Some(o.epic_id))
+                    .collect(),
                 log,
                 requests,
                 changes: &changes,
@@ -768,7 +771,10 @@ impl OrchestratorHost {
                 // The store raises the item once per bout, and again if it was
                 // resolved meanwhile; a tick that already holds it asks nothing.
                 let held = snapshot.items.iter().any(|i| {
-                    i.epic_id == o.epic_id && i.host == host && i.task_id.is_none() && i.is_open()
+                    i.epic_id == Some(o.epic_id)
+                        && i.host == host
+                        && i.task_id.is_none()
+                        && i.is_open()
                 });
                 if held {
                     return;
@@ -1058,7 +1064,7 @@ mod tests {
     fn item(epic: i64, host: &str, task: Option<i64>) -> WaitingItem {
         WaitingItem {
             id: 1,
-            epic_id: EpicId(epic),
+            epic_id: Some(EpicId(epic)),
             host: host.into(),
             task_id: task.map(crate::models::TaskId),
             about: "which way?".into(),
@@ -1067,6 +1073,7 @@ mod tests {
             options: vec![],
             answer: None,
             raised_at: chrono::Utc::now(),
+            notified_at: None,
             resolved_at: None,
         }
     }

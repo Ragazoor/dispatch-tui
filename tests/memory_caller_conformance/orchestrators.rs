@@ -749,7 +749,18 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
 type Memory = (
     Vec<(String, i64, String, String)>,
     Vec<(String, bool)>,
-    Vec<(i64, String, bool, Vec<String>, i64, String, bool)>,
+    Vec<(
+        i64,
+        String,
+        bool,
+        Vec<String>,
+        i64,
+        String,
+        bool,
+        String,
+        String,
+        bool,
+    )>,
 );
 
 fn memory_of(rows: &SharedRows, epic: EpicId) -> Memory {
@@ -778,6 +789,9 @@ fn memory_of(rows: &SharedRows, epic: EpicId) -> Memory {
                 i.answer_option,
                 i.answer_text,
                 !i.answered_at.is_empty(),
+                i.answered_by,
+                i.answer_rule,
+                !i.notified_at.is_empty(),
             )
         })
         .collect();
@@ -1219,16 +1233,33 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         let (r_item, m_item) =
             each!(raise_waiting_item(second.0, about, tried, rec)).expect("raise");
         assert_eq!(r_item, m_item, "item ids are assigned alike");
-        each!(raise_waiting_item(0_i64, about, tried, rec)).expect("raise an epic-wide item");
+        let (wide, _) =
+            each!(raise_waiting_item(0_i64, about, tried, rec)).expect("raise an epic-wide item");
+        let wide = wide[0];
         let no_choice = vec![option("only", "x", true)];
         let refused =
             each!(raise_waiting_item(0_i64, about, tried, no_choice)).expect_err("one option");
         assert_eq!(refused, "a waiting item needs 2 to 4 options, not 1");
         let (blank, out_of_range) = (" ".to_string(), String::new());
-        let refused = both!(answer_waiting_item(r_item[0], 0_i64, blank)).expect_err("no answer");
+        let (operator, board, no_rule) = (
+            "operator".to_string(),
+            "board_orchestrator".to_string(),
+            String::new(),
+        );
+        let rule = "board.md:3 \"Answer wrap-up questions with rebase\"".to_string();
+        let refused = both!(answer_waiting_item(
+            r_item[0], 0_i64, blank, operator, no_rule
+        ))
+        .expect_err("no answer");
         assert_eq!(refused, "an answer needs an option or a text");
-        let refused =
-            both!(answer_waiting_item(r_item[0], 3_i64, out_of_range)).expect_err("option 3");
+        let refused = both!(answer_waiting_item(
+            r_item[0],
+            3_i64,
+            out_of_range,
+            operator,
+            no_rule
+        ))
+        .expect_err("option 3");
         assert_eq!(
             refused,
             format!(
@@ -1237,13 +1268,28 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             )
         );
         let typed = " tell the team ".to_string();
-        both!(answer_waiting_item(r_item[0], 2_i64, typed)).expect("answer");
-        let refused =
-            both!(answer_waiting_item(r_item[0], 1_i64, typed)).expect_err("answer again");
+        both!(answer_waiting_item(
+            r_item[0], 2_i64, typed, operator, no_rule
+        ))
+        .expect("answer");
+        let refused = both!(answer_waiting_item(
+            r_item[0], 1_i64, typed, operator, no_rule
+        ))
+        .expect_err("answer again");
         assert_eq!(
             refused,
             format!("waiting item {} is already answered", r_item[0])
         );
+        // Only the board orchestrator's answer cites a rule, and it must.
+        let refused = both!(answer_waiting_item(wide, 1_i64, no_rule, board, no_rule))
+            .expect_err("a board answer with no rule");
+        assert_eq!(
+            refused,
+            "an answer by the board orchestrator cites a rule as <file>:<line> with its text quoted"
+        );
+        let refused = both!(answer_waiting_item(wide, 1_i64, no_rule, operator, rule))
+            .expect_err("an operator answer with a rule");
+        assert_eq!(refused, "only the board orchestrator's answer cites a rule");
         let note = "v3 is next".to_string();
         let (r_note, m_note) = each!(write_epic_note(note)).expect("note");
         assert_eq!(r_note, m_note, "note ids are assigned alike");
@@ -1483,6 +1529,15 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
                     .orchestrator_turn_completed(o_mem.name.clone())
                     .await,
             ),
+            (
+                "board orchestrator's answer",
+                other_real
+                    .answer_waiting_item(wide, 1, String::new(), board.clone(), rule.clone())
+                    .await,
+                other_mem
+                    .answer_waiting_item(wide, 1, String::new(), board.clone(), rule.clone())
+                    .await,
+            ),
         ] {
             match (r.unwrap(), m.unwrap()) {
                 (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
@@ -1500,6 +1555,8 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             before,
             "a stranger writes nothing"
         );
+        both!(answer_waiting_item(wide, 1_i64, no_rule, board, rule))
+            .expect("the board orchestrator answers under a rule");
 
         // A finished task resolves its items; switch-off resolves the rest.
         let done_patch = bindings::TaskPatch {

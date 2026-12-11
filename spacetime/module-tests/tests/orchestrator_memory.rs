@@ -92,8 +92,24 @@ fn raise(store: &Store, name: &str, task: i64) -> Result<(), String> {
 }
 
 fn answer(store: &Store, id: i64, option: i64, text: &str) -> Result<(), String> {
-    store.call("alice", |ctx| answer_waiting_item(ctx, id, option, text.into()))
+    answer_by(store, "alice", id, option, text, ANSWERED_BY_OPERATOR, "")
 }
+
+fn answer_by(
+    store: &Store,
+    caller: &str,
+    id: i64,
+    option: i64,
+    text: &str,
+    by: &str,
+    rule: &str,
+) -> Result<(), String> {
+    store.call(caller, |ctx| {
+        answer_waiting_item(ctx, id, option, text.into(), by.into(), rule.into())
+    })
+}
+
+const RULE: &str = "board.md:3 \"Answer wrap-up questions with rebase\"";
 
 fn done(store: &Store, task: i64) {
     store
@@ -987,4 +1003,234 @@ fn only_an_orchestrator_writes_its_memory() {
         })
         .unwrap_err();
     assert!(why.contains("no orchestrator is named plain-session"), "{why}");
+}
+
+
+/// `OperatorAnswersAWaitingItem`: the operator's answer says who gave it and
+/// cites no rule (`core.allium: AnAnswerSaysWhoGaveIt`).
+#[test]
+fn the_operators_answer_is_stored_as_the_operators() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+    assert_eq!(items(&store, epic)[0].answered_by, "", "unanswered");
+
+    answer(&store, id, 1, "").expect("answer");
+
+    let item = items(&store, epic).pop().expect("the item");
+    assert_eq!(item.answered_by, ANSWERED_BY_OPERATOR);
+    assert_eq!(item.answer_rule, "");
+}
+
+/// `core.allium: ABoardAnswerCitesItsRule`: the board orchestrator's
+/// answer is stored with the rule it cites, trimmed.
+#[test]
+fn the_board_orchestrators_answer_is_stored_with_its_rule() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+
+    answer_by(&store, "alice", id, 2, "", ANSWERED_BY_BOARD_ORCHESTRATOR, &format!("  {RULE} "))
+        .expect("answer");
+
+    let item = items(&store, epic).pop().expect("the item");
+    assert_eq!(item.answered_by, ANSWERED_BY_BOARD_ORCHESTRATOR);
+    assert_eq!(item.answer_rule, RULE);
+    assert_eq!(item.answer_option, 2);
+    assert!(item.resolved_at.is_empty(), "its orchestrator resolves it");
+}
+
+#[test]
+fn the_board_orchestrators_answer_without_a_cited_rule_is_refused() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+    let want = "an answer by the board orchestrator cites a rule as <file>:<line> with its text quoted";
+
+    for rule in [
+        "",
+        "   ",
+        "rule 3",
+        "board.md:3",
+        "board.md \"Answer wrap-up questions with rebase\"",
+        "board.md:x \"Answer\"",
+        "board.md:0 \"Answer\"",
+        "board.md:3 \"\"",
+        "board.md:3 Answer wrap-up questions",
+        "epic.md:3 \"Answer\"",
+    ] {
+        assert_eq!(
+            answer_by(&store, "alice", id, 1, "", ANSWERED_BY_BOARD_ORCHESTRATOR, rule).unwrap_err(),
+            want,
+            "{rule:?}"
+        );
+    }
+    answer_by(&store, "alice", id, 1, "", ANSWERED_BY_BOARD_ORCHESTRATOR, "general.md:12 \"a\"")
+        .expect("general.md is a rules file too");
+}
+
+#[test]
+fn only_the_board_orchestrators_answer_cites_a_rule() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+
+    for by in [ANSWERED_BY_OPERATOR, ANSWERED_BY_OPERATOR_IN_BOARD_CHAT] {
+        assert_eq!(
+            answer_by(&store, "alice", id, 1, "", by, RULE).unwrap_err(),
+            "only the board orchestrator's answer cites a rule"
+        );
+    }
+    assert!(items(&store, epic)[0].answered_at.is_empty());
+}
+
+/// B25: an answer the operator gave in the board orchestrator's dialog.
+#[test]
+fn a_dialog_answer_is_stored_as_the_operators_in_the_board_chat() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+
+    answer_by(&store, "alice", id, 0, "go ahead", ANSWERED_BY_OPERATOR_IN_BOARD_CHAT, "")
+        .expect("answer");
+
+    let item = items(&store, epic).pop().expect("the item");
+    assert_eq!(item.answered_by, ANSWERED_BY_OPERATOR_IN_BOARD_CHAT);
+    assert_eq!(item.answer_rule, "");
+}
+
+#[test]
+fn an_unknown_answerer_is_refused() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+
+    for by in ["", "orchestrator", "task"] {
+        assert_eq!(
+            answer_by(&store, "alice", id, 1, "", by, "").unwrap_err(),
+            format!(
+                "{by:?} is not who answers an item: operator, board_orchestrator or operator_in_board_chat"
+            )
+        );
+    }
+}
+
+/// An item with no epic, as the board orchestrator's own items are
+/// (`core.allium: WaitingItem.is_own_item`). No reducer raises one yet.
+fn own_item(store: &Store) -> i64 {
+    store
+        .db()
+        .waiting_items()
+        .insert(WaitingItem {
+            id: 0,
+            epic_id: 0,
+            host: HOST.into(),
+            task_id: 0,
+            about: "limit full".into(),
+            tried: "switching on epic 7".into(),
+            recommendation: String::new(),
+            raised_at: "2026-12-11 10:00:00.000".into(),
+            resolved_at: String::new(),
+            options: Some(two_options()),
+            answered_at: String::new(),
+            answer_option: 0,
+            answer_text: String::new(),
+            answered_by: String::new(),
+            answer_rule: String::new(),
+            notified_at: "2026-12-11 10:00:00.000".into(),
+        })
+        .id
+}
+
+/// `core.allium: OwnItemsAreTheOperatorsToAnswer`.
+#[test]
+fn the_board_orchestrators_own_item_is_the_operators_to_answer() {
+    let store = Store::new();
+    setup(&store);
+    let id = own_item(&store);
+    let want = format!("waiting item {id} is the board orchestrator's own: the operator answers it");
+
+    assert_eq!(
+        answer_by(&store, "alice", id, 1, "", ANSWERED_BY_BOARD_ORCHESTRATOR, RULE).unwrap_err(),
+        want
+    );
+    assert_eq!(
+        answer_by(&store, "alice", id, 1, "", ANSWERED_BY_OPERATOR_IN_BOARD_CHAT, "").unwrap_err(),
+        want
+    );
+    answer(&store, id, 1, "").expect("the operator answers it");
+    let item = store.db().waiting_items().id().find(id).expect("the item");
+    assert_eq!(item.answered_by, ANSWERED_BY_OPERATOR);
+}
+
+/// D11: the board orchestrator answers only for its own machine, so the
+/// store takes its answer only from a caller acting for the item's host.
+#[test]
+fn a_board_orchestrators_answer_is_taken_only_from_a_caller_acting_for_the_items_host() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+    store.enrol("zed");
+
+    for (by, rule) in [
+        (ANSWERED_BY_BOARD_ORCHESTRATOR, RULE),
+        (ANSWERED_BY_OPERATOR_IN_BOARD_CHAT, ""),
+    ] {
+        let why = answer_by(&store, "zed", id, 1, "", by, rule).unwrap_err();
+        assert!(why.contains("may not act for it"), "{why}");
+    }
+    assert!(items(&store, epic)[0].answered_at.is_empty());
+}
+
+/// `OrchestratorPassesOnToTheOperator`: an item notifies when raised
+/// (O16), and notified_at records it.
+#[test]
+fn a_raised_item_is_notified_at_its_raise() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+
+    let item = items(&store, epic).pop().expect("the item");
+    assert!(!item.notified_at.is_empty());
+    assert_eq!(item.notified_at, item.raised_at);
+}
+
+/// `orchestrators.allium: AnswersAndNotificationsBackfilled`.
+#[test]
+fn the_upgrade_backfills_who_answered_and_when_each_item_notified() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    raise(&store, &o.name, 0).expect("raise");
+    let ids: Vec<i64> = items(&store, epic).iter().map(|i| i.id).collect();
+    answer(&store, ids[0], 1, "").expect("answer");
+    for id in &ids {
+        let mut item = store.db().waiting_items().id().find(*id).expect("the item");
+        item.answered_by = String::new();
+        item.notified_at = String::new();
+        store.db().waiting_items().id().update(item);
+    }
+
+    for _ in 0..2 {
+        store
+            .call_as_scheduler(|ctx| {
+                backfill_answers_and_notifications(ctx);
+                Ok(())
+            })
+            .expect("migrate");
+    }
+
+    let answered = store.db().waiting_items().id().find(ids[0]).expect("answered");
+    assert_eq!(answered.answered_by, ANSWERED_BY_OPERATOR);
+    assert_eq!(answered.notified_at, answered.raised_at);
+    let open = store.db().waiting_items().id().find(ids[1]).expect("open");
+    assert_eq!(open.answered_by, "", "an unanswered item has no answerer");
+    assert_eq!(open.notified_at, open.raised_at);
 }

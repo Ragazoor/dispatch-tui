@@ -1842,6 +1842,9 @@ impl Store {
                 answered_at: String::new(),
                 answer_option: 0,
                 answer_text: String::new(),
+                answered_by: String::new(),
+                answer_rule: String::new(),
+                notified_at: String::new(),
             });
         self.rows
             .upsert_task_change(&crate::spacetime::bindings::TaskChange {

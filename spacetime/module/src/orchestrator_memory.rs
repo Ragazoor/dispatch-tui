@@ -32,6 +32,20 @@ pub const TROUBLE_START_FAILED: &str = "start_failed";
 pub const TROUBLE_CONFLICT: &str = "conflict";
 pub const TROUBLES: [&str; 4] = [TROUBLE_STALE, TROUBLE_CRASHED, TROUBLE_START_FAILED, TROUBLE_CONFLICT];
 
+/// Who answered a waiting item (`core.allium: AnsweredBy`).
+pub const ANSWERED_BY_OPERATOR: &str = "operator";
+pub const ANSWERED_BY_BOARD_ORCHESTRATOR: &str = "board_orchestrator";
+pub const ANSWERED_BY_OPERATOR_IN_BOARD_CHAT: &str = "operator_in_board_chat";
+pub const ANSWERERS: [&str; 3] = [
+    ANSWERED_BY_OPERATOR,
+    ANSWERED_BY_BOARD_ORCHESTRATOR,
+    ANSWERED_BY_OPERATOR_IN_BOARD_CHAT,
+];
+
+/// The files a board orchestrator's answer may cite
+/// (`orchestrator-rules.allium: RulesAreCitedByFileAndLine`).
+const RULE_FILES: [&str; 2] = ["general.md", "board.md"];
+
 pub const SESSION_STARTED: &str = "session started";
 pub const SESSION_RESUMED: &str = "session resumed";
 pub const SESSION_ENDED: &str = "session ended";
@@ -404,6 +418,9 @@ fn raised(
         answered_at: String::new(),
         answer_option: 0,
         answer_text: String::new(),
+        answered_by: String::new(),
+        answer_rule: String::new(),
+        notified_at: String::new(),
     };
     let entry = OrchestratorLogEntry {
         question: about.to_string(),
@@ -461,12 +478,16 @@ pub fn check_resolve_waiting_item(r: &impl StoreReads, id: i64) -> Result<Waitin
 }
 
 /// `OperatorAnswersAWaitingItem`: the item with its answer, `answered_at`
-/// left for the caller. `option` counts from 1; `0` is none.
+/// left for the caller. `option` counts from 1; `0` is none. `by` is one
+/// of [`ANSWERERS`]; an answer by anyone but the operator must also pass
+/// [`answer_needs_host_check`]'s host check, which needs the caller.
 pub fn check_answer_waiting_item(
     r: &impl StoreReads,
     id: i64,
     option: i64,
     text: &str,
+    by: &str,
+    rule: &str,
 ) -> Result<WaitingItem, String> {
     let item = check_resolve_waiting_item(r, id)?;
     if !item.answered_at.is_empty() {
@@ -482,11 +503,58 @@ pub fn check_answer_waiting_item(
             "waiting item {id} has {count} options; there is no option {option}"
         ));
     }
+    if !ANSWERERS.contains(&by) {
+        return Err(format!(
+            "{by:?} is not who answers an item: operator, board_orchestrator or operator_in_board_chat"
+        ));
+    }
+    let rule = rule.trim();
+    if by == ANSWERED_BY_BOARD_ORCHESTRATOR {
+        if !cites_a_rule(rule) {
+            return Err(
+                "an answer by the board orchestrator cites a rule as <file>:<line> with its text quoted"
+                    .into(),
+            );
+        }
+    } else if !rule.is_empty() {
+        return Err("only the board orchestrator's answer cites a rule".into());
+    }
+    if by != ANSWERED_BY_OPERATOR && item.epic_id == 0 {
+        return Err(format!(
+            "waiting item {id} is the board orchestrator's own: the operator answers it"
+        ));
+    }
     Ok(WaitingItem {
         answer_option: option,
         answer_text: text.to_string(),
+        answered_by: by.to_string(),
+        answer_rule: rule.to_string(),
         ..item
     })
+}
+
+/// Whether an answer by `by` is taken only from a caller acting for the
+/// item's host: every answer but the operator's (D11).
+pub fn answer_needs_host_check(by: &str) -> bool {
+    by != ANSWERED_BY_OPERATOR
+}
+
+/// `cites_a_rule`: `<file>:<line> "<text>"`, the file a rules file, the
+/// line counted from 1 and the quoted text not empty.
+fn cites_a_rule(rule: &str) -> bool {
+    let Some((file, rest)) = rule.split_once(':') else {
+        return false;
+    };
+    let Some((line, quoted)) = rest.split_once(' ') else {
+        return false;
+    };
+    let quoted = quoted.trim_start();
+    RULE_FILES.contains(&file)
+        && line.parse::<u32>().is_ok_and(|n| n > 0)
+        && line.bytes().all(|b| b.is_ascii_digit())
+        && quoted.len() > 2
+        && quoted.starts_with('"')
+        && quoted.ends_with('"')
 }
 
 /// `WriteEpicNote`: the note to insert, `written_at` left for the caller.
@@ -577,8 +645,10 @@ pub(crate) fn insert_log_entry(ctx: &ReducerContext, entry: OrchestratorLogEntry
 }
 
 fn insert_raised(ctx: &ReducerContext, (item, entry): (WaitingItem, OrchestratorLogEntry)) {
+    let stamp = now(ctx);
     ctx.db.waiting_items().insert(WaitingItem {
-        raised_at: now(ctx),
+        raised_at: stamp.clone(),
+        notified_at: stamp,
         ..item
     });
     insert_log_entry(ctx, entry);
@@ -740,8 +810,18 @@ pub fn resolve_waiting_item(ctx: &ReducerContext, id: i64) -> Result<(), String>
 }
 
 #[spacetimedb::reducer]
-pub fn answer_waiting_item(ctx: &ReducerContext, id: i64, option: i64, text: String) -> Result<(), String> {
-    let item = check_answer_waiting_item(ctx, id, option, &text)?;
+pub fn answer_waiting_item(
+    ctx: &ReducerContext,
+    id: i64,
+    option: i64,
+    text: String,
+    answered_by: String,
+    answer_rule: String,
+) -> Result<(), String> {
+    let item = check_answer_waiting_item(ctx, id, option, &text, &answered_by, &answer_rule)?;
+    if answer_needs_host_check(&answered_by) {
+        require_acting_for(ctx, &item.host)?;
+    }
     ctx.db.waiting_items().id().update(WaitingItem {
         answered_at: now(ctx),
         ..item
@@ -802,9 +882,42 @@ pub fn epic_notes_of_held(r: &impl StoreReads, who: &str) -> Vec<EpicNote> {
         .collect()
 }
 
+/// The items of the held epics, and the board orchestrators' own items
+/// (no epic) of the machines `who` owns.
 pub fn waiting_items_of_held(r: &impl StoreReads, who: &str) -> Vec<WaitingItem> {
+    let hosts: Vec<String> = r.hosts_owned_by(who).into_iter().map(|h| h.id).collect();
     held_epics_of(r, who)
         .into_iter()
         .flat_map(|e| r.items_of_epic(e.id))
+        .chain(r.items_of_epic(0).into_iter().filter(|i| hosts.contains(&i.host)))
         .collect()
+}
+
+/// `orchestrators.allium: AnswersAndNotificationsBackfilled`, once on the
+/// first connection after the upgrade that brought who answered and when an
+/// item notified. Idempotent.
+pub fn backfill_answers_and_notifications(ctx: &ReducerContext) {
+    let stale: Vec<WaitingItem> = ctx
+        .db
+        .waiting_items()
+        .iter()
+        .filter(|i| (!i.answered_at.is_empty() && i.answered_by.is_empty()) || i.notified_at.is_empty())
+        .collect();
+    for item in stale {
+        let answered_by = if !item.answered_at.is_empty() && item.answered_by.is_empty() {
+            ANSWERED_BY_OPERATOR.to_string()
+        } else {
+            item.answered_by.clone()
+        };
+        let notified_at = if item.notified_at.is_empty() {
+            item.raised_at.clone()
+        } else {
+            item.notified_at.clone()
+        };
+        ctx.db.waiting_items().id().update(WaitingItem {
+            answered_by,
+            notified_at,
+            ..item
+        });
+    }
 }

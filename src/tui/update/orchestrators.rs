@@ -36,14 +36,19 @@ impl App {
                     .collect();
                 if self.notifications_enabled {
                     for item in new {
-                        let about = match item.task_id {
-                            Some(task) => {
-                                format!("{}: {}", self.board.task_label(task), item.about)
-                            }
-                            None => format!("the epic: {}", item.about),
+                        let (who, about) = match (item.epic_id, item.task_id) {
+                            (None, _) => ("The board orchestrator".to_string(), item.about),
+                            (Some(epic), Some(task)) => (
+                                self.board.epic_label(epic),
+                                format!("{}: {}", self.board.task_label(task), item.about),
+                            ),
+                            (Some(epic), None) => (
+                                self.board.epic_label(epic),
+                                format!("the epic: {}", item.about),
+                            ),
                         };
                         cmds.push(Command::System(SystemCommand::SendNotification {
-                            title: format!("{} waits for you", self.board.epic_label(item.epic_id)),
+                            title: format!("{who} waits for you"),
                             body: about,
                             urgent: true,
                         }));

@@ -410,3 +410,67 @@ fn an_agent_row_with_unknown_vocabulary_fails() {
         assert!(decode::agent(&row).is_err(), "{row:?}");
     }
 }
+
+fn waiting_item_row() -> bindings::WaitingItem {
+    bindings::WaitingItem {
+        id: 7,
+        epic_id: 0,
+        host: "h".into(),
+        task_id: 0,
+        about: "limit full".into(),
+        tried: "t".into(),
+        recommendation: "r".into(),
+        raised_at: "2026-12-11 10:00:00.000".into(),
+        resolved_at: String::new(),
+        options: None,
+        answered_at: String::new(),
+        answer_option: 0,
+        answer_text: String::new(),
+        answered_by: String::new(),
+        answer_rule: String::new(),
+        notified_at: String::new(),
+    }
+}
+
+/// `epic_id` 0 is the board orchestrator's own item, not epic 0
+/// (`core.allium: WaitingItem.is_own_item`).
+#[test]
+fn a_waiting_item_with_epic_zero_is_an_own_item() {
+    let item = decode::waiting_item(&waiting_item_row()).unwrap();
+    assert_eq!(item.epic_id, None);
+    assert!(item.is_own_item());
+    assert_eq!(item.notified_at, None);
+}
+
+#[test]
+fn a_waiting_items_answer_carries_who_gave_it_and_the_rule() {
+    let row = bindings::WaitingItem {
+        epic_id: 3,
+        answered_at: "2026-12-11 10:05:00.000".into(),
+        answer_option: 1,
+        answered_by: "board_orchestrator".into(),
+        answer_rule: "board.md:3 \"x\"".into(),
+        notified_at: "2026-12-11 10:00:00.000".into(),
+        ..waiting_item_row()
+    };
+    let item = decode::waiting_item(&row).unwrap();
+    assert_eq!(item.epic_id, Some(crate::models::EpicId(3)));
+    assert!(item.notified_at.is_some());
+    let answer = item.answer.expect("answered");
+    assert_eq!(answer.by, crate::models::AnsweredBy::BoardOrchestrator);
+    assert_eq!(answer.rule.as_deref(), Some("board.md:3 \"x\""));
+}
+
+/// An answer whose answerer this board does not know is unreadable, not
+/// taken as the operator's.
+#[test]
+fn a_waiting_items_answer_by_an_unknown_answerer_is_refused() {
+    let row = bindings::WaitingItem {
+        answered_at: "2026-12-11 10:05:00.000".into(),
+        answer_option: 1,
+        answered_by: "someone".into(),
+        ..waiting_item_row()
+    };
+    let error = decode::waiting_item(&row).unwrap_err().to_string();
+    assert!(error.contains("unknown answerer"), "{error}");
+}

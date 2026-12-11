@@ -67,7 +67,8 @@ pub struct EpicNote {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingItem {
     pub id: i64,
-    pub epic_id: EpicId,
+    /// `None` on the board orchestrator's own item (`is_own_item`).
+    pub epic_id: Option<EpicId>,
     pub host: String,
     pub task_id: Option<TaskId>,
     pub about: String,
@@ -78,6 +79,8 @@ pub struct WaitingItem {
     pub recommendation: String,
     pub raised_at: DateTime<Utc>,
     pub answer: Option<ItemAnswer>,
+    /// When the item notified the operator.
+    pub notified_at: Option<DateTime<Utc>>,
     pub resolved_at: Option<DateTime<Utc>>,
 }
 
@@ -89,13 +92,44 @@ pub struct ItemOption {
     pub recommended: bool,
 }
 
-/// The operator's answer to an item (`orchestrators.allium:
-/// OperatorAnswersAWaitingItem`): an option, counted from 1, a text, or both.
+/// The answer to an item (`orchestrators.allium:
+/// OperatorAnswersAWaitingItem`): an option, counted from 1, a text, or
+/// both, who gave it and the rule a board orchestrator's answer cites.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemAnswer {
     pub at: DateTime<Utc>,
     pub option: Option<u32>,
     pub text: Option<String>,
+    pub by: AnsweredBy,
+    pub rule: Option<String>,
+}
+
+/// `core.allium: AnsweredBy`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnsweredBy {
+    Operator,
+    BoardOrchestrator,
+    OperatorInBoardChat,
+}
+
+impl AnsweredBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AnsweredBy::Operator => "operator",
+            AnsweredBy::BoardOrchestrator => "board_orchestrator",
+            AnsweredBy::OperatorInBoardChat => "operator_in_board_chat",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        [
+            AnsweredBy::Operator,
+            AnsweredBy::BoardOrchestrator,
+            AnsweredBy::OperatorInBoardChat,
+        ]
+        .into_iter()
+        .find(|by| by.as_str() == s)
+    }
 }
 
 impl WaitingItem {
@@ -106,6 +140,11 @@ impl WaitingItem {
     /// `core.allium: WaitingItem.waits_for_operator`.
     pub fn waits_for_operator(&self) -> bool {
         self.is_open() && self.answer.is_none()
+    }
+
+    /// `core.allium: WaitingItem.is_own_item`: the board orchestrator's own.
+    pub fn is_own_item(&self) -> bool {
+        self.epic_id.is_none()
     }
 
     /// The option numbered `number`, counted from 1.
@@ -267,7 +306,7 @@ impl OrchestrationBoard {
     pub fn has_waiting_items(&self, epic: EpicId) -> bool {
         self.open_items
             .iter()
-            .any(|i| i.epic_id == epic && i.waits_for_operator())
+            .any(|i| i.epic_id == Some(epic) && i.waits_for_operator())
     }
 
     /// The log entries of `epic` this board read, newest first.
@@ -312,7 +351,7 @@ pub fn needs_session(has_open_work: bool, items: &[WaitingItem], epic: EpicId, h
     has_open_work
         || items
             .iter()
-            .any(|i| i.epic_id == epic && i.host == host && i.is_open())
+            .any(|i| i.epic_id == Some(epic) && i.host == host && i.is_open())
 }
 
 /// `orchestrators.allium: orchestrator_state`. `hidden_here`: the orchestrator's
@@ -440,7 +479,7 @@ pub fn notes_in_order(notes: &[EpicNote], epic: EpicId) -> Vec<&EpicNote> {
 pub fn open_items(items: &[WaitingItem], epic: EpicId) -> Vec<&WaitingItem> {
     let mut open: Vec<&WaitingItem> = items
         .iter()
-        .filter(|i| i.epic_id == epic && i.is_open())
+        .filter(|i| i.epic_id == Some(epic) && i.is_open())
         .collect();
     open.sort_by_key(|i| i.id);
     open

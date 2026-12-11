@@ -369,4 +369,10 @@ pub fn stamp_rules_version_on_connect(ctx: &ReducerContext) {
     if previous < PER_MACHINE_SWITCH_RULES_VERSION {
         move_switches_to_machines(ctx);
     }
+    // Once, for the items answered and raised before an item said who
+    // answered it and when it notified (`orchestrators.allium:
+    // AnswersAndNotificationsBackfilled`).
+    if previous < WAITING_ITEM_ANSWERERS_RULES_VERSION {
+        backfill_answers_and_notifications(ctx);
+    }
 }

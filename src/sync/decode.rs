@@ -794,7 +794,7 @@ pub fn waiting_item(row: &bindings::WaitingItem) -> Decoded<crate::models::Waiti
     const T: &str = "waiting_items";
     Ok(crate::models::WaitingItem {
         id: row.id,
-        epic_id: EpicId(row.epic_id),
+        epic_id: (row.epic_id != 0).then_some(EpicId(row.epic_id)),
         host: row.host.clone(),
         task_id: (row.task_id != 0).then_some(TaskId(row.task_id)),
         about: row.about.clone(),
@@ -812,6 +812,7 @@ pub fn waiting_item(row: &bindings::WaitingItem) -> Decoded<crate::models::Waiti
         recommendation: row.recommendation.clone(),
         raised_at: required_timestamp(T, row.id, "raised_at", &row.raised_at)?,
         answer: item_answer(row)?,
+        notified_at: timestamp(T, row.id, "notified_at", &row.notified_at)?,
         resolved_at: timestamp(T, row.id, "resolved_at", &row.resolved_at)?,
     })
 }
@@ -832,10 +833,15 @@ fn item_answer(row: &bindings::WaitingItem) -> Decoded<Option<crate::models::Ite
             )
         })?),
     };
+    let by = crate::models::AnsweredBy::parse(&row.answered_by).ok_or_else(|| {
+        DecodeError::new(T, row.id, format!("unknown answerer {:?}", row.answered_by))
+    })?;
     Ok(Some(crate::models::ItemAnswer {
         at,
         option,
         text: (!row.answer_text.is_empty()).then(|| row.answer_text.clone()),
+        by,
+        rule: (!row.answer_rule.is_empty()).then(|| row.answer_rule.clone()),
     }))
 }
 

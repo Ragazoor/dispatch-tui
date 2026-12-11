@@ -258,6 +258,8 @@ impl super::super::OrchestratorStore for Store {
                 id,
                 option.map_or(0, i64::from),
                 text.unwrap_or_default().to_string(),
+                dispatch_spacetime_module::ANSWERED_BY_OPERATOR.to_string(),
+                String::new(),
             )
             .await?
             .applied()

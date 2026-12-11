@@ -511,7 +511,7 @@ mod tests {
     ) -> WaitingItem {
         WaitingItem {
             id,
-            epic_id: EpicId(1),
+            epic_id: Some(EpicId(1)),
             host: HOST.into(),
             task_id: Some(TaskId(task)),
             about: "may I?".into(),
@@ -520,6 +520,7 @@ mod tests {
             options: vec![],
             answer: None,
             raised_at: raised,
+            notified_at: None,
             resolved_at: resolved,
         }
     }
@@ -840,6 +841,8 @@ mod tests {
             at: at(1),
             option: Some(1),
             text: Some("tell the team".into()),
+            by: crate::models::AnsweredBy::Operator,
+            rule: None,
         });
         let (before, after) = ([open], [answered]);
 
@@ -871,6 +874,8 @@ mod tests {
                 at: at(1),
                 option: None,
                 text: Some("go".into()),
+                by: crate::models::AnsweredBy::Operator,
+                rule: None,
             }),
             ..open.clone()
         };

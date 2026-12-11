@@ -812,7 +812,7 @@ mod tests {
             notes: vec![note(1, "ticked", true), note(2, "use v3", false)],
             open_items: vec![WaitingItem {
                 id: 5,
-                epic_id: EpicId(7),
+                epic_id: Some(EpicId(7)),
                 host: "h".into(),
                 task_id: Some(TaskId(9)),
                 about: "may I drop it?".into(),
@@ -821,6 +821,7 @@ mod tests {
                 options: vec![],
                 answer: None,
                 raised_at: at,
+                notified_at: None,
                 resolved_at: None,
             }],
             log: vec![OrchestratorLogEntry {

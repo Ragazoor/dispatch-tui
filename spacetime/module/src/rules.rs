@@ -522,8 +522,22 @@ use super::*;
 /// machines (`PER_MACHINE_SWITCH_RULES_VERSION`). A board on an older build
 /// calls the switch reducers without a host.
 ///
+/// Bumped: a waiting item records who answered it, the rule a board
+/// orchestrator's answer cites and when it notified, and may have no epic
+/// (`core.allium: WaitingItem`); `answer_waiting_item` takes who answered
+/// and the rule, and the first connection backfills the old items
+/// (`WAITING_ITEM_ANSWERERS_RULES_VERSION`). A board on an older build calls
+/// the answer without them.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 94;
+pub const RULES_VERSION: i64 = 95;
+
+/// The rules version that records who answered a waiting item and when it
+/// notified: a store stamped with anything older has its answers marked as
+/// the operator's and its items as notified at their raise, once, on its
+/// first connection (`orchestrator_memory.rs:
+/// backfill_answers_and_notifications`). Never moves, like the others here.
+pub const WAITING_ITEM_ANSWERERS_RULES_VERSION: i64 = 95;
 
 /// The rules version that made orchestration per machine: a store stamped
 /// with anything older has its shared switches and notes moved to their

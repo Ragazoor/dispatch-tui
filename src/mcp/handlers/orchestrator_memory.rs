@@ -384,7 +384,7 @@ pub(super) async fn answer_item(
         .await
         .into_iter()
         .find(|i| i.id == item)
-        .map(|i| i.epic_id);
+        .and_then(|i| i.epic_id);
     if let Some(epic) = epic {
         state.notify_epic_changed(epic);
     }
@@ -417,13 +417,20 @@ pub(super) async fn handle_item_resolve(
     match state.db.resolve_waiting_item(a.waiting_item_id).await {
         Ok(()) => {
             let reply = match before {
-                Some(item) => {
-                    state.notify_epic_changed(item.epic_id);
+                Some(crate::models::WaitingItem {
+                    epic_id: Some(epic),
+                    ..
+                }) => {
+                    state.notify_epic_changed(epic);
                     format!(
                         "Resolved waiting item #{} of epic {}.",
-                        a.waiting_item_id, item.epic_id.0
+                        a.waiting_item_id, epic.0
                     )
                 }
+                Some(_) => format!(
+                    "Resolved waiting item #{}, the board orchestrator's own.",
+                    a.waiting_item_id
+                ),
                 None => format!("Resolved waiting item #{}.", a.waiting_item_id),
             };
             text(id, reply)
@@ -753,7 +760,7 @@ mod tests {
     fn open_item(host: &str) -> crate::models::WaitingItem {
         crate::models::WaitingItem {
             id: 1,
-            epic_id: EpicId(1),
+            epic_id: Some(EpicId(1)),
             host: host.into(),
             task_id: None,
             about: "which way?".into(),
@@ -762,6 +769,7 @@ mod tests {
             options: vec![],
             answer: None,
             raised_at: chrono::Utc::now(),
+            notified_at: None,
             resolved_at: None,
         }
     }
@@ -1025,7 +1033,7 @@ pub(super) async fn handle_rule_write(
     let items = state.db.list_waiting_items().await;
     let item = items
         .iter()
-        .find(|i| i.id == a.waiting_item_id && i.epic_id == o.epic_id && i.host == o.host);
+        .find(|i| i.id == a.waiting_item_id && i.epic_id == Some(o.epic_id) && i.host == o.host);
     if let Err(why) = item
         .ok_or_else(|| {
             format!(

@@ -181,9 +181,25 @@ impl MemoryReducerCaller {
         id: i64,
         option: i64,
         text: String,
+        answered_by: String,
+        answer_rule: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_answer_waiting_item(&*tables, id, option, &text) {
+        let checked = module::check_answer_waiting_item(
+            &*tables,
+            id,
+            option,
+            &text,
+            &answered_by,
+            &answer_rule,
+        )
+        .and_then(|item| {
+            if module::answer_needs_host_check(&answered_by) {
+                self.acting_for(&tables, &item.host)?;
+            }
+            Ok(item)
+        });
+        match checked {
             Ok(item) => {
                 let answered_at = self.now();
                 self.write_waiting_item(

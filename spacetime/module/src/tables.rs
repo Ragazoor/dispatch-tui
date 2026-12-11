@@ -976,8 +976,9 @@ pub struct EpicNote {
 }
 
 /// Something that waits for the operator (`core.allium: WaitingItem`). Not
-/// in the snapshot (`spacetime-seed.allium`). `task_id` is `0` for an item
-/// about the epic as a whole; `resolved_at` is `""` while it is open.
+/// in the snapshot (`spacetime-seed.allium`). `epic_id` is `0` for the
+/// board orchestrator's own item; `task_id` is `0` for an item about the
+/// epic as a whole; `resolved_at` is `""` while it is open.
 #[spacetimedb::table(accessor = waiting_items)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct WaitingItem {
@@ -1005,6 +1006,16 @@ pub struct WaitingItem {
     pub answer_option: i64,
     #[default("")]
     pub answer_text: String,
+    /// Who answered (`core.allium: AnsweredBy`): one of the
+    /// `ANSWERED_BY_*` names, `""` while unanswered.
+    #[default("")]
+    pub answered_by: String,
+    /// The rule a board orchestrator's answer cites; `""` on every other.
+    #[default("")]
+    pub answer_rule: String,
+    /// When the item notified the operator; `""` while it has not.
+    #[default("")]
+    pub notified_at: String,
 }
 
 /// One choice of a `WaitingItem` (`core.allium: WaitingItemOption`).

@@ -778,3 +778,53 @@ fn a_whole_chain_with_no_switch_is_uncovered() {
     };
     assert_eq!(covering_orchestration(&store, 2, "h1"), Ok(None));
 }
+
+
+fn own_item(id: i64, host: &str) -> WaitingItem {
+    WaitingItem {
+        id,
+        epic_id: 0,
+        host: host.into(),
+        task_id: 0,
+        about: "limit full".into(),
+        tried: "t".into(),
+        recommendation: String::new(),
+        raised_at: String::new(),
+        resolved_at: String::new(),
+        options: None,
+        answered_at: String::new(),
+        answer_option: 0,
+        answer_text: String::new(),
+        answered_by: String::new(),
+        answer_rule: String::new(),
+        notified_at: String::new(),
+    }
+}
+
+/// A board orchestrator's own item has no epic to hold, so it reaches the
+/// owner of its machine (`core.allium: WaitingItem.is_own_item`).
+#[test]
+fn a_board_orchestrators_own_item_reaches_its_machines_owner_only() {
+    let store = Store {
+        hosts: vec![
+            Host {
+                id: "ann-laptop".into(),
+                owner: "ann".into(),
+                label: String::new(),
+            },
+            Host {
+                id: "bob-laptop".into(),
+                owner: "bob".into(),
+                label: String::new(),
+            },
+        ],
+        items: vec![own_item(1, "ann-laptop"), own_item(2, "bob-laptop")],
+        ..Store::default()
+    };
+    let ids = |who: &str| -> Vec<i64> {
+        waiting_items_of_held(&store, who).into_iter().map(|i| i.id).collect()
+    };
+    assert_eq!(ids("ann"), vec![1]);
+    assert_eq!(ids("bob"), vec![2]);
+    assert!(ids("carol").is_empty());
+}

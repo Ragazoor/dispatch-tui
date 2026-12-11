@@ -22,6 +22,9 @@ pub struct WaitingItem {
     pub answered_at: String,
     pub answer_option: i64,
     pub answer_text: String,
+    pub answered_by: String,
+    pub answer_rule: String,
+    pub notified_at: String,
 }
 
 impl __sdk::InModule for WaitingItem {
@@ -45,6 +48,9 @@ pub struct WaitingItemCols {
     pub answered_at: __sdk::__query_builder::Col<WaitingItem, String>,
     pub answer_option: __sdk::__query_builder::Col<WaitingItem, i64>,
     pub answer_text: __sdk::__query_builder::Col<WaitingItem, String>,
+    pub answered_by: __sdk::__query_builder::Col<WaitingItem, String>,
+    pub answer_rule: __sdk::__query_builder::Col<WaitingItem, String>,
+    pub notified_at: __sdk::__query_builder::Col<WaitingItem, String>,
 }
 
 impl __sdk::__query_builder::HasCols for WaitingItem {
@@ -64,6 +70,9 @@ impl __sdk::__query_builder::HasCols for WaitingItem {
             answered_at: __sdk::__query_builder::Col::new(table_name, "answered_at"),
             answer_option: __sdk::__query_builder::Col::new(table_name, "answer_option"),
             answer_text: __sdk::__query_builder::Col::new(table_name, "answer_text"),
+            answered_by: __sdk::__query_builder::Col::new(table_name, "answered_by"),
+            answer_rule: __sdk::__query_builder::Col::new(table_name, "answer_rule"),
+            notified_at: __sdk::__query_builder::Col::new(table_name, "notified_at"),
         }
     }
 }

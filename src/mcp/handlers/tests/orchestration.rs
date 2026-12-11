@@ -1396,6 +1396,11 @@ async fn the_operator_answers_an_item_once() {
     assert!(stored.is_open() && !stored.waits_for_operator());
     let answer = stored.answer.expect("an answer");
     assert_eq!(
+        (answer.by, answer.rule.as_deref()),
+        (crate::models::AnsweredBy::Operator, None),
+        "the operator's session answers as the operator"
+    );
+    assert_eq!(
         (answer.option, answer.text.as_deref()),
         (Some(2), Some("tell the team"))
     );
@@ -2295,7 +2300,7 @@ async fn a_proposal_raises_an_item_showing_the_change() {
         .into_iter()
         .find(|i| i.id == item)
         .unwrap();
-    assert_eq!(stored.epic_id, e);
+    assert_eq!(stored.epic_id, Some(e));
     assert_eq!(
         stored.about,
         "Change your rules for orchestrators in general.md?"

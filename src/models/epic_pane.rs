@@ -88,7 +88,7 @@ pub fn epic_pane_items<'a>(
 ) -> Vec<&'a super::WaitingItem> {
     let mut listed: Vec<&super::WaitingItem> = items
         .iter()
-        .filter(|i| i.epic_id == epic && i.host == host && i.resolved_at.is_none())
+        .filter(|i| i.epic_id == Some(epic) && i.host == host && i.resolved_at.is_none())
         .collect();
     listed.sort_by_key(|i| (!i.waits_for_operator(), i.raised_at, i.id));
     listed
@@ -128,7 +128,7 @@ mod tests {
     fn item(task: i64, resolved: bool) -> WaitingItem {
         WaitingItem {
             id: task,
-            epic_id: EpicId(1),
+            epic_id: Some(EpicId(1)),
             host: "elsewhere".into(),
             task_id: Some(TaskId(task)),
             about: "a question".into(),
@@ -137,6 +137,7 @@ mod tests {
             options: vec![],
             answer: None,
             raised_at: chrono::Utc::now(),
+            notified_at: None,
             resolved_at: resolved.then(chrono::Utc::now),
         }
     }
@@ -148,6 +149,8 @@ mod tests {
                 at: chrono::Utc::now(),
                 option: Some(1),
                 text: Some("tell the team".into()),
+                by: crate::models::AnsweredBy::Operator,
+                rule: None,
             }),
             ..item(task, false)
         }
@@ -177,7 +180,7 @@ mod tests {
                 ..mine(5, 5)
             },
             WaitingItem {
-                epic_id: EpicId(2),
+                epic_id: Some(EpicId(2)),
                 ..mine(6, 5)
             },
             item(7, false),

@@ -41,7 +41,7 @@ pub(super) fn orchestrator(epic: i64, live: bool) -> Orchestrator {
 fn item(id: i64, epic: i64) -> WaitingItem {
     WaitingItem {
         id,
-        epic_id: EpicId(epic),
+        epic_id: Some(EpicId(epic)),
         host: HERE.to_string(),
         task_id: None,
         about: format!("question {id}"),
@@ -50,6 +50,7 @@ fn item(id: i64, epic: i64) -> WaitingItem {
         options: vec![],
         answer: None,
         raised_at: chrono::Utc::now(),
+        notified_at: None,
         resolved_at: None,
     }
 }
@@ -318,6 +319,8 @@ fn an_answered_item_does_not_put_the_card_in_review() {
         at: chrono::Utc::now(),
         option: Some(1),
         text: Some("tell the team".into()),
+        by: crate::models::AnsweredBy::Operator,
+        rule: None,
     });
     let board = OrchestrationBoard {
         open_items: vec![answered],
