@@ -596,7 +596,7 @@ async fn undelivered_hint(
     };
     let n = target_id.0;
     let task_ref = task.reference();
-    let window = crate::models::TmuxWindow::legacy_for_task(target_id).to_string();
+    let legacy_session = crate::models::TmuxWindow::legacy_for_task(target_id).to_string();
     let by_window_name = parse_peer_message_target_name(to).is_some();
     let to = peer_message_target_name(to);
     let not_running = format!("{to} is not running, so your message was not delivered.");
@@ -606,7 +606,7 @@ async fn undelivered_hint(
                 .db
                 .current_agent(target_id)
                 .await
-                .map_or(window, |a| a.name);
+                .map_or(legacy_session.clone(), |a| a.name);
             let ended = if to != agent && !by_window_name {
                 format!(" {to} is no longer that task's agent; a resume wakes its current agent, {agent}.")
             } else {
@@ -633,7 +633,7 @@ async fn undelivered_hint(
             let try_window = if by_window_name {
                 String::new()
             } else {
-                format!(" A session started before agents had names answers to {window}; try that name first.")
+                format!(" A session started before agents had names answers to {legacy_session}; try that name first.")
             };
             return Ok(Some(format!(
                 "{to} did not answer, so your message was not delivered, but the board still \

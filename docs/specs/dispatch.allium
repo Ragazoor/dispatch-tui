@@ -1510,7 +1510,12 @@ rule RetryFresh {
 -- (core.allium: OrchestratorNamesAreUnique), so two of dispatch's own windows
 -- never want the same name. A window outside dispatch can still hold one, an
 -- operator's own window named "ada" say; TmuxWindowNamesAreUnique then
--- refuses the launch and reports it, which is the accepted cost.
+-- refuses the launch and reports it, which is the accepted cost. The same
+-- holds at the other end: a task's teardown kills the window under the name
+-- its row recorded, so an operator's own window given that name after the
+-- agent's window closed is taken for it. Dispatch never opens such a window,
+-- and the operator renaming one to a name the board still shows is the
+-- accepted limit.
 --
 -- Windows opened before this rule keep the names they were opened under,
 -- "task-" + task.id and "epic-" + epic.id (or the older "orch-" + epic.id):

@@ -101,17 +101,20 @@ pub fn launch_orchestrator(
         "-c",
         command.as_str(),
     ];
-    tmux::kill_window_if_present(launch.window, runner)?;
+    // A window left by this orchestrator's last session goes; one under the
+    // same name that is not its own is left for new_window_running to refuse
+    // (`AgentWindowIsNamedAfterItsAgent`).
+    let owner = crate::models::WindowOwner::Epic(launch.epic);
+    if tmux::window_is_there(launch.window, runner)?
+        && tmux::window_owner(launch.window, runner)? == Some(owner)
+    {
+        tmux::kill_window(launch.window, runner)?;
+    }
     tmux::new_window_running(launch.window, &dir, &argv, runner)
         .context("failed to open the orchestrator's window")?;
     // `dispatch.allium: AgentPaneCarriesItsOwner`. Best-effort: without the
     // tag only the side-pane toggle and the status-bar hiding miss the window.
-    if let Err(e) = tmux::mark_agent_window(
-        launch.window,
-        None,
-        crate::models::WindowOwner::Epic(launch.epic),
-        runner,
-    ) {
+    if let Err(e) = tmux::mark_agent_window(launch.window, None, owner, runner) {
         tracing::warn!(window = %launch.window, error = %e, "could not tag the orchestrator's pane with its epic");
     }
     tmux::hide_agent_window(launch.window, runner);
@@ -898,6 +901,58 @@ mod tests {
                 "{:?}",
                 runner.recorded_calls()
             );
+        }
+    }
+
+    /// orchestrators.allium: StartOrchestratorSession's guidance. A window under
+    /// the orchestrator's name that its own last session left is closed first;
+    /// one that is not its own is left, and the launch is refused.
+    #[test]
+    fn a_launch_closes_only_its_own_window_under_its_name() {
+        use crate::process::MockProcessRunner;
+
+        for (tag, own) in [("epic:1", true), ("", false), ("epic:2", false)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let claude_json = tmp.path().join(".claude.json");
+            let written = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
+            std::fs::rename(written, &claude_json).unwrap();
+            let dir = tmp.path().join("orchestrators").join("epic-1");
+            let window = TmuxWindow::parse("zlata").unwrap();
+            let mut script = vec![
+                MockProcessRunner::ok_with_stdout(b"zlata\n"), // the window is there
+                MockProcessRunner::ok_with_stdout(format!("%3\t\t{tag}\n").as_bytes()), // its panes
+            ];
+            if own {
+                script.extend([
+                    MockProcessRunner::ok(), // kill-window
+                    MockProcessRunner::ok(), // has_window: the name is free
+                ]);
+            } else {
+                script.push(MockProcessRunner::ok_with_stdout(b"zlata\n")); // has_window: taken
+            }
+            script.extend((0..8).map(|_| MockProcessRunner::ok()));
+            let runner = MockProcessRunner::new(script).with_windows(&["zlata"]);
+
+            let launched = launch_orchestrator(
+                &OrchestratorLaunch {
+                    name: "zlata",
+                    epic: crate::models::EpicId(1),
+                    window: &window,
+                    dir: &dir,
+                    prompt: "go",
+                    claude_json: &claude_json,
+                    resume: false,
+                    model: None,
+                },
+                &runner,
+            );
+
+            let killed = runner
+                .recorded_calls()
+                .iter()
+                .any(|(_, args)| args.first().is_some_and(|a| a == "kill-window"));
+            assert_eq!(killed, own, "tag {tag:?}: {:?}", runner.recorded_calls());
+            assert_eq!(launched.is_ok(), own, "tag {tag:?}: {launched:?}");
         }
     }
 

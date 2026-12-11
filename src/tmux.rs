@@ -822,7 +822,7 @@ pub fn mark_agent_window(
     run_checked_timeout(runner, &args, "set-option").map(drop)
 }
 
-/// Format of an [`owner_at`] listing: the board's mark, then the owner tag.
+/// Format of an [`owner_listing_at`] listing: the board's mark, then the owner tag.
 const OWNER_LISTING_FORMAT: &str = "#{@dispatch_board}\t#{@dispatch_owner}";
 
 /// Panes and the role each carries, as [`pane_roles`] lists them.
@@ -866,14 +866,23 @@ pub fn pane_roles_and_owner(
     Ok((roles, owner))
 }
 
-/// What the window of an already-resolved `target` works for, as
-/// [`pane_roles_and_owner`] reads it; its name, when known, can stand in for a
-/// tag.
-fn owner_at(
-    target: &str,
-    name: Option<&TmuxWindow>,
+/// What `window`, which is live, works for: the owner tag of a pane in it, or
+/// what an older name implies when no pane is tagged; `None` for the board's
+/// window and any window no agent owns.
+pub fn window_owner(
+    window: &TmuxWindow,
     runner: &dyn ProcessRunner,
 ) -> Result<Option<WindowOwner>> {
+    let target = window_target(window.as_str(), runner)?;
+    Ok(owner_listing_at(&target, runner)?.unwrap_or_else(|| window.legacy_owner()))
+}
+
+/// What the panes of an already-resolved `target` say about its owner, as
+/// [`owner_of_listing`] reads them.
+fn owner_listing_at(
+    target: &str,
+    runner: &dyn ProcessRunner,
+) -> Result<Option<Option<WindowOwner>>> {
     // The pane id leads each row: tmux's output is trimmed, and a row that
     // began with an empty board mark would lose its separator.
     let format = format!("#{{pane_id}}\t{OWNER_LISTING_FORMAT}");
@@ -887,7 +896,7 @@ fn owner_at(
         .map(|line| line.split_once('\t').map_or("", |(_, marks)| marks))
         .collect::<Vec<_>>()
         .join("\n");
-    Ok(owner_of_listing(&rows).unwrap_or_else(|| name.and_then(TmuxWindow::legacy_owner)))
+    Ok(owner_of_listing(&rows))
 }
 
 /// The owner a window's pane listing names: `Some(None)` for the board's
@@ -1211,8 +1220,9 @@ fn hide_target(target: &str, runner: &dyn ProcessRunner) -> Result<()> {
 /// when it gives the agent's name back. Cosmetic, so a failure is logged.
 fn follow_name_on_status_bar(target: &str, name: &TmuxWindow, runner: &dyn ProcessRunner) {
     let agent = *name != crate::startup::BOARD_WINDOW_NAME
-        && match owner_at(target, Some(name), runner) {
-            Ok(owner) => owner.is_some(),
+        && match owner_listing_at(target, runner) {
+            Ok(Some(owner)) => owner.is_some(),
+            Ok(None) => name.has_legacy_agent_name(),
             Err(e) => {
                 tracing::warn!(window = %name, error = %e, "could not tell whether the window is an agent's");
                 name.has_legacy_agent_name()

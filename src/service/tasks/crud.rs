@@ -40,7 +40,7 @@ pub(crate) fn peer_message_target_name(to: &str) -> &str {
 /// Parse a native `SendMessage` `to` value as the `task-<id>` name dispatch
 /// gave every session before it named them after their agents
 /// (`session_name_flag` in `src/dispatch/agents.rs`), delegating to
-/// [`TmuxWindow::task_id`](crate::models::TmuxWindow::legacy_task_id), the same parser
+/// [`TmuxWindow::legacy_task_id`](crate::models::TmuxWindow::legacy_task_id), the same parser
 /// tmux window names go through. Still read for a session started before
 /// agents and not resumed since, which keeps the name it began with. `None`
 /// for any value that doesn't match this shape.

@@ -765,7 +765,7 @@ const ACTIONS = {
     const t = current().task;
     t.status = "running"; t.sub = "active"; t.window = true; t.worktree = true;
     t.dispatched = Date.now(); t.age = "now";
-    toast(`Dispatched #${t.id}: worktree .worktrees/${t.id}-${slug(t.title)}, tmux window task-${t.id}`);
+    toast(`Dispatched #${t.id}: worktree .worktrees/${t.id}-${slug(t.title)}, tmux window ${agentOf(t)}`);
     followTask(t.id);
     goal("dispatch");
   },
@@ -995,7 +995,7 @@ function renderDetail() {
     f("Tag", t.tag),
     f("Epic", epic ? `#${epic.id} ${esc(epic.title)}` : "—"),
     f("Worktree", t.worktree ? `~/code/${repoOf(t)}/.worktrees/${t.id}-${slug(t.title)}` : "—"),
-    f("Tmux window", t.window ? `task-${t.id}` : "—"),
+    f("Tmux window", t.window ? agentOf(t) : "—"),
     f("Pull request", t.pr ? `github.com/acme/${repoOf(t)}/pull/${t.pr}` : "—"),
     `<p>${esc(describe(t))}</p>`,
   ].join("");
@@ -1054,10 +1054,14 @@ function renderAgent() {
       `<span class="k" data-key="Prefix+Space">[<b>Prefix+Space</b>] back to board</span> — your tmux prefix is usually <b>Ctrl+b</b>, so press Ctrl+b, then Space.`);
 }
 
+// An agent's window carries the agent's name.
+const AGENT_NAMES = ["ada", "bruno", "cleo", "dario", "elin", "farah", "gaelle", "hugo"];
+function agentOf(t) { return AGENT_NAMES[t.id % AGENT_NAMES.length]; }
+
 function renderTmux() {
   const live = [...tasks.values()].filter(t => t.window);
   const wins = [`<span class="win ${state.agent ? "" : "cur"}">0:TUI</span>`]
-    .concat(live.slice(0, 6).map((t, i) => `<span class="win ${state.agent === t.id ? "cur" : ""}">${i + 1}:task-${t.id}</span>`));
+    .concat(live.slice(0, 6).map((t, i) => `<span class="win ${state.agent === t.id ? "cur" : ""}">${i + 1}:${agentOf(t)}</span>`));
   if (live.length > 6) wins.push(`<span>+${live.length - 6} more</span>`);
   $("t-tmux").innerHTML = `<span class="sess">dispatch</span>${wins.join("")}`;
 }

@@ -596,7 +596,17 @@ rule StartOrchestratorSession {
         -- window it opened: the row records the window it holds, so the board
         -- finds it and ends it by that name, and the next start opens under
         -- the orchestrator's name. Its pane carries the owner tag
-        -- "epic:<epic id>" (dispatch.allium: AgentPaneCarriesItsOwner).
+        -- "epic:<epic id>" (dispatch.allium: AgentPaneCarriesItsOwner). The
+        -- tag is best-effort here: a window the board could not tag still
+        -- runs the session, and only the side-pane toggle and the status-bar
+        -- hiding miss it. A task's launch instead rolls its window back,
+        -- because OneWindowPerTask reads the tag.
+        --
+        -- A window under the orchestrator's name that this orchestrator's
+        -- last session left (its pane tagged "epic:<epic id>") is closed
+        -- before the new one opens. One under that name that is not its own
+        -- is left alone, and the start fails as TmuxWindowNamesAreUnique
+        -- says.
         --
         -- Once the window is open and claude was sent to it, the board
         -- splits the orchestrator's pane into it (OrchestratorWindowOpened;

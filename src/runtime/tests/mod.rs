@@ -388,6 +388,30 @@ async fn a_board_that_gives_back_an_agent_windows_name_hides_it_again() {
     );
 }
 
+/// The same for the oldest orchestrator name, `orch-<id>`, with no tagged
+/// pane: it is an agent window by its name.
+#[tokio::test]
+async fn a_board_that_gives_back_an_old_orch_name_hides_it_again() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                        // unbind j
+        MockProcessRunner::ok(),                        // unbind C-t
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
+        MockProcessRunner::ok(),                        // rename_window: has_window("orch-3")
+        MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: no tag
+        MockProcessRunner::ok(),                        // set-option (hide)
+    ])
+    .with_windows(&[TUI_WINDOW_NAME.as_str()]);
+    tear_down_tmux_on_termination(&wired(Some("orch-3")), &mock);
+    let calls = mock.recorded_calls();
+    assert_eq!(
+        calls[7].1,
+        vec!["set-option", "-w", "-t", "%7", "window-status-format", ""],
+        "{calls:?}"
+    );
+}
+
 /// The same for a window named after its agent: its tagged agent pane makes
 /// it an agent's window (dispatch.allium: AgentPaneCarriesItsOwner).
 #[tokio::test]
