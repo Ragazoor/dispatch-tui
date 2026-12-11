@@ -462,13 +462,10 @@ pub(crate) fn with_pane_terminal<T>(
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
     let _alt_screen = AlternateScreenGuard;
-    let mut terminal = Terminal::new(CrosstermBackend::new(stdout))?;
+    let mut terminal =
+        crate::quiet_terminal::QuietTerminal::new(Terminal::new(CrosstermBackend::new(stdout))?);
 
-    let result = body(&mut terminal);
-
-    terminal.show_cursor()?;
-
-    result
+    body(&mut terminal)
 }
 
 /// Give the terminal back as the guards below do on an ordinary exit, from a

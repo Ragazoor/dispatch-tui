@@ -750,7 +750,7 @@ pub async fn run_tui(
 
     let result = run_loop(
         &mut app,
-        &mut terminal,
+        &mut *terminal,
         &mut key_rx,
         &mut msg_rx,
         &mut mcp_notify_rx,

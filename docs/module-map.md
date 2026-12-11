@@ -124,6 +124,7 @@ lifecycle (`managed_store.rs`), generated `bindings/` and snapshot tooling.
 | `src/env.rs` | `env_var(name)`: an environment variable, unset or non-UTF-8 reading as `None` |
 | `src/patterns.rs` | `hardcoded_regex(pattern)`: compile a regex literal from the source, panicking on a bad one |
 | `src/notify.rs` | `notify(tx, msg)`: a channel send that drops the message once the receiver has shut down |
+| `src/quiet_terminal.rs` | `QuietTerminal`: a ratatui `Terminal` that shows the cursor when dropped and never runs ratatui's own drop, whose `eprintln!` panics on a terminal that hung up. The board and the pane renderers draw through it |
 | `src/unpoisoned.rs` | `Unpoisoned`/`RwUnpoisoned`: take a `Mutex` or `RwLock` even when a panicking thread poisoned it |
 | `src/backoff.rs` | Exponential backoff shared by the PR poller and the board's store connection |
 | `src/board_event.rs` | `BoardEvent`, the change notifications the MCP server and feed runner send the board runtime |

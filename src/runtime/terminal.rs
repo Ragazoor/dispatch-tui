@@ -1,6 +1,7 @@
 //! The board's terminal: taking it over, handing it back, and who holds it
 //! when a signalled exit ends the process.
 
+use crate::quiet_terminal::QuietTerminal;
 use crate::unpoisoned::Unpoisoned;
 use anyhow::Result;
 use crossterm::{
@@ -17,11 +18,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// Take over the terminal: raw mode, alternate screen, focus events.
-pub(super) fn enter_tui_terminal() -> Result<Terminal<CrosstermBackend<io::Stdout>>> {
+pub(super) fn enter_tui_terminal() -> Result<QuietTerminal<CrosstermBackend<io::Stdout>>> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableFocusChange)?;
-    Ok(Terminal::new(CrosstermBackend::new(stdout))?)
+    Ok(QuietTerminal::new(Terminal::new(CrosstermBackend::new(
+        stdout,
+    ))?))
 }
 
 /// Undo [`enter_tui_terminal`] on `out`, for a quit and a signalled exit

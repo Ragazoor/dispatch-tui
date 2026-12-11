@@ -3221,6 +3221,9 @@ surface BoardLifecycle {
         -- connection before that stop
         -- (CloseTheStoreConnectionWhenTheBoardExits). A signalled exit, which
         -- hands it back last, still ends the process with its success status.
+        -- Nothing on the way out reports a failed hand-back to the dead
+        -- terminal, the terminal library's own last cursor restore included:
+        -- a write there fails, and a failed report would end the exit early.
         -- An exit the process cannot run (SIGKILL, a crash, power loss)
         -- raises no BoardExited; see AnOrphanedManagedStoreIsAdoptedNotBounded.
 }
