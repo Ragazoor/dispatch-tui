@@ -1,6 +1,7 @@
 //! epic-pane.allium: BoardEpicPaneView. The board answers an orchestrator's
 //! pane with its epic's open work by stage, unnarrowed by the board filter.
 
+use super::pane_filter::{ids, orchestrator_of, save};
 use super::*;
 use crate::hooks::wire::EpicPaneView;
 use crate::models::{EpicId, EpicPaneStage, TaskId};
@@ -86,12 +87,6 @@ async fn an_epic_the_board_does_not_hold_has_no_title_and_no_rows() {
 
 // -- epic-pane.allium: AgentsAreTheSubtreesAgents (E5) ------------------------
 
-fn sorted_ids(agents: &[crate::hooks::wire::PaneAgent]) -> Vec<TaskId> {
-    let mut ids: Vec<_> = agents.iter().map(|a| a.id).collect();
-    ids.sort();
-    ids
-}
-
 #[tokio::test]
 async fn the_agents_view_lists_only_the_subtrees_task_agents() {
     let state = test_state().await;
@@ -124,25 +119,19 @@ async fn the_agents_view_lists_only_the_subtrees_task_agents() {
 
     let view = epic_pane_view_for(&state, root.id).await;
 
-    assert_eq!(
-        sorted_ids(&view.agents.live_agents),
-        vec![in_root, in_deeper]
-    );
-    assert_eq!(
-        sorted_ids(&view.agents.detached_agents),
-        vec![detached_in_sub]
-    );
+    assert_eq!(ids(&view.agents.live_agents), vec![in_root, in_deeper]);
+    assert_eq!(ids(&view.agents.detached_agents), vec![detached_in_sub]);
 }
 
 #[tokio::test]
 async fn the_agents_view_lists_the_subtrees_orchestrators_only() {
     let state = test_state().await;
-    let own = super::pane_filter::orchestrator_of(&state, "Own", None, true).await;
-    let _other = super::pane_filter::orchestrator_of(&state, "Other", None, true).await;
+    let own = orchestrator_of(&state, "Own", None, true).await;
+    let _other = orchestrator_of(&state, "Other", None, true).await;
 
     let view = epic_pane_view_for(&state, own.id).await;
 
-    let mut epics: Vec<EpicId> = view
+    let epics: Vec<EpicId> = view
         .agents
         .orchestrators
         .iter()
@@ -154,7 +143,7 @@ async fn the_agents_view_lists_the_subtrees_orchestrators_only() {
 #[tokio::test]
 async fn the_board_filter_does_not_narrow_the_agents_view() {
     let state = test_state().await;
-    let root = super::pane_filter::orchestrator_of(&state, "Root", None, true).await;
+    let root = orchestrator_of(&state, "Root", None, true).await;
     let sub = state
         .db_write()
         .create_epic("Sub", "", Some(root.id))
@@ -162,18 +151,14 @@ async fn the_board_filter_does_not_narrow_the_agents_view() {
         .unwrap();
     let live = create_running_task_with_window_in(&state, "/dropped", Some(sub.id)).await;
     let detached = detached_in(&state, "/dropped", Some(root.id)).await;
-    for (key, value) in [
-        ("hidden_epics", format!("[{}]", root.id.0)),
-        ("repo_filter", r#"["/dropped"]"#.to_string()),
-        ("repo_filter_mode", "exclude".to_string()),
-    ] {
-        state.db.set_setting_string(key, &value).await.unwrap();
-    }
+    save(&state, "hidden_epics", &format!("[{}]", root.id.0)).await;
+    save(&state, "repo_filter", r#"["/dropped"]"#).await;
+    save(&state, "repo_filter_mode", "exclude").await;
 
     let view = epic_pane_view_for(&state, root.id).await;
 
-    assert_eq!(sorted_ids(&view.agents.live_agents), vec![live]);
-    assert_eq!(sorted_ids(&view.agents.detached_agents), vec![detached]);
+    assert_eq!(ids(&view.agents.live_agents), vec![live]);
+    assert_eq!(ids(&view.agents.detached_agents), vec![detached]);
     assert_eq!(view.agents.orchestrators.len(), 1, "{:?}", view.agents);
     assert_eq!(view.agents.hidden_agents, 0);
     assert_eq!(view.agents.hidden_detached_agents, 0);
@@ -187,11 +172,7 @@ async fn an_unreadable_hide_list_is_not_reported_by_the_agents_view() {
         .create_epic("Root", "", None)
         .await
         .unwrap();
-    state
-        .db
-        .set_setting_string("hidden_epics", "{")
-        .await
-        .unwrap();
+    save(&state, "hidden_epics", "{").await;
 
     let view = epic_pane_view_for(&state, root.id).await;
 

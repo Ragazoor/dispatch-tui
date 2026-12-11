@@ -23,7 +23,7 @@ use crate::hooks::wire::{
     PaneResumeAnswer, PaneResumeRequest, PaneTask, PaneView, PaneViewRequest, Question,
 };
 use crate::mcp::{trajectory, BackgroundWrite, McpState};
-use crate::models::{HookEventKind, TaskId, TaskStatus};
+use crate::models::{EpicId, HookEventKind, Task, TaskId, TaskStatus};
 use crate::service::ServiceError;
 
 /// The reminder the gate blocks a task's first PR-creation attempt with.
@@ -207,7 +207,7 @@ enum AgentsScope {
     Board,
     /// An orchestrator's pane: the agents of this epic's subtree, unnarrowed
     /// by the board's filter (epic-pane.allium: AgentsAreTheSubtreesAgents).
-    Subtree(crate::models::EpicId),
+    Subtree(EpicId),
 }
 
 /// The agents half of a pane's answer, with no task.
@@ -231,7 +231,8 @@ async fn agents_view(state: &McpState, scope: AgentsScope) -> PaneView {
             detached_tasks.retain(|t| filter.admits(t, &hidden));
             let hidden_detached_agents = detached_before - detached_tasks.len();
             let hidden_agents = live_before - live_tasks.len() + hidden_detached_agents;
-            let orchestrators = listed_orchestrators(orchestrators, &state.host_id, &hidden);
+            let orchestrators =
+                listed_orchestrators(orchestrators, &state.host_id, |e| !hidden.contains(&e));
             (
                 hidden_agents,
                 hidden_detached_agents,
@@ -241,16 +242,11 @@ async fn agents_view(state: &McpState, scope: AgentsScope) -> PaneView {
         }
         AgentsScope::Subtree(root) => {
             let subtree = crate::models::epics::descendant_epic_ids(root, &epics);
-            let in_subtree =
-                |t: &crate::models::Task| t.epic_id.is_some_and(|e| subtree.contains(&e));
+            let in_subtree = |t: &Task| t.epic_id.is_some_and(|e| subtree.contains(&e));
             live_tasks.retain(in_subtree);
             detached_tasks.retain(in_subtree);
-            let mut orchestrators = listed_orchestrators(
-                orchestrators,
-                &state.host_id,
-                &std::collections::HashSet::new(),
-            );
-            orchestrators.retain(|(_, o)| subtree.contains(&o.epic_id));
+            let orchestrators =
+                listed_orchestrators(orchestrators, &state.host_id, |e| subtree.contains(&e));
             (0, 0, false, orchestrators)
         }
     };
@@ -320,16 +316,16 @@ async fn agents_view(state: &McpState, scope: AgentsScope) -> PaneView {
 }
 
 /// `OrchestratorsAreThisMachinesLiveOnes` (`docs/specs/agent-tree.allium`):
-/// the orchestrators on `host` with a window, each with it, whose epic is not
-/// in `hidden` (the epic hide-list's closure). An orchestrator has no repo for
-/// the repo filter to judge.
+/// the orchestrators on `host` with a window, each with it, whose epic
+/// `admits` lets through. An orchestrator has no repo for the repo filter to
+/// judge.
 pub(super) fn listed_orchestrators(
     all: Vec<crate::models::Orchestrator>,
     host: &str,
-    hidden: &std::collections::HashSet<crate::models::EpicId>,
+    admits: impl Fn(EpicId) -> bool,
 ) -> Vec<(crate::models::TmuxWindow, crate::models::Orchestrator)> {
     all.into_iter()
-        .filter(|o| o.host == host && !hidden.contains(&o.epic_id))
+        .filter(|o| o.host == host && admits(o.epic_id))
         .filter_map(|o| Some((o.tmux_window.clone()?, o)))
         .collect()
 }

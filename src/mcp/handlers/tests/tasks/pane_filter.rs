@@ -16,13 +16,13 @@ async fn pane_view_for(state: &Arc<McpState>, task_id: TaskId) -> PaneView {
     view
 }
 
-fn ids(agents: &[PaneAgent]) -> Vec<TaskId> {
+pub(super) fn ids(agents: &[PaneAgent]) -> Vec<TaskId> {
     let mut ids: Vec<_> = agents.iter().map(|a| a.id).collect();
     ids.sort();
     ids
 }
 
-async fn save(state: &Arc<McpState>, key: &str, value: &str) {
+pub(super) async fn save(state: &Arc<McpState>, key: &str, value: &str) {
     state.db.set_setting_string(key, value).await.unwrap();
 }
 
@@ -272,7 +272,7 @@ fn another_machines_orchestrator_is_not_listed() {
     let listed = crate::mcp::handlers::hooks::listed_orchestrators(
         vec![orchestrator("here", 1), orchestrator("there", 2)],
         "here",
-        &std::collections::HashSet::new(),
+        |_| true,
     );
     let epics: Vec<_> = listed.iter().map(|(_, o)| o.epic_id.0).collect();
     assert_eq!(epics, vec![1]);
