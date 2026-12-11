@@ -1,11 +1,13 @@
 //! The board orchestrator's row and its log (`core.allium:
 //! BoardOrchestrator`, `BoardLogEntry`, `BoardLogKind`).
 
+use std::collections::{BTreeMap, HashSet};
+
 use chrono::{DateTime, Utc};
 
 use crate::define_str_enum;
 
-use super::{EpicId, TmuxWindow};
+use super::{Epic, EpicId, TmuxWindow};
 
 /// `core.allium: BoardOrchestrator`: the board orchestrator of one machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +32,119 @@ impl BoardOrchestrator {
     /// operator opens it (`board-orchestrator.allium: board_is_down`).
     pub fn is_down(&self) -> bool {
         !self.is_live() && self.restarted_once && self.session_died
+    }
+
+    /// What the operator and its reads see of it (`board_state`, B15).
+    pub fn state(&self) -> &'static str {
+        if self.is_live() {
+            "live"
+        } else if self.is_down() {
+            "down"
+        } else {
+            "resting"
+        }
+    }
+}
+
+/// `board-orchestrator.allium: is_candidate`, given that a task of `epic`
+/// itself is marked ready: no switch of this machine (`switched`) covers
+/// it, and this machine does not hide it (`hidden`, the hide-list's
+/// closure).
+pub fn is_candidate(
+    epic: EpicId,
+    switched: &HashSet<EpicId>,
+    hidden: &HashSet<EpicId>,
+    epics: &[Epic],
+) -> bool {
+    !hidden.contains(&epic)
+        && !super::epic_path(epic, epics)
+            .iter()
+            .any(|id| switched.contains(id))
+}
+
+/// The candidate epics, oldest ready first (`oldest_ready`). `ready` is
+/// each ready task's own epic and when it was marked.
+pub fn candidate_epics(
+    ready: &[(EpicId, DateTime<Utc>)],
+    switched: &HashSet<EpicId>,
+    hidden: &HashSet<EpicId>,
+    epics: &[Epic],
+) -> Vec<EpicId> {
+    let mut oldest: BTreeMap<EpicId, DateTime<Utc>> = BTreeMap::new();
+    for (epic, at) in ready {
+        if is_candidate(*epic, switched, hidden, epics) {
+            let entry = oldest.entry(*epic).or_insert(*at);
+            *entry = (*entry).min(*at);
+        }
+    }
+    let mut out: Vec<_> = oldest.into_iter().collect();
+    out.sort_by(|a, b| a.1.cmp(&b.1).then(a.0 .0.cmp(&b.0 .0)));
+    out.into_iter().map(|(epic, _)| epic).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::EpicBuilder;
+
+    fn at(s: &str) -> DateTime<Utc> {
+        s.parse().unwrap()
+    }
+
+    /// is_candidate: a ready task in a sub-epic makes the sub-epic the
+    /// candidate; a switch on it or above it, or a hide, rules it out.
+    #[test]
+    fn candidates_are_uncovered_unhidden_epics_oldest_ready_first() {
+        let epics = [
+            EpicBuilder::new(1).build(),
+            EpicBuilder::new(2).parent(Some(1)).build(),
+            EpicBuilder::new(3).build(),
+            EpicBuilder::new(4).build(),
+            EpicBuilder::new(5).build(),
+        ];
+        let ready = [
+            (EpicId(3), at("2026-12-10T12:00:00Z")),
+            (EpicId(2), at("2026-12-10T11:00:00Z")),
+            (EpicId(3), at("2026-12-10T09:00:00Z")),
+            (EpicId(4), at("2026-12-10T08:00:00Z")),
+            (EpicId(5), at("2026-12-10T07:00:00Z")),
+        ];
+        let switched: HashSet<EpicId> = [EpicId(4)].into();
+        let hidden: HashSet<EpicId> = [EpicId(5)].into();
+
+        assert_eq!(
+            candidate_epics(&ready, &switched, &hidden, &epics),
+            vec![EpicId(3), EpicId(2)]
+        );
+        let above: HashSet<EpicId> = [EpicId(1)].into();
+        assert!(!is_candidate(EpicId(2), &above, &hidden, &epics));
+    }
+
+    #[test]
+    fn the_state_word_follows_the_row() {
+        let row = BoardOrchestrator {
+            id: 1,
+            host: "h".into(),
+            name: "ines".into(),
+            tmux_window: None,
+            started_at: None,
+            restarted_once: false,
+            session_died: false,
+            last_turn_at: None,
+            operator_opened: false,
+        };
+        assert_eq!(row.state(), "resting");
+        let down = BoardOrchestrator {
+            restarted_once: true,
+            session_died: true,
+            ..row.clone()
+        };
+        assert_eq!(down.state(), "down");
+        let live = BoardOrchestrator {
+            tmux_window: TmuxWindow::parse("ines"),
+            ..row
+        };
+        assert_eq!(live.state(), "live");
     }
 }
 

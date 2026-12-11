@@ -981,7 +981,9 @@ rule CreateTaskViaMcp {
     -- (live, down when its restart is spent, resting otherwise), the epic
     -- orchestrators of this machine with their epic and state, and the open
     -- items of this machine, each with its id, epic (or "own"), task, whether
-    -- it is answered, and its about quoted as data. Before the row exists it
+    -- it is answered, and its about quoted as data, then the candidates
+    -- (board-orchestrator.allium: is_candidate) by epic, oldest ready first.
+    -- Before the row exists it
     -- says so and that the board creates it at its next check.
     -- board-orchestrator-log_search reads its log, newest first, with before
     -- and limit as orchestrator-log_search takes them. board-orchestrator_open

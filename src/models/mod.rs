@@ -77,7 +77,9 @@ pub use board_orchestrator::{
 };
 
 mod board_agent;
-pub use board_agent::{BoardLogEntry, BoardLogKind, BoardOrchestrator};
+pub use board_agent::{
+    candidate_epics, is_candidate, BoardLogEntry, BoardLogKind, BoardOrchestrator,
+};
 pub mod epic_pane;
 pub use epic_pane::{
     epic_pane_rows, EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer, EpicPaneRow,

@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
-use crate::models::{orchestrator_state, BoardLogEntry, BoardOrchestrator};
+use crate::models::{orchestrator_state, BoardLogEntry};
 
 use super::types::{
     deserialize_optional_flexible_i64, deserialize_optional_limit, parse_args,
@@ -23,16 +23,6 @@ const LOG_PAGE: usize = 50;
 
 fn text(id: Option<Value>, text: String) -> JsonRpcResponse {
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
-}
-
-fn state_word(b: &BoardOrchestrator) -> &'static str {
-    if b.is_live() {
-        "live"
-    } else if b.is_down() {
-        "down"
-    } else {
-        "resting"
-    }
 }
 
 /// The answer when this machine has no row yet.
@@ -70,7 +60,7 @@ pub(super) async fn handle_read(
     let mut out = vec![format!(
         "Board orchestrator {} of this machine ({host}): {}.",
         board.name,
-        state_word(&board)
+        board.state()
     )];
     out.push(String::new());
     out.push("Epic orchestrators of this machine (agent, epic, state):".to_string());
@@ -118,7 +108,57 @@ pub(super) async fn handle_read(
             i.id, i.about
         ));
     }
+    out.push(String::new());
+    out.push(
+        "Candidates: epics with a task marked ready that no switch of this machine covers, oldest ready first:"
+            .to_string(),
+    );
+    let candidates = candidates(state, &host, &epics, &tasks).await;
+    if candidates.is_empty() {
+        out.push("- none".to_string());
+    }
+    for epic in candidates {
+        let title = epics
+            .iter()
+            .find(|e| e.id == epic)
+            .map(|e| e.title.as_str())
+            .unwrap_or_default();
+        out.push(format!("- epic #{} {title:?}", epic.0));
+    }
     text(id, out.join("\n"))
+}
+
+/// `board-orchestrator.allium: is_candidate`, read from the store.
+async fn candidates(
+    state: &McpState,
+    host: &str,
+    epics: &[crate::models::Epic],
+    tasks: &[crate::models::Task],
+) -> Vec<crate::models::EpicId> {
+    let (ready, orchestrations, hide_list) = tokio::join!(
+        state.db.ready_task_ids(),
+        state.db.list_epic_orchestrations(),
+        super::hidden::HiddenHere::load(state)
+    );
+    let switched = orchestrations
+        .into_iter()
+        .filter(|o| o.host == host)
+        .map(|o| o.epic_id)
+        .collect();
+    let hidden = epics
+        .iter()
+        .map(|e| e.id)
+        .filter(|e| hide_list.hides_epic(*e).is_some())
+        .collect();
+    let mut marked = Vec::new();
+    for task in tasks.iter().filter(|t| ready.contains(&t.id)) {
+        let (Some(epic), Ok(Some(mark))) = (task.epic_id, state.db.ready_mark(task.id).await)
+        else {
+            continue;
+        };
+        marked.push((epic, mark.marked_at));
+    }
+    crate::models::candidate_epics(&marked, &switched, &hidden, epics)
 }
 
 #[derive(Deserialize)]

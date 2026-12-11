@@ -36,12 +36,9 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
     let down = s
         .orchestrators
         .iter()
-        .filter(|o| o.host == host)
-        .filter(|o| {
-            let subtree = crate::models::epics::subtree_tasks(o.epic_id, &s.epics, &s.tasks);
-            crate::models::orchestrator_state(o, &subtree, &s.items, hidden.contains(&o.epic_id))
-                == "down"
-        })
+        // Down for good: its one restart is spent, so nothing starts it
+        // until someone does (`OrchestratorThatKeepsDyingWaitsForTheOperator`).
+        .filter(|o| o.host == host && !o.is_live() && o.restarted_once && o.session_died)
         .map(|o| o.epic_id)
         .collect();
     let summaries = s
@@ -55,17 +52,12 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
         })
         .collect();
     let switched: HashSet<EpicId> = s.orchestrations.iter().map(|o| o.epic_id).collect();
-    let covered = |epic: EpicId| {
-        crate::models::epic_path(epic, &s.epics)
-            .iter()
-            .any(|id| switched.contains(id))
-    };
     let ready_uncovered = s
         .tasks
         .iter()
         .filter(|t| s.ready.contains(&t.id))
         .filter_map(|t| t.epic_id.map(|e| (e, t.id)))
-        .filter(|(e, _)| !covered(*e) && !hidden.contains(e))
+        .filter(|(e, _)| crate::models::is_candidate(*e, &switched, hidden, &s.epics))
         .collect();
     BoardSeen {
         open_items,
@@ -125,6 +117,48 @@ pub(in crate::runtime::orchestrator_host) const BOARD_RESTARTED: &str =
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::Orchestrator;
+
+    fn orchestrator(epic: i64, restarted_once: bool, session_died: bool) -> Orchestrator {
+        Orchestrator {
+            id: epic,
+            epic_id: EpicId(epic),
+            host: "laptop".into(),
+            name: format!("o{epic}"),
+            tmux_window: None,
+            started_at: None,
+            restarted_once,
+            session_died,
+            last_turn_at: None,
+        }
+    }
+
+    /// An epic orchestrator waiting for its first start, or for its one
+    /// restart, is not down; only one whose restart is spent is.
+    #[test]
+    fn only_a_spent_restart_reads_as_down() {
+        let s = OrchestratorTickInputs {
+            orchestrations: Vec::new(),
+            orchestrators: vec![
+                orchestrator(1, false, false),
+                orchestrator(2, false, true),
+                orchestrator(3, true, true),
+            ],
+            epics: Vec::new(),
+            tasks: Vec::new(),
+            hidden_epics: None,
+            items: Vec::new(),
+            ready: HashSet::new(),
+            changes: Vec::new(),
+            log: Default::default(),
+            requests: Vec::new(),
+            board_orchestrator: None,
+        };
+        assert_eq!(
+            board_seen("laptop", &s, &HashSet::new()).down,
+            [EpicId(3)].into()
+        );
+    }
 
     #[test]
     fn nothing_changed_is_no_event() {

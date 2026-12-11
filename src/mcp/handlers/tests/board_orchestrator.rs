@@ -302,3 +302,55 @@ async fn its_name_as_a_task_or_an_epic_is_refused_as_what_it_is() {
         );
     }
 }
+
+/// BoardOrchestratorReadsViaMcp: the candidates, oldest ready first; an
+/// epic this machine switched on is none.
+#[tokio::test]
+async fn the_read_lists_the_candidates_oldest_ready_first() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let db = state.db_write();
+    let mut epics = Vec::new();
+    for title in ["Switched", "Later", "Earlier"] {
+        let epic = db.create_epic(title, "", None).await.unwrap().id;
+        let task = db
+            .create_task(
+                crate::models::CreateTaskRequest {
+                    epic_id: Some(epic),
+                    ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap();
+        epics.push((epic, task));
+    }
+    db.switch_orchestrator_on(epics[0].0, None, None)
+        .await
+        .unwrap();
+    for (_, task) in [epics[0], epics[2], epics[1]] {
+        db.mark_task_ready(task, crate::models::ReadyMarker::Operator, None)
+            .await
+            .unwrap();
+    }
+
+    let t = text_of(
+        &tool_as(
+            &state,
+            "board-orchestrator_read",
+            json!({}),
+            CallerIdentity::BoardOrchestrator(name),
+        )
+        .await,
+    );
+
+    let candidates = t.split("Candidates").nth(1).expect(&t);
+    assert_eq!(
+        candidates.lines().skip(1).collect::<Vec<_>>(),
+        vec![
+            format!("- epic #{} \"Earlier\"", epics[2].0 .0),
+            format!("- epic #{} \"Later\"", epics[1].0 .0),
+        ],
+        "{t}"
+    );
+}

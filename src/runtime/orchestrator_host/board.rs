@@ -16,6 +16,9 @@ mod wake;
 pub(super) enum BoardAction {
     /// Create the row: this machine has none yet.
     Ensure,
+    /// Write the operator's open again: the window it asked for went in the
+    /// same tick, and the loss cleared the open.
+    Open,
     /// The recorded window is gone: the session died.
     WindowLost(BoardOrchestrator),
     /// Start a session for a wanted board orchestrator.
@@ -42,12 +45,27 @@ pub(super) fn wanted_board(board: &BoardOrchestrator) -> bool {
     board.operator_opened
 }
 
+/// B30: whether a start resumes the conversation the board orchestrator
+/// last held, `holds` saying Claude Code keeps one. After a death it starts
+/// fresh, unless the operator opened it since and the session that died had
+/// completed a turn: a conversation that ends its session before its first
+/// turn is not resumed again.
+pub(super) fn resumes_conversation(b: &BoardOrchestrator, holds: bool) -> bool {
+    let worked = b
+        .last_turn_at
+        .zip(b.started_at)
+        .is_some_and(|(turn, start)| turn >= start);
+    holds && (!b.session_died || (b.operator_opened && worked))
+}
+
 /// Decide this tick's actions for this machine's board orchestrator.
 /// `windows` is every tmux window name on this machine, or `None` when tmux
 /// could not be asked or was not asked: then no window counts as lost.
+/// `opened_now`: the operator's open this tick is to be served.
 pub(super) fn plan_board_orchestrator(
     board: Option<&BoardOrchestrator>,
     windows: Option<&HashSet<String>>,
+    opened_now: bool,
 ) -> Vec<BoardAction> {
     let Some(board) = board else {
         return vec![BoardAction::Ensure];
@@ -60,17 +78,25 @@ pub(super) fn plan_board_orchestrator(
     let died = board.session_died || lost;
     // The loss ends the operator's open (`BoardOrchestratorWindowGone`), which
     // this tick's row does not show yet.
-    let wanted = wanted_board(board) && !lost;
+    let opened = (board.operator_opened && !lost) || opened_now;
+    let wanted = (wanted_board(board) && !lost) || opened_now;
     let mut actions = Vec::new();
     if lost {
         actions.push(BoardAction::WindowLost(board.clone()));
+        if opened_now {
+            actions.push(BoardAction::Open);
+        }
     }
+    // An open resets the restart allowance (`OperatorOpensTheBoardOrchestrator`).
+    let restarted_once = board.restarted_once && !(opened_now && lost);
     if wanted && !live {
-        if board.restarted_once && died {
+        if restarted_once && died {
             actions.push(BoardAction::GiveUp(board.clone()));
         } else {
             actions.push(BoardAction::Start(BoardOrchestrator {
                 session_died: died,
+                operator_opened: opened,
+                restarted_once,
                 ..board.clone()
             }));
         }
@@ -103,12 +129,14 @@ impl OrchestratorHost {
             }
             None => None,
         };
+        let opened_now = self.opener.board_taken();
         let mut started = false;
         let mut acted = false;
-        for action in plan_board_orchestrator(board, windows.as_ref()) {
-            started |= matches!(action, BoardAction::Start(_));
+        let mut lost = false;
+        for action in plan_board_orchestrator(board, windows.as_ref(), opened_now) {
+            lost |= matches!(action, BoardAction::WindowLost(_));
             acted = true;
-            self.apply_board(action, snapshot, hidden).await;
+            started |= self.apply_board(action, snapshot, hidden).await;
         }
         match board {
             Some(b) if b.is_live() && !acted => self.wake_board(b, snapshot, hidden).await,
@@ -119,11 +147,11 @@ impl OrchestratorHost {
                 };
             }
         }
-        if !self.opener.board_taken() {
+        if !opened_now {
             return;
         }
         let shown = match board {
-            Some(b) if started || b.is_live() => TmuxWindow::parse(&b.name),
+            Some(b) if started || (b.is_live() && !lost) => TmuxWindow::parse(&b.name),
             _ => None,
         };
         match shown {
@@ -183,17 +211,23 @@ impl OrchestratorHost {
         }
     }
 
+    /// Apply one action; `true` for a session that started.
     async fn apply_board(
         &self,
         action: BoardAction,
         snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
-    ) {
+    ) -> bool {
         let db = &self.database;
         match action {
             BoardAction::Ensure => {
                 if let Err(e) = db.ensure_board_orchestrator().await {
                     self.failed(format!("Could not create the board orchestrator: {e:#}"));
+                }
+            }
+            BoardAction::Open => {
+                if let Err(e) = db.open_board_orchestrator().await {
+                    self.failed(format!("Could not open the board orchestrator: {e:#}"));
                 }
             }
             BoardAction::WindowLost(b) => {
@@ -205,7 +239,7 @@ impl OrchestratorHost {
                     ));
                 }
             }
-            BoardAction::Start(b) => self.start_board_session(&b, snapshot, hidden).await,
+            BoardAction::Start(b) => return self.start_board_session(&b, snapshot, hidden).await,
             BoardAction::End(b) => {
                 if let Some(window) = b.tmux_window.clone() {
                     if let Err(e) = self.close_window(window).await {
@@ -213,7 +247,7 @@ impl OrchestratorHost {
                             "Could not close board orchestrator {}'s window: {e:#}",
                             b.name
                         ));
-                        return;
+                        return false;
                     }
                 }
                 if let Err(e) = db.end_board_orchestrator_session(false).await {
@@ -232,6 +266,7 @@ impl OrchestratorHost {
                 }
             }
         }
+        false
     }
 
     async fn start_board_session(
@@ -239,7 +274,7 @@ impl OrchestratorHost {
         b: &BoardOrchestrator,
         snapshot: &store::OrchestratorTickInputs,
         hidden: &HashSet<EpicId>,
-    ) {
+    ) -> bool {
         let db = &self.database;
         let failed = |why: &str| {
             self.failed(format!(
@@ -250,16 +285,16 @@ impl OrchestratorHost {
         // The store records the session under its name.
         let Some(window) = TmuxWindow::parse(&b.name) else {
             failed("its name cannot name a tmux window");
-            return;
+            return false;
         };
         let dir = crate::dispatch::board_orchestrator_dir(&self.data_dir);
-        // A session that died may have died of its conversation; the next one
-        // starts fresh (`StartBoardOrchestratorSession`, B30).
-        let resume =
-            !b.session_died && crate::dispatch::holds_a_conversation(&self.claude_json, &dir);
+        let resume = resumes_conversation(
+            b,
+            crate::dispatch::holds_a_conversation(&self.claude_json, &dir),
+        );
         if let Err(e) = db.start_board_orchestrator_session(resume).await {
             failed(&format!("the store refused the start: {e:#}"));
-            return;
+            return false;
         }
         let prompt = self.board_prompt(b, snapshot, hidden).await;
         let runner = self.runner.clone();
@@ -279,7 +314,7 @@ impl OrchestratorHost {
             )
         })
         .await;
-        let Err(e) = launched else { return };
+        let Err(e) = launched else { return true };
         failed(&format!("{e:#}"));
         if let Err(e) = db.end_board_orchestrator_session(true).await {
             self.failed(format!(
@@ -287,6 +322,7 @@ impl OrchestratorHost {
                 b.name
             ));
         }
+        false
     }
 }
 
