@@ -48,36 +48,6 @@ async fn the_board_orchestrator_reads() {
 }
 
 #[tokio::test]
-async fn every_write_that_is_not_its_own_refuses_the_board_orchestrator() {
-    let state = test_state().await;
-    let name = board_orchestrator(&state).await;
-
-    for (tool, arguments) in [
-        ("task_create", json!({ "title": "t", "epic_id": null })),
-        ("task_update", json!({ "task_ids": [1], "status": "done" })),
-        ("epic_create", json!({ "title": "e" })),
-        (
-            "waiting-item_answer",
-            json!({ "item_id": 1, "text": "yes" }),
-        ),
-    ] {
-        let resp = tool_as(
-            &state,
-            tool,
-            arguments,
-            CallerIdentity::BoardOrchestrator(name.clone()),
-        )
-        .await;
-        assert!(is_error(&resp), "{tool} let the board orchestrator through");
-        let message = error_message(&resp);
-        assert!(
-            message.contains(&format!("the board orchestrator does not call {tool}")),
-            "{tool}: {message}"
-        );
-    }
-}
-
-#[tokio::test]
 async fn a_name_that_is_not_this_machines_board_orchestrator_is_refused() {
     let state = test_state().await;
     board_orchestrator(&state).await;
@@ -98,17 +68,58 @@ async fn a_name_that_is_not_this_machines_board_orchestrator_is_refused() {
     );
 }
 
-#[test]
-fn only_reads_and_its_own_writes_are_the_board_orchestrators() {
-    use super::super::dispatch::{board_orchestrator_may_call, BOARD_ORCHESTRATOR_WRITES};
-    for tool in super::super::dispatch::TOOL_NAMES {
-        let reads = super::super::dispatch::is_read_only(tool);
-        assert_eq!(
-            board_orchestrator_may_call(tool),
-            reads || BOARD_ORCHESTRATOR_WRITES.contains(tool),
-            "{tool}"
+/// Every tool that writes, other than the board orchestrator's own, refuses
+/// it before it reads its arguments.
+#[tokio::test]
+async fn every_tool_that_writes_refuses_the_board_orchestrator() {
+    use super::super::dispatch::{is_read_only, BOARD_ORCHESTRATOR_WRITES, TOOL_NAMES};
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+
+    let writes = TOOL_NAMES
+        .iter()
+        .filter(|t| !is_read_only(t) && !BOARD_ORCHESTRATOR_WRITES.contains(t));
+    for tool in writes {
+        let resp = tool_as(
+            &state,
+            tool,
+            json!({}),
+            CallerIdentity::BoardOrchestrator(name.clone()),
+        )
+        .await;
+        assert!(is_error(&resp), "{tool} let the board orchestrator through");
+        assert!(
+            error_message(&resp).contains(&format!("the board orchestrator does not call {tool}")),
+            "{tool}: {}",
+            error_message(&resp)
         );
     }
-    assert!(!board_orchestrator_may_call("task_update"));
-    assert!(!board_orchestrator_may_call("no_such_tool"));
+}
+
+/// `orchestrator-rules.allium: WhatTheBoardOrchestratorLoads`, through its
+/// read.
+#[tokio::test]
+async fn the_board_orchestrator_reads_general_and_board_rules() {
+    let mut state = test_state().await;
+    let rules = tempfile::tempdir().unwrap();
+    std::fs::write(rules.path().join("general.md"), "- everyone\n").unwrap();
+    std::fs::write(rules.path().join("board.md"), "- board only\n").unwrap();
+    std::fs::write(rules.path().join("epic.md"), "- epics only\n").unwrap();
+    Arc::get_mut(&mut state)
+        .expect("the fixture's state is not shared yet")
+        .orchestrator_rules = rules.path().to_path_buf();
+    let name = board_orchestrator(&state).await;
+
+    let resp = tool_as(
+        &state,
+        "orchestrator-rules_read",
+        json!({}),
+        CallerIdentity::BoardOrchestrator(name),
+    )
+    .await;
+
+    let text = extract_response_text(&resp);
+    assert!(text.contains("general.md\n1: - everyone"), "{text}");
+    assert!(text.contains("board.md\n1: - board only"), "{text}");
+    assert!(!text.contains("epics only"), "{text}");
 }

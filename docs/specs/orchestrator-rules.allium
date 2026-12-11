@@ -14,15 +14,14 @@
 --           the operator's yes; the floor no rule can lift.
 -- Excludes: the rest of the orchestrator's prompt (orchestrators.allium:
 --           OrchestratorPrompt; dispatch-prompt.allium:
---           OrchestratorSessionPrompt); the board orchestrator, which has no
---           spec yet: board.md is only reserved for it, and its spec is to
---           cite this one for the folder, the citing and the corrections;
---           the operator's global rules (preferences.allium), which every
+--           OrchestratorSessionPrompt); the board orchestrator's own rules
+--           (board-orchestrator.allium), beyond the files it loads
+--           (WhatTheBoardOrchestratorLoads); the operator's global rules (preferences.allium), which every
 --           session loads already; the content of any rule.
 --
 -- Design decisions (the learning model: docs/adr/0004):
 --   - One folder for every orchestrator role: general.md for all of them,
---     epic.md for epic orchestrators, board.md reserved for the board
+--     epic.md for epic orchestrators, board.md for the board
 --     orchestrator, and repos/<owner>__<repo>.md per repository, as the
 --     review folder names them (preference-review.allium). Like the review
 --     and voice folders it comes from the environment, else a fixed default
@@ -221,6 +220,12 @@ surface OrchestratorRulesLoading {
         -- exists but cannot be read shows as a line naming it and the error,
         -- and the rest still loads. The text names the folder's absolute
         -- path.
+
+    @guarantee WhatTheBoardOrchestratorLoads
+        -- board-orchestrator.allium, B6: general.md, then board.md, each
+        -- shown as WhatAnEpicOrchestratorLoads shows a file. epic.md and the
+        -- repo files never load for it. Its start prompt and its
+        -- orchestrator-rules_read carry this text.
 
     @guarantee NoFolderIsNormal
         -- A missing folder, or one with none of the files, is not an error:

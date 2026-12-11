@@ -13,6 +13,7 @@ pub const ORCHESTRATOR_RULES_ENV_VAR: &str = "DISPATCH_ORCHESTRATOR_CONTEXT";
 const DEFAULT_FOLDER: &str = ".local/share/dispatch/orchestrator-context";
 const GENERAL_FILE: &str = "general.md";
 const EPIC_FILE: &str = "epic.md";
+const BOARD_FILE: &str = "board.md";
 
 #[cfg(test)]
 mod tests;
@@ -99,9 +100,22 @@ fn shown_folder(folder: &Path) -> PathBuf {
 /// epic orchestrator whose subtree's tasks use the repositories
 /// `github_paths`.
 pub fn epic_orchestrator_rules_text(folder: &Path, github_paths: &BTreeSet<String>) -> String {
-    let shown = shown_folder(folder);
     let mut files = vec![GENERAL_FILE.to_string(), EPIC_FILE.to_string()];
     files.extend(github_paths.iter().filter_map(|g| repo_file(g)));
+    rules_text(folder, files)
+}
+
+/// `WhatTheBoardOrchestratorLoads`.
+pub fn board_orchestrator_rules_text(folder: &Path) -> String {
+    rules_text(
+        folder,
+        vec![GENERAL_FILE.to_string(), BOARD_FILE.to_string()],
+    )
+}
+
+/// The numbered text of `files`, relative to `folder`, in order.
+fn rules_text(folder: &Path, files: Vec<String>) -> String {
+    let shown = shown_folder(folder);
     let mut sections = String::new();
     for rel in files {
         let body = match std::fs::read_to_string(folder.join(&rel)) {

@@ -832,6 +832,14 @@ pub(super) async fn handle_rules_read(
     identity: &CallerIdentity,
     _args: Value,
 ) -> JsonRpcResponse {
+    // The dispatch gate already matched the name to this machine's board
+    // orchestrator.
+    if let CallerIdentity::BoardOrchestrator(_) = identity {
+        return text(
+            id,
+            crate::dispatch::board_orchestrator_rules_text(&state.orchestrator_rules),
+        );
+    }
     let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rules_read");
     let repos = subtree_github_paths(state, o.epic_id).await;
     text(

@@ -84,6 +84,53 @@ fn the_text_loads_general_epic_and_the_subtree_repos_in_order_with_line_numbers(
     );
 }
 
+/// WhatTheBoardOrchestratorLoads: general, then board; never epic.md or a
+/// repo file.
+#[test]
+fn the_board_orchestrators_text_loads_general_then_board() {
+    let dir = folder();
+    let f = dir.path();
+    std::fs::create_dir_all(f.join("repos")).unwrap();
+    std::fs::write(
+        f.join("general.md"),
+        "- everyone
+",
+    )
+    .unwrap();
+    std::fs::write(
+        f.join("epic.md"),
+        "- epics only
+",
+    )
+    .unwrap();
+    std::fs::write(
+        f.join("board.md"),
+        "- board only
+",
+    )
+    .unwrap();
+    std::fs::write(
+        f.join("repos/acme__a.md"),
+        "- a rule
+",
+    )
+    .unwrap();
+
+    let text = board_orchestrator_rules_text(f);
+
+    let shown = std::fs::canonicalize(f).unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "The operator's rules for orchestrators, from {}. Each line carries its line number in \
+             its file; cite a rule as <file>:<line> with its text quoted.\n\
+             \ngeneral.md\n1: - everyone\n\
+             \nboard.md\n1: - board only\n",
+            shown.display()
+        )
+    );
+}
+
 /// RuleWriteLandsInTheNamedFile: an append creates the folder and the file.
 #[test]
 fn an_append_creates_the_folder_and_adds_the_lines() {

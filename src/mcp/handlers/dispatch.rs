@@ -1404,7 +1404,7 @@ async fn handle_tools_call(
             return tool_error(id, ROWS_INCOMPLETE);
         }
         if let Err(why) = board_orchestrator_gate(state, name, tool_name).await {
-            return JsonRpcResponse::err(id, INVALID_PARAMS, why);
+            return tool_error(id, &why);
         }
     }
 
