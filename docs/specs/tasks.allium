@@ -2185,9 +2185,8 @@ rule BatchDelete {
     -- unconditionally: a batch has no unreleased arm (see the guidance). An
     -- epic goes through DeleteEpic, whose teardown is not gated either.
     -- subtree_depth(e) is epics.allium DeleteEpic's black box: an epic
-    -- subtree nested deeper than the recursive delete reaches is refused,
-    -- by the batch_delete reducer and by the pre-check (the store's
-    -- check_deletable), before any teardown.
+    -- subtree nested deeper than the recursive delete reaches is refused
+    -- by the batch_delete reducer, before any teardown.
     let all_pass =
         tasks.all(t => t.status = done or epics.any(e => t in e.subtree_tasks))
         and epics.all(e => subtree_depth(e) <= core/config.max_epic_depth)
