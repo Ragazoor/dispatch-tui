@@ -164,14 +164,8 @@ fn the_release_runbook_stop_terminals_set_needs_input() {
 #[test]
 fn the_release_runbook_trailing_block_is_the_knowledge_base_and_learn_lines() {
     let text = release_please_prompt(Some(RELEASE_PR_URL), None);
-    let trailing = [
-        learning_tools_instruction(),
-        learn_when_steered_instruction(),
-        &review_lesson_instruction(TaskTag::ReleasePlease),
-    ]
-    .join("\n\n");
     assert!(
-        text.ends_with(&trailing),
+        text.ends_with(&no_wrap_up_trailing(true)),
         "the trailing block must be the knowledge-base and learn lines alone, got: {text}"
     );
     for absent in [
@@ -226,7 +220,7 @@ fn the_release_runbook_ignores_an_attached_plan() {
         "the release runbook must still render with a plan, got: {text}"
     );
     assert!(
-        text.ends_with(&review_lesson_instruction(TaskTag::ReleasePlease)),
+        text.ends_with(review_lesson_instruction()),
         "and the trailing block stays trimmed, got: {text}"
     );
 }

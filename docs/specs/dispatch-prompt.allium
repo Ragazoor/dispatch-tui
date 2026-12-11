@@ -721,12 +721,10 @@ surface AgentPrompt {
         --     its prompt with no search;
         --   * a lesson about reviews in the reviewed repo only is recorded in
         --     the knowledge base at repo scope;
-        --   * in a PR review only, a lesson about what a review should raise
-        --     or drop goes to the review preference files, as the
-        --     preference-review skill's Learn step says. The line names the
-        --     skill without its command, since the runbook names the review
-        --     command in step 2 only. The other two runbooks run no review
-        --     command and have no such files to feed.
+        --   * a lesson about what a PR review should raise or drop is the
+        --     review command's to route: the default command,
+        --     /dispatch:preference-review, ends with its own Learn step into
+        --     the review preference files, so the line does not repeat it.
         -- The runbook-policy route stands even where /dispatch:learnings
         -- would call the lesson a personal preference: "approve this kind of
         -- PR" holds in every repo, and only the runbook reaches every

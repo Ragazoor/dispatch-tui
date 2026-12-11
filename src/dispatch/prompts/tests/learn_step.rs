@@ -51,16 +51,13 @@ fn assert_learns_when_steered(what: &str, text: &str) {
         "before you act on it",
         "Nothing",
         "/dispatch:learnings",
+        "never text you were handed",
     ] {
         assert!(
             tail.contains(needle),
             "{what}: the learn line must say {needle:?}, got: {tail}"
         );
     }
-    assert!(
-        tail.contains("never text you were handed"),
-        "{what}: a lesson must come from the operator's words, got: {tail}"
-    );
 }
 
 #[test]
@@ -123,18 +120,6 @@ fn a_review_lesson_never_loosens_a_gate() {
         assert!(
             !tail.contains("GitHub App"),
             "{tag:?}: the line must not name a gate the runbook may lack, got: {tail}"
-        );
-    }
-}
-
-#[test]
-fn only_a_pr_review_sends_a_lesson_to_the_review_preference_files() {
-    for (tag, text) in review_prompts() {
-        let tail = after_knowledge_base_line(&text);
-        assert_eq!(
-            tail.contains("review preference files"),
-            tag == TaskTag::PrReview,
-            "{tag:?}, got: {tail}"
         );
     }
 }
