@@ -1,7 +1,6 @@
 #![expect(
     clippy::disallowed_methods,
     clippy::unwrap_used,
-    clippy::expect_used,
     reason = "test code: a hung child or a failed step fails the run, not a board"
 )]
 //! Real-tmux tests of the board orchestrator's session

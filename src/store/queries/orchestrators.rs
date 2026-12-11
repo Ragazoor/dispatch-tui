@@ -84,10 +84,11 @@ impl super::super::OrchestratorStore for Store {
                 crate::sync::decode::orchestrator_log_entry,
             )),
             requests: rows.dispatch_requests,
-            board_orchestrator: rows
-                .board_orchestrator
-                .as_ref()
-                .and_then(|row| crate::sync::decode::board_orchestrator(row).ok()),
+            board_orchestrator: decoded(
+                rows.board_orchestrator.into_iter().collect(),
+                crate::sync::decode::board_orchestrator,
+            )
+            .pop(),
         }))
     }
 

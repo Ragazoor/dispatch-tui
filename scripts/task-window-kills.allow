@@ -22,7 +22,7 @@ src/agent_tree/diff_pane.rs::reconcile_diff_pane  the diff pane dispatch opened
 src/agent_tree/diff_pane.rs::show_in_lower_pane  a pane it just split whose editor mark failed
 src/runtime/split.rs::exec_exit_split_mode  the pinned pane of no task, with no window to return to
 # Windows that are not task windows.
-src/dispatch/orchestrator.rs::launch_orchestrator  an epic orchestrator's window; its side pane is dispatch's own
+src/dispatch/orchestrator.rs::open_session  an epic or board orchestrator's own window, killed only when its owner tag says so; no user shell runs there
 src/dispatch/orchestrator.rs::end_orchestrator  an epic orchestrator's window; its side pane is dispatch's own
 src/runtime/editor.rs::drop  the editor window
 src/startup/retire.rs::retire_board_window_with  the board's own window, once its pinned agents are returned
