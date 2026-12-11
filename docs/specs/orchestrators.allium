@@ -1106,13 +1106,13 @@ rule WaitingItemResolved {
     @guidance
         -- An item already resolved is refused with "waiting item <id> is
         -- already resolved", and keeps its first stamp: a second resolve,
-        -- such as the board's resolve key racing the store's own, says so
+        -- such as the orchestrator's racing the store's own, says so
         -- rather than passing silently.
         --
-        -- Three ways in. The operator resolves it on the board or by telling
-        -- the orchestrator. The orchestrator resolves it when the operator
-        -- has answered. And the store resolves it when its task is done or
-        -- deleted. Nothing resolves it on a timer: an item raised at night is
+        -- Two ways in. The orchestrator resolves it when the operator has
+        -- answered (OperatorAnswersAWaitingItem). And the store resolves it
+        -- when its task is done or deleted. The board has no way to resolve
+        -- an item (OrchestratorInEpicView: ResolvingIsNotAKey). Nothing resolves it on a timer: an item raised at night is
         -- still there in the morning.
 }
 
@@ -1817,8 +1817,6 @@ surface OrchestratorInEpicView {
         -- The ready key on a backlog task card, in any view.
         TaskMarkedReady(task, marked_by, agent_name?)
         TaskReadyCleared(task)
-        -- The resolve key on an open item.
-        WaitingItemResolved(item)
         -- The orchestrator key on a down orchestrator.
         OrchestratorRestartAsked(orchestrator)
 
@@ -1846,12 +1844,12 @@ surface OrchestratorInEpicView {
         -- nothing and says where it works. Before the board knows this
         -- machine's host id it opens nothing and says so.
 
-    @guarantee ResolveKey
-        -- One key, I, in the epic view: it asks "Resolve item #N: <about>?
-        -- [y/n]" for the oldest item of the epic's orchestrator that waits
-        -- for the operator, the first one the header lists, and y resolves it
-        -- (WaitingItemResolved). A second press asks for the next. With no
-        -- open item it says so.
+    @guarantee ResolvingIsNotAKey
+        -- No key in the epic view resolves an item: every item needs an
+        -- answer. The operator answers it on the epic pane's Decisions view
+        -- (OperatorAnswersAWaitingItem), and it leaves the header when the
+        -- orchestrator resolves it after acting on the answer, or when the
+        -- store resolves it (FinishedTaskResolvesItsItems).
 
     @guarantee SwitchingOffIsNotAKey
         -- The epic's edit form has an orchestrator section: on or off, the
