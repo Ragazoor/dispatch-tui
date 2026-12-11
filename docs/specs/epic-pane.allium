@@ -33,7 +33,7 @@
 --   - E1, an orchestrator is another kind of agent, not a thing apart: what
 --     makes working with a task agent's window good applies to its window
 --     too. This spec gives it the side pane; the window's name is
---     orchestrators.allium's (O19).
+--     orchestrators.allium's (O21).
 --   - E2, the Epic view lists every task of the epic's subtree that is not
 --     done and is the orchestrator's business: running, in review, or a
 --     backlog task the orchestrator may start. Ready means what the

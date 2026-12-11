@@ -683,7 +683,7 @@ surface AgentPrompt {
 
     @guarantee CoveredTaskAsksItsOrchestrator
         -- orchestrators.allium: TaskAgentUnderAnOrchestrator. When
-        -- covering(task) is set and this machine has an orchestrator row for
+        -- covering(task, this machine) is set and this machine has an orchestrator row for
         -- that epic, the prompt names it and says: send it your questions,
         -- plan confirmations included, instead of asking the user or the
         -- operator, also where this prompt or a skill says to ask the user;

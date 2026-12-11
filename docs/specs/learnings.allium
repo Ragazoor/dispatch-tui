@@ -565,7 +565,7 @@ rule ArchiveStaleLearning {
 --
 -- An entry's epics are the epic its scope_ref names, when it is epic-scoped,
 -- and its source task's epic. An epic holds an entry while its orchestrator
--- switch is on (core.allium: EpicOrchestration), it is one of those epics
+-- switch is on, on any machine (core.allium: EpicOrchestration), it is one of those epics
 -- or an ancestor of one, and it is open or still curating: that epic's
 -- curation set will include the entry, so its orchestrator sorts it when
 -- the epic is done. A done epic is still curating until its log has a

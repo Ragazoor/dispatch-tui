@@ -114,9 +114,10 @@ rule EditEpic {
     -- Three more sections: ORCHESTRATOR (on | off), START_RULE
     -- (marked_only | everything) and MAX_PARALLEL (an integer of at least
     -- 1; empty is the default limit). A fourth, ORCHESTRATOR_MODEL, is
-    -- not part of the switch: see "The orchestrator's model" below. They open with the epic's switch as
-    -- it stands: off with the default rule and an empty limit when the epic
-    -- has no orchestrator of its own. A save that changes them changes the
+    -- not part of the switch: see "The orchestrator's model" below. They open with this machine's switch
+    -- of the epic as it stands (orchestrators.allium, O20): off with the
+    -- default rule and an empty limit when the epic has no orchestrator of
+    -- its own here. A save that changes them changes the
     -- switch in the same one store call, after the fields and the grouping:
     -- on from off is
     -- orchestrators.allium's OrchestratorSwitchedOn, off from on its
@@ -442,12 +443,12 @@ rule DeleteEpic {
     -- A feed epic among them is being reset, not pruned.
     let doomed_epics = epic.subtree_epics + {epic}
 
-    -- Every doomed epic's orchestrator switch goes off with it
-    -- (core/EpicOrchestration), in the same transaction.
+    -- Every doomed epic's orchestrator switch goes off with it, on every
+    -- machine (core/EpicOrchestration), in the same transaction.
     ensures:
         for e in doomed_epics:
-            if exists core/EpicOrchestration{epic: e}:
-                orch/OrchestratorSwitchedOff(e)
+            for o in core/EpicOrchestrations where epic = e:
+                orch/OrchestratorSwitchedOff(e, o.host)
 
     -- Deletes epic and all linked subtasks and sub-epics (recursively)
     ensures:
@@ -707,8 +708,9 @@ rule GetEpicViaMcp {
         -- hidden (orchestrators.allium: orchestrator_state).
         --
         -- The orchestrator (orchestrators.allium: EpicReadsShowTheOrchestrator)
-        -- renders after the Subtasks line, from what the store holds of the
-        -- switch. An epic whose own switch is on reads "Orchestrator: on,
+        -- renders after the Subtasks line, from what the store holds of this
+        -- machine's switch (O20); another machine's switch shows nothing. An
+        -- epic whose own switch is on reads "Orchestrator: on,
         -- start rule <rule>, limit <n>, model <model>", with " (default)"
         -- after a limit the epic does not set, and <model> the epic's
         -- orchestrator_model or "Claude Code's default" when it is null. An
@@ -717,9 +719,9 @@ rule GetEpicViaMcp {
         -- its own, which waits for its own switch. An epic no orchestrator
         -- covers reads "Orchestrator: off, model <model>" when it sets a
         -- model, and has no such line when it sets none. On an epic whose own switch is on, the lines that follow
-        -- are each machine's orchestrator ("Orchestrator <name> on <host>:
-        -- <state>", state as orchestrators.allium's orchestrator_state), the
-        -- open items ("Waiting for the operator:", one line each with its
+        -- are this machine's orchestrator ("Orchestrator <name> on <host>:
+        -- <state>", state as orchestrators.allium's orchestrator_state), and
+        -- this machine's open items ("Waiting for the operator:", one line each with its
         -- id, its task when it has one, what it is about, what was tried,
         -- and its options numbered from 1 with the recommended one marked,
         -- or its recommendation text when it has no options; an answered
@@ -871,15 +873,20 @@ rule UpdateEpicViaMcp {
     -- orchestrator = false switches off; settings without orchestrator
     -- change them. Each refusal is the store's own (an epic already on, one
     -- above or below that has one, an epic that is off, a limit below 1).
+    -- Each acts on the switch of the machine whose board serves the call
+    -- (orchestrators.allium, O20).
     ensures:
         if orchestrator = true:
-            orch/OrchestratorSwitchedOn(epic: epic, start_rule: start_rule,
+            orch/OrchestratorSwitchedOn(epic: epic, host: core/local_host(),
+                                        start_rule: start_rule,
                                         max_parallel: max_parallel)
     ensures:
-        if orchestrator = false: orch/OrchestratorSwitchedOff(epic: epic)
+        if orchestrator = false:
+            orch/OrchestratorSwitchedOff(epic: epic, host: core/local_host())
     ensures:
         if orchestrator = null and (start_rule != null or max_parallel != null):
-            orch/OrchestratorSettingsChanged(epic: epic, start_rule: start_rule,
+            orch/OrchestratorSettingsChanged(epic: epic, host: core/local_host(),
+                                             start_rule: start_rule,
                                              max_parallel: max_parallel)
 
     -- The universal feed-cadence floor (core.allium: "Interval literals",
@@ -1034,10 +1041,10 @@ rule UpdateEpicViaMcp {
         -- is refused when switching on; the tool description says so.
         --
         -- == The reply to a move names the switches it turned off ==
-        -- A call that sets parent_epic_id reads, before the move, which epics
-        -- of the moved subtree have their orchestrator on and which epic
-        -- covers the new parent. When one does, the move switched every one
-        -- of them off (ReparentingKeepsOneOrchestratorOnAPath), and each is
+        -- A call that sets parent_epic_id reads, before the move, which
+        -- switches of the moved subtree are on and, per machine, which epic
+        -- covers the new parent. Each switch whose machine has one above
+        -- went off (ReparentingKeepsOneOrchestratorOnAPath), and each is
         -- named in the reply: "Switched off the orchestrator of epic <id>
         -- (<title>): epic <id> above it has one."
         -- feed_command and feed_interval_secs use triple-state JSON
@@ -1251,20 +1258,23 @@ rule ReparentEpicFromTui {
 rule ReparentingKeepsOneOrchestratorOnAPath {
     when: EpicReparented(epic, new_parent)
 
-    -- The moved epic lands under an orchestrated epic: the orchestrator
-    -- above takes its subtree over, and every switch inside it goes off
-    -- (core: OneOrchestratorOnAPath).
+    -- The moved epic lands under an epic a machine orchestrates: that
+    -- machine's orchestrator above takes its subtree over, and every switch
+    -- of that machine inside it goes off (core: OneOrchestratorOnAPath, per
+    -- machine). Another machine's switches inside it stay unless that
+    -- machine also orchestrates an epic above (orchestrators.allium, O20).
     ensures:
-        if new_parent != null
-           and ({new_parent} + ancestor_chain(new_parent)).any(a => exists core/EpicOrchestration{epic: a}):
-            for e in epic.subtree_epics + {epic}:
-                if exists core/EpicOrchestration{epic: e}:
-                    orch/OrchestratorSwitchedOff(e)
+        if new_parent != null:
+            for o in core/EpicOrchestrations
+                where epic in epic.subtree_epics + {epic}
+                  and ({new_parent} + ancestor_chain(new_parent)).any(a => exists core/EpicOrchestration{epic: a, host: o.host}):
+                orch/OrchestratorSwitchedOff(o.epic, o.host)
 
     @guidance
         -- In the same write as the move. The reply to the move says which
-        -- orchestrators were switched off. A move to the root, or under an
-        -- epic nothing above orchestrates, switches nothing off.
+        -- orchestrators were switched off, on any machine. A move to the
+        -- root, or under an epic no machine orchestrates above, switches
+        -- nothing off.
 }
 
 rule GroupByRepoFromEditor {
@@ -1350,8 +1360,11 @@ rule EditEpicIsOneTransaction {
     -- The epic editor's save (EditEpic) is ONE reducer, edit_epic: the
     -- fields, then the grouping, then the orchestrator switch, in one
     -- transaction, so a refused part leaves nothing applied. switch is one of
-    -- on (with a start rule and limit), off, or new settings.
+    -- on (with a start rule and limit), off, or new settings, for this
+    -- machine's switch (orchestrators.allium, O20).
     requires: exists epic
+
+    let host = core/local_host()
 
     ensures:
         if patch != {}:
@@ -1361,13 +1374,13 @@ rule EditEpicIsOneTransaction {
             EpicGroupByRepoSetRequested(epic, group_by_repo)
     ensures:
         if switch = on:
-            OrchestratorSwitchedOn(epic, switch_start_rule(switch), switch_limit(switch))
+            OrchestratorSwitchedOn(epic, host, switch_start_rule(switch), switch_limit(switch))
     ensures:
         if switch = off:
-            OrchestratorSwitchedOff(epic)
+            OrchestratorSwitchedOff(epic, host)
     ensures:
         if switch = settings:
-            OrchestratorSettingsChanged(epic, switch_start_rule(switch), switch_limit(switch))
+            OrchestratorSettingsChanged(epic, host, switch_start_rule(switch), switch_limit(switch))
 
     @guidance
         -- Each part's checks and refusals are those of the reducer that does

@@ -1640,8 +1640,9 @@ entity BoardView {
         -- match applied to any text.
         -- latest_completion(tasks): the greatest completed_at among the
         -- tasks, null when none has one.
-        -- is_orchestrated(epic): the epic has a core/EpicOrchestration
-        -- (orchestrators.allium: orchestration_of(epic) != null).
+        -- is_orchestrated(epic): the epic has a core/EpicOrchestration on
+        -- this machine (orchestrators.allium:
+        -- orchestration_of(epic, core/local_host()) != null, O20).
         -- epics_of(tasks): the epics the tasks name directly, a task with
         -- no epic adding none.
 }

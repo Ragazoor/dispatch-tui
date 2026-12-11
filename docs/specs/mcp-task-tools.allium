@@ -1892,7 +1892,7 @@ rule RestartOrchestratorViaMcp {
     when: McpOrchestratorRestart(epic)
 
     -- orchestrator_here(epic) is a black box: this machine's
-    -- core/Orchestrator of orchestrators.allium's covering(epic), or null.
+    -- core/Orchestrator of orchestrators.allium's covering(epic, this machine), or null.
     let orchestrator = orchestrator_here(epic)
 
     requires: orchestrator != null
@@ -1924,9 +1924,9 @@ rule ReadOrchestratorLogViaMcp {
     ensures: OrchestratorLogRead(epic)
 
     @guidance
-        -- orchestrator-log_search(epic_id, task_id?, before?, limit?): the
-        -- whole log of an orchestrated epic, newest first, read-only, from
-        -- any caller. task_id keeps the entries that name that task. before
+        -- orchestrator-log_search(epic_id, task_id?, before?, limit?): this
+        -- machine's whole log of an orchestrated epic (orchestrators.allium,
+        -- O20), newest first, read-only, from any caller. task_id keeps the entries that name that task. before
         -- is an entry id: only older entries are listed, which is how the
         -- next page is read. limit defaults to 50. One line per entry: id,
         -- time, host, kind, the task when it names one, the question when it
