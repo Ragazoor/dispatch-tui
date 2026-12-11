@@ -214,6 +214,13 @@ impl Orchestrator {
     pub fn is_live(&self) -> bool {
         self.tmux_window.is_some()
     }
+
+    /// Down for good: its one restart is spent, so nothing starts it until
+    /// someone does (`orchestrators.allium:
+    /// OrchestratorThatKeepsDyingWaitsForTheOperator`).
+    pub fn is_down(&self) -> bool {
+        !self.is_live() && self.restarted_once && self.session_died
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -47,11 +47,12 @@ pub(super) async fn handle_read(
         Ok(None) => return text(id, no_row_yet(&host)),
         Err(e) => return service_err_to_response(id, e.into()),
     };
-    let (orchestrators, items, epics, tasks) = tokio::join!(
+    let (orchestrators, items, epics, tasks, hide_list) = tokio::join!(
         state.db.list_orchestrators(),
         state.db.list_waiting_items(),
         state.db.list_epics(),
-        state.db.list_all()
+        state.db.list_all(),
+        super::hidden::HiddenHere::load(state)
     );
     let items: Vec<_> = items
         .into_iter()
@@ -79,7 +80,7 @@ pub(super) async fn handle_read(
             "- {} — epic #{} {title:?}, {}",
             o.name,
             o.epic_id.0,
-            orchestrator_state(o, &subtree, &items, false)
+            orchestrator_state(o, &subtree, &items, hide_list.epic_is_hidden(o.epic_id))
         ));
     }
     out.push(String::new());
@@ -113,7 +114,7 @@ pub(super) async fn handle_read(
         "Candidates: epics with a task marked ready that no switch of this machine covers, oldest ready first:"
             .to_string(),
     );
-    let (candidates, notes) = candidates(state, &host, &epics, &tasks).await;
+    let (candidates, notes) = candidates(state, &host, &epics, &tasks, &hide_list).await;
     if candidates.is_empty() {
         out.push("- none".to_string());
     }
@@ -136,11 +137,11 @@ async fn candidates(
     host: &str,
     epics: &[crate::models::Epic],
     tasks: &[crate::models::Task],
+    hide_list: &super::hidden::HiddenHere,
 ) -> (Vec<crate::models::EpicId>, Vec<String>) {
-    let (ready, orchestrations, hide_list) = tokio::join!(
+    let (ready, orchestrations) = tokio::join!(
         state.db.ready_task_ids(),
-        state.db.list_epic_orchestrations(),
-        super::hidden::HiddenHere::load(state)
+        state.db.list_epic_orchestrations()
     );
     let switched = orchestrations
         .into_iter()

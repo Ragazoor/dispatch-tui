@@ -36,9 +36,7 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
     let down = s
         .orchestrators
         .iter()
-        // Down for good: its one restart is spent, so nothing starts it
-        // until someone does (`OrchestratorThatKeepsDyingWaitsForTheOperator`).
-        .filter(|o| o.host == host && !o.is_live() && o.restarted_once && o.session_died)
+        .filter(|o| o.host == host && o.is_down())
         .map(|o| o.epic_id)
         .collect();
     let summaries = s
