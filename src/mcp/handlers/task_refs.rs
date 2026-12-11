@@ -38,6 +38,28 @@ pub(super) enum UnknownTaskRef {
 }
 
 impl UnknownTaskRef {
+    /// The word that named nothing, when it was a plain unknown name.
+    fn unknown_name(&self) -> Option<&str> {
+        match self {
+            Self::NoAgent(name) | Self::NoOrchestrator(name) => Some(name),
+            Self::Orchestrator(_) => None,
+        }
+    }
+
+    /// What the caller is told, naming the board orchestrator when the
+    /// unknown word is its name (`BoardOrchestratorNameIsNoTaskOrEpic`).
+    pub(super) async fn message_from(&self, state: &crate::mcp::McpState) -> String {
+        if let Some(name) = self.unknown_name() {
+            if let Ok(Some(board)) = state.db.board_orchestrator_named(name).await {
+                return format!(
+                    "'{name}' is the board orchestrator of {}; it has no task or epic",
+                    board.host
+                );
+            }
+        }
+        self.message()
+    }
+
     /// What the caller is told.
     pub(super) fn message(&self) -> String {
         match self {

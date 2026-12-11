@@ -241,9 +241,9 @@ rule StartAgentOnFreshLaunch {
         -- fresh_agent_name() is the picker
         -- (spacetime/module/src/agent.rs::pick_agent_name). It starts at a
         -- clock-seeded place in the name list (A11) and walks forward to the
-        -- first name no Agent row and no core/Orchestrator row holds: an
-        -- orchestrator draws from the same list (core:
-        -- OrchestratorNamesAreUnique). When every name is held it appends
+        -- first name no Agent row, no core/Orchestrator row and no
+        -- core/BoardOrchestrator row holds: both kinds of orchestrator draw
+        -- from the same list (core: OrchestratorNamesAreUnique). When every name is held it appends
         -- 2, 3, ... to the name at the seed (A4).
 }
 
@@ -426,6 +426,27 @@ rule OrchestratorNameIsNotATask {
         -- learning_search and learning_record are the exception: their task
         -- argument takes an orchestrator's name as the caller, standing for
         -- its epic (learnings.allium: LearningCaller).
+}
+
+-- A board orchestrator's name is no task's and no epic's either
+-- (board-orchestrator.allium: NoEpicNoTask). Where a tool takes a task id,
+-- an agent name or an epic id, its name is refused as what it is: "'<name>'
+-- is the board orchestrator of <host>; it has no task or epic". The picker
+-- skips its names as it skips an epic orchestrator's (core:
+-- OrchestratorNamesAreUnique).
+rule BoardOrchestratorNameIsNoTaskOrEpic {
+    when: McpToolCalled(task_ref)
+
+    requires: not is_all_digits(task_ref)
+    requires: not exists core/Agent{name: task_ref}
+    requires: not exists core/Orchestrator{name: task_ref}
+
+    let board = core/BoardOrchestrator{name: task_ref}
+
+    requires: exists board
+
+    -- observable output; no rule listens
+    ensures: NamesTheBoardOrchestrator(reference: task_ref, host: board.host)
 }
 
 -- Where a tool takes an epic id, an orchestrator's name stands for its epic

@@ -1548,7 +1548,7 @@ pub(super) async fn answer_tool(
     // protocol error.
     let mut resp = match resolution {
         Ok(()) => dispatch_tool(state, id, identity, tool_name, args.clone()).await,
-        Err(bad) => tool_error(id, bad.message()),
+        Err(bad) => tool_error(id, bad.message_from(state).await),
     };
     name_unreadable_rows(state, tool_name, &mut resp).await;
     if is_read_only(tool_name)

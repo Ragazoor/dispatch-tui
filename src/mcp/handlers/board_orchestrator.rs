@@ -14,6 +14,10 @@ use super::types::{
     service_err_to_response, JsonRpcResponse,
 };
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoArgs {}
+
 /// `board-orchestrator-log_search`'s default page.
 const LOG_PAGE: usize = 50;
 
@@ -42,8 +46,11 @@ pub(super) async fn handle_read(
     state: &McpState,
     id: Option<Value>,
     _identity: &CallerIdentity,
-    _args: Value,
+    args: Value,
 ) -> JsonRpcResponse {
+    if let Err(resp) = parse_args::<NoArgs>(&id, args) {
+        return resp;
+    }
     let host = state.db.host_id().to_string();
     let board = match state.db.board_orchestrator_here().await {
         Ok(Some(b)) => b,
@@ -115,6 +122,7 @@ pub(super) async fn handle_read(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct LogSearchArgs {
     #[serde(default, deserialize_with = "deserialize_optional_flexible_i64")]
     before: Option<i64>,
@@ -178,8 +186,11 @@ pub(super) async fn handle_open(
     state: &McpState,
     id: Option<Value>,
     _identity: &CallerIdentity,
-    _args: Value,
+    args: Value,
 ) -> JsonRpcResponse {
+    if let Err(resp) = parse_args::<NoArgs>(&id, args) {
+        return resp;
+    }
     match state.db.open_board_orchestrator().await {
         Ok(()) => text(
             id,

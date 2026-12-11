@@ -282,3 +282,23 @@ fn the_prompt_names_only_tools_the_board_orchestrator_may_call() {
         assert!(board_orchestrator_may_call(tool), "{tool} refuses it");
     }
 }
+
+/// agents.allium: BoardOrchestratorNameIsNoTaskOrEpic.
+#[tokio::test]
+async fn its_name_as_a_task_or_an_epic_is_refused_as_what_it_is() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let host = state.db.host_id().to_string();
+
+    for (tool, arguments) in [
+        ("task_search", json!({ "task_id": name })),
+        ("epic_search", json!({ "epic_id": name })),
+    ] {
+        let resp = tool_as(&state, tool, arguments, CallerIdentity::Session).await;
+        assert!(is_error(&resp));
+        assert_eq!(
+            error_message(&resp),
+            format!("'{name}' is the board orchestrator of {host}; it has no task or epic")
+        );
+    }
+}

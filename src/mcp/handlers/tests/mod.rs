@@ -1605,6 +1605,9 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("epic-note_create", json!({"text": "t"})),
         ("epic-note_update", json!({"epic_note_id": 1})),
         ("epic-note_delete", json!({"epic_note_id": 1})),
+        ("board-orchestrator_read", json!({})),
+        ("board-orchestrator-log_search", json!({})),
+        ("board-orchestrator_open", json!({})),
     ];
 
     let covered: std::collections::BTreeSet<&str> = payloads.iter().map(|(n, _)| *n).collect();
@@ -1788,6 +1791,8 @@ fn tool_definitions_carry_annotations() {
         "orchestrator-log_search",
         "orchestrator-rules_read",
         "usage-limit_read",
+        "board-orchestrator_read",
+        "board-orchestrator-log_search",
     ];
     const DESTRUCTIVE: &[&str] = &[
         "epic-note_delete",
