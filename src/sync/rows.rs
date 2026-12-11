@@ -112,6 +112,8 @@ pub struct OrchestratorTickRows {
     pub task_changes: Vec<bindings::TaskChange>,
     pub orchestrator_log: Vec<bindings::OrchestratorLogEntry>,
     pub dispatch_requests: Vec<DispatchRequest>,
+    /// This machine's board orchestrator.
+    pub board_orchestrator: Option<bindings::BoardOrchestrator>,
 }
 
 /// A row listed in `Rows::unreadable`: why it did not decode, and a
@@ -1740,6 +1742,11 @@ impl SharedRows {
                 orchestrators: rows.orchestrators.values().cloned().collect(),
                 epics: rows.epics_sorted(),
                 setting: rows.setting(settings_key),
+                board_orchestrator: rows
+                    .board_orchestrators
+                    .values()
+                    .find(|b| b.host == host)
+                    .cloned(),
                 ..OrchestratorTickRows::default()
             };
             if orchestrated {

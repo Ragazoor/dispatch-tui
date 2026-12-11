@@ -69,6 +69,7 @@ fn in_agent_scope(command: String, runner: &dyn ProcessRunner) -> String {
 
 mod agents;
 mod allium_specs;
+mod board_orchestrator_prompt;
 mod bot_logins;
 mod build_jobs;
 mod build_output;
@@ -95,13 +96,17 @@ pub use agents::{
     resume_agent_with_message, resync_agent_tree_pane, run_agent_for_mode, toggle_agent_tree_pane,
     DispatchInputs, REVIEW_COMMAND_KEY,
 };
+pub use board_orchestrator_prompt::{
+    build_board_orchestrator_prompt, BoardPromptInputs, BoardPromptOrchestrator,
+};
 pub use bot_logins::BotLogins;
 pub(crate) use build_jobs::cargo_config_sets_jobs;
 pub use build_output::{clear_build_output, BuildOutputCleared, CACHEDIR_TAG_SIGNATURE};
 pub use finish::{finish_task, finish_task_with_abort_runner, FinishContext, FinishError};
 pub use orchestrator::{
-    build_orchestrator_prompt, end_orchestrator, holds_a_conversation, launch_orchestrator,
-    orchestrator_dir, OrchestratorLaunch, OrchestratorMemory, OrchestratorPromptTask,
+    board_orchestrator_dir, build_orchestrator_prompt, end_orchestrator, holds_a_conversation,
+    launch_board_orchestrator, launch_orchestrator, orchestrator_dir, BoardOrchestratorLaunch,
+    OrchestratorLaunch, OrchestratorMemory, OrchestratorPromptTask,
 };
 pub use orchestrator_rules::{
     board_orchestrator_rules_text, changed_text, epic_orchestrator_rules_text,

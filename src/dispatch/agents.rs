@@ -328,7 +328,7 @@ pub fn toggle_agent_tree_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) -
     let owner = match owner {
         Some(WindowOwner::Task(task_id)) => Ok(task_id),
         Some(WindowOwner::Epic(epic)) => Err(epic),
-        None => return Ok(()),
+        Some(WindowOwner::BoardOrchestrator) | None => return Ok(()),
     };
     let shown = roles
         .iter()

@@ -61,6 +61,20 @@ pub(crate) fn dispatch_entry_identifying_orchestrator(
     dispatch_entry_with_header(claude_json, crate::mcp::identity::HEADER_ORCHESTRATOR, name)
 }
 
+/// [`dispatch_entry_identifying`] for the board orchestrator: the same entry,
+/// identifying it by its name (`board-orchestrator.allium:
+/// BoardOrchestratorIdentity`).
+pub(crate) fn dispatch_entry_identifying_board_orchestrator(
+    claude_json: &std::path::Path,
+    name: &str,
+) -> Result<Option<Value>> {
+    dispatch_entry_with_header(
+        claude_json,
+        crate::mcp::identity::HEADER_BOARD_ORCHESTRATOR,
+        name,
+    )
+}
+
 fn dispatch_entry_with_header(
     claude_json: &std::path::Path,
     header: &str,

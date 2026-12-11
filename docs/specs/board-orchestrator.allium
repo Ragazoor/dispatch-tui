@@ -183,12 +183,16 @@
 --     config.board_triage_wait of its raise, say while an open dialog holds
 --     its turn, notifies the operator and counts as waiting, as if passed
 --     on.
---   - B29, until the board orchestrator can answer and pass on (rikard's
---     build step, #99986), its session starts only when the operator opens
+--   - B29, until the board orchestrator can answer and pass on (the build
+--     step that adds the answer and the pass-on), its session starts only when the operator opens
 --     it (OperatorOpensTheBoardOrchestrator): wanted_board reads only
 --     operator_opened, so a board with work starts no session that could
---     not act on it (decided with the epic's orchestrator, 2026-12-11). The
+--     not act on it. The
 --     gate is BoardSessionStartsOnlyWhenOpened; that build step removes it.
+--     While it holds, a session that dies is not restarted: its death
+--     clears operator_opened (BoardOrchestratorWindowGone), so nothing
+--     wants it, and B10's restart and down item wait for that step. The
+--     operator's next open starts it again.
 --   - B30, a start resumes the conversation the board orchestrator last
 --     held on this machine when there is one, as an epic orchestrator's
 --     does (orchestrators.allium: StartOrchestratorSession), and its log

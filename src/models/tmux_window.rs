@@ -29,17 +29,20 @@ const LEGACY_ORCHESTRATOR_WINDOW_PREFIX: &str = "orch-";
 pub enum WindowOwner {
     Task(TaskId),
     Epic(super::EpicId),
+    BoardOrchestrator,
 }
 
 impl WindowOwner {
     const TASK_TAG: &'static str = "task:";
     const EPIC_TAG: &'static str = "epic:";
+    const BOARD_ORCHESTRATOR_TAG: &'static str = "board-orchestrator";
 
     /// The option value tmux stores.
     pub fn tag(&self) -> String {
         match self {
             Self::Task(id) => format!("{}{id}", Self::TASK_TAG),
             Self::Epic(id) => format!("{}{}", Self::EPIC_TAG, id.0),
+            Self::BoardOrchestrator => Self::BOARD_ORCHESTRATOR_TAG.to_string(),
         }
     }
 
@@ -49,7 +52,9 @@ impl WindowOwner {
             clippy::disallowed_methods,
             reason = "a parser: an input that does not parse answers None, which is this function's result"
         )]
-        if let Some(id) = tag.strip_prefix(Self::TASK_TAG) {
+        if tag == Self::BOARD_ORCHESTRATOR_TAG {
+            Some(Self::BoardOrchestrator)
+        } else if let Some(id) = tag.strip_prefix(Self::TASK_TAG) {
             id.parse().ok().map(Self::Task)
         } else {
             tag.strip_prefix(Self::EPIC_TAG)?
@@ -347,6 +352,7 @@ mod tests {
         for owner in [
             WindowOwner::Task(TaskId(42)),
             WindowOwner::Epic(crate::models::EpicId(7)),
+            WindowOwner::BoardOrchestrator,
         ] {
             assert_eq!(WindowOwner::parse_tag(&owner.tag()), Some(owner));
         }

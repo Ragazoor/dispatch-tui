@@ -851,6 +851,8 @@ pub struct OrchestratorTickInputs {
     pub log:
         std::collections::BTreeMap<crate::models::EpicId, Vec<crate::models::OrchestratorLogEntry>>,
     pub requests: Vec<crate::models::DispatchRequest>,
+    /// This machine's board orchestrator, before its first tick none.
+    pub board_orchestrator: Option<crate::models::BoardOrchestrator>,
 }
 
 /// An orchestrated epic's orchestrator on each machine (`core.allium:

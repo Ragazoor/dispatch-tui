@@ -21,6 +21,8 @@ use crate::models::{
     TmuxWindow, WaitingItem,
 };
 
+mod board;
+
 /// What this board remembers of one live orchestrator between ticks
 /// (`agent-health.allium: WakeTheOrchestrator`).
 #[derive(Default)]
@@ -239,6 +241,10 @@ pub(super) struct OrchestratorOpener {
     /// tick runs waits in `open` for the next tick, which plans from rows
     /// that already hold the restart.
     taken: Arc<std::sync::Mutex<BTreeSet<EpicId>>>,
+    /// The board orchestrator's key asked for its window
+    /// (`board-orchestrator.allium: OperatorOpensTheBoardOrchestrator`), and
+    /// whether the running tick took that ask.
+    board: Arc<std::sync::Mutex<(bool, bool)>>,
 }
 
 impl OrchestratorOpener {
@@ -247,6 +253,18 @@ impl OrchestratorOpener {
     pub(super) fn open_after_start(&self, epic: EpicId) {
         self.pending().insert(epic);
         self.now.notify_one();
+    }
+
+    /// Run the next check now, and switch to the board orchestrator's window
+    /// once it runs. Called after the open is written, so the tick reads it.
+    pub(super) fn open_board_after_start(&self) {
+        self.board.lock_unpoisoned().0 = true;
+        self.now.notify_one();
+    }
+
+    /// Whether this tick serves an open of the board orchestrator; true once.
+    fn board_taken(&self) -> bool {
+        std::mem::take(&mut self.board.lock_unpoisoned().1)
     }
 
     fn pending(&self) -> std::sync::MutexGuard<'_, BTreeSet<EpicId>> {
@@ -261,6 +279,8 @@ impl OrchestratorOpener {
     fn take_for_tick(&self) {
         let asked = std::mem::take(&mut *self.pending());
         *self.this_tick() = asked;
+        let mut board = self.board.lock_unpoisoned();
+        board.1 = std::mem::take(&mut board.0);
     }
 
     /// Whether the session that just started is one an open asked for.
@@ -413,6 +433,7 @@ impl OrchestratorHost {
             .map(|o| (o.epic_id, o.tmux_window.clone()))
             .collect();
         let seen_here = std::mem::replace(&mut *self.seen_here.lock_unpoisoned(), mine);
+        self.tick_board(&snapshot, &hidden).await;
         let here = orchestrators.iter().any(|o| o.host == host);
         if orchestrations.is_empty() && !here && seen_here.is_empty() {
             self.report_not_started(epics, &hidden);
@@ -479,6 +500,14 @@ impl OrchestratorHost {
 
     /// Tell the board of each open this tick took and did not start.
     fn report_unopened(&self, why: impl Fn(EpicId) -> String) {
+        if self.opener.board_taken() {
+            self.tell_board(crate::tui::Message::System(
+                crate::tui::messages::SystemMessage::StatusInfo(
+                    "The board orchestrator did not start: this board cannot read its rows yet"
+                        .to_string(),
+                ),
+            ));
+        }
         for epic in self.opener.unopened() {
             self.tell_board(crate::tui::Message::System(
                 crate::tui::messages::SystemMessage::StatusInfo(why(epic)),
@@ -726,18 +755,11 @@ impl OrchestratorHost {
                 self.start_session(host, &o, epics, orchestrations, tasks, hidden)
                     .await;
                 if self.opener.started(o.epic_id) {
-                    let runner = self.runner.clone();
                     let Some(window) = TmuxWindow::parse(&o.name) else {
                         return;
                     };
-                    if let Err(e) =
-                        run_blocking(move || tmux::select_window(&window, &*runner)).await
-                    {
-                        self.failed(format!(
-                            "Could not switch to orchestrator {}'s window: {e:#}",
-                            o.name
-                        ));
-                    }
+                    self.switch_to(window, &format!("orchestrator {}", o.name))
+                        .await;
                 }
             }
             OrchestratorAction::End(o) => {
@@ -797,6 +819,14 @@ impl OrchestratorHost {
                     )),
                 }
             }
+        }
+    }
+
+    /// Switch the operator to `window`, `whose` naming it in an error.
+    async fn switch_to(&self, window: TmuxWindow, whose: &str) {
+        let runner = self.runner.clone();
+        if let Err(e) = run_blocking(move || tmux::select_window(&window, &*runner)).await {
+            self.failed(format!("Could not switch to {whose}'s window: {e:#}"));
         }
     }
 

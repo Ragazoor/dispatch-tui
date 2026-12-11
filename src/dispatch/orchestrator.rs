@@ -61,6 +61,104 @@ pub fn launch_orchestrator(
     launch: &OrchestratorLaunch<'_>,
     runner: &dyn ProcessRunner,
 ) -> Result<()> {
+    let config =
+        crate::setup::dispatch_entry_identifying_orchestrator(launch.claude_json, launch.name)
+            .context("cannot read the orchestrator's caller identity")?;
+    let dir = open_session(
+        &SessionLaunch {
+            name: launch.name,
+            window: launch.window,
+            dir: launch.dir,
+            prompt: launch.prompt,
+            claude_json: launch.claude_json,
+            resume: launch.resume,
+            model: launch.model,
+            owner: crate::models::WindowOwner::Epic(launch.epic),
+        },
+        config,
+        runner,
+    )?;
+    // `epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch`.
+    super::agents::spawn_epic_pane(launch.window, launch.epic, Some(&dir), runner);
+    tracing::info!(orchestrator = launch.name, window = %launch.window.as_str(), resume = launch.resume, "orchestrator started");
+    Ok(())
+}
+
+/// `board-orchestrator.allium`'s directory of the board orchestrator, under
+/// the data directory.
+pub fn board_orchestrator_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("board-orchestrator")
+}
+
+/// What one board orchestrator launch needs: an epic orchestrator's, with no
+/// epic and no model of its own.
+pub struct BoardOrchestratorLaunch<'a> {
+    pub name: &'a str,
+    pub window: &'a TmuxWindow,
+    pub dir: &'a Path,
+    pub prompt: &'a str,
+    pub claude_json: &'a Path,
+    pub resume: bool,
+}
+
+/// `board-orchestrator.allium: StartBoardOrchestratorSession`: open the board
+/// orchestrator's window and start its session, identified as itself.
+pub fn launch_board_orchestrator(
+    launch: &BoardOrchestratorLaunch<'_>,
+    runner: &dyn ProcessRunner,
+) -> Result<()> {
+    let config = crate::setup::dispatch_entry_identifying_board_orchestrator(
+        launch.claude_json,
+        launch.name,
+    )
+    .context("cannot read the board orchestrator's caller identity")?;
+    open_session(
+        &SessionLaunch {
+            name: launch.name,
+            window: launch.window,
+            dir: launch.dir,
+            prompt: launch.prompt,
+            claude_json: launch.claude_json,
+            resume: launch.resume,
+            model: None,
+            owner: crate::models::WindowOwner::BoardOrchestrator,
+        },
+        config,
+        runner,
+    )?;
+    tracing::info!(board_orchestrator = launch.name, window = %launch.window.as_str(), resume = launch.resume, "board orchestrator started");
+    Ok(())
+}
+
+/// What both kinds of orchestrator launch share.
+struct SessionLaunch<'a> {
+    name: &'a str,
+    window: &'a TmuxWindow,
+    dir: &'a Path,
+    prompt: &'a str,
+    claude_json: &'a Path,
+    /// Whether to continue the conversation Claude Code keeps for the
+    /// directory ([`holds_a_conversation`]).
+    resume: bool,
+    model: Option<TaskModel>,
+    owner: crate::models::WindowOwner,
+}
+
+/// Open the session's window, `config` being its dispatch MCP entry with
+/// its caller identity; `None` fails before a window opens. The directory as
+/// a string.
+fn open_session(
+    launch: &SessionLaunch<'_>,
+    config: Option<serde_json::Value>,
+    runner: &dyn ProcessRunner,
+) -> Result<String> {
+    let config = config.with_context(|| {
+        format!(
+            "no dispatch MCP entry in {} to give {} its caller identity",
+            launch.claude_json.display(),
+            launch.name
+        )
+    })?;
     std::fs::create_dir_all(launch.dir)
         .with_context(|| format!("failed to create {}", launch.dir.display()))?;
     let dir = launch.dir.to_string_lossy().into_owned();
@@ -74,8 +172,7 @@ pub fn launch_orchestrator(
     if !trusted {
         super::trust_at(launch.claude_json, &dir)?;
     }
-    let config = write_mcp_config(launch)?;
-    let resume = launch.resume;
+    let config = super::caller_identity::write_mcp_config_at(launch.dir, &config)?;
     std::fs::write(launch.dir.join(PROMPT_FILE), launch.prompt)
         .with_context(|| format!("failed to write the prompt in {dir}"))?;
 
@@ -87,9 +184,11 @@ pub fn launch_orchestrator(
         base: format!("{DISPATCH_PLUGIN_DIR} --name {}{model}", launch.name),
         mcp_config: Some(config.to_string_lossy().into_owned()),
     };
-    let extra = if resume { " --continue" } else { "" };
+    let extra = if launch.resume { " --continue" } else { "" };
     let command =
         prompt_launch_command_with(&runner.agent_binaries().claude_quoted(), &flags, extra);
+    // Its hooks report its turns under this name (`agent-health.allium:
+    // OrchestratorHooks`, `BoardOrchestratorHooks`).
     let orchestrator_env = format!("DISPATCH_ORCHESTRATOR={}", launch.name);
     let argv = [
         "env",
@@ -104,9 +203,8 @@ pub fn launch_orchestrator(
     // A window left by this orchestrator's last session goes; one under the
     // same name that is not its own is left for new_window_running to refuse
     // (`AgentWindowIsNamedAfterItsAgent`).
-    let owner = crate::models::WindowOwner::Epic(launch.epic);
     if tmux::window_is_there(launch.window, runner)?
-        && tmux::window_owner(launch.window, runner)? == Some(owner)
+        && tmux::window_owner(launch.window, runner)? == Some(launch.owner)
     {
         tmux::kill_window(launch.window, runner)?;
     }
@@ -114,33 +212,16 @@ pub fn launch_orchestrator(
         .context("failed to open the orchestrator's window")?;
     // `dispatch.allium: AgentPaneCarriesItsOwner`. Best-effort: without the
     // tag only the side-pane toggle and the status-bar hiding miss the window.
-    if let Err(e) = tmux::mark_agent_window(launch.window, None, owner, runner) {
-        tracing::warn!(window = %launch.window, error = %e, "could not tag the orchestrator's pane with its epic");
+    if let Err(e) = tmux::mark_agent_window(launch.window, None, launch.owner, runner) {
+        tracing::warn!(window = %launch.window, error = %e, "could not tag the orchestrator's pane with its owner");
     }
     tmux::hide_agent_window(launch.window, runner);
-    // `epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch`.
-    super::agents::spawn_epic_pane(launch.window, launch.epic, Some(&dir), runner);
-    tracing::info!(orchestrator = launch.name, window = %launch.window.as_str(), resume, "orchestrator started");
-    Ok(())
+    Ok(dir)
 }
 
 /// Close the orchestrator's window, if it is there.
 pub fn end_orchestrator(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
     tmux::kill_window_if_present(window, runner)
-}
-
-/// The session's own MCP configuration, identifying it by name.
-fn write_mcp_config(launch: &OrchestratorLaunch<'_>) -> Result<PathBuf> {
-    let config =
-        crate::setup::dispatch_entry_identifying_orchestrator(launch.claude_json, launch.name)
-            .context("cannot read the orchestrator's caller identity")?
-            .with_context(|| {
-                format!(
-                    "no dispatch MCP entry in {} to give the orchestrator its caller identity",
-                    launch.claude_json.display()
-                )
-            })?;
-    super::caller_identity::write_mcp_config_at(launch.dir, &config)
 }
 
 /// Whether Claude Code keeps a conversation for `dir`, so `--continue` has

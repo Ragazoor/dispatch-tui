@@ -1,0 +1,281 @@
+//! The board orchestrator's part of the tick (`board-orchestrator.allium:
+//! BoardRunsItsBoardOrchestrator`, `BoardOrchestratorWindowGone`,
+//! `StartBoardOrchestratorSession`,
+//! `BoardOrchestratorThatKeepsDyingWaitsForTheOperator`,
+//! `EndBoardOrchestratorSession`, `BoardSessionStartsOnlyWhenOpened`).
+
+use std::collections::HashSet;
+
+use super::*;
+use crate::models::BoardOrchestrator;
+
+/// What one tick does for this machine's board orchestrator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum BoardAction {
+    /// Create the row: this machine has none yet.
+    Ensure,
+    /// The recorded window is gone: the session died.
+    WindowLost(BoardOrchestrator),
+    /// Start a session for a wanted board orchestrator.
+    Start(BoardOrchestrator),
+    /// End the session of a board orchestrator that is no longer wanted.
+    End(BoardOrchestrator),
+    /// It died twice in a row and waits for the operator.
+    GiveUp(BoardOrchestrator),
+}
+
+/// `wanted_board` while B29's gate holds (`BoardSessionStartsOnlyWhenOpened`):
+/// only an open by the operator wants a session.
+pub(super) fn wanted_board(board: &BoardOrchestrator) -> bool {
+    board.operator_opened
+}
+
+/// Decide this tick's actions for this machine's board orchestrator.
+/// `windows` is every tmux window name on this machine, or `None` when tmux
+/// could not be asked or was not asked: then no window counts as lost.
+pub(super) fn plan_board_orchestrator(
+    board: Option<&BoardOrchestrator>,
+    windows: Option<&HashSet<String>>,
+) -> Vec<BoardAction> {
+    let Some(board) = board else {
+        return vec![BoardAction::Ensure];
+    };
+    let lost = match (&board.tmux_window, windows) {
+        (Some(w), Some(names)) => !names.contains(w.as_str()),
+        _ => false,
+    };
+    let live = board.is_live() && !lost;
+    let died = board.session_died || lost;
+    // The loss ends the operator's open (`BoardOrchestratorWindowGone`), which
+    // this tick's row does not show yet.
+    let wanted = wanted_board(board) && !lost;
+    let mut actions = Vec::new();
+    if lost {
+        actions.push(BoardAction::WindowLost(board.clone()));
+    }
+    if wanted && !live {
+        if board.restarted_once && died {
+            actions.push(BoardAction::GiveUp(board.clone()));
+        } else {
+            actions.push(BoardAction::Start(BoardOrchestrator {
+                session_died: died,
+                ..board.clone()
+            }));
+        }
+    } else if !wanted && live && !board.operator_opened {
+        actions.push(BoardAction::End(board.clone()));
+    }
+    actions
+}
+
+impl OrchestratorHost {
+    /// The board orchestrator's part of one complete tick.
+    pub(super) async fn tick_board(
+        &self,
+        snapshot: &store::OrchestratorTickInputs,
+        hidden: &HashSet<EpicId>,
+    ) {
+        let board = snapshot.board_orchestrator.as_ref();
+        let windows = match board.filter(|b| b.is_live()) {
+            Some(_) => {
+                let runner = self.runner.clone();
+                match run_blocking(move || tmux::windows_holding_a_session(&*runner)).await {
+                    Ok(names) => Some(names),
+                    Err(e) => {
+                        self.failed(format!(
+                            "Cannot list the tmux windows, so the board orchestrator's window does not count as gone: {e:#}"
+                        ));
+                        None
+                    }
+                }
+            }
+            None => None,
+        };
+        let mut started = false;
+        for action in plan_board_orchestrator(board, windows.as_ref()) {
+            started |= matches!(action, BoardAction::Start(_));
+            self.apply_board(action, snapshot, hidden).await;
+        }
+        if !self.opener.board_taken() {
+            return;
+        }
+        let shown = match board {
+            Some(b) if started || b.is_live() => TmuxWindow::parse(&b.name),
+            _ => None,
+        };
+        match shown {
+            Some(window) => self.switch_to(window, "the board orchestrator").await,
+            None => self.tell_board(crate::tui::Message::System(
+                crate::tui::messages::SystemMessage::StatusInfo(
+                    "The board orchestrator did not start".to_string(),
+                ),
+            )),
+        }
+    }
+
+    async fn apply_board(
+        &self,
+        action: BoardAction,
+        snapshot: &store::OrchestratorTickInputs,
+        hidden: &HashSet<EpicId>,
+    ) {
+        let db = &self.database;
+        match action {
+            BoardAction::Ensure => {
+                if let Err(e) = db.ensure_board_orchestrator().await {
+                    self.failed(format!("Could not create the board orchestrator: {e:#}"));
+                }
+            }
+            BoardAction::WindowLost(b) => {
+                tracing::info!(board_orchestrator = %b.name, "board orchestrator window gone");
+                if let Err(e) = db.end_board_orchestrator_session(true).await {
+                    self.failed(format!(
+                        "Could not record that board orchestrator {}'s window went: {e:#}",
+                        b.name
+                    ));
+                }
+            }
+            BoardAction::Start(b) => self.start_board_session(&b, snapshot, hidden).await,
+            BoardAction::End(b) => {
+                if let Some(window) = b.tmux_window.clone() {
+                    if let Err(e) = self.close_window(window).await {
+                        self.failed(format!(
+                            "Could not close board orchestrator {}'s window: {e:#}",
+                            b.name
+                        ));
+                        return;
+                    }
+                }
+                if let Err(e) = db.end_board_orchestrator_session(false).await {
+                    self.failed(format!(
+                        "Could not end board orchestrator {}'s session: {e:#}",
+                        b.name
+                    ));
+                }
+            }
+            BoardAction::GiveUp(b) => {
+                if let Err(e) = db.raise_board_orchestrator_down_item().await {
+                    self.failed(format!(
+                        "Could not raise the item for board orchestrator {}, which is down: {e:#}",
+                        b.name
+                    ));
+                }
+            }
+        }
+    }
+
+    async fn start_board_session(
+        &self,
+        b: &BoardOrchestrator,
+        snapshot: &store::OrchestratorTickInputs,
+        hidden: &HashSet<EpicId>,
+    ) {
+        let db = &self.database;
+        let failed = |why: &str| {
+            self.failed(format!(
+                "Board orchestrator {} did not start: {why}",
+                b.name
+            ));
+        };
+        // The store records the session under its name.
+        let Some(window) = TmuxWindow::parse(&b.name) else {
+            failed("its name cannot name a tmux window");
+            return;
+        };
+        let dir = crate::dispatch::board_orchestrator_dir(&self.data_dir);
+        // A session that died may have died of its conversation; the next one
+        // starts fresh (`StartBoardOrchestratorSession`, B30).
+        let resume =
+            !b.session_died && crate::dispatch::holds_a_conversation(&self.claude_json, &dir);
+        if let Err(e) = db.start_board_orchestrator_session(resume).await {
+            failed(&format!("the store refused the start: {e:#}"));
+            return;
+        }
+        let prompt = self.board_prompt(b, snapshot, hidden).await;
+        let runner = self.runner.clone();
+        let claude_json = self.claude_json.clone();
+        let name = b.name.clone();
+        let launched = run_blocking(move || {
+            crate::dispatch::launch_board_orchestrator(
+                &crate::dispatch::BoardOrchestratorLaunch {
+                    name: &name,
+                    window: &window,
+                    dir: &dir,
+                    prompt: &prompt,
+                    claude_json: &claude_json,
+                    resume,
+                },
+                &*runner,
+            )
+        })
+        .await;
+        let Err(e) = launched else { return };
+        failed(&format!("{e:#}"));
+        if let Err(e) = db.end_board_orchestrator_session(true).await {
+            self.failed(format!(
+                "Could not record that board orchestrator {}'s start failed: {e:#}",
+                b.name
+            ));
+        }
+    }
+}
+
+impl OrchestratorHost {
+    /// `dispatch-prompt.allium: BoardOrchestratorSessionPrompt`, from the
+    /// tick's rows and the rules read now.
+    async fn board_prompt(
+        &self,
+        b: &BoardOrchestrator,
+        snapshot: &store::OrchestratorTickInputs,
+        hidden: &HashSet<EpicId>,
+    ) -> String {
+        let (items, log) = tokio::join!(
+            self.database.list_waiting_items(),
+            self.database.board_log_here()
+        );
+        let items: Vec<_> = items
+            .into_iter()
+            .filter(|i| i.host == b.host && i.is_open())
+            .collect();
+        let orchestrators: Vec<_> = snapshot
+            .orchestrators
+            .iter()
+            .filter(|o| o.host == b.host)
+            .map(|o| {
+                let subtree = crate::models::epics::subtree_tasks(
+                    o.epic_id,
+                    &snapshot.epics,
+                    &snapshot.tasks,
+                );
+                crate::dispatch::BoardPromptOrchestrator {
+                    name: o.name.clone(),
+                    epic: o.epic_id,
+                    epic_title: snapshot
+                        .epics
+                        .iter()
+                        .find(|e| e.id == o.epic_id)
+                        .map(|e| e.title.clone())
+                        .unwrap_or_default(),
+                    state: crate::models::orchestrator_state(
+                        o,
+                        &subtree,
+                        &items,
+                        hidden.contains(&o.epic_id),
+                    ),
+                }
+            })
+            .collect();
+        let rules = crate::dispatch::board_orchestrator_rules_text(&self.rules_folder);
+        crate::dispatch::build_board_orchestrator_prompt(&crate::dispatch::BoardPromptInputs {
+            name: &b.name,
+            host: &b.host,
+            rules: &rules,
+            items: &items,
+            orchestrators: &orchestrators,
+            log: &log,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

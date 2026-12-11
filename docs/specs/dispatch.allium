@@ -1527,9 +1527,11 @@ rule RetryFresh {
 
 -- AgentPaneCarriesItsOwner: an agent's own pane carries a tmux pane option,
 -- @dispatch_owner, that names what it works for: "task:" + task.id for a task
--- agent, "epic:" + epic.id for an orchestrator. It is set when the pane's
--- window is opened (ProvisionDispatch, ResumeTask, RetryResume,
--- StartOrchestratorSession).
+-- agent, "epic:" + epic.id for an orchestrator, "board-orchestrator" for the
+-- board orchestrator. It is set when the pane's window is opened
+-- (ProvisionDispatch, ResumeTask, RetryResume, StartOrchestratorSession,
+-- board-orchestrator.allium: StartBoardOrchestratorSession). The
+-- agent-tree toggle does nothing in the board orchestrator's window.
 --
 -- Why: an agent's name says nothing about its task, and the paths that hold
 -- only a tmux window and no store connection need the task. The agent-tree
@@ -1692,8 +1694,9 @@ rule RetryFresh {
 -- AgentWindowsStayOffTheStatusBar: an agent's tmux window is not listed in
 -- the operator's tmux status bar, except while it is the window the operator
 -- is on. Agent windows are the windows that hold an agent pane carrying the
--- owner tag (AgentPaneCarriesItsOwner): the task windows and the orchestrator
--- windows (orchestrators.allium: StartOrchestratorSession). A window under
+-- owner tag (AgentPaneCarriesItsOwner): the task windows, the orchestrator
+-- windows (orchestrators.allium: StartOrchestratorSession) and the board
+-- orchestrator's window. A window under
 -- one of the older names, "task-" + task.id, "epic-" + epic.id or
 -- "orch-" + epic.id, is an agent window too, tag or not. The board's own
 -- window is never one, even while a pinned agent's pane sits in it. Editor
