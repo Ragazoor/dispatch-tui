@@ -810,6 +810,10 @@ given {
 --   the orchestrator header (epics.allium: OrchestratorHeader), whose
 --   height comes out of the columns'.
 --
+--   Under the inbox lens on the main board the summary row and the kanban
+--   board are one band, the inbox ("Inbox"); the orchestrator header has no
+--   rows there, since no epic is in view.
+--
 --   The indicator bar, summary row and status bar are each exactly one row.
 --   The kanban board and the input panel share whatever vertical space is
 --   left between them, and that split is governed by the input panel's mode:
@@ -843,7 +847,7 @@ given {
 
 -- The board has two independent controls over what it shows:
 --   - The LENS says HOW the board is read: every task, only the tasks with a
---     live session, or the orchestrators. One key cycles it.
+--     live session, the orchestrators, or the inbox. One key cycles it.
 --   - The board FILTER says WHICH work is on the board at all: repos, epics
 --     and work packages. It is set in the board-filter overlay (`f`, below).
 --
@@ -855,7 +859,8 @@ given {
 -- and BackTab (Shift+Tab) steps it back, so every lens is at most two presses
 -- away.
 --
--- The three lenses, in cycle order (orchestrators.allium: LensOrder, O14):
+-- The four lenses, in cycle order (orchestrators.allium: LensOrder, O14;
+-- board-orchestrator.allium: InboxLens, B15):
 --   flat           → every card the board filter admits, Running, Review and
 --                    Done flattened (see "Flattened Mode"); the default
 --   flat_active    → flat, and only tasks with a live session
@@ -863,7 +868,12 @@ given {
 --   orchestrators  → on the main board, the orchestrator view: one card per
 --                    orchestrated epic and nothing else (see "Orchestrator
 --                    View"). Inside an epic or package view it reads as flat.
--- Forward wraps from orchestrators to flat; backward wraps the other way.
+--   inbox          → on the main board, the inbox: this machine's open waiting
+--                    items and the selected one's answer, in place of the
+--                    columns (see "Inbox"). Inside an epic or package view it
+--                    reads as flat.
+-- Forward wraps from inbox to flat; backward wraps the other way. I jumps
+-- to the inbox from any view (JumpToInbox).
 --
 -- Dropped lenses: there is no epic-grouped lens, which drew an epic card in
 -- every column its subtree had work in. The orchestrator view replaced it
@@ -900,9 +910,10 @@ given {
 --     and leaving it shows the orchestrator view again.
 --   - Session-scoped: every app start begins at `flat`.
 --   - The lens shows as status bar badges: `[flat]` for flat, both
---     `[active]` and `[flat]` for flat_active, `[orch]` for orchestrators.
---     The badge names the lens, not the rendering: `[orch]` stays inside an
---     epic view, where that lens reads as flat.
+--     `[active]` and `[flat]` for flat_active, `[orch]` for orchestrators,
+--     `[inbox]` for inbox. The badge names the lens, not the rendering:
+--     `[orch]` and `[inbox]` stay inside an epic view, where those lenses
+--     read as flat.
 --
 -- No MCP tool reads or sets the lens. It is the operator's reading of their
 -- own board for one session, needs nothing from the shared store (store-split
@@ -953,6 +964,79 @@ given {
 -- orchestrator rows, the open items and the tasks on every board reload, and
 -- the cursor follows its card's epic between columns ("Cursor Selection
 -- Preservation").
+
+-- == Inbox ==
+
+-- The inbox lens on the main board (board-orchestrator.allium: InboxLens,
+-- B15). It answers "what waits on this machine, and what do I answer", in
+-- one place, with no board orchestrator running and without opening any
+-- epic's orchestrator. It draws no cards: the summary row and the columns
+-- give their rows to it, and the status bar stays.
+--
+-- Which items (BoardView.inbox_items): this machine's open waiting items
+-- (board-orchestrator.allium: inbox), of every epic, and the board
+-- orchestrator's own items (no epic). The board filter and the search do not
+-- narrow it: a hidden epic's item still waits for an answer here.
+--
+-- Its order, top to bottom:
+--   - the own items (no epic), with no header;
+--   - one group per epic that has an item, headed by the epic's title, the
+--     groups ordered by their oldest item (raised_at, then id);
+--   - inside each part, the items that wait for the operator first, then the
+--     answered ones the epic orchestrator has not resolved yet, each by
+--     raised_at, then id (as epic-pane.allium's Decisions view orders them).
+-- The list's title counts the items that wait for the operator
+-- (board-orchestrator.allium: waits_on_operator).
+--
+-- The layout: the list on the left, two fifths of the width; the selected
+-- item on the right: its question, why (tried), its options numbered with
+-- the recommended one marked ★, or its recommendation when it has none, and
+-- then "Your answer:" with the option picked and the typed text, or, once
+-- answered, the answer and "waiting for the orchestrator". An item that
+-- waits is marked ! in yellow bold, an answered one ✓ in green, as in the
+-- Decisions view. With no items the right side says "Nothing waits for you."
+--
+-- Keys (keybindings.allium: board.inbox, board.inbox_answer): the cursor
+-- keys move over the items, never onto a group header; a digit picks that
+-- option of the selected item (PickInboxOption); t starts typing an answer
+-- (StartWritingAnInboxAnswer), Esc stops typing and keeps the text; Enter
+-- sends (SendInboxAnswer). They are the Decisions view's keys
+-- (epic-pane.allium: PickOption, StartWritingAnAnswer, SendAnswer), with
+-- the same answer and the same refusals: an item already answered takes no
+-- pick, no typing and no send, and a send with no option and no text says
+-- what an answer needs and sends nothing. Moving the cursor to another item
+-- drops the answer being made. The other board.normal keys work as on the
+-- orchestrator view: the lens keys, I, help, search, the board filter,
+-- quit; a key that acts on a card or on the selection does nothing here,
+-- and the selection is kept for the other lenses.
+--
+-- The answer is the operator's (board-orchestrator.allium:
+-- OperatorAnswersInTheInbox): a store write, so it works while no board
+-- orchestrator runs. The item stays in the list, answered, until its epic
+-- orchestrator resolves it. A refused write shows in the error popup and
+-- keeps the answer, so it can be sent again.
+--
+-- The list is a rendered answer like the columns: it follows the open items
+-- on every board reload, and the cursor follows its item, else keeps its
+-- index, clamped.
+
+-- == Status Bar Segment ==
+
+-- The board orchestrator's segment (board-orchestrator.allium:
+-- BoardOrchestratorStatusSegment, B15, B23) sits at the right end of the
+-- status bar in every view and every input mode, so what waits on this
+-- machine is never more than a glance away: "N waiting · M down ·
+-- running/limit". N waiting is waits_on_operator, in yellow bold; M down is
+-- down_here, in red bold; running/limit is slots_taken over
+-- config.board_max_orchestrators, muted. A part at zero is left out, except
+-- running/limit, which always shows. The hints, badges, prompt or status
+-- message take the rest of the line, to the left of it. When the line is too
+-- narrow for both, a dialog prompt or a status message wins and the segment
+-- is cut from its left; in board.normal the hints are cut first.
+--
+-- The board orchestrator's name and state ("<name> <state> · " at the
+-- segment's start) come with its row (board-orchestrator.allium:
+-- BoardOrchestrator); until that row is built they are absent.
 
 -- == Hidden Epics and Work Packages ==
 
@@ -1368,7 +1452,7 @@ value EpicFoldRef {
 -- Enumerations
 ------------------------------------------------------------
 
-enum Lens { flat | flat_active | orchestrators }
+enum Lens { flat | flat_active | orchestrators | inbox }
 
 ------------------------------------------------------------
 -- Board View
@@ -1550,6 +1634,12 @@ entity BoardView {
     -- view that lens reads as flat.
     orchestrator_view: is_board and lens.lens = orchestrators
 
+    -- == The inbox ("Inbox") ==
+
+    -- The inbox lens on the main board. Inside an epic or package view that
+    -- lens reads as flat.
+    inbox_view: is_board and lens.lens = inbox
+
     -- The epics that draw an orchestrator card: each orchestrated epic at
     -- any depth that the board filter admits and whose own title or id
     -- matches the search. Its column is orchestrators.allium's
@@ -1714,9 +1804,11 @@ entity BoardLens {
 
     next: if lens = flat: flat_active
           else if lens = flat_active: orchestrators
+          else if lens = orchestrators: inbox
           else: flat
 
-    previous: if lens = flat: orchestrators
+    previous: if lens = flat: inbox
+              else if lens = inbox: orchestrators
               else if lens = orchestrators: flat_active
               else: flat
 }
@@ -1811,6 +1903,18 @@ rule CycleLensBackward {
 
     @guidance
         -- Bound to BackTab (Shift+Tab) on the board (board.normal).
+}
+
+rule JumpToInbox {
+    when: JumpToInbox()
+    ensures: board_view.lens.lens = inbox
+    ensures: board_view.current_epic = null
+    ensures: board_view.is_board = true
+
+    @guidance
+        -- Bound to I on the board (board.normal), in every view of it. An
+        -- epic or package view is left for the main board, so the inbox
+        -- shows at once.
 }
 
 rule ToggleHiddenEpic {
@@ -1936,6 +2040,8 @@ surface BoardLensKeys {
         CycleLensForward()
         -- BackTab (Shift+Tab) on the board (CycleLensBackward).
         CycleLensBackward()
+        -- I on the board, in every view of it (JumpToInbox).
+        JumpToInbox()
 }
 
 -- The [f] board-filter overlay ("Board Filter Overlay Layout").
@@ -1971,8 +2077,8 @@ surface BoardViewBadges {
 
     exposes:
         -- `[flat]` under flat and flat_active, `[active]` as well under
-        -- flat_active, `[orch]` under orchestrators, in every view ("Board
-        -- Lens").
+        -- flat_active, `[orch]` under orchestrators, `[inbox]` under inbox,
+        -- in every view ("Board Lens").
         board_view.lens.lens
         board_view.lens.only_active
         -- `[hidden: N epics, M packages]` while either count is non-zero

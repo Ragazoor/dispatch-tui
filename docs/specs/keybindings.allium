@@ -257,6 +257,9 @@ contract KeybindingDriftGate {
 --   board_confirm_trust_repo_quick_dispatch  board.confirm.trust_repo_quick_dispatch
 --   board_confirm_delete_work_package     board.confirm.delete_work_package
 --   board_confirm_start_orchestrator      board.confirm.start_orchestrator
+--   board_inbox                  board.inbox                  the inbox lens on the main board (board-layout.allium: "Inbox"); a key with no row here
+--                                                             is looked up in board.normal
+--   board_inbox_answer           board.inbox_answer           typing an answer in the inbox
 --   board_key_editor             board.key_editor             the key editor (opened from the help overlay; KeyEditor)
 --   board_key_editor_search      board.key_editor_search      typing the key editor's row search
 --   board_key_capture            board.key_capture            the key editor waiting for the key press to stage
@@ -447,6 +450,7 @@ enum KeyNamespace {
     board_confirm_trust_repo_quick_dispatch |
     board_confirm_delete_work_package |
     board_confirm_start_orchestrator |
+    board_inbox | board_inbox_answer |
     board_key_editor | board_key_editor_search | board_key_capture |
     board_confirm_discard_key_edits |
     agent_tree_tree | agent_tree_commits | agent_tree_agents | agent_tree_epic |
@@ -499,7 +503,9 @@ enum KeyReceiver { dispatch | tmux }
 --   (search_active, nested_view_no_search, with_selection) are each mutually
 --   exclusive by these definitions. Esc on the top-level board with no
 --   search, no selection and the cursor off a select-all row has no row and
---   does nothing; so does I outside an epic view.
+--   does nothing.
+--   I (jump_to_inbox) has no context: in every view it shows the inbox
+--   (board-layout.allium: JumpToInbox).
 --   O (open_orchestrator) has no context: it acts in an epic view, on a
 --   task card of a covered epic (orchestrators.allium: OrchestratorKey) and
 --   on an orchestrator card (orchestrators.allium: KeysOnTheCard),

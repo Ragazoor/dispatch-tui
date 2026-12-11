@@ -37,8 +37,14 @@
 -- fields (core.allium: WaitingItem.epic optional, is_own_item, answered_by,
 -- answer_rule, notified_at, ABoardAnswerCitesItsRule,
 -- OwnItemsAreTheOperatorsToAnswer) and the store's answer by who answered
--- (orchestrators.allium: OperatorAnswersAWaitingItem). Nothing else here is
--- built yet. Every other spec still describes the system as it runs. Each
+-- (orchestrators.allium: OperatorAnswersAWaitingItem). Built on the board
+-- (board-layout.allium: "Inbox", "Status Bar Segment", JumpToInbox;
+-- keybindings.allium: board.inbox): the inbox lens, its I key, its list and
+-- answer (OperatorAnswersInTheInbox), and the status bar segment's N waiting,
+-- M down and running/limit, with config.board_max_orchestrators. Not yet:
+-- the segment's name and state, the inbox's "Answered by <name>" group and
+-- its B key, which come with the BoardOrchestrator row. waits_on_operator
+-- reads no pass-on until the log is built. Nothing else here is built yet. Every other spec still describes the system as it runs. Each
 -- build step moves
 -- the facts it implements into the specs that own them (the list is under
 -- "What the build changes elsewhere", at the end) in the same change as its

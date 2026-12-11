@@ -1924,8 +1924,9 @@ surface OrchestratorView {
         orchestration.limit
 
     @guarantee LensOrder
-        -- Tab steps flat, flat and active only, orchestrators, and wraps;
-        -- BackTab steps back. Every board start opens on flat. The
+        -- Tab steps flat, flat and active only, orchestrators, inbox, and
+        -- wraps; BackTab steps back (board-layout.allium: "Board Lens";
+        -- board-orchestrator.allium: InboxLens). Every board start opens on flat. The
         -- epic-grouped lens is gone, and with it an epic card in several
         -- columns (board-layout.allium: "Board Lens", "Epic Card
         -- Placement"). The view is the main board's: inside an epic or
