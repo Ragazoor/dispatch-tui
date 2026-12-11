@@ -1224,8 +1224,12 @@ rule OperatorAnswersAWaitingItem {
         -- acts_for(writer, machine) is store-split.allium's host check (D11),
         -- which one owner of two machines passes for both, so the item's
         -- own machine is checked too. cites_a_rule(rule): it
-        -- names general.md or board.md, a line number, and quotes that
-        -- line's text (orchestrator-rules.allium: RulesAreCitedByFileAndLine).
+        -- names general.md or board.md, a line number from 1, and a quoted
+        -- text that is not blank (orchestrator-rules.allium:
+        -- RulesAreCitedByFileAndLine). The store checks only this form; it
+        -- cannot read the rules folder, so that the quote is the line's text
+        -- is the board orchestrator's fresh read
+        -- (orchestrator-rules.allium: EachDecisionChecksTheRulesFresh).
         -- rule is trimmed; a blank one counts as none.
         -- Each refusal says why in the store's words and changes nothing:
         -- "waiting item <id> does not exist", "waiting item <id> is already
@@ -1239,7 +1243,7 @@ rule OperatorAnswersAWaitingItem {
         -- "waiting item <id> is of another machine", the host check's
         -- refusal, and for a who the store does not know, "<who> is not who
         -- answers an item: operator, board_orchestrator or
-        -- operator_in_board_chat".
+        -- operator_in_board_chat", with <who> in double quotes.
 }
 
 rule WaitingItemResolved {

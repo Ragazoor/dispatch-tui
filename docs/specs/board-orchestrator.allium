@@ -816,10 +816,8 @@ invariant OneBoardOrchestratorPerHost {
             (a != b) implies (a.host != b.host)
 }
 
--- An answer by the board orchestrator cites the rule it used (B4). Once
--- built, an invariant ABoardAnswerCitesItsRule in core.allium says: over every
--- core/WaitingItem, answered_by = board_orchestrator implies answer_rule is
--- set.
+-- An answer by the board orchestrator cites the rule it used (B4):
+-- core/ABoardAnswerCitesItsRule.
 
 ------------------------------------------------------------
 -- Surfaces
