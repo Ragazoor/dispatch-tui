@@ -71,6 +71,10 @@ pub mod agents;
 pub use agents::*;
 pub mod orchestration;
 pub use orchestration::*;
+pub mod board_orchestrator;
+pub use board_orchestrator::{
+    down_here, inbox_groups, slots_taken, waits_on_operator, InboxGroup, BOARD_MAX_ORCHESTRATORS,
+};
 pub mod epic_pane;
 pub use epic_pane::{epic_pane_rows, EpicPaneRow, EpicPaneStage};
 pub mod feed_request;
