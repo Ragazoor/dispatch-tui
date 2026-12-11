@@ -1024,6 +1024,8 @@ mod tests {
             about: "which way?".into(),
             tried: "asked".into(),
             recommendation: "left".into(),
+            options: vec![],
+            answer: None,
             raised_at: chrono::Utc::now(),
             resolved_at: None,
         }
@@ -1663,7 +1665,24 @@ mod tests {
         assert!(row.is_live());
         let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
         let item = db
-            .raise_waiting_item(&row.name, None, "which way?", "asked", "left")
+            .raise_waiting_item(
+                &row.name,
+                None,
+                "which way?",
+                "asked",
+                &[
+                    crate::models::ItemOption {
+                        label: "left".into(),
+                        leads_to: "the short road".into(),
+                        recommended: true,
+                    },
+                    crate::models::ItemOption {
+                        label: "right".into(),
+                        leads_to: "the long road".into(),
+                        recommended: false,
+                    },
+                ],
+            )
             .await
             .unwrap();
         db.patch_task(

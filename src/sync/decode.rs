@@ -797,10 +797,44 @@ pub fn waiting_item(row: &bindings::WaitingItem) -> Decoded<crate::models::Waiti
         task_id: (row.task_id != 0).then_some(TaskId(row.task_id)),
         about: row.about.clone(),
         tried: row.tried.clone(),
+        options: row
+            .options
+            .iter()
+            .flatten()
+            .map(|o| crate::models::ItemOption {
+                label: o.label.clone(),
+                leads_to: o.leads_to.clone(),
+                recommended: o.recommended,
+            })
+            .collect(),
         recommendation: row.recommendation.clone(),
         raised_at: required_timestamp(T, row.id, "raised_at", &row.raised_at)?,
+        answer: item_answer(row)?,
         resolved_at: timestamp(T, row.id, "resolved_at", &row.resolved_at)?,
     })
+}
+
+/// A waiting item's answer, `None` while `answered_at` is blank.
+fn item_answer(row: &bindings::WaitingItem) -> Decoded<Option<crate::models::ItemAnswer>> {
+    const T: &str = "waiting_items";
+    let Some(at) = timestamp(T, row.id, "answered_at", &row.answered_at)? else {
+        return Ok(None);
+    };
+    let option = match row.answer_option {
+        0 => None,
+        n => Some(u32::try_from(n).map_err(|_| {
+            DecodeError::new(
+                T,
+                row.id,
+                format!("answer_option: {n} is not an option number"),
+            )
+        })?),
+    };
+    Ok(Some(crate::models::ItemAnswer {
+        at,
+        option,
+        text: (!row.answer_text.is_empty()).then(|| row.answer_text.clone()),
+    }))
 }
 
 /// The store's `ready_marks` row. An unknown marker refuses the row.

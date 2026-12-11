@@ -713,6 +713,8 @@ mod tests {
                 about: "may I drop it?".into(),
                 tried: "read it".into(),
                 recommendation: "keep it".into(),
+                options: vec![],
+                answer: None,
                 raised_at: at,
                 resolved_at: None,
             }],

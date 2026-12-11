@@ -70,14 +70,40 @@ pub struct WaitingItem {
     pub task_id: Option<TaskId>,
     pub about: String,
     pub tried: String,
+    /// Empty on an item with no options.
+    pub options: Vec<ItemOption>,
+    /// Empty on an item with options.
     pub recommendation: String,
     pub raised_at: DateTime<Utc>,
+    pub answer: Option<ItemAnswer>,
     pub resolved_at: Option<DateTime<Utc>>,
+}
+
+/// `core.allium: WaitingItemOption`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ItemOption {
+    pub label: String,
+    pub leads_to: String,
+    pub recommended: bool,
+}
+
+/// The operator's answer to an item (`orchestrators.allium:
+/// OperatorAnswersAWaitingItem`): an option, counted from 1, a text, or both.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemAnswer {
+    pub at: DateTime<Utc>,
+    pub option: Option<u32>,
+    pub text: Option<String>,
 }
 
 impl WaitingItem {
     pub fn is_open(&self) -> bool {
         self.resolved_at.is_none()
+    }
+
+    /// `core.allium: WaitingItem.waits_for_operator`.
+    pub fn waits_for_operator(&self) -> bool {
+        self.is_open() && self.answer.is_none()
     }
 }
 
@@ -320,14 +346,60 @@ pub fn item_line(i: &WaitingItem) -> String {
         Some(task) => format!("task #{}: {}", task.0, i.about),
         None => format!("the epic: {}", i.about),
     };
+    let advice = if i.options.is_empty() {
+        format!("recommends: {}", i.recommendation)
+    } else {
+        format!("options: {}", options_line(&i.options))
+    };
+    let answer = i
+        .answer
+        .as_ref()
+        .map(|a| {
+            format!(
+                " — answered: {}; waiting for the orchestrator to act on it",
+                answer_words(i, a)
+            )
+        })
+        .unwrap_or_default();
     format!(
-        "#{} {about} — tried: {} — recommends: {} (raised {}, {})",
+        "#{} {about} — tried: {} — {advice}{answer} (raised {}, {})",
         i.id,
         i.tried,
-        i.recommendation,
         i.raised_at.format("%Y-%m-%dT%H:%M:%SZ"),
         i.host
     )
+}
+
+/// An item's options on one line, numbered from 1, the recommended one marked.
+fn options_line(options: &[ItemOption]) -> String {
+    options
+        .iter()
+        .enumerate()
+        .map(|(n, o)| {
+            let mark = if o.recommended { " (recommended)" } else { "" };
+            format!("{}. {}: {}{mark}", n + 1, o.label, o.leads_to)
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The operator's answer in words: the chosen option with its label, and
+/// the typed text in quotes.
+pub fn answer_words(item: &WaitingItem, answer: &ItemAnswer) -> String {
+    let option = answer.option.map(|n| {
+        let label = usize::try_from(n)
+            .ok()
+            .and_then(|n| item.options.get(n.wrapping_sub(1)))
+            .map(|o| format!(" ({})", o.label))
+            .unwrap_or_default();
+        format!("option {n}{label}")
+    });
+    let text = answer.text.as_ref().map(|t| format!("\"{t}\""));
+    [option, text]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// One note as the epic read and the prompt render it.

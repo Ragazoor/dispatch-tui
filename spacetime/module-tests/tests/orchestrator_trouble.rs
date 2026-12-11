@@ -50,7 +50,10 @@ fn raise_and_resolve(store: &Store, o: &Orchestrator, task: i64) {
     store.advance_secs(1);
     store
         .call("alice", |ctx| {
-            raise_waiting_item(ctx, o.name.clone(), task, "crashed again".into(), "resumed once".into(), "look".into())
+            raise_waiting_item(ctx, o.name.clone(), task, "crashed again".into(), "resumed once".into(), vec![
+                WaitingItemOption { label: "look".into(), leads_to: "you look at it".into(), recommended: true },
+                WaitingItemOption { label: "close it".into(), leads_to: "the task is dropped".into(), recommended: false },
+            ])
         })
         .expect("raise");
     let id = store

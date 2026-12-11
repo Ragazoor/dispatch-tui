@@ -435,9 +435,18 @@ impl ReducerCaller for RecordingCaller {
         _task: i64,
         _about: String,
         _tried: String,
-        _recommendation: String,
+        _options: Vec<crate::models::ItemOption>,
     ) -> anyhow::Result<ReducerOutcome> {
         self.answer(Sent::Named("raise_waiting_item"))
+    }
+
+    async fn answer_waiting_item(
+        &self,
+        _id: i64,
+        _option: i64,
+        _text: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("answer_waiting_item"))
     }
 
     async fn raise_orchestrator_down_item(

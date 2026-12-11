@@ -877,12 +877,25 @@ fn waiting_item_create_asks_for_the_context_to_decide() {
         ("about", "in one plain line"),
         ("about", "explain any term an agent made up"),
         ("tried", "why the question came up"),
-        ("recommendation", "each option and what it leads to"),
-        ("recommendation", "what the answer blocks"),
-        ("recommendation", "your pick and why"),
+        ("tried", "what the answer blocks"),
+        ("options", "2 to 4"),
+        ("options", "exactly one recommended"),
+        (
+            "options",
+            "the operator may always type an answer of their own",
+        ),
     ] {
         let d = flat(props[field]["description"].as_str().unwrap()).to_lowercase();
         assert!(d.contains(needle), "{field} lacks {needle:?}: {d}");
+    }
+    let option = &props["options"]["items"]["properties"];
+    for (field, needle) in [
+        ("label", "what the operator would decide"),
+        ("leads_to", "what follows"),
+        ("leads_to", "why you recommend it"),
+    ] {
+        let d = flat(option[field]["description"].as_str().unwrap()).to_lowercase();
+        assert!(d.contains(needle), "option {field} lacks {needle:?}: {d}");
     }
 }
 
@@ -1571,8 +1584,9 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("orchestrator-log_search", json!({"epic_id": 1})),
         (
             "waiting-item_create",
-            json!({"about": "a", "tried": "t", "recommendation": "r"}),
+            json!({"about": "a", "tried": "t", "options": []}),
         ),
+        ("waiting-item_answer", json!({"waiting_item_id": 1})),
         ("waiting-item_resolve", json!({"waiting_item_id": 1})),
         ("orchestrator_restart", json!({"epic_id": 1})),
         ("epic-note_create", json!({"text": "t"})),

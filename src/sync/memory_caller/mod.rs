@@ -588,13 +588,22 @@ impl ReducerCaller for MemoryReducerCaller {
         task: i64,
         about: String,
         tried: String,
-        recommendation: String,
+        options: Vec<crate::models::ItemOption>,
     ) -> Result<ReducerOutcome> {
-        self.apply_raise_waiting_item(name, task, about, tried, recommendation)
+        self.apply_raise_waiting_item(name, task, about, tried, options)
     }
 
     async fn raise_orchestrator_down_item(&self, id: i64, host: String) -> Result<ReducerOutcome> {
         self.apply_raise_orchestrator_down_item(id, host)
+    }
+
+    async fn answer_waiting_item(
+        &self,
+        id: i64,
+        option: i64,
+        text: String,
+    ) -> Result<ReducerOutcome> {
+        self.apply_answer_waiting_item(id, option, text)
     }
 
     async fn resolve_waiting_item(&self, id: i64) -> Result<ReducerOutcome> {

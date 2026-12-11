@@ -4,6 +4,8 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+use super::waiting_item_option_type::WaitingItemOption;
+
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct WaitingItem {
@@ -16,6 +18,10 @@ pub struct WaitingItem {
     pub recommendation: String,
     pub raised_at: String,
     pub resolved_at: String,
+    pub options: Option<Vec<WaitingItemOption>>,
+    pub answered_at: String,
+    pub answer_option: i64,
+    pub answer_text: String,
 }
 
 impl __sdk::InModule for WaitingItem {
@@ -35,6 +41,10 @@ pub struct WaitingItemCols {
     pub recommendation: __sdk::__query_builder::Col<WaitingItem, String>,
     pub raised_at: __sdk::__query_builder::Col<WaitingItem, String>,
     pub resolved_at: __sdk::__query_builder::Col<WaitingItem, String>,
+    pub options: __sdk::__query_builder::Col<WaitingItem, Option<Vec<WaitingItemOption>>>,
+    pub answered_at: __sdk::__query_builder::Col<WaitingItem, String>,
+    pub answer_option: __sdk::__query_builder::Col<WaitingItem, i64>,
+    pub answer_text: __sdk::__query_builder::Col<WaitingItem, String>,
 }
 
 impl __sdk::__query_builder::HasCols for WaitingItem {
@@ -50,6 +60,10 @@ impl __sdk::__query_builder::HasCols for WaitingItem {
             recommendation: __sdk::__query_builder::Col::new(table_name, "recommendation"),
             raised_at: __sdk::__query_builder::Col::new(table_name, "raised_at"),
             resolved_at: __sdk::__query_builder::Col::new(table_name, "resolved_at"),
+            options: __sdk::__query_builder::Col::new(table_name, "options"),
+            answered_at: __sdk::__query_builder::Col::new(table_name, "answered_at"),
+            answer_option: __sdk::__query_builder::Col::new(table_name, "answer_option"),
+            answer_text: __sdk::__query_builder::Col::new(table_name, "answer_text"),
         }
     }
 }

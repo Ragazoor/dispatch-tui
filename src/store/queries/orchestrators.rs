@@ -179,7 +179,7 @@ impl super::super::OrchestratorStore for Store {
         task: Option<TaskId>,
         about: &str,
         tried: &str,
-        recommendation: &str,
+        options: &[crate::models::ItemOption],
     ) -> Result<i64> {
         let ids = self
             .caller
@@ -188,7 +188,7 @@ impl super::super::OrchestratorStore for Store {
                 task.map_or(0, |t| t.0),
                 about.to_string(),
                 tried.to_string(),
-                recommendation.to_string(),
+                options.to_vec(),
             )
             .await?
             .into_result()?;
@@ -198,6 +198,22 @@ impl super::super::OrchestratorStore for Store {
     async fn raise_orchestrator_down_item(&self, id: i64, host: &str) -> Result<()> {
         self.caller
             .raise_orchestrator_down_item(id, host.to_string())
+            .await?
+            .applied()
+    }
+
+    async fn answer_waiting_item(
+        &self,
+        id: i64,
+        option: Option<u32>,
+        text: Option<&str>,
+    ) -> Result<()> {
+        self.caller
+            .answer_waiting_item(
+                id,
+                option.map_or(0, i64::from),
+                text.unwrap_or_default().to_string(),
+            )
             .await?
             .applied()
     }

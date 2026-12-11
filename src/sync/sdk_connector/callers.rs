@@ -20,16 +20,16 @@ use crate::models::{
 };
 use crate::spacetime::bindings;
 use crate::spacetime::bindings::{
-    adopt_repo_path as _, apply_learning_verdicts as _, archive_stale_learnings as _,
-    batch_delete as _, batch_patch_sub_status as _, change_epic_note as _,
-    change_orchestrator_settings as _, check_deletable as _, claim_dispatch_request as _,
-    claim_feed_request as _, claim_poll_owner as _, claim_session_request as _,
-    clear_ready_mark as _, clear_setting as _, close_task as _, create_epic as _,
-    create_learning as _, create_task as _, create_task_signalled as _, create_work_package as _,
-    create_work_package_with_links as _, delete_epic as _, delete_learning as _,
-    delete_repo_path as _, delete_task as _, delete_work_package as _, edit_epic as _,
-    end_orchestrator_session as _, ensure_managed_epics as _, ensure_orchestrator as _,
-    expire_background_wait as _, fail_interrupted_dispatch_requests as _,
+    adopt_repo_path as _, answer_waiting_item as _, apply_learning_verdicts as _,
+    archive_stale_learnings as _, batch_delete as _, batch_patch_sub_status as _,
+    change_epic_note as _, change_orchestrator_settings as _, check_deletable as _,
+    claim_dispatch_request as _, claim_feed_request as _, claim_poll_owner as _,
+    claim_session_request as _, clear_ready_mark as _, clear_setting as _, close_task as _,
+    create_epic as _, create_learning as _, create_task as _, create_task_signalled as _,
+    create_work_package as _, create_work_package_with_links as _, delete_epic as _,
+    delete_learning as _, delete_repo_path as _, delete_task as _, delete_work_package as _,
+    edit_epic as _, end_orchestrator_session as _, ensure_managed_epics as _,
+    ensure_orchestrator as _, expire_background_wait as _, fail_interrupted_dispatch_requests as _,
     fail_interrupted_session_requests as _, flatten_epic as _, ingest_feed as _,
     link_work_package_item as _, list_archived_tasks as _, mark_agent_crashed as _,
     mark_learnings_sorted as _, mark_pr_learnings_gate_shown as _, mark_task_ready as _,
@@ -428,17 +428,18 @@ impl ReducerCaller for SdkReducerCaller {
         task: i64,
         about: String,
         tried: String,
-        recommendation: String,
+        options: Vec<crate::models::ItemOption>,
     ) -> anyhow::Result<ReducerOutcome> {
         let connection = self.connection()?;
         let wanted = about.trim().to_string();
+        let options = encode::item_options(options);
         awaiting_answer("the waiting item", move |tx| {
             connection.reducers.raise_waiting_item_then(
                 name,
                 task,
                 about,
                 tried,
-                recommendation,
+                options,
                 move |ctx, result| {
                     fire(
                         tx,
@@ -472,6 +473,19 @@ impl ReducerCaller for SdkReducerCaller {
             self,
             "the down orchestrator's item",
             raise_orchestrator_down_item_then(id, host)
+        )
+    }
+
+    async fn answer_waiting_item(
+        &self,
+        id: i64,
+        option: i64,
+        text: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "answering the item",
+            answer_waiting_item_then(id, option, text)
         )
     }
 

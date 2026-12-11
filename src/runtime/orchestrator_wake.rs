@@ -466,6 +466,8 @@ mod tests {
             about: "may I?".into(),
             tried: "t".into(),
             recommendation: "r".into(),
+            options: vec![],
+            answer: None,
             raised_at: raised,
             resolved_at: resolved,
         }

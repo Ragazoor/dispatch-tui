@@ -52,6 +52,16 @@ mirror!(
     }
 );
 
+impl From<crate::models::ItemOption> for module::WaitingItemOption {
+    fn from(o: crate::models::ItemOption) -> Self {
+        Self {
+            label: o.label,
+            leads_to: o.leads_to,
+            recommended: o.recommended,
+        }
+    }
+}
+
 impl From<crate::models::BackgroundWork> for module::BackgroundWork {
     fn from(work: crate::models::BackgroundWork) -> Self {
         Self {
@@ -299,19 +309,59 @@ mirror!(
 );
 
 mirror!(
-    module::WaitingItem,
-    bindings::WaitingItem {
-        id,
-        epic_id,
-        host,
-        task_id,
-        about,
-        tried,
-        recommendation,
-        raised_at,
-        resolved_at
+    module::WaitingItemOption,
+    bindings::WaitingItemOption {
+        label,
+        leads_to,
+        recommended
     }
 );
+
+impl Mirror for bindings::WaitingItem {
+    type Other = module::WaitingItem;
+    fn mirror(self) -> module::WaitingItem {
+        module::WaitingItem {
+            id: self.id,
+            epic_id: self.epic_id,
+            host: self.host,
+            task_id: self.task_id,
+            about: self.about,
+            tried: self.tried,
+            recommendation: self.recommendation,
+            raised_at: self.raised_at,
+            resolved_at: self.resolved_at,
+            options: self
+                .options
+                .map(|options| options.into_iter().map(Mirror::mirror).collect()),
+            answered_at: self.answered_at,
+            answer_option: self.answer_option,
+            answer_text: self.answer_text,
+        }
+    }
+}
+
+impl Mirror for module::WaitingItem {
+    type Other = bindings::WaitingItem;
+    fn mirror(self) -> bindings::WaitingItem {
+        bindings::WaitingItem {
+            id: self.id,
+            epic_id: self.epic_id,
+            host: self.host,
+            task_id: self.task_id,
+            about: self.about,
+            tried: self.tried,
+            recommendation: self.recommendation,
+            raised_at: self.raised_at,
+            resolved_at: self.resolved_at,
+            options: self
+                .options
+                .map(|options| options.into_iter().map(Mirror::mirror).collect()),
+            answered_at: self.answered_at,
+            answer_option: self.answer_option,
+            answer_text: self.answer_text,
+        }
+    }
+}
 
 mirror!(
     module::TaskChange,

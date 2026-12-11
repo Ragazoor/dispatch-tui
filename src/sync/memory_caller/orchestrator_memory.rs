@@ -140,20 +140,16 @@ impl MemoryReducerCaller {
         task: i64,
         about: String,
         tried: String,
-        recommendation: String,
+        options: Vec<crate::models::ItemOption>,
     ) -> Result<ReducerOutcome> {
+        let options: Vec<module::WaitingItemOption> = options.into_iter().map(Into::into).collect();
         let mut tables = self.lock();
-        let raised = match module::check_raise_waiting_item(
-            &*tables,
-            &name,
-            task,
-            &about,
-            &tried,
-            &recommendation,
-        ) {
-            Ok(raised) => raised,
-            Err(why) => return Ok(ReducerOutcome::Refused(why)),
-        };
+        let raised =
+            match module::check_raise_waiting_item(&*tables, &name, task, &about, &tried, &options)
+            {
+                Ok(raised) => raised,
+                Err(why) => return Ok(ReducerOutcome::Refused(why)),
+            };
         if let Err(why) = self.acting_for(&tables, &raised.0.host) {
             return Ok(ReducerOutcome::Refused(why));
         }
@@ -176,6 +172,29 @@ impl MemoryReducerCaller {
                 Ok(ReducerOutcome::Applied(vec![]))
             }
             Ok(None) => Ok(ReducerOutcome::Applied(vec![])),
+            Err(why) => Ok(ReducerOutcome::Refused(why)),
+        }
+    }
+
+    pub(super) fn apply_answer_waiting_item(
+        &self,
+        id: i64,
+        option: i64,
+        text: String,
+    ) -> Result<ReducerOutcome> {
+        let mut tables = self.lock();
+        match module::check_answer_waiting_item(&*tables, id, option, &text) {
+            Ok(item) => {
+                let answered_at = self.now();
+                self.write_waiting_item(
+                    &mut tables,
+                    module::WaitingItem {
+                        answered_at,
+                        ..item
+                    },
+                );
+                Ok(ReducerOutcome::Applied(vec![]))
+            }
             Err(why) => Ok(ReducerOutcome::Refused(why)),
         }
     }

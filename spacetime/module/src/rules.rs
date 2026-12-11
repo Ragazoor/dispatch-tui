@@ -498,8 +498,14 @@ use super::*;
 /// (`agent-health.allium: DetectCrashedAgent`). A board on an older build
 /// calls the reducers with the wrong arguments.
 ///
+/// Bumped: a waiting item carries 2 to 4 options with one recommended, which
+/// `raise_waiting_item` takes and checks in place of a recommendation text,
+/// and `answer_waiting_item` stores the operator's answer once
+/// (`orchestrators.allium: OperatorAnswersAWaitingItem`). A board on an
+/// older build calls the raise with the wrong arguments.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 90;
+pub const RULES_VERSION: i64 = 91;
 
 /// The rules version that trims the task changes a store kept from before
 /// `TaskChangesKeepTheNewest` held: a store stamped with anything older has

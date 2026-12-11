@@ -294,7 +294,7 @@ struct RaiseArgs {
     task_id: Option<super::types::FlexibleId<TaskId>>,
     about: String,
     tried: String,
-    recommendation: String,
+    options: Vec<crate::models::ItemOption>,
 }
 
 pub(super) async fn handle_item_create(
@@ -311,7 +311,7 @@ pub(super) async fn handle_item_create(
     let task = a.task_id.map(|t| t.0);
     match state
         .db
-        .raise_waiting_item(&o.name, task, &a.about, &a.tried, &a.recommendation)
+        .raise_waiting_item(&o.name, task, &a.about, &a.tried, &a.options)
         .await
     {
         Ok(item) => {
@@ -319,8 +319,57 @@ pub(super) async fn handle_item_create(
             text(
                 id,
                 format!(
-                    "Raised waiting item #{item} for the operator in epic {}. Resolve it with waiting-item_resolve(waiting_item_id={item}) once the operator has answered.",
+                    "Raised waiting item #{item} for the operator in epic {}. The operator's answer wakes you; act on it, then resolve the item with waiting-item_resolve(waiting_item_id={item}).",
                     o.epic_id.0
+                ),
+            )
+        }
+        Err(e) => write_err(id, e),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ItemAnswerArgs {
+    #[serde(deserialize_with = "deserialize_flexible_i64")]
+    waiting_item_id: i64,
+    #[serde(default)]
+    option: Option<u32>,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+pub(super) async fn handle_item_answer(
+    state: &McpState,
+    id: Option<Value>,
+    _identity: &CallerIdentity,
+    args: Value,
+) -> JsonRpcResponse {
+    let a = match parse_args::<ItemAnswerArgs>(&id, args) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    match state
+        .db
+        .answer_waiting_item(a.waiting_item_id, a.option, a.text.as_deref())
+        .await
+    {
+        Ok(()) => {
+            let epic = state
+                .db
+                .list_waiting_items()
+                .await
+                .into_iter()
+                .find(|i| i.id == a.waiting_item_id)
+                .map(|i| i.epic_id);
+            if let Some(epic) = epic {
+                state.notify_epic_changed(epic);
+            }
+            text(
+                id,
+                format!(
+                    "Answered waiting item #{}. The item stays open: its orchestrator acts on the answer and resolves it.",
+                    a.waiting_item_id
                 ),
             )
         }
@@ -695,6 +744,8 @@ mod tests {
             about: "which way?".into(),
             tried: "asked".into(),
             recommendation: "left".into(),
+            options: vec![],
+            answer: None,
             raised_at: chrono::Utc::now(),
             resolved_at: None,
         }

@@ -647,7 +647,7 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
 type Memory = (
     Vec<(String, i64, String, String)>,
     Vec<(String, bool)>,
-    Vec<(i64, String, bool)>,
+    Vec<(i64, String, bool, Vec<String>, i64, String, bool)>,
 );
 
 fn memory_of(rows: &SharedRows, epic: EpicId) -> Memory {
@@ -667,7 +667,17 @@ fn memory_of(rows: &SharedRows, epic: EpicId) -> Memory {
         .waiting_items()
         .into_iter()
         .filter(|i| i.epic_id == epic.0)
-        .map(|i| (i.task_id, i.about, i.resolved_at.is_empty()))
+        .map(|i| {
+            (
+                i.task_id,
+                i.about,
+                i.resolved_at.is_empty(),
+                i.options.into_iter().flatten().map(|o| o.label).collect(),
+                i.answer_option,
+                i.answer_text,
+                !i.answered_at.is_empty(),
+            )
+        })
         .collect();
     (log, notes, items)
 }
@@ -1084,15 +1094,48 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             ..blank_task_patch()
         };
         both!(patch_task(first, review_patch, "operator".to_string())).expect("first in review");
+        let option =
+            |label: &str, leads_to: &str, recommended: bool| dispatch_tui::models::ItemOption {
+                label: label.into(),
+                leads_to: leads_to.into(),
+                recommended,
+            };
         let (about, tried, rec) = (
             "  may I drop the column?  ".to_string(),
             "read the migration".to_string(),
-            "keep it".to_string(),
+            vec![
+                option(" keep it ", "nothing breaks", true),
+                option("drop it", "the migration runs", false),
+            ],
         );
         let (r_item, m_item) =
             each!(raise_waiting_item(second.0, about, tried, rec)).expect("raise");
         assert_eq!(r_item, m_item, "item ids are assigned alike");
         each!(raise_waiting_item(0_i64, about, tried, rec)).expect("raise an epic-wide item");
+        let no_choice = vec![option("only", "x", true)];
+        let refused =
+            each!(raise_waiting_item(0_i64, about, tried, no_choice)).expect_err("one option");
+        assert_eq!(refused, "a waiting item needs 2 to 4 options, not 1");
+        let (blank, out_of_range) = (" ".to_string(), String::new());
+        let refused = both!(answer_waiting_item(r_item[0], 0_i64, blank)).expect_err("no answer");
+        assert_eq!(refused, "an answer needs an option or a text");
+        let refused =
+            both!(answer_waiting_item(r_item[0], 3_i64, out_of_range)).expect_err("option 3");
+        assert_eq!(
+            refused,
+            format!(
+                "waiting item {} has 2 options; there is no option 3",
+                r_item[0]
+            )
+        );
+        let typed = " tell the team ".to_string();
+        both!(answer_waiting_item(r_item[0], 2_i64, typed)).expect("answer");
+        let refused =
+            both!(answer_waiting_item(r_item[0], 1_i64, typed)).expect_err("answer again");
+        assert_eq!(
+            refused,
+            format!("waiting item {} is already answered", r_item[0])
+        );
         let note = "v3 is next".to_string();
         let (r_note, m_note) = each!(write_epic_note(note)).expect("note");
         assert_eq!(r_note, m_note, "note ids are assigned alike");
@@ -1218,7 +1261,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
                         second.0,
                         "x".into(),
                         "y".into(),
-                        "z".into(),
+                        rec.clone(),
                     )
                     .await,
                 other_mem
@@ -1227,7 +1270,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
                         second.0,
                         "x".into(),
                         "y".into(),
-                        "z".into(),
+                        rec.clone(),
                     )
                     .await,
             ),

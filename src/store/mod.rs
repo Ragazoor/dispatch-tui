@@ -902,10 +902,17 @@ pub trait OrchestratorStore: Send + Sync {
         task: Option<TaskId>,
         about: &str,
         tried: &str,
-        recommendation: &str,
+        options: &[crate::models::ItemOption],
     ) -> Result<i64>;
     /// `OrchestratorThatKeepsDyingWaitsForTheOperator`.
     async fn raise_orchestrator_down_item(&self, id: i64, host: &str) -> Result<()>;
+    /// `OperatorAnswersAWaitingItem`: `option` counts from 1.
+    async fn answer_waiting_item(
+        &self,
+        id: i64,
+        option: Option<u32>,
+        text: Option<&str>,
+    ) -> Result<()>;
     /// `WaitingItemResolved`.
     async fn resolve_waiting_item(&self, id: i64) -> Result<()>;
     /// `WriteEpicNote`, for orchestrator `name`: the new note's id.
@@ -1799,6 +1806,10 @@ impl Store {
                 recommendation: String::new(),
                 raised_at: bad.clone(),
                 resolved_at: String::new(),
+                options: None,
+                answered_at: String::new(),
+                answer_option: 0,
+                answer_text: String::new(),
             });
         self.rows
             .upsert_task_change(&crate::spacetime::bindings::TaskChange {

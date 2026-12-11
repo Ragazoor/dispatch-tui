@@ -54,7 +54,27 @@ fn notes(store: &Store, epic: i64) -> Vec<EpicNote> {
     store.db().epic_notes().epic_id().filter(epic).collect()
 }
 
-fn raise(store: &Store, name: &str, task: i64) -> Result<(), String> {
+fn option(label: &str, recommended: bool) -> WaitingItemOption {
+    WaitingItemOption {
+        label: label.into(),
+        leads_to: format!("{label}: what follows"),
+        recommended,
+    }
+}
+
+fn two_options() -> Vec<WaitingItemOption> {
+    vec![
+        option("keep it one more release", true),
+        option("drop it now", false),
+    ]
+}
+
+fn raise_with(
+    store: &Store,
+    name: &str,
+    task: i64,
+    options: Vec<WaitingItemOption>,
+) -> Result<(), String> {
     store.call("alice", |ctx| {
         raise_waiting_item(
             ctx,
@@ -62,9 +82,17 @@ fn raise(store: &Store, name: &str, task: i64) -> Result<(), String> {
             task,
             "may I drop the column?".into(),
             "read the migration".into(),
-            "keep it one more release".into(),
+            options,
         )
     })
+}
+
+fn raise(store: &Store, name: &str, task: i64) -> Result<(), String> {
+    raise_with(store, name, task, two_options())
+}
+
+fn answer(store: &Store, id: i64, option: i64, text: &str) -> Result<(), String> {
+    store.call("alice", |ctx| answer_waiting_item(ctx, id, option, text.into()))
 }
 
 fn done(store: &Store, task: i64) {
@@ -543,10 +571,117 @@ fn a_raised_item_writes_its_passed_on_entry() {
     assert_eq!(item.task_id, task);
     assert_eq!(item.host, HOST);
     assert!(item.resolved_at.is_empty() && !item.raised_at.is_empty());
+    assert_eq!(item.options, Some(two_options()));
+    assert_eq!(item.recommendation, "");
+    assert!(item.answered_at.is_empty());
     let entry = log(&store, epic).pop().expect("an entry");
     assert_eq!(entry.kind, LOG_PASSED_ON);
     assert_eq!(entry.question, "may I drop the column?");
     assert_eq!(entry.text, "keep it one more release");
+}
+
+/// `core.allium: WaitingItemOptionsAreAChoice`: 2 to 4 options, exactly one
+/// recommended, each with a label and what it leads to.
+#[test]
+fn an_item_without_a_real_choice_is_refused() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    let refused = |options: Vec<WaitingItemOption>| raise_with(&store, &o.name, task, options).unwrap_err();
+
+    assert_eq!(
+        refused(vec![option("a", true)]),
+        "a waiting item needs 2 to 4 options, not 1"
+    );
+    assert_eq!(
+        refused((0..5).map(|i| option(&i.to_string(), i == 0)).collect()),
+        "a waiting item needs 2 to 4 options, not 5"
+    );
+    assert_eq!(
+        refused(vec![option("a", false), option("b", false)]),
+        "a waiting item needs exactly one recommended option, not 0"
+    );
+    assert_eq!(
+        refused(vec![option("a", true), option("b", true)]),
+        "a waiting item needs exactly one recommended option, not 2"
+    );
+    let mut blank_label = two_options();
+    blank_label[1].label = " ".into();
+    assert_eq!(refused(blank_label), "option 2's label must not be empty");
+    let mut blank_leads_to = two_options();
+    blank_leads_to[0].leads_to = "".into();
+    assert_eq!(
+        refused(blank_leads_to),
+        "what option 1 leads to must not be empty"
+    );
+    assert!(items(&store, epic).is_empty());
+}
+
+/// `orchestrators.allium: OperatorAnswersAWaitingItem`: the answer is set
+/// once, the item stays open, and a second answer is refused.
+#[test]
+fn an_answer_is_stored_once_and_leaves_the_item_open() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+
+    answer(&store, id, 2, "  but tell the team first ").expect("answer");
+
+    let item = items(&store, epic).pop().expect("the item");
+    assert!(!item.answered_at.is_empty());
+    assert_eq!(item.answer_option, 2);
+    assert_eq!(item.answer_text, "but tell the team first");
+    assert!(item.resolved_at.is_empty(), "still open");
+    assert_eq!(
+        answer(&store, id, 1, "").unwrap_err(),
+        format!("waiting item {id} is already answered")
+    );
+    assert_eq!(items(&store, epic)[0].answer_option, 2);
+}
+
+#[test]
+fn an_answer_needs_an_option_or_a_text() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+
+    assert_eq!(
+        answer(&store, id, 0, "   ").unwrap_err(),
+        "an answer needs an option or a text"
+    );
+    assert_eq!(
+        answer(&store, id, 3, "").unwrap_err(),
+        format!("waiting item {id} has 2 options; there is no option 3")
+    );
+    assert_eq!(
+        answer(&store, id, -1, "").unwrap_err(),
+        format!("waiting item {id} has 2 options; there is no option -1")
+    );
+    answer(&store, id, 0, "do neither").expect("a text alone");
+    let item = items(&store, epic).pop().expect("the item");
+    assert_eq!((item.answer_option, item.answer_text.as_str()), (0, "do neither"));
+}
+
+#[test]
+fn a_resolved_or_unknown_item_takes_no_answer() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+    store
+        .call("alice", |ctx| resolve_waiting_item(ctx, id))
+        .expect("resolve");
+
+    assert_eq!(
+        answer(&store, id, 1, "").unwrap_err(),
+        format!("waiting item {id} is already resolved")
+    );
+    assert_eq!(
+        answer(&store, 9999, 1, "").unwrap_err(),
+        "waiting item 9999 does not exist"
+    );
+    assert!(items(&store, epic)[0].answered_at.is_empty());
 }
 
 /// `WaitingItemResolved` requires an open item: a second resolve is refused
@@ -812,6 +947,15 @@ fn an_orchestrator_that_keeps_dying_raises_one_item() {
     assert_eq!(raised.len(), 1, "{raised:?}");
     assert_eq!(raised[0].task_id, 0);
     assert_eq!(raised[0].about, DOWN_ABOUT);
+    assert_eq!(raised[0].options, None, "the board's item has no options");
+    assert_eq!(raised[0].recommendation, DOWN_RECOMMENDATION);
+
+    let id = raised[0].id;
+    assert_eq!(
+        answer(&store, id, 1, "").unwrap_err(),
+        format!("waiting item {id} has 0 options; there is no option 1")
+    );
+    answer(&store, id, 0, "restart it after lunch").expect("a typed answer");
 }
 
 #[test]

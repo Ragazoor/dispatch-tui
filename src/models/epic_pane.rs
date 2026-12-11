@@ -118,6 +118,8 @@ mod tests {
             about: "a question".into(),
             tried: String::new(),
             recommendation: String::new(),
+            options: vec![],
+            answer: None,
             raised_at: chrono::Utc::now(),
             resolved_at: resolved.then(chrono::Utc::now),
         }

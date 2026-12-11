@@ -82,6 +82,19 @@ pub(crate) fn background_work(work: crate::models::BackgroundWork) -> bindings::
     }
 }
 
+pub(crate) fn item_options(
+    options: Vec<crate::models::ItemOption>,
+) -> Vec<bindings::WaitingItemOption> {
+    options
+        .into_iter()
+        .map(|o| bindings::WaitingItemOption {
+            label: o.label,
+            leads_to: o.leads_to,
+            recommended: o.recommended,
+        })
+        .collect()
+}
+
 /// The `started_at` a subagent row carries: RFC 3339. That column is never compared across rows,
 /// so it has no need of [`stamp`]'s sortable format.
 pub(crate) fn subagent_started_at(at: chrono::DateTime<chrono::Utc>) -> String {

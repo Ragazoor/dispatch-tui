@@ -4,6 +4,8 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+use super::waiting_item_option_type::WaitingItemOption;
+
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct RaiseWaitingItemArgs {
@@ -11,7 +13,7 @@ pub(super) struct RaiseWaitingItemArgs {
     pub task_id: i64,
     pub about: String,
     pub tried: String,
-    pub recommendation: String,
+    pub options: Vec<WaitingItemOption>,
 }
 
 impl From<RaiseWaitingItemArgs> for super::Reducer {
@@ -21,7 +23,7 @@ impl From<RaiseWaitingItemArgs> for super::Reducer {
             task_id: args.task_id,
             about: args.about,
             tried: args.tried,
-            recommendation: args.recommendation,
+            options: args.options,
         }
     }
 }
@@ -47,9 +49,9 @@ pub trait raise_waiting_item {
         task_id: i64,
         about: String,
         tried: String,
-        recommendation: String,
+        options: Vec<WaitingItemOption>,
     ) -> __sdk::Result<()> {
-        self.raise_waiting_item_then(name, task_id, about, tried, recommendation, |_, _| {})
+        self.raise_waiting_item_then(name, task_id, about, tried, options, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `raise_waiting_item` to run as soon as possible,
@@ -64,7 +66,7 @@ pub trait raise_waiting_item {
         task_id: i64,
         about: String,
         tried: String,
-        recommendation: String,
+        options: Vec<WaitingItemOption>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -79,7 +81,7 @@ impl raise_waiting_item for super::RemoteReducers {
         task_id: i64,
         about: String,
         tried: String,
-        recommendation: String,
+        options: Vec<WaitingItemOption>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -91,7 +93,7 @@ impl raise_waiting_item for super::RemoteReducers {
                 task_id,
                 about,
                 tried,
-                recommendation,
+                options,
             },
             callback,
         )

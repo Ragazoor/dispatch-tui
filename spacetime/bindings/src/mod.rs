@@ -8,6 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 pub mod adopt_repo_path_reducer;
 pub mod agent_type;
+pub mod answer_waiting_item_reducer;
 pub mod apply_learning_verdicts_reducer;
 pub mod archive_stale_learnings_reducer;
 pub mod archived_task_type;
@@ -226,6 +227,7 @@ pub mod visible_task_subagents_table;
 pub mod visible_task_watchers_table;
 pub mod visible_waiting_items_table;
 pub mod visible_work_package_links_table;
+pub mod waiting_item_option_type;
 pub mod waiting_item_type;
 pub mod work_package_item_ref_type;
 pub mod work_package_link_type;
@@ -236,6 +238,7 @@ pub mod write_epic_note_reducer;
 
 pub use adopt_repo_path_reducer::adopt_repo_path;
 pub use agent_type::Agent;
+pub use answer_waiting_item_reducer::answer_waiting_item;
 pub use apply_learning_verdicts_reducer::apply_learning_verdicts;
 pub use archive_stale_learnings_reducer::archive_stale_learnings;
 pub use archived_task_type::ArchivedTask;
@@ -454,6 +457,7 @@ pub use visible_task_subagents_table::*;
 pub use visible_task_watchers_table::*;
 pub use visible_waiting_items_table::*;
 pub use visible_work_package_links_table::*;
+pub use waiting_item_option_type::WaitingItemOption;
 pub use waiting_item_type::WaitingItem;
 pub use work_package_item_ref_type::WorkPackageItemRef;
 pub use work_package_link_type::WorkPackageLink;
@@ -473,6 +477,11 @@ pub enum Reducer {
     AdoptRepoPath {
         path: String,
         host: String,
+    },
+    AnswerWaitingItem {
+        id: i64,
+        option: i64,
+        text: String,
     },
     ApplyLearningVerdicts {
         task_id: i64,
@@ -687,7 +696,7 @@ pub enum Reducer {
         task_id: i64,
         about: String,
         tried: String,
-        recommendation: String,
+        options: Vec<WaitingItemOption>,
     },
     RecordBaseBranch {
         repo_path: String,
@@ -1028,6 +1037,7 @@ impl __sdk::Reducer for Reducer {
     fn reducer_name(&self) -> &'static str {
         match self {
             Reducer::AdoptRepoPath { .. } => "adopt_repo_path",
+            Reducer::AnswerWaitingItem { .. } => "answer_waiting_item",
             Reducer::ApplyLearningVerdicts { .. } => "apply_learning_verdicts",
             Reducer::ArchiveStaleLearnings { .. } => "archive_stale_learnings",
             Reducer::BackfillAgents => "backfill_agents",
@@ -1172,6 +1182,15 @@ impl __sdk::Reducer for Reducer {
 }             => __sats::bsatn::to_vec(&adopt_repo_path_reducer::AdoptRepoPathArgs {
                 path: path.clone(),
                 host: host.clone(),
+}),
+            Reducer::AnswerWaitingItem{
+                id,
+                option,
+                text,
+}             => __sats::bsatn::to_vec(&answer_waiting_item_reducer::AnswerWaitingItemArgs {
+                id: id.clone(),
+                option: option.clone(),
+                text: text.clone(),
 }),
             Reducer::ApplyLearningVerdicts{
                 task_id,
@@ -1545,13 +1564,13 @@ Reducer::RaiseOrchestratorDownItem{
                 task_id,
                 about,
                 tried,
-                recommendation,
+                options,
 }             => __sats::bsatn::to_vec(&raise_waiting_item_reducer::RaiseWaitingItemArgs {
                 name: name.clone(),
                 task_id: task_id.clone(),
                 about: about.clone(),
                 tried: tried.clone(),
-                recommendation: recommendation.clone(),
+                options: options.clone(),
 }),
             Reducer::RecordBaseBranch{
                 repo_path,

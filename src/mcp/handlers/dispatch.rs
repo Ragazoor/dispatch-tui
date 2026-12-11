@@ -703,19 +703,48 @@ and text. The epic's read shows only the newest entries.",
 
     async write "waiting-item_create" => orchestrator_memory::handle_item_create,
         "Pass a question or a problem to the operator as an item that waits for them, with what \
-you already tried and what you recommend. Only an epic's orchestrator calls it; the epic and the \
-machine come from who you are. The item stays open until it is resolved, and the reply gives its \
-id. Use it for what only a person can decide, not for what you may answer yourself. Write it so \
-the operator can decide from the item alone, without reading the agents' messages or the spec.",
+you already tried and the options they choose from. Only an epic's orchestrator calls it; the \
+epic and the machine come from who you are. The item stays open until it is resolved, and the \
+reply gives its id. The operator answers on the board, and the answer wakes you. Use it for what \
+only a person can decide, not for what you may answer yourself. Write it so the operator can \
+decide from the item alone, without reading the agents' messages or the spec.",
         {
             "type": "object",
             "properties": {
                 "task_id": {"type": "integer", "description": "The task it is about. Leave it out for the epic as a whole."},
                 "about": {"type": "string", "description": "The question or the problem in one plain line; explain any term an agent made up"},
-                "tried": {"type": "string", "description": "Why the question came up, and what you already did about it"},
-                "recommendation": {"type": "string", "description": "Your pick and why first, then each option and what it leads to, and what the answer blocks"}
+                "tried": {"type": "string", "description": "Why the question came up, what you already did about it, and what the answer blocks"},
+                "options": {
+                    "type": "array",
+                    "description": "2 to 4 choices, exactly one recommended. The operator may always type an answer of their own instead of, or beside, an option.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": {"type": "string", "description": "What the operator would decide, in a few words"},
+                            "leads_to": {"type": "string", "description": "What follows from it; for the recommended one, also why you recommend it"},
+                            "recommended": {"type": "boolean", "description": "True for your pick, on exactly one option"}
+                        },
+                        "required": ["label", "leads_to", "recommended"]
+                    }
+                }
             },
-            "required": ["about", "tried", "recommendation"]
+            "required": ["about", "tried", "options"]
+        };
+
+    async write "waiting-item_answer" => orchestrator_memory::handle_item_answer,
+        "Answer an item that waits for the operator: pick one of its options by number, type an \
+answer, or both. Any caller may answer: the operator's own session. An answer is final; the item \
+stays open until its orchestrator has acted on the answer and resolved it. An item that is \
+resolved or already answered is refused and nothing changes. The items and their options are on \
+the epic's read.",
+        {
+            "type": "object",
+            "properties": {
+                "waiting_item_id": {"type": "integer", "description": "The item to answer"},
+                "option": {"type": "integer", "description": "The chosen option's number, from 1, as the epic's read numbers them"},
+                "text": {"type": "string", "description": "An answer in the operator's own words, alone or beside the option"}
+            },
+            "required": ["waiting_item_id"]
         };
 
     async idempotent "waiting-item_resolve" => orchestrator_memory::handle_item_resolve,

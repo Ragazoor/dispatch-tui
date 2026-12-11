@@ -42,6 +42,9 @@ pub const DOWN_ABOUT: &str = "the orchestrator's session died twice in a row";
 pub const DOWN_TRIED: &str = "restarted it once";
 pub const DOWN_RECOMMENDATION: &str = "open its window, or start it again from the epic view";
 
+/// `core.allium: config.waiting_item_max_options`.
+pub const MAX_ITEM_OPTIONS: usize = 4;
+
 fn required(what: &str, value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty() {
@@ -323,7 +326,7 @@ pub fn check_raise_waiting_item(
     task_id: i64,
     about: &str,
     tried: &str,
-    recommendation: &str,
+    options: &[WaitingItemOption],
 ) -> Result<(WaitingItem, OrchestratorLogEntry), String> {
     let o = orchestrator_writing(r, name)?;
     if task_id != 0 {
@@ -331,8 +334,41 @@ pub fn check_raise_waiting_item(
     }
     let about = required("what the item is about", about)?;
     let tried = required("what was tried", tried)?;
-    let recommendation = required("the recommendation", recommendation)?;
-    Ok(raised(&o, task_id, &about, &tried, &recommendation))
+    let options = checked_options(options)?;
+    let pick = options
+        .iter()
+        .find(|o| o.recommended)
+        .map(|o| o.label.clone())
+        .unwrap_or_default();
+    Ok(raised(&o, task_id, &about, &tried, Some(options), "", &pick))
+}
+
+/// `core.allium: WaitingItemOptionsAreAChoice`: the options, trimmed.
+fn checked_options(options: &[WaitingItemOption]) -> Result<Vec<WaitingItemOption>, String> {
+    if !(2..=MAX_ITEM_OPTIONS).contains(&options.len()) {
+        return Err(format!(
+            "a waiting item needs 2 to {MAX_ITEM_OPTIONS} options, not {}",
+            options.len()
+        ));
+    }
+    let recommended = options.iter().filter(|o| o.recommended).count();
+    if recommended != 1 {
+        return Err(format!(
+            "a waiting item needs exactly one recommended option, not {recommended}"
+        ));
+    }
+    options
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            let n = i + 1;
+            Ok(WaitingItemOption {
+                label: required(&format!("option {n}'s label"), &o.label)?,
+                leads_to: required(&format!("what option {n} leads to"), &o.leads_to)?,
+                recommended: o.recommended,
+            })
+        })
+        .collect()
 }
 
 fn raised(
@@ -340,7 +376,9 @@ fn raised(
     task_id: i64,
     about: &str,
     tried: &str,
+    options: Option<Vec<WaitingItemOption>>,
     recommendation: &str,
+    log_text: &str,
 ) -> (WaitingItem, OrchestratorLogEntry) {
     let item = WaitingItem {
         id: 0,
@@ -352,10 +390,14 @@ fn raised(
         recommendation: recommendation.to_string(),
         raised_at: String::new(),
         resolved_at: String::new(),
+        options,
+        answered_at: String::new(),
+        answer_option: 0,
+        answer_text: String::new(),
     };
     let entry = OrchestratorLogEntry {
         question: about.to_string(),
-        ..log_entry(o, LOG_PASSED_ON, task_id, recommendation)
+        ..log_entry(o, LOG_PASSED_ON, task_id, log_text)
     };
     (item, entry)
 }
@@ -385,7 +427,15 @@ pub fn check_orchestrator_down_item(
     if !down || open {
         return Ok(None);
     }
-    Ok(Some(raised(&o, 0, DOWN_ABOUT, DOWN_TRIED, DOWN_RECOMMENDATION)))
+    Ok(Some(raised(
+        &o,
+        0,
+        DOWN_ABOUT,
+        DOWN_TRIED,
+        None,
+        DOWN_RECOMMENDATION,
+        DOWN_RECOMMENDATION,
+    )))
 }
 
 /// `WaitingItemResolved`: the open item to resolve. `resolved_at` is left
@@ -398,6 +448,35 @@ pub fn check_resolve_waiting_item(r: &impl StoreReads, id: i64) -> Result<Waitin
         return Err(format!("waiting item {id} is already resolved"));
     }
     Ok(item)
+}
+
+/// `OperatorAnswersAWaitingItem`: the item with its answer, `answered_at`
+/// left for the caller. `option` counts from 1; `0` is none.
+pub fn check_answer_waiting_item(
+    r: &impl StoreReads,
+    id: i64,
+    option: i64,
+    text: &str,
+) -> Result<WaitingItem, String> {
+    let item = check_resolve_waiting_item(r, id)?;
+    if !item.answered_at.is_empty() {
+        return Err(format!("waiting item {id} is already answered"));
+    }
+    let text = text.trim();
+    if option == 0 && text.is_empty() {
+        return Err("an answer needs an option or a text".into());
+    }
+    let count = item.options.as_ref().map_or(0, Vec::len);
+    if option != 0 && !(1..=count as i64).contains(&option) {
+        return Err(format!(
+            "waiting item {id} has {count} options; there is no option {option}"
+        ));
+    }
+    Ok(WaitingItem {
+        answer_option: option,
+        answer_text: text.to_string(),
+        ..item
+    })
 }
 
 /// `WriteEpicNote`: the note to insert, `written_at` left for the caller.
@@ -619,9 +698,9 @@ pub fn raise_waiting_item(
     task_id: i64,
     about: String,
     tried: String,
-    recommendation: String,
+    options: Vec<WaitingItemOption>,
 ) -> Result<(), String> {
-    let raised = check_raise_waiting_item(ctx, &name, task_id, &about, &tried, &recommendation)?;
+    let raised = check_raise_waiting_item(ctx, &name, task_id, &about, &tried, &options)?;
     require_acting_for(ctx, &raised.0.host)?;
     insert_raised(ctx, raised);
     Ok(())
@@ -640,6 +719,16 @@ pub fn raise_orchestrator_down_item(ctx: &ReducerContext, id: i64, host: String)
 pub fn resolve_waiting_item(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     let item = check_resolve_waiting_item(ctx, id)?;
     resolve_all(ctx, vec![item]);
+    Ok(())
+}
+
+#[spacetimedb::reducer]
+pub fn answer_waiting_item(ctx: &ReducerContext, id: i64, option: i64, text: String) -> Result<(), String> {
+    let item = check_answer_waiting_item(ctx, id, option, &text)?;
+    ctx.db.waiting_items().id().update(WaitingItem {
+        answered_at: now(ctx),
+        ..item
+    });
     Ok(())
 }
 

@@ -1034,7 +1034,7 @@ async fn the_memory_tools_are_an_orchestrators() {
         ("epic-note_create", json!({ "text": "x" })),
         (
             "waiting-item_create",
-            json!({ "about": "a", "tried": "t", "recommendation": "r" }),
+            json!({ "about": "a", "tried": "t", "options": two_options() }),
         ),
         ("orchestrator-summary_record", json!({ "text": "s" })),
     ] {
@@ -1098,7 +1098,7 @@ async fn notes_items_and_answers_show_on_the_epics_read() {
         &tool_as(
             &state,
             "waiting-item_create",
-            json!({ "task_id": task.0, "about": "may I drop it?", "tried": "read it", "recommendation": "keep it" }),
+            json!({ "task_id": task.0, "about": "may I drop it?", "tried": "read it", "options": two_options() }),
             me.clone(),
         )
         .await,
@@ -1118,6 +1118,10 @@ async fn notes_items_and_answers_show_on_the_epics_read() {
     assert!(read.contains("Waiting for the operator:"), "{read}");
     assert!(
         read.contains(&format!("#{item} task #{}: may I drop it?", task.0)),
+        "{read}"
+    );
+    assert!(
+        read.contains("options: 1. keep it: nothing breaks; the column stays a release (recommended); 2. drop it now: the migration runs today"),
         "{read}"
     );
     assert!(read.contains(&format!("#{note} [done] use v3")), "{read}");
@@ -1149,6 +1153,105 @@ async fn notes_items_and_answers_show_on_the_epics_read() {
     assert!(!epic_detail(&state, e)
         .await
         .contains("Waiting for the operator:"));
+}
+
+fn two_options() -> serde_json::Value {
+    json!([{"label": "keep it", "leads_to": "nothing breaks; the column stays a release", "recommended": true}, {"label": "drop it now", "leads_to": "the migration runs today", "recommended": false}])
+}
+
+/// mcp-task-tools.allium: AnswerWaitingItemViaMcp; orchestrators.allium:
+/// OperatorAnswersAWaitingItem. Any caller answers once; the item stays open,
+/// no longer waits for the operator, and the epic's read shows the answer.
+#[tokio::test]
+async fn the_operator_answers_an_item_once() {
+    let state = test_state().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+    let task = task_in(&state, e, json!({})).await;
+    let item = named_id(&ok_text(
+        &tool_as(
+            &state,
+            "waiting-item_create",
+            json!({ "task_id": task.0, "about": "may I drop it?", "tried": "read it", "options": two_options() }),
+            as_orchestrator(&name),
+        )
+        .await,
+    ));
+
+    let reply = ok_text(
+        &tool(
+            &state,
+            "waiting-item_answer",
+            json!({ "waiting_item_id": item, "option": 2, "text": "tell the team" }),
+        )
+        .await,
+    );
+    assert!(
+        reply.contains(&format!("Answered waiting item #{item}")),
+        "{reply}"
+    );
+    assert!(
+        reply.contains("its orchestrator acts on the answer"),
+        "{reply}"
+    );
+
+    let stored = state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.id == item)
+        .expect("the item");
+    assert!(stored.is_open() && !stored.waits_for_operator());
+    let answer = stored.answer.expect("an answer");
+    assert_eq!(
+        (answer.option, answer.text.as_deref()),
+        (Some(2), Some("tell the team"))
+    );
+
+    let read = epic_detail(&state, e).await;
+    assert!(
+        read.contains(
+            "answered: option 2 (drop it now), \"tell the team\"; waiting for the orchestrator"
+        ),
+        "{read}"
+    );
+
+    let again = tool(
+        &state,
+        "waiting-item_answer",
+        json!({ "waiting_item_id": item, "text": "no, keep it" }),
+    )
+    .await;
+    assert!(
+        error_message(&again).contains(&format!("waiting item {item} is already answered")),
+        "{}",
+        error_message(&again)
+    );
+}
+
+/// orchestrators.allium: OrchestratorPassesOnToTheOperator. An item that is
+/// not a real choice is refused in the store's words.
+#[tokio::test]
+async fn an_item_needs_two_to_four_options_with_one_recommended() {
+    let state = test_state().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+
+    let resp = tool_as(
+        &state,
+        "waiting-item_create",
+        json!({ "about": "a", "tried": "t", "options": [{"label": "only", "leads_to": "x", "recommended": true}] }),
+        as_orchestrator(&name),
+    )
+    .await;
+
+    assert!(
+        error_message(&resp).contains("a waiting item needs 2 to 4 options, not 1"),
+        "{}",
+        error_message(&resp)
+    );
+    assert!(state.db.list_waiting_items().await.is_empty());
 }
 
 /// mcp-task-tools.allium: ReadOrchestratorLogViaMcp. The log reads newest

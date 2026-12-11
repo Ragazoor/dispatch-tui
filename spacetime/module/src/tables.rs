@@ -966,6 +966,25 @@ pub struct WaitingItem {
     pub recommendation: String,
     pub raised_at: String,
     pub resolved_at: String,
+    /// `None` on an item with no options: the board's orchestrator-down
+    /// item, and every item raised before options existed.
+    #[default(None::<Vec<WaitingItemOption>>)]
+    pub options: Option<Vec<WaitingItemOption>>,
+    #[default("")]
+    pub answered_at: String,
+    /// Counted from 1; `0` is no option.
+    #[default(0)]
+    pub answer_option: i64,
+    #[default("")]
+    pub answer_text: String,
+}
+
+/// One choice of a `WaitingItem` (`core.allium: WaitingItemOption`).
+#[derive(spacetimedb::SpacetimeType, Clone, Debug, PartialEq)]
+pub struct WaitingItemOption {
+    pub label: String,
+    pub leads_to: String,
+    pub recommended: bool,
 }
 
 /// One change to a task and who made it (`core.allium: TaskChange`,

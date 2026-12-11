@@ -46,6 +46,8 @@ fn item(id: i64, epic: i64) -> WaitingItem {
         about: format!("question {id}"),
         tried: "asked".to_string(),
         recommendation: "say yes".to_string(),
+        options: vec![],
+        answer: None,
         raised_at: chrono::Utc::now(),
         resolved_at: None,
     }

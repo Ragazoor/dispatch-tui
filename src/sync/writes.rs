@@ -271,10 +271,18 @@ pub trait ReducerCaller: Send + Sync {
         task: i64,
         about: String,
         tried: String,
-        recommendation: String,
+        options: Vec<crate::models::ItemOption>,
     ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: OrchestratorThatKeepsDyingWaitsForTheOperator`.
     async fn raise_orchestrator_down_item(&self, id: i64, host: String) -> Result<ReducerOutcome>;
+    /// `orchestrators.allium: OperatorAnswersAWaitingItem`. `option` counts
+    /// from 1; `0` is none.
+    async fn answer_waiting_item(
+        &self,
+        id: i64,
+        option: i64,
+        text: String,
+    ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: WaitingItemResolved`.
     async fn resolve_waiting_item(&self, id: i64) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: WriteEpicNote`. An applied call reads the new
