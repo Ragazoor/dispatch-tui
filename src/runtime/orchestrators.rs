@@ -75,4 +75,16 @@ impl TuiRuntime {
         }
         self.orchestrator_opener.open_after_start(epic);
     }
+
+    /// `OperatorOpensTheBoardOrchestrator`, then the session and its window
+    /// now rather than at the runner's next check.
+    pub(super) async fn exec_open_board_orchestrator(&self, app: &mut App) {
+        if let Err(e) = self.database.open_board_orchestrator().await {
+            app.update(Message::System(SystemMessage::Error(format!(
+                "Could not open the board orchestrator: {e:#}"
+            ))));
+            return;
+        }
+        self.orchestrator_opener.open_board_after_start();
+    }
 }

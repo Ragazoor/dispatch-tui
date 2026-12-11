@@ -352,6 +352,7 @@ async fn dispatch_epic(
                 .await
         }
         RestartOrchestrator { epic, id } => rt.exec_restart_orchestrator(app, epic, id).await,
+        OpenBoardOrchestrator => rt.exec_open_board_orchestrator(app).await,
     }
 }
 

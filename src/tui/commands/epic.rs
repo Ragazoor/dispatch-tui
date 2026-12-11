@@ -55,4 +55,7 @@ pub enum EpicCommand {
         epic: EpicId,
         id: i64,
     },
+    /// The board orchestrator key: the open, then the session and its
+    /// window now.
+    OpenBoardOrchestrator,
 }

@@ -321,6 +321,27 @@ fn a_finished_epic_notifies() {
     );
 }
 
+// ---- the board orchestrator key ----
+
+/// keybindings.allium: B works in every view of board.normal.
+#[test]
+fn b_opens_the_board_orchestrator_from_the_board_and_from_an_epic_view() {
+    let mut app = covered_app(OrchestrationBoard::default());
+    let b = |app: &mut App| {
+        without_usage(app.handle_key(make_key(crossterm::event::KeyCode::Char('B'))))
+    };
+
+    assert!(matches!(
+        b(&mut app).as_slice(),
+        [Command::Epic(EpicCommand::OpenBoardOrchestrator)]
+    ));
+    enter(&mut app, 10);
+    assert!(matches!(
+        b(&mut app).as_slice(),
+        [Command::Epic(EpicCommand::OpenBoardOrchestrator)]
+    ));
+}
+
 // ---- the orchestrator key ----
 
 #[test]

@@ -33,6 +33,9 @@ pub enum EpicMessage {
     ToggleReady,
     /// The orchestrator key (`OrchestratorKey`).
     OpenOrchestrator,
+    /// The board orchestrator key (`board-orchestrator.allium:
+    /// OperatorOpensTheBoardOrchestrator`).
+    OpenBoardOrchestrator,
     /// This machine's orchestrator ended on a done epic (`NotifyEpicFinished`).
     EpicFinished(EpicId),
     /// Splice a single fresh epic into `app.board.epics`.
@@ -78,6 +81,7 @@ impl EpicMessage {
             EpicMessage::InboxAnswered { item, error } => app.handle_inbox_answered(item, error),
             EpicMessage::ToggleReady => app.handle_toggle_ready(),
             EpicMessage::OpenOrchestrator => app.handle_open_orchestrator(),
+            EpicMessage::OpenBoardOrchestrator => app.handle_open_board_orchestrator(),
             EpicMessage::EpicFinished(epic) => app.handle_epic_finished(epic),
             EpicMessage::Updated(epic) => app.handle_epic_updated(*epic),
             EpicMessage::Created(epic) => app.handle_epic_created(*epic),

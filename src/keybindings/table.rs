@@ -382,6 +382,12 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         "Mark the backlog task ready for its epic's orchestrator to start, or clear the mark. A ready card says so, and names the agent when an agent marked it. With cards selected: mark every selected backlog task ready, or clear them all when all are ready",
     ),
     normal(
+        &["B"],
+        None,
+        "open_board_orchestrator",
+        "Open the board orchestrator's window, from any view. Starts its session first when it rests",
+    ),
+    normal(
         &["O"],
         None,
         "open_orchestrator",

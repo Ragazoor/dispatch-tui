@@ -507,6 +507,10 @@ enum KeyReceiver { dispatch | tmux }
 --   I (jump_to_inbox) has no context: in every view of the board (not the
 --   task detail, whose keys are board.detail's) it shows the inbox
 --   (board-layout.allium: JumpToInbox).
+--   B (open_board_orchestrator) has no context and works in every view and
+--   lens of board.normal: it opens the board orchestrator's window, starting
+--   its session first when it rests (board-orchestrator.allium:
+--   OperatorOpensTheBoardOrchestrator).
 --   O (open_orchestrator) has no context: it acts in an epic view, on a
 --   task card of a covered epic (orchestrators.allium: OrchestratorKey) and
 --   on an orchestrator card (orchestrators.allium: KeysOnTheCard),

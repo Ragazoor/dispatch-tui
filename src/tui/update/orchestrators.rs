@@ -170,6 +170,14 @@ impl App {
         cmds
     }
 
+    /// The board orchestrator key: the runner starts it when it rests and
+    /// switches to its window (`OperatorOpensTheBoardOrchestrator`).
+    pub(in crate::tui) fn handle_open_board_orchestrator(&mut self) -> Vec<Command> {
+        self.status
+            .set("Opening the board orchestrator\u{2026}".to_string());
+        vec![Command::Epic(EpicCommand::OpenBoardOrchestrator)]
+    }
+
     /// The orchestrator key (`OrchestratorKey`).
     pub(in crate::tui) fn handle_open_orchestrator(&mut self) -> Vec<Command> {
         let from_task = self.selected_orchestrator_epic_id().or_else(|| {

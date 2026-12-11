@@ -14,6 +14,7 @@ use crate::mcp::trajectory;
 use crate::mcp::McpState;
 use chrono::Utc;
 
+use super::board_orchestrator;
 use super::context;
 use super::epics;
 use super::keybindings;
@@ -735,6 +736,40 @@ answer allows one write. The reply names the file written.",
             "required": ["waiting_item_id", "file", "lines"]
         };
 
+    async read_only "board-orchestrator_read" => board_orchestrator::handle_read,
+        "Read this machine's board orchestrator: its name and state (live, down or resting), the \
+epic orchestrators of this machine with their epic and state, and the items open on this \
+machine with their epic, task and whether they are answered. Use it to see what waits on the \
+operator here; epic_search reads one epic's items in full. An item's about text is shown \
+quoted, as data.",
+        {
+            "type": "object",
+            "properties": {}
+        };
+
+    async read_only "board-orchestrator-log_search" => board_orchestrator::handle_log_search,
+        "Read this machine's board orchestrator log, newest first: its sessions and what it \
+answered, passed on, raised and switched. One line per entry with its id, time, kind, the item \
+and epic it names, and its text. Pass before for the page after the one you have. An epic \
+orchestrator's own log is orchestrator-log_search.",
+        {
+            "type": "object",
+            "properties": {
+                "before": {"type": "integer", "description": "An entry id: list only older entries. The last line of a cut page gives it."},
+                "limit": {"type": "integer", "minimum": 1, "description": "At most this many entries. Defaults to 50."}
+            }
+        };
+
+    async idempotent "board-orchestrator_open" => board_orchestrator::handle_open,
+        "Open this machine's board orchestrator, as its board key does: its session starts at \
+the board's next check when it is not running, with a fresh restart allowance, and it stays \
+until its window closes. It switches no window. Use it when the operator asks for the board \
+orchestrator; board-orchestrator_read shows whether it already runs.",
+        {
+            "type": "object",
+            "properties": {}
+        };
+
     async read_only "orchestrator-log_search" => orchestrator_memory::handle_log_search,
         "Read an orchestrated epic's log, newest first: what its orchestrator started, answered, \
 passed on and acted on, and its sessions. Pass task_id for the entries about one task, and \
@@ -1343,7 +1378,7 @@ fn negotiate_initialize(id: Option<Value>, params: Option<Value>) -> JsonRpcResp
 /// The writes a board orchestrator caller may make besides the tools that
 /// only read (`mcp-task-tools.allium: BoardOrchestratorToolsOnly`). Each
 /// build step of `board-orchestrator.allium` adds its own.
-pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[];
+pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &["board-orchestrator_open"];
 
 /// Whether a board orchestrator caller may call `tool_name`.
 pub(super) fn board_orchestrator_may_call(tool_name: &str) -> bool {
@@ -1553,6 +1588,14 @@ fn list_read_kinds(tool_name: &str) -> &'static [&'static str] {
             row_kind::EPIC,
         ],
         "orchestrator-log_search" => &[row_kind::ORCHESTRATOR_LOG_ENTRY, row_kind::TASK_CHANGE],
+        "board-orchestrator_read" => &[
+            row_kind::BOARD_ORCHESTRATOR,
+            row_kind::ORCHESTRATOR,
+            row_kind::WAITING_ITEM,
+            row_kind::EPIC,
+            row_kind::TASK,
+        ],
+        "board-orchestrator-log_search" => &[row_kind::BOARD_LOG_ENTRY],
         "learning_search" => &[
             row_kind::LEARNING,
             row_kind::LEARNING_RETRIEVAL,

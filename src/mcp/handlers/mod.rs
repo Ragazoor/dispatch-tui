@@ -3,6 +3,7 @@
 #[macro_use]
 mod args;
 
+mod board_orchestrator;
 mod context;
 mod dispatch;
 mod epics;

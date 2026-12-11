@@ -1074,7 +1074,9 @@ surface BoardOrchestratorMcpTools {
     @guarantee Reads
         -- board-orchestrator_read: this machine's board orchestrator, its
         -- name, state, the limit, the live epic orchestrators and the
-        -- candidates, oldest ready first. waiting-item_search, scoped to this machine:
+        -- candidates, oldest ready first, and the open items of this
+        -- machine (mcp-task-tools.allium: BoardOrchestratorReadsViaMcp). The
+        -- limit and the candidates join it with the slot count's build step. waiting-item_search, scoped to this machine:
         -- the inbox with its groups, each item's pass-on reason and rule
         -- citation. board-orchestrator-log_search: its log, newest first.
         -- All read-only and from any caller.
@@ -1140,8 +1142,6 @@ surface BoardOrchestratorMcpTools {
 --     name and state, the inbox's "Answered by <name>" group with its rule
 --     citations and the pass-on reason in its detail (the inbox lens, its
 --     badge, the rest of the segment and board.inbox are built).
---   - keybindings.allium: the board orchestrator key B, free in
---     board.normal and board.inbox in every lens.
 --   - agents.allium: the picker and the name resolution cover the board
 --     orchestrator.
 --   - dispatch-prompt.allium: the board orchestrator's session prompt
