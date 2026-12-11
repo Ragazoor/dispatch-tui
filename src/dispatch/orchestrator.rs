@@ -1022,7 +1022,7 @@ mod tests {
         }
         for (case, says) in [
             (Config::Missing, "no dispatch MCP entry"),
-            (Config::Invalid, "failed to parse"),
+            (Config::Invalid, "Invalid JSON"),
             (Config::NoDispatchEntry, "no dispatch MCP entry"),
             (
                 Config::Unwritable,

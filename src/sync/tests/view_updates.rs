@@ -883,6 +883,8 @@ const DECODES_EVERY_COLUMN: &[(&str, &str)] = &[
     ("epic_note", "stored raw: decoded on read"),
     ("waiting_item", "stored raw: decoded on read"),
     ("setting", "stored raw: no decoder"),
+    ("board_orchestrator", "stored raw: decoded on read"),
+    ("board_log_entry", "stored raw: decoded on read"),
 ];
 
 #[test]

@@ -303,10 +303,11 @@ async fn its_name_as_a_task_or_an_epic_is_refused_as_what_it_is() {
     }
 }
 
-/// BoardOrchestratorReadsViaMcp: the candidates, oldest ready first; an
-/// epic this machine switched on is none.
+/// BoardOrchestratorReadsViaMcp: the candidates; an epic this machine
+/// switched on is none. Their order is `candidate_epics`' test: marks made
+/// in one test can share a timestamp.
 #[tokio::test]
-async fn the_read_lists_the_candidates_oldest_ready_first() {
+async fn the_read_lists_the_candidates() {
     let state = test_state().await;
     let name = board_orchestrator(&state).await;
     let db = state.db_write();
@@ -345,11 +346,13 @@ async fn the_read_lists_the_candidates_oldest_ready_first() {
     );
 
     let candidates = t.split("Candidates").nth(1).expect(&t);
+    let mut listed: Vec<_> = candidates.lines().skip(1).collect();
+    listed.sort_unstable();
     assert_eq!(
-        candidates.lines().skip(1).collect::<Vec<_>>(),
+        listed,
         vec![
-            format!("- epic #{} \"Earlier\"", epics[2].0 .0),
             format!("- epic #{} \"Later\"", epics[1].0 .0),
+            format!("- epic #{} \"Earlier\"", epics[2].0 .0),
         ],
         "{t}"
     );
