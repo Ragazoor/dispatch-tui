@@ -530,6 +530,10 @@ Two consequences for tests. `stop_pending_at` is stored at millisecond resolutio
 
 A module reducer whose argument names a host (`host`, `requester`, `reporter`) writes for that machine, so it calls `require_acting_for` (`spacetime/module/src/dispatch_request.rs`) before it writes (`store-split.allium`, D11), and its in-memory twin calls `acting_for` with the same refusal. A new one that forgets it lets any caller act for anyone's machine, and every test that passes its own host still goes green. The per-machine switch reducers shipped without it once (2026-12-11), and only a security review caught it. Cover the refusal in the conformance test's list of callers that do not own the host.
 
+The check compares the host's owner with the caller, not machines: one person's laptop and desktop both pass it for each other. When a row belongs to one machine and only that machine's agent may write it (a board orchestrator's answer to a waiting item, `check_answer_waiting_item`), also compare the row's host with the host argument, and cover it with a second host of the same owner.
+
+Board code cannot name the module crate's constants: `dispatch-spacetime-module` is a dependency only under the `test-support` feature (`Cargo.toml`), so `cargo check --all-targets` builds such a use and the release build and verify's clippy do not. Give the board its own name (`crate::models::AnsweredBy`) and pin it to the module's in a test.
+
 ## Reparenting an epic — the store's guards, no immutability
 
 `parent_epic_id` **is** mutable: `EpicPatch` declares it `nullable` (`src/models/patches.rs::EpicPatch`), `patch_epic` writes it (`src/store/queries/epics.rs::patch_epic`), `EpicService::update_epic` implements reparent-and-detach (`src/service/epics.rs::update_epic`), and the TUI has a reparent picker (`src/tui/ui/kanban/popups/reparent_epic.rs`). The guards are the store's, in the `patch_epic` reducer (`check_epic_patch` in the module crate), so every client gets them and a bare `patch_epic` call cannot skip them:
