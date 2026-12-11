@@ -15,4 +15,4 @@ description = "Generated SpacetimeDB client bindings for spacetime/module"
 path = "src/mod.rs"
 
 [dependencies]
-spacetimedb-sdk = "2.12"
+spacetimedb-sdk = "=2.12.0"
