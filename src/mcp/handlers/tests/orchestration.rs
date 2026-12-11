@@ -683,12 +683,44 @@ async fn the_epics_read_shows_only_this_machines_orchestrator_and_notes() {
         .name;
     db.write_epic_note(&theirs, "their fact").await.unwrap();
     db.write_epic_note(&ours, "our fact").await.unwrap();
+    let task = task_in(&state, e, json!({})).await;
+    let option = |label: &str, recommended| crate::models::ItemOption {
+        label: label.into(),
+        leads_to: "x".into(),
+        recommended,
+    };
+    db.raise_waiting_item(
+        &theirs,
+        Some(task),
+        "their question",
+        "nothing",
+        &[option("yes", true), option("no", false)],
+    )
+    .await
+    .unwrap();
+    db.record_orchestrator_answer(&theirs, task, "rebase?", "their answer", "why")
+        .await
+        .unwrap();
 
     let read = epic_detail(&state, e).await;
     assert!(read.contains("our fact"), "{read}");
     assert!(read.contains(&ours), "{read}");
-    assert!(!read.contains("their fact"), "{read}");
-    assert!(!read.contains(&theirs), "{read}");
+    for theirs_only in [
+        "their fact",
+        "their question",
+        "their answer",
+        theirs.as_str(),
+    ] {
+        assert!(!read.contains(theirs_only), "{theirs_only}: {read}");
+    }
+    let log = ok_text(&tool(&state, "orchestrator-log_search", json!({ "epic_id": e.0 })).await);
+    assert!(!log.contains("their answer"), "{log}");
+    let task_read = detail(&state, task).await;
+    assert!(!task_read.contains("their answer"), "{task_read}");
+    let board = crate::store::BoardReads::orchestration_board(&*store).await;
+    assert!(board.open_items.is_empty(), "{board:?}");
+    let here = state.db.host_id().to_string();
+    assert!(board.log.iter().all(|l| l.host == here), "{board:?}");
 }
 
 // -- refusals the handler owns -------------------------------------------------
@@ -2380,6 +2412,60 @@ async fn an_orchestrator_writes_an_approved_repo_rule_and_reads_it_back() {
     assert!(
         read.contains("repos/acme__api.md\n1: - Answer wrap-up with rebase\n"),
         "{read}"
+    );
+}
+
+/// O20: an item another machine's orchestrator raised is not this one's to
+/// write a rule from.
+#[tokio::test]
+async fn a_rule_write_on_another_machines_item_is_refused() {
+    let (mut state, store) = state_with_store();
+    let rules = tempfile::tempdir().unwrap();
+    Arc::get_mut(&mut state)
+        .expect("the fixture's state is not shared yet")
+        .orchestrator_rules = rules.path().join("rules");
+    let e = epic(&state, "E", None).await;
+    let ours = orchestrator_of(&state, e).await;
+    store.seed_foreign_switch(e, "host-b").await;
+    let db = state.db_write();
+    db.ensure_orchestrator(e, "host-b").await.unwrap();
+    let theirs = state
+        .db
+        .list_orchestrators()
+        .await
+        .into_iter()
+        .find(|o| o.host == "host-b")
+        .unwrap()
+        .name;
+    let option = |label: &str, recommended| crate::models::ItemOption {
+        label: label.into(),
+        leads_to: "x".into(),
+        recommended,
+    };
+    let item = db
+        .raise_waiting_item(
+            &theirs,
+            None,
+            "a rule",
+            "nothing",
+            &[option("Write it", true), option("No", false)],
+        )
+        .await
+        .unwrap();
+    answer(&state, item, 1).await;
+
+    let resp = write_rule(
+        &state,
+        &ours,
+        item,
+        json!({"file": "general", "lines": "- x"}),
+    )
+    .await;
+    assert!(is_error(&resp));
+    assert!(
+        error_message(&resp).contains(&format!("is not an item of epic {} on", e.0)),
+        "{}",
+        error_message(&resp)
     );
 }
 

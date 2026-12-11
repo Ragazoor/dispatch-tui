@@ -215,13 +215,14 @@ impl ReadyMark {
 /// of the board (`orchestrators.allium: OrchestratorInEpicView`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OrchestrationBoard {
+    /// This machine's (`orchestrators.allium`, O20).
     pub orchestrations: Vec<EpicOrchestration>,
     /// Every machine's.
     pub orchestrators: Vec<Orchestrator>,
-    /// Every machine's, oldest first.
+    /// This machine's, oldest first.
     pub open_items: Vec<WaitingItem>,
-    /// The newest [`ORCHESTRATOR_LOG_SHOWN`] entries of each orchestrated
-    /// epic, newest first.
+    /// This machine's newest [`ORCHESTRATOR_LOG_SHOWN`] entries of each
+    /// orchestrated epic, newest first.
     pub log: Vec<OrchestratorLogEntry>,
     pub ready_marks: Vec<ReadyMark>,
 }

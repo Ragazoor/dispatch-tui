@@ -10,6 +10,15 @@ fn switch_of(rows: &SharedRows, epic: EpicId) -> Option<(String, i64)> {
         .map(|o| (o.start_rule, o.max_parallel))
 }
 
+fn switch_off_on(host: &str) -> bindings::SwitchChange {
+    bindings::SwitchChange {
+        kind: "off".into(),
+        start_rule: None,
+        max_parallel: None,
+        host: host.into(),
+    }
+}
+
 fn mark_of(rows: &SharedRows, task: TaskId) -> Option<(String, String)> {
     rows.ready_mark(task).map(|m| (m.marked_by, m.agent_name))
 }
@@ -1306,6 +1315,15 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
                 "switch off",
                 other_real.switch_orchestrator_off(epic, a.clone()).await,
                 other_mem.switch_orchestrator_off(epic, a.clone()).await,
+            ),
+            (
+                "editor switch",
+                other_real
+                    .edit_epic(epic, blank_epic_patch(), None, Some(switch_off_on(&a)))
+                    .await,
+                other_mem
+                    .edit_epic(epic, blank_epic_patch(), None, Some(switch_off_on(&a)))
+                    .await,
             ),
             (
                 "start",

@@ -171,7 +171,10 @@ pub async fn handle_epic_pane_view(
             .into_iter()
             .filter(|o| o.host == state.host_id)
             .collect(),
-        open_items,
+        open_items: open_items
+            .into_iter()
+            .filter(|i| i.host == state.host_id)
+            .collect(),
         ..Default::default()
     };
     let ready = ready.into_iter().collect();

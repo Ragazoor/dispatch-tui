@@ -1035,12 +1035,12 @@ pub(super) async fn handle_rule_write(
     let items = state.db.list_waiting_items().await;
     let item = items
         .iter()
-        .find(|i| i.id == a.waiting_item_id && i.epic_id == o.epic_id);
+        .find(|i| i.id == a.waiting_item_id && i.epic_id == o.epic_id && i.host == o.host);
     if let Err(why) = item
         .ok_or_else(|| {
             format!(
-                "waiting item {} is not an item of epic {}: name the item orchestrator-rule_propose raised",
-                a.waiting_item_id, o.epic_id.0
+                "waiting item {} is not an item of epic {} on {}: name the item orchestrator-rule_propose raised",
+                a.waiting_item_id, o.epic_id.0, o.host
             )
         })
         .and_then(|item| approved(item, &change))
