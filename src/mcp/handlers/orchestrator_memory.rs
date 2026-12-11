@@ -91,9 +91,6 @@ pub(super) async fn epic_memory_lines(
         state.db.list_all_tasks_with_epic_id()
     );
     let here = state.host_id.as_str();
-    let log: Vec<_> = log.into_iter().filter(|e| e.host == here).collect();
-    let notes: Vec<_> = notes.into_iter().filter(|n| n.host == here).collect();
-    let items: Vec<_> = items.into_iter().filter(|i| i.host == here).collect();
     let subtree = crate::models::epics::descendant_epic_ids(epic.id, &epics);
     let subtree_tasks: Vec<&Task> = tasks
         .iter()
@@ -112,12 +109,7 @@ pub(super) async fn epic_memory_lines(
             "\nOrchestrator {} on {}: {}",
             o.name,
             o.host,
-            orchestrator_state(
-                o,
-                &subtree_tasks,
-                &items,
-                hidden_here && o.host == state.host_id
-            )
+            orchestrator_state(o, &subtree_tasks, &items, hidden_here)
         ));
     }
     let open = open_items(&items, epic.id);
@@ -658,9 +650,7 @@ pub(super) async fn handle_log_search(
     let task = a.task_id.map(|t| t.0);
     let log = state.db.orchestrator_log_of_epic(a.epic_id).await;
     let entries = newest_first(&log, |e| {
-        e.host == state.host_id
-            && task.is_none_or(|t| e.task_id == Some(t))
-            && a.before.is_none_or(|b| e.id < b)
+        task.is_none_or(|t| e.task_id == Some(t)) && a.before.is_none_or(|b| e.id < b)
     });
     let limit = a.limit.map_or(LOG_PAGE, std::num::NonZeroUsize::get);
     let mut out: Vec<String> = entries.iter().take(limit).map(|e| log_line(e)).collect();

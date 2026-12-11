@@ -473,12 +473,7 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
     };
     let orchestration_lines = format!(
         "{unreadable_request}{hidden_line}{orchestration}{}{}",
-        super::orchestrator_memory::task_log_lines(
-            &log.into_iter()
-                .filter(|e| e.host == state.host_id)
-                .collect::<Vec<_>>(),
-            task
-        ),
+        super::orchestrator_memory::task_log_lines(&log, task),
         super::orchestrator_memory::task_change_lines(&changes)
     );
     format_task_detail(

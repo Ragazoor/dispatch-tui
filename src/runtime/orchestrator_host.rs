@@ -937,11 +937,10 @@ impl OrchestratorHost {
             db.list_repo_github_paths()
         );
         let github_paths = crate::dispatch::subtree_github_paths(epic.id, epics, tasks, &github);
-        let here = db.host_id();
         crate::dispatch::OrchestratorMemory {
-            notes: notes.into_iter().filter(|n| n.host == here).collect(),
-            open_items: open_items.into_iter().filter(|i| i.host == here).collect(),
-            log: log.into_iter().filter(|e| e.host == here).collect(),
+            notes,
+            open_items,
+            log,
             rules: crate::dispatch::epic_orchestrator_rules_text(&self.rules_folder, &github_paths),
         }
     }

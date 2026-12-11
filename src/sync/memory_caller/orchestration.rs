@@ -20,7 +20,7 @@ impl MemoryReducerCaller {
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = module::check_host(&host).and_then(|()| self.acting_for(&tables, &host)) {
+        if let Err(why) = self.require_switch_host(&tables, &host) {
             return Ok(ReducerOutcome::Refused(why));
         }
         let row = match module::check_switch_orchestrator_on(
@@ -45,7 +45,7 @@ impl MemoryReducerCaller {
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = module::check_host(&host).and_then(|()| self.acting_for(&tables, &host)) {
+        if let Err(why) = self.require_switch_host(&tables, &host) {
             return Ok(ReducerOutcome::Refused(why));
         }
         let row = match module::check_change_orchestrator_settings(
@@ -68,7 +68,7 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = module::check_host(&host).and_then(|()| self.acting_for(&tables, &host)) {
+        if let Err(why) = self.require_switch_host(&tables, &host) {
             return Ok(ReducerOutcome::Refused(why));
         }
         let row = match module::check_switch_orchestrator_off(&*tables, epic.0, &host) {
@@ -77,6 +77,11 @@ impl MemoryReducerCaller {
         };
         self.write_switch(&mut tables, module::SwitchWrite::Delete(row));
         Ok(ReducerOutcome::Applied(vec![]))
+    }
+
+    /// Mirrors the module's `require_switch_host`.
+    pub(super) fn require_switch_host(&self, tables: &Tables, host: &str) -> Result<(), String> {
+        module::check_host(host).and_then(|()| self.acting_for(tables, host))
     }
 
     /// The module's `write_switch`.

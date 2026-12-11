@@ -33,9 +33,7 @@ pub fn check_ensure_orchestrator(
     if r.orchestration_of(epic_id, host).is_none() {
         return Err(format!("epic {epic_id} has no orchestrator"));
     }
-    if host.trim().is_empty() {
-        return Err("an orchestrator runs on a named host".into());
-    }
+    check_host(host)?;
     if r.orchestrators_of_epic(epic_id).iter().any(|o| o.host == host) {
         return Ok(None);
     }

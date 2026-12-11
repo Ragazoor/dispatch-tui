@@ -474,7 +474,7 @@ impl LearningService {
         }) {
             let newest = self
                 .db
-                .orchestrator_log_of_epic(e.id)
+                .orchestrator_log_of_epic_on_every_machine(e.id)
                 .await
                 .into_iter()
                 .filter(|entry| entry.kind == crate::models::LogEntryKind::Summary)

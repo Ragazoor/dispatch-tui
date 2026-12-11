@@ -159,17 +159,17 @@ fn an_applied_subscription_completes_the_rows_and_a_disconnect_undoes_it() {
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
         assert!(
-            !rows.orchestrator_tick(&[], "").is_some(),
+            !rows.orchestrator_tick(&[], "", "").is_some(),
             "connected, not applied"
         );
         connector
             .subscribe(&SubscriptionRequest::new(accepted.identity, "host-seeded"))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
-        assert!(rows.orchestrator_tick(&[], "").is_some());
+        assert!(rows.orchestrator_tick(&[], "", "").is_some());
 
         connector.disconnect().await;
-        assert!(!rows.orchestrator_tick(&[], "").is_some());
+        assert!(!rows.orchestrator_tick(&[], "", "").is_some());
     });
 }
 

@@ -27,6 +27,20 @@ fn by_epic(
     out
 }
 
+impl Store {
+    /// The log entries this board holds that `keep` keeps, oldest first.
+    fn log_where(
+        &self,
+        keep: impl Fn(&crate::spacetime::bindings::OrchestratorLogEntry) -> bool,
+    ) -> Vec<OrchestratorLogEntry> {
+        let rows = self.rows.orchestrator_log();
+        decoded(
+            rows.into_iter().filter(|e| keep(e)).collect(),
+            crate::sync::decode::orchestrator_log_entry,
+        )
+    }
+}
+
 #[async_trait::async_trait]
 impl super::super::OrchestratorStore for Store {
     async fn list_orchestrators(&self) -> Vec<Orchestrator> {
@@ -46,6 +60,7 @@ impl super::super::OrchestratorStore for Store {
         let Some(rows) = self.rows.orchestrator_tick(
             &crate::models::ORCHESTRATOR_TICK_KINDS,
             crate::models::HIDDEN_EPICS_KEY,
+            &self.host,
         ) else {
             return OrchestratorTickReads::Incomplete;
         };
@@ -53,13 +68,7 @@ impl super::super::OrchestratorStore for Store {
             return OrchestratorTickReads::Held(rows.unreadable);
         }
         OrchestratorTickReads::Ready(Box::new(OrchestratorTickInputs {
-            orchestrations: decoded(
-                rows.orchestrations
-                    .into_iter()
-                    .filter(|o| o.host == self.host)
-                    .collect(),
-                crate::sync::decode::epic_orchestration,
-            ),
+            orchestrations: decoded(rows.orchestrations, crate::sync::decode::epic_orchestration),
             orchestrators: decoded(rows.orchestrators, crate::sync::decode::orchestrator),
             epics: rows.epics,
             tasks: rows.tasks_with_epic,
@@ -68,10 +77,7 @@ impl super::super::OrchestratorStore for Store {
             ready: rows.ready_task_ids.into_iter().collect(),
             changes: decoded(rows.task_changes, crate::sync::decode::task_change),
             log: by_epic(decoded(
-                rows.orchestrator_log
-                    .into_iter()
-                    .filter(|e| e.host == self.host)
-                    .collect(),
+                rows.orchestrator_log,
                 crate::sync::decode::orchestrator_log_entry,
             )),
             requests: rows.dispatch_requests,
@@ -110,15 +116,18 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn orchestrator_log_of_epic(&self, epic: EpicId) -> Vec<OrchestratorLogEntry> {
-        let rows = self.rows.orchestrator_log();
-        let mine = rows.into_iter().filter(|e| e.epic_id == epic.0).collect();
-        decoded(mine, crate::sync::decode::orchestrator_log_entry)
+        self.log_where(|e| e.epic_id == epic.0 && e.host == self.host)
+    }
+
+    async fn orchestrator_log_of_epic_on_every_machine(
+        &self,
+        epic: EpicId,
+    ) -> Vec<OrchestratorLogEntry> {
+        self.log_where(|e| e.epic_id == epic.0)
     }
 
     async fn orchestrator_log_of_task(&self, task: TaskId) -> Vec<OrchestratorLogEntry> {
-        let rows = self.rows.orchestrator_log();
-        let mine = rows.into_iter().filter(|e| e.task_id == task.0).collect();
-        decoded(mine, crate::sync::decode::orchestrator_log_entry)
+        self.log_where(|e| e.task_id == task.0 && e.host == self.host)
     }
 
     async fn task_changes_of(&self, tasks: &[TaskId]) -> Vec<crate::models::TaskChange> {
@@ -130,11 +139,23 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn list_epic_notes(&self) -> Vec<EpicNote> {
-        decoded(self.rows.epic_notes(), crate::sync::decode::epic_note)
+        let mine = self
+            .rows
+            .epic_notes()
+            .into_iter()
+            .filter(|n| n.host == self.host)
+            .collect();
+        decoded(mine, crate::sync::decode::epic_note)
     }
 
     async fn list_waiting_items(&self) -> Vec<WaitingItem> {
-        decoded(self.rows.waiting_items(), crate::sync::decode::waiting_item)
+        let mine = self
+            .rows
+            .waiting_items()
+            .into_iter()
+            .filter(|i| i.host == self.host)
+            .collect();
+        decoded(mine, crate::sync::decode::waiting_item)
     }
 
     async fn record_orchestrator_answer(

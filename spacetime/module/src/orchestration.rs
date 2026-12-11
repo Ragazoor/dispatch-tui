@@ -40,13 +40,42 @@ pub fn covering_orchestration(
     epic_id: i64,
     host: &str,
 ) -> Result<Option<HostOrchestration>, String> {
+    let mut found = None;
+    walk_up(r, epic_id, |id| {
+        found = r.orchestration_of(id, host);
+        found.is_some()
+    })?;
+    Ok(found)
+}
+
+/// Each machine's switch that covers `epic_id`: its own, or its nearest one
+/// above, keyed by host.
+pub fn covering_by_host(
+    r: &impl StoreReads,
+    epic_id: i64,
+) -> Result<std::collections::BTreeMap<String, HostOrchestration>, String> {
+    let mut found = std::collections::BTreeMap::new();
+    walk_up(r, epic_id, |id| {
+        for switch in r.orchestrations_of_epic(id) {
+            found.entry(switch.host.clone()).or_insert(switch);
+        }
+        false
+    })?;
+    Ok(found)
+}
+
+/// Visit `epic_id` and then each epic above it until `stop` says so or
+/// the root is passed, refusing a chain that names a missing epic or runs
+/// too deep.
+fn walk_up(
+    r: &impl StoreReads,
+    epic_id: i64,
+    mut stop: impl FnMut(i64) -> bool,
+) -> Result<(), String> {
     let mut next = epic_id;
     for _ in 0..MAX_EPIC_DEPTH {
-        if next == 0 {
-            return Ok(None);
-        }
-        if let Some(found) = r.orchestration_of(next, host) {
-            return Ok(Some(found));
+        if next == 0 || stop(next) {
+            return Ok(());
         }
         next = r
             .epic(next)
@@ -224,15 +253,12 @@ pub fn switches_off_on_reparent(
     epic_id: i64,
     new_parent: i64,
 ) -> Result<Vec<HostOrchestration>, String> {
-    let mut off = Vec::new();
-    for id in std::iter::once(epic_id).chain(descendant_epic_ids(r, epic_id)) {
-        for switch in r.orchestrations_of_epic(id) {
-            if covering_orchestration(r, new_parent, &switch.host)?.is_some() {
-                off.push(switch);
-            }
-        }
-    }
-    Ok(off)
+    let above = covering_by_host(r, new_parent)?;
+    Ok(std::iter::once(epic_id)
+        .chain(descendant_epic_ids(r, epic_id))
+        .flat_map(|id| r.orchestrations_of_epic(id))
+        .filter(|switch| above.contains_key(&switch.host))
+        .collect())
 }
 
 /// `tasks.allium: MarkTaskReady`: the mark to write, or `None` when the task

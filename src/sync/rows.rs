@@ -1654,16 +1654,23 @@ impl SharedRows {
         &self,
         kinds: &[&str],
         settings_key: &str,
+        host: &str,
     ) -> Option<OrchestratorTickRows> {
         self.read(|rows| {
             if !rows.seeded {
                 return None;
             }
+            let orchestrations: Vec<_> = rows
+                .epic_orchestrations
+                .values()
+                .filter(|o| o.host == host)
+                .cloned()
+                .collect();
             let orchestrated =
-                !rows.epic_orchestrations.is_empty() || !rows.orchestrators.is_empty();
+                !orchestrations.is_empty() || rows.orchestrators.values().any(|o| o.host == host);
             let mut tick = OrchestratorTickRows {
                 unreadable: rows.unreadable_rows_of(|k| kinds.contains(&k)),
-                orchestrations: rows.epic_orchestrations.values().cloned().collect(),
+                orchestrations,
                 orchestrators: rows.orchestrators.values().cloned().collect(),
                 epics: rows.epics_sorted(),
                 setting: rows.setting(settings_key),
@@ -1676,7 +1683,12 @@ impl SharedRows {
                 tick.task_changes = rows.task_changes_of(&ids);
                 tick.waiting_items = rows.waiting_items.values().cloned().collect();
                 tick.ready_task_ids = rows.ready_task_ids();
-                tick.orchestrator_log = rows.orchestrator_log.values().cloned().collect();
+                tick.orchestrator_log = rows
+                    .orchestrator_log
+                    .values()
+                    .filter(|e| e.host == host)
+                    .cloned()
+                    .collect();
                 tick.dispatch_requests = rows.dispatch_requests.values().cloned().collect();
             }
             Some(tick)

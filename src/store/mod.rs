@@ -785,24 +785,24 @@ pub async fn switches_a_move_turns_off(
         tokio::join!(db.list_epics(), db.list_epic_orchestrations())
     })
     .await;
-    let mut chain = crate::models::epic_path(new_parent, &epics);
-    chain.reverse();
+    let on: std::collections::HashSet<(EpicId, &str)> = switches
+        .iter()
+        .map(|s| (s.epic_id, s.host.as_str()))
+        .collect();
+    let chain = crate::models::epic_path(new_parent, &epics);
+    let titles: std::collections::HashMap<EpicId, &str> =
+        epics.iter().map(|e| (e.id, e.title.as_str())).collect();
     let subtree = crate::models::descendant_epic_ids(epic, &epics);
     let mut off: Vec<SwitchedOff> = switches
         .iter()
         .filter(|s| subtree.contains(&s.epic_id))
         .filter_map(|s| {
-            let above = chain.iter().find(|a| {
-                switches
-                    .iter()
-                    .any(|o| o.epic_id == **a && o.host == s.host)
-            })?;
-            let title = epics
+            let above = chain
                 .iter()
-                .find(|e| e.id == s.epic_id)
-                .map(|e| e.title.clone())
-                .unwrap_or_default();
-            Some((*above, s.epic_id, title))
+                .rev()
+                .find(|a| on.contains(&(**a, s.host.as_str())))?;
+            let title = titles.get(&s.epic_id).copied().unwrap_or_default();
+            Some((*above, s.epic_id, title.to_string()))
         })
         .collect();
     if off.is_empty() && !complete {
@@ -880,13 +880,20 @@ pub trait OrchestratorStore: Send + Sync {
     /// `StartOrchestratorSession`. `resumed`: the board continues the
     /// conversation it last held for the epic.
     async fn start_orchestrator_session(&self, id: i64, host: &str, resumed: bool) -> Result<()>;
-    /// The log of `epic` this board holds, oldest first (`core.allium:
-    /// OrchestratorLogEntry`).
+    /// This machine's log of `epic`, oldest first (`core.allium:
+    /// OrchestratorLogEntry`; `orchestrators.allium`, O20).
     async fn orchestrator_log_of_epic(
         &self,
         epic: EpicId,
     ) -> Vec<crate::models::OrchestratorLogEntry>;
-    /// The log entries this board holds that name `task`, oldest first.
+    /// Every machine's log of `epic` this board holds, oldest first: for
+    /// the curation hold, which any machine's summary ends
+    /// (`learnings.allium`, Curation).
+    async fn orchestrator_log_of_epic_on_every_machine(
+        &self,
+        epic: EpicId,
+    ) -> Vec<crate::models::OrchestratorLogEntry>;
+    /// This machine's log entries that name `task`, oldest first.
     async fn orchestrator_log_of_task(
         &self,
         task: TaskId,
@@ -894,10 +901,10 @@ pub trait OrchestratorStore: Send + Sync {
     /// The changes this board holds of `tasks`, oldest first (`core.allium:
     /// TaskChange`).
     async fn task_changes_of(&self, tasks: &[TaskId]) -> Vec<crate::models::TaskChange>;
-    /// Every epic note this board holds (`core.allium: EpicNote`).
+    /// This machine's epic notes (`core.allium: EpicNote`; O20).
     async fn list_epic_notes(&self) -> Vec<crate::models::EpicNote>;
-    /// Every waiting item this board holds, open or resolved (`core.allium:
-    /// WaitingItem`).
+    /// This machine's waiting items, open or resolved (`core.allium:
+    /// WaitingItem`; O20).
     async fn list_waiting_items(&self) -> Vec<crate::models::WaitingItem>;
     /// `OrchestratorAnswersAnAgent`, for orchestrator `name`.
     async fn record_orchestrator_answer(
