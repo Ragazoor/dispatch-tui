@@ -27,7 +27,7 @@ fn orchestrator(epic: i64, host: &str, live: bool) -> Orchestrator {
         epic_id: EpicId(epic),
         host: host.to_string(),
         name: format!("orch{epic}"),
-        tmux_window: live.then(|| TmuxWindow::for_orchestrator(EpicId(epic))),
+        tmux_window: live.then(|| TmuxWindow::legacy_for_orchestrator(EpicId(epic))),
         started_at: None,
         restarted_once: false,
         session_died: false,
@@ -363,7 +363,7 @@ fn a_live_orchestrator_opens_its_window() {
     let cmds = press(&mut app, EpicMessage::OpenOrchestrator);
 
     assert!(
-        matches!(cmds.as_slice(), [Command::Task(TaskCommand::JumpToTmux { window })] if *window == TmuxWindow::for_orchestrator(EpicId(10))),
+        matches!(cmds.as_slice(), [Command::Task(TaskCommand::JumpToTmux { window })] if *window == TmuxWindow::legacy_for_orchestrator(EpicId(10))),
         "{cmds:?}"
     );
 }

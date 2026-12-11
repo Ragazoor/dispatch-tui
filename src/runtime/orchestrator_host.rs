@@ -192,11 +192,11 @@ pub(super) fn plan_orchestrators(
             .iter()
             .any(|o| o.host == host && o.epic_id == *epic);
         if !still_here {
-            // The window the row recorded: one opened under an older name
-            // keeps it.
+            // The window the row recorded or would open under; a row seen
+            // with neither gets its older name.
             let window = window
                 .clone()
-                .unwrap_or_else(|| TmuxWindow::for_orchestrator(*epic));
+                .unwrap_or_else(|| TmuxWindow::legacy_for_orchestrator(*epic));
             actions.push(OrchestratorAction::CloseGone(window));
         }
     }
@@ -405,7 +405,13 @@ impl OrchestratorHost {
         let mine: BTreeMap<EpicId, Option<TmuxWindow>> = orchestrators
             .iter()
             .filter(|o| o.host == host)
-            .map(|o| (o.epic_id, o.tmux_window.clone()))
+            // The window the row holds, else the one its session opens under.
+            .map(|o| {
+                (
+                    o.epic_id,
+                    o.tmux_window.clone().or_else(|| TmuxWindow::parse(&o.name)),
+                )
+            })
             .collect();
         let seen_here = std::mem::replace(&mut *self.seen_here.lock_unpoisoned(), mine);
         let here = orchestrators.iter().any(|o| o.host == host);
@@ -719,7 +725,9 @@ impl OrchestratorHost {
                     .await;
                 if self.opener.started(o.epic_id) {
                     let runner = self.runner.clone();
-                    let window = TmuxWindow::for_orchestrator(o.epic_id);
+                    let Some(window) = TmuxWindow::parse(&o.name) else {
+                        return;
+                    };
                     if let Err(e) =
                         run_blocking(move || tmux::select_window(&window, &*runner)).await
                     {
@@ -817,6 +825,12 @@ impl OrchestratorHost {
             );
             return;
         };
+        // The store records the session under the orchestrator's name
+        // (`orchestrators.allium: StartOrchestratorSession`).
+        let Some(window) = TmuxWindow::parse(&o.name) else {
+            self.start_failed(o, "its name cannot name a tmux window");
+            return;
+        };
         let dir = crate::dispatch::orchestrator_dir(&self.data_dir, o.epic_id);
         // A session that died may have died of its conversation; the next one
         // starts fresh, and the prompt carries what it needs (O13).
@@ -827,7 +841,6 @@ impl OrchestratorHost {
             return;
         }
         let prompt = self.prompt(o, epic, on, epics, tasks, hidden).await;
-        let window = TmuxWindow::for_orchestrator(o.epic_id);
         let runner = self.runner.clone();
         let claude_json = self.claude_json.clone();
         let name = o.name.clone();
@@ -963,8 +976,27 @@ mod tests {
     }
 
     fn live(mut o: Orchestrator) -> Orchestrator {
-        o.tmux_window = Some(TmuxWindow::for_orchestrator(o.epic_id));
+        o.tmux_window = TmuxWindow::parse(&o.name);
         o
+    }
+
+    /// The window the store records for `epic`'s orchestrator on this board's
+    /// host: the orchestrator's name, which the store picks when it creates
+    /// the row, so the row is created here.
+    async fn orchestrator_window(
+        db: &std::sync::Arc<crate::store::Store>,
+        epic: EpicId,
+    ) -> TmuxWindow {
+        let host_id = crate::store::HostStore::host_id(&**db).to_string();
+        crate::store::OrchestratorStore::ensure_orchestrator(&**db, epic, &host_id)
+            .await
+            .unwrap();
+        let row = crate::store::OrchestratorStore::list_orchestrators(&**db)
+            .await
+            .into_iter()
+            .find(|o| o.epic_id == epic)
+            .unwrap();
+        TmuxWindow::parse(&row.name).unwrap()
     }
 
     fn windows(names: &[&str]) -> HashSet<String> {
@@ -1046,7 +1078,7 @@ mod tests {
             &tasks,
             &items,
             &rows,
-            Some(&windows(&["epic-1"])),
+            Some(&windows(&["o5"])),
             &[],
         );
         assert!(kept.is_empty(), "{kept:?}");
@@ -1102,7 +1134,7 @@ mod tests {
                 &tasks,
                 &items,
                 &rows,
-                Some(&windows(&["epic-1"])),
+                Some(&windows(&["o5"])),
                 &[],
             );
             assert_eq!(actions, vec![End(rows[0].clone())], "{items:?}");
@@ -1166,7 +1198,7 @@ mod tests {
             &[switch(1)],
             &tasks,
             &rows,
-            Some(&windows(&["epic-1"])),
+            Some(&windows(&["o5"])),
             &[1],
         );
 
@@ -1286,7 +1318,7 @@ mod tests {
             &[switch(1)],
             &tasks,
             &rows,
-            Some(&windows(&["epic-1", "TUI"])),
+            Some(&windows(&["o5", "TUI"])),
         );
 
         assert!(actions.is_empty(), "{actions:?}");
@@ -1298,13 +1330,7 @@ mod tests {
         let tasks = [task(10, 1, TaskStatus::Done)];
         let rows = [live(row(5, 1, HOST))];
 
-        let actions = plan(
-            &epics,
-            &[switch(1)],
-            &tasks,
-            &rows,
-            Some(&windows(&["epic-1"])),
-        );
+        let actions = plan(&epics, &[switch(1)], &tasks, &rows, Some(&windows(&["o5"])));
 
         assert_eq!(actions, vec![End(rows[0].clone())]);
     }
@@ -1378,7 +1404,7 @@ mod tests {
 
     #[test]
     fn the_window_of_a_row_seen_here_that_went_is_closed() {
-        let names = windows(&["epic-7", "epic-1"]);
+        let names = windows(&["epic-7", "o5"]);
         let epics = [EpicBuilder::new(1).build()];
         let tasks = [task(10, 1, TaskStatus::Running)];
         let rows = [live(row(5, 1, HOST))];
@@ -1398,7 +1424,7 @@ mod tests {
 
         assert_eq!(
             actions,
-            vec![CloseGone(TmuxWindow::for_orchestrator(EpicId(7)))]
+            vec![CloseGone(TmuxWindow::legacy_for_orchestrator(EpicId(7)))]
         );
     }
 
@@ -1428,18 +1454,10 @@ mod tests {
     /// arrive, sees windows it never saw a row for: it closes none of them.
     #[test]
     fn a_window_this_board_never_saw_a_row_for_is_left_alone() {
-        let names = windows(&["epic-7", "epic-1"]);
+        let names = windows(&["epic-7", "o5"]);
         let epics = [EpicBuilder::new(1).build()];
 
         assert!(plan(&epics, &[], &[], &[], Some(&names)).is_empty());
-    }
-
-    #[test]
-    fn the_window_name_is_the_one_the_store_records() {
-        assert_eq!(
-            TmuxWindow::for_orchestrator(EpicId(42)).as_str(),
-            dispatch_spacetime_module::orchestrator_window_name(42)
-        );
     }
 
     // -- One tick after another, over the in-memory store --------------------
@@ -1491,17 +1509,18 @@ mod tests {
             )
             .await
             .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
             MockProcessRunner::new(vec![
-                // Tick 1: the plan's listing; the row is created.
-                listing(""),
-                // Tick 2: the plan's listing, the launch's two window checks,
-                // the new window, and the epic pane's split and role mark.
-                listing(""),
+                // Tick 1: the plan's listing, the launch's two window checks,
+                // the new window, its owner tag and hide, and the epic pane's
+                // split and role mark.
                 listing(""),
                 listing(""),
+                listing(""),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok(),
                 MockProcessRunner::ok(),
                 MockProcessRunner::ok_with_stdout(b"%9\n"),
                 MockProcessRunner::ok(),
@@ -1539,7 +1558,6 @@ mod tests {
                 .count()
         };
 
-        host.tick().await;
         let rows = db.list_orchestrators().await;
         assert_eq!(rows.len(), 1);
         assert!(!rows[0].is_live());
@@ -1547,6 +1565,18 @@ mod tests {
         host.tick().await;
         let row = db.list_orchestrators().await.remove(0);
         assert_eq!(row.tmux_window.as_ref(), Some(&window));
+        assert_eq!(
+            window.as_str(),
+            row.name,
+            "the window is the orchestrator's name"
+        );
+        assert!(
+            runner
+                .flattened_calls()
+                .iter()
+                .any(|c| c.ends_with(&format!("@dispatch_owner epic:{}", epic.id.0))),
+            "the orchestrator's pane is tagged with its epic"
+        );
         assert!(row.started_at.is_some());
         let opened = runner.flattened_calls();
         assert!(
@@ -1612,7 +1642,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
             MockProcessRunner::new(vec![
@@ -1748,7 +1778,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let runner = Arc::new(
             MockProcessRunner::new(vec![
                 listing(""),
@@ -1813,7 +1843,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let runner = Arc::new(
             MockProcessRunner::new(vec![
                 // Tick 1: the plan's listing.
@@ -1878,7 +1908,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let start = || {
             vec![
@@ -1886,12 +1916,13 @@ mod tests {
                 listing(""),
                 listing(""),
                 MockProcessRunner::ok(),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok(),
                 MockProcessRunner::ok_with_stdout(b"%9\n"),
                 MockProcessRunner::ok(),
             ]
         };
-        let mut script = vec![listing("")];
-        script.extend(start());
+        let mut script = start();
         // The hidden tick: the plan's listing, the end's window check, the kill.
         script.extend([listing(&shown), listing(&shown), MockProcessRunner::ok()]);
         script.extend(start());
@@ -1907,7 +1938,6 @@ mod tests {
             tmp.path().join("sessions"),
         )
         .reporting_to(board);
-        host.tick().await;
         host.tick().await;
         assert!(db.list_orchestrators().await[0].is_live());
 
@@ -2033,7 +2063,7 @@ mod tests {
             .unwrap();
         let host_id = crate::store::HostStore::host_id(&*db).to_string();
         db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let runner = Arc::new(
             MockProcessRunner::new(vec![
                 // Tick 1: the plan's listing.
@@ -2089,7 +2119,7 @@ mod tests {
             .unwrap();
         let host_id = crate::store::HostStore::host_id(&*db).to_string();
         db.ensure_orchestrator(epic.id, &host_id).await.unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let runner = Arc::new(
             MockProcessRunner::new(vec![listing(""), listing(""), listing("")])
                 .with_windows(&[window.as_str()]),
@@ -2202,16 +2232,16 @@ mod tests {
             )
             .await
             .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
             MockProcessRunner::new(vec![
-                // Tick 1: the row is created.
-                listing(""),
-                // Tick 2: the session starts.
+                // Tick 1: the session starts.
                 listing(""),
                 listing(""),
                 listing(""),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok(),
                 MockProcessRunner::ok(),
                 MockProcessRunner::ok_with_stdout(b"%9\n"),
                 MockProcessRunner::ok(),
@@ -2237,7 +2267,6 @@ mod tests {
             tmp.path().join("sessions"),
         )
         .reporting_to(board);
-        host.tick().await;
         host.tick().await;
         let row = db.list_orchestrators().await.remove(0);
         let _orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
@@ -2301,7 +2330,7 @@ mod tests {
         db.start_orchestrator_session(id, &host_id, false)
             .await
             .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
             MockProcessRunner::new(vec![
@@ -2373,7 +2402,7 @@ mod tests {
         db.start_orchestrator_session(row.id, &host_id, false)
             .await
             .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
             MockProcessRunner::new(vec![listing(&shown)]).with_windows(&[window.as_str()]),
@@ -2428,7 +2457,7 @@ mod tests {
         db.start_orchestrator_session(row.id, &host_id, false)
             .await
             .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let shown = format!("{}\n", window.as_str());
         let runner = Arc::new(
             MockProcessRunner::new(vec![listing(&shown), listing(&shown)])
@@ -2474,7 +2503,7 @@ mod tests {
         db.start_orchestrator_session(row.id, &host_id, false)
             .await
             .unwrap();
-        let window = TmuxWindow::for_orchestrator(epic.id);
+        let window = orchestrator_window(&db, epic.id).await;
         let runner = Arc::new(MockProcessRunner::new(vec![listing(&format!(
             "board\t\n{}\tagent_tree\n",
             window.as_str()

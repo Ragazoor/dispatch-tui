@@ -577,7 +577,7 @@ fn resume_requested_for_a_task_that_changed_status_says_so() {
 #[test]
 fn resume_requested_for_a_task_that_gained_a_window_says_so() {
     let mut app = detached_running_app();
-    app.board.tasks[0].tmux_window = Some(crate::models::TmuxWindow::for_task(TaskId(4)));
+    app.board.tasks[0].tmux_window = Some(crate::models::TmuxWindow::legacy_for_task(TaskId(4)));
 
     let cmds = resume_requested(&mut app, 4);
 
@@ -645,7 +645,7 @@ fn resumed_ends_the_in_flight_resume() {
 
     app.update(Message::Task(TaskMessage::Resumed {
         id: TaskId(4),
-        tmux_window: crate::models::TmuxWindow::for_task(TaskId(4)),
+        tmux_window: crate::models::TmuxWindow::legacy_for_task(TaskId(4)),
     }));
     app.board.tasks[0].tmux_window = None;
     let again = app.update(Message::Task(TaskMessage::Resume(TaskId(4))));

@@ -104,6 +104,17 @@ pub fn launch_orchestrator(
     tmux::kill_window_if_present(launch.window, runner)?;
     tmux::new_window_running(launch.window, &dir, &argv, runner)
         .context("failed to open the orchestrator's window")?;
+    // `dispatch.allium: AgentPaneCarriesItsOwner`. Best-effort: without the
+    // tag only the side-pane toggle and the status-bar hiding miss the window.
+    if let Err(e) = tmux::mark_agent_window(
+        launch.window,
+        None,
+        crate::models::WindowOwner::Epic(launch.epic),
+        runner,
+    ) {
+        tracing::warn!(window = %launch.window, error = %e, "could not tag the orchestrator's pane with its epic");
+    }
+    tmux::hide_agent_window(launch.window, runner);
     // `epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch`.
     super::agents::spawn_epic_pane(launch.window, launch.epic, Some(&dir), runner);
     tracing::info!(orchestrator = launch.name, window = %launch.window.as_str(), resume, "orchestrator started");
@@ -863,7 +874,7 @@ mod tests {
                     std::fs::create_dir_all(dir.join("dispatch-mcp.json")).unwrap();
                 }
             }
-            let window = TmuxWindow::for_orchestrator(crate::models::EpicId(1));
+            let window = TmuxWindow::legacy_for_orchestrator(crate::models::EpicId(1));
             let runner = MockProcessRunner::new(vec![]);
 
             let launched = launch_orchestrator(
@@ -907,7 +918,7 @@ mod tests {
             let written = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
             std::fs::rename(written, &claude_json).unwrap();
             let dir = tmp.path().join("orchestrators").join("epic-1");
-            let window = TmuxWindow::for_orchestrator(crate::models::EpicId(1));
+            let window = TmuxWindow::legacy_for_orchestrator(crate::models::EpicId(1));
             let runner = MockProcessRunner::new((0..10).map(|_| MockProcessRunner::ok()).collect());
 
             launch_orchestrator(

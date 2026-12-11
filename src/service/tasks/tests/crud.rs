@@ -14,7 +14,7 @@ async fn running_task_with_window(
         .create_task(params, &crate::models::ChangeActor::Operator)
         .await
         .unwrap();
-    let window = crate::models::TmuxWindow::for_task(id);
+    let window = crate::models::TmuxWindow::legacy_for_task(id);
     db.give_agent(id);
     svc.update_task(
         UpdateTaskParams::for_task(id)

@@ -31,10 +31,11 @@ fn new_window_issues_correct_tmux_args() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // new-window
+        MockProcessRunner::ok(), // hide from the status bar
     ]);
     new_window(&test_tmux_window("work-42"), "/some/path", &[], &mock).unwrap();
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 2);
+    assert_eq!(calls.len(), 3);
     assert_eq!(calls[1].0, "tmux");
     assert_eq!(
         calls[1].1,
@@ -47,6 +48,7 @@ fn new_window_passes_env_vars_as_dash_e_flags() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // new-window
+        MockProcessRunner::ok(), // hide from the status bar
     ]);
     new_window(
         &test_tmux_window("work-42"),
@@ -78,6 +80,7 @@ fn new_window_is_bounded_by_subprocess_timeout() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // new-window
+        MockProcessRunner::ok(), // hide from the status bar
     ]);
     new_window(&test_tmux_window("work-42"), "/some/path", &[], &mock).unwrap();
     assert_eq!(
@@ -149,6 +152,7 @@ fn new_window_running_issues_correct_tmux_args() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // new-window
+        MockProcessRunner::ok(), // hide from the status bar
     ]);
     new_window_running(
         &test_tmux_window("dispatch-edit-1"),
@@ -184,6 +188,7 @@ fn new_window_running_keeps_argv_elements_separate() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // new-window
+        MockProcessRunner::ok(), // hide from the status bar
     ]);
     new_window_running(
         &test_tmux_window("edit-1"),
@@ -531,7 +536,11 @@ fn list_all_window_names_errors_on_other_failures() {
 #[test]
 fn has_window_errors_when_the_listing_fails_for_another_reason() {
     let mock = MockProcessRunner::new(vec![MockProcessRunner::fail("protocol version mismatch")]);
-    assert!(has_window(&TmuxWindow::for_task(crate::models::TaskId(1)), &mock).is_err());
+    assert!(has_window(
+        &TmuxWindow::legacy_for_task(crate::models::TaskId(1)),
+        &mock
+    )
+    .is_err());
 }
 
 #[test]
@@ -631,7 +640,8 @@ fn kill_window_fails_on_nonzero_exit() {
 
 /// dispatch.allium: AgentWindowsStayOffTheStatusBar — hidden whoever opens it.
 #[test]
-fn new_window_hides_an_agent_window_only() {
+fn new_window_hides_every_window_it_opens() {
+    // Only agents' windows are opened through it, under any name.
     let hidden = |name: &str| {
         let mock = MockProcessRunner::new(vec![
             MockProcessRunner::ok(), // list-windows (duplicate-name check)
@@ -645,8 +655,7 @@ fn new_window_hides_an_agent_window_only() {
             .any(|(_, args)| args.iter().any(|a| a == "window-status-format"))
     };
     assert!(hidden("task-42"));
-    assert!(hidden("epic-7"));
-    assert!(!hidden("dispatch-edit-1"));
+    assert!(hidden("ada"));
 }
 
 #[test]

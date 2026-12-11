@@ -976,6 +976,10 @@ pub struct MockProcessRunner {
     /// Whether an unqueued default-branch probe answers as a repo that names
     /// no default. See [`Self::with_no_default_branch`].
     no_default_branch: bool,
+    /// The owner tags a `tmux::owner_window_is_live` lookup finds a live pane
+    /// for. Empty by default: no agent window is open. See
+    /// [`Self::with_live_owners`].
+    live_owners: Vec<String>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -1006,6 +1010,7 @@ impl MockProcessRunner {
             sccache_start_limit: Mutex::new(None),
             launches: Mutex::new(Vec::new()),
             no_default_branch: false,
+            live_owners: Vec::new(),
         }
     }
 
@@ -1078,6 +1083,15 @@ impl MockProcessRunner {
 
     /// Answer window lookups from the positional response queue and record them,
     /// instead of resolving them out of band. See [`WindowLookup::Queued`].
+    /// Answer a `tmux::owner_window_is_live` lookup for any of `tags` (as
+    /// `WindowOwner::tag` spells them) with a live pane. Like a window lookup
+    /// it is answered out of band, unless [`Self::with_queued_window_lookup`]
+    /// queues both.
+    pub fn with_live_owners(mut self, tags: &[&str]) -> Self {
+        self.live_owners = tags.iter().map(|t| t.to_string()).collect();
+        self
+    }
+
     pub fn with_queued_window_lookup(mut self) -> Self {
         self.window_lookup = WindowLookup::Queued;
         self
@@ -1133,6 +1147,17 @@ impl MockProcessRunner {
     fn answer_window_lookup(&self, program: &str, args: &[&str]) -> Option<Output> {
         if program != "tmux" {
             return None;
+        }
+        if let Some(tag) = crate::tmux::owner_in_lookup(args) {
+            if matches!(self.window_lookup, WindowLookup::Queued) {
+                return None;
+            }
+            let live = self.live_owners.iter().any(|t| t == tag);
+            return Some(Output {
+                status: exit_ok(),
+                stdout: if live { b"%99\n".to_vec() } else { Vec::new() },
+                stderr: vec![],
+            });
         }
         let wanted = crate::tmux::window_name_in_lookup(args)?;
         match &self.window_lookup {

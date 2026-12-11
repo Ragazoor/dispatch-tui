@@ -702,7 +702,8 @@ mod tests {
             epic_id: EpicId(1),
             host: "host-a".into(),
             name: "o".into(),
-            tmux_window: live.then(|| crate::models::TmuxWindow::for_orchestrator(EpicId(1))),
+            tmux_window: live
+                .then(|| crate::models::TmuxWindow::legacy_for_orchestrator(EpicId(1))),
             started_at: None,
             restarted_once: false,
             session_died: false,

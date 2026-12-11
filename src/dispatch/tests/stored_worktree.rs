@@ -17,7 +17,7 @@ fn task_holding(repo_path: &str, title: &str, worktree: &str) -> Task {
 
 fn provision(task: &Task, script: &DispatchScript) -> (anyhow::Result<ProvisionResult>, Calls) {
     let mock = script.runner();
-    let result = provision_worktree(task, &mock, &mock, None, SUBPROCESS_TIMEOUT);
+    let result = provision_worktree(task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT);
     (result, mock.recorded_calls())
 }
 

@@ -33,6 +33,7 @@ fn provision(
     let mock = script.runner();
     let _ = crate::dispatch::worktree::provision_worktree(
         &make_task(repo_path),
+        "ada",
         &mock,
         &mock,
         base,

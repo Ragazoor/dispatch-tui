@@ -442,7 +442,7 @@ async fn every_store_mutation_reaches_the_transport() {
         db.report_dispatch_provisioned(
             request,
             "/wt",
-            &crate::models::TmuxWindow::for_task(TaskId(1)),
+            &crate::models::TmuxWindow::legacy_for_task(TaskId(1)),
             false,
         )
         .await

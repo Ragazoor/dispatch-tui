@@ -315,7 +315,7 @@ async fn create_running_task_with_window_in(
         .await
         .unwrap();
     let worktree = format!("{repo_path}/.worktrees/{}-running-task", task_id.0);
-    let window = crate::models::TmuxWindow::for_task(task_id);
+    let window = crate::models::TmuxWindow::legacy_for_task(task_id);
     // On this board's host, as a dispatched task is: the module only wraps up a
     // task whose worktree is on the machine asking (`RequestWrapUp`).
     let patch = crate::store::TaskPatch::new()

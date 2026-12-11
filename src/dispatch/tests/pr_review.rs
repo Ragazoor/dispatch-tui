@@ -279,6 +279,7 @@ fn provision_worktree_never_measures_a_pr_head_branch() {
     let task = make_task(&repo_path);
     let result = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::PrHead("feature-x")),
@@ -317,7 +318,7 @@ fn provision_worktree_creates_new_when_dir_missing() {
     ]);
 
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
 
     let calls = mock.recorded_calls();
     assert_eq!(calls[0].0, "git", "first call should be git worktree prune");
@@ -359,7 +360,7 @@ fn provision_worktree_path_is_unique_per_task_id_even_for_identical_titles() {
         let mut task = make_task(&repo_path);
         task.id = TaskId(id);
         task.title = "Same title".to_string();
-        provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT)
+        provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT)
             .unwrap()
             .worktree_path
     };
@@ -389,7 +390,7 @@ fn provision_worktree_skips_git_when_dir_exists() {
     ]);
 
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
 
     let calls = mock.recorded_calls();
     assert!(
@@ -418,7 +419,7 @@ fn provision_worktree_reports_reused_worktree_false_when_dir_missing() {
     ]);
 
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
 
     assert!(
         !result.reused_worktree,
@@ -439,7 +440,7 @@ fn provision_worktree_reports_reused_worktree_true_when_dir_exists() {
     ]);
 
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
 
     assert!(
         result.reused_worktree,
@@ -473,6 +474,7 @@ fn provision_worktree_prunes_stale_admin_records_immediately_before_creating_it(
     let task = make_task(&repo_path);
     provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),
@@ -515,7 +517,7 @@ fn provision_worktree_continues_when_the_prune_fails() {
     ]);
 
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
 
     assert!(!result.reused_worktree);
     let calls = mock.recorded_calls();
@@ -555,7 +557,7 @@ fn provision_worktree_aborts_when_the_worktree_path_cannot_be_inspected() {
 
     let mock = MockProcessRunner::new(vec![]);
     let task = make_task(&repo_path);
-    let err = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap_err();
+    let err = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap_err();
 
     std::fs::set_permissions(&worktrees_root, std::fs::Permissions::from_mode(0o755)).unwrap();
 
@@ -599,7 +601,7 @@ fn provision_worktree_aborts_on_a_dangling_symlink_at_the_path() {
 
     let mock = MockProcessRunner::new(vec![]);
     let task = make_task(&repo_path);
-    let err = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap_err();
+    let err = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap_err();
     let rendered = format!("{err:#}");
 
     assert!(
@@ -636,7 +638,7 @@ fn provision_worktree_aborts_on_a_regular_file_at_the_worktree_path() {
 
     let mock = MockProcessRunner::new(vec![]);
     let task = make_task(&repo_path);
-    let err = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap_err();
+    let err = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap_err();
 
     assert!(format!("{err:#}").contains("42-fix-bug"), "got: {err:#}");
     assert!(mock.recorded_calls().is_empty());
@@ -657,7 +659,7 @@ fn provision_worktree_refuses_a_directory_that_is_not_a_git_worktree() {
 
     let mock = MockProcessRunner::new(vec![]);
     let task = make_task(&repo_path);
-    let err = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap_err();
+    let err = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap_err();
 
     assert!(
         format!("{err:#}").contains("not a git worktree"),
@@ -688,7 +690,7 @@ fn provision_worktree_reuses_a_symlink_that_resolves_to_a_directory() {
     ]);
 
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
 
     assert!(
         result.reused_worktree,
@@ -711,6 +713,7 @@ fn provision_worktree_with_base_branch_passes_start_point() {
     let task = make_task(&repo_path);
     let result = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("99-prev-task")),
@@ -747,6 +750,7 @@ fn provision_worktree_fetches_origin_before_create() {
     let task = make_task(&repo_path);
     provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),
@@ -795,6 +799,7 @@ fn provision_worktree_fetch_failure_falls_back_to_local_without_retry() {
     // Should NOT return an error — soft fail
     let result = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),
@@ -844,6 +849,7 @@ fn provision_worktree_pr_head_missing_from_origin_aborts_rather_than_using_local
     let task = make_task(&repo_path);
     let err = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::PrHead("feature-x")),
@@ -884,6 +890,7 @@ fn provision_worktree_retries_fetch_before_falling_back() {
     let task = make_task(&repo_path);
     let result = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),
@@ -922,6 +929,7 @@ fn provision_worktree_fetch_uses_custom_base_branch() {
     let task = make_task(&repo_path);
     provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("develop")),
@@ -955,6 +963,7 @@ fn provision_worktree_still_fetches_when_dir_exists() {
     let task = make_task(&repo_path);
     provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),
@@ -1007,6 +1016,7 @@ fn provision_worktree_reuse_survives_an_unreachable_origin() {
     let task = make_task(&repo_path);
     let result = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),
@@ -1061,6 +1071,7 @@ fn provision_worktree_reuse_does_not_retry_or_probe_an_unreachable_origin() {
     let task = make_task(&repo_path);
     provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),
@@ -1107,6 +1118,7 @@ fn provision_worktree_reuse_of_a_pr_head_keeps_the_remote_start_point() {
     let task = make_task(&repo_path);
     let result = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::PrHead("feature-x")),
@@ -1146,6 +1158,7 @@ fn provision_worktree_fresh_still_spends_the_full_budget_before_aborting() {
     let task = make_task(&repo_path);
     let err = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),

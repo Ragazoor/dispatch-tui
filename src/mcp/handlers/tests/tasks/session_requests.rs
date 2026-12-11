@@ -77,7 +77,7 @@ async fn wrappable_task(db: &Arc<dyn store::TaskStore>) -> TaskId {
         )
         .await
         .unwrap();
-    let window = TmuxWindow::for_task(id);
+    let window = TmuxWindow::legacy_for_task(id);
     db.give_agent(id);
     db.patch_task(
         id,

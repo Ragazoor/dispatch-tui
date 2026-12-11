@@ -48,7 +48,7 @@ async fn dispatching_status_visible_across_lifecycle_success() {
         dispatch_tui::tui::messages::TaskMessage::Dispatched {
             id: TaskId(7),
             worktree: "/repo/.worktrees/7-fix-login-bug".to_string(),
-            tmux_window: TmuxWindow::for_task(TaskId(7)),
+            tmux_window: TmuxWindow::legacy_for_task(TaskId(7)),
             switch_focus: false,
         },
     ));
@@ -140,7 +140,7 @@ async fn multiple_dispatches_show_pluralized_status() {
         dispatch_tui::tui::messages::TaskMessage::Dispatched {
             id: TaskId(1),
             worktree: "/wt/1".to_string(),
-            tmux_window: TmuxWindow::for_task(TaskId(1)),
+            tmux_window: TmuxWindow::legacy_for_task(TaskId(1)),
             switch_focus: false,
         },
     ));

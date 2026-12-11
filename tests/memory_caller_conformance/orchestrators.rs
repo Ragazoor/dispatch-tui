@@ -264,6 +264,9 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
 /// An orchestrator row as the module and the twin keep it, without its id,
 /// name and clock stamps: (host, window, restarted_once, session_died,
 /// has a turn).
+/// What [`orchestrator_of`] shows for a window named after its orchestrator.
+const OWN_NAME: &str = "<the orchestrator's name>";
+
 fn orchestrator_of(rows: &SharedRows, epic: EpicId) -> Option<(String, String, bool, bool, bool)> {
     rows.orchestrators()
         .into_iter()
@@ -271,7 +274,12 @@ fn orchestrator_of(rows: &SharedRows, epic: EpicId) -> Option<(String, String, b
         .map(|o| {
             (
                 o.host,
-                o.tmux_window,
+                // The two stores may pick different names for the same row.
+                if !o.tmux_window.is_empty() && o.tmux_window == o.name {
+                    OWN_NAME.to_string()
+                } else {
+                    o.tmux_window
+                },
                 o.restarted_once,
                 o.session_died,
                 !o.last_turn_at.is_empty(),
@@ -392,7 +400,7 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         let (id_real, id_mem) = (id_of(&rows_real), id_of(&rows_mem));
         assert_eq!(id_real, id_mem, "ids are assigned alike");
         let id = id_real;
-        let window = format!("epic-{}", epic.0);
+        let window = OWN_NAME.to_string();
 
         // Start, die, the one restart, die again: the budget is spent.
         assert_eq!(both!(start_orchestrator_session(id, host, false)), None);

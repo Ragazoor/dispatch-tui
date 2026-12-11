@@ -591,7 +591,7 @@ async fn seed_attached(
     tempfile::TempDir,
 ) {
     let (id, dir) = seed_detached(board, title).await;
-    let window = dispatch_tui::models::TmuxWindow::for_task(id);
+    let window = dispatch_tui::models::TmuxWindow::legacy_for_task(id);
     board
         .db
         .patch_task(

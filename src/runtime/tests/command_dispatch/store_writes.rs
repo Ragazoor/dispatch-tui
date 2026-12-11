@@ -763,7 +763,7 @@ async fn a_late_window_gone_after_a_resume_leaves_the_live_agent() {
     let (rt, mut app) = test_runtime().await;
     let (id, _) = super::task_with_store_pointers(&rt, &mut app).await;
     let old = seen_in_store(&rt, id).await;
-    let new = models::TmuxWindow::for_task(models::TaskId(id.0 + 1000));
+    let new = models::TmuxWindow::legacy_for_task(models::TaskId(id.0 + 1000));
     rt.db_write()
         .patch_task(
             id,
@@ -897,7 +897,7 @@ async fn a_refused_window_gone_write_for_a_missing_task_is_logged() {
     let (rt, mut app) = test_runtime().await;
     let id = models::TaskId(9999);
     let seen = models::WindowSeen {
-        window: models::TmuxWindow::for_task(id),
+        window: models::TmuxWindow::legacy_for_task(id),
         launch: 1,
     };
     let log = crate::test_log::logged_during(|| async {

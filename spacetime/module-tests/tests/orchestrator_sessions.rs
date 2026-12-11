@@ -114,7 +114,7 @@ fn a_start_records_the_window_and_the_time() {
     start(&store, id).expect("start");
 
     let row = row_on(&store, epic, HOST);
-    assert_eq!(row.tmux_window, format!("epic-{epic}"));
+    assert_eq!(row.tmux_window, row.name, "the window is the orchestrator's name");
     assert!(!row.started_at.is_empty());
     assert!(!row.restarted_once, "a first start spends no restart");
 }

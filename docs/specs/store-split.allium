@@ -996,7 +996,7 @@ rule GivingUpTheLaunchCancelsTheDispatch {
         -- refuses a second dispatch of the task (RequestDispatch). Failing it
         -- on the move would let the operator dispatch again at once, and the
         -- second attempt would meet the first one's worker: the same
-        -- worktree path and the same task-<id> window, which the first
+        -- worktree path and the same agent window, which the first
         -- attempt's teardown then removes. Kept open, the row blocks a new
         -- dispatch until the host's own failure report lands, after its
         -- teardown. The host's deadline bounds that wait.

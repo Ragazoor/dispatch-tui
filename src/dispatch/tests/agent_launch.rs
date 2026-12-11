@@ -101,7 +101,7 @@ fn resume_agent_kills_the_window_it_created_when_a_later_step_fails() {
     let script = DispatchScript::resume().fails_at(Step::SendKeysLiteral);
     let mut responses = script.responses();
     // kill_window_if_present: has_window sees the window, then kill-window.
-    responses.push((None, MockProcessRunner::ok_with_stdout(b"task-42\n")));
+    responses.push((None, MockProcessRunner::ok_with_stdout(b"atlas\n")));
     responses.push((None, MockProcessRunner::ok())); // show-options: no awaiting tag
     responses.push((None, MockProcessRunner::ok()));
     let mock = MockProcessRunner::new_with_delays(responses);
@@ -720,7 +720,7 @@ fn provision_worktree_nonexistent_repo_path_returns_error_without_creating_dir()
 
     let mock = MockProcessRunner::new(vec![]);
     let task = make_task(&nonexistent);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT);
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT);
 
     assert!(
         result.is_err(),
@@ -743,7 +743,7 @@ fn provision_worktree_git_add_fails_returns_error() {
     ]);
 
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT);
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT);
 
     let err = result.expect_err("git worktree add failure should propagate");
     assert!(
@@ -766,7 +766,7 @@ fn provision_worktree_rolls_back_the_worktree_when_a_later_step_fails() {
         MockProcessRunner::ok(), // git branch -D (rollback)
     ]);
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT);
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT);
     assert!(result.is_err(), "tmux failure must abort provisioning");
     let calls = mock.recorded_calls();
     assert!(
@@ -785,14 +785,15 @@ fn provision_worktree_refused_for_a_duplicate_name_does_not_kill_the_live_window
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // git worktree prune
         MockProcessRunner::ok(), // git worktree add
-        // The duplicate-name check finds task-42 already live, so `new-window`
-        // is never issued and no window belongs to this attempt.
-        MockProcessRunner::ok_with_stdout(b"board\ntask-42\n"),
+        // The duplicate-name check finds ada already live (an operator's own
+        // window, say), so `new-window` is never issued and no window belongs
+        // to this attempt.
+        MockProcessRunner::ok_with_stdout(b"board\nada\n"),
         MockProcessRunner::ok(), // git worktree remove --force (rollback)
         MockProcessRunner::ok(), // git branch -D (rollback)
     ]);
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT);
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT);
     assert!(
         result.is_err(),
         "a duplicate window name must abort a dispatch"
@@ -811,6 +812,59 @@ fn provision_worktree_refused_for_a_duplicate_name_does_not_kill_the_live_window
     );
 }
 
+/// `OneWindowPerTask`: a fresh launch names its window after a new agent, so
+/// the name check no longer stops a second window while the task's last one
+/// lives. The owner tag does, before anything is made.
+#[test]
+fn provision_worktree_refuses_while_a_window_of_the_task_is_open() {
+    let (_dir, repo_path) = make_test_repo();
+    let mock = MockProcessRunner::new(vec![]).with_live_owners(&["task:42"]);
+    let task = make_task(&repo_path);
+    let err = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT)
+        .expect_err("a live window of the task must refuse a second one");
+    assert!(format!("{err:#}").contains("still open"), "{err:#}");
+    assert!(
+        mock.recorded_calls().is_empty(),
+        "nothing is made before the refusal, got: {:?}",
+        mock.recorded_calls()
+    );
+}
+
+/// The window takes the agent's name (`AgentWindowIsNamedAfterItsAgent`), and
+/// its agent pane is tagged with the task (`AgentPaneCarriesItsOwner`).
+#[test]
+fn provision_worktree_names_the_window_after_the_agent_and_tags_its_pane() {
+    let (_dir, repo_path) = make_test_repo();
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                // git worktree prune
+        MockProcessRunner::ok(),                // git worktree add
+        MockProcessRunner::ok_with_stdout(b""), // duplicate-name check
+        MockProcessRunner::ok(),                // new-window
+        MockProcessRunner::ok(),                // hide from the status bar
+        MockProcessRunner::ok(),                // mark the window
+        MockProcessRunner::ok(),                // split hook
+    ]);
+    let task = make_task(&repo_path);
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT).unwrap();
+    assert_eq!(result.tmux_window.as_str(), "ada");
+    let calls = mock.recorded_calls();
+    let new_window = calls
+        .iter()
+        .find(|(_, a)| a.first().map(String::as_str) == Some("new-window"))
+        .expect("a new-window call");
+    assert!(
+        new_window.1.windows(2).any(|w| w == ["-n", "ada"]),
+        "{new_window:?}"
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|(_, a)| a.contains(&"@dispatch_owner".to_string())
+                && a.contains(&"task:42".to_string())),
+        "the agent pane must carry its task: {calls:?}"
+    );
+}
+
 #[test]
 fn provision_worktree_does_not_remove_a_reused_worktree_on_failure() {
     let (_dir, repo_path, _worktree_dir) = make_test_repo_with_worktree("42-fix-bug");
@@ -823,7 +877,7 @@ fn provision_worktree_does_not_remove_a_reused_worktree_on_failure() {
         MockProcessRunner::fail("no server running"), // tmux new-window
     ]);
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, SUBPROCESS_TIMEOUT);
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, SUBPROCESS_TIMEOUT);
     assert!(result.is_err(), "tmux failure must abort provisioning");
     let calls = mock.recorded_calls();
     assert!(
@@ -1223,6 +1277,7 @@ fn provision_worktree_kills_git_fetch_on_timeout_and_aborts() {
     let task = make_task(&repo_path);
     let result = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),
@@ -1257,7 +1312,7 @@ fn provision_worktree_kills_git_worktree_add_on_timeout() {
     ]);
 
     let task = make_task(&repo_path);
-    let result = provision_worktree(&task, &mock, &mock, None, short_timeout);
+    let result = provision_worktree(&task, "ada", &mock, &mock, None, short_timeout);
     assert!(
         result.is_err(),
         "expected error when git worktree add times out"
@@ -2438,6 +2493,7 @@ fn provision_worktree_refuses_a_base_that_resolves_neither_remotely_nor_locally(
     let task = make_task(&repo_path);
     let err = provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),
@@ -2492,6 +2548,7 @@ fn provision_worktree_does_not_probe_a_start_point_the_fetch_already_proved() {
     let task = make_task(&repo_path);
     provision_worktree(
         &task,
+        "ada",
         &mock,
         &mock,
         Some(BaseRef::Branch("main")),

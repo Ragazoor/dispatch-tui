@@ -159,6 +159,11 @@ fn git_stdout(cwd: &Path, args: &[&str]) -> String {
     git(cwd, args).trim().to_string()
 }
 
+/// The agent each fixture task runs: one name per task, as the store gives.
+fn agent_name(id: i64) -> String {
+    format!("agent{id}")
+}
+
 fn task(id: i64, repo: &Path) -> Task {
     Task {
         id: TaskId(id),
@@ -170,15 +175,17 @@ fn task(id: i64, repo: &Path) -> Task {
 }
 
 impl Fixture {
+    /// The window of task `id`'s agent, named after it
+    /// (`dispatch.allium: AgentWindowIsNamedAfterItsAgent`).
     fn window(&self, id: i64) -> TmuxWindow {
-        TmuxWindow::for_task(TaskId(id))
+        TmuxWindow::parse(&agent_name(id)).unwrap()
     }
 
     /// Dispatch a task through the production entry point.
     fn dispatch(&self, id: i64) -> dispatch_tui::models::DispatchResult {
         dispatch::dispatch_agent(
             &task(id, &self.repo),
-            "atlas",
+            &agent_name(id),
             &self.server.runner(),
             &self.server.runner(),
             None,
@@ -191,7 +198,7 @@ impl Fixture {
         dispatch::resume_agent(
             TaskId(id),
             None,
-            "atlas",
+            &agent_name(id),
             dispatch_tui::models::TaskModel::DEFAULT,
             worktree.to_str().unwrap(),
             &self.server.runner(),
@@ -400,7 +407,7 @@ fn harness_runner_names_its_own_stub_binaries() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn dispatch_creates_agent_window_named_for_the_task() {
+fn dispatch_creates_agent_window_named_after_the_agent() {
     let Some(fx) = setup_or_skip() else { return };
 
     let result = fx.dispatch(TASK_ID);
@@ -408,7 +415,8 @@ fn dispatch_creates_agent_window_named_for_the_task() {
     assert_eq!(result.tmux_window, fx.window(TASK_ID));
     assert!(
         fx.server.has_window(fx.window(TASK_ID).as_str()),
-        "expected a task-{TASK_ID} window, got: {:?}",
+        "expected an {} window, got: {:?}",
+        agent_name(TASK_ID),
         fx.server.window_names()
     );
 }
@@ -632,7 +640,7 @@ fn dispatch_refuses_to_create_a_second_window_under_a_live_name() {
 
     let err = dispatch::dispatch_agent(
         &task(TASK_ID, &fx.repo),
-        "atlas",
+        &agent_name(TASK_ID),
         &fx.server.runner(),
         &fx.server.runner(),
         None,
@@ -745,6 +753,53 @@ fn resume_never_types_into_the_board_window() {
 /// become its window's sole pane — indistinguishable from "hidden" to the
 /// agent-tree toggle — so it must be killed (docs/specs/agent-tree.allium:
 /// ToggleVsSplitPaneInteraction).
+/// `dispatch.allium: AgentPaneCarriesItsOwner`: the owner tag is set on the
+/// agent's pane and stays with it when the split pane moves it out of its
+/// window, which a window option would not.
+#[test]
+fn the_owner_tag_travels_with_the_agent_pane_into_the_board_window() {
+    let Some(fx) = setup_or_skip() else { return };
+    fx.dispatch(TASK_ID);
+    let window = fx.window(TASK_ID);
+    let agent_pane = fx
+        .server
+        .active_pane_id(window.as_str())
+        .expect("agent pane");
+    let tag = format!("task:{TASK_ID}");
+    assert_eq!(fx.server.pane_option(&agent_pane, "@dispatch_owner"), tag);
+
+    let joined = fx.pin(&window);
+
+    assert_eq!(joined, agent_pane.as_str());
+    assert_eq!(
+        fx.server.pane_option(joined.as_str(), "@dispatch_owner"),
+        tag,
+        "the tag moved with the pane"
+    );
+}
+
+/// `dispatch.allium: OneWindowPerTask`: a second launch for a task whose
+/// window is open is refused even under a new agent's name, which the
+/// duplicate-name guard alone would let through.
+#[test]
+fn a_second_launch_of_a_task_with_an_open_window_is_refused() {
+    let Some(fx) = setup_or_skip() else { return };
+    fx.dispatch(TASK_ID);
+    let before = fx.server.window_names();
+
+    let err = dispatch::dispatch_agent(
+        &task(TASK_ID, &fx.repo),
+        "someone-else",
+        &fx.server.runner(),
+        &fx.server.runner(),
+        None,
+    )
+    .expect_err("the task's window is still open");
+
+    assert!(format!("{err:#}").contains("still open"), "{err:#}");
+    assert_eq!(fx.server.window_names(), before, "nothing was opened");
+}
+
 #[test]
 fn pin_joins_the_agent_pane_and_kills_the_leftover_companion() {
     let Some(fx) = setup_or_skip() else { return };

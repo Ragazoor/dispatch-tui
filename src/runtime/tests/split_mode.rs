@@ -688,6 +688,7 @@ mod split_mode_via_msg_tx {
         let mock = Arc::new(MockProcessRunner::new(vec![
             MockProcessRunner::ok(), // list-windows (duplicate-name check)
             MockProcessRunner::ok(), // break_pane_to_window
+            MockProcessRunner::ok(), // hide from the status bar
             MockProcessRunner::fail("set-option refused"), // clear the home tag
         ]));
         let rt = make_runtime(db.clone(), tx, mock.clone()).await;

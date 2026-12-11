@@ -772,10 +772,17 @@ impl ProcessRunner for OnCall {
 
 /// The dispatch script, plus the teardown the host runs once it learns its
 /// row failed: the rollback's presence check finds the window this attempt
-/// opened (`task-1`, the fixture's first task), then spare successes.
-fn script_with_spare_teardown() -> MockProcessRunner {
+/// opened, named after the agent the claim launched on the fixture's first
+/// task, then spare successes.
+async fn script_with_spare_teardown(fx: &Fx) -> MockProcessRunner {
+    let agent = crate::dispatch::current_agent_name(&*fx.db, TaskId(1))
+        .await
+        .expect("the claim launched an agent");
     let mut responses = DispatchScript::dispatch().responses();
-    responses.push((None, MockProcessRunner::ok_with_stdout(b"task-1\n")));
+    responses.push((
+        None,
+        MockProcessRunner::ok_with_stdout(format!("{agent}\n").as_bytes()),
+    ));
     responses.extend((0..8).map(|_| (None, MockProcessRunner::ok())));
     MockProcessRunner::new_with_delays(responses)
 }
@@ -802,7 +809,7 @@ async fn a_row_timed_out_under_the_host_is_torn_down_not_recorded() {
     );
     let caller = fx.caller.clone();
     let runner = Arc::new(OnCall {
-        inner: script_with_spare_teardown(),
+        inner: script_with_spare_teardown(&fx).await,
         needle: "new-window",
         action: Mutex::new(Some(Box::new(move || {
             assert!(caller.expire_dispatch_request(id).won());
@@ -833,7 +840,7 @@ async fn a_row_timed_out_under_the_host_is_torn_down_not_recorded() {
     let calls = runner.inner.flattened_calls();
     // Kills target the pane id the window's name resolves to
     // (`TmuxWindowTargetedExactly`), never the bare name.
-    let window = format!("task-{}", task.id.0);
+    let window = opened_window(&calls);
     let pane = runner.inner.pane_id_of(&window);
     assert!(
         calls
@@ -877,7 +884,7 @@ async fn a_task_deleted_under_the_host_is_torn_down() {
     let db = fx.db.clone();
     let task_id = task.id;
     let runner = Arc::new(OnCall {
-        inner: script_with_spare_teardown(),
+        inner: script_with_spare_teardown(&fx).await,
         needle: "new-window",
         action: Mutex::new(Some(Box::new(move || {
             // Only a done task may be deleted (`tasks.allium: DeleteTask`):
@@ -941,7 +948,7 @@ async fn a_task_moved_back_to_backlog_under_the_host_is_torn_down() {
     let db = fx.db.clone();
     let task_id = task.id;
     let runner = Arc::new(OnCall {
-        inner: script_with_spare_teardown(),
+        inner: script_with_spare_teardown(&fx).await,
         needle: "new-window",
         action: Mutex::new(Some(Box::new(move || {
             ready(
@@ -1032,7 +1039,7 @@ async fn a_dispatch_finished_past_the_deadline_is_torn_down_and_failed() {
     // the deadline runner let it start, so provisioning itself succeeds.
     let clock = fx.clock.clone();
     let runner = Arc::new(OnCall {
-        inner: script_with_spare_teardown(),
+        inner: script_with_spare_teardown(&fx).await,
         needle: "@dispatch_pane_role",
         action: Mutex::new(Some(Box::new(move || {
             clock.advance(chrono::Duration::seconds(61));
@@ -1118,7 +1125,7 @@ async fn serve_with_report_faults(
     for fault in faults {
         fx.caller.fail_next("report_dispatch_provisioned", *fault);
     }
-    let runner = Arc::new(script_with_spare_teardown());
+    let runner = Arc::new(script_with_spare_teardown(fx).await);
     let svc = fx.svc(runner.clone());
     let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
     (outcome, id, runner)
@@ -1179,7 +1186,7 @@ async fn serve_through_report_faults(
             .await
             .unwrap(),
     );
-    let runner = Arc::new(script_with_spare_teardown());
+    let runner = Arc::new(script_with_spare_teardown(fx).await);
     let svc = fx.svc(runner.clone());
     let row = fx.row(id).await;
     for fault in faults {
@@ -1308,7 +1315,7 @@ async fn serve_until_refused_locally(
         .fail_next("report_dispatch_provisioned", InjectedFault::NotConnected);
     let rows = fx.rows.clone();
     let runner = Arc::new(OnCall {
-        inner: script_with_spare_teardown(),
+        inner: script_with_spare_teardown(fx).await,
         needle: "new-window",
         action: Mutex::new(Some(Box::new(move || rows.mark_unseeded()))),
     });
@@ -1495,4 +1502,16 @@ async fn a_task_missing_from_seeded_rows_fails_the_row_at_once() {
         matches!(&outcome, ServedDispatch::Failed(r) if r == "task deleted"),
         "{outcome:?}"
     );
+}
+
+/// The name of the window an attempt opened: its `new-window -n` argument,
+/// the launched agent's name (`dispatch.allium: AgentWindowIsNamedAfterItsAgent`).
+fn opened_window(calls: &[String]) -> String {
+    calls
+        .iter()
+        .find_map(|c| {
+            let rest = c.strip_prefix("tmux new-window -d -n ")?;
+            Some(rest.split(' ').next()?.to_string())
+        })
+        .expect("the attempt opened a window")
 }

@@ -266,13 +266,14 @@ fn toggle_hides_the_epic_pane_in_an_orchestrators_window() {
     assert_eq!(mock.recorded_calls()[1].1, vec!["kill-pane", "-t", "%2"]);
 }
 
-/// A window still named the old way is not an orchestrator's to the toggle
-/// (epic-pane.allium: ShowEpicPane's guidance).
+/// A window still named the old way, with no tagged pane, is not an
+/// orchestrator's to the toggle (epic-pane.allium: ShowEpicPane's guidance).
 #[test]
 fn toggle_is_a_no_op_for_an_old_orch_window() {
-    let mock = MockProcessRunner::new(vec![]).with_queued_window_lookup();
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"%1 \t\t\n")])
+        .with_windows(&["orch-7"]);
     toggle_agent_tree_pane(&test_tmux_window("orch-7"), &mock).unwrap();
-    assert!(mock.recorded_calls().is_empty());
+    assert_eq!(mock.recorded_calls().len(), 1, "only the listing");
 }
 
 #[test]
@@ -280,6 +281,39 @@ fn toggle_is_a_no_op_for_a_window_that_is_not_a_task_window() {
     let mock = MockProcessRunner::new(vec![]).with_queued_window_lookup();
     toggle_agent_tree_pane(&test_tmux_window("TUI"), &mock).unwrap();
     assert!(mock.recorded_calls().is_empty());
+}
+
+/// A window named after its agent says nothing about its task; the owner tag
+/// on its agent pane does (`dispatch.allium: AgentPaneCarriesItsOwner`).
+#[test]
+fn toggle_finds_the_task_of_an_agent_named_window_by_its_owner_tag() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok_with_stdout(b"%1 \t\ttask:42\n"), // listing
+        MockProcessRunner::ok(),                                // @dispatch_dir
+        MockProcessRunner::ok_with_stdout(b"%9"),               // split-window
+        MockProcessRunner::ok(),                                // role marker
+    ])
+    .with_windows(&["ada"]);
+    toggle_agent_tree_pane(&test_tmux_window("ada"), &mock).unwrap();
+    let calls = mock.recorded_calls();
+    assert!(
+        calls.iter().any(|(_, a)| a.ends_with(&[
+            "dispatch".to_string(),
+            "agent-tree".to_string(),
+            "42".to_string()
+        ])),
+        "{calls:?}"
+    );
+}
+
+/// An agent-named window with no tag and no older name is no agent's to the
+/// toggle.
+#[test]
+fn toggle_is_a_no_op_for_an_untagged_agent_named_window() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(b"%1 \t\t\n")])
+        .with_windows(&["ada"]);
+    toggle_agent_tree_pane(&test_tmux_window("ada"), &mock).unwrap();
+    assert_eq!(mock.recorded_calls().len(), 1);
 }
 
 /// Pinning moves only the agent's own pane out, so *every* pane dispatch put in

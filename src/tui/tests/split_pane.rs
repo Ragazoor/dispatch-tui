@@ -1709,7 +1709,7 @@ fn window_gone(app: &mut App, id: i64) -> Vec<Command> {
         crate::tui::messages::TaskMessage::WindowGone(
             TaskId(id),
             crate::models::WindowSeen {
-                window: crate::models::TmuxWindow::for_task(TaskId(id)),
+                window: crate::models::TmuxWindow::legacy_for_task(TaskId(id)),
                 launch: 0,
             },
         ),

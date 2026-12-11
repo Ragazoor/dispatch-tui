@@ -944,7 +944,9 @@ rule ProvisionDispatch {
             path: worktree_path,
             branch: last_path_component(worktree_path)
         )
-        let window = core/TmuxWindow.created(name: "task-" + task.id)
+        -- Named after the agent the claim launches
+        -- (AgentWindowIsNamedAfterItsAgent).
+        let window = core/TmuxWindow.created(name: current_agent(task).name)
         -- The mode is read from the row, never re-derived here.
         if request.mode = research:
             AgentLaunched(task: task, mode: research)
@@ -1181,10 +1183,14 @@ rule ResumeTask {
     -- that no live tmux window exists: the field can go stale (a race, or a
     -- persist that never landed) while the window it named survives.
     -- Liveness is therefore re-checked live against tmux on the deterministic
-    -- window name.
-    let window_alive = has_window(name: "task-" + task.id)
+    -- window name: the agent's own, or the `task-<id>` name a window opened
+    -- before AgentWindowIsNamedAfterItsAgent still carries. A resume keeps
+    -- the agent (agents.allium: ResumeKeepsTheAgent), so it keeps the name.
+    let window_name = if has_window(name: legacy_task_window(task)): legacy_task_window(task)
+                      else: current_agent(task).name
+    let window_alive = has_window(name: window_name)
 
-    ensures: current_agent(task).tmux_window = core/TmuxWindow.created(name: "task-" + task.id)
+    ensures: current_agent(task).tmux_window = core/TmuxWindow.created(name: window_name)
     ensures: task.status = running
     ensures: task.sub_status = default_sub_status(running)
     ensures: current_agent(task).last_pre_tool_use_at = now
@@ -1193,6 +1199,10 @@ rule ResumeTask {
             AgentLaunched(task: task, mode: resume)
 
     @guidance
+        -- legacy_task_window(task) is "task-" + task.id, the name task windows
+        -- were opened under before AgentWindowIsNamedAfterItsAgent
+        -- (src/models/tmux_window.rs::TmuxWindow::legacy_for_task).
+        --
         -- == Who triggers it, and the optional message ==
         -- Three callers raise ResumeTask: Space on a detached card in the TUI
         -- (no message), the MCP tool task_resume
@@ -1345,7 +1355,7 @@ rule RetryResume {
             OldTmuxWindow.killed(window: current_agent(task).tmux_window)
     ensures: task.sub_status = active
     ensures: current_agent(task).last_pre_tool_use_at = now
-    ensures: current_agent(task).tmux_window = core/TmuxWindow.created(name: "task-" + task.id)
+    ensures: current_agent(task).tmux_window = core/TmuxWindow.created(name: current_agent(task).name)
     ensures: AgentLaunched(task: task, mode: resume)
 
     @guidance
@@ -1353,7 +1363,8 @@ rule RetryResume {
         -- whose window is alive but idle), that window is killed before a
         -- fresh one is created. This tears down the old process cleanly.
         -- The kill is finished before the launch looks for a window: the
-        -- launch reattaches to any live `task-<id>` instead of creating one,
+        -- launch reattaches to any live window under the agent's name instead
+        -- of creating one,
         -- so a kill still in flight would leave the task marked running on a
         -- window that then dies.
         -- The kill is conditional because a crashed task has no window
@@ -1364,7 +1375,7 @@ rule RetryResume {
         -- This rule does not merely fail to find what it is looking for on a
         -- foreign task — its first act is a DESTRUCTIVE one. Without the
         -- gate, a retry pressed on a teammate's task would kill whatever local
-        -- window happens to answer to "task-<id>", which on a shared board is
+        -- window happens to answer to the window name it recorded, which on a shared board is
         -- as likely to be an unrelated session of the operator's own as
         -- nothing at all, and would then relaunch an agent in a directory that
         -- is not on this disk. See ResumeTask's guidance for the full reading.
@@ -1485,12 +1496,65 @@ rule RetryFresh {
 -- board whose claim of the row was accepted provisions, and a report on a
 -- finished row is refused, so a timed-out attempt is never recorded).
 
+-- AgentWindowIsNamedAfterItsAgent: a task agent's tmux window carries the
+-- name of the agent that runs in it (agents.allium: A3, A9), and an
+-- orchestrator's window carries the orchestrator's name
+-- (orchestrators.allium: orchestrator_window). The session's Claude Code
+-- name is the same word (agents.allium: AgentSessionIsNamedAfterTheAgent), so
+-- the operator reads one name for an agent on its card, in ListAgents and in
+-- tmux's window list, and never a task id or an epic id.
+--
+-- A resume keeps the agent and so the name. A fresh launch starts a new agent
+-- (agents.allium: A2), so the task's next window has a new name. Agent and
+-- orchestrator names come from one pool and are unique across both
+-- (core.allium: OrchestratorNamesAreUnique), so two of dispatch's own windows
+-- never want the same name. A window outside dispatch can still hold one, an
+-- operator's own window named "ada" say; TmuxWindowNamesAreUnique then
+-- refuses the launch and reports it, which is the accepted cost.
+--
+-- Windows opened before this rule keep the names they were opened under,
+-- "task-" + task.id and "epic-" + epic.id (or the older "orch-" + epic.id):
+-- the store records each window's name, so the board still finds, ends and
+-- kills them by it. Their next launch opens under the agent's name. The
+-- readers below accept the older names for as long as such a window lives.
+
+-- AgentPaneCarriesItsOwner: an agent's own pane carries a tmux pane option,
+-- @dispatch_owner, that names what it works for: "task:" + task.id for a task
+-- agent, "epic:" + epic.id for an orchestrator. It is set when the pane's
+-- window is opened (ProvisionDispatch, ResumeTask, RetryResume,
+-- StartOrchestratorSession).
+--
+-- Why: an agent's name says nothing about its task, and the paths that hold
+-- only a tmux window and no store connection need the task. The agent-tree
+-- toggle (agent-tree.allium: ToggleAgentTreePane), the companion resync after
+-- a split-pane swap (split-pane.allium: SwapSplitPane) and the status-bar
+-- hiding (AgentWindowsStayOffTheStatusBar) read it. A pane option and not a
+-- window option, because the split pane moves the agent's pane between
+-- windows (join-pane, swap-pane, break-pane) and window options stay behind
+-- with the window, while a pane's options travel with it. A pane respawned as
+-- a plain shell (split-pane.allium: the pinned pane's respawn) loses the tag
+-- with its agent.
+--
+-- A window's owner is the owner tag of a pane in it. The board's own window
+-- has none, even while a pinned agent's pane sits in it: the toggle and the
+-- status bar treat it as the board's. A window under one of the older names
+-- with no tagged pane takes its owner from the name.
+
+-- OneWindowPerTask: a fresh launch never opens a second window for a task
+-- whose window is still live. When windows were named "task-" + task.id,
+-- TmuxWindowNamesAreUnique refused that second window by its name. Now a
+-- fresh launch names its window after a new agent, so the name no longer
+-- clashes. ProvisionDispatch refuses instead when a live pane carries the
+-- task's owner tag, or a live window carries the task's older name, and
+-- reports the request failed, as it did a duplicate name. Two sessions in one
+-- worktree would each overwrite the other's changes.
+
 -- TmuxWindowNamesAreUnique: no two live tmux windows ever carry the same name.
 -- The complement of TmuxWindowTargetedExactly below, and its precondition: that
 -- invariant refuses an ambiguous name rather than guessing, which keeps a
 -- duplicate from doing damage but leaves the task it names unreachable. Once
--- two windows answer to "task-4749", every name-targeted operation on task
--- 4749 fails — its @dispatch_dir rewrite, its companion resync, its
+-- two windows answer to "ada", every name-targeted operation on ada's task
+-- fails — its @dispatch_dir rewrite, its companion resync, its
 -- notifications, its kill — and stays failing until a human closes one of
 -- them. Nothing in the system recovers from it on its own.
 --
@@ -1534,8 +1598,9 @@ rule RetryFresh {
 --
 -- Refuse, never reattach — with ResumeTask the one exception, and the reason
 -- it is one says where the line falls. Reattaching is a decision only a caller
--- that knows what the window is FOR can make, and a live "task-<id>" window is
--- by definition the agent ResumeTask was going to resume. Neither of the other two
+-- that knows what the window is FOR can make, and a live window under the
+-- agent's name (or its task's older `task-<id>` name) is by definition the
+-- agent ResumeTask was going to resume. Neither of the other two
 -- paths is in that position: a dispatch
 -- would be handing a fresh prompt to a session it knows nothing about, and an
 -- exiting split pane has a live pane that must go somewhere, so there is
@@ -1565,10 +1630,12 @@ rule RetryFresh {
 -- setting its @dispatch_dir option. It holds for every named window — the
 -- board's own and the editor windows as much as a task's.
 --
--- Not a cosmetic imprecision: window names are "task-" + task.id (see
--- ProvisionDispatch, ResumeTask, RetryResume), so one task's
--- name is a prefix of another's whenever one id is a prefix of another id —
--- task 378 and task 3782 both exist in a repo with ids in the thousands. A
+-- Not a cosmetic imprecision: window names are agent names (see
+-- AgentWindowIsNamedAfterItsAgent), so one agent's window name is a prefix of
+-- another's whenever one name is a prefix of another — "ada" and "ada2", or
+-- "eli" and "elias", are both handed out (agents.allium: A4, A11). Windows
+-- opened under the older "task-" + task.id names have the same hazard: task
+-- 378 and task 3782 both exist in a repo with ids in the thousands. A
 -- mistargeted keystroke goes into another task's live Claude session as user
 -- input; a mistargeted kill destroys another task's agent.
 --
@@ -1617,11 +1684,13 @@ rule RetryFresh {
 
 -- AgentWindowsStayOffTheStatusBar: an agent's tmux window is not listed in
 -- the operator's tmux status bar, except while it is the window the operator
--- is on. Agent windows are the task windows ("task-" + task.id) and the
--- orchestrator windows (orchestrators.allium: StartOrchestratorSession),
--- including one under the older "orch-" + epic.id name that its row keeps.
--- The board's own window, editor windows and windows the operator opened stay
--- listed.
+-- is on. Agent windows are the windows that hold an agent pane carrying the
+-- owner tag (AgentPaneCarriesItsOwner): the task windows and the orchestrator
+-- windows (orchestrators.allium: StartOrchestratorSession). A window under
+-- one of the older names, "task-" + task.id, "epic-" + epic.id or
+-- "orch-" + epic.id, is an agent window too, tag or not. The board's own
+-- window is never one, even while a pinned agent's pane sits in it. Editor
+-- windows and windows the operator opened stay listed.
 --
 -- Why: with an entry per running agent, the status bar list crowds out the
 -- operator's own windows. The board is how the operator finds an agent
@@ -1640,9 +1709,9 @@ rule RetryFresh {
 -- earlier version follow it too. A window of another session is the
 -- operator's, whatever its name, and is left listed.
 --
--- Hiding follows the window's name. A board started in an agent's window
--- lists that window once it renames it to the board's name, and hides it
--- again when it gives the agent's name back on exit.
+-- Hiding follows the window's name and its panes. A board started in an
+-- agent's window lists that window once it renames it to the board's name,
+-- and hides it again when it gives the agent's name back on exit.
 --
 -- Hiding is cosmetic. A failure to hide is logged and never fails the
 -- dispatch, resume, orchestrator start or split-mode exit around it.

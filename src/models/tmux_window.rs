@@ -1,30 +1,64 @@
-//! The `task-<id>` window-name convention, and the [`TmuxWindow`] type that
-//! carries it.
+//! The [`TmuxWindow`] name type, the [`WindowOwner`] tag an agent's pane
+//! carries, and the older `task-<id>` / `epic-<id>` window names.
 //!
-//! The `task-<id>` string names the tmux window a dispatched agent runs in.
-//! Before agents (`docs/specs/agents.allium`) it also named that agent's native
-//! cross-session-messaging session; a session now takes its agent's name
-//! (`dispatch::agents::session_name_flag`), but one started earlier keeps
-//! `task-<id>` until it is resumed. Both the dispatch adapter and
-//! `TaskService::record_peer_message_sent` need to build and parse the
-//! convention, so it lives here in the domain model rather than in either
-//! consumer — a service reaching into the adapter for a pure predicate inverts
-//! the layering, and a second copy of `strip_prefix("task-")` could drift from
-//! this one.
+//! An agent's window is named after the agent (`dispatch.allium:
+//! AgentWindowIsNamedAfterItsAgent`), so a window name says nothing about its
+//! task; the owner tag does. Windows opened before that rule keep `task-<id>`,
+//! `epic-<id>` or `orch-<id>`, and so does a messaging session started
+//! before agents had names, so the readers here still accept those. Both the
+//! dispatch adapter and `TaskService::record_peer_message_sent` parse them,
+//! so they live here in the domain model rather than in either consumer.
 
 use std::borrow::Cow;
 use std::fmt;
 
 use super::TaskId;
 
-/// The `task-` prefix every dispatched agent's window name carries.
+/// The prefix task windows were named with before they took their agent's name.
 const TASK_WINDOW_PREFIX: &str = "task-";
 
-/// The prefix an epic orchestrator's window name carries.
+/// The prefix orchestrator windows were named with before they took their
+/// orchestrator's name.
 const ORCHESTRATOR_WINDOW_PREFIX: &str = "epic-";
-/// The name orchestrator windows were opened under before they were named
-/// after their epic. A row that recorded one keeps it.
+/// The prefix before that. A row that recorded one keeps it.
 const LEGACY_ORCHESTRATOR_WINDOW_PREFIX: &str = "orch-";
+
+/// What an agent's pane works for, as its `@dispatch_owner` pane option
+/// records it (`dispatch.allium: AgentPaneCarriesItsOwner`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowOwner {
+    Task(TaskId),
+    Epic(super::EpicId),
+}
+
+impl WindowOwner {
+    const TASK_TAG: &'static str = "task:";
+    const EPIC_TAG: &'static str = "epic:";
+
+    /// The option value tmux stores.
+    pub fn tag(&self) -> String {
+        match self {
+            Self::Task(id) => format!("{}{id}", Self::TASK_TAG),
+            Self::Epic(id) => format!("{}{}", Self::EPIC_TAG, id.0),
+        }
+    }
+
+    /// Read an option value back; `None` for an unset or foreign value.
+    pub fn parse_tag(tag: &str) -> Option<Self> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a parser: an input that does not parse answers None, which is this function's result"
+        )]
+        if let Some(id) = tag.strip_prefix(Self::TASK_TAG) {
+            id.parse().ok().map(Self::Task)
+        } else {
+            tag.strip_prefix(Self::EPIC_TAG)?
+                .parse()
+                .ok()
+                .map(Self::Epic)
+        }
+    }
+}
 
 /// The prefix the board's own popped-out editor windows carry.
 const EDITOR_WINDOW_PREFIX: &str = "dispatch-edit-";
@@ -116,8 +150,8 @@ pub fn test_pane_id(id: &str) -> PaneId {
     PaneId::parse(id).expect("test pane id must be %<digits>")
 }
 
-/// A tmux window **name** — the board's own window, an editor window, or a
-/// dispatched agent's `task-<id>`.
+/// A tmux window **name** — the board's own window, an editor window, or an
+/// agent's, which carries the agent's name.
 ///
 /// Exists as a type rather than a `String` because tmux resolves a bare
 /// `-t <name>` target by **prefix**, so `task-4` will act on `task-42`'s
@@ -125,7 +159,7 @@ pub fn test_pane_id(id: &str) -> PaneId {
 /// that the string is a whole, valid window name — see `tmux::window_target`,
 /// which every name-taking helper calls to resolve it to a pane ID before use.
 ///
-/// It is deliberately *not* limited to `task-<id>`: the TUI's own window and
+/// It is deliberately *not* limited to agent names: the TUI's own window and
 /// the editor windows are window names too, and the prefix hazard applies to
 /// them identically. What it does exclude is the two things
 /// that are not window names — the empty string (tmux's "current window") and a
@@ -136,8 +170,9 @@ pub fn test_pane_id(id: &str) -> PaneId {
 pub struct TmuxWindow(Cow<'static, str>);
 
 impl TmuxWindow {
-    /// The canonical constructor: the window name dispatch gives task `task_id`.
-    pub fn for_task(task_id: TaskId) -> Self {
+    /// The name task `task_id`'s window had before windows took their agent's
+    /// name: a window opened then still carries it.
+    pub fn legacy_for_task(task_id: TaskId) -> Self {
         Self(Cow::Owned(format!("{TASK_WINDOW_PREFIX}{task_id}")))
     }
 
@@ -162,9 +197,9 @@ impl TmuxWindow {
         Self(Cow::Borrowed(name))
     }
 
-    /// The window name of epic `epic_id`'s orchestrator: the name the store
-    /// records for it.
-    pub fn for_orchestrator(epic_id: super::EpicId) -> Self {
+    /// The name epic `epic_id`'s orchestrator window had before windows took
+    /// their orchestrator's name.
+    pub fn legacy_for_orchestrator(epic_id: super::EpicId) -> Self {
         Self(Cow::Owned(format!(
             "{ORCHESTRATOR_WINDOW_PREFIX}{}",
             epic_id.0
@@ -173,13 +208,11 @@ impl TmuxWindow {
 
     /// The window name for a popped-out editor, disambiguated by `nanos`.
     ///
-    /// Lives beside [`for_task`] rather than in `crate::runtime::editor` for
-    /// the same reason that one does: this module owns every window-naming
-    /// convention, so no consumer has to spell a prefix itself. Infallible by
-    /// construction — the literal prefix is a window name and appending digits
-    /// cannot empty it or turn it into `%<digits>`.
-    ///
-    /// [`for_task`]: TmuxWindow::for_task
+    /// Lives here rather than in `crate::runtime::editor` because this module
+    /// owns every window-naming convention, so no consumer has to spell a
+    /// prefix itself. Infallible by construction — the literal prefix is a
+    /// window name and appending digits cannot empty it or turn it into
+    /// `%<digits>`.
     pub fn for_editor(nanos: u128) -> Self {
         Self(Cow::Owned(format!("{EDITOR_WINDOW_PREFIX}{nanos}")))
     }
@@ -222,10 +255,9 @@ impl TmuxWindow {
         self.0.into_owned()
     }
 
-    /// The task this window belongs to, or `None` for any window that isn't a
-    /// task-agent window (the board's own TUI window, an editor window, or
-    /// anything else).
-    pub fn task_id(&self) -> Option<TaskId> {
+    /// The task an older `task-<id>` name names, or `None` for any other
+    /// name, an agent's included: its owner tag says whose it is.
+    pub fn legacy_task_id(&self) -> Option<TaskId> {
         #[expect(
             clippy::disallowed_methods,
             reason = "a parser: an input that does not parse answers None, which is this function's result"
@@ -233,9 +265,10 @@ impl TmuxWindow {
         self.0.strip_prefix(TASK_WINDOW_PREFIX)?.parse().ok()
     }
 
-    /// Whether an agent runs in this window: a task's or an orchestrator's.
-    pub fn is_agent_window(&self) -> bool {
-        self.task_id().is_some()
+    /// Whether this is one of the older agent window names: a task's or an
+    /// orchestrator's.
+    pub fn has_legacy_agent_name(&self) -> bool {
+        self.legacy_task_id().is_some()
             || [
                 ORCHESTRATOR_WINDOW_PREFIX,
                 LEGACY_ORCHESTRATOR_WINDOW_PREFIX,
@@ -248,9 +281,8 @@ impl TmuxWindow {
             })
     }
 
-    /// The epic whose orchestrator this window belongs to, or `None` for any
-    /// other window.
-    pub fn orchestrated_epic(&self) -> Option<super::EpicId> {
+    /// The epic an older `epic-<id>` name names, or `None` for any other name.
+    pub fn legacy_orchestrated_epic(&self) -> Option<super::EpicId> {
         #[expect(
             clippy::disallowed_methods,
             reason = "a parser: an input that does not parse answers None, which is this function's result"
@@ -260,13 +292,20 @@ impl TmuxWindow {
             .parse()
             .ok()
     }
+
+    /// The owner an older name implies, for a window with no tagged pane.
+    pub fn legacy_owner(&self) -> Option<WindowOwner> {
+        self.legacy_task_id()
+            .map(WindowOwner::Task)
+            .or_else(|| self.legacy_orchestrated_epic().map(WindowOwner::Epic))
+    }
 }
 
 /// Compare a window against a literal name without unwrapping it first.
 ///
 /// Comparison-only sugar, mirroring `String: PartialEq<str>`: it can read a
 /// name but never construct one, so it does not weaken the guarantee that every
-/// `TmuxWindow` in existence went through [`TmuxWindow::for_task`],
+/// `TmuxWindow` in existence went through [`TmuxWindow::legacy_for_task`],
 /// [`TmuxWindow::parse`] or a `'static` constructor.
 impl PartialEq<str> for TmuxWindow {
     fn eq(&self, other: &str) -> bool {
@@ -310,29 +349,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_owner_tag_round_trips() {
+        for owner in [
+            WindowOwner::Task(TaskId(42)),
+            WindowOwner::Epic(crate::models::EpicId(7)),
+        ] {
+            assert_eq!(WindowOwner::parse_tag(&owner.tag()), Some(owner));
+        }
+        assert_eq!(WindowOwner::Task(TaskId(42)).tag(), "task:42");
+        assert_eq!(WindowOwner::Epic(crate::models::EpicId(7)).tag(), "epic:7");
+    }
+
+    #[test]
+    fn a_foreign_or_empty_tag_is_no_owner() {
+        for tag in ["", "task:", "task:x", "epic:", "42", "ada", "task-42"] {
+            assert_eq!(WindowOwner::parse_tag(tag), None, "{tag:?}");
+        }
+    }
+
+    #[test]
+    fn an_older_name_implies_its_owner_and_an_agent_name_none() {
+        let owner = |name: &str| TmuxWindow::parse(name).and_then(|w| w.legacy_owner());
+        assert_eq!(owner("task-4"), Some(WindowOwner::Task(TaskId(4))));
+        assert_eq!(
+            owner("epic-7"),
+            Some(WindowOwner::Epic(crate::models::EpicId(7)))
+        );
+        assert_eq!(owner("ada"), None);
+        assert_eq!(owner("TUI"), None);
+    }
+
+    #[test]
     fn for_task_uses_task_prefix() {
-        assert_eq!(TmuxWindow::for_task(TaskId(42)).as_str(), "task-42");
+        assert_eq!(TmuxWindow::legacy_for_task(TaskId(42)).as_str(), "task-42");
     }
 
     #[test]
     fn task_id_roundtrips_with_for_task() {
-        let window = TmuxWindow::for_task(TaskId(42));
-        assert_eq!(window.task_id(), Some(TaskId(42)));
+        let window = TmuxWindow::legacy_for_task(TaskId(42));
+        assert_eq!(window.legacy_task_id(), Some(TaskId(42)));
     }
 
     #[test]
     fn an_orchestrator_window_is_named_after_its_epic() {
-        let window = TmuxWindow::for_orchestrator(crate::models::EpicId(7));
+        let window = TmuxWindow::legacy_for_orchestrator(crate::models::EpicId(7));
         assert_eq!(window.as_str(), "epic-7");
-        assert_eq!(window.orchestrated_epic(), Some(crate::models::EpicId(7)));
-        assert_eq!(window.task_id(), None);
+        assert_eq!(
+            window.legacy_orchestrated_epic(),
+            Some(crate::models::EpicId(7))
+        );
+        assert_eq!(window.legacy_task_id(), None);
     }
 
     #[test]
     fn orchestrated_epic_is_none_for_other_windows() {
         for name in ["TUI", "task-7", "orch-7", "epic-", "epic-abc"] {
             let window = TmuxWindow::parse(name).expect("valid window name");
-            assert_eq!(window.orchestrated_epic(), None, "{name}");
+            assert_eq!(window.legacy_orchestrated_epic(), None, "{name}");
         }
     }
 
@@ -340,7 +413,7 @@ mod tests {
     fn agent_windows_are_task_and_orchestrator_windows() {
         for name in ["task-7", "epic-7", "orch-7"] {
             let window = TmuxWindow::parse(name).expect("valid window name");
-            assert!(window.is_agent_window(), "{name}");
+            assert!(window.has_legacy_agent_name(), "{name}");
         }
         for name in [
             "TUI",
@@ -351,7 +424,7 @@ mod tests {
             "epic-abc",
         ] {
             let window = TmuxWindow::parse(name).expect("valid window name");
-            assert!(!window.is_agent_window(), "{name}");
+            assert!(!window.has_legacy_agent_name(), "{name}");
         }
     }
 
@@ -359,7 +432,7 @@ mod tests {
     fn task_id_is_none_for_non_task_windows() {
         for name in ["TUI", "edit-window", "task-", "task-abc"] {
             let window = TmuxWindow::parse(name).expect("valid window name");
-            assert_eq!(window.task_id(), None, "{name}");
+            assert_eq!(window.legacy_task_id(), None, "{name}");
         }
     }
 
@@ -402,7 +475,10 @@ mod tests {
 
     #[test]
     fn into_string_returns_the_bare_name() {
-        assert_eq!(TmuxWindow::for_task(TaskId(9)).into_string(), "task-9");
+        assert_eq!(
+            TmuxWindow::legacy_for_task(TaskId(9)).into_string(),
+            "task-9"
+        );
         assert_eq!(TmuxWindow::from_static("TUI").into_string(), "TUI");
     }
 
@@ -462,19 +538,22 @@ mod tests {
     fn for_editor_is_a_valid_non_task_window() {
         let window = TmuxWindow::for_editor(17);
         assert_eq!(window.as_str(), "dispatch-edit-17");
-        assert_eq!(window.task_id(), None);
+        assert_eq!(window.legacy_task_id(), None);
         assert_eq!(TmuxWindow::parse(window.as_str()), Some(window));
     }
 
     #[test]
     fn compares_equal_to_its_own_name() {
-        let window = TmuxWindow::for_task(TaskId(42));
+        let window = TmuxWindow::legacy_for_task(TaskId(42));
         assert!(window == *"task-42");
         assert!(window != *"task-4");
     }
 
     #[test]
     fn display_renders_the_bare_name() {
-        assert_eq!(format!("{}", TmuxWindow::for_task(TaskId(7))), "task-7");
+        assert_eq!(
+            format!("{}", TmuxWindow::legacy_for_task(TaskId(7))),
+            "task-7"
+        );
     }
 }

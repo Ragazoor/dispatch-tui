@@ -81,7 +81,7 @@ impl TaskBuilder {
     pub fn provisioned(mut self) -> Self {
         let id = self.task.id;
         self.task.worktree = Some(format!("/repo/.worktrees/{}-task-{}", id.0, id.0));
-        self.task.tmux_window = Some(TmuxWindow::for_task(id));
+        self.task.tmux_window = Some(TmuxWindow::legacy_for_task(id));
         self
     }
 
@@ -139,6 +139,9 @@ mod tests {
     fn provisioned_sets_worktree_and_window_together() {
         let task = TaskBuilder::new(5).provisioned().build();
         assert_eq!(task.worktree.as_deref(), Some("/repo/.worktrees/5-task-5"));
-        assert_eq!(task.tmux_window, Some(TmuxWindow::for_task(TaskId(5))));
+        assert_eq!(
+            task.tmux_window,
+            Some(TmuxWindow::legacy_for_task(TaskId(5)))
+        );
     }
 }

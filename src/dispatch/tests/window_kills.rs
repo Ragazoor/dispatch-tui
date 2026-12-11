@@ -91,11 +91,33 @@ fn a_respawn_whose_home_tag_will_not_clear_says_so() {
     assert!(format!("{err:#}").contains("set-option refused"), "{err:#}");
 }
 
+/// `dispatch.allium: AgentPaneCarriesItsOwner`: a pane respawned as a plain
+/// shell loses its owner tag with its agent, in the same call as its home tag.
+#[test]
+fn a_respawned_pane_sheds_its_owner_tag_with_its_home() {
+    let mock = MockProcessRunner::new(vec![MockProcessRunner::ok(), MockProcessRunner::ok()]);
+    let tag = respawn_pinned_pane(&test_pane_id("%5"), &mock).expect("the respawn landed");
+    assert!(matches!(tag, HomeTag::Cleared));
+    let calls = mock.recorded_calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    let clear = &calls[1].1;
+    for option in [
+        crate::tmux::HOME_WINDOW_OPTION,
+        crate::tmux::AGENT_OWNER_OPTION,
+    ] {
+        assert!(
+            clear.windows(2).any(|w| w[0] == "%5" && w[1] == option),
+            "{option} is unset on the pane: {clear:?}"
+        );
+    }
+}
+
 #[test]
 fn a_restore_whose_home_tag_will_not_clear_says_so() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok_with_stdout(b""), // break-pane: the name is free
         MockProcessRunner::ok(),                // break-pane
+        MockProcessRunner::ok(),                // hide from the status bar
         MockProcessRunner::fail("set-option refused"), // clear the home tag
     ]);
     let tag = restore_pinned_pane(&test_pane_id("%5"), &test_tmux_window("work"), None, &mock)

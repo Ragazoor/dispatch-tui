@@ -9,9 +9,10 @@
 
 use super::*;
 
-/// `orchestrator_window(o)` in `orchestrators.allium`.
-pub fn orchestrator_window_name(epic_id: i64) -> String {
-    format!("epic-{epic_id}")
+/// `orchestrator_window(o)` in `orchestrators.allium`: the orchestrator's own
+/// name (`dispatch.allium: AgentWindowIsNamedAfterItsAgent`).
+pub fn orchestrator_window_name(row: &Orchestrator) -> String {
+    row.name.clone()
 }
 
 /// Whether an agent or an orchestrator holds `name`
@@ -82,7 +83,7 @@ pub fn check_start_orchestrator_session(
         ));
     }
     Ok(Orchestrator {
-        tmux_window: orchestrator_window_name(row.epic_id),
+        tmux_window: orchestrator_window_name(&row),
         restarted_once: row.restarted_once || row.session_died,
         session_died: false,
         ..row

@@ -1305,7 +1305,7 @@ rule PinTaskInSplitPane {
         -- Draining reaches only panes dispatch marked. A pane it did not mark
         -- -- a shell the user split beside the agent, or a companion whose
         -- marker write failed -- is not dispatch's to kill, so it stays, and
-        -- with it the window and its "task-<id>" name. That window is tagged
+        -- with it the window and its agent's name. That window is tagged
         -- with the pinned pane's id (the window option @dispatch_awaits_pane),
         -- which makes window_awaits_pane true for it. Without the tag every
         -- exit would be refused as a duplicate (RefuseExitSplitModeOntoLiveWindow)
@@ -1474,13 +1474,15 @@ rule SwapSplitPane {
         -- silently rendering the wrong agent's tree.
         --
         -- So after a successful rename,
-        -- src/dispatch/agents.rs::resync_agent_tree_pane parses the task id
-        -- back out of the window's own new name (the same `task-<id>` inverse
-        -- the agent-tree toggle uses) and, if the window carries a companion
+        -- src/dispatch/agents.rs::resync_agent_tree_pane reads the task id
+        -- from the owner tag of the agent pane now in the window
+        -- (dispatch.allium: AgentPaneCarriesItsOwner, the same read the
+        -- agent-tree toggle makes; the tag travelled with the pane in the
+        -- swap) and, if the window carries a companion
         -- pane, kills it and relaunches `dispatch agent-tree <task_id>` for
         -- that correct task, and marks the relaunched pane with its role,
         -- since it is a new pane and an unmarked one would read as "no
-        -- companion" to the next toggle. A no-op for a non-task window name
+        -- companion" to the next toggle. A no-op for a window with no task owner
         -- or a window with no companion pane at all. Best-effort throughout:
         -- failures are logged, never propagated.
         --

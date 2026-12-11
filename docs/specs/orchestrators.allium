@@ -195,8 +195,9 @@
 --     a finished epic, and nothing else.
 --   - O19, an orchestrator is another kind of agent, not a thing apart.
 --     What makes a task agent's window good to work with applies to its
---     window too. Its window is named after its epic, "epic-<epic id>",
---     not "orch-<epic id>", and it gets the side pane a task window has,
+--     window too. Its window is named after the orchestrator, as a task
+--     agent's is named after the agent (dispatch.allium:
+--     AgentWindowIsNamedAfterItsAgent), and it gets the side pane a task window has,
 --     with its epic's open work in place of the file tree
 --     (epic-pane.allium).
 
@@ -590,10 +591,12 @@ rule StartOrchestratorSession {
     @guidance
         -- The start is written to the store before the window opens, in one
         -- write that checks the restart budget, so two ticks never launch
-        -- twice. orchestrator_window(o) is "epic-<epic id>" (O19). A session
-        -- started before O19 keeps the "orch-<epic id>" window it opened:
-        -- the row records the window it holds, so the board finds it and
-        -- ends it by that name, and the next start opens under the new one.
+        -- twice. orchestrator_window(o) is o.name (O19). A session started
+        -- under an older name, "epic-<epic id>" or "orch-<epic id>", keeps the
+        -- window it opened: the row records the window it holds, so the board
+        -- finds it and ends it by that name, and the next start opens under
+        -- the orchestrator's name. Its pane carries the owner tag
+        -- "epic:<epic id>" (dispatch.allium: AgentPaneCarriesItsOwner).
         --
         -- Once the window is open and claude was sent to it, the board
         -- splits the orchestrator's pane into it (OrchestratorWindowOpened;

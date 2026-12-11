@@ -323,8 +323,10 @@ rule HideEpicPane {
 
     @guidance
         -- The same toggle key as a task window's. The window is an
-        -- orchestrator's when its name is `epic-<epic id>`
-        -- (orchestrators.allium: orchestrator_window); the pane is found by
+        -- orchestrator's when a pane in it carries the owner tag
+        -- "epic:<epic id>", or, with no tagged pane, when its name is the
+        -- older `epic-<epic id>` (dispatch.allium: AgentPaneCarriesItsOwner);
+        -- the pane is found by
         -- its role marker and killed, as tree/HideAgentTreePane does.
 }
 
@@ -361,12 +363,13 @@ rule ShowEpicPane {
     ensures: pane.error_notice = null
 
     @guidance
-        -- The epic id comes from the window's name. An orchestrator window
+        -- The epic id comes from the window's owner tag, or from an older
+        -- `epic-<epic id>` name. An orchestrator window
         -- that has no pane (its split failed, or it predates this spec) gets
         -- one on the first toggle, as a task window does (tree/ShowAgentTreePane:
-        -- "Retrofit on toggle"). A window still named `orch-<epic id>` from
-        -- before O19 is not recognised and the toggle does nothing there: the
-        -- next session opens under the new name.
+        -- "Retrofit on toggle"). A window still named `orch-<epic id>` with no
+        -- tagged pane is not recognised and the toggle does nothing there: the
+        -- next session opens under the orchestrator's name.
 }
 
 rule ExitEpicPane {

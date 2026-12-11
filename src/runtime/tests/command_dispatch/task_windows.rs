@@ -100,7 +100,7 @@ async fn dispatch_task_resume_relaunches_the_agent_window() {
     .await
     .unwrap();
     let id = task.id;
-    give_current_agent(&h.rt, id).await;
+    let agent = give_current_agent(&h.rt, id).await;
     let worktree = Some("/repo/.worktrees/1-resume-me".to_string());
 
     h.dispatch(Command::Task(TaskCommand::Resume {
@@ -116,7 +116,7 @@ async fn dispatch_task_resume_relaunches_the_agent_window() {
             tmux_window,
         }) => {
             assert_eq!(tid, id);
-            assert_eq!(tmux_window, TmuxWindow::for_task(id));
+            assert_eq!(tmux_window, crate::models::test_tmux_window(&agent));
         }
         other => panic!("expected Resumed, got {other:?}"),
     }

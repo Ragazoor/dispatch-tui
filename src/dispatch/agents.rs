@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use std::fs;
 
 use crate::models::{
-    DispatchResult, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag, TmuxWindow,
+    DispatchResult, PaneId, ResumeResult, Task, TaskId, TaskModel, TaskTag, TmuxWindow, WindowOwner,
 };
 use crate::process::{ProcessRunner, SUBPROCESS_TIMEOUT};
 use crate::tmux;
@@ -307,27 +307,29 @@ fn window_worktree(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Option<St
 
 /// Toggle the companion agent-tree pane in the given tmux window: kill it if
 /// currently shown, re-split and relaunch `dispatch agent-tree <task_id>` if
-/// hidden. `window` is a tmux window name (e.g. "task-42"), resolved by
+/// hidden. `window` is a tmux window name (e.g. "ada"), resolved by
 /// tmux's own `#{window_name}` expansion at the moment the global toggle key
 /// was pressed — see docs/specs/agent-tree.allium's ToggleAgentTreePane
 /// rules.
 ///
-/// A no-op (not an error) for any window that isn't a task-agent window —
-/// pressing the toggle key in the board TUI's own window does nothing.
+/// A no-op (not an error) for any window no agent owns (`tmux::pane_roles_and_owner`)
+/// — pressing the toggle key in the board TUI's own window does nothing.
 pub fn toggle_agent_tree_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) -> Result<()> {
     // A task's window gets the tree; an orchestrator's gets the epic pane
     // (`epic-pane.allium: ShowEpicPane`), started with no directory: its
     // window carries no worktree.
-    let owner = match (window.task_id(), window.orchestrated_epic()) {
-        (Some(task_id), _) => Ok(task_id),
-        (None, Some(epic)) => Err(epic),
-        (None, None) => return Ok(()),
+    if *window == crate::startup::BOARD_WINDOW_NAME {
+        return Ok(());
+    }
+    // One lookup, the owner and both roles. Asking per role would pay a
+    // round-trip each and, worse, read the window at two different moments —
+    // the tree could be gone by the time the diff pane was looked for.
+    let (roles, owner) = tmux::pane_roles_and_owner(window, tmux::PANE_ROLE_OPTION, runner)?;
+    let owner = match owner {
+        Some(WindowOwner::Task(task_id)) => Ok(task_id),
+        Some(WindowOwner::Epic(epic)) => Err(epic),
+        None => return Ok(()),
     };
-
-    // One lookup, both roles. Asking per role would pay a round-trip each and,
-    // worse, read the window at two different moments — the tree could be gone
-    // by the time the diff pane was looked for.
-    let roles = tmux::pane_roles(window.as_str(), tmux::PANE_ROLE_OPTION, runner)?;
     let shown = roles
         .iter()
         .any(|(_, role)| role == tmux::PANE_ROLE_AGENT_TREE);
@@ -434,7 +436,7 @@ fn discard_agent_tree_panes(
     tree_result
 }
 
-/// Resync a tmux window's companion pane to the task its own name implies:
+/// Resync a tmux window's companion pane to the task its owner tag names:
 /// kill whatever is currently running there and relaunch
 /// `dispatch agent-tree <task_id>` for the correct task.
 ///
@@ -443,15 +445,14 @@ fn discard_agent_tree_panes(
 /// rendering the previous occupant's file tree under the window's new name
 /// (see docs/specs/agent-tree.allium's ToggleVsSplitPaneInteraction).
 ///
-/// A no-op for any window that isn't a task-agent window, or that carries no
+/// A no-op for any window no task owns, or that carries no
 /// companion pane to begin with — best-effort throughout, like every other
 /// agent-tree pane operation.
 pub fn resync_agent_tree_pane(window: &TmuxWindow, runner: &dyn ProcessRunner) {
-    let Some(task_id) = window.task_id() else {
-        return;
-    };
-    let roles = match tmux::pane_roles(window.as_str(), tmux::PANE_ROLE_OPTION, runner) {
-        Ok(roles) => roles,
+    let (roles, task_id) = match tmux::pane_roles_and_owner(window, tmux::PANE_ROLE_OPTION, runner)
+    {
+        Ok((roles, Some(WindowOwner::Task(task_id)))) => (roles, task_id),
+        Ok(_) => return,
         Err(e) => {
             tracing::warn!(
                 %window,
@@ -634,7 +635,14 @@ fn dispatch_with_prompt(
         None => BaseRef::Branch(base_branch),
     };
 
-    let provision = provision_worktree(task, runner, teardown, Some(base_ref), SUBPROCESS_TIMEOUT)?;
+    let provision = provision_worktree(
+        task,
+        agent_name,
+        runner,
+        teardown,
+        Some(base_ref),
+        SUBPROCESS_TIMEOUT,
+    )?;
 
     let preamble = select_preamble(
         pr_branch.as_deref(),
@@ -926,7 +934,8 @@ pub async fn fetch_verify_command(
 /// that no live tmux window exists: the field can go stale (a race, or a
 /// persist that never landed) while the window it used to name survives. So
 /// before creating anything, this checks liveness live against tmux on the
-/// deterministic window name; if a window already answers to it, this
+/// window name — the agent's, or the task's older `task-<id>` while a window
+/// under it lives; if a window already answers to it, this
 /// returns immediately without creating a second one, sending keys, or
 /// spawning a companion pane — reattachment then happens the normal way, via
 /// the existing "has a window" branch of Space on the next keypress. A query
@@ -961,11 +970,19 @@ pub fn resume_agent_with_message(
     message: Option<&str>,
     runner: &dyn ProcessRunner,
 ) -> Result<ResumeResult> {
-    let tmux_window = TmuxWindow::for_task(task_id);
+    let live = tmux::list_all_window_names(runner)
+        .context("failed to check for a live tmux window before resume")?;
+    // A window opened before windows took their agent's name keeps it
+    // (`dispatch.allium: ResumeTask`).
+    let legacy = TmuxWindow::legacy_for_task(task_id);
+    let tmux_window = if live.iter().any(|name| *name == legacy.as_str()) {
+        legacy
+    } else {
+        TmuxWindow::parse(agent_name)
+            .with_context(|| format!("agent name {agent_name:?} cannot name a tmux window"))?
+    };
 
-    if tmux::has_window(&tmux_window, runner)
-        .context("failed to check for a live tmux window before resume")?
-    {
+    if live.iter().any(|name| *name == tmux_window.as_str()) {
         tracing::info!(
             task_id = task_id.0,
             %tmux_window,
@@ -991,8 +1008,13 @@ pub fn resume_agent_with_message(
     // Running with no claude and the message dropped — so kill it first, as the
     // fresh-dispatch path does via `rollback_failed_provisioning`.
     let launched = (|| -> Result<()> {
-        tmux::set_window_dispatch_dir(&tmux_window, worktree_path, runner)
-            .context("failed to set tmux window dispatch dir")?;
+        tmux::mark_agent_window(
+            &tmux_window,
+            Some(worktree_path),
+            WindowOwner::Task(task_id),
+            runner,
+        )
+        .context("failed to mark the tmux window as the agent's")?;
         tmux::ensure_split_hook(runner).context("failed to ensure tmux split hook")?;
 
         let claude = runner.agent_binaries().claude_quoted();
@@ -1062,11 +1084,36 @@ mod tests {
 
     #[test]
     fn resync_agent_tree_pane_noop_for_non_task_window() {
-        let mock = MockProcessRunner::new(vec![]);
+        // A companion pane, but no pane tagged for a task and no older name.
+        let mock = MockProcessRunner::new(vec![MockProcessRunner::ok_with_stdout(
+            b"%1 agent_tree\t\t\n%2 \t\t\n",
+        )]);
         resync_agent_tree_pane(&test_tmux_window("edit-window"), &mock);
+        assert_eq!(
+            mock.recorded_calls().len(),
+            1,
+            "only the listing is read for a window no task owns"
+        );
+    }
+
+    #[test]
+    fn resync_reads_the_task_from_the_owner_tag_of_the_pane_now_in_the_window() {
+        let mock = MockProcessRunner::new(vec![
+            MockProcessRunner::ok_with_stdout(b"%1 agent_tree\t\t\n%2 \t\ttask:7\n"),
+            MockProcessRunner::ok(),                  // kill the stale tree
+            MockProcessRunner::ok(),                  // show-options @dispatch_dir
+            MockProcessRunner::ok_with_stdout(b"%9"), // split-window
+            MockProcessRunner::ok(),                  // role marker
+        ]);
+        resync_agent_tree_pane(&test_tmux_window("ada"), &mock);
+        let calls = mock.recorded_calls();
         assert!(
-            mock.recorded_calls().is_empty(),
-            "no tmux calls expected for a non-task window name"
+            calls.iter().any(|(_, a)| a.ends_with(&[
+                "dispatch".to_string(),
+                "agent-tree".to_string(),
+                "7".to_string()
+            ])),
+            "the tree must be relaunched for task 7: {calls:?}"
         );
     }
 

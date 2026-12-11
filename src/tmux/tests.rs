@@ -36,6 +36,7 @@ fn queued(responses: Vec<Result<Output>>) -> MockProcessRunner {
     MockProcessRunner::new(responses).with_queued_window_lookup()
 }
 
+mod agent_owner;
 mod keys_and_options;
 mod panes;
 mod window_lifecycle;

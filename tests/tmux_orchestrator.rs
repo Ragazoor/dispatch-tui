@@ -57,7 +57,7 @@ fn setup_or_skip() -> Option<Fixture> {
         home,
         claude_json,
         dir,
-        window: TmuxWindow::for_orchestrator(EpicId(7)),
+        window: TmuxWindow::legacy_for_orchestrator(EpicId(7)),
     })
 }
 

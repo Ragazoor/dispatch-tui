@@ -504,8 +504,14 @@ use super::*;
 /// (`orchestrators.allium: OperatorAnswersAWaitingItem`). A board on an
 /// older build calls the raise with the wrong arguments.
 ///
+/// Bumped: an orchestrator's session records its own name as its window
+/// (`orchestrator_window_name`; `dispatch.allium:
+/// AgentWindowIsNamedAfterItsAgent`). A board on an older build opens
+/// `epic-<epic id>`, finds the recorded window missing, and reads every
+/// session it starts as dead.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 91;
+pub const RULES_VERSION: i64 = 92;
 
 /// The rules version that trims the task changes a store kept from before
 /// `TaskChangesKeepTheNewest` held: a store stamped with anything older has

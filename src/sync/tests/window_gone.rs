@@ -46,7 +46,7 @@ async fn a_missing_task_a_bad_actor_and_a_foreign_host_are_faults() {
     let rows = Arc::new(SharedRows::new());
     let caller = MemoryReducerCaller::new(rows, Arc::new(crate::clock::SystemClock));
     let seen = WindowSeen {
-        window: TmuxWindow::for_task(TaskId(999)),
+        window: TmuxWindow::legacy_for_task(TaskId(999)),
         launch: 1,
     };
     let refused = |outcome: ReducerOutcome| match outcome {

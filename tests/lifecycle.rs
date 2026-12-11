@@ -89,7 +89,7 @@ async fn full_lifecycle() {
         dispatch_tui::tui::messages::TaskMessage::Dispatched {
             id: task_id,
             worktree: "/repo/.worktrees/1-fix-auth-bug".to_string(),
-            tmux_window: TmuxWindow::for_task(TaskId(1)),
+            tmux_window: TmuxWindow::legacy_for_task(TaskId(1)),
             switch_focus: false,
         },
     ));

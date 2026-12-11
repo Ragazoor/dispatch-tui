@@ -71,7 +71,11 @@ pub enum HomeTag {
 }
 
 fn clear_home_tag(pane_id: &PaneId, runner: &dyn ProcessRunner) -> HomeTag {
-    match tmux::clear_pane_home(pane_id, runner) {
+    home_tag_outcome(pane_id, tmux::clear_pane_home(pane_id, runner))
+}
+
+fn home_tag_outcome(pane_id: &PaneId, cleared: Result<()>) -> HomeTag {
+    match cleared {
         Ok(()) => HomeTag::Cleared,
         Err(e) => {
             HomeTag::Stale(e.context(format!("could not clear the home tag of pane {pane_id}")))
@@ -161,13 +165,17 @@ pub fn kill_task_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunn
     }
 }
 
-/// Respawn the pinned pane as a plain shell and forget its home window: the
-/// pane keeps its options across `respawn-pane -k`, and a stale
+/// Respawn the pinned pane as a plain shell and forget its home window and its
+/// owner: the pane keeps its options across `respawn-pane -k`. A stale
 /// [`tmux::HOME_WINDOW_OPTION`] would send a later retire after a window that is
-/// not its home. The tag is cleared only once the respawn lands.
+/// not its home; a stale [`tmux::AGENT_OWNER_OPTION`] would make the shell's
+/// window count as the task's. The tags are cleared only once the respawn lands.
 pub fn respawn_pinned_pane(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<HomeTag> {
     tmux::respawn_pane(pane_id, runner)?;
-    Ok(clear_home_tag(pane_id, runner))
+    Ok(home_tag_outcome(
+        pane_id,
+        tmux::clear_respawned_pane_tags(pane_id, runner),
+    ))
 }
 
 /// Return the pinned `pane_id` to a standalone window named `window`.

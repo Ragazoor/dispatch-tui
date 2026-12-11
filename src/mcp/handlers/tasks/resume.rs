@@ -57,13 +57,12 @@ pub(crate) async fn handle_resume_task(
         ""
     };
     let text = format!(
-        "resume requested for {task_ref}: the board is restarting its agent in {window} with the \
+        "resume requested for {task_ref}: the board is restarting its agent with the \
          previous conversation. The task moves to running once the session starts; \
          task_search(task_id={n}) shows the window. A launch failure appears in the board's \
          status line.{drop_note}",
         n = task_id.0,
         task_ref = task.reference(),
-        window = crate::models::TmuxWindow::for_task(task_id),
     );
     // ResumeTaskViaMcp, "Resuming hidden work warns".
     let warning = hidden.start_warning(&task, &task.reference());

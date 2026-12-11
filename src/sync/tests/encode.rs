@@ -197,7 +197,7 @@ fn the_denormalised_counters_are_not_patchable() {
 /// A tmux window round-trips through the same string form the decoder parses.
 #[test]
 fn a_tmux_window_encodes_the_way_the_decoder_reads_it() {
-    let window = TmuxWindow::for_task(crate::models::TaskId(1));
+    let window = TmuxWindow::legacy_for_task(crate::models::TaskId(1));
     let patch = encode::task_patch(&TaskPatch::new().tmux_window(Some(&window)));
     let encoded = patch.tmux_window.clone().unwrap();
 

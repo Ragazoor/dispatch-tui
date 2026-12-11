@@ -35,7 +35,7 @@ fn orchestrated(epics: &[(i64, bool)]) -> OrchestrationBoard {
                 epic_id: EpicId(e),
                 host: HERE.to_string(),
                 name: format!("orch{e}"),
-                tmux_window: live.then(|| TmuxWindow::for_orchestrator(EpicId(e))),
+                tmux_window: live.then(|| TmuxWindow::legacy_for_orchestrator(EpicId(e))),
                 started_at: None,
                 restarted_once: false,
                 session_died: false,

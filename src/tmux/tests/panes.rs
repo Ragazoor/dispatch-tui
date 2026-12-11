@@ -491,6 +491,7 @@ fn break_pane_to_window_issues_correct_args() {
     let mock = MockProcessRunner::new(vec![
         MockProcessRunner::ok(), // list-windows (duplicate-name check)
         MockProcessRunner::ok(), // break-pane
+        MockProcessRunner::ok(), // hide from the status bar
     ]);
     break_pane_to_window(&test_pane_id("%5"), &test_tmux_window("new-win"), &mock).unwrap();
     let calls = mock.recorded_calls();

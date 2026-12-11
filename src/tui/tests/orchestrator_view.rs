@@ -29,7 +29,7 @@ pub(super) fn orchestrator(epic: i64, live: bool) -> Orchestrator {
         epic_id: EpicId(epic),
         host: HERE.to_string(),
         name: format!("orch{epic}"),
-        tmux_window: live.then(|| TmuxWindow::for_orchestrator(EpicId(epic))),
+        tmux_window: live.then(|| TmuxWindow::legacy_for_orchestrator(EpicId(epic))),
         started_at: None,
         restarted_once: false,
         session_died: false,

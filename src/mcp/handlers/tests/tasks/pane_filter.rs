@@ -205,11 +205,11 @@ async fn a_live_orchestrator_is_listed_with_its_epic_and_window() {
     assert_eq!(listed.epic.id, epic.id);
     assert_eq!(listed.epic.breadcrumb, vec!["Orchestrated".to_string()]);
     assert_eq!(listed.epic.ancestors.len(), 1);
-    assert_eq!(
-        listed.tmux_window,
-        crate::models::TmuxWindow::for_orchestrator(epic.id).as_str()
-    );
     assert!(!listed.name.is_empty());
+    assert_eq!(
+        listed.tmux_window, listed.name,
+        "the window is the orchestrator's name"
+    );
 }
 
 #[tokio::test]
@@ -261,7 +261,7 @@ fn another_machines_orchestrator_is_not_listed() {
         epic_id: crate::models::EpicId(epic),
         host: host.to_string(),
         name: format!("orch {epic}"),
-        tmux_window: Some(crate::models::TmuxWindow::for_orchestrator(
+        tmux_window: Some(crate::models::TmuxWindow::legacy_for_orchestrator(
             crate::models::EpicId(epic),
         )),
         started_at: None,

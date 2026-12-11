@@ -1180,7 +1180,7 @@ async fn review_task_with_pr(rt: &TuiRuntime, sub_status: models::SubStatus) -> 
             &store::TaskPatch::new()
                 .status(models::TaskStatus::Review)
                 .sub_status(sub_status)
-                .tmux_window(Some(&models::TmuxWindow::for_task(id)))
+                .tmux_window(Some(&models::TmuxWindow::legacy_for_task(id)))
                 .url(Some(&url)),
             &crate::models::ChangeActor::Operator,
         )
@@ -1561,7 +1561,7 @@ async fn exec_resume_sends_resumed_message() {
     )
     .await
     .unwrap();
-    give_current_agent(&rt, task.id).await;
+    let agent = give_current_agent(&rt, task.id).await;
     task.worktree = Some("/repo/.worktrees/1-resume-me".into());
     let id = task.id;
 
@@ -1579,7 +1579,11 @@ async fn exec_resume_sends_resumed_message() {
         panic!("Expected Resumed, got: {msg:?}");
     };
     assert_eq!(tid, id);
-    assert_eq!(tmux_window, test_tmux_window(&format!("task-{id}")));
+    assert_eq!(
+        tmux_window,
+        test_tmux_window(&agent),
+        "the window takes the agent's name"
+    );
 }
 
 #[tokio::test]

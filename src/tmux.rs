@@ -1,7 +1,7 @@
 use anyhow::{bail, Context, Result};
 use std::process::Output;
 
-use crate::models::{PaneId, TmuxWindow};
+use crate::models::{PaneId, TmuxWindow, WindowOwner};
 use crate::process::{stderr_str, stdout_str, ProcessRunner, SUBPROCESS_TIMEOUT};
 
 // ---------------------------------------------------------------------------
@@ -287,7 +287,7 @@ pub fn new_window(
         args.push(pair);
     }
     run_checked_timeout(runner, &args, "new-window")?;
-    hide_if_agent_window(name, runner);
+    hide_agent_window(name, runner);
     Ok(())
 }
 
@@ -319,7 +319,6 @@ pub fn new_window_running(
     ];
     args.extend(command.iter().copied());
     run_checked(runner, &args, "new-window")?;
-    hide_if_agent_window(name, runner);
     Ok(())
 }
 
@@ -799,6 +798,162 @@ pub fn set_window_dispatch_dir(
     set_window_option(window, "@dispatch_dir", working_dir, runner)
 }
 
+/// Pane option naming what an agent's pane works for
+/// (`dispatch.allium: AgentPaneCarriesItsOwner`). A pane option, so it moves
+/// with the pane through join-pane, swap-pane and break-pane.
+pub const AGENT_OWNER_OPTION: &str = "@dispatch_owner";
+
+/// Mark a freshly opened agent window: its `@dispatch_dir` when it has a
+/// worktree, and its active pane's [`AGENT_OWNER_OPTION`]. One tmux call, so the
+/// window is never left with one and not the other.
+pub fn mark_agent_window(
+    window: &TmuxWindow,
+    working_dir: Option<&str>,
+    owner: WindowOwner,
+    runner: &dyn ProcessRunner,
+) -> Result<()> {
+    let target = window_target(window.as_str(), runner)?;
+    let tag = owner.tag();
+    let mut args: Vec<&str> = Vec::new();
+    if let Some(dir) = working_dir {
+        args.extend(["set-option", "-w", "-t", &target, "@dispatch_dir", dir, ";"]);
+    }
+    args.extend(["set-option", "-p", "-t", &target, AGENT_OWNER_OPTION, &tag]);
+    run_checked_timeout(runner, &args, "set-option").map(drop)
+}
+
+/// Format of an [`owner_at`] listing: the board's mark, then the owner tag.
+const OWNER_LISTING_FORMAT: &str = "#{@dispatch_board}\t#{@dispatch_owner}";
+
+/// Panes and the role each carries, as [`pane_roles`] lists them.
+pub type PaneRoles = Vec<(PaneId, String)>;
+
+/// `window`'s panes that carry `role_option`, as [`pane_roles`] lists them,
+/// and what the window works for, read in the same `list-panes`: the owner
+/// tag of a pane in it, or, when no pane is tagged, what an older
+/// `task-<id>` / `epic-<id>` name implies. The owner is `None` for the
+/// board's window, even while a pinned agent's tagged pane sits in it
+/// (`AgentPaneCarriesItsOwner`), and for any window no agent owns.
+pub fn pane_roles_and_owner(
+    window: &TmuxWindow,
+    role_option: &str,
+    runner: &dyn ProcessRunner,
+) -> Result<(PaneRoles, Option<WindowOwner>)> {
+    let resolved = window_target(window.as_str(), runner)?;
+    let format = format!(
+        "#{{pane_id}} {}\t{OWNER_LISTING_FORMAT}",
+        option_format(role_option)
+    );
+    let out = run_checked_stdout(
+        runner,
+        &["list-panes", "-t", &resolved, "-F", &format],
+        "list-panes",
+    )?;
+    let mut roles = Vec::new();
+    let mut owner_rows = String::new();
+    for (id, rest) in out.lines().filter_map(split_pane_row) {
+        let (role, marks) = rest.split_once('\t').unwrap_or((rest, ""));
+        owner_rows.push_str(marks);
+        owner_rows.push('\n');
+        if !role.is_empty() {
+            roles.push((
+                pane_id_from_output(id.to_string(), "list-panes")?,
+                role.to_string(),
+            ));
+        }
+    }
+    let owner = owner_of_listing(&owner_rows).unwrap_or_else(|| window.legacy_owner());
+    Ok((roles, owner))
+}
+
+/// What the window of an already-resolved `target` works for, as
+/// [`pane_roles_and_owner`] reads it; its name, when known, can stand in for a
+/// tag.
+fn owner_at(
+    target: &str,
+    name: Option<&TmuxWindow>,
+    runner: &dyn ProcessRunner,
+) -> Result<Option<WindowOwner>> {
+    // The pane id leads each row: tmux's output is trimmed, and a row that
+    // began with an empty board mark would lose its separator.
+    let format = format!("#{{pane_id}}\t{OWNER_LISTING_FORMAT}");
+    let listing = run_checked_stdout(
+        runner,
+        &["list-panes", "-t", target, "-F", &format],
+        "list-panes",
+    )?;
+    let rows: String = listing
+        .lines()
+        .map(|line| line.split_once('\t').map_or("", |(_, marks)| marks))
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(owner_of_listing(&rows).unwrap_or_else(|| name.and_then(TmuxWindow::legacy_owner)))
+}
+
+/// The owner a window's pane listing names: `Some(None)` for the board's
+/// window, `Some(Some(owner))` for a tagged pane, `None` when the listing
+/// says nothing and the window's name must decide.
+fn owner_of_listing(listing: &str) -> Option<Option<WindowOwner>> {
+    let rows: Vec<(&str, &str)> = listing
+        .lines()
+        .map(|line| line.split_once('\t').unwrap_or((line, "")))
+        .collect();
+    if rows.iter().any(|(board, _)| !board.is_empty()) {
+        return Some(None);
+    }
+    rows.iter()
+        .find_map(|(_, tag)| WindowOwner::parse_tag(tag))
+        .map(Some)
+}
+
+/// The `list-panes -a` filter selecting a live pane tagged for `owner` or a
+/// window under `legacy`, its owner's older name.
+fn owner_filter(owner: WindowOwner, legacy: &TmuxWindow) -> String {
+    format!(
+        "{OWNER_FILTER_PREFIX}{}}},#{{==:#{{window_name}},{legacy}}}}}",
+        owner.tag()
+    )
+}
+
+/// Opening of [`owner_filter`], split out so `owner_in_lookup` can invert it.
+const OWNER_FILTER_PREFIX: &str = "#{||:#{==:#{@dispatch_owner},";
+
+/// The owner tag an [`owner_window_is_live`] lookup asks about, given its
+/// argv. For `MockProcessRunner`, which answers it without a tmux server.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn owner_in_lookup<'a>(args: &[&'a str]) -> Option<&'a str> {
+    match args {
+        ["list-panes", "-a", "-f", filter, "-F", "#{pane_id}"] => {
+            filter.strip_prefix(OWNER_FILTER_PREFIX)?.split('}').next()
+        }
+        _ => None,
+    }
+}
+
+/// Whether a window of `owner` is live anywhere on the server: a pane tagged
+/// for it, or a window under its older name `legacy`
+/// (`dispatch.allium: OneWindowPerTask`). "No server running" reads as no.
+pub fn owner_window_is_live(
+    owner: WindowOwner,
+    legacy: &TmuxWindow,
+    runner: &dyn ProcessRunner,
+) -> Result<bool> {
+    let filter = owner_filter(owner, legacy);
+    let output = runner.run_with_timeout(
+        "tmux",
+        &["list-panes", "-a", "-f", &filter, "-F", "#{pane_id}"],
+        SUBPROCESS_TIMEOUT,
+    )?;
+    if output.status.success() {
+        return Ok(!String::from_utf8_lossy(&output.stdout).trim().is_empty());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if is_no_server(&stderr) {
+        return Ok(false);
+    }
+    bail!("tmux list-panes failed: {}", stderr.trim())
+}
+
 /// Set window-scoped user option `option` on `window`, resolved exactly by
 /// [`window_target`] so a prefix-matched sibling never receives it.
 fn set_window_option(
@@ -943,12 +1098,10 @@ pub fn hide_window_from_status_bar(window: &TmuxWindow, runner: &dyn ProcessRunn
     hide_target(&window_target(window.as_str(), runner)?, runner)
 }
 
-/// Every window dispatch opens goes through here, so an agent window cannot
-/// be opened listed. Hiding is cosmetic: a failure is logged, never returned.
-fn hide_if_agent_window(window: &TmuxWindow, runner: &dyn ProcessRunner) {
-    if !window.is_agent_window() {
-        return;
-    }
+/// Every agent window dispatch opens goes through here, so an agent window
+/// cannot be opened listed. Hiding is cosmetic: a failure is logged, never
+/// returned.
+pub fn hide_agent_window(window: &TmuxWindow, runner: &dyn ProcessRunner) {
     if let Err(e) = hide_window_from_status_bar(window, runner) {
         tracing::warn!(%window, error = %e, "could not hide the agent window from the status bar");
     }
@@ -963,7 +1116,14 @@ pub fn hide_open_agent_windows(session: &str, runner: &dyn ProcessRunner) {
     let target = format!("={session}");
     let listing = match run_checked_stdout(
         runner,
-        &["list-panes", "-s", "-t", &target, "-F", WINDOW_PANE_FORMAT],
+        &[
+            "list-panes",
+            "-s",
+            "-t",
+            &target,
+            "-F",
+            AGENT_WINDOW_LISTING_FORMAT,
+        ],
         "list-panes",
     ) {
         Ok(listing) => listing,
@@ -972,13 +1132,68 @@ pub fn hide_open_agent_windows(session: &str, runner: &dyn ProcessRunner) {
             return;
         }
     };
-    for (pane, name) in active_pane_rows(&listing) {
-        if TmuxWindow::parse(name).is_some_and(|window| window.is_agent_window()) {
-            if let Err(e) = hide_target(pane, runner) {
-                tracing::warn!(window = %name, error = %e, "could not hide the agent window from the status bar");
-            }
+    for (pane, name) in agent_window_panes(&listing) {
+        if let Err(e) = hide_target(pane, runner) {
+            tracing::warn!(window = %name, error = %e, "could not hide the agent window from the status bar");
         }
     }
+}
+
+/// Format of [`hide_open_agent_windows`]'s listing: the window, one of its
+/// panes, the board's mark, the pane's owner tag, then the window's name, last
+/// because it may hold tabs.
+pub(crate) const AGENT_WINDOW_LISTING_FORMAT: &str =
+    "#{window_id}\t#{pane_id}\t#{@dispatch_board}\t#{@dispatch_owner}\t#{window_name}";
+
+/// One `(pane, name)` per agent window in a listing formatted with
+/// [`AGENT_WINDOW_LISTING_FORMAT`]: a window with a pane tagged for an owner,
+/// or under an older agent name, and not the board's
+/// (`dispatch.allium: AgentWindowsStayOffTheStatusBar`).
+fn agent_window_panes(listing: &str) -> Vec<(&str, &str)> {
+    struct Seen<'a> {
+        pane: &'a str,
+        name: &'a str,
+        board: bool,
+        owned: bool,
+    }
+    let mut windows: Vec<(&str, Seen<'_>)> = Vec::new();
+    for line in listing.lines() {
+        let mut fields = line.splitn(5, '\t');
+        let (Some(window), Some(pane), Some(board), Some(tag), Some(name)) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
+            continue;
+        };
+        let owned = WindowOwner::parse_tag(tag).is_some();
+        match windows.iter_mut().find(|(id, _)| *id == window) {
+            Some((_, seen)) => {
+                seen.board |= !board.is_empty();
+                seen.owned |= owned;
+            }
+            None => windows.push((
+                window,
+                Seen {
+                    pane,
+                    name,
+                    board: !board.is_empty(),
+                    owned,
+                },
+            )),
+        }
+    }
+    windows
+        .into_iter()
+        .filter(|(_, seen)| {
+            !seen.board
+                && (seen.owned
+                    || TmuxWindow::parse(seen.name).is_some_and(|w| w.has_legacy_agent_name()))
+        })
+        .map(|(_, seen)| (seen.pane, seen.name))
+        .collect()
 }
 
 fn hide_target(target: &str, runner: &dyn ProcessRunner) -> Result<()> {
@@ -990,12 +1205,20 @@ fn hide_target(target: &str, runner: &dyn ProcessRunner) -> Result<()> {
     .map(drop)
 }
 
-/// Hide the window at `target` when `name` is an agent window's, and list it
-/// again when it is not (`AgentWindowsStayOffTheStatusBar`): a board started
-/// in an agent's window lists it as the board's, and hides it again when it
-/// gives the agent's name back. Cosmetic, so a failure is logged.
+/// Hide the window at `target` when, under `name`, it is an agent window, and
+/// list it again when it is not (`AgentWindowsStayOffTheStatusBar`): a board
+/// started in an agent's window lists it as the board's, and hides it again
+/// when it gives the agent's name back. Cosmetic, so a failure is logged.
 fn follow_name_on_status_bar(target: &str, name: &TmuxWindow, runner: &dyn ProcessRunner) {
-    let outcome = if name.is_agent_window() {
+    let agent = *name != crate::startup::BOARD_WINDOW_NAME
+        && match owner_at(target, Some(name), runner) {
+            Ok(owner) => owner.is_some(),
+            Err(e) => {
+                tracing::warn!(window = %name, error = %e, "could not tell whether the window is an agent's");
+                name.has_legacy_agent_name()
+            }
+        };
+    let outcome = if agent {
         hide_target(target, runner)
     } else {
         run_checked_timeout(
@@ -1599,6 +1822,33 @@ pub fn set_pane_home(
     set_pane_option(pane_id, HOME_WINDOW_OPTION, window.as_str(), runner)
 }
 
+/// Remove a respawned `pane_id`'s [`HOME_WINDOW_OPTION`] and
+/// [`AGENT_OWNER_OPTION`] in one call: the shell now in it is no pinned agent
+/// and no agent at all. Unsetting an absent tag is not an error.
+pub fn clear_respawned_pane_tags(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
+    let pane = pane_id.as_str();
+    run_checked(
+        runner,
+        &[
+            "set-option",
+            "-p",
+            "-u",
+            "-t",
+            pane,
+            HOME_WINDOW_OPTION,
+            ";",
+            "set-option",
+            "-p",
+            "-u",
+            "-t",
+            pane,
+            AGENT_OWNER_OPTION,
+        ],
+        "set-option",
+    )?;
+    Ok(())
+}
+
 /// Remove `pane_id`'s [`HOME_WINDOW_OPTION`] tag. Unsetting an absent tag is not
 /// an error.
 pub fn clear_pane_home(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
@@ -1717,7 +1967,7 @@ pub fn break_pane_to_window(
         ],
         "break-pane",
     )?;
-    hide_if_agent_window(window_name, runner);
+    hide_agent_window(window_name, runner);
     Ok(())
 }
 

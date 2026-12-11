@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::time::Duration;
 
-use crate::models::{slugify, validate_repo_path, Task, TmuxWindow};
+use crate::models::{slugify, validate_repo_path, Task, TaskId, TmuxWindow, WindowOwner};
 use crate::process::ProcessRunner;
 use crate::tmux;
 
@@ -350,10 +350,11 @@ struct WorktreePaths {
     tmux_window: TmuxWindow,
 }
 
-/// Derive a task's worktree and tmux-window names: from its stored worktree
-/// when it has one, else from its repo path and title
-/// (`StoredWorktreeIsReused` in docs/specs/dispatch.allium).
-fn worktree_paths(task: &Task) -> Result<WorktreePaths> {
+/// Derive a task's worktree and tmux-window names: the worktree from its stored
+/// worktree when it has one, else from its repo path and title
+/// (`StoredWorktreeIsReused` in docs/specs/dispatch.allium); the window from
+/// `agent_name`, the agent the launch starts (`AgentWindowIsNamedAfterItsAgent`).
+fn worktree_paths(task: &Task, agent_name: &str) -> Result<WorktreePaths> {
     validate_repo_path(&task.repo_path).map_err(super::SetupRefusal)?;
     let repo_path = task.repo_path.clone();
     let root = lexical_path(&worktrees_root(&repo_path).to_string_lossy());
@@ -384,7 +385,8 @@ fn worktree_paths(task: &Task) -> Result<WorktreePaths> {
         }
     };
     let worktree_path = worktree_path.to_string_lossy().into_owned();
-    let tmux_window = TmuxWindow::for_task(task.id);
+    let tmux_window = TmuxWindow::parse(agent_name)
+        .with_context(|| format!("agent name {agent_name:?} cannot name a tmux window"))?;
     Ok(WorktreePaths {
         repo_path,
         worktree_name,
@@ -814,6 +816,26 @@ fn fast_forward_reused_branch(
     }
 }
 
+/// Refuse a fresh launch while a window of task `id` is still live: a pane
+/// tagged for it, or a window under its older `task-<id>` name
+/// (`OneWindowPerTask` in docs/specs/dispatch.allium). Checked before anything
+/// is made, so a refusal has nothing to roll back.
+fn refuse_second_window(id: TaskId, runner: &dyn ProcessRunner) -> Result<()> {
+    let live = tmux::owner_window_is_live(
+        WindowOwner::Task(id),
+        &TmuxWindow::legacy_for_task(id),
+        runner,
+    )
+    .context("could not tell whether the task's window is still open")?;
+    if live {
+        anyhow::bail!(
+            "a tmux window of task {id} is still open — a second agent in the same worktree \
+             would overwrite the first one's work; close that window first"
+        );
+    }
+    Ok(())
+}
+
 /// Create a git worktree and open a tmux window.
 /// Shared by `dispatch_agent`, `research_agent`, and `quick_dispatch_agent`,
 /// all of which reach it via `dispatch_with_prompt`.
@@ -829,6 +851,7 @@ fn fast_forward_reused_branch(
 /// (`dispatch.allium: ProvisioningStopsAtTheDeadline`).
 pub(super) fn provision_worktree(
     task: &Task,
+    agent_name: &str,
     runner: &dyn ProcessRunner,
     teardown: &dyn ProcessRunner,
     base: Option<BaseRef<'_>>,
@@ -839,7 +862,8 @@ pub(super) fn provision_worktree(
         worktree_name,
         worktree_path,
         tmux_window,
-    } = worktree_paths(task)?;
+    } = worktree_paths(task, agent_name)?;
+    refuse_second_window(task.id, runner)?;
 
     tracing::info!(task_id = task.id.0, %worktree_path, ?base, "provisioning worktree");
 
@@ -897,8 +921,13 @@ pub(super) fn provision_worktree(
         return Err(e);
     }
     let post_add: Result<()> = (|| {
-        tmux::set_window_dispatch_dir(&tmux_window, &worktree_path, runner)
-            .context("failed to set tmux window dispatch dir")?;
+        tmux::mark_agent_window(
+            &tmux_window,
+            Some(&worktree_path),
+            WindowOwner::Task(task.id),
+            runner,
+        )
+        .context("failed to mark the tmux window as the agent's")?;
         tmux::ensure_split_hook(runner).context("failed to ensure tmux split hook")?;
         Ok(())
     })();

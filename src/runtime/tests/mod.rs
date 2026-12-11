@@ -130,8 +130,11 @@ async fn wire_tmux_for_tui_hides_the_agent_windows_of_its_own_session() {
         MockProcessRunner::ok(),                            // list-keys
         MockProcessRunner::ok(),                            // bind_key (space)
         MockProcessRunner::ok(),                            // bind_key (agent-tree toggle)
-        MockProcessRunner::ok_with_stdout(b"1 %7 TUI\n0 %8 task-4\n1 %9 task-4\n1 %10 btop\n"),
+        MockProcessRunner::ok_with_stdout(
+            b"@1\t%7\t1\t\tTUI\n@2\t%9\t\t\ttask-4\n@2\t%8\t\t\ttask-4\n@3\t%10\t\t\tbtop\n@4\t%11\t\ttask:5\tada\n",
+        ),
         MockProcessRunner::ok(), // set-option (hide task-4)
+        MockProcessRunner::ok(), // set-option (hide ada)
         MockProcessRunner::ok(), // set-environment
         MockProcessRunner::ok(), // set-environment
         MockProcessRunner::ok(), // set-environment
@@ -156,7 +159,7 @@ async fn wire_tmux_for_tui_hides_the_agent_windows_of_its_own_session() {
                     "-t",
                     "=work",
                     "-F",
-                    tmux::WINDOW_PANE_FORMAT,
+                    tmux::AGENT_WINDOW_LISTING_FORMAT,
                 ]
         })
         .expect("the sweep lists the board's session");
@@ -171,7 +174,12 @@ async fn wire_tmux_for_tui_hides_the_agent_windows_of_its_own_session() {
         .iter()
         .filter(|a| a.iter().any(|x| x == "window-status-format") && a[1] == "-w")
         .count();
-    assert_eq!(hides, 1, "only the agent window is hidden: {calls:?}");
+    assert_eq!(hides, 2, "only the agent windows are hidden: {calls:?}");
+    assert_eq!(
+        calls[sweep + 2],
+        vec!["set-option", "-w", "-t", "%11", "window-status-format", ""],
+        "a window named after its agent is hidden by its tag"
+    );
     assert!(
         !calls.iter().any(|a| a.iter().any(|x| x == "-a")),
         "nothing server-wide is listed: {calls:?}"
@@ -241,6 +249,7 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
         MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
         MockProcessRunner::ok(),                        // rename_window: has_window("my-shell")
         MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: no agent's pane
         MockProcessRunner::ok(),                        // set-option -wu (listed)
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
@@ -255,7 +264,7 @@ async fn teardown_tmux_for_tui_unbinds_and_restores_name() {
         &mock,
     );
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 7);
+    assert_eq!(calls.len(), 8);
     assert_eq!(calls[0].1, vec!["unbind-key", "Space"]);
     assert_eq!(calls[1].1, vec!["unbind-key", AGENT_TREE_TOGGLE_KEY]);
     assert_eq!(
@@ -342,12 +351,13 @@ async fn a_signalled_board_puts_back_its_windows_name_after_unbinding() {
         MockProcessRunner::ok(),                        // set-option -wu: the board's mark
         MockProcessRunner::ok(),                        // rename_window: has_window("my-shell")
         MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: no agent's pane
         MockProcessRunner::ok(),                        // set-option -wu (listed)
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
     tear_down_tmux_on_termination(&wired(Some("my-shell")), &mock);
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 7);
+    assert_eq!(calls.len(), 8);
     assert_eq!(calls[0].1, vec!["unbind-key", "j"]);
     assert_eq!(calls[1].1, vec!["unbind-key", "C-t"]);
     assert_eq!(calls[5].1, vec!["rename-window", "-t", "%7", "my-shell"]);
@@ -365,6 +375,7 @@ async fn a_board_that_gives_back_an_agent_windows_name_hides_it_again() {
         MockProcessRunner::ok(),                        // set-option -wu: the board's mark
         MockProcessRunner::ok(),                        // rename_window: has_window("task-3")
         MockProcessRunner::ok(),                        // rename_window
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: no tag, an older name
         MockProcessRunner::ok(),                        // set-option (hide)
     ])
     .with_windows(&[TUI_WINDOW_NAME.as_str()]);
@@ -372,7 +383,36 @@ async fn a_board_that_gives_back_an_agent_windows_name_hides_it_again() {
     let calls = mock.recorded_calls();
     assert_eq!(calls[5].1, vec!["rename-window", "-t", "%7", "task-3"]);
     assert_eq!(
-        calls[6].1,
+        calls[7].1,
+        vec!["set-option", "-w", "-t", "%7", "window-status-format", ""]
+    );
+}
+
+/// The same for a window named after its agent: its tagged agent pane makes
+/// it an agent's window (dispatch.allium: AgentPaneCarriesItsOwner).
+#[tokio::test]
+async fn a_board_that_gives_back_an_agent_named_window_hides_it_by_its_tag() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                                      // unbind j
+        MockProcessRunner::ok(),                                      // unbind C-t
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"),               // list-panes: nothing pinned
+        MockProcessRunner::ok(), // set-option -wu: the board's mark
+        MockProcessRunner::ok(), // rename_window: has_window("ada")
+        MockProcessRunner::ok(), // rename_window
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n%8\t\ttask:3\n"), // list-panes: a tagged pane
+        MockProcessRunner::ok(), // set-option (hide)
+    ])
+    .with_windows(&[TUI_WINDOW_NAME.as_str()]);
+    tear_down_tmux_on_termination(&wired(Some("ada")), &mock);
+    let calls = mock.recorded_calls();
+    assert_eq!(
+        calls[5].1,
+        vec!["rename-window", "-t", "%7", "ada"],
+        "{calls:?}"
+    );
+    assert_eq!(calls[6].1[0], "list-panes", "{calls:?}");
+    assert_eq!(
+        calls[7].1,
         vec!["set-option", "-w", "-t", "%7", "window-status-format", ""]
     );
 }
@@ -1448,7 +1488,7 @@ async fn task_with_store_pointers(
     )
     .await;
     let id = app.tasks()[0].id;
-    let window = models::TmuxWindow::for_task(id);
+    let window = models::TmuxWindow::legacy_for_task(id);
     rt.db_write().give_agent(id);
     rt.db_write()
         .patch_task(

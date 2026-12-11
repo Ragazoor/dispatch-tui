@@ -1420,8 +1420,8 @@ fn memory_caller_matches_the_real_reducers() {
 
         // `DetectCrashedAgent` on a row the Stop already moved to review: both
         // refuse and write nothing.
-        let held = dispatch_tui::models::TmuxWindow::for_task(TaskId(777));
-        let other = dispatch_tui::models::TmuxWindow::for_task(TaskId(778));
+        let held = dispatch_tui::models::TmuxWindow::legacy_for_task(TaskId(777));
+        let other = dispatch_tui::models::TmuxWindow::legacy_for_task(TaskId(778));
         // The window a check saw, with the launch each side's board copy shows.
         let seen_on = |rows: &SharedRows, id: TaskId, window: &dispatch_tui::models::TmuxWindow| {
             dispatch_tui::models::WindowSeen {

@@ -1148,10 +1148,12 @@ rule SplitAgentTreePaneOnAgentLaunch {
         -- task. An orchestrator's window has no task either, and gets a pane
         -- of its own kind (epic-pane.allium: SplitEpicPaneOnOrchestratorLaunch),
         -- which shows its epic's work in place of a tree. The toggle, which
-        -- acts on any focused window, opens and closes that pane on a window
-        -- named `epic-<epic id>` (epic-pane.allium: HideEpicPane, ShowEpicPane)
-        -- and is a no-op on a window whose name is neither that nor
-        -- `task-<id>`.
+        -- acts on any focused window, opens and closes that pane on an
+        -- orchestrator's window (epic-pane.allium: HideEpicPane, ShowEpicPane)
+        -- and is a no-op on a window that is neither a task's nor an
+        -- orchestrator's. Which one a window is comes from the owner tag on
+        -- its agent pane (dispatch.allium: AgentPaneCarriesItsOwner), not from
+        -- its name, which is the agent's.
 }
 
 rule HideAgentTreePane {
@@ -1250,17 +1252,17 @@ rule HideAgentTreePane {
         -- PinTaskInSplitPane guidance) — every pane dispatch put in that
         -- window, the diff pane and an editor pane included. The swap
         -- (src/runtime/split.rs::exec_swap_split_pane) resyncs a renamed
-        -- window's companion pane to the task the new name implies
+        -- window's companion pane to the task its agent pane's owner tag names
         -- (see SwapSplitPane's guidance).
         --
-        -- A window name that parses as neither `task-<id>` (the inverse of
-        -- src/models/tmux_window.rs::for_task) nor `epic-<epic id>` (an
-        -- orchestrator's window, whose pane is epic-pane.allium's) — the
-        -- board's own TUI window, an editor window, anything else — never
-        -- reaches the `exists pane` check at all:
+        -- A window with no owner (dispatch.allium: AgentPaneCarriesItsOwner)
+        -- — the board's own TUI window, an editor window, anything else —
+        -- never reaches the `exists pane` check at all:
         -- src/dispatch/agents.rs::toggle_agent_tree_pane short-circuits to a
-        -- no-op before issuing any tmux call, which stands in for "not exists
-        -- pane" without a record to test.
+        -- no-op after the one tmux call that reads the owner, which stands in
+        -- for "not exists pane" without a record to test. The board's window
+        -- is a no-op by its name, before any tmux call, even while a pinned
+        -- agent's tagged pane sits in it.
         --
         -- An argv string that is not a window NAME at all is a third no-op,
         -- one step earlier still. The keybinding hands this process whatever
@@ -1341,12 +1343,13 @@ rule ShowAgentTreePane {
         -- (src/dispatch/agents.rs::spawn_agent_tree_pane), so the
         -- show side of the toggle and the initial split are one code path. The
         -- task id it passes to `dispatch agent-tree <task_id>` comes from
-        -- parsing the window name (`task-<id>`), never from a stored pane
-        -- record.
+        -- the owner tag on the window's agent pane, or from an older
+        -- `task-<id>` window name when no pane is tagged, never from a
+        -- stored pane record.
         --
         -- == Retrofit on toggle ==
         -- "Hidden" and "never had a pane" are the same live tmux state (no pane
-        -- carrying the marker), so a task-<id> window with no marked pane —
+        -- carrying the marker), so a task window with no marked pane —
         -- its automatic split at launch failed, or its window predates the
         -- feature or the marker — gets a marked companion pane the first time
         -- a user toggles it. This does not violate
@@ -3708,7 +3711,8 @@ surface AgentTreeCompanionPane {
         -- also the name of the messaging session and the word a peer is
         -- addressed by. The numeric id is never on the row; a row the
         -- backfill has not reached yet leads with its title alone. The
-        -- window (`task-<id>`) keeps the id. The hooks
+        -- window carries the agent name too (dispatch.allium:
+        -- AgentWindowIsNamedAfterItsAgent). The hooks
         -- wire (PaneAgent) carries the agent name for the row.
         --
         -- The pane's own task is drawn dimmed and carries no other mark: its

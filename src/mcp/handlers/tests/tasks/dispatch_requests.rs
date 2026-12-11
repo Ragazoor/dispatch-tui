@@ -147,7 +147,7 @@ async fn dispatch_task_answers_with_the_worktree_once_the_row_is_dispatched() {
         .report_dispatch_provisioned(
             row.id,
             "/repo/.worktrees/1-test-task",
-            &TmuxWindow::for_task(task),
+            &TmuxWindow::legacy_for_task(task),
             false,
         )
         .await
@@ -438,7 +438,7 @@ async fn dispatch_task_waits_through_a_reconnect_and_answers_with_the_row() {
         .report_dispatch_provisioned(
             row.id,
             "/repo/.worktrees/1-t",
-            &TmuxWindow::for_task(task),
+            &TmuxWindow::legacy_for_task(task),
             false
         )
         .await
@@ -514,7 +514,7 @@ async fn dispatch_task_warns_of_hidden_work_read_at_entry_through_a_reconnect() 
         .report_dispatch_provisioned(
             row.id,
             "/repo/.worktrees/1-t",
-            &TmuxWindow::for_task(task),
+            &TmuxWindow::legacy_for_task(task),
             false
         )
         .await
