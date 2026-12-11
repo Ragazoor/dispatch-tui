@@ -421,6 +421,54 @@ fn the_card_shows_state_waiting_count_limit_and_newest_log_line() {
 }
 
 #[test]
+fn the_card_shows_the_orchestrators_name_beside_the_title_in_purple() {
+    let mut app = orchestrator_app(
+        vec![epic_task(1, 10, TaskStatus::Backlog)],
+        vec![make_epic_with_title(10, "Payments")],
+        on_ten(),
+    );
+    let buf = render_to_buffer(&mut app, 160, 40);
+    let y = buffer_find_row(&buf, "Payments \u{00b7} orch10").expect("name beside the title");
+    let x = (buf.area().left()..buf.area().right())
+        .find(|&x| {
+            buf[(x, y)].symbol() == "o"
+                && buf[(x + 1, y)].symbol() == "r"
+                && buf[(x + 4, y)].symbol() == "1"
+        })
+        .expect("the name's first cell");
+    let cell = &buf[(x, y)];
+    assert_eq!(cell.fg, crate::palette::PURPLE);
+    assert!(!cell.modifier.contains(ratatui::style::Modifier::BOLD));
+}
+
+#[test]
+fn a_long_title_is_cut_and_the_name_kept_whole() {
+    let mut app = orchestrator_app(
+        vec![epic_task(1, 10, TaskStatus::Backlog)],
+        vec![make_epic_with_title(10, &"payments ".repeat(10))],
+        on_ten(),
+    );
+    let buf = render_to_buffer(&mut app, 120, 40);
+    assert!(buffer_contains(&buf, "\u{2026} \u{00b7} orch10"));
+}
+
+#[test]
+fn a_resting_card_with_no_row_here_holds_the_title_alone() {
+    let board = OrchestrationBoard {
+        orchestrations: vec![switch(10)],
+        ..OrchestrationBoard::default()
+    };
+    let mut app = orchestrator_app(
+        vec![epic_task(1, 10, TaskStatus::Backlog)],
+        vec![make_epic_with_title(10, "Payments")],
+        board,
+    );
+    let buf = render_to_buffer(&mut app, 120, 40);
+    assert!(buffer_contains(&buf, "Payments"));
+    assert!(!buffer_contains(&buf, "Payments \u{00b7}"));
+}
+
+#[test]
 fn a_down_orchestrator_reads_down_and_no_waiting_count_at_zero() {
     let board = OrchestrationBoard {
         orchestrations: vec![switch(10)],

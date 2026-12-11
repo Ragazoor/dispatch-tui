@@ -943,7 +943,7 @@ pub(super) fn render_epic_item(
 }
 
 /// An orchestrated epic's card in the orchestrator view (`board-visuals.allium`,
-/// "Orchestrator card"): title; state, waiting items and slots; task counts;
+/// "Orchestrator card"): title and orchestrator name; state, waiting items and slots; task counts;
 /// the newest log line.
 pub(super) fn render_orchestrator_item(
     epic: &Epic,
@@ -960,15 +960,22 @@ pub(super) fn render_orchestrator_item(
     let down = summary.state == "down";
 
     let stripe = if down { RED } else { PURPLE };
-    let line1 = Line::from(vec![
+    let name = summary.orchestrator.map(|o| o.name.as_str());
+    let name_width = name.map_or(0, |n| n.chars().count() + 3);
+    let mut line1 = vec![
         Span::raw("  "),
         Span::styled("\u{258e}", Style::default().fg(stripe)),
         Span::raw(" "),
         Span::styled(
-            truncate(&epic.title, budget),
+            truncate(&epic.title, budget.saturating_sub(name_width)),
             Style::default().fg(PURPLE).add_modifier(Modifier::BOLD),
         ),
-    ]);
+    ];
+    if let Some(name) = name {
+        line1.push(Span::styled(" \u{00b7} ", Style::default().fg(MUTED)));
+        line1.push(Span::styled(name.to_string(), Style::default().fg(PURPLE)));
+    }
+    let line1 = Line::from(line1);
 
     let dot = || Span::styled(" \u{00b7} ", Style::default().fg(MUTED));
     let mut state = vec![

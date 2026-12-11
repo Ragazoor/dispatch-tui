@@ -1645,6 +1645,7 @@ surface OrchestratorView {
 
     exposes:
         epic.title
+        orchestrator.name
         state
         column
         open_items.count
@@ -1680,7 +1681,10 @@ surface OrchestratorView {
         -- which is derived from its children as before.
 
     @guarantee CardAnswersDoINeedToLook
-        -- Title; state (working, idle, resting, down); the count of items
+        -- Title, and beside it the orchestrator's agent name, so the operator
+        -- knows which session the card stands for; with no row here yet
+        -- there is no name and the title stands alone. State (working,
+        -- idle, resting, down); the count of items
         -- that wait for the operator, the loudest thing on the card and
         -- absent at zero; agents running out of the limit, as "2/3"; task
         -- counts for backlog, ready, running, review and done; the newest
