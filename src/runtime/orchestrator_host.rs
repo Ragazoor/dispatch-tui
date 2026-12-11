@@ -1596,6 +1596,120 @@ mod tests {
             .any(|c| c.contains("kill-window")));
     }
 
+    /// orchestrators.allium: needs_session and EndOrchestratorSession. An
+    /// open item keeps a finished epic's session, and the summary ask waits
+    /// until it is resolved.
+    #[tokio::test]
+    async fn an_open_item_holds_a_finished_epics_session_and_its_summary_ask() {
+        let db = crate::runtime::tests::test_db().await;
+        let epic = db.create_epic("E", "", None).await.unwrap();
+        db.switch_orchestrator_on(epic.id, None, None)
+            .await
+            .unwrap();
+        let task = db
+            .create_task(
+                crate::models::CreateTaskRequest {
+                    epic_id: Some(epic.id),
+                    ..crate::models::CreateTaskRequest::fixture("t", "/repo")
+                },
+                &crate::models::ChangeActor::Operator,
+            )
+            .await
+            .unwrap();
+        let window = TmuxWindow::for_orchestrator(epic.id);
+        let shown = format!("{}\n", window.as_str());
+        let runner = Arc::new(
+            MockProcessRunner::new(vec![
+                // Tick 1: the row is created.
+                listing(""),
+                // Tick 2: the start, as in the test above.
+                listing(""),
+                listing(""),
+                listing(""),
+                MockProcessRunner::ok(),
+                MockProcessRunner::ok_with_stdout(b"%9\n"),
+                MockProcessRunner::ok(),
+                // Tick 3: the epic is done but an item is open: nothing.
+                listing(&shown),
+                // Tick 4: the item is resolved: the summary ask.
+                listing(&shown),
+                // Tick 5: the end's window check and the kill.
+                listing(&shown),
+                listing(&shown),
+                MockProcessRunner::ok(),
+            ])
+            .with_windows(&[window.as_str()]),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
+        let (board, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let host = OrchestratorHost::new(
+            db.clone(),
+            runner.clone(),
+            tmp.path().join("data"),
+            claude_json,
+            tmp.path().join("sessions"),
+        )
+        .reporting_to(board);
+        let finished = |heard: &mut tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>| {
+            std::iter::from_fn(|| heard.try_recv().ok())
+                .filter(|m| {
+                    matches!(
+                        m,
+                        crate::tui::Message::Epic(crate::tui::messages::EpicMessage::EpicFinished(
+                            _
+                        ))
+                    )
+                })
+                .count()
+        };
+        host.tick().await;
+        host.tick().await;
+        let row = db.list_orchestrators().await.remove(0);
+        assert!(row.is_live());
+        let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
+        let item = db
+            .raise_waiting_item(&row.name, None, "which way?", "asked", "left")
+            .await
+            .unwrap();
+        db.patch_task(
+            task,
+            &crate::models::TaskPatch::new().status(TaskStatus::Done),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
+
+        host.tick().await;
+        assert!(db.list_orchestrators().await.remove(0).is_live());
+        let asked = received(&orchestrator_inbox);
+        assert!(
+            !asked
+                .iter()
+                .any(|c| c.contains("record your closing summary")),
+            "no summary ask while the item is open: {asked:?}"
+        );
+
+        db.resolve_waiting_item(item).await.unwrap();
+        host.tick().await;
+        assert!(db.list_orchestrators().await.remove(0).is_live());
+        let asked = received(&orchestrator_inbox);
+        assert!(
+            asked
+                .iter()
+                .any(|c| c.contains("record your closing summary")),
+            "{asked:?}"
+        );
+        assert_eq!(finished(&mut heard), 0, "not before the session ends");
+
+        db.record_orchestrator_summary(&row.name, "delivered the step")
+            .await
+            .unwrap();
+        host.tick().await;
+        assert_eq!(finished(&mut heard), 1);
+        assert!(!db.list_orchestrators().await.remove(0).is_live());
+    }
+
     /// orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel, through the
     /// host: the start reads the epic's model as it stands.
     #[tokio::test]

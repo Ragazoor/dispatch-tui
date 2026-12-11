@@ -1576,7 +1576,7 @@ surface TaskAgentUnderAnOrchestrator {
         -- this.
         -- The orchestrator named is this machine's orchestrator of
         -- covering(task), read when the prompt is composed. The board keeps
-        -- that row while the epic has open work, so it is nearly always
+        -- that row while the epic needs a session, so it is nearly always
         -- there; when it is not, the prompt has no orchestrator part and the
         -- agent asks the operator. The skills an agent runs say "ask the
         -- user" for themselves, so the prompt says once that where it or a
