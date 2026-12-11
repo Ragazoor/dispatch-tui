@@ -982,6 +982,51 @@ async fn the_boards_orchestrators_lead_their_epic_groups() {
     assert!(!rows[0].is_own);
 }
 
+/// epic-pane.allium: EpicPaneAgentsViewIsTheAgentsSection. In an
+/// orchestrator's pane every group sits under the pane's epic, so its
+/// orchestrator leads the list, even with no task agent of its own and with
+/// sub-epics whose ids are lower.
+#[tokio::test]
+async fn the_panes_own_orchestrator_leads_its_subtrees_agents() {
+    use crate::agent_tree::render::agents::AgentRowId;
+    let root = pane_epic(5, &["Root"]);
+    let mut sub = pane_epic(2, &["Sub"]);
+    sub.ancestors = vec![crate::hooks::wire::PaneEpicRef {
+        id: root.id,
+        title: "Root".into(),
+    }];
+    let board = FakeBoard(Ok(crate::hooks::wire::PaneView {
+        task: None,
+        detached_agents: vec![],
+        hidden_agents: 0,
+        hidden_detached_agents: 0,
+        hide_list_unreadable: false,
+        live_agents: vec![crate::hooks::wire::PaneAgent {
+            epic: Some(sub.clone()),
+            ..pane_agent(1)
+        }],
+        orchestrators: vec![crate::hooks::wire::PaneOrchestrator {
+            name: "leader".into(),
+            tmux_window: "epic-5".into(),
+            epic: root.clone(),
+        }],
+    }));
+
+    let rows = read_agent_list(&board, TaskId(9))
+        .await
+        .map(|list| list.rows)
+        .unwrap();
+
+    let ids: Vec<AgentRowId> = rows.iter().map(|row| row.id).collect();
+    assert_eq!(
+        ids,
+        vec![
+            AgentRowId::Orchestrator(root.id),
+            AgentRowId::Task(TaskId(1))
+        ]
+    );
+}
+
 // ---- the board's filter (agent-tree.allium: ListsFollowTheBoardFilter) ----
 
 /// The read carries the board's hidden-agents count beside the rows.

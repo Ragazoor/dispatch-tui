@@ -154,12 +154,12 @@ async fn the_agents_view_lists_the_subtrees_orchestrators_only() {
 #[tokio::test]
 async fn the_board_filter_does_not_narrow_the_agents_view() {
     let state = test_state().await;
-    let root = state
+    let root = super::pane_filter::orchestrator_of(&state, "Root", None, true).await;
+    let sub = state
         .db_write()
-        .create_epic("Root", "", None)
+        .create_epic("Sub", "", Some(root.id))
         .await
         .unwrap();
-    let sub = super::pane_filter::orchestrator_of(&state, "Sub", Some(root.id), true).await;
     let live = create_running_task_with_window_in(&state, "/dropped", Some(sub.id)).await;
     let detached = detached_in(&state, "/dropped", Some(root.id)).await;
     for (key, value) in [
