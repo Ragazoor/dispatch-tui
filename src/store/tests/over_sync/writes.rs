@@ -402,6 +402,44 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::StartOrchestratorSession(id, host, resumed))
     }
 
+    async fn ensure_board_orchestrator(&self, _host: String) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("ensure_board_orchestrator"))
+    }
+
+    async fn start_board_orchestrator_session(
+        &self,
+        _host: String,
+        _resumed: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("start_board_orchestrator_session"))
+    }
+
+    async fn end_board_orchestrator_session(
+        &self,
+        _host: String,
+        _died: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("end_board_orchestrator_session"))
+    }
+
+    async fn open_board_orchestrator(&self, _host: String) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("open_board_orchestrator"))
+    }
+
+    async fn board_orchestrator_turn_completed(
+        &self,
+        _name: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("board_orchestrator_turn_completed"))
+    }
+
+    async fn raise_board_orchestrator_down_item(
+        &self,
+        _host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("raise_board_orchestrator_down_item"))
+    }
+
     async fn orchestrator_request_dispatch(
         &self,
         _task: TaskId,

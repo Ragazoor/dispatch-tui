@@ -340,6 +340,52 @@ fn an_orchestrator_with_a_malformed_window_fails() {
     assert!(decode::orchestrator(&named).unwrap().tmux_window.is_some());
 }
 
+/// A board orchestrator row with a malformed window fails as an
+/// orchestrator's does, and a board log line of an unknown kind refuses the
+/// row (`core.allium: BoardOrchestrator`, `BoardLogEntry`).
+#[test]
+fn a_board_orchestrator_row_and_its_log_decode_strictly() {
+    let row = bindings::BoardOrchestrator {
+        id: 1,
+        host: "host-a".into(),
+        name: "ines".into(),
+        tmux_window: "%3".into(),
+        started_at: String::new(),
+        restarted_once: false,
+        session_died: false,
+        last_turn_at: String::new(),
+        operator_opened: true,
+    };
+    let error = decode::board_orchestrator(&row).unwrap_err().to_string();
+    assert!(error.contains("tmux_window"), "{error}");
+    let live = decode::board_orchestrator(&bindings::BoardOrchestrator {
+        tmux_window: "ines".into(),
+        ..row
+    })
+    .unwrap();
+    assert!(live.is_live() && live.operator_opened);
+
+    let line = bindings::BoardLogEntry {
+        id: 4,
+        host: "host-a".into(),
+        at: "2026-12-11 10:00:00.000".into(),
+        kind: "session".into(),
+        item_id: 0,
+        epic_id: 7,
+        text: "session started".into(),
+    };
+    let decoded = decode::board_log_entry(&line).unwrap();
+    assert_eq!(decoded.item_id, None);
+    assert_eq!(decoded.epic_id, Some(crate::models::EpicId(7)));
+    let error = decode::board_log_entry(&bindings::BoardLogEntry {
+        kind: "danced".into(),
+        ..line
+    })
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("kind"), "{error}");
+}
+
 fn repo_path_row(default_wrap_up_mode: &str) -> bindings::RepoPath {
     bindings::RepoPath {
         id: 2,

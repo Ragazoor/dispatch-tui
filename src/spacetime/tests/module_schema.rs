@@ -132,7 +132,9 @@ fn parse_field(accessor: &str, line: &str) -> Column {
 /// on by itself (`spacetime-seed.allium`). `epic_orchestrations` is the
 /// switch's table from before O20 (`orchestrators.allium`), kept empty. `orchestrators` (`core.allium:
 /// Orchestrator`) goes with them, and so do `orchestrator_log`, `epic_notes`
-/// and `waiting_items` (`OrchestratorLogEntry`, `EpicNote`, `WaitingItem`).
+/// and `waiting_items` (`OrchestratorLogEntry`, `EpicNote`, `WaitingItem`),
+/// and so do `board_orchestrators` and `board_log` (`BoardOrchestrator`,
+/// `BoardLogEntry`).
 /// `task_changes` (`core.allium: TaskChange`) is not carried either: a
 /// restore records no change (`tasks.allium: TaskWriteRecordsItsChange`).
 ///
@@ -172,6 +174,8 @@ fn the_module_declares_every_shared_table_and_nothing_else() {
                     | "orchestrator_log"
                     | "epic_notes"
                     | "waiting_items"
+                    | "board_orchestrators"
+                    | "board_log"
                     | "task_changes"
             )
         })

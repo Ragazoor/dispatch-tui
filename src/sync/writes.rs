@@ -213,6 +213,31 @@ pub trait ReducerCaller: Send + Sync {
     /// `orchestrators.allium: BoardRunsItsOrchestrators`'s create, once per
     /// epic and host.
     async fn ensure_orchestrator(&self, epic: EpicId, host: String) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium: BoardRunsItsBoardOrchestrator`'s create,
+    /// once per host.
+    async fn ensure_board_orchestrator(&self, host: String) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium: StartBoardOrchestratorSession`.
+    /// `resumed` is whether the board continues the conversation it last
+    /// held (B30).
+    async fn start_board_orchestrator_session(
+        &self,
+        host: String,
+        resumed: bool,
+    ) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium: EndBoardOrchestratorSession` (`died`
+    /// false) and `BoardOrchestratorWindowGone` (`died` true).
+    async fn end_board_orchestrator_session(
+        &self,
+        host: String,
+        died: bool,
+    ) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium: OperatorOpensTheBoardOrchestrator`.
+    async fn open_board_orchestrator(&self, host: String) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium: BoardOrchestratorTurnClearsTheRestartFlag`.
+    async fn board_orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium:
+    /// BoardOrchestratorThatKeepsDyingWaitsForTheOperator`.
+    async fn raise_board_orchestrator_down_item(&self, host: String) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: StartOrchestratorSession`. `resumed` is whether
     /// the board continues the conversation it last held, which the start's
     /// log entry says.

@@ -75,6 +75,9 @@ pub mod board_orchestrator;
 pub use board_orchestrator::{
     down_here, inbox_groups, slots_taken, waits_on_operator, InboxGroup, BOARD_MAX_ORCHESTRATORS,
 };
+
+mod board_agent;
+pub use board_agent::{BoardLogEntry, BoardLogKind, BoardOrchestrator};
 pub mod epic_pane;
 pub use epic_pane::{
     epic_pane_rows, EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer, EpicPaneRow,

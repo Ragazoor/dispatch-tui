@@ -12,6 +12,7 @@ use crate::spacetime::bindings::{
     OwnPackagesTableAccess as _, OwnSettingsTableAccess as _, OwnSubscriptionsTableAccess as _,
     OwnTasksTableAccess as _, OwnUnseenTasksTableAccess as _, RepoBaseBranchesTableAccess as _,
     RepoPathsTableAccess as _, UserProfilesTableAccess as _, VisibleAgentsTableAccess as _,
+    VisibleBoardLogTableAccess as _, VisibleBoardOrchestratorsTableAccess as _,
     VisibleDispatchRequestsTableAccess as _, VisibleEpicNotesTableAccess as _,
     VisibleFeedRequestsTableAccess as _, VisibleHostOrchestrationsTableAccess as _,
     VisibleLearningRetrievalsTableAccess as _, VisibleLearningsTableAccess as _,
@@ -300,6 +301,22 @@ fn shared_views(mode: Mode, rows: &Arc<SharedRows>, db: &bindings::RemoteTables)
         visible_orchestrator_log,
         upsert_orchestrator_log_entry,
         retire_orchestrator_log_entry
+    );
+    wire_view!(
+        mode,
+        rows,
+        db,
+        visible_board_orchestrators,
+        upsert_board_orchestrator,
+        retire_board_orchestrator
+    );
+    wire_view!(
+        mode,
+        rows,
+        db,
+        visible_board_log,
+        upsert_board_log_entry,
+        retire_board_log_entry
     );
     wire_view!(
         mode,

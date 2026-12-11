@@ -331,7 +331,7 @@ impl MemoryReducerCaller {
         id
     }
 
-    fn write_waiting_item(&self, tables: &mut Tables, row: module::WaitingItem) {
+    pub(super) fn write_waiting_item(&self, tables: &mut Tables, row: module::WaitingItem) {
         tables.waiting_items.insert(row.id, row.clone());
         self.rows.upsert_waiting_item(&row.mirror());
     }

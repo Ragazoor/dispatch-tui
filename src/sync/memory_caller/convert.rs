@@ -286,6 +286,34 @@ mirror!(
 );
 
 mirror!(
+    module::BoardOrchestrator,
+    bindings::BoardOrchestrator {
+        id,
+        host,
+        name,
+        tmux_window,
+        started_at,
+        restarted_once,
+        session_died,
+        last_turn_at,
+        operator_opened
+    }
+);
+
+mirror!(
+    module::BoardLogEntry,
+    bindings::BoardLogEntry {
+        id,
+        host,
+        at,
+        kind,
+        item_id,
+        epic_id,
+        text
+    }
+);
+
+mirror!(
     module::OrchestratorLogEntry,
     bindings::OrchestratorLogEntry {
         id,

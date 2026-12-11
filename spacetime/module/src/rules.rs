@@ -529,8 +529,14 @@ use super::*;
 /// (`WAITING_ITEM_ANSWERERS_RULES_VERSION`). A board on an older build calls
 /// the answer without them.
 ///
+/// Bumped: each machine has a board orchestrator row and a board log
+/// (`core.allium: BoardOrchestrator`, `BoardLogEntry`), whose session the
+/// store runs (`board_orchestrator.rs`), and no agent or orchestrator takes
+/// a board orchestrator's name (`OrchestratorNamesAreUnique`). A board on an
+/// older build names agents without that check.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 95;
+pub const RULES_VERSION: i64 = 96;
 
 /// The rules version that records who answered a waiting item and when it
 /// notified: a store stamped with anything older has its answers marked as

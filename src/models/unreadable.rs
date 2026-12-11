@@ -28,6 +28,8 @@ pub mod row_kind {
     pub const EPIC_ORCHESTRATION: &str = "epic orchestration";
     pub const ORCHESTRATOR: &str = "orchestrator";
     pub const ORCHESTRATOR_LOG_ENTRY: &str = "orchestrator log entry";
+    pub const BOARD_ORCHESTRATOR: &str = "board orchestrator";
+    pub const BOARD_LOG_ENTRY: &str = "board log entry";
     pub const TASK_CHANGE: &str = "task change";
     pub const EPIC_NOTE: &str = "epic note";
     pub const WAITING_ITEM: &str = "waiting item";

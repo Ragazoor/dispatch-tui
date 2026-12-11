@@ -214,6 +214,11 @@ struct Rows {
     /// by id. Arrive scoped to the epics this person holds by their
     /// `visible_*` views.
     orchestrator_log: BTreeMap<i64, bindings::OrchestratorLogEntry>,
+    /// `core.allium: BoardOrchestrator`, `BoardLogEntry`, keyed by id.
+    /// Arrive scoped to the machines this person owns by their `visible_*`
+    /// views.
+    board_orchestrators: BTreeMap<i64, bindings::BoardOrchestrator>,
+    board_log: BTreeMap<i64, bindings::BoardLogEntry>,
     /// `core.allium: TaskChange`, keyed by id. Arrive scoped to the tasks
     /// this person holds by the `visible_task_changes` view.
     task_changes: BTreeMap<i64, bindings::TaskChange>,
@@ -474,6 +479,8 @@ impl Rows {
             && self.ready_marks.is_empty()
             && self.orchestrators.is_empty()
             && self.orchestrator_log.is_empty()
+            && self.board_orchestrators.is_empty()
+            && self.board_log.is_empty()
             && self.task_changes.is_empty()
             && self.epic_notes.is_empty()
             && self.waiting_items.is_empty()
@@ -981,6 +988,51 @@ impl SharedRows {
         self.read(|rows| rows.orchestrator_log.values().cloned().collect())
     }
 
+    pub fn upsert_board_orchestrator(&self, row: &bindings::BoardOrchestrator) {
+        self.upsert_raw(
+            row_kind::BOARD_ORCHESTRATOR,
+            row.id,
+            row,
+            decode::board_orchestrator(row),
+            |rows| &mut rows.board_orchestrators,
+        );
+    }
+
+    pub fn remove_board_orchestrator(&self, id: i64) {
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::BOARD_ORCHESTRATOR, id);
+            rows.board_orchestrators.remove(&id).is_some() || unmarked
+        });
+    }
+
+    /// Every board orchestrator this subscription holds (`core.allium:
+    /// BoardOrchestrator`), by id.
+    pub fn board_orchestrators(&self) -> Vec<bindings::BoardOrchestrator> {
+        self.read(|rows| rows.board_orchestrators.values().cloned().collect())
+    }
+
+    pub fn upsert_board_log_entry(&self, row: &bindings::BoardLogEntry) {
+        self.upsert_raw(
+            row_kind::BOARD_LOG_ENTRY,
+            row.id,
+            row,
+            decode::board_log_entry(row),
+            |rows| &mut rows.board_log,
+        );
+    }
+
+    pub fn remove_board_log_entry(&self, id: i64) {
+        self.write(|rows| {
+            let unmarked = rows.unmark_unreadable(row_kind::BOARD_LOG_ENTRY, id);
+            rows.board_log.remove(&id).is_some() || unmarked
+        });
+    }
+
+    /// Every board log line this subscription holds, oldest first.
+    pub fn board_log(&self) -> Vec<bindings::BoardLogEntry> {
+        self.read(|rows| rows.board_log.values().cloned().collect())
+    }
+
     pub fn upsert_task_change(&self, row: &bindings::TaskChange) {
         self.upsert_raw(
             row_kind::TASK_CHANGE,
@@ -1461,6 +1513,20 @@ impl SharedRows {
         self.write(|rows| {
             let unmarked = rows.retire_unreadable(row_kind::ORCHESTRATOR_LOG_ENTRY, old.id, old);
             remove_if_held(&mut rows.orchestrator_log, &old.id, old) || unmarked
+        });
+    }
+
+    pub fn retire_board_orchestrator(&self, old: &bindings::BoardOrchestrator) {
+        self.write(|rows| {
+            let unmarked = rows.retire_unreadable(row_kind::BOARD_ORCHESTRATOR, old.id, old);
+            remove_if_held(&mut rows.board_orchestrators, &old.id, old) || unmarked
+        });
+    }
+
+    pub fn retire_board_log_entry(&self, old: &bindings::BoardLogEntry) {
+        self.write(|rows| {
+            let unmarked = rows.retire_unreadable(row_kind::BOARD_LOG_ENTRY, old.id, old);
+            remove_if_held(&mut rows.board_log, &old.id, old) || unmarked
         });
     }
 

@@ -736,6 +736,41 @@ pub fn orchestrator(row: &bindings::Orchestrator) -> Decoded<crate::models::Orch
     })
 }
 
+/// The store's `board_orchestrators` row.
+pub fn board_orchestrator(
+    row: &bindings::BoardOrchestrator,
+) -> Decoded<crate::models::BoardOrchestrator> {
+    const T: &str = "board_orchestrators";
+    Ok(crate::models::BoardOrchestrator {
+        id: row.id,
+        host: row.host.clone(),
+        name: row.name.clone(),
+        tmux_window: strict_tmux_window(T, row.id, &row.tmux_window)?,
+        started_at: timestamp(T, row.id, "started_at", &row.started_at)?,
+        restarted_once: row.restarted_once,
+        session_died: row.session_died,
+        last_turn_at: timestamp(T, row.id, "last_turn_at", &row.last_turn_at)?,
+        operator_opened: row.operator_opened,
+    })
+}
+
+/// The store's `board_log` row. An unknown kind refuses the row.
+pub fn board_log_entry(row: &bindings::BoardLogEntry) -> Decoded<crate::models::BoardLogEntry> {
+    const T: &str = "board_log";
+    Ok(crate::models::BoardLogEntry {
+        id: row.id,
+        host: row.host.clone(),
+        at: required_timestamp(T, row.id, "at", &row.at)?,
+        kind: row
+            .kind
+            .parse()
+            .map_err(|e| DecodeError::new(T, row.id, format!("kind: {e}")))?,
+        item_id: (row.item_id != 0).then_some(row.item_id),
+        epic_id: (row.epic_id != 0).then_some(EpicId(row.epic_id)),
+        text: row.text.clone(),
+    })
+}
+
 /// The store's `orchestrator_log` row. An unknown kind refuses the row.
 pub fn orchestrator_log_entry(
     row: &bindings::OrchestratorLogEntry,

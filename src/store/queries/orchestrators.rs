@@ -2,7 +2,10 @@
 
 use anyhow::Result;
 
-use crate::models::{EpicId, EpicNote, Orchestrator, OrchestratorLogEntry, TaskId, WaitingItem};
+use crate::models::{
+    BoardLogEntry, BoardOrchestrator, EpicId, EpicNote, Orchestrator, OrchestratorLogEntry, TaskId,
+    WaitingItem,
+};
 
 use super::super::Store;
 use super::decoded;
@@ -111,6 +114,87 @@ impl super::super::OrchestratorStore for Store {
     async fn start_orchestrator_session(&self, id: i64, host: &str, resumed: bool) -> Result<()> {
         self.caller
             .start_orchestrator_session(id, host.to_string(), resumed)
+            .await?
+            .applied()
+    }
+
+    async fn board_orchestrator_here(&self) -> Result<Option<BoardOrchestrator>> {
+        let Some(row) = self
+            .rows
+            .board_orchestrators()
+            .into_iter()
+            .find(|b| b.host == self.host)
+        else {
+            return Ok(None);
+        };
+        crate::sync::decode::board_orchestrator(&row)
+            .map(Some)
+            .map_err(|e| super::unreadable("board orchestrator", &self.host, &e))
+    }
+
+    async fn board_orchestrator_named(&self, name: &str) -> Result<Option<BoardOrchestrator>> {
+        let Some(row) = self
+            .rows
+            .board_orchestrators()
+            .into_iter()
+            .find(|b| b.name == name)
+        else {
+            return Ok(None);
+        };
+        crate::sync::decode::board_orchestrator(&row)
+            .map(Some)
+            .map_err(|e| super::unreadable("board orchestrator", name, &e))
+    }
+
+    async fn board_log_here(&self) -> Vec<BoardLogEntry> {
+        decoded(
+            self.rows
+                .board_log()
+                .into_iter()
+                .filter(|e| e.host == self.host)
+                .collect(),
+            crate::sync::decode::board_log_entry,
+        )
+    }
+
+    async fn ensure_board_orchestrator(&self) -> Result<()> {
+        self.caller
+            .ensure_board_orchestrator(self.host.clone())
+            .await?
+            .applied()
+    }
+
+    async fn start_board_orchestrator_session(&self, resumed: bool) -> Result<()> {
+        self.caller
+            .start_board_orchestrator_session(self.host.clone(), resumed)
+            .await?
+            .applied()
+    }
+
+    async fn end_board_orchestrator_session(&self, died: bool) -> Result<()> {
+        self.caller
+            .end_board_orchestrator_session(self.host.clone(), died)
+            .await?
+            .applied()
+    }
+
+    async fn open_board_orchestrator(&self) -> Result<()> {
+        self.caller
+            .open_board_orchestrator(self.host.clone())
+            .await?
+            .applied()
+    }
+
+    async fn board_orchestrator_turn_completed(&self, name: &str) -> Result<()> {
+        self.caller
+            .board_orchestrator_turn_completed(name.to_string())
+            .await?
+            .applied()
+    }
+
+    async fn raise_board_orchestrator_down_item(&self) -> Result<()> {
+        self.caller
+            .raise_board_orchestrator_down_item(self.host.clone())
             .await?
             .applied()
     }

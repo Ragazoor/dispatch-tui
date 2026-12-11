@@ -16,6 +16,9 @@ pub mod backfill_agents_reducer;
 pub mod background_work_type;
 pub mod batch_delete_reducer;
 pub mod batch_patch_sub_status_reducer;
+pub mod board_log_entry_type;
+pub mod board_orchestrator_turn_completed_reducer;
+pub mod board_orchestrator_type;
 pub mod bookmark_type;
 pub mod burn_id_sequence_reducer;
 pub mod change_epic_note_reducer;
@@ -47,7 +50,9 @@ pub mod delete_work_package_reducer;
 pub mod dispatch_request_timeout_type;
 pub mod dispatch_request_type;
 pub mod edit_epic_reducer;
+pub mod end_board_orchestrator_session_reducer;
 pub mod end_orchestrator_session_reducer;
+pub mod ensure_board_orchestrator_reducer;
 pub mod ensure_managed_epics_reducer;
 pub mod ensure_orchestrator_reducer;
 pub mod epic_note_type;
@@ -81,6 +86,7 @@ pub mod mark_pr_learnings_gate_shown_reducer;
 pub mod mark_task_ready_reducer;
 pub mod mark_task_seen_reducer;
 pub mod membership_type;
+pub mod open_board_orchestrator_reducer;
 pub mod orchestrator_close_task_reducer;
 pub mod orchestrator_log_entry_type;
 pub mod orchestrator_request_dispatch_reducer;
@@ -101,6 +107,7 @@ pub mod patch_task_reducer;
 pub mod patch_work_package_reducer;
 pub mod poll_owner_type;
 pub mod probe_generated_task_id_reducer;
+pub mod raise_board_orchestrator_down_item_reducer;
 pub mod raise_orchestrator_down_item_reducer;
 pub mod raise_waiting_item_reducer;
 pub mod read_archived_task_procedure;
@@ -180,6 +187,7 @@ pub mod set_task_epic_reducer;
 pub mod set_verify_command_reducer;
 pub mod setting_type;
 pub mod setting_write_type;
+pub mod start_board_orchestrator_session_reducer;
 pub mod start_orchestrator_session_reducer;
 pub mod store_owner_type;
 pub mod sub_status_update_type;
@@ -211,6 +219,8 @@ pub mod usage_summary_row_type;
 pub mod user_profile_type;
 pub mod user_profiles_table;
 pub mod visible_agents_table;
+pub mod visible_board_log_table;
+pub mod visible_board_orchestrators_table;
 pub mod visible_dispatch_requests_table;
 pub mod visible_epic_notes_table;
 pub mod visible_feed_requests_table;
@@ -247,6 +257,9 @@ pub use backfill_agents_reducer::backfill_agents;
 pub use background_work_type::BackgroundWork;
 pub use batch_delete_reducer::batch_delete;
 pub use batch_patch_sub_status_reducer::batch_patch_sub_status;
+pub use board_log_entry_type::BoardLogEntry;
+pub use board_orchestrator_turn_completed_reducer::board_orchestrator_turn_completed;
+pub use board_orchestrator_type::BoardOrchestrator;
 pub use bookmark_type::Bookmark;
 pub use burn_id_sequence_reducer::burn_id_sequence;
 pub use change_epic_note_reducer::change_epic_note;
@@ -278,7 +291,9 @@ pub use delete_work_package_reducer::delete_work_package;
 pub use dispatch_request_timeout_type::DispatchRequestTimeout;
 pub use dispatch_request_type::DispatchRequest;
 pub use edit_epic_reducer::edit_epic;
+pub use end_board_orchestrator_session_reducer::end_board_orchestrator_session;
 pub use end_orchestrator_session_reducer::end_orchestrator_session;
+pub use ensure_board_orchestrator_reducer::ensure_board_orchestrator;
 pub use ensure_managed_epics_reducer::ensure_managed_epics;
 pub use ensure_orchestrator_reducer::ensure_orchestrator;
 pub use epic_note_type::EpicNote;
@@ -312,6 +327,7 @@ pub use mark_pr_learnings_gate_shown_reducer::mark_pr_learnings_gate_shown;
 pub use mark_task_ready_reducer::mark_task_ready;
 pub use mark_task_seen_reducer::mark_task_seen;
 pub use membership_type::Membership;
+pub use open_board_orchestrator_reducer::open_board_orchestrator;
 pub use orchestrator_close_task_reducer::orchestrator_close_task;
 pub use orchestrator_log_entry_type::OrchestratorLogEntry;
 pub use orchestrator_request_dispatch_reducer::orchestrator_request_dispatch;
@@ -332,6 +348,7 @@ pub use patch_task_reducer::patch_task;
 pub use patch_work_package_reducer::patch_work_package;
 pub use poll_owner_type::PollOwner;
 pub use probe_generated_task_id_reducer::probe_generated_task_id;
+pub use raise_board_orchestrator_down_item_reducer::raise_board_orchestrator_down_item;
 pub use raise_orchestrator_down_item_reducer::raise_orchestrator_down_item;
 pub use raise_waiting_item_reducer::raise_waiting_item;
 pub use read_archived_task_procedure::read_archived_task;
@@ -411,6 +428,7 @@ pub use set_task_epic_reducer::set_task_epic;
 pub use set_verify_command_reducer::set_verify_command;
 pub use setting_type::Setting;
 pub use setting_write_type::SettingWrite;
+pub use start_board_orchestrator_session_reducer::start_board_orchestrator_session;
 pub use start_orchestrator_session_reducer::start_orchestrator_session;
 pub use store_owner_type::StoreOwner;
 pub use sub_status_update_type::SubStatusUpdate;
@@ -442,6 +460,8 @@ pub use usage_summary_row_type::UsageSummaryRow;
 pub use user_profile_type::UserProfile;
 pub use user_profiles_table::*;
 pub use visible_agents_table::*;
+pub use visible_board_log_table::*;
+pub use visible_board_orchestrators_table::*;
 pub use visible_dispatch_requests_table::*;
 pub use visible_epic_notes_table::*;
 pub use visible_feed_requests_table::*;
@@ -503,6 +523,9 @@ pub enum Reducer {
     BatchPatchSubStatus {
         updates: Vec<SubStatusUpdate>,
         actor: String,
+    },
+    BoardOrchestratorTurnCompleted {
+        name: String,
     },
     BurnIdSequence {
         table: String,
@@ -594,10 +617,17 @@ pub enum Reducer {
         group_by_repo: Option<bool>,
         switch: Option<SwitchChange>,
     },
+    EndBoardOrchestratorSession {
+        host: String,
+        died: bool,
+    },
     EndOrchestratorSession {
         id: i64,
         host: String,
         died: bool,
+    },
+    EnsureBoardOrchestrator {
+        host: String,
     },
     EnsureManagedEpics {
         reviews_command: String,
@@ -655,6 +685,9 @@ pub enum Reducer {
         subscriber: String,
         task_id: i64,
     },
+    OpenBoardOrchestrator {
+        host: String,
+    },
     OrchestratorCloseTask {
         task_id: i64,
         host: String,
@@ -693,6 +726,9 @@ pub enum Reducer {
         patch: WorkPackagePatch,
     },
     ProbeGeneratedTaskId,
+    RaiseBoardOrchestratorDownItem {
+        host: String,
+    },
     RaiseOrchestratorDownItem {
         id: i64,
         host: String,
@@ -961,6 +997,10 @@ pub enum Reducer {
         host: String,
         command: String,
     },
+    StartBoardOrchestratorSession {
+        host: String,
+        resumed: bool,
+    },
     StartOrchestratorSession {
         id: i64,
         host: String,
@@ -1051,6 +1091,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::BackfillAgents => "backfill_agents",
             Reducer::BatchDelete { .. } => "batch_delete",
             Reducer::BatchPatchSubStatus { .. } => "batch_patch_sub_status",
+            Reducer::BoardOrchestratorTurnCompleted { .. } => "board_orchestrator_turn_completed",
             Reducer::BurnIdSequence { .. } => "burn_id_sequence",
             Reducer::ChangeEpicNote { .. } => "change_epic_note",
             Reducer::ChangeOrchestratorSettings { .. } => "change_orchestrator_settings",
@@ -1074,7 +1115,9 @@ impl __sdk::Reducer for Reducer {
             Reducer::DeleteTask { .. } => "delete_task",
             Reducer::DeleteWorkPackage { .. } => "delete_work_package",
             Reducer::EditEpic { .. } => "edit_epic",
+            Reducer::EndBoardOrchestratorSession { .. } => "end_board_orchestrator_session",
             Reducer::EndOrchestratorSession { .. } => "end_orchestrator_session",
+            Reducer::EnsureBoardOrchestrator { .. } => "ensure_board_orchestrator",
             Reducer::EnsureManagedEpics { .. } => "ensure_managed_epics",
             Reducer::EnsureOrchestrator { .. } => "ensure_orchestrator",
             Reducer::ExpireBackgroundWait { .. } => "expire_background_wait",
@@ -1088,6 +1131,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::MarkPrLearningsGateShown { .. } => "mark_pr_learnings_gate_shown",
             Reducer::MarkTaskReady { .. } => "mark_task_ready",
             Reducer::MarkTaskSeen { .. } => "mark_task_seen",
+            Reducer::OpenBoardOrchestrator { .. } => "open_board_orchestrator",
             Reducer::OrchestratorCloseTask { .. } => "orchestrator_close_task",
             Reducer::OrchestratorRequestDispatch { .. } => "orchestrator_request_dispatch",
             Reducer::OrchestratorTurnCompleted { .. } => "orchestrator_turn_completed",
@@ -1097,6 +1141,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::PatchTask { .. } => "patch_task",
             Reducer::PatchWorkPackage { .. } => "patch_work_package",
             Reducer::ProbeGeneratedTaskId => "probe_generated_task_id",
+            Reducer::RaiseBoardOrchestratorDownItem { .. } => "raise_board_orchestrator_down_item",
             Reducer::RaiseOrchestratorDownItem { .. } => "raise_orchestrator_down_item",
             Reducer::RaiseWaitingItem { .. } => "raise_waiting_item",
             Reducer::RecordBaseBranch { .. } => "record_base_branch",
@@ -1161,6 +1206,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::SetSchemaVersion { .. } => "set_schema_version",
             Reducer::SetTaskEpic { .. } => "set_task_epic",
             Reducer::SetVerifyCommand { .. } => "set_verify_command",
+            Reducer::StartBoardOrchestratorSession { .. } => "start_board_orchestrator_session",
             Reducer::StartOrchestratorSession { .. } => "start_orchestrator_session",
             Reducer::SubagentClear { .. } => "subagent_clear",
             Reducer::SubagentClearAndVoidPendingStop { .. } => {
@@ -1233,6 +1279,11 @@ Reducer::BatchDelete{
 }             => __sats::bsatn::to_vec(&batch_patch_sub_status_reducer::BatchPatchSubStatusArgs {
                 updates: updates.clone(),
                 actor: actor.clone(),
+}),
+            Reducer::BoardOrchestratorTurnCompleted{
+                name,
+}             => __sats::bsatn::to_vec(&board_orchestrator_turn_completed_reducer::BoardOrchestratorTurnCompletedArgs {
+                name: name.clone(),
 }),
             Reducer::BurnIdSequence{
                 table,
@@ -1392,6 +1443,13 @@ Reducer::ClearReadyMark{
                 group_by_repo: group_by_repo.clone(),
                 switch: switch.clone(),
 }),
+            Reducer::EndBoardOrchestratorSession{
+                host,
+                died,
+}             => __sats::bsatn::to_vec(&end_board_orchestrator_session_reducer::EndBoardOrchestratorSessionArgs {
+                host: host.clone(),
+                died: died.clone(),
+}),
             Reducer::EndOrchestratorSession{
                 id,
                 host,
@@ -1400,6 +1458,11 @@ Reducer::ClearReadyMark{
                 id: id.clone(),
                 host: host.clone(),
                 died: died.clone(),
+}),
+            Reducer::EnsureBoardOrchestrator{
+                host,
+}             => __sats::bsatn::to_vec(&ensure_board_orchestrator_reducer::EnsureBoardOrchestratorArgs {
+                host: host.clone(),
 }),
             Reducer::EnsureManagedEpics{
                 reviews_command,
@@ -1500,6 +1563,11 @@ Reducer::ClearReadyMark{
                 subscriber: subscriber.clone(),
                 task_id: task_id.clone(),
 }),
+            Reducer::OpenBoardOrchestrator{
+                host,
+}             => __sats::bsatn::to_vec(&open_board_orchestrator_reducer::OpenBoardOrchestratorArgs {
+                host: host.clone(),
+}),
             Reducer::OrchestratorCloseTask{
                 task_id,
                 host,
@@ -1568,7 +1636,12 @@ Reducer::ClearReadyMark{
 }),
             Reducer::ProbeGeneratedTaskId => __sats::bsatn::to_vec(&probe_generated_task_id_reducer::ProbeGeneratedTaskIdArgs {
                 }),
-Reducer::RaiseOrchestratorDownItem{
+Reducer::RaiseBoardOrchestratorDownItem{
+                host,
+}             => __sats::bsatn::to_vec(&raise_board_orchestrator_down_item_reducer::RaiseBoardOrchestratorDownItemArgs {
+                host: host.clone(),
+}),
+            Reducer::RaiseOrchestratorDownItem{
                 id,
                 host,
 }             => __sats::bsatn::to_vec(&raise_orchestrator_down_item_reducer::RaiseOrchestratorDownItemArgs {
@@ -2040,6 +2113,13 @@ Reducer::RaiseOrchestratorDownItem{
                 host: host.clone(),
                 command: command.clone(),
 }),
+            Reducer::StartBoardOrchestratorSession{
+                host,
+                resumed,
+}             => __sats::bsatn::to_vec(&start_board_orchestrator_session_reducer::StartBoardOrchestratorSessionArgs {
+                host: host.clone(),
+                resumed: resumed.clone(),
+}),
             Reducer::StartOrchestratorSession{
                 id,
                 host,
@@ -2199,6 +2279,8 @@ pub struct DbUpdate {
     schema_version: __sdk::TableUpdate<SchemaVersion>,
     user_profiles: __sdk::TableUpdate<UserProfile>,
     visible_agents: __sdk::TableUpdate<Agent>,
+    visible_board_log: __sdk::TableUpdate<BoardLogEntry>,
+    visible_board_orchestrators: __sdk::TableUpdate<BoardOrchestrator>,
     visible_dispatch_requests: __sdk::TableUpdate<DispatchRequest>,
     visible_epic_notes: __sdk::TableUpdate<EpicNote>,
     visible_feed_requests: __sdk::TableUpdate<FeedRequest>,
@@ -2275,6 +2357,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "visible_agents" => db_update
                     .visible_agents
                     .append(visible_agents_table::parse_table_update(table_update)?),
+                "visible_board_log" => db_update
+                    .visible_board_log
+                    .append(visible_board_log_table::parse_table_update(table_update)?),
+                "visible_board_orchestrators" => db_update.visible_board_orchestrators.append(
+                    visible_board_orchestrators_table::parse_table_update(table_update)?,
+                ),
                 "visible_dispatch_requests" => db_update.visible_dispatch_requests.append(
                     visible_dispatch_requests_table::parse_table_update(table_update)?,
                 ),
@@ -2394,6 +2482,12 @@ impl __sdk::DbUpdate for DbUpdate {
             cache.apply_diff_to_table::<UnseenTask>("own_unseen_tasks", &self.own_unseen_tasks);
         diff.visible_agents =
             cache.apply_diff_to_table::<Agent>("visible_agents", &self.visible_agents);
+        diff.visible_board_log = cache
+            .apply_diff_to_table::<BoardLogEntry>("visible_board_log", &self.visible_board_log);
+        diff.visible_board_orchestrators = cache.apply_diff_to_table::<BoardOrchestrator>(
+            "visible_board_orchestrators",
+            &self.visible_board_orchestrators,
+        );
         diff.visible_dispatch_requests = cache.apply_diff_to_table::<DispatchRequest>(
             "visible_dispatch_requests",
             &self.visible_dispatch_requests,
@@ -2510,6 +2604,12 @@ impl __sdk::DbUpdate for DbUpdate {
                 "visible_agents" => db_update
                     .visible_agents
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "visible_board_log" => db_update
+                    .visible_board_log
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "visible_board_orchestrators" => db_update
+                    .visible_board_orchestrators
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "visible_dispatch_requests" => db_update
                     .visible_dispatch_requests
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2625,6 +2725,12 @@ impl __sdk::DbUpdate for DbUpdate {
                 "visible_agents" => db_update
                     .visible_agents
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "visible_board_log" => db_update
+                    .visible_board_log
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "visible_board_orchestrators" => db_update
+                    .visible_board_orchestrators
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "visible_dispatch_requests" => db_update
                     .visible_dispatch_requests
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2708,6 +2814,8 @@ pub struct AppliedDiff<'r> {
     schema_version: __sdk::TableAppliedDiff<'r, SchemaVersion>,
     user_profiles: __sdk::TableAppliedDiff<'r, UserProfile>,
     visible_agents: __sdk::TableAppliedDiff<'r, Agent>,
+    visible_board_log: __sdk::TableAppliedDiff<'r, BoardLogEntry>,
+    visible_board_orchestrators: __sdk::TableAppliedDiff<'r, BoardOrchestrator>,
     visible_dispatch_requests: __sdk::TableAppliedDiff<'r, DispatchRequest>,
     visible_epic_notes: __sdk::TableAppliedDiff<'r, EpicNote>,
     visible_feed_requests: __sdk::TableAppliedDiff<'r, FeedRequest>,
@@ -2793,6 +2901,16 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<Agent>(
             "visible_agents",
             &self.visible_agents,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<BoardLogEntry>(
+            "visible_board_log",
+            &self.visible_board_log,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<BoardOrchestrator>(
+            "visible_board_orchestrators",
+            &self.visible_board_orchestrators,
             event,
         );
         callbacks.invoke_table_row_callbacks::<DispatchRequest>(
@@ -3557,6 +3675,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         schema_version_table::register_table(client_cache);
         user_profiles_table::register_table(client_cache);
         visible_agents_table::register_table(client_cache);
+        visible_board_log_table::register_table(client_cache);
+        visible_board_orchestrators_table::register_table(client_cache);
         visible_dispatch_requests_table::register_table(client_cache);
         visible_epic_notes_table::register_table(client_cache);
         visible_feed_requests_table::register_table(client_cache);
@@ -3593,6 +3713,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "schema_version",
         "user_profiles",
         "visible_agents",
+        "visible_board_log",
+        "visible_board_orchestrators",
         "visible_dispatch_requests",
         "visible_epic_notes",
         "visible_feed_requests",

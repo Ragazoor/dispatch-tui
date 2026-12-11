@@ -55,6 +55,7 @@ use super::writes::{DrainReadBack, ReducerCaller, ReducerOutcome};
 
 mod agent_state;
 mod agents;
+mod board_orchestrator;
 mod bookmark;
 mod change_record;
 mod config;
@@ -129,6 +130,8 @@ struct Tables {
     ready_marks: BTreeMap<i64, module::ReadyMark>,
     orchestrators: BTreeMap<i64, module::Orchestrator>,
     orchestrator_log: BTreeMap<i64, module::OrchestratorLogEntry>,
+    board_orchestrators: BTreeMap<i64, module::BoardOrchestrator>,
+    board_log: BTreeMap<i64, module::BoardLogEntry>,
     task_changes: BTreeMap<i64, module::TaskChange>,
     epic_notes: BTreeMap<i64, module::EpicNote>,
     waiting_items: BTreeMap<i64, module::WaitingItem>,
@@ -184,6 +187,8 @@ struct Tables {
     next_agent_id: i64,
     next_orchestrator_id: i64,
     next_log_entry_id: i64,
+    next_board_orchestrator_id: i64,
+    next_board_log_entry_id: i64,
     next_task_change_id: i64,
     next_epic_note_id: i64,
     next_waiting_item_id: i64,
@@ -210,6 +215,8 @@ impl Tables {
             next_agent_id: 1,
             next_orchestrator_id: 1,
             next_log_entry_id: 1,
+            next_board_orchestrator_id: 1,
+            next_board_log_entry_id: 1,
             next_task_change_id: 1,
             next_epic_note_id: 1,
             next_waiting_item_id: 1,
@@ -546,6 +553,38 @@ impl ReducerCaller for MemoryReducerCaller {
         resumed: bool,
     ) -> Result<ReducerOutcome> {
         self.apply_start_orchestrator_session(id, host, resumed)
+    }
+
+    async fn ensure_board_orchestrator(&self, host: String) -> Result<ReducerOutcome> {
+        self.apply_ensure_board_orchestrator(host)
+    }
+
+    async fn start_board_orchestrator_session(
+        &self,
+        host: String,
+        resumed: bool,
+    ) -> Result<ReducerOutcome> {
+        self.apply_start_board_orchestrator_session(host, resumed)
+    }
+
+    async fn end_board_orchestrator_session(
+        &self,
+        host: String,
+        died: bool,
+    ) -> Result<ReducerOutcome> {
+        self.apply_end_board_orchestrator_session(host, died)
+    }
+
+    async fn open_board_orchestrator(&self, host: String) -> Result<ReducerOutcome> {
+        self.apply_open_board_orchestrator(host)
+    }
+
+    async fn board_orchestrator_turn_completed(&self, name: String) -> Result<ReducerOutcome> {
+        self.apply_board_orchestrator_turn_completed(name)
+    }
+
+    async fn raise_board_orchestrator_down_item(&self, host: String) -> Result<ReducerOutcome> {
+        self.apply_raise_board_orchestrator_down_item(host)
     }
 
     async fn orchestrator_request_dispatch(

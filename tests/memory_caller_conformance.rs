@@ -469,6 +469,8 @@ fn session_shape(r: &dispatch_tui::models::SessionRequest) -> SessionShape {
 mod agents;
 #[path = "memory_caller_conformance/archive_records.rs"]
 mod archive_records;
+#[path = "memory_caller_conformance/board_orchestrators.rs"]
+mod board_orchestrators;
 #[path = "memory_caller_conformance/bookmarks.rs"]
 mod bookmarks;
 #[path = "memory_caller_conformance/close_and_managed_epics.rs"]

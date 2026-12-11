@@ -880,6 +880,30 @@ pub trait OrchestratorStore: Send + Sync {
     /// `StartOrchestratorSession`. `resumed`: the board continues the
     /// conversation it last held for the epic.
     async fn start_orchestrator_session(&self, id: i64, host: &str, resumed: bool) -> Result<()>;
+    /// This machine's board orchestrator (`core.allium: BoardOrchestrator`),
+    /// `None` before its first tick; an error when this board holds the row
+    /// but cannot decode it.
+    async fn board_orchestrator_here(&self) -> Result<Option<crate::models::BoardOrchestrator>>;
+    /// The board orchestrator that holds `name`, if this board holds it.
+    async fn board_orchestrator_named(
+        &self,
+        name: &str,
+    ) -> Result<Option<crate::models::BoardOrchestrator>>;
+    /// This machine's board log, oldest first (`core.allium: BoardLogEntry`).
+    async fn board_log_here(&self) -> Vec<crate::models::BoardLogEntry>;
+    /// `BoardRunsItsBoardOrchestrator`'s create, once per host.
+    async fn ensure_board_orchestrator(&self) -> Result<()>;
+    /// `StartBoardOrchestratorSession` on this machine.
+    async fn start_board_orchestrator_session(&self, resumed: bool) -> Result<()>;
+    /// `EndBoardOrchestratorSession` (`died` false) and
+    /// `BoardOrchestratorWindowGone` (`died` true) on this machine.
+    async fn end_board_orchestrator_session(&self, died: bool) -> Result<()>;
+    /// `OperatorOpensTheBoardOrchestrator` on this machine.
+    async fn open_board_orchestrator(&self) -> Result<()>;
+    /// `BoardOrchestratorTurnClearsTheRestartFlag`.
+    async fn board_orchestrator_turn_completed(&self, name: &str) -> Result<()>;
+    /// `BoardOrchestratorThatKeepsDyingWaitsForTheOperator` on this machine.
+    async fn raise_board_orchestrator_down_item(&self) -> Result<()>;
     /// This machine's log of `epic`, oldest first (`core.allium:
     /// OrchestratorLogEntry`; `orchestrators.allium`, O20).
     async fn orchestrator_log_of_epic(

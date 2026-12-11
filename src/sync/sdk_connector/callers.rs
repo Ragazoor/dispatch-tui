@@ -22,20 +22,23 @@ use crate::spacetime::bindings;
 use crate::spacetime::bindings::{
     adopt_repo_path as _, answer_waiting_item as _, apply_learning_verdicts as _,
     archive_stale_learnings as _, batch_delete as _, batch_patch_sub_status as _,
-    change_epic_note as _, change_orchestrator_settings as _, check_deletable as _,
-    claim_dispatch_request as _, claim_feed_request as _, claim_poll_owner as _,
-    claim_session_request as _, clear_ready_mark as _, clear_setting as _, close_task as _,
-    create_epic as _, create_learning as _, create_task as _, create_task_signalled as _,
-    create_work_package as _, create_work_package_with_links as _, delete_epic as _,
-    delete_learning as _, delete_repo_path as _, delete_task as _, delete_work_package as _,
-    edit_epic as _, end_orchestrator_session as _, ensure_managed_epics as _,
-    ensure_orchestrator as _, expire_background_wait as _, fail_interrupted_dispatch_requests as _,
+    board_orchestrator_turn_completed as _, change_epic_note as _,
+    change_orchestrator_settings as _, check_deletable as _, claim_dispatch_request as _,
+    claim_feed_request as _, claim_poll_owner as _, claim_session_request as _,
+    clear_ready_mark as _, clear_setting as _, close_task as _, create_epic as _,
+    create_learning as _, create_task as _, create_task_signalled as _, create_work_package as _,
+    create_work_package_with_links as _, delete_epic as _, delete_learning as _,
+    delete_repo_path as _, delete_task as _, delete_work_package as _, edit_epic as _,
+    end_board_orchestrator_session as _, end_orchestrator_session as _,
+    ensure_board_orchestrator as _, ensure_managed_epics as _, ensure_orchestrator as _,
+    expire_background_wait as _, fail_interrupted_dispatch_requests as _,
     fail_interrupted_session_requests as _, flatten_epic as _, ingest_feed as _,
     link_work_package_item as _, list_archived_tasks as _, mark_agent_crashed as _,
     mark_learnings_sorted as _, mark_pr_learnings_gate_shown as _, mark_task_ready as _,
-    mark_task_seen as _, orchestrator_close_task as _, orchestrator_request_dispatch as _,
-    orchestrator_turn_completed as _, override_poll_owner as _, own_usage_summary as _,
-    patch_epic as _, patch_learning as _, patch_task as _, patch_work_package as _,
+    mark_task_seen as _, open_board_orchestrator as _, orchestrator_close_task as _,
+    orchestrator_request_dispatch as _, orchestrator_turn_completed as _, override_poll_owner as _,
+    own_usage_summary as _, patch_epic as _, patch_learning as _, patch_task as _,
+    patch_work_package as _, raise_board_orchestrator_down_item as _,
     raise_orchestrator_down_item as _, raise_waiting_item as _, read_archived_task as _,
     record_base_branch as _, record_learning_retrieval as _, record_notification as _,
     record_orchestrator_answer as _, record_orchestrator_summary as _,
@@ -49,7 +52,8 @@ use crate::spacetime::bindings::{
     resolve_waiting_item as _, restart_orchestrator as _, save_repo_path as _, save_setting as _,
     set_bookmark as _, set_default_wrap_up_mode as _, set_display_name as _,
     set_epic_group_by_repo as _, set_managed_feed_settings as _, set_task_epic as _,
-    set_verify_command as _, start_orchestrator_session as _, subagent_clear as _,
+    set_verify_command as _, start_board_orchestrator_session as _,
+    start_orchestrator_session as _, subagent_clear as _,
     subagent_clear_and_void_pending_stop as _, subagent_start as _, subagent_stop as _,
     subscribe_to_epic as _, switch_orchestrator_off as _, switch_orchestrator_on as _,
     try_record_stop as _, unlink_work_package_item as _, unsubscribe_from_epic as _,
@@ -331,6 +335,68 @@ impl ReducerCaller for SdkReducerCaller {
             self,
             "the orchestrator row",
             ensure_orchestrator_then(epic.0, host)
+        )
+    }
+
+    async fn ensure_board_orchestrator(&self, host: String) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the board orchestrator row",
+            ensure_board_orchestrator_then(host)
+        )
+    }
+
+    async fn start_board_orchestrator_session(
+        &self,
+        host: String,
+        resumed: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "starting the board orchestrator's session",
+            start_board_orchestrator_session_then(host, resumed)
+        )
+    }
+
+    async fn end_board_orchestrator_session(
+        &self,
+        host: String,
+        died: bool,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "ending the board orchestrator's session",
+            end_board_orchestrator_session_then(host, died)
+        )
+    }
+
+    async fn open_board_orchestrator(&self, host: String) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "opening the board orchestrator",
+            open_board_orchestrator_then(host)
+        )
+    }
+
+    async fn board_orchestrator_turn_completed(
+        &self,
+        name: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the board orchestrator's turn",
+            board_orchestrator_turn_completed_then(name)
+        )
+    }
+
+    async fn raise_board_orchestrator_down_item(
+        &self,
+        host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "the down board orchestrator's item",
+            raise_board_orchestrator_down_item_then(host)
         )
     }
 

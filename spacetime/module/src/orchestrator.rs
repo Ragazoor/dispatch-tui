@@ -15,10 +15,12 @@ pub fn orchestrator_window_name(row: &Orchestrator) -> String {
     row.name.clone()
 }
 
-/// Whether an agent or an orchestrator holds `name`
+/// Whether an agent, an orchestrator or a board orchestrator holds `name`
 /// (`OrchestratorNamesAreUnique`, `AgentNamesAreUnique`).
 pub fn name_taken(r: &impl StoreReads, name: &str) -> bool {
-    r.agent_named(name) || r.orchestrator_named(name).is_some()
+    r.agent_named(name)
+        || r.orchestrator_named(name).is_some()
+        || r.board_orchestrator_named(name).is_some()
 }
 
 /// `BoardRunsItsOrchestrators`'s create: the row to insert for `epic_id` on

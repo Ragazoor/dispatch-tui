@@ -28,6 +28,8 @@ struct Store {
     log: Vec<OrchestratorLogEntry>,
     notes: Vec<EpicNote>,
     items: Vec<WaitingItem>,
+    boards: Vec<BoardOrchestrator>,
+    board_log: Vec<BoardLogEntry>,
 }
 
 fn keep<T: Clone>(rows: &[T], f: impl Fn(&T) -> bool) -> Vec<T> {
@@ -124,6 +126,15 @@ impl StoreReads for Store {
     }
     fn log_of_epic(&self, epic: i64) -> Vec<OrchestratorLogEntry> {
         keep(&self.log, |e| e.epic_id == epic)
+    }
+    fn board_orchestrator_of(&self, host: &str) -> Option<BoardOrchestrator> {
+        self.boards.iter().find(|b| b.host == host).cloned()
+    }
+    fn board_orchestrator_named(&self, name: &str) -> Option<BoardOrchestrator> {
+        self.boards.iter().find(|b| b.name == name).cloned()
+    }
+    fn board_log_of(&self, host: &str) -> Vec<BoardLogEntry> {
+        keep(&self.board_log, |e| e.host == host)
     }
     fn note(&self, id: i64) -> Option<EpicNote> {
         self.notes.iter().find(|n| n.id == id).cloned()
@@ -827,4 +838,111 @@ fn a_board_orchestrators_own_item_reaches_its_machines_owner_only() {
     assert_eq!(ids("ann"), vec![1]);
     assert_eq!(ids("bob"), vec![2]);
     assert!(ids("carol").is_empty());
+}
+
+fn board(id: i64, host: &str, name: &str) -> BoardOrchestrator {
+    BoardOrchestrator {
+        id,
+        host: host.into(),
+        name: name.into(),
+        tmux_window: String::new(),
+        started_at: String::new(),
+        restarted_once: false,
+        session_died: false,
+        last_turn_at: String::new(),
+        operator_opened: false,
+    }
+}
+
+fn two_owners() -> Vec<Host> {
+    vec![
+        Host {
+            id: "ann-laptop".into(),
+            owner: "ann".into(),
+            label: String::new(),
+        },
+        Host {
+            id: "bob-laptop".into(),
+            owner: "bob".into(),
+            label: String::new(),
+        },
+    ]
+}
+
+/// A board orchestrator and its log reach the owner of its machine only
+/// (`core.allium: BoardOrchestrator`, `BoardLogEntry`).
+#[test]
+fn a_board_orchestrator_and_its_log_reach_its_machines_owner_only() {
+    let store = Store {
+        hosts: two_owners(),
+        boards: vec![board(1, "ann-laptop", "ines"), board(2, "bob-laptop", "omar")],
+        board_log: vec![
+            board_log_entry("ann-laptop", BOARD_LOG_SESSION, 0, 0, "session started"),
+            board_log_entry("bob-laptop", BOARD_LOG_SESSION, 0, 0, "session started"),
+        ],
+        ..Store::default()
+    };
+    let names = |who: &str| -> Vec<String> {
+        board_orchestrators_of_owned(&store, who)
+            .into_iter()
+            .map(|b| b.name)
+            .collect()
+    };
+    assert_eq!(names("ann"), vec!["ines".to_string()]);
+    assert_eq!(names("bob"), vec!["omar".to_string()]);
+    assert!(names("carol").is_empty());
+    let hosts = |who: &str| -> Vec<String> {
+        board_log_of_owned(&store, who).into_iter().map(|e| e.host).collect()
+    };
+    assert_eq!(hosts("ann"), vec!["ann-laptop".to_string()]);
+    assert!(hosts("carol").is_empty());
+}
+
+/// `OrchestratorNamesAreUnique`: a board orchestrator's name is taken for
+/// every other agent and orchestrator.
+#[test]
+fn a_board_orchestrators_name_is_taken() {
+    let store = Store {
+        boards: vec![board(1, "ann-laptop", "ines")],
+        ..Store::default()
+    };
+    assert!(name_taken(&store, "ines"));
+    assert!(!name_taken(&store, "omar"));
+}
+
+#[test]
+fn a_hosts_second_board_orchestrator_is_not_created() {
+    let store = Store {
+        boards: vec![board(1, "ann-laptop", "ines")],
+        ..Store::default()
+    };
+    assert_eq!(check_ensure_board_orchestrator(&store, "ann-laptop", 0), Ok(None));
+    let new = check_ensure_board_orchestrator(&store, "bob-laptop", 0)
+        .unwrap()
+        .expect("a row for the new host");
+    assert_ne!(new.name, "ines");
+    assert!(check_ensure_board_orchestrator(&store, " ", 0).is_err());
+}
+
+/// B31's down item is told apart from the machine's other own items by its
+/// fixed text and its having no options.
+#[test]
+fn only_the_down_item_counts_as_the_down_item() {
+    let down = WaitingItem {
+        about: BOARD_DOWN_ABOUT.into(),
+        ..own_item(1, "ann-laptop")
+    };
+    assert!(is_open_board_down_item(&down, "ann-laptop"));
+    assert!(!is_open_board_down_item(&down, "bob-laptop"));
+    assert!(!is_open_board_down_item(&own_item(2, "ann-laptop"), "ann-laptop"));
+    let resolved = WaitingItem {
+        resolved_at: "2026-12-11T00:00:00Z".into(),
+        ..down.clone()
+    };
+    assert!(!is_open_board_down_item(&resolved, "ann-laptop"));
+    let with_options = WaitingItem {
+        options: Some(Vec::new()),
+        ..down
+    };
+    assert!(!is_open_board_down_item(&with_options, "ann-laptop"));
 }

@@ -119,6 +119,21 @@ impl StoreReads for Tables {
             e.epic_id == epic_id
         })
     }
+    fn board_orchestrator_of(&self, host: &str) -> Option<module::BoardOrchestrator> {
+        self.board_orchestrators
+            .values()
+            .find(|b| b.host == host)
+            .cloned()
+    }
+    fn board_orchestrator_named(&self, name: &str) -> Option<module::BoardOrchestrator> {
+        self.board_orchestrators
+            .values()
+            .find(|b| b.name == name)
+            .cloned()
+    }
+    fn board_log_of(&self, host: &str) -> Vec<module::BoardLogEntry> {
+        keep(self.board_log.values().cloned(), |e| e.host == host)
+    }
     fn note(&self, id: i64) -> Option<module::EpicNote> {
         self.epic_notes.get(&id).cloned()
     }
@@ -247,6 +262,14 @@ impl MemoryReducerCaller {
                 .map(|o| o.id)
                 .collect()),
             "visible_orchestrator_log" => ids(module::orchestrator_log_of_held(t, who)
+                .iter()
+                .map(|e| e.id)
+                .collect()),
+            "visible_board_orchestrators" => ids(module::board_orchestrators_of_owned(t, who)
+                .iter()
+                .map(|b| b.id)
+                .collect()),
+            "visible_board_log" => ids(module::board_log_of_owned(t, who)
                 .iter()
                 .map(|e| e.id)
                 .collect()),

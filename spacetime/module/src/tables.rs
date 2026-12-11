@@ -955,6 +955,48 @@ pub struct OrchestratorLogEntry {
     pub trouble: String,
 }
 
+/// The board orchestrator of one machine (`core.allium: BoardOrchestrator`;
+/// `board-orchestrator.allium`, B1). One row per host. Not in the snapshot
+/// (`spacetime-seed.allium`). Every optional column is `""` for absent, as
+/// on [`Orchestrator`].
+#[spacetimedb::table(accessor = board_orchestrators)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoardOrchestrator {
+    #[primary_key]
+    #[auto_inc]
+    pub id: i64,
+    #[unique]
+    pub host: String,
+    /// No agent, orchestrator or other board orchestrator holds it
+    /// (`OrchestratorNamesAreUnique`).
+    #[unique]
+    pub name: String,
+    pub tmux_window: String,
+    pub started_at: String,
+    pub restarted_once: bool,
+    pub session_died: bool,
+    pub last_turn_at: String,
+    pub operator_opened: bool,
+}
+
+/// One line of a machine's board orchestrator's log (`core.allium:
+/// BoardLogEntry`). Append-only. Not in the snapshot. `item_id` and
+/// `epic_id` are `0` for none.
+#[spacetimedb::table(accessor = board_log)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoardLogEntry {
+    #[primary_key]
+    #[auto_inc]
+    pub id: i64,
+    #[index(btree)]
+    pub host: String,
+    pub at: String,
+    pub kind: String,
+    pub item_id: i64,
+    pub epic_id: i64,
+    pub text: String,
+}
+
 /// A note an epic's orchestrator keeps (`core.allium: EpicNote`). Not in the
 /// snapshot (`spacetime-seed.allium`).
 #[spacetimedb::table(accessor = epic_notes)]

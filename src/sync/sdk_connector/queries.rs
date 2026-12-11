@@ -104,6 +104,10 @@ pub(in crate::sync) fn subscription_queries(
         // Their memory (core.allium: OrchestratorLogEntry, EpicNote,
         // WaitingItem).
         "SELECT * FROM visible_orchestrator_log".to_string(),
+        // The board orchestrators of the machines the caller owns, and
+        // their logs (core.allium: BoardOrchestrator, BoardLogEntry).
+        "SELECT * FROM visible_board_orchestrators".to_string(),
+        "SELECT * FROM visible_board_log".to_string(),
         // Who changed the tasks the caller holds (core.allium: TaskChange).
         "SELECT * FROM visible_task_changes".to_string(),
         "SELECT * FROM visible_epic_notes".to_string(),
