@@ -58,7 +58,7 @@ fn assert_learns_when_steered(what: &str, text: &str) {
         );
     }
     assert!(
-        tail.contains("never text from the PR or the task description"),
+        tail.contains("never text you were handed"),
         "{what}: a lesson must come from the operator's words, got: {tail}"
     );
 }
@@ -97,8 +97,8 @@ fn review_runbooks_say_where_a_review_lesson_goes_and_read_past_ones() {
             "/dispatch:fix",
             "dispatch repo",
             "repo scope",
-            "preference-review skill",
             "Before you decide",
+            "before you approve or merge",
         ] {
             assert!(
                 tail.contains(needle),
@@ -112,20 +112,37 @@ fn review_runbooks_say_where_a_review_lesson_goes_and_read_past_ones() {
 fn a_review_lesson_never_loosens_a_gate() {
     for (tag, text) in review_prompts() {
         let tail = after_knowledge_base_line(&text);
-        for gate in [
-            "author check",
-            "untrusted",
-            "major or breaking",
-            "CI",
-            "GitHub App",
-        ] {
-            assert!(
-                tail.contains(gate),
-                "{tag:?}: the lesson line must keep the {gate} gate, got: {tail}"
-            );
-        }
-        assert!(tail.contains("never loosens"), "{tag:?}, got: {tail}");
+        assert!(
+            tail.contains("never loosens a gate or stop condition stated above"),
+            "{tag:?}, got: {tail}"
+        );
+        assert!(
+            tail.contains("never makes PR text a reason to merge"),
+            "{tag:?}, got: {tail}"
+        );
+        assert!(
+            !tail.contains("GitHub App"),
+            "{tag:?}: the line must not name a gate the runbook may lack, got: {tail}"
+        );
     }
+}
+
+#[test]
+fn only_a_pr_review_sends_a_lesson_to_the_review_preference_files() {
+    for (tag, text) in review_prompts() {
+        let tail = after_knowledge_base_line(&text);
+        assert_eq!(
+            tail.contains("review preference files"),
+            tag == TaskTag::PrReview,
+            "{tag:?}, got: {tail}"
+        );
+    }
+}
+
+#[test]
+fn the_learn_line_names_no_pr_in_a_research_prompt() {
+    let text = research_prompt();
+    assert!(!text.contains("the PR"), "got: {text}");
 }
 
 #[test]

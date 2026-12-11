@@ -167,7 +167,7 @@ fn the_release_runbook_trailing_block_is_the_knowledge_base_and_learn_lines() {
     let trailing = [
         learning_tools_instruction(),
         learn_when_steered_instruction(),
-        review_lesson_instruction(),
+        &review_lesson_instruction(TaskTag::ReleasePlease),
     ]
     .join("\n\n");
     assert!(
@@ -226,7 +226,7 @@ fn the_release_runbook_ignores_an_attached_plan() {
         "the release runbook must still render with a plan, got: {text}"
     );
     assert!(
-        text.ends_with(review_lesson_instruction()),
+        text.ends_with(&review_lesson_instruction(TaskTag::ReleasePlease)),
         "and the trailing block stays trimmed, got: {text}"
     );
 }

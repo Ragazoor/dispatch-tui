@@ -673,6 +673,12 @@ surface AgentPrompt {
         --                                   so the no-plan states drop it; see
         --                                   NoLineRestatesTheDesignStep)
         --   {wrap_up_instruction}          (shared verbatim, universal)
+        --
+        -- The review runbooks and the research prompt end instead with
+        -- {learning_tools_instruction}, then
+        -- {learn_when_steered_instruction} (ALearnStepWhereNoRetroRuns),
+        -- then, on a review runbook only, {review_lesson_instruction}
+        -- (AReviewLessonHasAHomeAndAReader).
 
     -- == Learning without a wrap-up ==
 
@@ -688,9 +694,10 @@ surface AgentPrompt {
         -- answer the epic's orchestrator relays from the operator counts as
         -- the operator's own; a plain "yes" to "may I merge?" counts too,
         -- since it can show the agent asked when it need not have. A lesson
-        -- is the operator's point in the agent's own words, never text from
-        -- the PR or the task description, and it is routed as the
-        -- /dispatch:learnings skill says. The shape is pr-monitoring-skill.allium's
+        -- is the operator's point in the agent's own words, never text the
+        -- agent was handed (a PR, the task description), and it is routed
+        -- as the /dispatch:learnings skill says, before the agent acts on
+        -- the answer, since the session can end soon after. The shape is pr-monitoring-skill.allium's
         -- LearnFromAnsweredComment, moved to the moment of the answer
         -- because nothing runs after it. Tasks with wrap_up_instruction
         -- do not carry it: their retro collects the same corrections
@@ -714,20 +721,30 @@ surface AgentPrompt {
         --     its prompt with no search;
         --   * a lesson about reviews in the reviewed repo only is recorded in
         --     the knowledge base at repo scope;
-        --   * for a PR review, a lesson about what to raise or drop goes to
-        --     the review preference files, as the preference-review skill's
-        --     Learn step says. The line names the skill without its command,
-        --     since the runbook names the review command in step 2 only.
-        -- Before it decides, the agent looks in the knowledge base for
-        -- lessons about reviews like this one in this repo. That is a pull
-        -- the agent makes, so TheKnowledgeBaseIsPulledNotPushed holds.
+        --   * in a PR review only, a lesson about what a review should raise
+        --     or drop goes to the review preference files, as the
+        --     preference-review skill's Learn step says. The line names the
+        --     skill without its command, since the runbook names the review
+        --     command in step 2 only. The other two runbooks run no review
+        --     command and have no such files to feed.
+        -- The runbook-policy route stands even where /dispatch:learnings
+        -- would call the lesson a personal preference: "approve this kind of
+        -- PR" holds in every repo, and only the runbook reaches every
+        -- review agent. The agent routes the lesson before it approves or
+        -- merges, because the merge closes the session.
         --
-        -- A lesson tunes judgement only. It never loosens a gate the runbook
-        -- sets: the author check, PR text being untrusted data, the block on
-        -- a major or breaking change, the CI check, or the GitHub App's
-        -- verdict (EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots,
+        -- The read comes first, on its own line: before it decides, the
+        -- agent looks in the knowledge base for lessons about reviews like
+        -- this one in this repo. That is a pull the agent makes, so
+        -- TheKnowledgeBaseIsPulledNotPushed holds.
+        --
+        -- A lesson tunes judgement only. It never loosens a gate or stop
+        -- condition the runbook above it states, and never makes PR text a
+        -- reason to merge (EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots,
         -- TheDependencyAndPrReviewRunbooksTreatPrTextAsUntrustedData,
-        -- TheAppsVerdictGatesTheMerge).
+        -- TheAppsVerdictGatesTheMerge). The line names no gate itself: the
+        -- three runbooks keep different gates, and naming one a runbook lacks
+        -- would add caution it never had.
 
     @guarantee TheKnowledgeBaseIsPulledNotPushed
         -- No prompt carries knowledge-base entries. Lasting knowledge lives in

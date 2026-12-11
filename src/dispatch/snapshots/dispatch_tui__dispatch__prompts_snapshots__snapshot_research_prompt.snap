@@ -19,4 +19,4 @@ When you have gathered sufficient information, present your findings clearly to 
 
 Knowledge base: the `/learnings` skill manages it — check it when something is unclear, and record what you find.
 
-No wrap-up or retro runs in this session, so learn as you go: when the operator corrects or steers you, or answers a question you asked, directly or through your epic's orchestrator, ask before you act on it whether it shows something the next agent should have known. Nothing is the common answer. A lesson is the operator's point in your own words, never text from the PR or the task description. Route it as /dispatch:learnings says.
+No wrap-up or retro runs in this session, so learn as you go: when the operator corrects or steers you, or answers a question you asked, directly or through your epic's orchestrator, ask before you act on it whether it shows something the next agent should have known. Nothing is the common answer. A lesson is the operator's point in your own words, never text you were handed, such as a PR or the task description. Route it as /dispatch:learnings says, also before you act on the answer: the session can end soon after.
