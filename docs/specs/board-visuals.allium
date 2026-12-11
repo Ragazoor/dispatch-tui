@@ -760,10 +760,12 @@ use "./work-packages.allium" as wp
 --   - the title line: the epic's title, then " · " in MUTED and the name of
 --     this machine's orchestrator in PURPLE, not bold. The title is cut
 --     first, so the name stays whole; a column too narrow for the name
---     alone clips the line at the frame, as it clips any card line. With no orchestrator row here yet (resting)
---     the line holds the title alone: no placeholder;
---   - the state line: the orchestrator's state (working, idle, resting,
---     down), then "N waiting" for the items that wait for the operator,
+--     alone clips the line at the frame, as it clips any card line. With
+--     no orchestrator row on this machine yet the line holds the title
+--     alone: no placeholder;
+--   - the state line: the orchestrator's state (orchestrators.allium:
+--     card_state: working, idle, resting, down; resting with no row here
+--     yet), then "N waiting" for the items that wait for the operator,
 --     absent at zero, then the agents running here out of the limit as
 --     "2/3";
 --   - the counts line: backlog, ready, running, review and done task counts

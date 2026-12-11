@@ -2182,9 +2182,11 @@ surface OrchestratorHeader {
         -- "orchestrator <name> · <state> · <start rule> · <running>/<limit>"
         -- for this machine's orchestrator of the covering epic, then
         -- "· <n> waiting" when items are open. The state is working, idle,
-        -- resting or down, as epic_search says it; down is drawn as an
-        -- alarm, like crashed. With no row on this machine yet it reads
-        -- "orchestrator: resting". In a sub-epic's view it names the epic
+        -- resting, hidden or down (orchestrators.allium: card_state), as
+        -- epic_search says it; down is drawn as an alarm, like crashed.
+        -- With no row on this machine yet "orchestrator: resting" stands in
+        -- for the name and the state, and the rest of the row follows as
+        -- with one. In a sub-epic's view it names the epic
         -- the orchestrator covers from.
 
     @guarantee ThenItemsThenLog

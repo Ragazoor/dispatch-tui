@@ -538,6 +538,30 @@ fn the_orchestrator_key_opens_its_window() {
 }
 
 #[test]
+fn space_and_the_orchestrator_key_open_nothing_with_no_row_here() {
+    let board = OrchestrationBoard {
+        orchestrations: vec![switch(10)],
+        ..OrchestrationBoard::default()
+    };
+    let mut app = orchestrator_app(
+        vec![epic_task(1, 10, TaskStatus::Backlog)],
+        vec![make_epic_with_title(10, "Payments")],
+        board,
+    );
+    for code in [KeyCode::Char(' '), KeyCode::Char('O')] {
+        on_first_card(&mut app);
+        app.status.message = None;
+        let cmds = key(&mut app, code);
+        assert!(cmds.is_empty(), "{code:?}: {cmds:?}");
+        let msg = app.status.message.clone().unwrap_or_default();
+        assert!(
+            msg.contains("has not started on this machine yet"),
+            "{code:?}: {msg}"
+        );
+    }
+}
+
+#[test]
 fn the_edit_key_opens_the_epics_edit_form() {
     let mut app = orchestrator_app(vec![], vec![make_epic(10)], on_ten());
     on_first_card(&mut app);

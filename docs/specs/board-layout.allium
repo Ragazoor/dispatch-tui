@@ -924,8 +924,10 @@ given {
 --     one the repo filter does not admit (BoardView.epic_admitted).
 --   - The search narrows the cards by the epic's own title or id
 --     (own_match), and nothing else: a task's match does not keep a card.
---   - An orchestrated epic whose orchestrator has no row on this machine yet
---     shows as resting.
+--   - The card stands for the epic's switch, not for an orchestrator row: an
+--     orchestrated epic whose orchestrator has no row on this machine yet
+--     has its card all the same, and it reads resting
+--     (orchestrators.allium: card_state).
 --   - Within a column the cards follow the epics' card order: sort_order,
 --     else id. The columns have no sections.
 --

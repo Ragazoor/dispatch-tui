@@ -312,6 +312,16 @@ config {
 --            showing the epic again makes it wanted. Not "paused", which
 --            already names a detached task agent's state.
 --   down:    a session is wanted and none is live.
+-- card_state(orchestration, host), what the operator sees on host of an
+-- orchestrated epic's orchestrator, on its card (OrchestratorView) and in its
+-- epic view's header (epics.allium: OrchestratorHeader):
+-- orchestrator_state of the core/Orchestrator of orchestration on host, or
+-- resting while that machine has no such row, whatever the epic's work. The
+-- row comes with the first tick that finds the epic needs a session
+-- (BoardRunsItsOrchestrators), so until then the epic reads resting.
+-- orchestrator_column(epic, host): the column of the epic's orchestrator
+-- card on host (OrchestratorView: EpicCardInOrchestratorView). It reads the
+-- epic and the machine, never the row, so a card with no row here has one.
 
 ------------------------------------------------------------
 -- Rules
@@ -1659,21 +1669,24 @@ surface OrchestratorMcpTools {
 surface OrchestratorView {
     facing user: core/Operator
 
-    context orchestrator: core/Orchestrator
+    -- One card per switch, with or without this machine's row of it.
+    context orchestration: core/EpicOrchestration
 
-    let epic = orchestrator.epic
+    let epic = orchestration.epic
+    let host = core/local_host()
+    let orchestrator = core/Orchestrator{orchestration: orchestration, host: host}
     let open_items = core/WaitingItems where epic = epic and is_open
-    let state = orchestrator_state(orchestrator)
-    let column = orchestrator_column(orchestrator)
+    let state = card_state(orchestration, host)
+    let column = orchestrator_column(epic, host)
 
     exposes:
         epic.title
-        orchestrator.name
+        orchestrator.name when exists orchestrator
         state
         column
         open_items.count
-        running_here(epic, orchestrator.host).count
-        orchestrator.orchestration.limit
+        running_here(epic, host).count
+        orchestration.limit
 
     @guarantee LensOrder
         -- Tab steps flat, flat and active only, orchestrators, and wraps;
@@ -1686,10 +1699,12 @@ surface OrchestratorView {
         -- shows in every view.
 
     @guarantee OneCardPerOrchestratedEpic
-        -- The view holds one card for each orchestrated epic the board
-        -- filter admits, for this machine's orchestrator, and nothing else:
+        -- The view holds one card for each orchestrated epic (each switch)
+        -- the board filter admits, standing for this machine's orchestrator
+        -- of it, and nothing else:
         -- no task cards and no other epics. An orchestrated epic whose
-        -- orchestrator has no row here yet shows as resting. The search
+        -- orchestrator has no row here yet has its card all the same, and
+        -- its state reads resting (card_state). The search
         -- narrows the cards by the epic's own title or id, nothing else
         -- (board-layout.allium: BoardView.orchestrator_cards). Within a
         -- column the cards follow the epics' card order, with no sections.
@@ -1706,8 +1721,9 @@ surface OrchestratorView {
     @guarantee CardAnswersDoINeedToLook
         -- Title, and beside it the orchestrator's agent name, so the operator
         -- knows which session the card stands for; with no row here yet
-        -- there is no name and the title stands alone. State (working,
-        -- idle, resting, down); the count of items
+        -- there is no name and the title stands alone. State (card_state:
+        -- working, idle, resting, down; a hidden epic draws no card); the
+        -- count of items
         -- that wait for the operator, the loudest thing on the card and
         -- absent at zero; agents running out of the limit, as "2/3"; task
         -- counts for backlog, ready, running, review and done; the newest
@@ -1717,7 +1733,9 @@ surface OrchestratorView {
         -- Enter opens the epic view, flattened, with the epic's tasks.
         -- Space opens the orchestrator's window, as Space on a task card
         -- goes to the task's agent; the orchestrator key does the same,
-        -- as OrchestratorKey does in the epic view. The edit key opens the
+        -- as OrchestratorKey does in the epic view. With no row here yet
+        -- both open nothing and say the orchestrator has not started on
+        -- this machine. The edit key opens the
         -- epic's edit form, where the switch, the start rule and the limit
         -- live. The delete key deletes the epic as on an epic card
         -- (epics.allium: ConfirmDeleteEpic, DeleteEpic), which switches its

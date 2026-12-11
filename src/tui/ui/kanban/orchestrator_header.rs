@@ -15,7 +15,7 @@ use crate::tui::App;
 pub(super) struct OrchestratorSummary<'a> {
     /// This machine's orchestrator, `None` before it has a row here.
     pub(super) orchestrator: Option<&'a Orchestrator>,
-    /// `orchestrators.allium: orchestrator_state`; resting with no row.
+    /// `orchestrators.allium: card_state`.
     pub(super) state: &'static str,
     /// The epic's subtree tasks.
     pub(super) subtree: Vec<&'a Task>,
