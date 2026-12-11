@@ -357,9 +357,28 @@ impl App {
             }
         }
         let count = self.select.tasks.len() + self.select.epics.len();
+        let doomed: std::collections::HashSet<crate::models::EpicId> = self
+            .select
+            .epics
+            .iter()
+            .flat_map(|id| crate::models::descendant_epic_ids(*id, &self.board.epics))
+            .collect();
+        let not_done = self
+            .board
+            .tasks
+            .iter()
+            .filter(|t| t.status != crate::models::TaskStatus::Done)
+            .filter(|t| t.epic_id.is_some_and(|e| doomed.contains(&e)))
+            .count();
+        let what = if not_done == 0 {
+            String::new()
+        } else {
+            format!(" ({not_done} task(s) not done)")
+        };
         self.input.mode = InputMode::ConfirmBatchDelete;
         let keys = self.yes_no(crate::keybindings::KeyNamespace::BoardConfirmBatchDelete);
-        self.status.set(format!("Delete {count} items? {keys}"));
+        self.status
+            .set(format!("Delete {count} items{what}? {keys}"));
         vec![]
     }
 

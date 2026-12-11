@@ -489,8 +489,11 @@ rule DeleteEpic {
         -- its history stays readable after the epic is gone.
         --
         -- NO STATUS GUARD. The subtree's tasks go whatever their status:
-        -- backlog, running with a live agent, review or done. Their agents'
-        -- windows, worktrees and branches are torn down as for done ones.
+        -- backlog, running with a live agent, review or done. The deleting
+        -- board tears down the windows, worktrees and branches of the tasks
+        -- it sees, as for done ones. A live agent the board does not see (on
+        -- another host, or in a row it cannot decode) loses its row but keeps
+        -- its window and worktree on that host until someone closes them.
         -- A task this board cannot decode goes too: the store deletes the
         -- whole subtree over its own rows. The y/n prompt
         -- (ConfirmDeleteEpic) is the safety step, and it names how many

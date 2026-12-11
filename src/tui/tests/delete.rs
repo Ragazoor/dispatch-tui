@@ -568,6 +568,24 @@ fn batch_delete_with_an_epic_holding_unfinished_work_deletes_it() {
     assert!(app.board.tasks.is_empty());
 }
 
+/// The batch prompt names the unfinished work its epics take
+/// (`tasks.allium: BatchDelete`).
+#[test]
+fn batch_prompt_counts_the_unfinished_tasks_of_its_epics() {
+    let mut app = app_with_nested_epic(Some(task_in(3, TaskStatus::Running, 20)));
+    app.board.tasks.push(make_task(5, TaskStatus::Done));
+    select(&mut app, &[5], &[10]);
+
+    press(&mut app, 'x');
+
+    assert_eq!(app.input.mode, InputMode::ConfirmBatchDelete);
+    assert!(
+        status_message(&app).starts_with("Delete 2 items (1 task(s) not done)? "),
+        "got {:?}",
+        status_message(&app)
+    );
+}
+
 // --- Board layout: no Archive edge column -------------------------------------
 
 /// board-layout.allium: "At nav index 4 (Done), l/Right is a no-op (already at

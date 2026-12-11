@@ -875,6 +875,71 @@ fn memory_caller_enforces_the_same_data_rules_as_the_real_reducers() {
         assert_eq!(blocked.blockers.len(), 1, "{blocked:?}");
         assert_eq!(blocked.blockers[0].status, "review");
 
+        // -- DeleteEpic has no status guard; BatchDelete takes a task selected
+        // inside a selected epic whatever its status --------------------------
+        for batch in [false, true] {
+            let root = real.create_epic(owned_epic(0)).await.unwrap().0;
+            mem.align_next_epic_id(root);
+            assert_eq!(mem.create_epic(owned_epic(0)).await.unwrap().0, root);
+            wait_for!(rows_real.epic(EpicId(root)).is_some());
+            let task = bindings::Task {
+                title: "not done".into(),
+                created_by: identity.clone(),
+                ..blank_task_in_epic(root)
+            };
+            let id = real
+                .create_task(task.clone(), "operator".to_string())
+                .await
+                .unwrap();
+            wait_for!(rows_real.task(id).is_some());
+            mem.align_next_task_id(id.0);
+            assert_eq!(
+                mem.create_task(task, "operator".to_string()).await.unwrap(),
+                id
+            );
+            let (tasks, epics) = (if batch { vec![id] } else { vec![] }, vec![EpicId(root)]);
+            let real_check = real
+                .check_deletable(tasks.clone(), epics.clone())
+                .await
+                .unwrap();
+            assert_eq!(
+                real_check,
+                mem.check_deletable(tasks.clone(), epics.clone())
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                real_check.blockers.is_empty() && real_check.refusal.is_none(),
+                "{real_check:?}"
+            );
+            if batch {
+                real.batch_delete(tasks.clone(), epics.clone())
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+                mem.batch_delete(tasks, epics)
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+            } else {
+                real.delete_epic(EpicId(root))
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+                mem.delete_epic(EpicId(root))
+                    .await
+                    .unwrap()
+                    .applied()
+                    .unwrap();
+            }
+            wait_for!(rows_real.task(id).is_none());
+            same_task(id.0);
+            same_epic(root);
+        }
+
         // -- UniqueFeedRolePerParent / UniqueRepoGroupPerParent -----------------
         let role_epic = |feed_role: &str| bindings::Epic {
             parent_epic_id: deep_root,

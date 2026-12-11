@@ -2123,8 +2123,9 @@ rule DeleteTask {
         -- Outside that race, "no side effects on refusal" holds in full.
         -- DeleteEpic (epics.allium) and BatchDelete do NOT run a pre-check
         -- ahead of their teardowns: they delete FIRST, and tear down only what
-        -- the delete removed, so a refused delete tears nothing down and an
-        -- agent another board started in the meantime is never killed.
+        -- the delete removed, so a refused delete tears nothing down. An
+        -- accepted one takes every task of a selected epic's subtree, live
+        -- agents included (epics.allium: DeleteEpic).
         --
         -- The delete is GATED on the teardown (TaskTeardown:
         -- WorktreeReleaseIsGated): if the worktree could not be removed, the
@@ -2188,7 +2189,7 @@ rule BatchDelete {
     -- by the batch_delete reducer and by the pre-check (the store's
     -- check_deletable), before any teardown.
     let all_pass =
-        tasks.all(t => t.status = done)
+        tasks.all(t => t.status = done or epics.any(e => t in e.subtree_tasks))
         and epics.all(e => subtree_depth(e) <= core/config.max_epic_depth)
 
     ensures:
@@ -2215,7 +2216,9 @@ rule BatchDelete {
     @guidance
         -- Raised by [x] when the selection holds an epic, or when it is tasks
         -- that are all in Done (DeleteKeyRouting on the Board surface). Shows
-        -- a count-based y/n confirmation first.
+        -- a count-based y/n confirmation first, which names how many tasks of
+        -- the selected epics' subtrees are not done, e.g.
+        --     Delete 3 items (2 task(s) not done)? [y/n]
         --
         -- No partial batches. Delete is permanent, so a batch that deleted
         -- "the ones that qualified" would leave the user to work out which
@@ -3074,7 +3077,8 @@ surface Board {
         OperatorKeyHandled(viewer, task)
 
         -- DeleteKeyRouting. [x] completes or deletes, by what is selected,
-        -- so a live task is never deleted in one step. The guards read the
+        -- so a live task selected on its own is never deleted in one step;
+        -- an epic is deleted with its live tasks after its prompt. The guards read the
         -- board's view; DeleteTask, DeleteTaskRefused and BatchDelete
         -- re-read the store's true rows before anything is torn down.
         --   * one task not in Done -> ConfirmDone (also a forward move out
