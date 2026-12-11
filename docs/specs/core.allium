@@ -218,6 +218,12 @@ enum StartRule { marked_only | everything }
 -- Who set a ready mark.
 enum ReadyMarker { operator | agent }
 
+-- Who answered a WaitingItem (board-orchestrator.allium, B4, B25): the
+-- operator on the board or from their own session; the board orchestrator
+-- under a rule it cites; or the operator in the board orchestrator's
+-- AskUserQuestion dialog, which the board orchestrator records.
+enum AnsweredBy { operator | board_orchestrator | operator_in_board_chat }
+
 -- What an orchestrator's log entry records (orchestrators.allium, O13).
 enum LogEntryKind {
     started_task     -- it asked for a task to be started
@@ -748,12 +754,14 @@ entity EpicNote {
 
 -- WaitingItem: something that waits for the operator (orchestrators.allium,
 -- O1). Raised by the orchestrator (OrchestratorPassesOnToTheOperator) and by
--- the board for an orchestrator that keeps dying; answered by the operator
+-- the board for an orchestrator that keeps dying; an item with no epic is
+-- the board orchestrator's own (board-orchestrator.allium, B3). Answered by
+-- the operator, or by the board orchestrator under a cited rule
 -- (OperatorAnswersAWaitingItem); open until resolved (WaitingItemResolved),
 -- and resolved by the store when its task is done or deleted and when the
 -- switch goes off. Never reopened. A snapshot does not carry it.
 entity WaitingItem {
-    epic: Epic
+    epic: Epic?         -- null on the board orchestrator's own item
     host: Host
     task: Task?         -- null when it is about the epic as a whole
     about: String            -- the question or the problem, in one plain line
@@ -773,9 +781,20 @@ entity WaitingItem {
     answered_at: Timestamp?
     answer_option: Integer?
     answer_text: String?
+    -- Who answered, set with the answer; operator for every answer given
+    -- before the board orchestrator existed (AnswersAndNotificationsBackfilled
+    -- in orchestrators.allium).
+    answered_by: AnsweredBy?
+    -- The rule a board orchestrator's answer cites: the file, the line and
+    -- its quoted text. Null on every other answer.
+    answer_rule: String?
+    -- When the item notified the operator (board-orchestrator.allium, B22,
+    -- B28); null while it has not.
+    notified_at: Timestamp?
     resolved_at: Timestamp?
 
     is_open: resolved_at = null
+    is_own_item: epic = null
     is_answered: answered_at != null
     -- Open and not yet answered: the operator still owes it an answer. An
     -- answered item waits for its orchestrator, which relays the answer and
@@ -799,6 +818,24 @@ invariant WaitingItemHasOptionsOrARecommendation {
 invariant AnAnswerHasAnOptionOrText {
     for item in WaitingItems:
         item.is_answered implies (item.answer_option != null or item.answer_text != null)
+}
+
+invariant AnAnswerSaysWhoGaveIt {
+    for item in WaitingItems:
+        item.is_answered = (item.answered_by != null)
+}
+
+-- B4: only the board orchestrator's answer cites a rule, and it always does.
+invariant ABoardAnswerCitesItsRule {
+    for item in WaitingItems:
+        (item.answered_by = board_orchestrator) = (item.answer_rule != null)
+}
+
+-- B4, B25: the board orchestrator never answers its own item, by a rule or
+-- in its dialog, so it cannot approve its own ask.
+invariant OwnItemsAreTheOperatorsToAnswer {
+    for item in WaitingItems:
+        item.is_own_item and item.is_answered implies item.answered_by = operator
 }
 
 entity Task {

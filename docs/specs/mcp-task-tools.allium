@@ -1859,13 +1859,18 @@ rule OrchestratorMemoryViaMcp {
 rule AnswerWaitingItemViaMcp {
     when: McpWaitingItemAnswer(item, option?, text?)
 
-    ensures: WaitingItemAnswered(item, option, text)
+    ensures: WaitingItemAnswered(item, option, text, operator, null, this_board)
 
     @guidance
         -- waiting-item_answer(waiting_item_id, option?, text?), from the
         -- operator's own session: the agent twin of the Decisions view
-        -- (epic-pane.allium: SendAnswer). An epic orchestrator or a task
-        -- agent is refused: an item waits for the operator, and its answer is what
+        -- (epic-pane.allium: SendAnswer), and stored as the operator's
+        -- answer (answered_by = operator). The store also takes an answer
+        -- by the board orchestrator (orchestrators.allium:
+        -- OperatorAnswersAWaitingItem); this tool does not offer it until
+        -- the board orchestrator has a caller identity of its own
+        -- (board-orchestrator.allium: BoardOrchestratorAnswersViaMcp). An
+        -- epic orchestrator or a task agent is refused: an item waits for the operator, and its answer is what
         -- lets a rule change be written (orchestrator-rules.allium:
         -- WriteNeedsTheOperatorsAnswer). option is the option's number, from 1.
         -- Refusals are the store's (orchestrators.allium:

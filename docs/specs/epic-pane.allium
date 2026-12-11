@@ -635,7 +635,8 @@ rule AnswerTaken {
 
     @guidance
         -- The write is orchestrators.allium's WaitingItemAnswered, made by
-        -- the board (AnswerIsTheStoresAnswer). The next read shows the item
+        -- the board (AnswerIsTheStoresAnswer), as the operator's answer
+        -- (answered_by = operator). The next read shows the item
         -- answered, waiting for the orchestrator.
 }
 

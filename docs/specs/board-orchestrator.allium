@@ -25,17 +25,21 @@
 --               ReadyMark and core/local_host() from core.allium; the switch,
 --               the answer and the restart events from orchestrators.allium.
 --               orchestrator-rules.allium is cited in comments. O20
---               (orchestrators.allium, the per-machine switch) is not on
---               main yet; this spec assumes it
---               lands first: each machine has its own switch of an epic,
+--               (orchestrators.allium, the per-machine switch) is built:
+--               each machine has its own switch of an epic,
 --               with its own start rule and limit; O4 holds per machine; the
 --               log, the notes and the waiting items are per machine; the
 --               ready mark is shared; a switch, a switch-off and a settings
 --               change act on the machine that serves the call; a board
 --               shows only its own machine's switches.
 --
--- STATUS: SPECIFIED AHEAD OF ITS CODE: nothing here is built yet. Every
--- other spec still describes the system as it runs. Each build step moves
+-- STATUS: SPECIFIED AHEAD OF ITS CODE. Built: the store's waiting item
+-- fields (core.allium: WaitingItem.epic optional, is_own_item, answered_by,
+-- answer_rule, notified_at, ABoardAnswerCitesItsRule,
+-- OwnItemsAreTheOperatorsToAnswer) and the store's answer by who answered
+-- (orchestrators.allium: OperatorAnswersAWaitingItem). Nothing else here is
+-- built yet. Every other spec still describes the system as it runs. Each
+-- build step moves
 -- the facts it implements into the specs that own them (the list is under
 -- "What the build changes elsewhere", at the end) in the same change as its
 -- code.
@@ -181,10 +185,8 @@ use "./orchestrators.allium" as orch
 -- Enumerations
 ------------------------------------------------------------
 
--- Who answered a WaitingItem (B4, B25) is operator, board_orchestrator or
--- operator_in_board_chat: the
--- enum and the field core/WaitingItem.answered_by are core.allium's once
--- built. Who calls waiting-item_answer is its caller identity:
+-- Who answered a WaitingItem (B4, B25) is core/AnsweredBy, stored in
+-- core/WaitingItem.answered_by. Who calls waiting-item_answer is its caller identity:
 -- operator_session, board_orchestrator_session, an epic orchestrator or a
 -- task agent.
 
@@ -250,8 +252,7 @@ entity BoardLogEntry {
 
 -- board_of(host): the BoardOrchestrator of host, or null before its first
 -- tick.
--- is_own_item(item): item.epic = null (B3). The field becomes optional in
--- core.allium.
+-- is_own_item(item): core/WaitingItem.is_own_item, item.epic = null (B3).
 -- inbox(host): every core/WaitingItem with host = host and is_open (B2).
 -- passed_on(item): its log holds a passed_on entry for item.
 -- waits_on_operator(host) (B23): the items of inbox(host) that
@@ -456,7 +457,8 @@ rule BoardOrchestratorRaisesItsOwnItem {
         about: about, tried: tried,
         options: options, recommendation: recommendation,
         raised_at: now, answered_at: null, answer_option: null,
-        answer_text: null, resolved_at: null, notified_at: now
+        answer_text: null, answered_by: null, answer_rule: null,
+        resolved_at: null, notified_at: now
     )
     ensures: BoardLogEntry.created(
         host: host, at: now, kind: raised,
@@ -486,7 +488,7 @@ rule OperatorAnswersViaMcp {
 
     requires: caller = operator_session
 
-    ensures: orch/WaitingItemAnswered(item, option, text)
+    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board)
 
     @guidance
         -- The board's Decisions view and inbox answer as the operator too.
@@ -504,7 +506,7 @@ rule OperatorAnswersViaMcp {
 rule OperatorAnswersInTheInbox {
     when: InboxAnswerSent(item, option?, text?)
 
-    ensures: orch/WaitingItemAnswered(item, option, text)
+    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board)
 }
 
 rule BoardOrchestratorAnswersViaMcp {
@@ -531,9 +533,10 @@ rule BoardOrchestratorAnswersAnItem {
     requires: item.waits_for_operator
     requires: cites_a_rule(rule_cited)
 
-    ensures: item.answered_by = board_orchestrator
-    ensures: item.answer_rule = rule_cited
-    ensures: orch/WaitingItemAnswered(item, option, text)
+    -- The store's write checks the rule, the own item and the host again
+    -- (orchestrators.allium: OperatorAnswersAWaitingItem) and stamps
+    -- answered_by and answer_rule.
+    ensures: orch/WaitingItemAnswered(item, option, text, board_orchestrator, rule_cited, this_board)
     ensures: BoardLogEntry.created(
         host: board.host, at: now, kind: answered,
         item: item, epic: item.epic, text: rule_cited
@@ -562,9 +565,7 @@ rule BoardOrchestratorRecordsADialogAnswer {
     -- WriteNeedsTheOperatorsAnswer).
     requires: not is_own_item(item)
 
-    ensures: item.answered_by = operator_in_board_chat
-    ensures: item.answer_rule = null
-    ensures: orch/WaitingItemAnswered(item, option, text)
+    ensures: orch/WaitingItemAnswered(item, option, text, operator_in_board_chat, null, this_board)
     ensures: BoardLogEntry.created(
         host: board.host, at: now, kind: answered,
         item: item, epic: item.epic, text: "the operator answered in its chat"
@@ -1084,21 +1085,12 @@ surface BoardOrchestratorMcpTools {
 
 -- Each of these is true once its build step lands, and moves to its owner
 -- then:
---   - core.allium: WaitingItem.epic becomes Epic?, with is_own_item; new
---     fields answered_by (operator, board_orchestrator or
---     operator_in_board_chat; operator for every answer so far), answer_rule
---     (String?) and notified_at (Timestamp?), and the invariant
---     ABoardAnswerCitesItsRule;
---     Orchestrator gets board_restarted; BoardOrchestrator and
+--   - core.allium: Orchestrator gets board_restarted; BoardOrchestrator and
 --     BoardLogEntry move there; OrchestratorNamesAreUnique covers board
 --     orchestrators; ChangeActorKind gets board_orchestrator.
---   - orchestrators.allium: O20 (the per-machine switch) lands first, and
---     this spec reads it as given; WaitingItemAnswered carries who answered and
---     the rule cited, and OperatorAnswersAWaitingItem sets answered_by and
---     answer_rule in its write;
---     O16 and OrchestratorPassesOnToTheOperator, the item sibling of
+--   - orchestrators.allium: O16 and OrchestratorPassesOnToTheOperator, the item sibling of
 --     NotifyEpicFinished: an item of an epic notifies at the raise only
---     while board_is_down(host), and sets notified_at; otherwise at the
+--     while board_is_down(host), and sets notified_at only then; otherwise at the
 --     board orchestrator's pass-on (B22, a visible change the operator
 --     approved);
 --     SwitchOrchestratorOn's guidance names the board orchestrator as the
@@ -1106,7 +1098,7 @@ surface BoardOrchestratorMcpTools {
 --     board orchestrator first (B10), and OperatorRestartsADownOrchestrator
 --     clears board_restarted; O16 and
 --     OrchestratorNotifications name the board orchestrator's answer as no
---     occasion; every rule that reads WaitingItem.epic handles an own item.
+--     occasion.
 --   - orchestrator-rules.allium: RuleProposal.orchestrator may be a board
 --     orchestrator; ProposeRuleChange and BoardFileIsNotAnEpicOrchestratorsToChange
 --     allow general.md and board.md for it (B27), and orchestrator-rule_propose raises its

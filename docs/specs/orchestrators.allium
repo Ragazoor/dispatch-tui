@@ -462,6 +462,25 @@ rule DeletingAnEpicRemovesItsOrchestratorMemory {
 -- which named no machine.
 -- machines_of(epic) is the machines that hold a core/Orchestrator of the
 -- epic; when none does, every core/Host.
+-- Once, on the first connection after the upgrade that brought who answered
+-- and when an item notified (board-orchestrator.allium, B4, B22, B23).
+rule AnswersAndNotificationsBackfilled {
+    when: WaitingItemAnswerSourcesMigrated()
+
+    ensures:
+        for item in core/WaitingItems where is_answered and answered_by = null:
+            item.answered_by = operator
+    ensures:
+        for item in core/WaitingItems where notified_at = null:
+            item.notified_at = item.raised_at
+
+    @guidance
+        -- Every answer so far was the operator's, and every item so far
+        -- notified when raised (O16), so each counts as waiting for the
+        -- operator until answered. Idempotent: a second run finds nothing
+        -- to fill.
+}
+
 rule SwitchesMoveToTheirMachines {
     when: PerMachineSwitchesMigrated()
 
@@ -1131,7 +1150,8 @@ rule OrchestratorPassesOnToTheOperator {
         about: about, tried: tried,
         options: options, recommendation: recommendation,
         raised_at: now, answered_at: null, answer_option: null,
-        answer_text: null, resolved_at: null
+        answer_text: null, answered_by: null, answer_rule: null,
+        notified_at: now, resolved_at: null
     )
     ensures: core/OrchestratorLogEntry.created(
         epic: epic, host: host, at: now,
@@ -1143,7 +1163,11 @@ rule OrchestratorPassesOnToTheOperator {
             DesktopNotification(epic: epic, task: task, about: waits_for_operator)
 
     @guidance
-        -- One notification per item, when it is raised (O16).
+        -- One notification per item, when it is raised (O16); notified_at
+        -- records it, whether or not notifications are on, so the item
+        -- counts as waiting for the operator (board-orchestrator.allium,
+        -- B23). The board orchestrator's build moves this notification to
+        -- its pass-on while it runs (board-orchestrator.allium, B22).
         -- recommended_label(options) is the label of the option marked
         -- recommended. Every item the orchestrator raises carries options
         -- (core/WaitingItemOptionsAreAChoice): waiting-item_create refuses
@@ -1157,16 +1181,26 @@ rule OrchestratorPassesOnToTheOperator {
 -- (epic-pane.allium: SendAnswer) or through waiting-item_answer
 -- (mcp-task-tools.allium: AnswerWaitingItemViaMcp).
 rule OperatorAnswersAWaitingItem {
-    when: WaitingItemAnswered(item, option?, text?)
+    when: WaitingItemAnswered(item, option?, text?, by, rule?, writer)
 
     requires: item.is_open
     requires: not item.is_answered
     requires: option != null or text != null
     requires: option = null or numbers_an_option(item, option)
+    -- Only the board orchestrator's answer cites a rule, and it must
+    -- (core/ABoardAnswerCitesItsRule, board-orchestrator.allium: B4).
+    requires: (by = board_orchestrator) = (rule != null)
+    requires: rule = null or cites_a_rule(rule)
+    -- The board orchestrator answers neither by a rule nor in its dialog an
+    -- item of its own, nor one of another machine (B4, B25).
+    requires: by = operator or not item.is_own_item
+    requires: by = operator or acts_for(writer, item.host)
 
     ensures: item.answered_at = now
     ensures: item.answer_option = option
     ensures: item.answer_text = text
+    ensures: item.answered_by = by
+    ensures: item.answer_rule = rule
 
     @guidance
         -- An answer is set once, and the operator cannot change it
@@ -1178,12 +1212,27 @@ rule OperatorAnswersAWaitingItem {
         --
         -- numbers_an_option(item, k): 1 <= k <= item.options.count.
         -- text is the typed answer, trimmed; a blank one counts as none.
+        -- by is who answered: operator from the board's Decisions view and
+        -- from the operator's own session (mcp-task-tools.allium:
+        -- AnswerWaitingItemViaMcp); board_orchestrator and
+        -- operator_in_board_chat only from the board orchestrator
+        -- (board-orchestrator.allium: BoardOrchestratorAnswersAnItem,
+        -- BoardOrchestratorRecordsADialogAnswer). writer is the board's
+        -- identity in the store; acts_for(writer, host) is
+        -- store-split.allium's host check (D11). cites_a_rule(rule): it
+        -- names general.md or board.md, a line number, and quotes that
+        -- line's text (orchestrator-rules.allium: RulesAreCitedByFileAndLine).
+        -- rule is trimmed; a blank one counts as none.
         -- Each refusal says why in the store's words and changes nothing:
         -- "waiting item <id> does not exist", "waiting item <id> is already
         -- resolved", "waiting item <id> is already answered", "an answer
         -- needs an option or a text", and "waiting item <id> has <n>
         -- options; there is no option <k>" (an item with no options takes
-        -- text only).
+        -- text only); and for who answered: "an answer by the board
+        -- orchestrator cites a rule as <file>:<line> with its text quoted",
+        -- "only the board orchestrator's answer cites a rule", "waiting item
+        -- <id> is the board orchestrator's own: the operator answers it",
+        -- and the host check's refusal.
 }
 
 rule WaitingItemResolved {
@@ -1807,7 +1856,7 @@ surface OrchestratorMcpTools {
         WaitingItemRaised(epic, host, task?, about, tried, options, recommendation?)
         -- waiting-item_answer, from the operator's own session; never from
         -- an epic orchestrator or a task agent.
-        WaitingItemAnswered(item, option?, text?)
+        WaitingItemAnswered(item, option?, text?, operator, null, writer)
         WaitingItemResolved(item)
         -- orchestrator_restart: this machine's orchestrator of the epic,
         -- when it is down (OperatorRestartsADownOrchestrator).
