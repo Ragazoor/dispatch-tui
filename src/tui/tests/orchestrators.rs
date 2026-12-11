@@ -398,6 +398,41 @@ fn an_orchestrator_whose_epic_has_no_open_work_rests() {
         .contains("rests"));
 }
 
+/// orchestrators.allium: needs_session. An open item of this machine keeps
+/// the session wanted, so the key starts it to answer the item.
+#[test]
+fn an_orchestrator_with_an_open_item_here_and_no_open_work_is_restarted() {
+    let mut board = on_ten(false);
+    board.open_items = vec![item(1, 10, HERE, None)];
+    let mut app = covered_app(board);
+    for t in &mut app.board.tasks {
+        t.status = TaskStatus::Done;
+    }
+    enter(&mut app, 10);
+
+    let cmds = press(&mut app, EpicMessage::OpenOrchestrator);
+
+    assert!(
+        matches!(cmds.as_slice(), [Command::Epic(EpicCommand::RestartOrchestrator { epic, id: 1000 })] if *epic == EpicId(10)),
+        "{cmds:?}"
+    );
+}
+
+#[test]
+fn an_open_item_of_another_machine_lets_the_orchestrator_rest() {
+    let mut board = on_ten(false);
+    board.open_items = vec![item(1, 10, "elsewhere", None)];
+    let mut app = covered_app(board);
+    for t in &mut app.board.tasks {
+        t.status = TaskStatus::Done;
+    }
+    enter(&mut app, 10);
+
+    let cmds = press(&mut app, EpicMessage::OpenOrchestrator);
+
+    assert!(cmds.is_empty(), "{cmds:?}");
+}
+
 #[test]
 fn a_view_above_one_orchestrator_opens_it_and_above_several_names_them() {
     let mut board = OrchestrationBoard {

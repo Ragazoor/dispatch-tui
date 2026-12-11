@@ -105,7 +105,12 @@ pub(super) async fn epic_memory_lines(
             "\nOrchestrator {} on {}: {}",
             o.name,
             o.host,
-            orchestrator_state(o, &subtree_tasks, hidden_here && o.host == state.host_id)
+            orchestrator_state(
+                o,
+                &subtree_tasks,
+                &items,
+                hidden_here && o.host == state.host_id
+            )
         ));
     }
     let open = open_items(&items, epic.id);
@@ -664,17 +669,54 @@ mod tests {
         let done = task(TaskStatus::Done, None);
 
         assert_eq!(
-            orchestrator_state(&row(true), &[&running_here], false),
+            orchestrator_state(&row(true), &[&running_here], &[], false),
             "working"
         );
         assert_eq!(
-            orchestrator_state(&row(true), &[&running_there], false),
+            orchestrator_state(&row(true), &[&running_there], &[], false),
             "idle"
         );
-        assert_eq!(orchestrator_state(&row(false), &[&done], false), "resting");
         assert_eq!(
-            orchestrator_state(&row(false), &[&running_there], false),
+            orchestrator_state(&row(false), &[&done], &[], false),
+            "resting"
+        );
+        assert_eq!(
+            orchestrator_state(&row(false), &[&running_there], &[], false),
             "down"
+        );
+    }
+
+    fn open_item(host: &str) -> crate::models::WaitingItem {
+        crate::models::WaitingItem {
+            id: 1,
+            epic_id: EpicId(1),
+            host: host.into(),
+            task_id: None,
+            about: "which way?".into(),
+            tried: "asked".into(),
+            recommendation: "left".into(),
+            raised_at: chrono::Utc::now(),
+            resolved_at: None,
+        }
+    }
+
+    /// orchestrators.allium: orchestrator_state. An open item of the row's
+    /// own machine keeps a session wanted after the work is done.
+    #[test]
+    fn an_open_item_of_the_rows_machine_makes_a_missing_session_down() {
+        let done = task(TaskStatus::Done, None);
+
+        assert_eq!(
+            orchestrator_state(&row(false), &[&done], &[open_item("host-a")], false),
+            "down"
+        );
+        assert_eq!(
+            orchestrator_state(&row(false), &[&done], &[open_item("host-b")], false),
+            "resting"
+        );
+        assert_eq!(
+            orchestrator_state(&row(false), &[&done], &[open_item("host-a")], true),
+            "hidden"
         );
     }
 
@@ -685,9 +727,12 @@ mod tests {
         let done = task(TaskStatus::Done, None);
 
         assert_eq!(
-            orchestrator_state(&row(false), &[&running_there], true),
+            orchestrator_state(&row(false), &[&running_there], &[], true),
             "hidden"
         );
-        assert_eq!(orchestrator_state(&row(false), &[&done], true), "resting");
+        assert_eq!(
+            orchestrator_state(&row(false), &[&done], &[], true),
+            "resting"
+        );
     }
 }

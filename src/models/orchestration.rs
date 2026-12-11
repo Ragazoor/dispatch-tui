@@ -257,16 +257,27 @@ pub fn orchestrator_column(
     }
 }
 
+/// `orchestrators.allium: needs_session`: `epic` has open work, or an open
+/// item of it raised on `host`.
+pub fn needs_session(has_open_work: bool, items: &[WaitingItem], epic: EpicId, host: &str) -> bool {
+    has_open_work
+        || items
+            .iter()
+            .any(|i| i.epic_id == epic && i.host == host && i.is_open())
+}
+
 /// `orchestrators.allium: orchestrator_state`. `hidden_here`: the orchestrator's
 /// own machine hides its epic (`wanted`), so a missing session is a pause.
 pub fn orchestrator_state(
     o: &Orchestrator,
     subtree_tasks: &[&super::Task],
+    items: &[WaitingItem],
     hidden_here: bool,
 ) -> &'static str {
-    let open = subtree_tasks
+    let open_work = subtree_tasks
         .iter()
         .any(|t| t.status != super::TaskStatus::Done);
+    let open = needs_session(open_work, items, o.epic_id, &o.host);
     let running_here = subtree_tasks.iter().any(|t| runs_here(t, &o.host));
     match (o.is_live(), open, running_here) {
         (true, _, true) => "working",

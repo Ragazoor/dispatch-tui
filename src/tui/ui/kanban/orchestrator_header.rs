@@ -32,7 +32,7 @@ pub(super) fn orchestrator_summary(app: &App, epic: EpicId) -> OrchestratorSumma
     let hidden =
         crate::models::hiding_epic(&app.filter.hidden_epics, &app.board.epics, epic).is_some();
     let state = orchestrator.map_or("resting", |o| {
-        crate::models::orchestrator_state(o, &subtree, hidden)
+        crate::models::orchestrator_state(o, &subtree, &app.board.orchestration.open_items, hidden)
     });
     let running = subtree
         .iter()

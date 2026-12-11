@@ -158,8 +158,9 @@
 --   - O11, one user. Each machine that runs the board runs its own
 --     orchestrator for the epic and handles only the tasks on that machine.
 --     Nothing picks one machine.
---   - O12, it runs while there is open work and the board runs. It ends when
---     the epic has no open work and comes back when work does.
+--   - O12, it runs while there is open work, or an open item of the epic that
+--     waits for the operator on this machine, and the board runs. It ends
+--     when the epic has neither and comes back when work or an item does.
 --   - O13, its memory is in the store: the epic's log, the epic's notes and
 --     the items that wait for the operator. It must work from a fresh start.
 --   - O17, notes and learnings. An epic note is the orchestrator's working
@@ -249,6 +250,13 @@ config {
 -- on it is refused, never read as null.
 --
 -- has_open_work(epic): some task in the epic's subtree is not done.
+-- has_open_item_here(epic, host): some core/WaitingItem of the epic, raised
+-- on host, is open. FinishedTaskResolvesItsItems closes a task's items when
+-- the task is done, so once no work is open only epic-wide items (task null)
+-- can still be open, the orchestrator-down item among them.
+-- needs_session(epic, host): has_open_work(epic) or
+-- has_open_item_here(epic, host). The session stays for an open item so the
+-- operator can answer it in the orchestrator's window.
 -- running_here(epic, host): the tasks in the epic's subtree with status =
 -- running whose current agent is on this host and either is live (has a
 -- window) or is still being started (the task holds an open
@@ -260,7 +268,8 @@ config {
 -- reported seconds later.
 -- counts_as_ready(task): the task has a core/ReadyMark, or covering(task) has
 -- start_rule = everything.
--- wanted(orchestrator): its epic has open work, and this machine's board
+-- wanted(orchestrator): needs_session(orchestrator.epic, orchestrator.host),
+-- and this machine's board
 -- does not hide it: neither the epic nor an ancestor is on the saved epic
 -- hide-list of orchestrator.host (board-layout.allium: "Hiding stops the
 -- hidden work on this machine"). The hide-list is a per-host setting, so a
@@ -296,8 +305,9 @@ config {
 --   working: its session is live and a task of the epic runs here, as
 --            running_here counts it: a detached agent does not count.
 --   idle:    its session is live and none does.
---   resting: the epic has no open work, so no session is wanted.
---   hidden:  the epic has open work, but this machine's board hides it, so
+--   resting: the epic has no open work and no open item of this machine,
+--            so no session is wanted.
+--   hidden:  the epic needs a session, but this machine's board hides it, so
 --            no session is wanted: the orchestrator is paused. Not an alarm:
 --            showing the epic again makes it wanted. Not "paused", which
 --            already names a detached task agent's state.
@@ -429,7 +439,7 @@ rule BoardRunsItsOrchestrators {
     -- Each running board, on its tick, for every orchestrated epic.
     ensures:
         for orchestration in core/EpicOrchestrations:
-            if has_open_work(orchestration.epic)
+            if needs_session(orchestration.epic, host)
                and not exists core/Orchestrator{orchestration: orchestration, host: host}:
                 core/Orchestrator.created(
                     orchestration: orchestration,
@@ -449,7 +459,7 @@ rule BoardRunsItsOrchestrators {
 
     @guidance
         -- HOST-SIDE. This is what "always running" means (O12): while the
-        -- board runs and the epic has open work, a missing session is started
+        -- board runs and the epic needs a session, a missing session is started
         -- again without asking, whatever ended it. The first tick after a
         -- board start is the same check, so every wanted orchestrator comes
         -- back with the board.
@@ -512,7 +522,8 @@ rule BoardRunsItsOrchestrators {
         -- started, with the reason (the row that held it, that the rows
         -- are not complete, or that the hide-list cannot be read); it is
         -- never silently dropped. A full tick that does not start it says
-        -- why too: its epic is hidden on this board, or it has no open work.
+        -- why too: its epic is hidden on this board, or it has no open work
+        -- and no open item of this machine.
         --
         -- A saved hide-list that cannot be read holds the tick like an
         -- unreadable row: no session starts, none ends, and the windows it
@@ -639,7 +650,15 @@ rule OrchestratorThatKeepsDyingWaitsForTheOperator {
         -- store raises the item only when no open epic-wide item of this
         -- machine is there, in the same write, so the item is raised once per
         -- bout however many ticks or boards ask. An item resolved while the
-        -- orchestrator is still down is raised again at the next tick.
+        -- orchestrator is still down is raised again at the next tick, while
+        -- the epic still needs a session.
+        --
+        -- The item is an open item of this machine, so it keeps the session
+        -- wanted (needs_session) after the epic's last task is done. That
+        -- starts nothing: StartOrchestratorSession refuses a row that died
+        -- after its one restart, so the orchestrator shows as down until the
+        -- operator resolves the item (then it rests, with no summary, as no
+        -- session ran) or starts it again with the orchestrator key.
 }
 
 rule OperatorRestartsADownOrchestrator {
@@ -704,14 +723,18 @@ rule EndOrchestratorSession {
             EpicFinishedNotified(orchestrator.epic)
 
     @guidance
-        -- Two conditions make a session unwanted: no open work (O12), a
-        -- finished epic and an epic that is not done but has nothing open,
-        -- such as a feed with nothing to handle; and a hide of the epic on
+        -- Two conditions make a session unwanted: no open work and no open
+        -- item of this machine (O12), a finished epic and an epic that is not
+        -- done but has nothing open, such as a feed with nothing to handle;
+        -- and a hide of the epic on
         -- this machine's board (wanted), which pauses it. A paused session
         -- ends as any other: "session ended", and not a death, so showing the
         -- epic again starts it with its restart budget whole. The board closes the window. A task that
         -- reopens or arrives makes the session wanted again on the next
-        -- check. The board ends the session only once the window is closed
+        -- check. On an epic with no open work, the session ends when the
+        -- last open item of this machine is resolved, so the summary ask and
+        -- the finished notification wait for the operator's answers.
+        -- The board ends the session only once the window is closed
         -- or gone: a close that fails, or a window check that cannot tell
         -- whether the window is there, leaves the session live, is an error
         -- on the board, and the next check tries again. So is every other

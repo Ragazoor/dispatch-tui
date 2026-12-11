@@ -18,7 +18,7 @@ use super::orchestrator_wake::{self as wake, SummaryAsk, SummaryStep};
 use super::*;
 use crate::models::{
     Epic, EpicId, EpicOrchestration, Orchestrator, OrchestratorLogEntry, Task, TaskStatus,
-    TmuxWindow,
+    TmuxWindow, WaitingItem,
 };
 
 /// What this board remembers of one live orchestrator between ticks
@@ -94,13 +94,13 @@ struct Seen {
 /// What one tick does for this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum OrchestratorAction {
-    /// Create the row of an orchestrated epic with open work.
+    /// Create the row of an orchestrated epic that needs a session.
     Ensure(EpicId),
     /// The recorded window is gone: the session died.
     WindowLost(Orchestrator),
     /// Start a session for a wanted orchestrator.
     Start(Orchestrator),
-    /// End the session of an orchestrator whose epic has no open work.
+    /// End the session of an orchestrator that is no longer wanted.
     End(Orchestrator),
     /// A wanted orchestrator died twice in a row and waits for the operator.
     GiveUp(Orchestrator),
@@ -143,18 +143,21 @@ pub(super) fn plan_orchestrators(
     epics: &[Epic],
     orchestrations: &[EpicOrchestration],
     tasks: &[Task],
+    items: &[WaitingItem],
     orchestrators: &[Orchestrator],
     windows: Option<&HashSet<String>>,
     seen_here: &BTreeMap<EpicId, Option<TmuxWindow>>,
     hidden: &HashSet<EpicId>,
 ) -> Vec<OrchestratorAction> {
     let open = epics_with_open_work(epics, tasks);
+    let needs =
+        |epic: EpicId| crate::models::needs_session(open.contains(&epic), items, epic, host);
     let mut actions = Vec::new();
     for on in orchestrations {
         let has_row = orchestrators
             .iter()
             .any(|o| o.epic_id == on.epic_id && o.host == host);
-        if !has_row && open.contains(&on.epic_id) {
+        if !has_row && needs(on.epic_id) {
             actions.push(OrchestratorAction::Ensure(on.epic_id));
         }
     }
@@ -168,7 +171,7 @@ pub(super) fn plan_orchestrators(
         if lost {
             actions.push(OrchestratorAction::WindowLost(o.clone()));
         }
-        let wanted = open.contains(&o.epic_id) && !hidden.contains(&o.epic_id);
+        let wanted = needs(o.epic_id) && !hidden.contains(&o.epic_id);
         if wanted && !live {
             if o.restarted_once && died {
                 actions.push(OrchestratorAction::GiveUp(o.clone()));
@@ -378,6 +381,7 @@ impl OrchestratorHost {
             orchestrators,
             epics,
             tasks,
+            items,
             hidden_epics,
             ..
         } = &snapshot;
@@ -424,6 +428,7 @@ impl OrchestratorHost {
             epics,
             orchestrations,
             tasks,
+            items,
             orchestrators,
             windows.as_ref(),
             &seen_here,
@@ -487,7 +492,7 @@ impl OrchestratorHost {
             let why = if hidden.contains(&epic) {
                 "its epic is hidden on this board"
             } else {
-                "its epic has no open work"
+                "its epic has no open work and no open item of this machine"
             };
             format!("The orchestrator of {title} did not start: {why}")
         });
@@ -984,17 +989,173 @@ mod tests {
         names: Option<&HashSet<String>>,
         hidden: &[i64],
     ) -> Vec<OrchestratorAction> {
+        plan_full(epics, switches, tasks, &[], rows, names, hidden)
+    }
+
+    fn plan_items(
+        epics: &[Epic],
+        switches: &[EpicOrchestration],
+        tasks: &[Task],
+        items: &[WaitingItem],
+        rows: &[Orchestrator],
+        names: Option<&HashSet<String>>,
+    ) -> Vec<OrchestratorAction> {
+        plan_full(epics, switches, tasks, items, rows, names, &[])
+    }
+
+    fn plan_full(
+        epics: &[Epic],
+        switches: &[EpicOrchestration],
+        tasks: &[Task],
+        items: &[WaitingItem],
+        rows: &[Orchestrator],
+        names: Option<&HashSet<String>>,
+        hidden: &[i64],
+    ) -> Vec<OrchestratorAction> {
         let hidden: HashSet<EpicId> = hidden.iter().map(|&e| EpicId(e)).collect();
         plan_orchestrators(
             HOST,
             epics,
             switches,
             tasks,
+            items,
             rows,
             names,
             &BTreeMap::new(),
             &crate::models::hidden_epic_closure(&hidden, epics),
         )
+    }
+
+    fn item(epic: i64, host: &str, task: Option<i64>) -> WaitingItem {
+        WaitingItem {
+            id: 1,
+            epic_id: EpicId(epic),
+            host: host.into(),
+            task_id: task.map(crate::models::TaskId),
+            about: "which way?".into(),
+            tried: "asked".into(),
+            recommendation: "left".into(),
+            raised_at: chrono::Utc::now(),
+            resolved_at: None,
+        }
+    }
+
+    /// orchestrators.allium: needs_session. An open item of this machine
+    /// keeps the session after the last task is done.
+    #[test]
+    fn an_open_item_here_keeps_a_finished_epics_session() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Done)];
+        let items = [item(1, HOST, None)];
+        let rows = [live(row(5, 1, HOST))];
+
+        let kept = plan_items(
+            &epics,
+            &[switch(1)],
+            &tasks,
+            &items,
+            &rows,
+            Some(&windows(&["epic-1"])),
+        );
+        assert!(kept.is_empty(), "{kept:?}");
+
+        let down = [row(5, 1, HOST)];
+        let started = plan_items(
+            &epics,
+            &[switch(1)],
+            &tasks,
+            &items,
+            &down,
+            Some(&windows(&[])),
+        );
+        assert_eq!(started, vec![Start(down[0].clone())]);
+    }
+
+    #[test]
+    fn an_open_item_here_creates_the_row() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Done)];
+        let items = [item(1, HOST, None)];
+
+        let actions = plan_items(
+            &epics,
+            &[switch(1)],
+            &tasks,
+            &items,
+            &[],
+            Some(&windows(&[])),
+        );
+
+        assert_eq!(actions, vec![Ensure(EpicId(1))]);
+    }
+
+    #[test]
+    fn another_hosts_item_or_a_resolved_one_does_not_keep_the_session() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Done)];
+        let mut resolved = item(1, HOST, None);
+        resolved.resolved_at = Some(chrono::Utc::now());
+        let rows = [live(row(5, 1, HOST))];
+
+        for items in [
+            vec![item(1, "host-b", None)],
+            vec![resolved],
+            vec![item(2, HOST, None)],
+        ] {
+            let actions = plan_items(
+                &epics,
+                &[switch(1)],
+                &tasks,
+                &items,
+                &rows,
+                Some(&windows(&["epic-1"])),
+            );
+            assert_eq!(actions, vec![End(rows[0].clone())], "{items:?}");
+        }
+    }
+
+    /// orchestrators.allium: OrchestratorThatKeepsDyingWaitsForTheOperator.
+    /// Its own item keeps the session wanted, but never restarts a session
+    /// that died after its one restart.
+    #[test]
+    fn the_down_item_on_a_finished_epic_gives_up_and_never_starts() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Done)];
+        let items = [item(1, HOST, None)];
+        let mut down = row(5, 1, HOST);
+        down.restarted_once = true;
+        down.session_died = true;
+
+        let actions = plan_items(
+            &epics,
+            &[switch(1)],
+            &tasks,
+            &items,
+            &[down.clone()],
+            Some(&windows(&[])),
+        );
+
+        assert_eq!(actions, vec![GiveUp(down)]);
+    }
+
+    #[test]
+    fn a_hidden_epic_with_an_open_item_starts_nothing() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Done)];
+        let items = [item(1, HOST, None)];
+        let rows = [row(5, 1, HOST)];
+
+        let actions = plan_full(
+            &epics,
+            &[switch(1)],
+            &tasks,
+            &items,
+            &rows,
+            Some(&windows(&[])),
+            &[1],
+        );
+
+        assert!(actions.is_empty(), "{actions:?}");
     }
 
     /// board-layout.allium: "Hiding stops the hidden work on this machine".
@@ -1232,6 +1393,7 @@ mod tests {
             &epics,
             &[switch(1)],
             &tasks,
+            &[],
             &rows,
             Some(&names),
             &seen,
@@ -1253,6 +1415,7 @@ mod tests {
 
         let actions = plan_orchestrators(
             HOST,
+            &[],
             &[],
             &[],
             &[],

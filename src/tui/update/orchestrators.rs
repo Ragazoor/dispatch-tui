@@ -211,9 +211,14 @@ impl App {
         if let Some(window) = o.tmux_window.clone() {
             return vec![Command::Task(TaskCommand::JumpToTmux { window })];
         }
-        if !self.has_open_work(target) {
+        if !crate::models::needs_session(
+            self.has_open_work(target),
+            &self.board.orchestration.open_items,
+            target,
+            &host,
+        ) {
             self.status.set(format!(
-                "{title} has no open work, so its orchestrator rests"
+                "{title} has no open work and no open item of this machine, so its orchestrator rests"
             ));
             return vec![];
         }
