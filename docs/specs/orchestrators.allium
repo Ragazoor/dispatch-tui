@@ -1109,10 +1109,13 @@ rule WaitingItemResolved {
         -- such as the orchestrator's racing the store's own, says so
         -- rather than passing silently.
         --
-        -- Two ways in. The orchestrator resolves it when the operator has
-        -- answered (OperatorAnswersAWaitingItem). And the store resolves it
-        -- when its task is done or deleted. The board has no way to resolve
-        -- an item (OrchestratorInEpicView: ResolvingIsNotAKey). Nothing resolves it on a timer: an item raised at night is
+        -- Two ways in. The orchestrator resolves it through
+        -- waiting-item_resolve once the operator has answered, on the board
+        -- (OperatorAnswersAWaitingItem) or in the orchestrator's session.
+        -- That tool takes any caller and does not check for an answer
+        -- (mcp-task-tools.allium: ResolveWaitingItemViaMcp). And the store
+        -- resolves it when its task is done or deleted. The board has no way
+        -- to resolve an item (OrchestratorInEpicView: ResolvingIsNotAKey). Nothing resolves it on a timer: an item raised at night is
         -- still there in the morning.
 }
 
@@ -1847,7 +1850,8 @@ surface OrchestratorInEpicView {
     @guarantee ResolvingIsNotAKey
         -- No key in the epic view resolves an item: every item needs an
         -- answer. The operator answers it on the epic pane's Decisions view
-        -- (OperatorAnswersAWaitingItem), and it leaves the header when the
+        -- (OperatorAnswersAWaitingItem), and from then on it no longer waits
+        -- for the operator, so the header leaves it out. It closes when the
         -- orchestrator resolves it after acting on the answer, or when the
         -- store resolves it (FinishedTaskResolvesItsItems).
 

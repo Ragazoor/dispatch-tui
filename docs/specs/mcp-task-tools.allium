@@ -1875,8 +1875,9 @@ rule ResolveWaitingItemViaMcp {
     ensures: WaitingItemResolved(item)
 
     @guidance
-        -- waiting-item_resolve(waiting_item_id), from any caller: the
-        -- orchestrator resolves an item once the operator has answered it. Resolving an
+        -- waiting-item_resolve(waiting_item_id), from any caller, answered
+        -- or not: the orchestrator resolves an item once the operator has
+        -- answered it. Resolving an
         -- item that is already resolved is refused in the store's words,
         -- "waiting item <id> is already resolved" (orchestrators.allium:
         -- WaitingItemResolved), and changes nothing.

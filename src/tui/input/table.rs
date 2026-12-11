@@ -148,10 +148,11 @@ impl App {
     ) -> bool {
         use KeyContext as C;
         // An epic view or a package view: one level below the main board,
-        // left by the same keys (`work-packages.allium: ExitPackage`). Only
-        // an epic view is an epic, which the epic settings keys need.
-        let in_epic = matches!(self.board.view_mode, ViewMode::Epic { .. });
-        let nested = in_epic || matches!(self.board.view_mode, ViewMode::Package { .. });
+        // left by the same keys (`work-packages.allium: ExitPackage`).
+        let nested = matches!(
+            self.board.view_mode,
+            ViewMode::Epic { .. } | ViewMode::Package { .. }
+        );
         match context {
             C::SearchActive => self.view().search_active(),
             C::InsideNestedView => nested,
