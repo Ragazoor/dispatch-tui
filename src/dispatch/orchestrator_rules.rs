@@ -56,6 +56,10 @@ fn repo_file(github_path: &str) -> Option<String> {
 /// The folder as shown to the orchestrator: resolved when it exists, since
 /// the default is often a symlink.
 fn shown_folder(folder: &Path) -> PathBuf {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a folder that cannot be resolved does not exist yet, and its path as given is the one to show"
+    )]
     std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf())
 }
 

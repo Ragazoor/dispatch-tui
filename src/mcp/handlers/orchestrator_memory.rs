@@ -342,13 +342,22 @@ struct ItemAnswerArgs {
 pub(super) async fn handle_item_answer(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     let a = match parse_args::<ItemAnswerArgs>(&id, args) {
         Ok(a) => a,
         Err(resp) => return resp,
     };
+    if matches!(identity, CallerIdentity::Orchestrator(_)) {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            "an orchestrator does not answer waiting items: they wait for the operator, who \
+             answers on the board"
+                .to_string(),
+        );
+    }
     match answer_item(state, a.waiting_item_id, a.option, a.text.as_deref()).await {
         Ok(()) => text(
                 id,
@@ -840,6 +849,8 @@ enum RuleFileArg {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RuleWriteArgs {
+    #[serde(deserialize_with = "deserialize_flexible_i64")]
+    waiting_item_id: i64,
     file: RuleFileArg,
     #[serde(default)]
     github_path: Option<String>,
@@ -861,6 +872,21 @@ pub(super) async fn handle_rule_write(
     };
     let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rule_write");
     let refuse = |why: String| JsonRpcResponse::err(id.clone(), INVALID_PARAMS, why);
+    let items = state.db.list_waiting_items().await;
+    let item = items
+        .iter()
+        .find(|i| i.id == a.waiting_item_id && i.epic_id == o.epic_id);
+    if let Err(why) = item
+        .ok_or_else(|| {
+            format!(
+                "waiting item {} is not an item of epic {}: name the item that proposed this change",
+                a.waiting_item_id, o.epic_id.0
+            )
+        })
+        .and_then(|item| approved(item, &a.lines, a.replaces.as_deref()))
+    {
+        return refuse(why);
+    }
     let file = match (a.file, a.github_path) {
         (RuleFileArg::Repo, Some(github_path)) => {
             let repos = subtree_github_paths(state, o.epic_id).await;
@@ -898,5 +924,59 @@ pub(super) async fn handle_rule_write(
         Ok(path) => text(id, format!("Wrote {}.", path.display())),
         Err(crate::dispatch::RuleWriteError::Io(e)) => write_err(id, e),
         Err(why) => refuse(why.to_string()),
+    }
+}
+
+/// `orchestrator-rules.allium: WriteNeedsTheOperatorsAnswer`: the operator
+/// answered `item`, which shows every replaced text, and chose an option
+/// showing the lines or typed them.
+fn approved(
+    item: &crate::models::WaitingItem,
+    lines: &str,
+    replaces: Option<&str>,
+) -> Result<(), String> {
+    let Some(answer) = &item.answer else {
+        return Err(format!(
+            "waiting item {} has no answer from the operator yet; write only after their yes",
+            item.id
+        ));
+    };
+    let chosen = answer
+        .option
+        .and_then(|k| item.options.get((k as usize).checked_sub(1)?))
+        .map(|o| format!("{}\n{}", o.label, o.leads_to))
+        .unwrap_or_default();
+    let typed = answer.text.as_deref().unwrap_or_default();
+    let shown = std::iter::once(item.about.as_str())
+        .chain([item.tried.as_str()])
+        .chain(
+            item.options
+                .iter()
+                .flat_map(|o| [o.label.as_str(), o.leads_to.as_str()]),
+        )
+        .collect::<Vec<_>>()
+        .join("\n");
+    if let Some(old) = replaces.filter(|r| !r.is_empty()) {
+        if !shown.contains(old) {
+            return Err(format!(
+                "waiting item {} does not show the text this change replaces; propose it again with that text quoted",
+                item.id
+            ));
+        }
+    }
+    let lines = lines.trim();
+    let picked = if lines.is_empty() {
+        replaces.is_some_and(|old| !old.is_empty() && chosen.contains(old))
+    } else {
+        chosen.contains(lines) || typed.contains(lines)
+    };
+    if picked {
+        Ok(())
+    } else {
+        Err(format!(
+            "the operator's answer to waiting item {} does not choose these lines: the option they \
+             picked must show them, or they must have typed them",
+            item.id
+        ))
     }
 }

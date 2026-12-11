@@ -256,9 +256,11 @@ pub fn build_orchestrator_prompt(
          exact lines. \"Rule N covers this\" asks for clearer or wider wording of that rule; \
          \"that should have come to me\" asks for narrower wording of the rule you answered by, \
          its removal, or a new rule that sends such questions to the operator. A correction that \
-         would not hold in another epic is a note (epic-note_create), not a rule. Write a change \
-         with orchestrator-rule_write only after the operator's yes, in their wording when they \
-         typed one; change the files no other way.\n\
+         would not hold in another epic is a note (epic-note_create), not a rule. Give the item \
+         two options: write it, whose leads_to shows the exact lines, and do not. Leave it for the \
+         board and do not ask it in AskUserQuestion: the write needs the answer the board keeps. \
+         Write a change with orchestrator-rule_write, naming that item, only after the operator's \
+         yes, in their wording when they typed one; change the files no other way.\n\
          Answer with a decision and a one-line reason, not a menu. Pass a question on with \
          waiting-item_create: the question, what you tried and the options, one recommended. An item you \
          raise, and every time you mention an open item to the operator, gives what they need to \
@@ -584,7 +586,8 @@ mod tests {
             "\"Rule N covers this\" asks for clearer or wider wording of that rule",
             "\"that should have come to me\" asks for narrower wording",
             "A correction that would not hold in another epic is a note (epic-note_create)",
-            "Write a change with orchestrator-rule_write only after the operator's yes",
+            "Write a change with orchestrator-rule_write, naming that item, only after the operator's yes",
+            "do not ask it in AskUserQuestion: the write needs the answer the board keeps",
         ] {
             assert!(flat.contains(part), "{part:?} missing in:\n{p}");
         }

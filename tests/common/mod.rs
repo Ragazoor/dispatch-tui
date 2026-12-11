@@ -52,6 +52,9 @@ pub async fn test_router_with_data_dir(
             usage_limit_snapshot: std::path::PathBuf::from(
                 "/nonexistent-test-home/rate-limits.json",
             ),
+            orchestrator_rules: std::path::PathBuf::from(
+                "/nonexistent-test-home/orchestrator-context",
+            ),
         },
         None,
     );
@@ -83,6 +86,9 @@ pub async fn test_router_with_bg_done(
             home: std::path::PathBuf::from("/nonexistent-test-home"),
             usage_limit_snapshot: std::path::PathBuf::from(
                 "/nonexistent-test-home/rate-limits.json",
+            ),
+            orchestrator_rules: std::path::PathBuf::from(
+                "/nonexistent-test-home/orchestrator-context",
             ),
         },
         None,
@@ -208,6 +214,9 @@ pub async fn spawn_board() -> Board {
             home: std::path::PathBuf::from("/nonexistent-test-home"),
             usage_limit_snapshot: std::path::PathBuf::from(
                 "/nonexistent-test-home/rate-limits.json",
+            ),
+            orchestrator_rules: std::path::PathBuf::from(
+                "/nonexistent-test-home/orchestrator-context",
             ),
         },
         None,

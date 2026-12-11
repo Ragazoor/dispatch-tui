@@ -1862,9 +1862,12 @@ rule AnswerWaitingItemViaMcp {
 
     @guidance
         -- waiting-item_answer(waiting_item_id, option?, text?), from any
-        -- caller: the agent twin of the Decisions view
+        -- caller but an orchestrator: the agent twin of the Decisions view
         -- (epic-pane.allium: SendAnswer), so the operator's own
-        -- session can answer an item. option is the option's number, from 1.
+        -- session can answer an item. An orchestrator is refused: an item
+        -- waits for the operator, and its answer is what lets a rule change
+        -- be written (orchestrator-rules.allium:
+        -- WriteNeedsTheOperatorsAnswer). option is the option's number, from 1.
         -- Refusals are the store's (orchestrators.allium:
         -- OperatorAnswersAWaitingItem) and change nothing. The reply says the
         -- item is answered and that its orchestrator acts on the answer and

@@ -1723,7 +1723,8 @@ surface OrchestratorMcpTools {
         OrchestratorCurates(orchestrator)
         OrchestratorActedOnTrouble(orchestrator, task, trouble, text)
         WaitingItemRaised(epic, host, task?, about, tried, options, recommendation?)
-        -- waiting-item_answer, from any caller: the operator's own session.
+        -- waiting-item_answer, from any caller but an orchestrator: the
+        -- operator's own session.
         WaitingItemAnswered(item, option?, text?)
         WaitingItemResolved(item)
         -- orchestrator_restart: this machine's orchestrator of the epic,

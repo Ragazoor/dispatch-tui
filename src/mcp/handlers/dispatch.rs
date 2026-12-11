@@ -698,18 +698,20 @@ or pass-on, so you decide by the files as they are now, not by memory, and cite 
 
     async write "orchestrator-rule_write" => orchestrator_memory::handle_rule_write,
         "Write a rule change the operator approved into their rules folder for orchestrators. Only \
-an epic's orchestrator calls it, and only after the operator said yes to the exact lines. Without \
+an epic's orchestrator calls it, naming the waiting item that proposed the change; it is refused \
+unless the operator answered that item by choosing the option that shows these lines, or typed them. Without \
 replaces it appends the lines to the file, creating it; with replaces it swaps that exact text, \
 which must occur once, for the lines, and empty lines remove it. The reply names the file written.",
         {
             "type": "object",
             "properties": {
+                "waiting_item_id": {"type": "integer", "description": "The waiting item that proposed this change, which the operator answered"},
                 "file": {"type": "string", "enum": ["general", "epic", "repo"], "description": "Which file: general (every orchestrator), epic (epic orchestrators) or repo (one repository, named by github_path)"},
                 "github_path": {"type": "string", "description": "For file repo only, and required there: the repository's owner/repo, one a task of your epic uses"},
                 "lines": {"type": "string", "description": "The exact lines the operator approved; empty only with replaces, to remove that text"},
                 "replaces": {"type": "string", "description": "The exact text of the file to change, quoted as orchestrator-rules_read shows it without line numbers; leave it out to append"}
             },
-            "required": ["file", "lines"]
+            "required": ["waiting_item_id", "file", "lines"]
         };
 
     async read_only "orchestrator-log_search" => orchestrator_memory::handle_log_search,

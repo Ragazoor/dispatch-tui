@@ -164,7 +164,8 @@ rule OperatorApprovesRule {
 
     @guidance
         -- The orchestrator writes the change with orchestrator-rule_write
-        -- once the yes reaches it, and only then.
+        -- once the yes reaches it, and only then; the tool checks the
+        -- answer (WriteNeedsTheOperatorsAnswer).
 }
 
 rule OperatorDeclinesRule {
@@ -264,8 +265,10 @@ surface OrchestratorRulesLoading {
     @guarantee ToldHowToLearn
         -- The prompt names the two one-word corrections and what each leads
         -- to (ProposeRuleChange), says that every change is proposed as a
-        -- waiting item with the exact lines and written with
-        -- orchestrator-rule_write only after the operator's yes, and that a
+        -- waiting item with the exact lines, its options a write that shows
+        -- them and a no, answered on the board and not in a dialog, and
+        -- written with orchestrator-rule_write naming that item only after
+        -- the operator's yes (WriteNeedsTheOperatorsAnswer), and that a
         -- correction about this epic alone is a note.
 }
 
@@ -303,9 +306,22 @@ surface OrchestratorRulesMcp {
         -- calling orchestrator's rules text (WhatAnEpicOrchestratorLoads),
         -- read now.
 
+    @guarantee WriteNeedsTheOperatorsAnswer
+        -- orchestrator-rule_write names the waiting item that proposed the
+        -- change (waiting_item_id). The write is refused, and nothing
+        -- written, unless that item is of the caller's epic, the operator
+        -- has answered it, every replaced text appears in the item, and the
+        -- lines appear in the option the operator chose or in the text they
+        -- typed; a removal needs the chosen option to show the text removed.
+        -- So an orchestrator cannot write a rule the operator did not see
+        -- and pick, whatever an agent tells it. A rule proposal is answered
+        -- on the board, not in a dialog, since the write reads the answer
+        -- the board stores; an orchestrator never answers an item itself
+        -- (mcp-task-tools.allium: AnswerWaitingItemViaMcp).
+
     @guarantee RuleWriteLandsInTheNamedFile
-        -- orchestrator-rule_write(file, github_path?, lines, replaces?)
-        -- writes into general.md, epic.md or the repo file of github_path.
+        -- orchestrator-rule_write(waiting_item_id, file, github_path?, lines,
+        -- replaces?) writes into general.md, epic.md or the repo file of github_path.
         -- file board is refused. github_path is required for repo and
         -- refused for the others; it must be the GitHub path of a
         -- repository a task of the caller's epic subtree uses. Without
@@ -318,8 +334,7 @@ surface OrchestratorRulesMcp {
         -- file's absolute path.
 
     @guidance
-        -- The write is the operator's yes put into effect: the tool does not
-        -- check for the yes, the prompt rule does (ToldHowToLearn). No
-        -- tool runs git in the folder; it belongs to the operator
+        -- The write is the operator's yes put into effect
+        -- (WriteNeedsTheOperatorsAnswer). No tool runs git in the folder; it belongs to the operator
         -- (preferences.allium: NeverCommitsInTheOperatorsFiles).
 }

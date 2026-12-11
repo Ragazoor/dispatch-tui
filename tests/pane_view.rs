@@ -162,6 +162,9 @@ async fn asking_pushes_no_refresh_to_the_board() {
             usage_limit_snapshot: std::path::PathBuf::from(
                 "/nonexistent-test-home/rate-limits.json",
             ),
+            orchestrator_rules: std::path::PathBuf::from(
+                "/nonexistent-test-home/orchestrator-context",
+            ),
         },
         Some(notify_tx),
     );
