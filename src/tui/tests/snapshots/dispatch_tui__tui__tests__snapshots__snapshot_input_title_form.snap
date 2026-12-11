@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 86
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: rendered
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-Creating task: enter title
+Creating task: enter title                                                                                           0/4

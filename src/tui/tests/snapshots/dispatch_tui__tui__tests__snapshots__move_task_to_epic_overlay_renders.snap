@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 684
 expression: "format!(\"{:#?}\", buffer)"
 ---
 Buffer {
@@ -44,7 +45,7 @@ Buffer {
         "                              │ j/k:navigate  h/l/←/→:fold  Space/Enter:select  q/Esc:can│                              ",
         "                              ╰──────────────────────────────────────────────────────────╯                              ",
         "                              │                           │                              │                              ",
-        "Select target epic: navigate tree above, Enter to select                                                                ",
+        "Select target epic: navigate tree above, Enter to select                                                             0/4",
     ],
     styles: [
         x: 0, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
@@ -342,5 +343,7 @@ Buffer {
         x: 89, y: 38, fg: Rgb(41, 46, 66), bg: Reset, underline: Reset, modifier: NONE,
         x: 90, y: 38, fg: Reset, bg: Rgb(22, 22, 30), underline: Reset, modifier: NONE,
         x: 0, y: 39, fg: Rgb(187, 154, 247), bg: Reset, underline: Reset, modifier: NONE,
+        x: 116, y: 39, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 117, y: 39, fg: Rgb(86, 95, 137), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

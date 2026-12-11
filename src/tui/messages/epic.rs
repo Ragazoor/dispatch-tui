@@ -24,6 +24,11 @@ pub enum EpicMessage {
     Refresh(Vec<Epic>),
     /// The orchestrators and what they keep, from the board reload.
     OrchestrationRefreshed(Box<crate::models::OrchestrationBoard>),
+    /// The store's reply to an inbox answer: `error` when it refused it.
+    InboxAnswered {
+        item: i64,
+        error: Option<String>,
+    },
     /// The ready key on a task card (`orchestrators.allium: ReadyShowsOnTheCard`).
     ToggleReady,
     /// The orchestrator key (`OrchestratorKey`).
@@ -70,6 +75,7 @@ impl EpicMessage {
             EpicMessage::OrchestrationRefreshed(board) => {
                 app.handle_orchestration_refreshed(*board)
             }
+            EpicMessage::InboxAnswered { item, error } => app.handle_inbox_answered(item, error),
             EpicMessage::ToggleReady => app.handle_toggle_ready(),
             EpicMessage::OpenOrchestrator => app.handle_open_orchestrator(),
             EpicMessage::EpicFinished(epic) => app.handle_epic_finished(epic),

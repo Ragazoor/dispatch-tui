@@ -1,0 +1,23 @@
+---
+source: src/tui/tests/inbox.rs
+assertion_line: 292
+expression: "screen(&mut app, 100, 18)"
+---
+                                                                                              🔕  [N]
+┌ Inbox · 3 waiting ───────────────────┐┌ #3 epic ─────────────────────────────────────────────────┐
+│! board orchestrator the limit is full││question 3                                                │
+│Payments                              ││Why: tried 3                                              │
+│! epic question 3                     ││1. rebase ★: it lands today                               │
+│✓ epic question 2                     ││2. wait: it waits a day                                   │
+│Search                                ││                                                          │
+│! epic question 1                     ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││Your answer:                                              │
+│                                      ││1-2 pick · t type · Enter send                            │
+└──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
+[inbox] [j/k] move  [t]ype  [Enter] send                                             3 waiting · 0/4

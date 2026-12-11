@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 1017
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: rendered
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-[orch] [Enter] open  [Space] orchestrator  [e]dit  [x] delete  [Tab] lens  [f]ilter  [/] search  [?] help
+[orch] [Enter] open  [Space] orchestrator  [e]dit  [x] delete  [Tab] lens  [f]ilter  [/] search  [?] help            2/4

@@ -144,16 +144,21 @@ fn the_board_starts_on_flat() {
 }
 
 #[test]
-fn tab_steps_flat_flat_active_orchestrators_and_wraps() {
+fn tab_steps_flat_flat_active_orchestrators_inbox_and_wraps() {
     let mut app = App::new(vec![]);
     let mut seen = vec![];
-    for _ in 0..3 {
+    for _ in 0..4 {
         key(&mut app, KeyCode::Tab);
         seen.push(app.filter.lens);
     }
     assert_eq!(
         seen,
-        vec![Lens::FlatActive, Lens::Orchestrators, Lens::Flat]
+        vec![
+            Lens::FlatActive,
+            Lens::Orchestrators,
+            Lens::Inbox,
+            Lens::Flat
+        ]
     );
 }
 
@@ -161,13 +166,18 @@ fn tab_steps_flat_flat_active_orchestrators_and_wraps() {
 fn back_tab_steps_the_other_way() {
     let mut app = App::new(vec![]);
     let mut seen = vec![];
-    for _ in 0..3 {
+    for _ in 0..4 {
         key(&mut app, KeyCode::BackTab);
         seen.push(app.filter.lens);
     }
     assert_eq!(
         seen,
-        vec![Lens::Orchestrators, Lens::FlatActive, Lens::Flat]
+        vec![
+            Lens::Inbox,
+            Lens::Orchestrators,
+            Lens::FlatActive,
+            Lens::Flat
+        ]
     );
 }
 

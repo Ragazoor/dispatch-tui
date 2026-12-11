@@ -55,6 +55,7 @@ lifecycle (`managed_store.rs`), generated `bindings/` and snapshot tooling.
 | `src/tui/ui/budget.rs` | Subscription rate-limit indicator: `budget_spans` renders the 5-hour/7-day windows from a `BudgetSnapshot` into status-bar spans — colour by threshold, countdown to reset, dimmed with an age suffix when the snapshot is stale, and graceful degradation (drop countdowns, then the 7-day window, then everything) as the available width shrinks. `pub(in crate::tui::ui)`, so its tests are inline |
 | `src/palette.rs` | Tokyo Night color palette constants, shared by the board (`src/tui/`) and the agent-tree panes (`src/agent_tree/`) |
 | `src/epic_header.rs` | The epic group header and end-of-epics rule, drawn alike by the board's flattened columns and the agent-tree pane's agents section |
+| `src/decisions.rs` | The operator's answer to a waiting item (`DecisionsSection`: cursor, picked option, typed text, send) and its item, detail and answer lines, shared by an orchestrator pane's Decisions view and the board's inbox lens (`src/tui/inbox.rs`, `board-layout.allium` "Inbox") |
 | `src/text.rs` | Plain-text fitting helpers (`truncate`, the fair breadcrumb truncation) shared by the board and the agent-tree panes |
 | `src/tui/ui/input_form.rs` | Overlay renderer (input forms) |
 | `src/tui/types.rs` | `Message`, `Command` (a pure router over the per-domain enums in `src/tui/commands/`), `InputMode`, and the form drafts; re-exports the three submodules below |

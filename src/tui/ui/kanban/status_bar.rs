@@ -6,7 +6,7 @@
 //!   `epic_action_hints` / `batch_action_hints`).
 
 use ratatui::{
-    layout::Rect,
+    layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::Paragraph,
@@ -23,7 +23,88 @@ use crate::tui::{App, ColumnItem, InputMode};
 
 pub(super) fn render_status_bar(frame: &mut Frame, app: &App, area: Rect) {
     let (line, style) = status_line(app);
-    frame.render_widget(Paragraph::new(line).style(style), area);
+    // In board.normal the hints give way to the segment; a prompt or a
+    // status message keeps its room and the segment takes what is left.
+    let hints_yield = app.status.message.is_none() && app.input.mode == InputMode::Normal;
+    let width = usize::from(area.width);
+    let room = if hints_yield {
+        width
+    } else {
+        width.saturating_sub(line.width() + 1)
+    };
+    let segment = board_segment(app, room);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the segment is cut to the bar's u16 width"
+    )]
+    let segment_width = u16::try_from(segment.width()).unwrap_or(u16::MAX);
+    let [left, _, right] = Layout::horizontal([
+        Constraint::Min(0),
+        Constraint::Length(u16::from(segment_width > 0)),
+        Constraint::Length(segment_width),
+    ])
+    .areas(area);
+    frame.render_widget(Paragraph::new(line).style(style), left);
+    frame.render_widget(Paragraph::new(segment), right);
+}
+
+/// The board orchestrator's segment (`board-layout.allium`, "Status Bar
+/// Segment"): "N waiting · M down · running/limit", a part at zero left
+/// out but running/limit, and parts dropped from the left until it fits
+/// `room`.
+pub(in crate::tui) fn board_segment(app: &App, room: usize) -> Line<'static> {
+    let host = app.local_host_id.as_deref().unwrap_or_default();
+    let board = &app.board.orchestration;
+    let hidden_here = |epic| {
+        crate::models::hiding_epic(&app.filter.hidden_epics, &app.board.epics, epic).is_some()
+    };
+    let waiting = crate::models::waits_on_operator(&board.open_items, host).len();
+    let down = crate::models::down_here(
+        board,
+        &app.board.epics,
+        &app.board.tasks,
+        host,
+        &hidden_here,
+    );
+    let running = crate::models::slots_taken(
+        board,
+        &app.board.epics,
+        &app.board.tasks,
+        host,
+        &hidden_here,
+    );
+    let mut parts: Vec<Span<'static>> = Vec::new();
+    if waiting > 0 {
+        parts.push(Span::styled(
+            format!("{waiting} waiting"),
+            Style::default().fg(YELLOW).add_modifier(Modifier::BOLD),
+        ));
+    }
+    if down > 0 {
+        parts.push(Span::styled(
+            format!("{down} down"),
+            Style::default().fg(RED).add_modifier(Modifier::BOLD),
+        ));
+    }
+    parts.push(Span::styled(
+        format!("{running}/{}", crate::models::BOARD_MAX_ORCHESTRATORS),
+        Style::default().fg(MUTED),
+    ));
+    let joined = |parts: &[Span<'static>]| {
+        let mut spans = Vec::new();
+        for (i, part) in parts.iter().enumerate() {
+            if i > 0 {
+                spans.push(Span::styled(" · ", Style::default().fg(MUTED)));
+            }
+            spans.push(part.clone());
+        }
+        Line::from(spans)
+    };
+    let mut from = 0;
+    while from < parts.len() && joined(&parts[from..]).width() > room {
+        from += 1;
+    }
+    joined(&parts[from..])
 }
 
 /// Prepend `prefix` spans to `spans` in place, preserving order.
@@ -344,7 +425,9 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
         bar.push(None, "close_detail", "q", "close");
         return (Line::from(bar.spans), Style::default());
     }
-    let mut spans = if app.has_selection() {
+    let mut spans = if app.view().inbox_view() {
+        inbox_hints(app, key_color)
+    } else if app.has_selection() {
         let count = app.selected_tasks().len() + app.selected_epics().len();
         let has_tasks = !app.selected_tasks().is_empty();
         batch_action_hints(t, count, key_color, has_tasks)
@@ -409,6 +492,7 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
     {
         let badge = match app.filter.lens {
             crate::tui::types::Lens::Orchestrators => "[orch] ",
+            crate::tui::types::Lens::Inbox => "[inbox] ",
             crate::tui::types::Lens::Flat | crate::tui::types::Lens::FlatActive => "[flat] ",
         };
         prepend(
@@ -438,6 +522,26 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
         );
     }
     (Line::from(spans), Style::default())
+}
+
+/// The inbox's hints: typing an answer, or moving over the items and
+/// answering the selected one.
+fn inbox_hints(app: &App, key_color: Color) -> Vec<Span<'static>> {
+    let t = app.key_table;
+    if app.inbox.section.writing() {
+        let mut bar = HintBar::new(t, N::BoardInboxAnswer, key_color);
+        bar.push(None, "send_answer", "Enter", "send");
+        bar.push(None, "stop_writing", "Esc", "stop typing");
+        return bar.spans;
+    }
+    let mut bar = HintBar::new(t, N::BoardInbox, key_color);
+    bar.push_keys(
+        &[("navigate_row_down", "j"), ("navigate_row_up", "k")],
+        "move",
+    );
+    bar.push(None, "write_answer", "t", "type");
+    bar.push(None, "send_answer", "Enter", "send");
+    bar.spans
 }
 
 /// `[hidden: 2 epics, 1 package] `, or `None` when nothing is hidden. Keeps a

@@ -410,13 +410,19 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         &["Tab"],
         None,
         "cycle_lens_forward",
-        "Step the board lens forward: flat (Running, Review and Done list every task as a plain card; Backlog keeps its epic cards), flat + active (only tasks with a live session), orchestrators (one card per orchestrated epic), and back to flat",
+        "Step the board lens forward: flat (Running, Review and Done list every task as a plain card; Backlog keeps its epic cards), flat + active (only tasks with a live session), orchestrators (one card per orchestrated epic), inbox (this machine's waiting items), and back to flat",
     ),
     normal(
         &["BackTab"],
         None,
         "cycle_lens_backward",
-        "Step the board lens back: flat, orchestrators, flat + active, and back to flat",
+        "Step the board lens back: flat, inbox, orchestrators, flat + active, and back to flat",
+    ),
+    normal(
+        &["I"],
+        None,
+        "jump_to_inbox",
+        "Show the inbox: this machine's waiting items and their answers, on the main board",
     ),
     normal(
         &["N"],
@@ -1394,6 +1400,81 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         &[ANY_OTHER_KEY],
         "confirm_start_orchestrator_no",
         "Leave the epic without an orchestrator",
+    ),
+    // ---- BoardInbox ----
+    r(
+        N::BoardInbox,
+        &["j", "Down"],
+        "navigate_row_down",
+        "Move to the next item",
+    ),
+    r(
+        N::BoardInbox,
+        &["k", "Up"],
+        "navigate_row_up",
+        "Move to the previous item",
+    ),
+    r(
+        N::BoardInbox,
+        &["gg"],
+        "navigate_row_first",
+        "Jump to the first item; the chord never times out",
+    ),
+    r(N::BoardInbox, &["G"], "navigate_row_last", "Jump to the last item"),
+    r(
+        N::BoardInbox,
+        &["1"],
+        "pick_option_1",
+        "Pick the item's option 1; Enter sends it",
+    ),
+    r(
+        N::BoardInbox,
+        &["2"],
+        "pick_option_2",
+        "Pick the item's option 2; Enter sends it",
+    ),
+    r(
+        N::BoardInbox,
+        &["3"],
+        "pick_option_3",
+        "Pick the item's option 3; Enter sends it",
+    ),
+    r(
+        N::BoardInbox,
+        &["4"],
+        "pick_option_4",
+        "Pick the item's option 4; Enter sends it",
+    ),
+    r(
+        N::BoardInbox,
+        &["t"],
+        "write_answer",
+        "Type an answer of your own; Enter sends it with any picked option",
+    ),
+    r(
+        N::BoardInbox,
+        &["Enter"],
+        "send_answer",
+        "Send the picked option and the typed answer, as the operator's answer",
+    ),
+    // ---- BoardInboxAnswer ----
+    unrecorded(
+        N::BoardInboxAnswer,
+        &["Backspace"],
+        "text_backspace",
+        "Delete the last character of the answer",
+    ),
+    r(
+        N::BoardInboxAnswer,
+        &["Enter"],
+        "send_answer",
+        "Send the typed answer, with any picked option, as the operator's answer",
+    ),
+    r(
+        N::BoardInboxAnswer,
+        &["Esc"],
+        "stop_writing",
+        "Stop typing; the answer stays for later",
     ),
     // ---- board.key_editor ----
     r(

@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 946
 expression: rendered
 ---
                                                                              5h 91% ·1h57m  7d 41% ·3d (17m old)  🔕  [N]
@@ -41,4 +42,4 @@ expression: rendered
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-[flat] [Space] dispatch  [R]eady  [e]dit  [L] move  [x] done  [Enter] detail  [c]opy  [a] select all  [n]ew  [E]pic  [D]
+[flat] [Space] dispatch  [R]eady  [e]dit  [L] move  [x] done  [Enter] detail  [c]opy  [a] select all  [n]ew  [E]pic  0/4

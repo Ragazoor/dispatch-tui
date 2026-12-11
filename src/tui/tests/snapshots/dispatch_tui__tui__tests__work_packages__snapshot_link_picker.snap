@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/work_packages.rs
+assertion_line: 1227
 expression: render_to_string(&mut app)
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: render_to_string(&mut app)
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-Link to work package: [j/k] move  [Space/Enter] toggle  [Esc] close
+Link to work package: [j/k] move  [Space/Enter] toggle  [Esc] close                                                  0/4

@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 75
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: rendered
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-[?] or [Esc] to close help
+[?] or [Esc] to close help                                                                                           0/4

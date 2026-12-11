@@ -11,150 +11,10 @@ use ratatui::Frame;
 
 use crate::agent_tree::list_cursor::ListCursor;
 use crate::agent_tree::render::agents::border_style;
-use crate::hooks::wire::{EpicPaneAnswerRequest, EpicPaneItem};
+pub use crate::decisions::DecisionsSection;
+use crate::decisions::{answer_lines, detail_lines, item_line};
 use crate::keybindings::{first_key, KeyBinding, KeyNamespace};
-use crate::palette::{FG, GREEN, MUTED, RED, YELLOW};
-
-/// The Decisions view's items, its cursor and the answer being made.
-#[derive(Debug, Default)]
-pub struct DecisionsSection {
-    read_once: bool,
-    items: Vec<EpicPaneItem>,
-    cursor: usize,
-    offset: usize,
-    viewport_rows: usize,
-    picked: Option<u32>,
-    draft: String,
-    writing: bool,
-    /// The item whose answer went to the board and has no reply yet.
-    sending: Option<i64>,
-}
-
-impl DecisionsSection {
-    /// Adopt a successful read (`RefreshEpicPaneRows`). The cursor follows
-    /// its item, else keeps its index, clamped. The answer being made goes
-    /// when its item leaves the cursor or is answered.
-    pub fn adopt(&mut self, items: Vec<EpicPaneItem>) {
-        let selected = self.selected().map(|item| item.id);
-        self.read_once = true;
-        self.items = items;
-        self.cursor = selected
-            .and_then(|id| self.items.iter().position(|item| item.id == id))
-            .unwrap_or(self.cursor)
-            .min(self.last());
-        let kept = self
-            .selected()
-            .is_some_and(|item| Some(item.id) == selected && item.answer.is_none());
-        if !kept {
-            self.forget_answer();
-        }
-    }
-
-    pub fn any_waiting(&self) -> bool {
-        self.items.iter().any(|item| item.answer.is_none())
-    }
-
-    pub fn selected(&self) -> Option<&EpicPaneItem> {
-        self.items.get(self.cursor)
-    }
-
-    pub fn writing(&self) -> bool {
-        self.writing
-    }
-
-    /// The selected item, when it still waits for the operator.
-    fn waiting(&self) -> Option<&EpicPaneItem> {
-        self.selected().filter(|item| item.answer.is_none())
-    }
-
-    /// `MoveDecisionsCursor`: called after a cursor motion; a move to
-    /// another item drops the answer being made.
-    pub fn moved_from(&mut self, before: Option<i64>) {
-        if self.selected().map(|item| item.id) != before {
-            self.forget_answer();
-        }
-    }
-
-    fn forget_answer(&mut self) {
-        self.picked = None;
-        self.draft.clear();
-        self.writing = false;
-    }
-
-    /// `PickOption`: whether the selected item has option `number`.
-    pub fn pick(&mut self, number: u32) -> bool {
-        let has = self
-            .waiting()
-            .is_some_and(|item| crate::models::option_at(&item.options, number).is_some());
-        if has {
-            self.picked = Some(number);
-        }
-        has
-    }
-
-    /// `StartWritingAnAnswer`.
-    pub fn start_writing(&mut self) -> bool {
-        if self.writing || self.waiting().is_none() {
-            return false;
-        }
-        self.writing = true;
-        true
-    }
-
-    /// `StopWritingAnAnswer`.
-    pub fn stop_writing(&mut self) {
-        self.writing = false;
-    }
-
-    /// `TypeIntoTheAnswer`.
-    pub fn type_char(&mut self, c: char) {
-        if self.writing {
-            self.draft.push(c);
-        }
-    }
-
-    pub fn backspace(&mut self) {
-        if self.writing {
-            self.draft.pop();
-        }
-    }
-
-    /// `SendAnswer`: the request for the board, `Ok(None)` when there is
-    /// nothing to send it for (no waiting item, or its answer is on its
-    /// way), and an `Err` worded for the notice when the answer is empty.
-    pub fn send(&mut self) -> Result<Option<EpicPaneAnswerRequest>, &'static str> {
-        let Some(item) = self.waiting().map(|item| item.id) else {
-            return Ok(None);
-        };
-        if self.sending == Some(item) {
-            return Ok(None);
-        }
-        let text = self.draft.trim();
-        if self.picked.is_none() && text.is_empty() {
-            return Err("an answer needs an option or a text: press a digit or t");
-        }
-        let request = EpicPaneAnswerRequest {
-            item_id: item,
-            option: self.picked,
-            text: (!text.is_empty()).then(|| text.to_string()),
-        };
-        self.writing = false;
-        self.sending = Some(item);
-        Ok(Some(request))
-    }
-
-    /// `AnswerTaken` (`taken`) or `AnswerRefusedIsVisible`: the board's
-    /// reply about `item`. A refusal keeps the answer so it can be sent
-    /// again.
-    pub fn replied(&mut self, item: i64, taken: bool) {
-        if self.sending == Some(item) {
-            self.sending = None;
-        }
-        if taken && self.selected().is_some_and(|i| i.id == item) {
-            self.forget_answer();
-        }
-    }
-}
+use crate::palette::{MUTED, RED};
 
 impl ListCursor for DecisionsSection {
     fn cursor_mut(&mut self) -> &mut usize {
@@ -180,94 +40,6 @@ fn title(table: &'static [KeyBinding]) -> String {
         " Decisions ({}: agents) ",
         key(table, KeyNamespace::AgentTreeDecisions, "toggle_focus")
     )
-}
-
-fn item_line(item: &EpicPaneItem, width: usize, selected: bool) -> Line<'static> {
-    let (marker, marker_style) = if item.answer.is_none() {
-        (
-            "!",
-            Style::default().fg(YELLOW).add_modifier(Modifier::BOLD),
-        )
-    } else {
-        ("✓", Style::default().fg(GREEN))
-    };
-    let who = format!("{} ", item.who);
-    let about = crate::text::truncate(&item.about, width.saturating_sub(2 + who.chars().count()));
-    let mut base = Style::default();
-    if selected {
-        base = base.add_modifier(Modifier::REVERSED);
-    }
-    Line::from(vec![
-        Span::styled(marker.to_string(), marker_style.patch(base)),
-        Span::styled(" ", base),
-        Span::styled(who, base.fg(FG)),
-        Span::styled(about, base),
-    ])
-}
-
-fn detail_lines(section: &DecisionsSection, item: &EpicPaneItem) -> Vec<Line<'static>> {
-    let bold = Style::default().add_modifier(Modifier::BOLD);
-    let muted = Style::default().fg(MUTED);
-    let mut lines = vec![
-        Line::from(Span::styled(item.about.clone(), bold)),
-        Line::from(vec![
-            Span::styled("Why: ", muted),
-            Span::raw(item.tried.clone()),
-        ]),
-    ];
-    if item.options.is_empty() {
-        lines.push(Line::from(vec![
-            Span::styled("Recommendation: ", muted),
-            Span::raw(item.recommendation.clone()),
-        ]));
-    }
-    for (n, option) in (1u32..).zip(&item.options) {
-        let style = if item.answer.is_none() && section.picked == Some(n) {
-            Style::default().add_modifier(Modifier::REVERSED)
-        } else {
-            Style::default()
-        };
-        let star = if option.recommended { " ★" } else { "" };
-        lines.push(Line::from(vec![
-            Span::styled(format!("{n}. {}{star}", option.label), style.patch(bold)),
-            Span::styled(format!(": {}", option.leads_to), style),
-        ]));
-    }
-    lines
-}
-
-/// The answer's rows, kept below the details so a long item never pushes
-/// them out of a short pane. A draft wider than the row shows its end.
-fn answer_lines(
-    section: &DecisionsSection,
-    item: &EpicPaneItem,
-    width: usize,
-) -> Vec<Line<'static>> {
-    let muted = Style::default().fg(MUTED);
-    match &item.answer {
-        Some(answer) => vec![
-            Line::from(vec![
-                Span::styled("Answered: ", muted),
-                Span::raw(crate::models::answer_words(
-                    &item.options,
-                    answer.option,
-                    answer.text.as_deref(),
-                )),
-            ]),
-            Line::from(Span::styled("waiting for the orchestrator", muted)),
-        ],
-        None => {
-            const LABEL: &str = "Your answer: ";
-            let caret = if section.writing { "▏" } else { "" };
-            let room = width.saturating_sub(LABEL.chars().count() + caret.chars().count());
-            let skip = section.draft.chars().count().saturating_sub(room);
-            let shown: String = section.draft.chars().skip(skip).collect();
-            vec![Line::from(vec![
-                Span::styled(LABEL, muted),
-                Span::raw(format!("{shown}{caret}")),
-            ])]
-        }
-    }
 }
 
 /// The bottom line: the keys that act on the selected item.
@@ -404,9 +176,8 @@ pub fn render_decisions(
 mod tests {
     use super::*;
     use crate::agent_tree::pane::buffer_to_string;
-    use crate::hooks::wire::EpicPaneItemAnswer;
     use crate::keybindings::KEY_BINDINGS;
-    use crate::models::ItemOption;
+    use crate::models::{EpicPaneItem, EpicPaneItemAnswer, ItemOption};
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
 

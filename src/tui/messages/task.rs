@@ -54,6 +54,8 @@ pub enum TaskMessage {
     CloseDetail,
     /// Step the board lens forward (Tab) or back (BackTab).
     CycleLens(MoveDirection),
+    /// I: the inbox lens on the main board (`board-layout.allium: JumpToInbox`).
+    JumpToInbox,
     /// The tmux check found no window `.1`, the one it looked for, for task `.0`.
     WindowGone(TaskId, crate::models::WindowSeen),
     Refresh(Vec<Task>),
@@ -222,6 +224,7 @@ impl TaskMessage {
             TaskMessage::OpenDetail(task_id) => app.handle_open_task_detail(task_id),
             TaskMessage::CloseDetail => app.handle_close_task_detail(),
             TaskMessage::CycleLens(direction) => app.handle_cycle_lens(direction),
+            TaskMessage::JumpToInbox => app.handle_jump_to_inbox(),
             TaskMessage::WindowGone(id, seen) => app.handle_window_gone(id, seen),
             TaskMessage::Refresh(tasks) => app.handle_refresh_tasks(tasks),
             TaskMessage::Updated(task) => app.handle_task_updated(*task),

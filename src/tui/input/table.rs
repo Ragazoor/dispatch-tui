@@ -30,6 +30,12 @@ impl App {
             InputMode::Normal => {
                 if matches!(self.board.view_mode, ViewMode::TaskDetail { .. }) {
                     N::BoardDetail
+                } else if self.view().inbox_view() {
+                    if self.inbox.section.writing() {
+                        N::BoardInboxAnswer
+                    } else {
+                        N::BoardInbox
+                    }
                 } else {
                     N::BoardNormal
                 }
@@ -250,6 +256,15 @@ impl App {
         let binding = lookup(table, ns, &name, |c| self.context_holds_cached(c, &rung));
         match binding {
             Some(b) => self.run_row(ns, b, &label),
+            // The inbox's own keys first, then the board's.
+            None if ns == KeyNamespace::BoardInbox => {
+                match lookup(table, KeyNamespace::BoardNormal, &name, |c| {
+                    self.context_holds_cached(c, &rung)
+                }) {
+                    Some(b) => self.run_row(KeyNamespace::BoardNormal, b, &label),
+                    None => vec![],
+                }
+            }
             None => self.unbound_key(ns, key),
         }
     }
@@ -286,6 +301,11 @@ impl App {
                 )),
                 _ => vec![],
             },
+            N::BoardInboxAnswer => match key.code {
+                // Typing is not an action; nothing is recorded.
+                KeyCode::Char(c) if !key_has_ctrl_or_alt(key) => self.inbox_type(c),
+                _ => vec![],
+            },
             N::BoardText
             | N::BoardPickerRepoPath
             | N::BoardPickerBaseBranch
@@ -314,6 +334,13 @@ impl App {
         if ns == KeyNamespace::BoardKeyEditorSearch {
             if action == "text_backspace" {
                 self.edit_key_editor_query(None);
+            }
+            return vec![];
+        }
+        if ns == KeyNamespace::BoardInboxAnswer {
+            if action == "text_backspace" {
+                self.inbox.section.backspace();
+                self.dirty = true;
             }
             return vec![];
         }
@@ -391,6 +418,8 @@ impl App {
             N::BoardPickerMoveToEpic => self.run_move_to_epic_picker(action, label),
             N::BoardPickerReparentEpic => self.run_reparent_picker(action, label),
             N::BoardPickerWorkPackage => self.run_work_package_picker(action, label),
+            N::BoardInbox => self.run_inbox(action, label),
+            N::BoardInboxAnswer => self.run_inbox_answer(action, label),
             N::BoardKeyEditor => self.run_key_editor(action, label),
             N::BoardKeyEditorSearch => self.run_key_editor_search(action, label),
             N::BoardKeyCapture => self.run_key_capture(action, label),

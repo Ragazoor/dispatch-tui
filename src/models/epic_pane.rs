@@ -108,6 +108,65 @@ fn counts_as_ready(
             .is_some_and(|on| on.start_rule == super::StartRule::Everything)
 }
 
+/// One item of the Decisions view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpicPaneItem {
+    pub id: i64,
+    /// The task's agent name, its `#id` when it has none, "epic" for an
+    /// item about the epic as a whole, or "board orchestrator" for its own.
+    pub who: String,
+    pub about: String,
+    pub tried: String,
+    pub options: Vec<super::ItemOption>,
+    /// Empty on an item with options.
+    pub recommendation: String,
+    pub answer: Option<EpicPaneItemAnswer>,
+}
+
+impl EpicPaneItem {
+    /// `item` as the Decisions view and the board's inbox list it; `tasks`
+    /// name the agent it is about.
+    pub fn from_waiting_item(item: &super::WaitingItem, tasks: &[super::Task]) -> Self {
+        let who = match item.task_id {
+            None if item.epic_id.is_none() => "board orchestrator".to_string(),
+            None => "epic".to_string(),
+            Some(id) => tasks
+                .iter()
+                .find(|t| t.id == id)
+                .and_then(|t| t.agent_name.clone())
+                .unwrap_or_else(|| format!("#{}", id.0)),
+        };
+        Self {
+            id: item.id,
+            who,
+            about: item.about.clone(),
+            tried: item.tried.clone(),
+            options: item.options.clone(),
+            recommendation: item.recommendation.clone(),
+            answer: item.answer.as_ref().map(|a| EpicPaneItemAnswer {
+                option: a.option,
+                text: a.text.clone(),
+            }),
+        }
+    }
+}
+
+/// The operator's answer an item holds: an option, counted from 1, a text,
+/// or both.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpicPaneItemAnswer {
+    pub option: Option<u32>,
+    pub text: Option<String>,
+}
+
+/// The operator's answer to an item, from the Decisions view or the inbox.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EpicPaneAnswerRequest {
+    pub item_id: i64,
+    pub option: Option<u32>,
+    pub text: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 722
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: rendered
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-Search board: search_   [Enter] keep  [Esc] cancel
+Search board: search_   [Enter] keep  [Esc] cancel                                                                   0/4

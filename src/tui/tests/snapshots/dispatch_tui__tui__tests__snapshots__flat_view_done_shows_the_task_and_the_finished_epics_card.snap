@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 582
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: rendered
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-[flat] [e]dit  [H] back  [x] delete  [Enter] epic  [c]opy  [a] select all  [n]ew  [E]pic  [D] quick  [s]plit  [Tab] lens
+[flat] [e]dit  [H] back  [x] delete  [Enter] epic  [c]opy  [a] select all  [n]ew  [E]pic  [D] quick  [s]plit  [Tab]  0/4

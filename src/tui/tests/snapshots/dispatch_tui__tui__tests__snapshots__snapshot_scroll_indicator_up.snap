@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 650
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -21,4 +22,4 @@ expression: rendered
  │  ▎ Task 5                │ │                           │                              │
  │   ◦ <1h                  │ │                           │                              │
  ╰──────────────────────────╯ │                           │                              │
-[flat] [Space] dispatch  [R]eady  [e]dit  [L] move  [x] done  [Enter] detail  [c]opy  [a] select all  [n]ew  [E]pic  [D]
+[flat] [Space] dispatch  [R]eady  [e]dit  [L] move  [x] done  [Enter] detail  [c]opy  [a] select all  [n]ew  [E]pic  0/4

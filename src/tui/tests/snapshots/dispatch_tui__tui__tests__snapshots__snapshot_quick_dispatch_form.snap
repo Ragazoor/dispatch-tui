@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 114
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: rendered
 │                                                                                                                      │
 │  Type to filter · [↑/↓] navigate · [Enter] select · [Esc] cancel                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-Quick dispatch: select repo path
+Quick dispatch: select repo path                                                                                     0/4

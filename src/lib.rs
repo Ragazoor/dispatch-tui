@@ -19,6 +19,7 @@ pub mod board_event;
 pub(crate) mod claude_paths;
 pub mod cli;
 pub mod clock;
+pub(crate) mod decisions;
 pub mod dispatch;
 pub mod editor;
 pub mod embeddings;

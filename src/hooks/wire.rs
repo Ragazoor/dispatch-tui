@@ -335,41 +335,13 @@ pub struct EpicPaneView {
     pub items: Vec<EpicPaneItem>,
 }
 
-/// One item of the Decisions view.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EpicPaneItem {
-    pub id: i64,
-    /// The task's agent name, its `#id` when it has none, or "epic" for an
-    /// item about the epic as a whole.
-    pub who: String,
-    pub about: String,
-    pub tried: String,
-    pub options: Vec<crate::models::ItemOption>,
-    /// Empty on an item with options.
-    pub recommendation: String,
-    pub answer: Option<EpicPaneItemAnswer>,
-}
-
-/// The operator's answer an item holds: an option, counted from 1, a text,
-/// or both.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EpicPaneItemAnswer {
-    pub option: Option<u32>,
-    pub text: Option<String>,
-}
+pub use crate::models::{EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer};
 
 /// The path an orchestrator's pane sends the operator's answer to an item
 /// on, beside [`EPIC_PANE_VIEW_PATH`]. POST, with an
 /// [`EpicPaneAnswerRequest`] body; the answer is a [`PaneItemAnswer`]
 /// (`BoardEpicPaneView.answer_item` in `docs/specs/epic-pane.allium`).
 pub const EPIC_PANE_ANSWER_PATH: &str = "/epic-pane-answer";
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EpicPaneAnswerRequest {
-    pub item_id: i64,
-    pub option: Option<u32>,
-    pub text: Option<String>,
-}
 
 /// `epic-pane.allium`'s `PaneItemAnswer`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

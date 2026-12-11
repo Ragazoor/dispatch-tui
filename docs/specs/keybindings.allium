@@ -293,11 +293,11 @@ contract KeybindingDriftGate {
 -- repo_filter_delete_repo_path and stays recorded. board.filter_search carries
 -- only text_backspace [Backspace], records_usage false, like board.search.
 --
--- Text namespaces. Nine namespaces take typed text, and a plain character or
+-- Text namespaces. Ten namespaces take typed text, and a plain character or
 -- Space pressed there is data, not a binding: board.text, board.search,
 -- board.filter_search, board.picker.repo_path, board.picker.base_branch,
--- board.picker.quick_dispatch, board.key_editor_search, board.key_capture
--- and agent_tree.answer.
+-- board.picker.quick_dispatch, board.key_editor_search, board.key_capture,
+-- board.inbox_answer and agent_tree.answer.
 -- namespace_takes_text holds for exactly these. board.key_capture takes more
 -- than characters as data: every press no row of it lists, a named or a
 -- modified key included, is the key being captured (CaptureTakesThePress).

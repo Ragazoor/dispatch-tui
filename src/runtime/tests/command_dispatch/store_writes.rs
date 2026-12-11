@@ -1412,3 +1412,78 @@ async fn dispatch_save_key_overrides_writes_the_file_and_clears_the_staging() {
         "nothing is staged after the save"
     );
 }
+
+/// `OperatorAnswersInTheInbox`: the inbox's answer is the operator's store
+/// write, and the board hears that it was taken; a refused one comes back as
+/// an error the operator sees.
+#[tokio::test]
+async fn dispatch_answer_item_writes_the_operators_answer() {
+    use crate::tui::commands::EpicCommand;
+    let (rt, mut app) = test_runtime().await;
+    let db = rt.db_write();
+    let epic = db.create_epic("E", "", None).await.unwrap();
+    rt.epic_svc
+        .switch_orchestrator_on(epic.id, None, None)
+        .await
+        .unwrap();
+    db.ensure_orchestrator(epic.id, &rt.host_id).await.unwrap();
+    let name = rt.database.list_orchestrators().await.remove(0).name;
+    let item = db
+        .raise_waiting_item(
+            &name,
+            None,
+            "which way?",
+            "asked",
+            &[
+                crate::models::ItemOption {
+                    label: "left".into(),
+                    leads_to: "the short road".into(),
+                    recommended: true,
+                },
+                crate::models::ItemOption {
+                    label: "right".into(),
+                    leads_to: "the long road".into(),
+                    recommended: false,
+                },
+            ],
+        )
+        .await
+        .unwrap();
+
+    dispatch_one(
+        &rt,
+        &mut app,
+        Command::Epic(EpicCommand::AnswerItem {
+            item,
+            option: None,
+            text: Some("left".into()),
+        }),
+    )
+    .await;
+
+    let answer = rt
+        .database
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.id == item)
+        .and_then(|i| i.answer)
+        .expect("the item is answered");
+    assert_eq!(answer.text.as_deref(), Some("left"));
+    assert_eq!(answer.by, crate::models::AnsweredBy::Operator);
+    assert!(app.error_popup().is_none());
+
+    dispatch_one(
+        &rt,
+        &mut app,
+        Command::Epic(EpicCommand::AnswerItem {
+            item: item + 1000,
+            option: None,
+            text: Some("left".into()),
+        }),
+    )
+    .await;
+    assert!(app
+        .error_popup()
+        .is_some_and(|e| e.contains("Could not answer item")));
+}

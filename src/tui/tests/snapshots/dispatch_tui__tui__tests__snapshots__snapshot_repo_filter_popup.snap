@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 794
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: rendered
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-Board filter: [Tab] next tab  [Space] toggle  [q/Esc] close
+Board filter: [Tab] next tab  [Space] toggle  [q/Esc] close                                                          0/4

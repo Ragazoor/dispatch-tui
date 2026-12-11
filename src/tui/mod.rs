@@ -1,6 +1,7 @@
 mod columns;
 pub mod commands;
 mod dispatcher;
+mod inbox;
 pub mod input;
 pub(crate) mod key_editor;
 pub mod messages;
@@ -260,6 +261,8 @@ pub struct App {
     pub(in crate::tui) filter: FilterState,
     /// The board-filter overlay's own UI state: tab, cursors, epic query.
     pub(in crate::tui) filter_overlay: FilterOverlayState,
+    /// The inbox lens's list, cursor and answer being made.
+    pub(in crate::tui) inbox: inbox::InboxState,
     pub(in crate::tui) search: SearchState,
     /// Which sub-status sections the user has folded. A persisted preference —
     /// see [`SectionFoldState`].
@@ -467,6 +470,7 @@ impl App {
             local_host_id: None,
             home: None,
             keep_awake: KeepAwakeState::default(),
+            inbox: inbox::InboxState::default(),
         };
         // Prime all caches so the first render is a cache hit instead of recomputing.
         let _ = app.cached_epic_stats();

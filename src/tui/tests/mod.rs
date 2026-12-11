@@ -25,6 +25,7 @@ mod filter_overlay;
 mod help_overlay;
 mod helpers;
 mod hide_stops_work;
+mod inbox;
 mod input_handlers;
 mod keep_awake;
 mod key_editor;

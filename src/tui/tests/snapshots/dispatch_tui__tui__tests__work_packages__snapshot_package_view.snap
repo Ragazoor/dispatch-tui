@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/work_packages.rs
+assertion_line: 1220
 expression: render_to_string(&mut app)
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: render_to_string(&mut app)
 │                              │                          │                              │                             │
 │                              │                          │                              │                             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[flat] [Space] enter  [Enter] deepest  [e]dit  [L] status →  [H] status ←  [x] delete  [a] select all  [n]ew  [E]pic  [D
+[flat] [Space] enter  [Enter] deepest  [e]dit  [L] status →  [H] status ←  [x] delete  [a] select all  [n]ew  [E]pic 0/4

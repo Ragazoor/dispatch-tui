@@ -347,6 +347,10 @@ async fn dispatch_epic(
         OverrideFeedOwner(id) => rt.exec_override_feed_owner(app, id).await,
         SetReady { task, ready } => rt.exec_set_ready(app, task, ready).await,
         SwitchOrchestratorOn(epic) => rt.exec_switch_orchestrator_on(app, epic).await,
+        AnswerItem { item, option, text } => {
+            rt.exec_answer_item(app, item, option, text.as_deref())
+                .await
+        }
         RestartOrchestrator { epic, id } => rt.exec_restart_orchestrator(app, epic, id).await,
     }
 }

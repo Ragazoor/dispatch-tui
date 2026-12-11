@@ -206,8 +206,16 @@ mod tests {
         silent.notified_at = None;
         let mut own_silent = item(2, None, 0);
         own_silent.notified_at = None;
-        let items = vec![silent, own_silent, item(3, Some(1), 0), answered(item(4, Some(1), 0))];
-        let ids: Vec<i64> = waits_on_operator(&items, HERE).iter().map(|i| i.id).collect();
+        let items = vec![
+            silent,
+            own_silent,
+            item(3, Some(1), 0),
+            answered(item(4, Some(1), 0)),
+        ];
+        let ids: Vec<i64> = waits_on_operator(&items, HERE)
+            .iter()
+            .map(|i| i.id)
+            .collect();
         assert_eq!(ids, vec![2, 3]);
     }
 

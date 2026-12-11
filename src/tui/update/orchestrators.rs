@@ -61,6 +61,7 @@ impl App {
             self.dirty = true;
             // The orchestrator view's cards move with these rows.
             self.sync_board_selection();
+            self.refresh_inbox();
         }
         cmds
     }

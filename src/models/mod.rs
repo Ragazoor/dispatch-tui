@@ -76,7 +76,10 @@ pub use board_orchestrator::{
     down_here, inbox_groups, slots_taken, waits_on_operator, InboxGroup, BOARD_MAX_ORCHESTRATORS,
 };
 pub mod epic_pane;
-pub use epic_pane::{epic_pane_rows, EpicPaneRow, EpicPaneStage};
+pub use epic_pane::{
+    epic_pane_rows, EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer, EpicPaneRow,
+    EpicPaneStage,
+};
 pub mod feed_request;
 pub use feed_request::*;
 pub mod session_request;

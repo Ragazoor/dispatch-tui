@@ -12,7 +12,7 @@ use crate::models::{
 };
 use crate::tui::commands::UsageCommand;
 
-fn key_event(action: &str, key: &str) -> Command {
+pub(in crate::tui) fn key_event(action: &str, key: &str) -> Command {
     Command::Usage(UsageCommand::Record(UsageEvent {
         category: UsageCategory::Keybinding,
         action: action.to_string(),

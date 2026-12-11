@@ -164,7 +164,7 @@ pub async fn handle_epic_pane_view(
     let items =
         crate::models::epic_pane::epic_pane_items(request.epic_id, &state.host_id, &open_items)
             .into_iter()
-            .map(|item| pane_item(item, &tasks))
+            .map(|item| crate::hooks::wire::EpicPaneItem::from_waiting_item(item, &tasks))
             .collect();
     let board = crate::models::OrchestrationBoard {
         orchestrations: orchestrations
@@ -206,36 +206,6 @@ pub async fn handle_epic_pane_view(
         agents,
         items,
     })
-}
-
-/// One item as the Decisions view lists it.
-fn pane_item(
-    item: &crate::models::WaitingItem,
-    tasks: &[Task],
-) -> crate::hooks::wire::EpicPaneItem {
-    let who = match item.task_id {
-        None => "epic".to_string(),
-        Some(id) => tasks
-            .iter()
-            .find(|t| t.id == id)
-            .and_then(|t| t.agent_name.clone())
-            .unwrap_or_else(|| format!("#{}", id.0)),
-    };
-    crate::hooks::wire::EpicPaneItem {
-        id: item.id,
-        who,
-        about: item.about.clone(),
-        tried: item.tried.clone(),
-        options: item.options.clone(),
-        recommendation: item.recommendation.clone(),
-        answer: item
-            .answer
-            .as_ref()
-            .map(|a| crate::hooks::wire::EpicPaneItemAnswer {
-                option: a.option,
-                text: a.text.clone(),
-            }),
-    }
 }
 
 /// `BoardEpicPaneView.answer_item` (`docs/specs/epic-pane.allium`): the

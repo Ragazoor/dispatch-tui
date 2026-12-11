@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 186
 expression: rendered
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: rendered
 │  [Esc] Cancel                                                                                                        │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[r] Resume  [f] Fresh start  [Esc] Cancel
+[r] Resume  [f] Fresh start  [Esc] Cancel                                                                            0/4

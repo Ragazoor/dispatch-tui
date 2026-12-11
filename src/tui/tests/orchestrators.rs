@@ -503,7 +503,8 @@ fn a_view_above_one_orchestrator_opens_it_and_above_several_names_them() {
 // ---- no resolve key ----
 
 /// orchestrators.allium: ResolvingIsNotAKey. Every item needs an answer, so
-/// `I` in an epic view with an item waiting does nothing.
+/// `I` in an epic view with an item waiting resolves nothing: it shows the
+/// inbox (board-layout.allium: JumpToInbox).
 #[test]
 fn i_in_an_epic_view_with_a_waiting_item_resolves_nothing() {
     let mut board = on_ten(false);
@@ -511,9 +512,10 @@ fn i_in_an_epic_view_with_a_waiting_item_resolves_nothing() {
     let mut app = covered_app(board);
     enter(&mut app, 10);
 
-    let cmds = app.handle_key(make_key(crossterm::event::KeyCode::Char('I')));
+    let cmds = without_usage(app.handle_key(make_key(crossterm::event::KeyCode::Char('I'))));
 
     assert!(cmds.is_empty(), "{cmds:?}");
+    assert!(app.view().inbox_view());
     assert_eq!(app.input.mode, InputMode::Normal);
     assert!(app.board.orchestration.has_waiting_items(EpicId(10)));
 }

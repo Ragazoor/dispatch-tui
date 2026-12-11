@@ -43,6 +43,8 @@ pub enum Lens {
     FlatActive,
     /// The orchestrator view on the main board; flat in a nested view.
     Orchestrators,
+    /// The inbox on the main board; flat in a nested view.
+    Inbox,
 }
 
 impl Lens {
@@ -55,15 +57,17 @@ impl Lens {
         match self {
             Lens::Flat => Lens::FlatActive,
             Lens::FlatActive => Lens::Orchestrators,
-            Lens::Orchestrators => Lens::Flat,
+            Lens::Orchestrators => Lens::Inbox,
+            Lens::Inbox => Lens::Flat,
         }
     }
 
     pub fn previous(self) -> Self {
         match self {
-            Lens::Flat => Lens::Orchestrators,
+            Lens::Flat => Lens::Inbox,
             Lens::FlatActive => Lens::Flat,
             Lens::Orchestrators => Lens::FlatActive,
+            Lens::Inbox => Lens::Orchestrators,
         }
     }
 }

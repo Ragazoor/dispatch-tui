@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/work_packages.rs
+assertion_line: 1213
 expression: render_to_string(&mut app)
 ---
                                                                                                                   🔕  [N]
@@ -41,4 +42,4 @@ expression: render_to_string(&mut app)
                               │                           │                              │
                               │                           │                              │
                               │                           │                              │
-[flat] [Space] open  [e] rename  [x] delete  [n]ew  [E]pic  [/] search  [?] help
+[flat] [Space] open  [e] rename  [x] delete  [n]ew  [E]pic  [/] search  [?] help                                     0/4

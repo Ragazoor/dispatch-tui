@@ -2,7 +2,7 @@
 //! OrchestratorInEpicView`).
 
 use crate::models::{EpicId, ReadyMarker, TaskId};
-use crate::tui::messages::SystemMessage;
+use crate::tui::messages::{EpicMessage, SystemMessage};
 use crate::tui::{App, Message};
 
 use super::TuiRuntime;
@@ -26,6 +26,25 @@ impl TuiRuntime {
             // Puts back the board's own flip of the mark.
             drop(self.spawn_refresh_from_db());
         }
+    }
+
+    /// `OperatorAnswersInTheInbox`: the operator's answer, the same store
+    /// write the Decisions view's makes.
+    pub(super) async fn exec_answer_item(
+        &self,
+        app: &mut App,
+        item: i64,
+        option: Option<u32>,
+        text: Option<&str>,
+    ) {
+        let error = self
+            .database
+            .answer_waiting_item(item, option, text)
+            .await
+            .err()
+            .map(|e| format!("{e:#}"));
+        app.update(Message::Epic(EpicMessage::InboxAnswered { item, error }));
+        drop(self.spawn_refresh_from_db());
     }
 
     /// "Start an orchestrator for this epic?" answered y.

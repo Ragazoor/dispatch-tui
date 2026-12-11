@@ -379,6 +379,42 @@ fn with_reparent_picker() -> App {
     app
 }
 
+/// The inbox lens with two waiting items of four options, the cursor on the
+/// first; `writing` starts typing an answer to it, "ab" typed.
+fn inbox_app(writing: bool) -> App {
+    let mut app = App::new(vec![]);
+    app.set_local_host_id("here".to_string());
+    let item = |id| crate::models::WaitingItem {
+        id,
+        epic_id: None,
+        host: "here".to_string(),
+        task_id: None,
+        about: "q".into(),
+        tried: "t".into(),
+        options: (1..=4)
+            .map(|n| crate::models::ItemOption {
+                label: format!("option {n}"),
+                leads_to: "x".into(),
+                recommended: n == 1,
+            })
+            .collect(),
+        recommendation: String::new(),
+        raised_at: chrono::Utc::now(),
+        answer: None,
+        notified_at: None,
+        resolved_at: None,
+    };
+    app.board.orchestration.open_items = vec![item(1), item(2)];
+    app.filter.lens = crate::tui::types::Lens::Inbox;
+    app.refresh_inbox();
+    if writing {
+        app.inbox.section.start_writing();
+        app.inbox_type('a');
+        app.inbox_type('b');
+    }
+    app
+}
+
 /// Every board the namespace is entered on. One for most namespaces;
 /// board.text is four input modes sharing one namespace, and each is set up.
 fn apps_in(binding: &KeyBinding) -> Vec<App> {
@@ -563,6 +599,8 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
             app.input.mode = InputMode::ConfirmStartOrchestrator(EpicId(10));
             one(app)
         }
+        N::BoardInbox => one(inbox_app(false)),
+        N::BoardInboxAnswer => one(inbox_app(true)),
         N::BoardKeyEditor => one(key_editor_app(InputMode::KeyEditor)),
         N::BoardKeyEditorSearch => one(key_editor_app(InputMode::KeyEditorSearch)),
         N::BoardKeyCapture => one(key_editor_app(InputMode::KeyCapture)),
@@ -1547,7 +1585,7 @@ fn bracketed_keys(line: &str, is_key: impl Fn(&str) -> bool) -> Vec<String> {
         };
         let inner = &rest[open + 1..open + close];
         rest = &rest[open + close + 1..];
-        let badge = matches!(inner, "flat" | "active" | "orch")
+        let badge = matches!(inner, "flat" | "active" | "orch" | "inbox")
             || inner.starts_with("hidden:")
             || inner.ends_with(" repos")
             || (inner.starts_with('/') && inner.len() > 1);
@@ -1726,6 +1764,13 @@ fn read_hints_in(
                     // its cards) is board.normal's, not the mode's: a line the
                     // mode leaves as the plain board draws it is not its hint.
                     app.input.mode = InputMode::Normal;
+                    // The inbox is a lens, not a mode: its plain board is the
+                    // flat one, and typing's is the inbox not typing.
+                    match ns {
+                        KeyNamespace::BoardInbox => app.filter.lens = crate::tui::types::Lens::Flat,
+                        KeyNamespace::BoardInboxAnswer => app.inbox.section.stop_writing(),
+                        _ => {}
+                    }
                     let board_buf = render_to_buffer(&mut app, W, H);
                     for y in 0..H {
                         let text = line(y);
@@ -2161,6 +2206,16 @@ fn every_unrecorded_row_takes_its_effect_and_records_nothing() {
                             let cmds = press(&mut app, key);
                             (app.filter_overlay.epic_query.clone(), None, cmds)
                         }
+                        N::BoardInboxAnswer => {
+                            while !app.inbox.section.draft().is_empty() {
+                                app.inbox.section.backspace();
+                            }
+                            for c in SEED.chars() {
+                                app.inbox_type(c);
+                            }
+                            let cmds = press(&mut app, key);
+                            (app.inbox.section.draft().to_string(), None, cmds)
+                        }
                         N::BoardKeyEditorSearch => {
                             let query =
                                 |app: &App| app.input.key_editor.as_ref().unwrap().query.clone();
@@ -2177,7 +2232,10 @@ fn every_unrecorded_row_takes_its_effect_and_records_nothing() {
                     };
                     let want: (&str, Option<usize>) = match (ns, binding.action) {
                         (
-                            N::BoardSearch | N::BoardFilterSearch | N::BoardKeyEditorSearch,
+                            N::BoardSearch
+                            | N::BoardFilterSearch
+                            | N::BoardKeyEditorSearch
+                            | N::BoardInboxAnswer,
                             "text_backspace",
                         ) => ("ab cd e", None),
                         (_, "text_backspace") => ("ab d ef", Some(3)),
