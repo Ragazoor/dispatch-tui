@@ -150,12 +150,21 @@ pub fn render_change(
 ) -> Option<String> {
     let path = folder.join(file.relative()?);
     let path = path.display();
-    let lines = lines.trim_end_matches('\n');
+    let lines = block(lines);
     Some(match replaces {
         None => format!("In {path}, add:\n{lines}"),
-        Some(old) if lines.trim().is_empty() => format!("In {path}, remove:\n{old}"),
-        Some(old) => format!("In {path}, replace:\n{old}\nwith:\n{lines}"),
+        Some(old) if lines.trim().is_empty() => format!("In {path}, remove:\n{}", block(old)),
+        Some(old) => format!("In {path}, replace:\n{}\nwith:\n{lines}", block(old)),
     })
+}
+
+/// Each line indented, so a block's own text cannot read as the next heading.
+fn block(text: &str) -> String {
+    text.trim_end_matches('\n')
+        .split('\n')
+        .map(|l| format!("    {l}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The file's text after the change, or why the change does not apply.

@@ -171,15 +171,26 @@ fn a_change_renders_as_add_replace_or_remove() {
     let abs = abs.display();
     assert_eq!(
         render_change(f, &RulesFile::Epic, "- new\n", None).unwrap(),
-        format!("In {abs}, add:\n- new")
+        format!("In {abs}, add:\n    - new")
     );
     assert_eq!(
         render_change(f, &RulesFile::Epic, "- new", Some("- old")).unwrap(),
-        format!("In {abs}, replace:\n- old\nwith:\n- new")
+        format!("In {abs}, replace:\n    - old\nwith:\n    - new")
     );
     assert_eq!(
         render_change(f, &RulesFile::Epic, "", Some("- old")).unwrap(),
-        format!("In {abs}, remove:\n- old")
+        format!("In {abs}, remove:\n    - old")
     );
     assert!(render_change(f, &RulesFile::Repo("bad".into()), "- x", None).is_none());
+}
+
+/// A block's text cannot pass for a heading: two different changes never
+/// render alike.
+#[test]
+fn different_changes_never_render_alike() {
+    let dir = folder();
+    let f = dir.path();
+    let one = render_change(f, &RulesFile::Epic, "c", Some("a\nwith:\nb")).unwrap();
+    let two = render_change(f, &RulesFile::Epic, "b\nwith:\nc", Some("a")).unwrap();
+    assert_ne!(one, two);
 }

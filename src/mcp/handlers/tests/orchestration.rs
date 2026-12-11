@@ -2118,7 +2118,7 @@ async fn a_proposal_raises_an_item_showing_the_change() {
     assert_eq!(
         stored.options[0].leads_to,
         format!(
-            "In {}, add:\n- Answer wrap-up with rebase",
+            "In {}, add:\n    - Answer wrap-up with rebase",
             rules.path().join("rules/general.md").display()
         )
     );

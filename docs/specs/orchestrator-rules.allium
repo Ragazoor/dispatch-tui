@@ -151,7 +151,8 @@ rule ProposeRuleChange {
         -- its two options are "Write it", recommended, whose leads_to is the
         -- change as the board renders it (the file's absolute path, then the
         -- lines added, the text replaced and its replacement, or the text
-        -- removed), and "Do not". A typed answer that asks for other wording
+        -- removed, each block's lines indented so no text of a block reads
+        -- as a heading), and "Do not". A typed answer that asks for other wording
         -- is a new proposal, never a write.
 }
 
