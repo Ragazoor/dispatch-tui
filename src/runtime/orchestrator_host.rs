@@ -992,17 +992,6 @@ mod tests {
         plan_full(epics, switches, tasks, &[], rows, names, hidden)
     }
 
-    fn plan_items(
-        epics: &[Epic],
-        switches: &[EpicOrchestration],
-        tasks: &[Task],
-        items: &[WaitingItem],
-        rows: &[Orchestrator],
-        names: Option<&HashSet<String>>,
-    ) -> Vec<OrchestratorAction> {
-        plan_full(epics, switches, tasks, items, rows, names, &[])
-    }
-
     fn plan_full(
         epics: &[Epic],
         switches: &[EpicOrchestration],
@@ -1049,24 +1038,26 @@ mod tests {
         let items = [item(1, HOST, None)];
         let rows = [live(row(5, 1, HOST))];
 
-        let kept = plan_items(
+        let kept = plan_full(
             &epics,
             &[switch(1)],
             &tasks,
             &items,
             &rows,
             Some(&windows(&["epic-1"])),
+            &[],
         );
         assert!(kept.is_empty(), "{kept:?}");
 
         let down = [row(5, 1, HOST)];
-        let started = plan_items(
+        let started = plan_full(
             &epics,
             &[switch(1)],
             &tasks,
             &items,
             &down,
             Some(&windows(&[])),
+            &[],
         );
         assert_eq!(started, vec![Start(down[0].clone())]);
     }
@@ -1077,13 +1068,14 @@ mod tests {
         let tasks = [task(10, 1, TaskStatus::Done)];
         let items = [item(1, HOST, None)];
 
-        let actions = plan_items(
+        let actions = plan_full(
             &epics,
             &[switch(1)],
             &tasks,
             &items,
             &[],
             Some(&windows(&[])),
+            &[],
         );
 
         assert_eq!(actions, vec![Ensure(EpicId(1))]);
@@ -1102,13 +1094,14 @@ mod tests {
             vec![resolved],
             vec![item(2, HOST, None)],
         ] {
-            let actions = plan_items(
+            let actions = plan_full(
                 &epics,
                 &[switch(1)],
                 &tasks,
                 &items,
                 &rows,
                 Some(&windows(&["epic-1"])),
+                &[],
             );
             assert_eq!(actions, vec![End(rows[0].clone())], "{items:?}");
         }
@@ -1126,13 +1119,14 @@ mod tests {
         down.restarted_once = true;
         down.session_died = true;
 
-        let actions = plan_items(
+        let actions = plan_full(
             &epics,
             &[switch(1)],
             &tasks,
             &items,
             &[down.clone()],
             Some(&windows(&[])),
+            &[],
         );
 
         assert_eq!(actions, vec![GiveUp(down)]);
