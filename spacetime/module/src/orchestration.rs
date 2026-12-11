@@ -31,19 +31,21 @@ fn check_max_parallel(max_parallel: i64) -> Result<(), String> {
     Ok(())
 }
 
-/// `orchestrators.allium`'s `covering(epic)`: the switch on `epic_id` or on
-/// its nearest ancestor that has one. `0` (no epic) has none. A chain that
-/// names a missing epic, or runs deeper than [`MAX_EPIC_DEPTH`], is refused.
+/// `orchestrators.allium`'s `covering(epic, host)`: `host`'s switch on
+/// `epic_id` or on its nearest ancestor that has one there. `0` (no epic)
+/// has none. A chain that names a missing epic, or runs deeper than
+/// [`MAX_EPIC_DEPTH`], is refused.
 pub fn covering_orchestration(
     r: &impl StoreReads,
     epic_id: i64,
-) -> Result<Option<EpicOrchestration>, String> {
+    host: &str,
+) -> Result<Option<HostOrchestration>, String> {
     let mut next = epic_id;
     for _ in 0..MAX_EPIC_DEPTH {
         if next == 0 {
             return Ok(None);
         }
-        if let Some(found) = r.orchestration_of(next) {
+        if let Some(found) = r.orchestration_of(next, host) {
             return Ok(Some(found));
         }
         next = r
@@ -57,7 +59,7 @@ pub fn covering_orchestration(
 }
 
 /// `core.allium: EpicOrchestration.limit`.
-pub fn orchestration_limit(o: &EpicOrchestration) -> i64 {
+pub fn orchestration_limit(o: &HostOrchestration) -> i64 {
     if o.max_parallel > 0 {
         o.max_parallel
     } else {
@@ -86,7 +88,7 @@ pub fn running_here_count(r: &impl StoreReads, epic_id: i64, host: &str) -> i64 
 /// `host` is refused while the epic that covers it already runs its limit
 /// there.
 pub fn check_start_limit(r: &impl StoreReads, task: &Task, host: &str) -> Result<(), String> {
-    let Some(orchestration) = covering_orchestration(r, task.epic_id)? else {
+    let Some(orchestration) = covering_orchestration(r, task.epic_id, host)? else {
         return Ok(());
     };
     let limit = orchestration_limit(&orchestration);
@@ -119,18 +121,27 @@ fn named(r: &impl StoreReads, epic_id: i64) -> String {
     format!("epic {epic_id} ({title})")
 }
 
+fn check_host(host: &str) -> Result<(), String> {
+    if host.trim().is_empty() {
+        return Err("an orchestrator runs on a named host".into());
+    }
+    Ok(())
+}
+
 /// `orchestrators.allium: SwitchOrchestratorOn`'s refusals, and the row it
-/// writes, its `switched_on_at` left for the caller to stamp.
+/// writes for `host`, its `switched_on_at` and id left for the store.
 pub fn check_switch_orchestrator_on(
     r: &impl StoreReads,
     epic_id: i64,
+    host: &str,
     start_rule: Option<&str>,
     max_parallel: Option<i64>,
-) -> Result<EpicOrchestration, String> {
+) -> Result<HostOrchestration, String> {
+    check_host(host)?;
     let epic = r
         .epic(epic_id)
         .ok_or_else(|| format!("epic {epic_id} does not exist"))?;
-    if r.orchestration_of(epic_id).is_some() {
+    if r.orchestration_of(epic_id, host).is_some() {
         return Err(format!("epic {epic_id} already has an orchestrator"));
     }
     let start_rule = start_rule.unwrap_or(START_RULE_MARKED_ONLY);
@@ -138,7 +149,7 @@ pub fn check_switch_orchestrator_on(
     if let Some(n) = max_parallel {
         check_max_parallel(n)?;
     }
-    if let Some(above) = covering_orchestration(r, epic.parent_epic_id)? {
+    if let Some(above) = covering_orchestration(r, epic.parent_epic_id, host)? {
         return Err(format!(
             "{} above this one has an orchestrator",
             named(r, above.epic_id)
@@ -146,23 +157,29 @@ pub fn check_switch_orchestrator_on(
     }
     if let Some(below) = descendant_epic_ids(r, epic_id)
         .into_iter()
-        .find(|id| r.orchestration_of(*id).is_some())
+        .find(|id| r.orchestration_of(*id, host).is_some())
     {
         return Err(format!(
             "{} below this one has an orchestrator",
             named(r, below)
         ));
     }
-    Ok(EpicOrchestration {
+    Ok(HostOrchestration {
+        id: 0,
         epic_id,
+        host: host.to_string(),
         start_rule: start_rule.to_string(),
         max_parallel: max_parallel.unwrap_or(0),
         switched_on_at: String::new(),
     })
 }
 
-fn require_orchestration(r: &impl StoreReads, epic_id: i64) -> Result<EpicOrchestration, String> {
-    r.orchestration_of(epic_id)
+fn require_orchestration(
+    r: &impl StoreReads,
+    epic_id: i64,
+    host: &str,
+) -> Result<HostOrchestration, String> {
+    r.orchestration_of(epic_id, host)
         .ok_or_else(|| format!("epic {epic_id} has no orchestrator"))
 }
 
@@ -171,10 +188,11 @@ fn require_orchestration(r: &impl StoreReads, epic_id: i64) -> Result<EpicOrches
 pub fn check_change_orchestrator_settings(
     r: &impl StoreReads,
     epic_id: i64,
+    host: &str,
     start_rule: Option<&str>,
     max_parallel: Option<i64>,
-) -> Result<EpicOrchestration, String> {
-    let mut row = require_orchestration(r, epic_id)?;
+) -> Result<HostOrchestration, String> {
+    let mut row = require_orchestration(r, epic_id, host)?;
     if let Some(rule) = start_rule {
         check_start_rule(rule)?;
         row.start_rule = rule.to_string();
@@ -189,25 +207,32 @@ pub fn check_change_orchestrator_settings(
 }
 
 /// `orchestrators.allium: SwitchOrchestratorOff`'s refusal.
-pub fn check_switch_orchestrator_off(r: &impl StoreReads, epic_id: i64) -> Result<(), String> {
-    require_orchestration(r, epic_id).map(|_| ())
+pub fn check_switch_orchestrator_off(
+    r: &impl StoreReads,
+    epic_id: i64,
+    host: &str,
+) -> Result<HostOrchestration, String> {
+    require_orchestration(r, epic_id, host)
 }
 
 /// `epics.allium: ReparentingKeepsOneOrchestratorOnAPath`: the switches in
 /// `epic_id`'s subtree, itself included, that go off when it lands under
-/// `new_parent`.
+/// `new_parent`: each one whose machine orchestrates `new_parent` or an
+/// epic above it.
 pub fn switches_off_on_reparent(
     r: &impl StoreReads,
     epic_id: i64,
     new_parent: i64,
-) -> Result<Vec<i64>, String> {
-    if covering_orchestration(r, new_parent)?.is_none() {
-        return Ok(Vec::new());
+) -> Result<Vec<HostOrchestration>, String> {
+    let mut off = Vec::new();
+    for id in std::iter::once(epic_id).chain(descendant_epic_ids(r, epic_id)) {
+        for switch in r.orchestrations_of_epic(id) {
+            if covering_orchestration(r, new_parent, &switch.host)?.is_some() {
+                off.push(switch);
+            }
+        }
     }
-    Ok(std::iter::once(epic_id)
-        .chain(descendant_epic_ids(r, epic_id))
-        .filter(|id| r.orchestration_of(*id).is_some())
-        .collect())
+    Ok(off)
 }
 
 /// `tasks.allium: MarkTaskReady`: the mark to write, or `None` when the task
@@ -274,22 +299,23 @@ pub const SWITCH_ON: &str = "on";
 pub const SWITCH_OFF: &str = "off";
 pub const SWITCH_SETTINGS: &str = "settings";
 
-/// What an epic editor save asks of the epic's orchestrator switch
-/// (`epics.allium: EditEpicIsOneTransaction`): `kind` is [`SWITCH_ON`],
-/// [`SWITCH_OFF`] or [`SWITCH_SETTINGS`]; the rule and limit are those of
-/// [`switch_orchestrator_on`] or [`change_orchestrator_settings`].
+/// What an epic editor save asks of `host`'s orchestrator switch of the
+/// epic (`epics.allium: EditEpicIsOneTransaction`): `kind` is
+/// [`SWITCH_ON`], [`SWITCH_OFF`] or [`SWITCH_SETTINGS`]; the rule and limit
+/// are those of [`switch_orchestrator_on`] or [`change_orchestrator_settings`].
 #[derive(spacetimedb::SpacetimeType, Clone, Debug, PartialEq, Eq)]
 pub struct SwitchChange {
     pub kind: String,
     pub start_rule: Option<String>,
     pub max_parallel: Option<i64>,
+    pub host: String,
 }
 
 /// The row write a [`SwitchChange`] makes once its checks pass.
 pub enum SwitchWrite {
-    Insert(EpicOrchestration),
-    Update(EpicOrchestration),
-    Delete,
+    Insert(HostOrchestration),
+    Update(HostOrchestration),
+    Delete(HostOrchestration),
 }
 
 /// A [`SwitchChange`]'s refusals, which are those of the reducer that makes
@@ -300,12 +326,13 @@ pub fn check_switch_change(
     change: &SwitchChange,
 ) -> Result<SwitchWrite, String> {
     let rule = change.start_rule.as_deref();
+    let host = change.host.as_str();
     match change.kind.as_str() {
-        SWITCH_ON => check_switch_orchestrator_on(r, epic_id, rule, change.max_parallel)
+        SWITCH_ON => check_switch_orchestrator_on(r, epic_id, host, rule, change.max_parallel)
             .map(SwitchWrite::Insert),
-        SWITCH_OFF => check_switch_orchestrator_off(r, epic_id).map(|()| SwitchWrite::Delete),
+        SWITCH_OFF => check_switch_orchestrator_off(r, epic_id, host).map(SwitchWrite::Delete),
         SWITCH_SETTINGS => {
-            check_change_orchestrator_settings(r, epic_id, rule, change.max_parallel)
+            check_change_orchestrator_settings(r, epic_id, host, rule, change.max_parallel)
                 .map(SwitchWrite::Update)
         }
         other => Err(format!(
@@ -319,22 +346,22 @@ pub(crate) fn apply_switch_change(
     epic_id: i64,
     change: &SwitchChange,
 ) -> Result<(), String> {
-    write_switch(ctx, epic_id, check_switch_change(ctx, epic_id, change)?);
+    write_switch(ctx, check_switch_change(ctx, epic_id, change)?);
     Ok(())
 }
 
-fn write_switch(ctx: &ReducerContext, epic_id: i64, write: SwitchWrite) {
+fn write_switch(ctx: &ReducerContext, write: SwitchWrite) {
     match write {
         SwitchWrite::Insert(row) => {
-            ctx.db.epic_orchestrations().insert(EpicOrchestration {
+            ctx.db.host_orchestrations().insert(HostOrchestration {
                 switched_on_at: now(ctx),
                 ..row
             });
         }
         SwitchWrite::Update(row) => {
-            ctx.db.epic_orchestrations().epic_id().update(row);
+            ctx.db.host_orchestrations().id().update(row);
         }
-        SwitchWrite::Delete => delete_orchestration(ctx, epic_id),
+        SwitchWrite::Delete(row) => delete_orchestration(ctx, &row),
     }
 }
 
@@ -342,11 +369,13 @@ fn write_switch(ctx: &ReducerContext, epic_id: i64, write: SwitchWrite) {
 pub fn switch_orchestrator_on(
     ctx: &ReducerContext,
     epic_id: i64,
+    host: String,
     start_rule: Option<String>,
     max_parallel: Option<i64>,
 ) -> Result<(), String> {
-    let row = check_switch_orchestrator_on(ctx, epic_id, start_rule.as_deref(), max_parallel)?;
-    write_switch(ctx, epic_id, SwitchWrite::Insert(row));
+    let row =
+        check_switch_orchestrator_on(ctx, epic_id, &host, start_rule.as_deref(), max_parallel)?;
+    write_switch(ctx, SwitchWrite::Insert(row));
     Ok(())
 }
 
@@ -354,19 +383,25 @@ pub fn switch_orchestrator_on(
 pub fn change_orchestrator_settings(
     ctx: &ReducerContext,
     epic_id: i64,
+    host: String,
     start_rule: Option<String>,
     max_parallel: Option<i64>,
 ) -> Result<(), String> {
-    let row =
-        check_change_orchestrator_settings(ctx, epic_id, start_rule.as_deref(), max_parallel)?;
-    write_switch(ctx, epic_id, SwitchWrite::Update(row));
+    let row = check_change_orchestrator_settings(
+        ctx,
+        epic_id,
+        &host,
+        start_rule.as_deref(),
+        max_parallel,
+    )?;
+    write_switch(ctx, SwitchWrite::Update(row));
     Ok(())
 }
 
 #[spacetimedb::reducer]
-pub fn switch_orchestrator_off(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
-    check_switch_orchestrator_off(ctx, epic_id)?;
-    write_switch(ctx, epic_id, SwitchWrite::Delete);
+pub fn switch_orchestrator_off(ctx: &ReducerContext, epic_id: i64, host: String) -> Result<(), String> {
+    let row = check_switch_orchestrator_off(ctx, epic_id, &host)?;
+    write_switch(ctx, SwitchWrite::Delete(row));
     Ok(())
 }
 
@@ -407,12 +442,19 @@ pub(crate) fn delete_ready_mark(ctx: &ReducerContext, task_id: i64) {
     ctx.db.ready_marks().task_id().delete(task_id);
 }
 
-pub(crate) fn delete_orchestration(ctx: &ReducerContext, epic_id: i64) {
-    if ctx.db.epic_orchestrations().epic_id().find(epic_id).is_some() {
-        resolve_items_of_epic(ctx, epic_id);
+/// `SwitchOrchestratorOff` for one machine's switch: its orchestrator and its
+/// open items go with it.
+pub(crate) fn delete_orchestration(ctx: &ReducerContext, switch: &HostOrchestration) {
+    resolve_items_of_epic_on(ctx, switch.epic_id, &switch.host);
+    ctx.db.host_orchestrations().id().delete(switch.id);
+    delete_orchestrators_of(ctx, switch.epic_id, &switch.host);
+}
+
+/// `DeleteEpic`'s switch-off: every machine's switch of the epic.
+pub(crate) fn delete_orchestrations_of_epic(ctx: &ReducerContext, epic_id: i64) {
+    for switch in ctx.orchestrations_of_epic(epic_id) {
+        delete_orchestration(ctx, &switch);
     }
-    ctx.db.epic_orchestrations().epic_id().delete(epic_id);
-    delete_orchestrators_of(ctx, epic_id);
 }
 
 /// Called by every task write that can move a status.
@@ -428,17 +470,75 @@ pub(crate) fn switch_off_on_reparent(
     epic_id: i64,
     new_parent: i64,
 ) -> Result<(), String> {
-    for id in switches_off_on_reparent(ctx, epic_id, new_parent)? {
-        delete_orchestration(ctx, id);
+    for switch in switches_off_on_reparent(ctx, epic_id, new_parent)? {
+        delete_orchestration(ctx, &switch);
     }
     Ok(())
 }
 
-pub fn orchestrations_of_held(r: &impl StoreReads, who: &str) -> Vec<EpicOrchestration> {
+pub fn orchestrations_of_held(r: &impl StoreReads, who: &str) -> Vec<HostOrchestration> {
     held_epics_of(r, who)
         .into_iter()
-        .filter_map(|e| r.orchestration_of(e.id))
+        .flat_map(|e| r.orchestrations_of_epic(e.id))
         .collect()
+}
+
+/// `orchestrators.allium: SwitchesMoveToTheirMachines`, run once on the first
+/// connection after the upgrade to per-machine switches: each shared switch
+/// and each note that names no machine goes to every machine that has an
+/// orchestrator of its epic, or to every machine when none has. Idempotent:
+/// a second run finds no shared row and no note without a machine.
+pub fn move_switches_to_machines(ctx: &ReducerContext) {
+    let every_host: Vec<String> = ctx.db.hosts().iter().map(|h| h.id).collect();
+    let machines_of = |epic_id: i64| -> Vec<String> {
+        let mut ran: Vec<String> = ctx
+            .db
+            .orchestrators()
+            .epic_id()
+            .filter(epic_id)
+            .map(|o| o.host)
+            .collect();
+        ran.sort();
+        ran.dedup();
+        if ran.is_empty() {
+            every_host.clone()
+        } else {
+            ran
+        }
+    };
+    for shared in ctx.db.epic_orchestrations().iter().collect::<Vec<_>>() {
+        for host in machines_of(shared.epic_id) {
+            if ctx.orchestration_of(shared.epic_id, &host).is_none() {
+                ctx.db.host_orchestrations().insert(HostOrchestration {
+                    id: 0,
+                    epic_id: shared.epic_id,
+                    host,
+                    start_rule: shared.start_rule.clone(),
+                    max_parallel: shared.max_parallel,
+                    switched_on_at: shared.switched_on_at.clone(),
+                });
+            }
+        }
+        ctx.db.epic_orchestrations().epic_id().delete(shared.epic_id);
+    }
+    let unplaced: Vec<EpicNote> = ctx.db.epic_notes().iter().filter(|n| n.host.is_empty()).collect();
+    for note in unplaced {
+        let hosts = machines_of(note.epic_id);
+        let Some((first, rest)) = hosts.split_first() else {
+            continue;
+        };
+        for host in rest {
+            ctx.db.epic_notes().insert(EpicNote {
+                id: 0,
+                host: host.clone(),
+                ..note.clone()
+            });
+        }
+        ctx.db.epic_notes().id().update(EpicNote {
+            host: first.clone(),
+            ..note
+        });
+    }
 }
 
 /// `sync.allium`: the changes of the tasks the caller holds

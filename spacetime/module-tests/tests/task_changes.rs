@@ -52,7 +52,7 @@ fn a_create_records_who_created_the_task() {
 fn orchestrator_over(store: &Store, epic: i64) -> String {
     store.register_host_for(HOST_A, "alice");
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST_A.into(), None, None))
         .expect("switch on");
     store
         .call("alice", |ctx| {

@@ -18,9 +18,13 @@ fn orchestrated(store: &Store) -> i64 {
     store.register_host_for(HOST, "alice");
     store.register_host_for(OTHER, "alice");
     let epic = store.create_epic("alice", "E");
-    store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
-        .expect("switch on");
+    for host in [HOST, OTHER] {
+        store
+            .call("alice", |ctx| {
+                switch_orchestrator_on(ctx, epic, host.into(), None, None)
+            })
+            .expect("switch on");
+    }
     epic
 }
 
@@ -268,17 +272,19 @@ fn ending_a_session_that_is_not_running_is_refused() {
 }
 
 #[test]
-fn switching_off_removes_every_hosts_orchestrator() {
+fn switching_off_removes_only_this_hosts_orchestrator() {
     let store = Store::new();
     let epic = orchestrated(&store);
     ensure(&store, epic, HOST).unwrap();
     ensure(&store, epic, OTHER).unwrap();
 
     store
-        .call("alice", |ctx| switch_orchestrator_off(ctx, epic))
+        .call("alice", |ctx| switch_orchestrator_off(ctx, epic, HOST.into()))
         .expect("switch off");
 
-    assert!(rows(&store, epic).is_empty());
+    let left = rows(&store, epic);
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0].host, OTHER);
 }
 
 #[test]
@@ -299,7 +305,7 @@ fn a_reparent_under_an_orchestrated_epic_removes_the_moved_epics_orchestrators()
     ensure(&store, epic, HOST).unwrap();
     let top = store.create_epic("alice", "Top");
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, top, None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, top, HOST.into(), None, None))
         .unwrap();
 
     store
@@ -316,4 +322,17 @@ fn a_reparent_under_an_orchestrated_epic_removes_the_moved_epics_orchestrators()
         .expect("reparent");
 
     assert!(rows(&store, epic).is_empty());
+    assert!(
+        switch_on(&store, epic, OTHER),
+        "OTHER orchestrates nothing above, so its switch stays"
+    );
+}
+
+fn switch_on(store: &Store, epic: i64, host: &str) -> bool {
+    store
+        .db()
+        .host_orchestrations()
+        .epic_id()
+        .filter(epic)
+        .any(|o| o.host == host)
 }

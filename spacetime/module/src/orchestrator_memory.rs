@@ -89,7 +89,7 @@ fn covered_task(r: &impl StoreReads, o: &Orchestrator, task_id: i64) -> Result<T
     let task = r
         .task(task_id)
         .ok_or_else(|| format!("task {task_id} not found"))?;
-    match covering_orchestration(r, task.epic_id)? {
+    match covering_orchestration(r, task.epic_id, &o.host)? {
         Some(on) if on.epic_id == o.epic_id => Ok(task),
         _ => Err(format!(
             "task {task_id} is not in epic {}, which {} orchestrates",
@@ -236,12 +236,19 @@ pub fn check_orchestrator_summary(
     Ok(log_entry(&o, LOG_SUMMARY, 0, &text))
 }
 
-/// `already_retried(task, trouble)`, as built: an `acted_on_trouble` entry for
-/// the pair newer than every resolved item of the task and, but for
-/// `start_failed`, newer than the task's newest `started_task` entry.
-pub fn already_retried(r: &impl StoreReads, epic_id: i64, task_id: i64, trouble: &str) -> bool {
+/// `already_retried(task, trouble, host)`, as built: an `acted_on_trouble`
+/// entry of `host` for the pair newer than every resolved item of the task
+/// raised on `host` and, but for `start_failed`, newer than the task's newest
+/// `started_task` entry of `host`.
+pub fn already_retried(
+    r: &impl StoreReads,
+    epic_id: i64,
+    host: &str,
+    task_id: i64,
+    trouble: &str,
+) -> bool {
     let log = r.log_of_epic(epic_id);
-    let of_task = || log.iter().filter(|e| e.task_id == task_id);
+    let of_task = || log.iter().filter(|e| e.task_id == task_id && e.host == host);
     let Some(retry) = of_task()
         .filter(|e| e.kind == LOG_ACTED_ON_TROUBLE && e.trouble == trouble)
         .map(|e| e.at.as_str())
@@ -252,6 +259,7 @@ pub fn already_retried(r: &impl StoreReads, epic_id: i64, task_id: i64, trouble:
     let resolved = r
         .items_of_task(task_id)
         .into_iter()
+        .filter(|i| i.host == host)
         .map(|i| i.resolved_at)
         .filter(|at| !at.is_empty())
         .max()
@@ -284,7 +292,7 @@ pub fn check_orchestrator_trouble(
         ));
     }
     let text = required("what was done", text)?;
-    if already_retried(r, o.epic_id, task_id, trouble) {
+    if already_retried(r, o.epic_id, &o.host, task_id, trouble) {
         return Err(format!(
             "task {task_id} already had its one retry for {trouble}: raise a waiting item with \
              waiting-item_create instead"
@@ -296,26 +304,48 @@ pub fn check_orchestrator_trouble(
     })
 }
 
-/// `TaskEnteringReviewIsLogged`: the entry for a write from `prior` to
-/// `next`, or `None` when it is no move into review of a covered task.
-pub fn review_entry(
+/// `TaskEnteringReviewIsLogged`: an entry for a write from `prior` to `next`
+/// in the log of each machine whose switch covers the task and that may
+/// handle it, none when it is no move into review.
+pub fn review_entries(
     r: &impl StoreReads,
     prior: &Task,
     next: &Task,
-) -> Result<Option<OrchestratorLogEntry>, String> {
+) -> Result<Vec<OrchestratorLogEntry>, String> {
     if prior.status == REVIEW || next.status != REVIEW {
-        return Ok(None);
+        return Ok(Vec::new());
     }
-    let Some(on) = covering_orchestration(r, next.epic_id)? else {
-        return Ok(None);
+    let mut hosts: Vec<String> = if next.host.is_empty() {
+        hosts_with_a_switch_above(r, next.epic_id)
+    } else {
+        vec![next.host.clone()]
     };
-    Ok(Some(entry_of(
-        on.epic_id,
-        &next.host,
-        LOG_REVIEW,
-        next.id,
-        REVIEW_ENTERED,
-    )))
+    hosts.sort();
+    hosts.dedup();
+    let mut entries = Vec::new();
+    for host in hosts {
+        if let Some(on) = covering_orchestration(r, next.epic_id, &host)? {
+            entries.push(entry_of(on.epic_id, &host, LOG_REVIEW, next.id, REVIEW_ENTERED));
+        }
+    }
+    Ok(entries)
+}
+
+/// The machines with a switch on `epic_id` or an epic above it.
+fn hosts_with_a_switch_above(r: &impl StoreReads, epic_id: i64) -> Vec<String> {
+    let mut hosts = Vec::new();
+    let mut next = epic_id;
+    for _ in 0..MAX_EPIC_DEPTH {
+        if next == 0 {
+            break;
+        }
+        hosts.extend(r.orchestrations_of_epic(next).into_iter().map(|o| o.host));
+        let Some(epic) = r.epic(next) else {
+            break;
+        };
+        next = epic.parent_epic_id;
+    }
+    hosts
 }
 
 /// `OrchestratorPassesOnToTheOperator`: the item and its `passed_on` entry,
@@ -489,6 +519,7 @@ pub fn check_write_epic_note(r: &impl StoreReads, name: &str, text: &str) -> Res
         text,
         done: false,
         written_at: String::new(),
+        host: o.host,
     })
 }
 
@@ -499,6 +530,12 @@ fn own_note(r: &impl StoreReads, name: &str, id: i64) -> Result<EpicNote, String
         return Err(format!(
             "note {id} belongs to epic {}, not to epic {}, which {name} orchestrates",
             note.epic_id, o.epic_id
+        ));
+    }
+    if note.host != o.host {
+        return Err(format!(
+            "note {id} is kept on {}, not on {}, where {name} runs",
+            note.host, o.host
         ));
     }
     Ok(note)
@@ -539,11 +576,11 @@ pub fn open_items_of_task(r: &impl StoreReads, task_id: i64) -> Vec<WaitingItem>
         .collect()
 }
 
-/// The open items of `epic_id` (`SwitchOrchestratorOff`).
-pub fn open_items_of_epic(r: &impl StoreReads, epic_id: i64) -> Vec<WaitingItem> {
+/// The open items of `epic_id` raised on `host` (`SwitchOrchestratorOff`).
+pub fn open_items_of_epic_on(r: &impl StoreReads, epic_id: i64, host: &str) -> Vec<WaitingItem> {
     r.items_of_epic(epic_id)
         .into_iter()
-        .filter(|i| i.resolved_at.is_empty())
+        .filter(|i| i.host == host && i.resolved_at.is_empty())
         .collect()
 }
 
@@ -590,7 +627,7 @@ pub(crate) fn log_entering_review(
     prior: &Task,
     next: &Task,
 ) -> Result<(), String> {
-    if let Some(entry) = review_entry(ctx, prior, next)? {
+    for entry in review_entries(ctx, prior, next)? {
         insert_log_entry(ctx, entry);
     }
     Ok(())
@@ -602,8 +639,8 @@ pub(crate) fn resolve_items_of_deleted_task(ctx: &ReducerContext, task_id: i64) 
 }
 
 /// Called with the switch's delete.
-pub(crate) fn resolve_items_of_epic(ctx: &ReducerContext, epic_id: i64) {
-    resolve_all(ctx, open_items_of_epic(ctx, epic_id));
+pub(crate) fn resolve_items_of_epic_on(ctx: &ReducerContext, epic_id: i64, host: &str) {
+    resolve_all(ctx, open_items_of_epic_on(ctx, epic_id, host));
 }
 
 /// `DeletingAnEpicRemovesItsOrchestratorMemory`.

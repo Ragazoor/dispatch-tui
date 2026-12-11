@@ -30,7 +30,7 @@ pub fn check_ensure_orchestrator(
     host: &str,
     seed: u64,
 ) -> Result<Option<Orchestrator>, String> {
-    if r.orchestration_of(epic_id).is_none() {
+    if r.orchestration_of(epic_id, host).is_none() {
         return Err(format!("epic {epic_id} has no orchestrator"));
     }
     if host.trim().is_empty() {
@@ -167,7 +167,11 @@ pub fn check_restart_orchestrator(
 pub fn orchestrators_of_held(r: &impl StoreReads, who: &str) -> Vec<Orchestrator> {
     orchestrations_of_held(r, who)
         .into_iter()
-        .flat_map(|o| r.orchestrators_of_epic(o.epic_id))
+        .flat_map(|o| {
+            r.orchestrators_of_epic(o.epic_id)
+                .into_iter()
+                .filter(move |row| row.host == o.host)
+        })
         .collect()
 }
 
@@ -235,6 +239,10 @@ pub fn restart_orchestrator(ctx: &ReducerContext, id: i64, host: String) -> Resu
 }
 
 /// Called with the switch's delete (`SwitchOrchestratorOff`).
-pub(crate) fn delete_orchestrators_of(ctx: &ReducerContext, epic_id: i64) {
-    ctx.db.orchestrators().epic_id().delete(epic_id);
+pub(crate) fn delete_orchestrators_of(ctx: &ReducerContext, epic_id: i64, host: &str) {
+    for row in ctx.orchestrators_of_epic(epic_id) {
+        if row.host == host {
+            ctx.db.orchestrators().id().delete(row.id);
+        }
+    }
 }

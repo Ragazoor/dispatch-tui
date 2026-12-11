@@ -23,7 +23,7 @@ struct Store {
     settings: Vec<Setting>,
     usage_events: Vec<UsageEvent>,
     archived_tasks: Vec<ArchivedTask>,
-    orchestrations: Vec<EpicOrchestration>,
+    orchestrations: Vec<HostOrchestration>,
     orchestrators: Vec<Orchestrator>,
     log: Vec<OrchestratorLogEntry>,
     notes: Vec<EpicNote>,
@@ -95,8 +95,14 @@ impl StoreReads for Store {
     fn bookmarks_of(&self, who: &str) -> Vec<Bookmark> {
         keep(&self.bookmarks, |b| b.subscriber == who)
     }
-    fn orchestration_of(&self, epic: i64) -> Option<EpicOrchestration> {
-        self.orchestrations.iter().find(|o| o.epic_id == epic).cloned()
+    fn orchestration_of(&self, epic: i64, host: &str) -> Option<HostOrchestration> {
+        self.orchestrations
+            .iter()
+            .find(|o| o.epic_id == epic && o.host == host)
+            .cloned()
+    }
+    fn orchestrations_of_epic(&self, epic: i64) -> Vec<HostOrchestration> {
+        keep(&self.orchestrations, |o| o.epic_id == epic)
     }
     fn ready_mark_of(&self, _: i64) -> Option<ReadyMark> {
         None
@@ -674,9 +680,11 @@ fn delete_check_for_a_plain_task_reports_it_when_not_done() {
     );
 }
 
-fn switched_on(epic_id: i64) -> EpicOrchestration {
-    EpicOrchestration {
+fn switched_on(epic_id: i64, host: &str) -> HostOrchestration {
+    HostOrchestration {
+        id: 0,
         epic_id,
+        host: host.into(),
         start_rule: START_RULE_MARKED_ONLY.into(),
         max_parallel: 0,
         switched_on_at: String::new(),
@@ -686,7 +694,7 @@ fn switched_on(epic_id: i64) -> EpicOrchestration {
 #[test]
 fn an_orchestrators_name_skips_one_an_agent_holds() {
     let store = Store {
-        orchestrations: vec![switched_on(1)],
+        orchestrations: vec![switched_on(1, "h")],
         agents: vec![Agent {
             name: AGENT_NAMES[0].into(),
             ..blank_agent()
@@ -705,7 +713,7 @@ fn an_orchestrators_name_skips_one_an_agent_holds() {
 fn an_orchestrators_name_skips_one_another_orchestrator_holds() {
     let held = check_ensure_orchestrator(
         &Store {
-            orchestrations: vec![switched_on(1)],
+            orchestrations: vec![switched_on(1, "h1")],
             ..Store::default()
         },
         1,
@@ -715,7 +723,7 @@ fn an_orchestrators_name_skips_one_another_orchestrator_holds() {
     .unwrap()
     .unwrap();
     let store = Store {
-        orchestrations: vec![switched_on(1)],
+        orchestrations: vec![switched_on(1, "h1"), switched_on(1, "h2")],
         orchestrators: vec![held.clone()],
         ..Store::default()
     };
@@ -738,7 +746,7 @@ fn broken_chain() -> Store {
 #[test]
 fn a_chain_naming_a_missing_epic_is_refused_not_read_as_uncovered() {
     let store = broken_chain();
-    let why = covering_orchestration(&store, 2).unwrap_err();
+    let why = covering_orchestration(&store, 2, "h1").unwrap_err();
     assert!(why.contains("epic 9"), "{why}");
     assert!(check_start_limit(&store, &store.tasks[0], "h1").is_err());
 }
@@ -749,7 +757,7 @@ fn a_chain_that_loops_is_refused() {
         epics: vec![epic(1, 2, "alice"), epic(2, 1, "alice")],
         ..Store::default()
     };
-    let why = covering_orchestration(&store, 1).unwrap_err();
+    let why = covering_orchestration(&store, 1, "h1").unwrap_err();
     assert!(why.contains("deeper than"), "{why}");
 }
 
@@ -759,7 +767,7 @@ fn switching_on_under_a_broken_chain_is_refused() {
         epics: vec![epic(2, 9, "alice"), epic(3, 2, "alice")],
         ..Store::default()
     };
-    assert!(check_switch_orchestrator_on(&store, 3, None, None).is_err());
+    assert!(check_switch_orchestrator_on(&store, 3, "h1", None, None).is_err());
 }
 
 #[test]
@@ -768,5 +776,5 @@ fn a_whole_chain_with_no_switch_is_uncovered() {
         epics: vec![epic(1, 0, "alice"), epic(2, 1, "alice")],
         ..Store::default()
     };
-    assert_eq!(covering_orchestration(&store, 2), Ok(None));
+    assert_eq!(covering_orchestration(&store, 2, "h1"), Ok(None));
 }

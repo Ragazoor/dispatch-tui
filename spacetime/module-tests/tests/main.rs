@@ -21,6 +21,7 @@ mod orchestrator_memory;
 mod orchestrator_sessions;
 mod orchestrator_trouble;
 mod orchestrators;
+mod per_machine_orchestration;
 mod poll_owner;
 mod repo_group_origin;
 mod schedules;

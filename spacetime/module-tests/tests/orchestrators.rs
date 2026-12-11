@@ -11,18 +11,25 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
+const HOST: &str = "host-a";
+
 fn on(store: &Store, epic: i64, rule: Option<&str>, max: Option<i64>) -> Result<(), String> {
     store.call("alice", |ctx| {
-        switch_orchestrator_on(ctx, epic, rule.map(str::to_string), max)
+        switch_orchestrator_on(ctx, epic, HOST.into(), rule.map(str::to_string), max)
     })
 }
 
 fn off(store: &Store, epic: i64) -> Result<(), String> {
-    store.call("alice", |ctx| switch_orchestrator_off(ctx, epic))
+    store.call("alice", |ctx| switch_orchestrator_off(ctx, epic, HOST.into()))
 }
 
-fn orchestration(store: &Store, epic: i64) -> Option<EpicOrchestration> {
-    store.db().epic_orchestrations().epic_id().find(epic)
+fn orchestration(store: &Store, epic: i64) -> Option<HostOrchestration> {
+    store
+        .db()
+        .host_orchestrations()
+        .epic_id()
+        .filter(epic)
+        .find(|o| o.host == HOST)
 }
 
 fn mark(store: &Store, task: i64, by: &str, agent: &str) -> Result<(), String> {
@@ -133,7 +140,7 @@ fn changing_settings_changes_only_what_is_named() {
 
     store
         .call("alice", |ctx| {
-            change_orchestrator_settings(ctx, epic, Some("everything".into()), None)
+            change_orchestrator_settings(ctx, epic, HOST.into(), Some("everything".into()), None)
         })
         .expect("change the rule");
     let row = orchestration(&store, epic).unwrap();
@@ -144,7 +151,7 @@ fn changing_settings_changes_only_what_is_named() {
 
     store
         .call("alice", |ctx| {
-            change_orchestrator_settings(ctx, epic, None, Some(4))
+            change_orchestrator_settings(ctx, epic, HOST.into(), None, Some(4))
         })
         .expect("change the limit");
     let row = orchestration(&store, epic).unwrap();
@@ -155,7 +162,7 @@ fn changing_settings_changes_only_what_is_named() {
 
     store
         .call("alice", |ctx| {
-            change_orchestrator_settings(ctx, epic, None, Some(0))
+            change_orchestrator_settings(ctx, epic, HOST.into(), None, Some(0))
         })
         .expect("back to the default");
     let row = orchestration(&store, epic).unwrap();
@@ -167,6 +174,7 @@ fn changing_settings_changes_only_what_is_named() {
             .call("alice", |ctx| change_orchestrator_settings(
                 ctx,
                 epic,
+                HOST.into(),
                 None,
                 Some(-1)
             ))
@@ -185,6 +193,7 @@ fn changing_or_switching_off_an_unorchestrated_epic_is_refused() {
             .call("alice", |ctx| change_orchestrator_settings(
                 ctx,
                 epic,
+                HOST.into(),
                 None,
                 Some(2)
             ))
@@ -296,7 +305,7 @@ fn an_agents_mark_names_a_known_agent() {
     assert!(ready(&store, task).is_none());
 
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST.into(), None, None))
         .expect("switch on");
     store
         .call("alice", |ctx| {

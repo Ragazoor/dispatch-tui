@@ -16,7 +16,7 @@ fn setup(store: &Store) -> (i64, i64, Orchestrator) {
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST.into(), None, None))
         .expect("switch on");
     store
         .call("alice", |ctx| {

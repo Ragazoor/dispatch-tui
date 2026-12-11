@@ -23,7 +23,7 @@ fn setup(store: &Store) -> (i64, i64, Orchestrator) {
     let epic = store.create_epic("alice", "E");
     let task = store.create("alice", epic_task("t", epic, "backlog"));
     store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST.into(), None, None))
         .expect("switch on");
     store
         .call("alice", |ctx| {
@@ -750,7 +750,7 @@ fn switching_off_resolves_the_epics_items_and_keeps_its_memory() {
         .expect("note");
 
     store
-        .call("alice", |ctx| switch_orchestrator_off(ctx, epic))
+        .call("alice", |ctx| switch_orchestrator_off(ctx, epic, HOST.into()))
         .expect("off");
 
     assert!(items(&store, epic).iter().all(|i| !i.resolved_at.is_empty()));
@@ -823,7 +823,7 @@ fn another_epics_orchestrator_cannot_touch_a_note() {
     store.create("alice", epic_task("y", other, "backlog"));
     store
         .call("alice", |ctx| {
-            switch_orchestrator_on(ctx, other, None, None)
+            switch_orchestrator_on(ctx, other, HOST.into(), None, None)
         })
         .expect("switch on");
     store

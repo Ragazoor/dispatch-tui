@@ -8,9 +8,13 @@ use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 
 fn switch_on(store: &Store, epic: i64, max: Option<i64>) {
-    store
-        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, max))
-        .expect("switch on");
+    for host in [HOST_A, HOST_B] {
+        store
+            .call("alice", |ctx| {
+                switch_orchestrator_on(ctx, epic, host.into(), None, max)
+            })
+            .expect("switch on");
+    }
 }
 
 fn request_on(store: &Store, task: i64, host: &str, origin: &str) -> Result<(), String> {

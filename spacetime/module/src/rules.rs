@@ -400,7 +400,7 @@ use super::*;
 ///
 /// Bumped: an orchestrator's session records the window `epic-<epic id>`,
 /// not `orch-<epic id>` (`orchestrator_window_name`; `orchestrators.allium:
-/// StartOrchestratorSession`, O19). A board on an older build opens
+/// StartOrchestratorSession`, O21). A board on an older build opens
 /// `orch-<epic id>`, finds the recorded window missing, and reads every
 /// session it starts as dead.
 ///
@@ -515,8 +515,22 @@ use super::*;
 /// one (`epics.allium: DeleteEpic`). A board on an older build refuses the
 /// delete the module now accepts.
 ///
+/// Bumped: an epic's orchestrator switch, its settings, its notes and
+/// O4's one orchestrator on a path are per machine (`orchestrators.allium`,
+/// O20); the switch reducers take the host, switching off resolves only that
+/// host's items, and the first connection moves the shared switches to their
+/// machines (`PER_MACHINE_SWITCH_RULES_VERSION`). A board on an older build
+/// calls the switch reducers without a host.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 93;
+pub const RULES_VERSION: i64 = 94;
+
+/// The rules version that made orchestration per machine: a store stamped
+/// with anything older has its shared switches and notes moved to their
+/// machines once, on its first connection
+/// (`orchestration.rs: move_switches_to_machines`). Never moves, like the
+/// others here.
+pub const PER_MACHINE_SWITCH_RULES_VERSION: i64 = 94;
 
 /// The rules version that trims the task changes a store kept from before
 /// `TaskChangesKeepTheNewest` held: a store stamped with anything older has

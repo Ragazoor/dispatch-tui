@@ -1335,7 +1335,7 @@ pub(crate) fn delete_epic_subtree(ctx: &ReducerContext, id: i64, depth: usize) -
         delete_task_side_effects(ctx, task.id)?;
     }
     ctx.db.epics().id().delete(id);
-    delete_orchestration(ctx, id);
+    delete_orchestrations_of_epic(ctx, id);
     delete_orchestrator_memory(ctx, id);
     delete_work_package_links_to(ctx, WORK_PACKAGE_ITEM_EPIC, id);
     Ok(())
