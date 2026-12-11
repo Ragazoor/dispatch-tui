@@ -104,8 +104,8 @@ pub use orchestrator::{
     orchestrator_dir, OrchestratorLaunch, OrchestratorMemory, OrchestratorPromptTask,
 };
 pub use orchestrator_rules::{
-    epic_orchestrator_rules_text, orchestrator_rules_folder, write_rule, RuleWriteError, RulesFile,
-    ORCHESTRATOR_RULES_ENV_VAR,
+    changed_text, epic_orchestrator_rules_text, orchestrator_rules_folder, render_change,
+    write_rule, RuleWriteError, RulesFile, ORCHESTRATOR_RULES_ENV_VAR,
 };
 // Test-only re-export: `prompts` is private, and the routing tests in
 // `src/runtime/tests/` and `src/service/tasks/tests/` assert on this marker to

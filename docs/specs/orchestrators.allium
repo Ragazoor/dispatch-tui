@@ -1541,7 +1541,9 @@ surface OrchestratorAnswerLine {
         -- When an item of the epic waits for the operator and the operator
         -- is present in the orchestrator's session, the orchestrator asks
         -- the item with Claude Code's AskUserQuestion, not as a list in its
-        -- reply. Present means the operator typed a message in this session
+        -- reply. A rule proposal is the exception: it is answered on the
+        -- board, whose stored answer the rule write checks
+        -- (orchestrator-rules.allium: WriteNeedsTheOperatorsAnswer). Present means the operator typed a message in this session
         -- itself. The prompt its session starts with (OrchestratorPrompt), a
         -- wake from the board and a message from another session are not
         -- presence. One call asks up to 4 items, each a question with 2-4
@@ -1723,7 +1725,8 @@ surface OrchestratorMcpTools {
         OrchestratorCurates(orchestrator)
         OrchestratorActedOnTrouble(orchestrator, task, trouble, text)
         WaitingItemRaised(epic, host, task?, about, tried, options, recommendation?)
-        -- waiting-item_answer, from the operator's own session only.
+        -- waiting-item_answer, from the operator's own session; never from
+        -- an epic orchestrator or a task agent.
         WaitingItemAnswered(item, option?, text?)
         WaitingItemResolved(item)
         -- orchestrator_restart: this machine's orchestrator of the epic,

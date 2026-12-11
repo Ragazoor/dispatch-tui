@@ -696,21 +696,40 @@ or pass-on, so you decide by the files as they are now, not by memory, and cite 
             "properties": {}
         };
 
-    async write "orchestrator-rule_write" => orchestrator_memory::handle_rule_write,
-        "Write a rule change the operator approved into their rules folder for orchestrators. Only \
-an epic's orchestrator calls it, naming the waiting item that proposed the change; it is refused \
-unless the operator answered that item by choosing the option that shows the file, the replaced \
-text and these lines, or typed them. The write resolves the item: one answer allows one write. Without \
-replaces it appends the lines to the file, creating it; with replaces it swaps that exact text, \
-which must occur once, for the lines, and empty lines remove it. The reply names the file written.",
+    async write "orchestrator-rule_propose" => orchestrator_memory::handle_rule_propose,
+        "Propose a change to the operator's rules for orchestrators after they corrected you: it \
+raises a waiting item for the operator whose Write it option shows the file and the exact change. \
+Only an epic's orchestrator calls it. Without replaces the lines are added; with replaces that \
+exact text, which must occur once in the file, becomes the lines, and empty lines remove it. A \
+change that would not apply is refused now. Write it with orchestrator-rule_write once the \
+operator picks Write it on the board.",
         {
             "type": "object",
             "properties": {
-                "waiting_item_id": {"type": "integer", "description": "The waiting item that proposed this change, which the operator answered"},
+                "correction": {"type": "string", "description": "What the operator said, in their words"},
+                "reason": {"type": "string", "description": "Why this change follows from it, citing the rule it touches as <file>:<line> with its text quoted"},
                 "file": {"type": "string", "enum": ["general", "epic", "repo"], "description": "Which file: general (every orchestrator), epic (epic orchestrators) or repo (one repository, named by github_path)"},
                 "github_path": {"type": "string", "description": "For file repo only, and required there: the repository's owner/repo, one a task of your epic uses"},
-                "lines": {"type": "string", "description": "The exact lines the operator approved; empty only with replaces, to remove that text"},
-                "replaces": {"type": "string", "description": "The exact text of the file to change, quoted as orchestrator-rules_read shows it without line numbers; leave it out to append"}
+                "lines": {"type": "string", "description": "The exact new lines; empty only with replaces, to remove that text"},
+                "replaces": {"type": "string", "description": "The exact text of the file to change, quoted as orchestrator-rules_read shows it without line numbers; leave it out to add"}
+            },
+            "required": ["correction", "reason", "file", "lines"]
+        };
+
+    async write "orchestrator-rule_write" => orchestrator_memory::handle_rule_write,
+        "Write a rule change into the operator's rules folder for orchestrators once they approved \
+it. Only an epic's orchestrator calls it, naming the waiting item orchestrator-rule_propose raised \
+and passing the same file, github_path, lines and replaces; it is refused unless the operator \
+picked Write it on that item and the change is the one it shows. The write resolves the item: one \
+answer allows one write. The reply names the file written.",
+        {
+            "type": "object",
+            "properties": {
+                "waiting_item_id": {"type": "integer", "description": "The waiting item orchestrator-rule_propose raised for this change"},
+                "file": {"type": "string", "enum": ["general", "epic", "repo"], "description": "Which file: general (every orchestrator), epic (epic orchestrators) or repo (one repository, named by github_path)"},
+                "github_path": {"type": "string", "description": "For file repo only, and required there: the repository's owner/repo, one a task of your epic uses"},
+                "lines": {"type": "string", "description": "The lines as proposed; empty only with replaces, to remove that text"},
+                "replaces": {"type": "string", "description": "The replaced text as proposed; leave it out when the proposal added lines"}
             },
             "required": ["waiting_item_id", "file", "lines"]
         };
@@ -763,7 +782,8 @@ decide from the item alone, without reading the agents' messages or the spec.",
 
     async write "waiting-item_answer" => orchestrator_memory::handle_item_answer,
         "Answer an item that waits for the operator: pick one of its options by number, type an \
-answer, or both. Any caller may answer: the operator's own session. An answer is final; the item \
+answer, or both. Only the operator's own session answers; an orchestrator or a task agent is \
+refused, since items wait for the operator. An answer is final; the item \
 stays open until its orchestrator has acted on the answer and resolved it. An item that is \
 resolved or already answered is refused and nothing changes. The items and their options are on \
 the epic's read.",

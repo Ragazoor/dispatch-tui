@@ -36,12 +36,13 @@ Rejected:
   one per correction.
 - An orchestrator writes one place outside its own memory: the rules folder,
   through one MCP tool. It still edits no file with a file tool.
-- The tool checks the yes in code: it names the proposal's waiting item and is
-  refused unless the operator answered it by picking the option that shows the
-  file, the replaced text and the lines, or typed them; the write resolves the
-  item, so one answer allows one write. A prompt rule alone would let an agent
-  talk the orchestrator into a rule that reaches every epic. So only the
-  operator answers waiting items, and a proposal is answered on the board, not
-  in a dialog.
+- The yes is checked in code. `orchestrator-rule_propose` raises the item with
+  a "Write it" option the board renders from the change; `orchestrator-rule_write`
+  is refused unless the operator picked that option and it equals the change
+  being written. The write resolves the item, so one answer allows one write.
+  A prompt rule alone would let an agent talk the orchestrator into a rule that
+  reaches every epic. So epic orchestrators and task agents may not answer
+  waiting items, and a proposal is answered on the board, not in a dialog. The
+  check is as strong as caller identity, a header the session sends.
 - The board orchestrator, when built, shares the folder, the citing and the
   corrections; its spec cites `orchestrator-rules.allium`.

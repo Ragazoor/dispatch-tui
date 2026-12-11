@@ -1531,6 +1531,7 @@ mod tests {
             tmp.path().join("data"),
             claude_json.clone(),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
         first.tick().await;
         let rows = db.list_orchestrators().await;

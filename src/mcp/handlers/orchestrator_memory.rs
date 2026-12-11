@@ -846,6 +846,122 @@ enum RuleFileArg {
     Repo,
 }
 
+/// The file a rule change names: refused unless `github_path` goes with
+/// `repo` alone and is a repository a task of `epic`'s subtree uses.
+async fn rule_file(
+    state: &McpState,
+    epic: crate::models::EpicId,
+    file: RuleFileArg,
+    github_path: Option<String>,
+) -> Result<crate::dispatch::RulesFile, String> {
+    match (file, github_path) {
+        (RuleFileArg::Repo, Some(github_path)) => {
+            let repos = subtree_github_paths(state, epic).await;
+            if repos.contains(&github_path) {
+                return Ok(crate::dispatch::RulesFile::Repo(github_path));
+            }
+            let known = if repos.is_empty() {
+                "none".to_string()
+            } else {
+                repos.into_iter().collect::<Vec<_>>().join(", ")
+            };
+            Err(format!(
+                "github_path {github_path} is not a repository a task of epic {} uses; those are: \
+                 {known}",
+                epic.0
+            ))
+        }
+        (RuleFileArg::Repo, None) => {
+            Err("file repo needs github_path, the repository's owner/repo".into())
+        }
+        (_, Some(_)) => {
+            Err("github_path belongs only to file repo; leave it out for general and epic".into())
+        }
+        (RuleFileArg::General, None) => Ok(crate::dispatch::RulesFile::General),
+        (RuleFileArg::Epic, None) => Ok(crate::dispatch::RulesFile::Epic),
+    }
+}
+
+/// The label of a rule proposal's write option.
+const WRITE_IT: &str = "Write it";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleProposeArgs {
+    correction: String,
+    reason: String,
+    file: RuleFileArg,
+    #[serde(default)]
+    github_path: Option<String>,
+    lines: String,
+    #[serde(default)]
+    replaces: Option<String>,
+}
+
+/// `orchestrator-rules.allium: ProposeRuleChange`: a waiting item whose
+/// write option shows the change as the board renders it.
+pub(super) async fn handle_rule_propose(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &CallerIdentity,
+    args: Value,
+) -> JsonRpcResponse {
+    let a = match parse_args::<RuleProposeArgs>(&id, args) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rule_propose");
+    let refuse = |why: String| JsonRpcResponse::err(id.clone(), INVALID_PARAMS, why);
+    let file = match rule_file(state, o.epic_id, a.file, a.github_path).await {
+        Ok(file) => file,
+        Err(why) => return refuse(why),
+    };
+    let replaces = a.replaces.as_deref();
+    match crate::dispatch::changed_text(&state.orchestrator_rules, &file, &a.lines, replaces) {
+        Ok(_) => {}
+        Err(crate::dispatch::RuleWriteError::Io(e)) => return write_err(id, e),
+        Err(why) => return refuse(why.to_string()),
+    }
+    let Some(change) =
+        crate::dispatch::render_change(&state.orchestrator_rules, &file, &a.lines, replaces)
+    else {
+        return refuse(format!("{file:?} names no file"));
+    };
+    let relative = file.relative().unwrap_or_default();
+    let options = [
+        crate::models::ItemOption {
+            label: WRITE_IT.to_string(),
+            leads_to: change,
+            recommended: true,
+        },
+        crate::models::ItemOption {
+            label: "Do not".to_string(),
+            leads_to: "The rules stay as they are.".to_string(),
+            recommended: false,
+        },
+    ];
+    let about = format!("Change your rules for orchestrators in {relative}?");
+    let tried = format!("You said: {}\n{}", a.correction.trim(), a.reason.trim());
+    match state
+        .db
+        .raise_waiting_item(&o.name, None, &about, &tried, &options)
+        .await
+    {
+        Ok(item) => {
+            state.notify_epic_changed(o.epic_id);
+            text(
+                id,
+                format!(
+                    "Raised waiting item #{item}: the operator answers it on the board. Once they pick \
+                     {WRITE_IT}, call orchestrator-rule_write with waiting_item_id={item} and the same \
+                     file, github_path, lines and replaces. Do not ask it in AskUserQuestion."
+                ),
+            )
+        }
+        Err(e) => write_err(id, e),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RuleWriteArgs {
@@ -873,38 +989,15 @@ pub(super) async fn handle_rule_write(
     };
     let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rule_write");
     let refuse = |why: String| JsonRpcResponse::err(id.clone(), INVALID_PARAMS, why);
-    let file = match (a.file, a.github_path) {
-        (RuleFileArg::Repo, Some(github_path)) => {
-            let repos = subtree_github_paths(state, o.epic_id).await;
-            if !repos.contains(&github_path) {
-                let known = if repos.is_empty() {
-                    "none".to_string()
-                } else {
-                    repos.into_iter().collect::<Vec<_>>().join(", ")
-                };
-                return refuse(format!(
-                    "github_path {github_path} is not a repository a task of epic {} uses; those \
-                     are: {known}",
-                    o.epic_id.0
-                ));
-            }
-            crate::dispatch::RulesFile::Repo(github_path)
-        }
-        (RuleFileArg::Repo, None) => {
-            return refuse("file repo needs github_path, the repository's owner/repo".into())
-        }
-        (_, Some(_)) => {
-            return refuse(
-                "github_path belongs only to file repo; leave it out for general and epic".into(),
-            )
-        }
-        (RuleFileArg::General, None) => crate::dispatch::RulesFile::General,
-        (RuleFileArg::Epic, None) => crate::dispatch::RulesFile::Epic,
+    let file = match rule_file(state, o.epic_id, a.file, a.github_path).await {
+        Ok(file) => file,
+        Err(why) => return refuse(why),
     };
-    let Some(relative) = file.relative() else {
-        return refuse(
-            crate::dispatch::RuleWriteError::BadGithubPath(format!("{file:?}")).to_string(),
-        );
+    let replaces = a.replaces.as_deref();
+    let Some(change) =
+        crate::dispatch::render_change(&state.orchestrator_rules, &file, &a.lines, replaces)
+    else {
+        return refuse(format!("{file:?} names no file"));
     };
     let items = state.db.list_waiting_items().await;
     let item = items
@@ -913,24 +1006,20 @@ pub(super) async fn handle_rule_write(
     if let Err(why) = item
         .ok_or_else(|| {
             format!(
-                "waiting item {} is not an item of epic {}: name the item that proposed this change",
+                "waiting item {} is not an item of epic {}: name the item orchestrator-rule_propose raised",
                 a.waiting_item_id, o.epic_id.0
             )
         })
-        .and_then(|item| approved(item, &relative, &a.lines, a.replaces.as_deref()))
+        .and_then(|item| approved(item, &change))
     {
         return refuse(why);
     }
-    let path = match crate::dispatch::write_rule(
-        &state.orchestrator_rules,
-        &file,
-        &a.lines,
-        a.replaces.as_deref(),
-    ) {
-        Ok(path) => path,
-        Err(crate::dispatch::RuleWriteError::Io(e)) => return write_err(id, e),
-        Err(why) => return refuse(why.to_string()),
-    };
+    let path =
+        match crate::dispatch::write_rule(&state.orchestrator_rules, &file, &a.lines, replaces) {
+            Ok(path) => path,
+            Err(crate::dispatch::RuleWriteError::Io(e)) => return write_err(id, e),
+            Err(why) => return refuse(why.to_string()),
+        };
     if let Err(e) = state.db.resolve_waiting_item(a.waiting_item_id).await {
         return write_err(
             id,
@@ -952,15 +1041,9 @@ pub(super) async fn handle_rule_write(
     )
 }
 
-/// `WriteNeedsTheOperatorsAnswer`: the operator answered the open `item`,
-/// and the option they picked, or the text they typed, shows the file, every
-/// replaced text and the lines.
-fn approved(
-    item: &crate::models::WaitingItem,
-    relative: &str,
-    lines: &str,
-    replaces: Option<&str>,
-) -> Result<(), String> {
+/// `WriteNeedsTheOperatorsAnswer`: the operator picked the write option of
+/// the open `item`, and that option shows exactly `change`.
+fn approved(item: &crate::models::WaitingItem, change: &str) -> Result<(), String> {
     if !item.is_open() {
         return Err(format!(
             "waiting item {} is resolved: one answer allows one write, so propose the change again",
@@ -973,27 +1056,19 @@ fn approved(
             item.id
         ));
     };
-    let chosen = answer
+    let picked = answer
         .option
-        .and_then(|k| item.options.get((k as usize).checked_sub(1)?))
-        .map(|o| format!("{}\n{}", o.label, o.leads_to))
-        .unwrap_or_default();
-    let picked = format!("{chosen}\n{}", answer.text.as_deref().unwrap_or_default());
-    let lines = lines.trim();
-    let missing = if !picked.contains(relative) {
-        Some(format!("the file {relative}"))
-    } else if replaces.is_some_and(|old| !old.is_empty() && !picked.contains(old)) {
-        Some("the text this change replaces".to_string())
-    } else if !lines.is_empty() && !picked.contains(lines) {
-        Some("these lines".to_string())
-    } else {
-        None
-    };
-    match missing {
-        None => Ok(()),
-        Some(what) => Err(format!(
-            "the operator's answer to waiting item {} does not show {what}: the option they picked, \
-             or the text they typed, must show the file, the text replaced and the exact lines",
+        .and_then(|k| item.options.get((k as usize).checked_sub(1)?));
+    match picked {
+        Some(option) if option.label == WRITE_IT && option.leads_to == change.trim() => Ok(()),
+        Some(option) if option.label == WRITE_IT => Err(format!(
+            "waiting item {} proposed a different change than this write: pass the same file, \
+             github_path, lines and replaces as the proposal",
+            item.id
+        )),
+        _ => Err(format!(
+            "the operator did not pick {WRITE_IT} on waiting item {}; when their answer asks for \
+             other wording, propose that as a new change with orchestrator-rule_propose",
             item.id
         )),
     }

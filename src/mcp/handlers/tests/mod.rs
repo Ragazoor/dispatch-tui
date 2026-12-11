@@ -1587,6 +1587,10 @@ async fn every_tool_with_args_rejects_unknown_field() {
         ("orchestrator-log_search", json!({"epic_id": 1})),
         ("orchestrator-rules_read", json!({})),
         (
+            "orchestrator-rule_propose",
+            json!({"correction": "c", "reason": "r", "file": "general", "lines": "- x"}),
+        ),
+        (
             "orchestrator-rule_write",
             json!({"waiting_item_id": 1, "file": "general", "lines": "- x"}),
         ),

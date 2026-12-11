@@ -140,14 +140,31 @@ impl std::fmt::Display for RuleWriteError {
     }
 }
 
-/// `RuleWriteLandsInTheNamedFile`: append `lines`, or replace the one
-/// occurrence of `replaces` with them. Returns the file's absolute path.
-pub fn write_rule(
+/// `ProposeRuleChange`: the change as the proposal's write option shows it
+/// and the write must match, with the file's absolute path.
+pub fn render_change(
     folder: &Path,
     file: &RulesFile,
     lines: &str,
     replaces: Option<&str>,
-) -> Result<PathBuf, RuleWriteError> {
+) -> Option<String> {
+    let path = folder.join(file.relative()?);
+    let path = path.display();
+    let lines = lines.trim_end_matches('\n');
+    Some(match replaces {
+        None => format!("In {path}, add:\n{lines}"),
+        Some(old) if lines.trim().is_empty() => format!("In {path}, remove:\n{old}"),
+        Some(old) => format!("In {path}, replace:\n{old}\nwith:\n{lines}"),
+    })
+}
+
+/// The file's text after the change, or why the change does not apply.
+pub fn changed_text(
+    folder: &Path,
+    file: &RulesFile,
+    lines: &str,
+    replaces: Option<&str>,
+) -> Result<(PathBuf, String), RuleWriteError> {
     let rel = file.relative().ok_or_else(|| match file {
         RulesFile::Repo(g) => RuleWriteError::BadGithubPath(g.clone()),
         _ => RuleWriteError::EmptyLines,
@@ -192,6 +209,7 @@ pub fn write_rule(
             let at = existing.find(old).unwrap_or_default();
             let before = &existing[..at];
             let mut after = &existing[at + old.len()..];
+            let lines = lines.trim_end_matches('\n');
             let whole_line = before.is_empty() || before.ends_with('\n');
             if lines.is_empty() && whole_line && after.starts_with('\n') {
                 after = &after[1..];
@@ -199,6 +217,18 @@ pub fn write_rule(
             format!("{before}{lines}{after}")
         }
     };
+    Ok((path, next))
+}
+
+/// `RuleWriteLandsInTheNamedFile`: append `lines`, or replace the one
+/// occurrence of `replaces` with them. Returns the file's absolute path.
+pub fn write_rule(
+    folder: &Path,
+    file: &RulesFile,
+    lines: &str,
+    replaces: Option<&str>,
+) -> Result<PathBuf, RuleWriteError> {
+    let (path, next) = changed_text(folder, file, lines, replaces)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| {
             RuleWriteError::Io(

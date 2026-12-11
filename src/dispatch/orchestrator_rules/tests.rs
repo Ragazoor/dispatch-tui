@@ -160,3 +160,26 @@ fn refusals_leave_the_file_as_it_was() {
     }
     assert!(!dir.path().join("repos").exists());
 }
+
+/// ProposeRuleChange: the write option shows the file's absolute path and
+/// the change, as an add, a replace or a remove.
+#[test]
+fn a_change_renders_as_add_replace_or_remove() {
+    let dir = folder();
+    let f = dir.path();
+    let abs = f.join("epic.md");
+    let abs = abs.display();
+    assert_eq!(
+        render_change(f, &RulesFile::Epic, "- new\n", None).unwrap(),
+        format!("In {abs}, add:\n- new")
+    );
+    assert_eq!(
+        render_change(f, &RulesFile::Epic, "- new", Some("- old")).unwrap(),
+        format!("In {abs}, replace:\n- old\nwith:\n- new")
+    );
+    assert_eq!(
+        render_change(f, &RulesFile::Epic, "", Some("- old")).unwrap(),
+        format!("In {abs}, remove:\n- old")
+    );
+    assert!(render_change(f, &RulesFile::Repo("bad".into()), "- x", None).is_none());
+}

@@ -2015,6 +2015,10 @@ async fn the_rules_tools_refuse_a_caller_that_is_no_orchestrator() {
     for (name, args) in [
         ("orchestrator-rules_read", json!({})),
         (
+            "orchestrator-rule_propose",
+            json!({"correction": "c", "reason": "r", "file": "general", "lines": "- x"}),
+        ),
+        (
             "orchestrator-rule_write",
             json!({"waiting_item_id": 1, "file": "general", "lines": "- x"}),
         ),
@@ -2029,21 +2033,18 @@ async fn the_rules_tools_refuse_a_caller_that_is_no_orchestrator() {
     }
 }
 
-/// Raises a rule proposal whose "write it" option shows `shows`, and
-/// returns its id.
-async fn proposal(state: &Arc<McpState>, name: &str, shows: &str) -> i64 {
+/// Proposes a rule change through orchestrator-rule_propose and returns
+/// the item's id.
+async fn propose(state: &Arc<McpState>, name: &str, change: Value) -> i64 {
+    let mut args = json!({"correction": "rule general.md:1 covers this", "reason": "widen it"});
+    args.as_object_mut()
+        .unwrap()
+        .extend(change.as_object().unwrap().clone());
     let raised = ok_text(
         &tool_as(
             state,
-            "waiting-item_create",
-            json!({
-                "about": "Add a rule?",
-                "tried": "You said rule general.md:1 covers this.",
-                "options": [
-                    {"label": "Write it", "leads_to": shows, "recommended": true},
-                    {"label": "Do not", "leads_to": "nothing changes", "recommended": false}
-                ]
-            }),
+            "orchestrator-rule_propose",
+            args,
             as_orchestrator(name),
         )
         .await,
@@ -2062,10 +2063,112 @@ async fn answer(state: &Arc<McpState>, item: i64, option: u32) {
     );
 }
 
+async fn write_rule(
+    state: &Arc<McpState>,
+    name: &str,
+    item: i64,
+    change: Value,
+) -> JsonRpcResponse {
+    let mut args = json!({"waiting_item_id": item});
+    args.as_object_mut()
+        .unwrap()
+        .extend(change.as_object().unwrap().clone());
+    tool_as(
+        state,
+        "orchestrator-rule_write",
+        args,
+        as_orchestrator(name),
+    )
+    .await
+}
+
+/// ProposeRuleChange, ProposalsShowPathAndLines: the item's Write it option
+/// shows the file's absolute path and the change, and says what was said.
+#[tokio::test]
+async fn a_proposal_raises_an_item_showing_the_change() {
+    let (state, rules) = state_with_rules().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+
+    let item = propose(
+        &state,
+        &name,
+        json!({"file": "general", "lines": "- Answer wrap-up with rebase"}),
+    )
+    .await;
+
+    let stored = state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.id == item)
+        .unwrap();
+    assert_eq!(stored.epic_id, e);
+    assert_eq!(
+        stored.about,
+        "Change your rules for orchestrators in general.md?"
+    );
+    assert_eq!(
+        stored.tried,
+        "You said: rule general.md:1 covers this\nwiden it"
+    );
+    assert_eq!(stored.options[0].label, "Write it");
+    assert!(stored.options[0].recommended);
+    assert_eq!(
+        stored.options[0].leads_to,
+        format!(
+            "In {}, add:\n- Answer wrap-up with rebase",
+            rules.path().join("rules/general.md").display()
+        )
+    );
+    assert_eq!(stored.options[1].label, "Do not");
+}
+
+/// ProposeRuleChange: a change that would not apply is refused before any item.
+#[tokio::test]
+async fn a_proposal_that_would_not_apply_is_refused() {
+    let (state, _rules) = state_with_rules().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+
+    for (change, why) in [
+        (json!({"file": "general", "lines": ""}), "lines is empty"),
+        (
+            json!({"file": "epic", "lines": "- x", "replaces": "- not there"}),
+            "does not contain the replaces text",
+        ),
+        (json!({"file": "board", "lines": "- x"}), "board"),
+        (
+            json!({"file": "repo", "lines": "- x"}),
+            "file repo needs github_path",
+        ),
+    ] {
+        let mut args = json!({"correction": "c", "reason": "r"});
+        args.as_object_mut()
+            .unwrap()
+            .extend(change.as_object().unwrap().clone());
+        let resp = tool_as(
+            &state,
+            "orchestrator-rule_propose",
+            args.clone(),
+            as_orchestrator(&name),
+        )
+        .await;
+        assert!(is_error(&resp), "{args} was not refused");
+        assert!(
+            error_message(&resp).contains(why),
+            "{args}: {}",
+            error_message(&resp)
+        );
+    }
+    assert!(state.db.list_waiting_items().await.is_empty());
+}
+
 /// NoFolderIsNormal, RuleWriteLandsInTheNamedFile, ThePromptAndTheReadAgree,
-/// WriteNeedsTheOperatorsAnswer: once the operator picked the option showing
-/// the lines, the write lands in the repo file of a repository the epic's
-/// tasks use, and the next read shows it numbered.
+/// WriteNeedsTheOperatorsAnswer: once the operator picked Write it, the write
+/// lands in the repo file of a repository the epic's tasks use, resolves the
+/// item, and the next read shows it numbered.
 #[tokio::test]
 async fn an_orchestrator_writes_an_approved_repo_rule_and_reads_it_back() {
     let (state, rules) = state_with_rules().await;
@@ -2088,28 +2191,23 @@ async fn an_orchestrator_writes_an_approved_repo_rule_and_reads_it_back() {
         "{empty}"
     );
 
-    let item = proposal(
-        &state,
-        &name,
-        "repos/acme__api.md gains: - Answer wrap-up with rebase",
-    )
-    .await;
+    let change =
+        json!({"file": "repo", "github_path": "acme/api", "lines": "- Answer wrap-up with rebase"});
+    let item = propose(&state, &name, change.clone()).await;
     answer(&state, item, 1).await;
-    let wrote = ok_text(
-        &tool_as(
-            &state,
-            "orchestrator-rule_write",
-            json!({"waiting_item_id": item, "file": "repo", "github_path": "acme/api", "lines": "- Answer wrap-up with rebase"}),
-            as_orchestrator(&name),
-        )
-        .await,
-    );
+    let wrote = ok_text(&write_rule(&state, &name, item, change).await);
     let file = rules.path().join("rules/repos/acme__api.md");
     assert!(wrote.contains("repos/acme__api.md"), "{wrote}");
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         "- Answer wrap-up with rebase\n"
     );
+    assert!(state
+        .db
+        .list_waiting_items()
+        .await
+        .iter()
+        .all(|i| i.id != item || !i.is_open()));
 
     let read = ok_text(
         &tool_as(
@@ -2126,8 +2224,8 @@ async fn an_orchestrator_writes_an_approved_repo_rule_and_reads_it_back() {
     );
 }
 
-/// WriteNeedsTheOperatorsAnswer: no answer, a no, an option that does not
-/// show the file, the replaced text or the lines, or another epic's item
+/// WriteNeedsTheOperatorsAnswer: no answer, a no, a change other than the one
+/// shown (a shorter wording, a removal, another file), or another epic's item
 /// each refuse the write; a write uses its item up.
 #[tokio::test]
 async fn a_rule_write_without_the_operators_yes_is_refused() {
@@ -2136,66 +2234,65 @@ async fn a_rule_write_without_the_operators_yes_is_refused() {
     let other = epic(&state, "Other", None).await;
     let name = orchestrator_of(&state, e).await;
     let other_name = orchestrator_of(&state, other).await;
-    let lines = "- Answer wrap-up with rebase";
-    let shows = format!("general.md gains: {lines}");
+    std::fs::create_dir_all(rules.path().join("rules")).unwrap();
+    std::fs::write(
+        rules.path().join("rules/general.md"),
+        "- Answer merge questions\n",
+    )
+    .unwrap();
+    let change = json!({"file": "general", "replaces": "- Answer merge questions", "lines": "- Answer merge questions when checks pass"});
 
-    let unanswered = proposal(&state, &name, &shows).await;
-    let declined = proposal(&state, &name, &shows).await;
+    let unanswered = propose(&state, &name, change.clone()).await;
+    let declined = propose(&state, &name, change.clone()).await;
     answer(&state, declined, 2).await;
-    let approved = proposal(&state, &name, &shows).await;
+    let approved = propose(&state, &name, change.clone()).await;
     answer(&state, approved, 1).await;
-    let elsewhere = proposal(&state, &other_name, &shows).await;
+    let elsewhere = propose(&state, &other_name, change.clone()).await;
     answer(&state, elsewhere, 1).await;
-    let write = |item: i64, file: &str, lines: &str, replaces: Option<&str>| {
-        let mut args = json!({"waiting_item_id": item, "file": file, "lines": lines});
-        if let Some(old) = replaces {
-            args["replaces"] = json!(old);
-        }
-        tool_as(
-            &state,
-            "orchestrator-rule_write",
-            args,
-            as_orchestrator(&name),
-        )
-    };
 
-    for (resp, why) in [
+    for (item, attempt, why) in [
         (
-            write(unanswered, "general", lines, None).await,
+            unanswered,
+            change.clone(),
             "has no answer from the operator yet",
         ),
         (
-            write(declined, "general", lines, None).await,
-            "does not show the file general.md",
+            declined,
+            change.clone(),
+            "the operator did not pick Write it",
         ),
         (
-            write(approved, "epic", lines, None).await,
-            "does not show the file epic.md",
+            approved,
+            json!({"file": "general", "replaces": "- Answer merge questions", "lines": "- Answer merge questions when"}),
+            "proposed a different change",
         ),
         (
-            write(approved, "general", "- something else", None).await,
-            "does not show these lines",
+            approved,
+            json!({"file": "general", "replaces": "- Answer merge questions", "lines": ""}),
+            "proposed a different change",
         ),
         (
-            write(approved, "general", lines, Some("- old")).await,
-            "does not show the text this change replaces",
+            approved,
+            json!({"file": "epic", "replaces": "- Answer merge questions", "lines": "- Answer merge questions when checks pass"}),
+            "proposed a different change",
         ),
-        (
-            write(elsewhere, "general", lines, None).await,
-            "is not an item of epic",
-        ),
+        (elsewhere, change.clone(), "is not an item of epic"),
     ] {
-        assert!(is_error(&resp), "{why}: not refused");
+        let resp = write_rule(&state, &name, item, attempt.clone()).await;
+        assert!(is_error(&resp), "{attempt} was not refused");
         assert!(
             error_message(&resp).contains(why),
-            "{why}: {}",
+            "{attempt}: {}",
             error_message(&resp)
         );
     }
-    assert!(!rules.path().join("rules").exists());
+    assert_eq!(
+        std::fs::read_to_string(rules.path().join("rules/general.md")).unwrap(),
+        "- Answer merge questions\n"
+    );
 
-    ok_text(&write(approved, "general", lines, None).await);
-    let again = write(approved, "general", lines, None).await;
+    ok_text(&write_rule(&state, &name, approved, change.clone()).await);
+    let again = write_rule(&state, &name, approved, change).await;
     assert!(is_error(&again));
     assert!(
         error_message(&again).contains("one answer allows one write"),
@@ -2204,19 +2301,19 @@ async fn a_rule_write_without_the_operators_yes_is_refused() {
     );
     assert_eq!(
         std::fs::read_to_string(rules.path().join("rules/general.md")).unwrap(),
-        format!("{lines}\n")
+        "- Answer merge questions when checks pass\n"
     );
 }
 
-/// mcp-task-tools.allium: AnswerWaitingItemViaMcp — only the operator answers
-/// an item, so no agent can approve a rule change.
+/// mcp-task-tools.allium: AnswerWaitingItemViaMcp — an epic orchestrator or a
+/// task agent cannot answer an item, so neither can approve a rule change.
 #[tokio::test]
 async fn only_the_operator_answers_a_waiting_item() {
     let (state, _rules) = state_with_rules().await;
     let e = epic(&state, "Orchestrated", None).await;
     let name = orchestrator_of(&state, e).await;
     let task = task_in(&state, e, json!({})).await;
-    let item = proposal(&state, &name, "general.md gains: - x").await;
+    let item = propose(&state, &name, json!({"file": "general", "lines": "- x"})).await;
 
     for identity in [as_orchestrator(&name), CallerIdentity::Task(task)] {
         let resp = tool_as(
@@ -2244,46 +2341,29 @@ async fn a_rule_write_to_the_wrong_file_is_refused_and_writes_nothing() {
     let name = orchestrator_of(&state, e).await;
     let (_clone, path) = saved_clone(&state, "acme/api").await;
     task_in(&state, e, json!({ "repo_path": path })).await;
-    let item = proposal(&state, &name, "general.md epic.md repos/acme__api.md: - x").await;
+    let item = propose(&state, &name, json!({"file": "general", "lines": "- x"})).await;
     answer(&state, item, 1).await;
 
-    for (args, why) in [
+    for (change, why) in [
         (
-            json!({"waiting_item_id": item, "file": "repo", "lines": "- x"}),
+            json!({"file": "repo", "lines": "- x"}),
             "file repo needs github_path",
         ),
         (
-            json!({"waiting_item_id": item, "file": "repo", "github_path": "acme/other", "lines": "- x"}),
+            json!({"file": "repo", "github_path": "acme/other", "lines": "- x"}),
             "is not a repository a task of epic",
         ),
         (
-            json!({"waiting_item_id": item, "file": "general", "github_path": "acme/api", "lines": "- x"}),
+            json!({"file": "general", "github_path": "acme/api", "lines": "- x"}),
             "github_path belongs only to file repo",
         ),
-        (
-            json!({"waiting_item_id": item, "file": "board", "lines": "- x"}),
-            "board",
-        ),
-        (
-            json!({"waiting_item_id": item, "file": "epic", "lines": "", "replaces": "- y"}),
-            "does not show the text this change replaces",
-        ),
-        (
-            json!({"waiting_item_id": item, "file": "epic", "lines": ""}),
-            "lines is empty",
-        ),
+        (json!({"file": "board", "lines": "- x"}), "board"),
     ] {
-        let resp = tool_as(
-            &state,
-            "orchestrator-rule_write",
-            args.clone(),
-            as_orchestrator(&name),
-        )
-        .await;
-        assert!(is_error(&resp), "{args} was not refused");
+        let resp = write_rule(&state, &name, item, change.clone()).await;
+        assert!(is_error(&resp), "{change} was not refused");
         assert!(
             error_message(&resp).contains(why),
-            "{args}: {}",
+            "{change}: {}",
             error_message(&resp)
         );
     }

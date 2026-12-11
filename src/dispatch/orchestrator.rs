@@ -251,17 +251,17 @@ pub fn build_orchestrator_prompt(
          waiting-item_create's tried. An item you raise says why you did not answer it: the part \
          of what you must pass on that holds, or that no rule covers it, with the nearest rule \
          cited and why it does not apply.\n\
-         When the operator corrects you, propose a rule change at once as a waiting item: the \
-         correction in their words, the file's absolute path, the exact text it replaces and the \
-         exact lines. \"Rule N covers this\" asks for clearer or wider wording of that rule; \
-         \"that should have come to me\" asks for narrower wording of the rule you answered by, \
-         its removal, or a new rule that sends such questions to the operator. A correction that \
-         would not hold in another epic is a note (epic-note_create), not a rule. Give the item \
-         two options: write it, whose leads_to shows the file's path in the folder, the exact text \
-         replaced and the exact lines, and do not. Leave it for the \
-         board and do not ask it in AskUserQuestion: the write needs the answer the board keeps. \
-         Write a change with orchestrator-rule_write, naming that item, only after the operator's \
-         yes, in their wording when they typed one; change the files no other way.\n\
+         When the operator corrects you, propose a rule change at once with \
+         orchestrator-rule_propose: their correction in their words, your reason citing the rule \
+         it touches, the file, the exact text it replaces and the exact lines. \"Rule N covers \
+         this\" asks for clearer or wider wording of that rule; \"that should have come to me\" \
+         asks for narrower wording of the rule you answered by, its removal, or a new rule that \
+         sends such questions to the operator. A correction that would not hold in another epic \
+         is a note (epic-note_create), not a rule. The operator answers a proposal on the board: \
+         do not ask it in AskUserQuestion, since the write needs the answer the board keeps. Once \
+         they pick Write it, write the change with orchestrator-rule_write, naming that item and \
+         passing the same change; when their answer asks for other wording, propose that as a new \
+         change. Change the files no other way.\n\
          Answer with a decision and a one-line reason, not a menu. Pass a question on with \
          waiting-item_create: the question, what you tried and the options, one recommended. An item you \
          raise, and every time you mention an open item to the operator, gives what they need to \
@@ -278,7 +278,7 @@ pub fn build_orchestrator_prompt(
          Then resolve the item with waiting-item_resolve. The operator may also answer you or the \
          task agent; either way the answer must reach the agent before you resolve the item.\n\
          When the operator types a message in this session, they are here: ask the epic's open \
-         items with AskUserQuestion, not as a list in your reply. Ask up to 4 items a call, each \
+         items, rule proposals aside, with AskUserQuestion, not as a list in your reply. Ask up to 4 items a call, each \
          with 2-4 concrete options; mark the one you recommend, and give enough context to decide \
          without reading anything else: the question says what the thing is, why it came up and \
          what it blocks, and each option's description says what it leads to; the item's own \
@@ -587,8 +587,10 @@ mod tests {
             "\"Rule N covers this\" asks for clearer or wider wording of that rule",
             "\"that should have come to me\" asks for narrower wording",
             "A correction that would not hold in another epic is a note (epic-note_create)",
-            "Write a change with orchestrator-rule_write, naming that item, only after the operator's yes",
-            "do not ask it in AskUserQuestion: the write needs the answer the board keeps",
+            "propose a rule change at once with orchestrator-rule_propose",
+            "do not ask it in AskUserQuestion, since the write needs the answer the board keeps",
+            "Once they pick Write it, write the change with orchestrator-rule_write",
+            "ask the epic's open items, rule proposals aside, with AskUserQuestion",
         ] {
             assert!(flat.contains(part), "{part:?} missing in:\n{p}");
         }
@@ -716,7 +718,7 @@ mod tests {
         let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
         for needle in [
             "When the operator types a message in this session",
-            "ask the epic's open items with AskUserQuestion, not as a list in your reply",
+            "ask the epic's open items, rule proposals aside, with AskUserQuestion, not as a list in your reply",
             "up to 4 items a call",
             "2-4 concrete options",
             "mark the one you recommend",

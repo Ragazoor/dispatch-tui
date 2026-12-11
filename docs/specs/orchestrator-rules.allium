@@ -143,13 +143,16 @@ rule ProposeRuleChange {
         --   other: a new rule or a change, as the correction says.
         -- A correction that would not hold in another epic of the same
         -- repositories is a note of this epic (epic-note_create), not a
-        -- proposal. The proposal is a waiting item
-        -- (orchestrators.allium: OrchestratorPassesOnToTheOperator): the
-        -- correction in the operator's words, the file's absolute path, the
-        -- text replaced and the exact lines, merged with a line the file
-        -- already holds when they say the same thing. Its options are to
-        -- write it or not; a typed answer may change the wording, and then
-        -- the operator's wording is what gets written.
+        -- proposal. The orchestrator proposes with orchestrator-rule_propose,
+        -- which refuses a change that would not apply to the file as it is
+        -- and raises a waiting item (orchestrators.allium:
+        -- OrchestratorPassesOnToTheOperator): about names the file, tried
+        -- carries the correction in the operator's words and the reason, and
+        -- its two options are "Write it", recommended, whose leads_to is the
+        -- change as the board renders it (the file's absolute path, then the
+        -- lines added, the text replaced and its replacement, or the text
+        -- removed), and "Do not". A typed answer that asks for other wording
+        -- is a new proposal, never a write.
 }
 
 rule OperatorApprovesRule {
@@ -263,12 +266,13 @@ surface OrchestratorRulesLoading {
 
     @guarantee ToldHowToLearn
         -- The prompt names the two one-word corrections and what each leads
-        -- to (ProposeRuleChange), says that every change is proposed as a
-        -- waiting item with the exact lines, its options a write whose
-        -- leads_to shows the file, the text replaced and the lines, and a no, answered on the board and not in a dialog, and
-        -- written with orchestrator-rule_write naming that item only after
-        -- the operator's yes (WriteNeedsTheOperatorsAnswer), and that a
-        -- correction about this epic alone is a note.
+        -- to (ProposeRuleChange), says that every change is proposed at once
+        -- with orchestrator-rule_propose, answered on the board and not in a
+        -- dialog, and written with orchestrator-rule_write naming that item
+        -- and passing the same change once the operator picks Write it
+        -- (WriteNeedsTheOperatorsAnswer); that an answer asking for other
+        -- wording is a new proposal; and that a correction about this epic
+        -- alone is a note.
 }
 
 -- The operator's side of a proposal.
@@ -306,18 +310,26 @@ surface OrchestratorRulesMcp {
         -- read now.
 
     @guarantee WriteNeedsTheOperatorsAnswer
-        -- orchestrator-rule_write names the waiting item that proposed the
-        -- change (waiting_item_id). The write is refused, and nothing
-        -- written, unless that item is of the caller's epic, still open and
-        -- answered by the operator, and the option the operator picked, or
-        -- the text they typed, shows the file's path relative to the folder,
-        -- every replaced text and the lines. A write resolves the item, so
-        -- one answer allows one write. So an orchestrator cannot write a
-        -- rule the operator did not see and pick, whatever an agent tells
-        -- it. A rule proposal is answered on the board, not in a dialog,
-        -- since the write reads the answer the board stores; only the
-        -- operator answers an item (mcp-task-tools.allium:
-        -- AnswerWaitingItemViaMcp).
+        -- orchestrator-rule_write names the waiting item that
+        -- orchestrator-rule_propose raised (waiting_item_id) and passes the
+        -- same change. The write is refused, and nothing written, unless that
+        -- item is of the caller's epic, still open, the operator picked its
+        -- "Write it" option, and that option's leads_to equals the change
+        -- the board renders from the write's arguments. A write resolves the
+        -- item, so one answer allows one write. A rule proposal is answered on
+        -- the board, not in a dialog, since the write reads the answer the
+        -- board stores; an epic orchestrator and a task agent cannot answer
+        -- an item (mcp-task-tools.allium: AnswerWaitingItemViaMcp). This
+        -- holds as far as caller identity holds, which is a header the
+        -- session sends: it stops an orchestrator an agent talked round, not
+        -- a process forging its identity.
+
+    @guarantee ProposeTheChange
+        -- orchestrator-rule_propose(correction, reason, file, github_path?,
+        -- lines, replaces?) checks the file and the change as the write
+        -- does, without writing, and raises the proposal's waiting item
+        -- (ProposeRuleChange). Its reply names the item and says to write
+        -- with the same change once the operator picks Write it.
 
     @guarantee RuleWriteLandsInTheNamedFile
         -- orchestrator-rule_write(waiting_item_id, file, github_path?, lines,
