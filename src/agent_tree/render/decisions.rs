@@ -58,14 +58,6 @@ impl DecisionsSection {
         self.items.get(self.cursor)
     }
 
-    pub fn picked(&self) -> Option<u32> {
-        self.picked
-    }
-
-    pub fn draft(&self) -> &str {
-        &self.draft
-    }
-
     pub fn writing(&self) -> bool {
         self.writing
     }
@@ -258,26 +250,37 @@ fn detail_lines(section: &DecisionsSection, item: &EpicPaneItem) -> Vec<Line<'st
             Span::styled(format!(": {}", option.leads_to), style),
         ]));
     }
+    lines
+}
+
+/// The answer's rows, kept below the details so a long item never pushes
+/// them out of a short pane. A draft wider than the row shows its end.
+fn answer_lines(
+    section: &DecisionsSection,
+    item: &EpicPaneItem,
+    width: usize,
+) -> Vec<Line<'static>> {
+    let muted = Style::default().fg(MUTED);
     match &item.answer {
-        Some(answer) => {
-            lines.push(Line::from(vec![
+        Some(answer) => vec![
+            Line::from(vec![
                 Span::styled("Answered: ", muted),
                 Span::raw(answer_words(item, answer.option, answer.text.as_deref())),
-            ]));
-            lines.push(Line::from(Span::styled(
-                "waiting for the orchestrator",
-                muted,
-            )));
-        }
+            ]),
+            Line::from(Span::styled("waiting for the orchestrator", muted)),
+        ],
         None => {
+            const LABEL: &str = "Your answer: ";
             let caret = if section.writing { "▏" } else { "" };
-            lines.push(Line::from(vec![
-                Span::styled("Your answer: ", muted),
-                Span::raw(format!("{}{caret}", section.draft)),
-            ]));
+            let room = width.saturating_sub(LABEL.chars().count() + caret.chars().count());
+            let skip = section.draft.chars().count().saturating_sub(room);
+            let shown: String = section.draft.chars().skip(skip).collect();
+            vec![Line::from(vec![
+                Span::styled(LABEL, muted),
+                Span::raw(format!("{shown}{caret}")),
+            ])]
         }
     }
-    lines
 }
 
 /// The bottom line: the keys that act on the selected item.
@@ -354,10 +357,18 @@ pub fn render_decisions(
         reason = "list_rows is at most a third of the pane's u16 height"
     )]
     let list_rows = u16::try_from(list_rows).unwrap_or(u16::MAX);
-    let [list_area, rule_area, detail_area, keys_area] = Layout::vertical([
+    let width = usize::from(inner.width);
+    let answer = section
+        .selected()
+        .map(|item| answer_lines(section, item, width))
+        .unwrap_or_default();
+    #[expect(clippy::disallowed_methods, reason = "the answer is at most two rows")]
+    let answer_rows = u16::try_from(answer.len()).unwrap_or(u16::MAX);
+    let [list_area, rule_area, detail_area, answer_area, keys_area] = Layout::vertical([
         Constraint::Length(list_rows),
         Constraint::Length(1),
         Constraint::Min(0),
+        Constraint::Length(answer_rows),
         Constraint::Length(1),
     ])
     .areas(inner);
@@ -370,7 +381,6 @@ pub fn render_decisions(
     if visible > 0 && section.cursor >= section.offset + visible {
         section.offset = section.cursor + 1 - visible;
     }
-    let width = usize::from(inner.width);
     let lines: Vec<Line> = section
         .items
         .iter()
@@ -393,6 +403,7 @@ pub fn render_decisions(
             detail_area,
         );
     }
+    frame.render_widget(Paragraph::new(answer), answer_area);
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
             keys_line(table, section),
@@ -523,6 +534,32 @@ mod tests {
         assert!(draw(&mut section, 40, 5).contains("Waiting for the board"));
         section.adopt(vec![]);
         assert!(draw(&mut section, 40, 5).contains("Nothing waits for you."));
+    }
+
+    /// A long item in a short pane still shows the answer row and the keys,
+    /// and a long draft shows its end.
+    #[test]
+    fn a_long_item_in_a_short_pane_keeps_the_answer_row() {
+        let long = "the reason this came up, what was tried and what it blocks ".repeat(6);
+        let mut big = item(1, "ada", &[]);
+        big.tried = long.clone();
+        big.options = (1..=4)
+            .map(|n| ItemOption {
+                label: format!("choice {n}"),
+                leads_to: long.clone(),
+                recommended: n == 1,
+            })
+            .collect();
+        let mut section = DecisionsSection::default();
+        section.adopt(vec![big]);
+        section.start_writing();
+        for c in "a very long answer that is wider than the pane itself, ending here".chars() {
+            section.type_char(c);
+        }
+
+        let screen = draw(&mut section, 40, 20);
+        assert!(screen.contains("ending here▏"), "{screen}");
+        assert!(screen.contains("Enter send · Esc stop typing"), "{screen}");
     }
 
     /// A pane too small for the layout still draws.

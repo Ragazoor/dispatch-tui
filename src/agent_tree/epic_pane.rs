@@ -455,6 +455,26 @@ mod tests {
         assert_eq!(state.focus, Focus::Epic);
     }
 
+    /// The Decisions view as drawn, for what the operator sees of an answer
+    /// in progress.
+    fn screen(state: &mut RenderState) -> String {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+        let mut terminal = Terminal::new(TestBackend::new(60, 20)).unwrap();
+        terminal
+            .draw(|frame| crate::agent_tree::render::render_epic_pane(frame, frame.area(), state))
+            .unwrap();
+        crate::agent_tree::pane::buffer_to_string(terminal.backend().buffer())
+    }
+
+    fn notice(state: &RenderState) -> String {
+        state
+            .notice
+            .as_ref()
+            .map(|n| n.text().to_string())
+            .unwrap_or_default()
+    }
+
     /// PickOption, StartWritingAnAnswer, TypeIntoTheAnswer, SendAnswer:
     /// while writing every typed key is text, and Enter sends the pick and
     /// the text. Typing records no usage.
@@ -462,12 +482,10 @@ mod tests {
     fn a_digit_picks_t_types_and_enter_sends_both() {
         let mut state = deciding();
         press(&mut state, "2");
-        assert_eq!(state.decisions.picked(), Some(2));
         press(&mut state, "t");
         state.usage.clear();
         typed(&mut state, "qs jk t1");
         press(&mut state, "Backspace");
-        assert_eq!(state.decisions.draft(), "qs jk t");
         assert!(state.usage.is_empty(), "{:?}", state.usage);
         assert_eq!(state.focus, Focus::Decisions);
 
@@ -478,8 +496,8 @@ mod tests {
         assert!(!state.decisions.writing());
     }
 
-    /// StopWritingAnAnswer keeps the draft; `t` goes on from it, and the
-    /// draft alone is an answer.
+    /// StopWritingAnAnswer keeps the draft; `t` goes on from it. A cursor
+    /// move drops it (MoveDecisionsCursor). The draft alone is an answer.
     #[test]
     fn esc_stops_writing_and_keeps_the_draft() {
         let mut state = deciding();
@@ -487,9 +505,9 @@ mod tests {
         typed(&mut state, "drop");
         press(&mut state, "Esc");
         assert!(!state.decisions.writing());
+        assert!(screen(&mut state).contains("Your answer: drop"));
         press(&mut state, "j");
         press(&mut state, "k");
-        assert_eq!(state.decisions.draft(), "", "a cursor move drops the draft");
 
         press(&mut state, "t");
         typed(&mut state, " it ");
@@ -506,21 +524,22 @@ mod tests {
     fn a_missing_option_does_nothing_and_an_empty_answer_says_so() {
         let mut state = deciding();
         press(&mut state, "3");
-        assert_eq!(state.decisions.picked(), None);
         assert!(state.usage.is_empty(), "{:?}", state.usage);
-
         assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
-        let notice = state.notice.as_ref().map(|n| n.text().to_string());
         assert!(
-            notice
-                .as_deref()
-                .is_some_and(|n| n.contains("an option or a text")),
-            "{notice:?}"
+            notice(&state).contains("an option or a text"),
+            "{}",
+            notice(&state)
         );
 
         press(&mut state, "j");
         press(&mut state, "1");
-        assert_eq!(state.decisions.picked(), None);
+        assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
+        assert!(
+            notice(&state).contains("an option or a text"),
+            "{}",
+            notice(&state)
+        );
     }
 
     /// An answered item takes no keys but the cursor's.
@@ -537,9 +556,9 @@ mod tests {
         press(&mut state, "j");
         press(&mut state, "1");
         press(&mut state, "t");
-        assert_eq!(state.decisions.picked(), None);
         assert!(!state.decisions.writing());
         assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
+        assert_eq!(notice(&state), "");
     }
 
     /// RefreshEpicPaneRows: a read that still lists the item unanswered
@@ -552,12 +571,16 @@ mod tests {
         press(&mut state, "2");
         press(&mut state, "t");
         typed(&mut state, "so");
-        let both = || view_with(vec![pane_item(1, 2, false), pane_item(2, 0, false)]);
-
-        adopt_epic_read(&mut state, Ok(both()));
-        assert_eq!(state.decisions.picked(), Some(2));
-        assert_eq!(state.decisions.draft(), "so");
-        assert!(state.decisions.writing());
+        adopt_epic_read(
+            &mut state,
+            Ok(view_with(vec![
+                pane_item(1, 2, false),
+                pane_item(2, 0, false),
+            ])),
+        );
+        assert!(screen(&mut state).contains("Your answer: so▏"));
+        assert_eq!(press(&mut state, "Enter"), request(1, Some(2), Some("so")));
+        adopt_item_answer(&mut state, 1, Err("board gone".into()));
 
         adopt_epic_read(
             &mut state,
@@ -567,16 +590,21 @@ mod tests {
             ])),
         );
         assert_eq!(state.decisions.selected().map(|i| i.id), Some(1));
-        assert_eq!(state.decisions.picked(), None);
-        assert_eq!(state.decisions.draft(), "");
-        assert!(!state.decisions.writing());
+        let shown = screen(&mut state);
+        assert!(shown.contains("waiting for the orchestrator"), "{shown}");
 
         press(&mut state, "k");
         press(&mut state, "t");
         typed(&mut state, "x");
         adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, false)])));
         assert_eq!(state.decisions.selected().map(|i| i.id), Some(1));
-        assert_eq!(state.decisions.draft(), "");
+        assert!(!state.decisions.writing());
+        assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
+        assert!(
+            notice(&state).contains("an option or a text"),
+            "{}",
+            notice(&state)
+        );
     }
 
     /// AnswerTaken and AnswerRefusedIsVisible. Enter while the answer is
@@ -595,17 +623,21 @@ mod tests {
                 reason: "waiting item 1 is already resolved".into(),
             }),
         );
-        assert_eq!(state.decisions.picked(), Some(1));
         adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, false)])));
         assert_eq!(
-            state.notice.as_ref().map(|n| n.text()),
-            Some("waiting item 1 is already resolved"),
+            notice(&state),
+            "waiting item 1 is already resolved",
             "a read does not take the refusal back"
         );
 
         assert_eq!(press(&mut state, "Enter"), request(1, Some(1), None));
         adopt_item_answer(&mut state, 1, Ok(PaneItemAnswer::Accepted));
-        assert_eq!(state.decisions.picked(), None);
+        assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
+        assert!(
+            notice(&state).contains("an option or a text"),
+            "{}",
+            notice(&state)
+        );
     }
 
     #[test]
