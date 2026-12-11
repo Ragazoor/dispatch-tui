@@ -257,7 +257,8 @@ pub fn build_orchestrator_prompt(
          \"that should have come to me\" asks for narrower wording of the rule you answered by, \
          its removal, or a new rule that sends such questions to the operator. A correction that \
          would not hold in another epic is a note (epic-note_create), not a rule. Give the item \
-         two options: write it, whose leads_to shows the exact lines, and do not. Leave it for the \
+         two options: write it, whose leads_to shows the file's path in the folder, the exact text \
+         replaced and the exact lines, and do not. Leave it for the \
          board and do not ask it in AskUserQuestion: the write needs the answer the board keeps. \
          Write a change with orchestrator-rule_write, naming that item, only after the operator's \
          yes, in their wording when they typed one; change the files no other way.\n\

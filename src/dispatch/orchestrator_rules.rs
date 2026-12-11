@@ -37,7 +37,7 @@ pub enum RulesFile {
 impl RulesFile {
     /// The file's path relative to the folder; `None` for a GitHub path that
     /// is not `owner/repo`.
-    fn relative(&self) -> Option<String> {
+    pub fn relative(&self) -> Option<String> {
         match self {
             RulesFile::General => Some(GENERAL_FILE.to_string()),
             RulesFile::Epic => Some(EPIC_FILE.to_string()),

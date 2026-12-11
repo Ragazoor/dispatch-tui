@@ -1585,6 +1585,11 @@ async fn every_tool_with_args_rejects_unknown_field() {
             json!({"task_id": 1, "trouble": "stale", "text": "t"}),
         ),
         ("orchestrator-log_search", json!({"epic_id": 1})),
+        ("orchestrator-rules_read", json!({})),
+        (
+            "orchestrator-rule_write",
+            json!({"waiting_item_id": 1, "file": "general", "lines": "- x"}),
+        ),
         (
             "waiting-item_create",
             json!({"about": "a", "tried": "t", "options": []}),
@@ -1776,6 +1781,7 @@ fn tool_definitions_carry_annotations() {
         "review-command_read",
         "feed-config_read",
         "orchestrator-log_search",
+        "orchestrator-rules_read",
         "usage-limit_read",
     ];
     const DESTRUCTIVE: &[&str] = &[

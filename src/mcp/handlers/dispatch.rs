@@ -699,7 +699,8 @@ or pass-on, so you decide by the files as they are now, not by memory, and cite 
     async write "orchestrator-rule_write" => orchestrator_memory::handle_rule_write,
         "Write a rule change the operator approved into their rules folder for orchestrators. Only \
 an epic's orchestrator calls it, naming the waiting item that proposed the change; it is refused \
-unless the operator answered that item by choosing the option that shows these lines, or typed them. Without \
+unless the operator answered that item by choosing the option that shows the file, the replaced \
+text and these lines, or typed them. The write resolves the item: one answer allows one write. Without \
 replaces it appends the lines to the file, creating it; with replaces it swaps that exact text, \
 which must occur once, for the lines, and empty lines remove it. The reply names the file written.",
         {

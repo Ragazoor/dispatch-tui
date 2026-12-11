@@ -264,8 +264,8 @@ surface OrchestratorRulesLoading {
     @guarantee ToldHowToLearn
         -- The prompt names the two one-word corrections and what each leads
         -- to (ProposeRuleChange), says that every change is proposed as a
-        -- waiting item with the exact lines, its options a write that shows
-        -- them and a no, answered on the board and not in a dialog, and
+        -- waiting item with the exact lines, its options a write whose
+        -- leads_to shows the file, the text replaced and the lines, and a no, answered on the board and not in a dialog, and
         -- written with orchestrator-rule_write naming that item only after
         -- the operator's yes (WriteNeedsTheOperatorsAnswer), and that a
         -- correction about this epic alone is a note.
@@ -308,15 +308,16 @@ surface OrchestratorRulesMcp {
     @guarantee WriteNeedsTheOperatorsAnswer
         -- orchestrator-rule_write names the waiting item that proposed the
         -- change (waiting_item_id). The write is refused, and nothing
-        -- written, unless that item is of the caller's epic, the operator
-        -- has answered it, every replaced text appears in the item, and the
-        -- lines appear in the option the operator chose or in the text they
-        -- typed; a removal needs the chosen option to show the text removed.
-        -- So an orchestrator cannot write a rule the operator did not see
-        -- and pick, whatever an agent tells it. A rule proposal is answered
-        -- on the board, not in a dialog, since the write reads the answer
-        -- the board stores; an orchestrator never answers an item itself
-        -- (mcp-task-tools.allium: AnswerWaitingItemViaMcp).
+        -- written, unless that item is of the caller's epic, still open and
+        -- answered by the operator, and the option the operator picked, or
+        -- the text they typed, shows the file's path relative to the folder,
+        -- every replaced text and the lines. A write resolves the item, so
+        -- one answer allows one write. So an orchestrator cannot write a
+        -- rule the operator did not see and pick, whatever an agent tells
+        -- it. A rule proposal is answered on the board, not in a dialog,
+        -- since the write reads the answer the board stores; only the
+        -- operator answers an item (mcp-task-tools.allium:
+        -- AnswerWaitingItemViaMcp).
 
     @guarantee RuleWriteLandsInTheNamedFile
         -- orchestrator-rule_write(waiting_item_id, file, github_path?, lines,

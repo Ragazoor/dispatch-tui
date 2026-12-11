@@ -349,12 +349,12 @@ pub(super) async fn handle_item_answer(
         Ok(a) => a,
         Err(resp) => return resp,
     };
-    if matches!(identity, CallerIdentity::Orchestrator(_)) {
+    if !matches!(identity, CallerIdentity::Session) {
         return JsonRpcResponse::err(
             id,
             INVALID_PARAMS,
-            "an orchestrator does not answer waiting items: they wait for the operator, who \
-             answers on the board"
+            "only the operator answers waiting items, on the board or from their own session; \
+             an orchestrator or a task agent does not"
                 .to_string(),
         );
     }
@@ -859,7 +859,8 @@ struct RuleWriteArgs {
     replaces: Option<String>,
 }
 
-/// `orchestrator-rules.allium: RuleWriteLandsInTheNamedFile`.
+/// `orchestrator-rules.allium: RuleWriteLandsInTheNamedFile`,
+/// `WriteNeedsTheOperatorsAnswer`.
 pub(super) async fn handle_rule_write(
     state: &McpState,
     id: Option<Value>,
@@ -872,21 +873,6 @@ pub(super) async fn handle_rule_write(
     };
     let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rule_write");
     let refuse = |why: String| JsonRpcResponse::err(id.clone(), INVALID_PARAMS, why);
-    let items = state.db.list_waiting_items().await;
-    let item = items
-        .iter()
-        .find(|i| i.id == a.waiting_item_id && i.epic_id == o.epic_id);
-    if let Err(why) = item
-        .ok_or_else(|| {
-            format!(
-                "waiting item {} is not an item of epic {}: name the item that proposed this change",
-                a.waiting_item_id, o.epic_id.0
-            )
-        })
-        .and_then(|item| approved(item, &a.lines, a.replaces.as_deref()))
-    {
-        return refuse(why);
-    }
     let file = match (a.file, a.github_path) {
         (RuleFileArg::Repo, Some(github_path)) => {
             let repos = subtree_github_paths(state, o.epic_id).await;
@@ -915,26 +901,72 @@ pub(super) async fn handle_rule_write(
         (RuleFileArg::General, None) => crate::dispatch::RulesFile::General,
         (RuleFileArg::Epic, None) => crate::dispatch::RulesFile::Epic,
     };
-    match crate::dispatch::write_rule(
+    let Some(relative) = file.relative() else {
+        return refuse(
+            crate::dispatch::RuleWriteError::BadGithubPath(format!("{file:?}")).to_string(),
+        );
+    };
+    let items = state.db.list_waiting_items().await;
+    let item = items
+        .iter()
+        .find(|i| i.id == a.waiting_item_id && i.epic_id == o.epic_id);
+    if let Err(why) = item
+        .ok_or_else(|| {
+            format!(
+                "waiting item {} is not an item of epic {}: name the item that proposed this change",
+                a.waiting_item_id, o.epic_id.0
+            )
+        })
+        .and_then(|item| approved(item, &relative, &a.lines, a.replaces.as_deref()))
+    {
+        return refuse(why);
+    }
+    let path = match crate::dispatch::write_rule(
         &state.orchestrator_rules,
         &file,
         &a.lines,
         a.replaces.as_deref(),
     ) {
-        Ok(path) => text(id, format!("Wrote {}.", path.display())),
-        Err(crate::dispatch::RuleWriteError::Io(e)) => write_err(id, e),
-        Err(why) => refuse(why.to_string()),
+        Ok(path) => path,
+        Err(crate::dispatch::RuleWriteError::Io(e)) => return write_err(id, e),
+        Err(why) => return refuse(why.to_string()),
+    };
+    if let Err(e) = state.db.resolve_waiting_item(a.waiting_item_id).await {
+        return write_err(
+            id,
+            e.context(format!(
+                "wrote {} but could not resolve waiting item {}",
+                path.display(),
+                a.waiting_item_id
+            )),
+        );
     }
+    state.notify_epic_changed(o.epic_id);
+    text(
+        id,
+        format!(
+            "Wrote {}. Waiting item #{} is resolved: one answer allows one write.",
+            path.display(),
+            a.waiting_item_id
+        ),
+    )
 }
 
-/// `orchestrator-rules.allium: WriteNeedsTheOperatorsAnswer`: the operator
-/// answered `item`, which shows every replaced text, and chose an option
-/// showing the lines or typed them.
+/// `WriteNeedsTheOperatorsAnswer`: the operator answered the open `item`,
+/// and the option they picked, or the text they typed, shows the file, every
+/// replaced text and the lines.
 fn approved(
     item: &crate::models::WaitingItem,
+    relative: &str,
     lines: &str,
     replaces: Option<&str>,
 ) -> Result<(), String> {
+    if !item.is_open() {
+        return Err(format!(
+            "waiting item {} is resolved: one answer allows one write, so propose the change again",
+            item.id
+        ));
+    }
     let Some(answer) = &item.answer else {
         return Err(format!(
             "waiting item {} has no answer from the operator yet; write only after their yes",
@@ -946,37 +978,23 @@ fn approved(
         .and_then(|k| item.options.get((k as usize).checked_sub(1)?))
         .map(|o| format!("{}\n{}", o.label, o.leads_to))
         .unwrap_or_default();
-    let typed = answer.text.as_deref().unwrap_or_default();
-    let shown = std::iter::once(item.about.as_str())
-        .chain([item.tried.as_str()])
-        .chain(
-            item.options
-                .iter()
-                .flat_map(|o| [o.label.as_str(), o.leads_to.as_str()]),
-        )
-        .collect::<Vec<_>>()
-        .join("\n");
-    if let Some(old) = replaces.filter(|r| !r.is_empty()) {
-        if !shown.contains(old) {
-            return Err(format!(
-                "waiting item {} does not show the text this change replaces; propose it again with that text quoted",
-                item.id
-            ));
-        }
-    }
+    let picked = format!("{chosen}\n{}", answer.text.as_deref().unwrap_or_default());
     let lines = lines.trim();
-    let picked = if lines.is_empty() {
-        replaces.is_some_and(|old| !old.is_empty() && chosen.contains(old))
+    let missing = if !picked.contains(relative) {
+        Some(format!("the file {relative}"))
+    } else if replaces.is_some_and(|old| !old.is_empty() && !picked.contains(old)) {
+        Some("the text this change replaces".to_string())
+    } else if !lines.is_empty() && !picked.contains(lines) {
+        Some("these lines".to_string())
     } else {
-        chosen.contains(lines) || typed.contains(lines)
+        None
     };
-    if picked {
-        Ok(())
-    } else {
-        Err(format!(
-            "the operator's answer to waiting item {} does not choose these lines: the option they \
-             picked must show them, or they must have typed them",
+    match missing {
+        None => Ok(()),
+        Some(what) => Err(format!(
+            "the operator's answer to waiting item {} does not show {what}: the option they picked, \
+             or the text they typed, must show the file, the text replaced and the exact lines",
             item.id
-        ))
+        )),
     }
 }
