@@ -42,6 +42,18 @@ pub(in crate::tui) fn buffer_contains_ignore_case(buf: &Buffer, text: &str) -> b
     (area.top()..area.bottom()).any(|y| buffer_line(buf, y).to_lowercase().contains(&needle))
 }
 
+/// Where `needle` starts in the buffer: `(x, y)` of its first cell.
+pub(in crate::tui) fn find_text(buf: &ratatui::buffer::Buffer, needle: &str) -> Option<(u16, u16)> {
+    let area = buf.area();
+    (area.top()..area.bottom()).find_map(|y| {
+        let row: String = (area.left()..area.right())
+            .map(|x| buf[(x, y)].symbol().to_string())
+            .collect();
+        let at = row.find(needle)?;
+        Some((row[..at].chars().count() as u16, y))
+    })
+}
+
 /// Helper: render the app into a test terminal and return the buffer.
 pub(in crate::tui) fn render_to_buffer(app: &mut App, width: u16, height: u16) -> Buffer {
     let backend = TestBackend::new(width, height);

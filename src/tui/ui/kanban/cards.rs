@@ -960,8 +960,10 @@ pub(super) fn render_orchestrator_item(
     let down = summary.state == "down";
 
     let stripe = if down { RED } else { PURPLE };
+    const DOT: &str = " \u{00b7} ";
+    let dot = || Span::styled(DOT, Style::default().fg(MUTED));
     let name = summary.orchestrator.map(|o| o.name.as_str());
-    let name_width = name.map_or(0, |n| n.chars().count() + 3);
+    let name_width = name.map_or(0, |n| n.chars().count() + DOT.chars().count());
     let mut line1 = vec![
         Span::raw("  "),
         Span::styled("\u{258e}", Style::default().fg(stripe)),
@@ -972,12 +974,11 @@ pub(super) fn render_orchestrator_item(
         ),
     ];
     if let Some(name) = name {
-        line1.push(Span::styled(" \u{00b7} ", Style::default().fg(MUTED)));
+        line1.push(dot());
         line1.push(Span::styled(name.to_string(), Style::default().fg(PURPLE)));
     }
     let line1 = Line::from(line1);
 
-    let dot = || Span::styled(" \u{00b7} ", Style::default().fg(MUTED));
     let mut state = vec![
         Span::raw("    "),
         Span::styled(summary.state, state_style(summary.state)),

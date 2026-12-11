@@ -321,18 +321,6 @@ fn epicless_tasks_follow_the_whole_tree() {
     assert_eq!(tail, vec![false, true], "{items:?}");
 }
 
-/// Where `needle` starts in the buffer: `(x, y)` of its first cell.
-fn find_text(buf: &ratatui::buffer::Buffer, needle: &str) -> Option<(u16, u16)> {
-    let area = buf.area();
-    (area.top()..area.bottom()).find_map(|y| {
-        let row: String = (area.left()..area.right())
-            .map(|x| buf[(x, y)].symbol().to_string())
-            .collect();
-        let at = row.find(needle)?;
-        Some((row[..at].chars().count() as u16, y))
-    })
-}
-
 /// The x of the first `╭` (a card's top-left corner) in row `y` at or right
 /// of `from`.
 fn card_corner(buf: &ratatui::buffer::Buffer, y: u16, from: u16) -> Option<u16> {

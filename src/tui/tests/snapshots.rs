@@ -995,47 +995,24 @@ fn snapshot_searching_backlog_draws_the_epic_tree() {
 /// (`board-visuals.allium`, "Orchestrator card").
 #[test]
 fn snapshot_orchestrator_view_cards() {
-    use super::{cycle_lens_to, epic_task};
-    use crate::models::{
-        EpicId, EpicOrchestration, OrchestrationBoard, Orchestrator, StartRule, TmuxWindow,
-    };
-    use crate::tui::messages::EpicMessage;
-    use crate::tui::types::Lens;
-    use crate::tui::Message;
-    let switch = |epic: i64| EpicOrchestration {
-        epic_id: EpicId(epic),
-        start_rule: StartRule::MarkedOnly,
-        max_parallel: None,
-        switched_on_at: chrono::Utc::now(),
-    };
-    let board = OrchestrationBoard {
+    use super::epic_task;
+    use super::orchestrator_view::{orchestrator, orchestrator_app, switch};
+    let board = crate::models::OrchestrationBoard {
         orchestrations: vec![switch(10), switch(20)],
-        orchestrators: vec![Orchestrator {
-            id: 1000,
-            epic_id: EpicId(10),
-            host: "here".to_string(),
-            name: "leena".to_string(),
-            tmux_window: Some(TmuxWindow::for_orchestrator(EpicId(10))),
-            started_at: None,
-            restarted_once: false,
-            session_died: false,
-            last_turn_at: None,
-        }],
-        ..OrchestrationBoard::default()
+        orchestrators: vec![orchestrator(10, true)],
+        ..Default::default()
     };
-    let mut app = App::new(vec![
-        epic_task(1, 10, TaskStatus::Backlog),
-        epic_task(2, 20, TaskStatus::Backlog),
-    ]);
-    app.board.epics = vec![
-        make_epic_with_title(10, "Payments"),
-        make_epic_with_title(20, "Search"),
-    ];
-    app.set_local_host_id("here".to_string());
-    app.update(Message::Epic(EpicMessage::OrchestrationRefreshed(
-        Box::new(board),
-    )));
-    cycle_lens_to(&mut app, Lens::Orchestrators);
+    let mut app = orchestrator_app(
+        vec![
+            epic_task(1, 10, TaskStatus::Backlog),
+            epic_task(2, 20, TaskStatus::Backlog),
+        ],
+        vec![
+            make_epic_with_title(10, "Payments"),
+            make_epic_with_title(20, "Search"),
+        ],
+        board,
+    );
     let rendered = render_to_string(&mut app, 120, 40);
     insta::assert_snapshot!(rendered);
 }

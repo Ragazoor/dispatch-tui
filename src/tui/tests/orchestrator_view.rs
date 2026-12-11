@@ -14,7 +14,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 const HERE: &str = "here";
 
-fn switch(epic: i64) -> EpicOrchestration {
+pub(super) fn switch(epic: i64) -> EpicOrchestration {
     EpicOrchestration {
         epic_id: EpicId(epic),
         start_rule: StartRule::MarkedOnly,
@@ -23,7 +23,7 @@ fn switch(epic: i64) -> EpicOrchestration {
     }
 }
 
-fn orchestrator(epic: i64, live: bool) -> Orchestrator {
+pub(super) fn orchestrator(epic: i64, live: bool) -> Orchestrator {
     Orchestrator {
         id: epic * 100,
         epic_id: EpicId(epic),
@@ -74,7 +74,11 @@ fn refresh(app: &mut App, board: OrchestrationBoard) {
 }
 
 /// The board, this machine named, on the orchestrators lens.
-fn orchestrator_app(tasks: Vec<Task>, epics: Vec<Epic>, board: OrchestrationBoard) -> App {
+pub(super) fn orchestrator_app(
+    tasks: Vec<Task>,
+    epics: Vec<Epic>,
+    board: OrchestrationBoard,
+) -> App {
     let mut app = App::new(tasks);
     app.board.epics = epics;
     app.set_local_host_id(HERE.to_string());
@@ -428,14 +432,8 @@ fn the_card_shows_the_orchestrators_name_beside_the_title_in_purple() {
         on_ten(),
     );
     let buf = render_to_buffer(&mut app, 160, 40);
-    let y = buffer_find_row(&buf, "Payments \u{00b7} orch10").expect("name beside the title");
-    let x = (buf.area().left()..buf.area().right())
-        .find(|&x| {
-            buf[(x, y)].symbol() == "o"
-                && buf[(x + 1, y)].symbol() == "r"
-                && buf[(x + 4, y)].symbol() == "1"
-        })
-        .expect("the name's first cell");
+    let (x, y) = find_text(&buf, "orch10").expect("the name on the card");
+    assert!(buffer_line(&buf, y).contains("Payments \u{00b7} orch10"));
     let cell = &buf[(x, y)];
     assert_eq!(cell.fg, crate::palette::PURPLE);
     assert!(!cell.modifier.contains(ratatui::style::Modifier::BOLD));
