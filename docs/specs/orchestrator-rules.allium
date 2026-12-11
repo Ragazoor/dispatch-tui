@@ -20,8 +20,7 @@
 --           the operator's global rules (preferences.allium), which every
 --           session loads already; the content of any rule.
 --
--- Design decisions (settled with the operator, 2026-12-11, hagen #99972;
--- the learning model with yoko #99967, see docs/adr/0004):
+-- Design decisions (the learning model: docs/adr/0004):
 --   - One folder for every orchestrator role: general.md for all of them,
 --     epic.md for epic orchestrators, board.md reserved for the board
 --     orchestrator, and repos/<owner>__<repo>.md per repository, as the
