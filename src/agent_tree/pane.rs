@@ -6,6 +6,7 @@
 use std::io;
 use std::path::PathBuf;
 
+use crate::quiet_terminal::QuietTerminal;
 use anyhow::Result;
 use crossterm::execute;
 use crossterm::terminal::{
@@ -462,8 +463,7 @@ pub(crate) fn with_pane_terminal<T>(
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
     let _alt_screen = AlternateScreenGuard;
-    let mut terminal =
-        crate::quiet_terminal::QuietTerminal::new(Terminal::new(CrosstermBackend::new(stdout))?);
+    let mut terminal = QuietTerminal::new(Terminal::new(CrosstermBackend::new(stdout))?);
 
     body(&mut terminal)
 }

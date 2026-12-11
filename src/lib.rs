@@ -38,7 +38,7 @@ pub(crate) mod palette;
 mod patterns;
 pub mod plan;
 pub mod process;
-pub mod quiet_terminal;
+mod quiet_terminal;
 pub mod runtime;
 pub mod service;
 pub mod setup;
