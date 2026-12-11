@@ -1971,3 +1971,159 @@ async fn the_pane_lists_the_epics_items_and_answers_them() {
         "{reason}"
     );
 }
+
+// -- the operator's rules for orchestrators (orchestrator-rules.allium) ---------
+
+/// A state whose rules folder is a fresh temp dir.
+async fn state_with_rules() -> (Arc<McpState>, tempfile::TempDir) {
+    let mut state = test_state().await;
+    let rules = tempfile::tempdir().unwrap();
+    Arc::get_mut(&mut state)
+        .expect("the fixture's state is not shared yet")
+        .orchestrator_rules = rules.path().join("rules");
+    (state, rules)
+}
+
+/// A git clone at a temp path whose origin is on GitHub, saved as a repo path.
+async fn saved_clone(state: &Arc<McpState>, github_path: &str) -> (tempfile::TempDir, String) {
+    let dir = tempfile::tempdir().unwrap();
+    for args in [
+        vec!["init", "-q"],
+        vec![
+            "remote",
+            "add",
+            "origin",
+            &format!("git@github.com:{github_path}.git"),
+        ],
+    ] {
+        let status = std::process::Command::new("git")
+            .args(&args)
+            .current_dir(dir.path())
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+    let path = dir.path().to_str().unwrap().to_string();
+    state.db_write().save_repo_path(&path).await.unwrap();
+    (dir, path)
+}
+
+/// OrchestratorRulesMcp: both tools are an orchestrator's own.
+#[tokio::test]
+async fn the_rules_tools_refuse_a_caller_that_is_no_orchestrator() {
+    let (state, _rules) = state_with_rules().await;
+    for (name, args) in [
+        ("orchestrator-rules_read", json!({})),
+        (
+            "orchestrator-rule_write",
+            json!({"file": "general", "lines": "- x"}),
+        ),
+    ] {
+        let resp = tool(&state, name, args).await;
+        assert!(is_error(&resp), "{name} was not refused");
+        assert!(
+            error_message(&resp).contains("only an epic's orchestrator calls it"),
+            "{}",
+            error_message(&resp)
+        );
+    }
+}
+
+/// NoFolderIsNormal, RuleWriteLandsInTheNamedFile, ThePromptAndTheReadAgree:
+/// a write lands in the repo file of a repository the epic's tasks use, and
+/// the next read shows it numbered.
+#[tokio::test]
+async fn an_orchestrator_writes_a_repo_rule_and_reads_it_back() {
+    let (state, rules) = state_with_rules().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+    let (_clone, path) = saved_clone(&state, "acme/api").await;
+    task_in(&state, e, json!({ "repo_path": path })).await;
+
+    let empty = ok_text(
+        &tool_as(
+            &state,
+            "orchestrator-rules_read",
+            json!({}),
+            as_orchestrator(&name),
+        )
+        .await,
+    );
+    assert!(
+        empty.contains("The operator has no rules for orchestrators yet"),
+        "{empty}"
+    );
+
+    let wrote = ok_text(
+        &tool_as(
+            &state,
+            "orchestrator-rule_write",
+            json!({"file": "repo", "github_path": "acme/api", "lines": "- Answer wrap-up with rebase"}),
+            as_orchestrator(&name),
+        )
+        .await,
+    );
+    let file = rules.path().join("rules/repos/acme__api.md");
+    assert!(wrote.contains("repos/acme__api.md"), "{wrote}");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "- Answer wrap-up with rebase\n"
+    );
+
+    let read = ok_text(
+        &tool_as(
+            &state,
+            "orchestrator-rules_read",
+            json!({}),
+            as_orchestrator(&name),
+        )
+        .await,
+    );
+    assert!(
+        read.contains("repos/acme__api.md\n1: - Answer wrap-up with rebase\n"),
+        "{read}"
+    );
+}
+
+/// RuleWriteLandsInTheNamedFile: github_path goes with repo only, and must be
+/// a repository of the caller's epic; board.md is not an epic orchestrator's.
+#[tokio::test]
+async fn a_rule_write_to_the_wrong_file_is_refused_and_writes_nothing() {
+    let (state, rules) = state_with_rules().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+    let (_clone, path) = saved_clone(&state, "acme/api").await;
+    task_in(&state, e, json!({ "repo_path": path })).await;
+
+    for (args, why) in [
+        (
+            json!({"file": "repo", "lines": "- x"}),
+            "file repo needs github_path",
+        ),
+        (
+            json!({"file": "repo", "github_path": "acme/other", "lines": "- x"}),
+            "is not a repository a task of epic",
+        ),
+        (
+            json!({"file": "general", "github_path": "acme/api", "lines": "- x"}),
+            "github_path belongs only to file repo",
+        ),
+        (json!({"file": "board", "lines": "- x"}), "board"),
+        (json!({"file": "epic", "lines": ""}), "lines is empty"),
+    ] {
+        let resp = tool_as(
+            &state,
+            "orchestrator-rule_write",
+            args.clone(),
+            as_orchestrator(&name),
+        )
+        .await;
+        assert!(is_error(&resp), "{args} was not refused");
+        assert!(
+            error_message(&resp).contains(why),
+            "{args}: {}",
+            error_message(&resp)
+        );
+    }
+    assert!(!rules.path().join("rules").exists());
+}

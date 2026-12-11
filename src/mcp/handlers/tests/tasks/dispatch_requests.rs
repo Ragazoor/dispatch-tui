@@ -47,6 +47,9 @@ fn state_and_store(cap: Duration) -> (Arc<McpState>, Arc<Store>, Arc<dyn store::
             usage_limit_snapshot: std::path::PathBuf::from(
                 "/nonexistent-test-home/rate-limits.json",
             ),
+            orchestrator_rules: std::path::PathBuf::from(
+                "/nonexistent-test-home/orchestrator-context",
+            ),
         },
         None,
     );

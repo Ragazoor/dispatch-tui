@@ -82,6 +82,7 @@ async fn legacy_install() -> (tempfile::TempDir, PathBuf, StartupPaths) {
         budget_snapshot_path: std::path::PathBuf::from("/nonexistent-test-path/rate-limits.json"),
         home: std::path::PathBuf::from("/nonexistent-test-home"),
         managed_store_dir: std::path::PathBuf::from("/nonexistent-test-path/spacetime"),
+        orchestrator_rules: std::path::PathBuf::from("/nonexistent-test-path/orchestrator-context"),
     };
     let before = footprint(&data_dir);
     assert!(

@@ -79,6 +79,9 @@ pub struct McpDeps {
     /// The per-machine Claude subscription snapshot (`crate::budget_snapshot_path`)
     /// that `usage-limit_read` answers from.
     pub usage_limit_snapshot: std::path::PathBuf,
+    /// The operator's rules folder for orchestrators, which
+    /// `orchestrator-rules_read` and `orchestrator-rule_write` use.
+    pub orchestrator_rules: std::path::PathBuf,
 }
 
 /// `mcp-task-tools.allium: config.dispatch_task_wait_cap`: how long
@@ -127,6 +130,8 @@ pub struct McpState {
     pub(crate) home: std::path::PathBuf,
     /// From [`McpDeps::usage_limit_snapshot`].
     pub(crate) usage_limit_snapshot: std::path::PathBuf,
+    /// From [`McpDeps::orchestrator_rules`].
+    pub(crate) orchestrator_rules: std::path::PathBuf,
     /// This install's host id (`HostStore::host_id`): what `task_resume`
     /// compares a task's `host` against (`Task::is_locally_owned`).
     pub(crate) host_id: String,
@@ -204,6 +209,7 @@ impl McpState {
             key_table: deps.key_table,
             home: deps.home,
             usage_limit_snapshot: deps.usage_limit_snapshot,
+            orchestrator_rules: deps.orchestrator_rules,
             host_id,
             dispatch_task_wait_cap: DISPATCH_TASK_WAIT_CAP,
             wrap_up_wait_cap: WRAP_UP_WAIT_CAP,
@@ -398,6 +404,9 @@ mod services_tests {
                 usage_limit_snapshot: std::path::PathBuf::from(
                     "/nonexistent-test-home/rate-limits.json",
                 ),
+                orchestrator_rules: std::path::PathBuf::from(
+                    "/nonexistent-test-home/orchestrator-context",
+                ),
             },
             services.clone(),
             None,
@@ -427,6 +436,9 @@ mod origin_tests {
                 home: std::path::PathBuf::from("/nonexistent-test-home"),
                 usage_limit_snapshot: std::path::PathBuf::from(
                     "/nonexistent-test-home/rate-limits.json",
+                ),
+                orchestrator_rules: std::path::PathBuf::from(
+                    "/nonexistent-test-home/orchestrator-context",
                 ),
             },
             None,

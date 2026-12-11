@@ -79,6 +79,7 @@ fn board_dir(root: &Path) -> (std::path::PathBuf, StartupPaths) {
         budget_snapshot_path: std::path::PathBuf::from("/nonexistent-test-path/rate-limits.json"),
         home: std::path::PathBuf::from("/nonexistent-test-home"),
         managed_store_dir: std::path::PathBuf::from("/nonexistent-test-path/spacetime"),
+        orchestrator_rules: std::path::PathBuf::from("/nonexistent-test-path/orchestrator-context"),
     };
     crate::host_file::resolve_for_launch(&data_dir).unwrap();
     crate::host_file::rename_host(&data_dir, "smoke-test-host").unwrap();

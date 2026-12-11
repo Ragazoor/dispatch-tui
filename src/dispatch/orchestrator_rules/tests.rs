@@ -1,0 +1,162 @@
+use super::*;
+
+fn folder() -> tempfile::TempDir {
+    tempfile::tempdir().unwrap()
+}
+
+fn paths(list: &[&str]) -> BTreeSet<String> {
+    list.iter().map(|s| s.to_string()).collect()
+}
+
+/// orchestrator-rules.allium: FolderComesFromTheEnvironment.
+#[test]
+fn the_folder_is_the_variable_else_the_default_under_home() {
+    let home = Path::new("/home/op");
+    assert_eq!(
+        orchestrator_rules_folder(Some("/rules"), home),
+        PathBuf::from("/rules")
+    );
+    for unset in [None, Some(""), Some("  ")] {
+        assert_eq!(
+            orchestrator_rules_folder(unset, home),
+            PathBuf::from("/home/op/.local/share/dispatch/orchestrator-context")
+        );
+    }
+}
+
+/// NoFolderIsNormal.
+#[test]
+fn a_missing_folder_says_there_are_no_rules_yet_and_names_it() {
+    let dir = folder();
+    let missing = dir.path().join("nope");
+    let text = epic_orchestrator_rules_text(&missing, &BTreeSet::new());
+    assert_eq!(
+        text,
+        format!(
+            "The operator has no rules for orchestrators yet (folder {}).\n",
+            missing.display()
+        )
+    );
+}
+
+/// WhatAnEpicOrchestratorLoads, RulesAreCitedByFileAndLine: general, epic,
+/// then the repo files by GitHub path; never board.md; lines numbered as in
+/// their file; blank files skipped.
+#[test]
+fn the_text_loads_general_epic_and_the_subtree_repos_in_order_with_line_numbers() {
+    let dir = folder();
+    let f = dir.path();
+    std::fs::create_dir_all(f.join("repos")).unwrap();
+    std::fs::write(
+        f.join("general.md"),
+        "# General\n\n- Answer wrap-up with rebase\n",
+    )
+    .unwrap();
+    std::fs::write(f.join("epic.md"), "- Never ask about X\n").unwrap();
+    std::fs::write(f.join("board.md"), "- board only\n").unwrap();
+    std::fs::write(f.join("repos/zed__z.md"), "- z rule\n").unwrap();
+    std::fs::write(f.join("repos/acme__a.md"), "- a rule\n").unwrap();
+    std::fs::write(f.join("repos/other__o.md"), "- not this epic's\n").unwrap();
+    std::fs::write(f.join("repos/acme__blank.md"), "\n  \n").unwrap();
+
+    let text = epic_orchestrator_rules_text(f, &paths(&["zed/z", "acme/a", "acme/blank"]));
+
+    let shown = std::fs::canonicalize(f).unwrap();
+    assert_eq!(
+        text,
+        format!(
+            "The operator's rules for orchestrators, from {}. Each line carries its line number in \
+             its file; cite a rule as <file>:<line> with its text quoted.\n\
+             \ngeneral.md\n1: # General\n3: - Answer wrap-up with rebase\n\
+             \nepic.md\n1: - Never ask about X\n\
+             \nrepos/acme__a.md\n1: - a rule\n\
+             \nrepos/zed__z.md\n1: - z rule\n",
+            shown.display()
+        )
+    );
+}
+
+/// RuleWriteLandsInTheNamedFile: an append creates the folder and the file.
+#[test]
+fn an_append_creates_the_folder_and_adds_the_lines() {
+    let dir = folder();
+    let f = dir.path().join("rules");
+    let path = write_rule(&f, &RulesFile::Repo("acme/a".into()), "- one", None).unwrap();
+    assert_eq!(
+        path,
+        std::fs::canonicalize(&f).unwrap().join("repos/acme__a.md")
+    );
+    write_rule(&f, &RulesFile::Repo("acme/a".into()), "- two\n", None).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(f.join("repos/acme__a.md")).unwrap(),
+        "- one\n- two\n"
+    );
+}
+
+/// An append to a file without a final newline starts a line of its own.
+#[test]
+fn an_append_starts_its_own_line() {
+    let dir = folder();
+    std::fs::write(dir.path().join("general.md"), "- old").unwrap();
+    write_rule(dir.path(), &RulesFile::General, "- new", None).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("general.md")).unwrap(),
+        "- old\n- new\n"
+    );
+}
+
+#[test]
+fn a_replace_changes_the_one_occurrence() {
+    let dir = folder();
+    std::fs::write(dir.path().join("epic.md"), "- a\n- answer wrap-up\n- c\n").unwrap();
+    write_rule(
+        dir.path(),
+        &RulesFile::Epic,
+        "- answer wrap-up with rebase",
+        Some("- answer wrap-up"),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("epic.md")).unwrap(),
+        "- a\n- answer wrap-up with rebase\n- c\n"
+    );
+}
+
+/// Empty lines with replaces remove the rule, and its line goes with it.
+#[test]
+fn an_empty_replace_removes_the_rule_and_its_line() {
+    let dir = folder();
+    std::fs::write(dir.path().join("epic.md"), "- a\n- b\n- c\n").unwrap();
+    write_rule(dir.path(), &RulesFile::Epic, "", Some("- b")).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("epic.md")).unwrap(),
+        "- a\n- c\n"
+    );
+}
+
+#[test]
+fn refusals_leave_the_file_as_it_was() {
+    let dir = folder();
+    let file = dir.path().join("epic.md");
+    std::fs::write(&file, "- a\n- a\n").unwrap();
+
+    let cases: Vec<(RulesFile, &str, Option<&str>)> = vec![
+        (RulesFile::Epic, "", None),
+        (RulesFile::Epic, "  \n", None),
+        (RulesFile::Epic, "x", Some("")),
+        (RulesFile::Epic, "x", Some("- missing")),
+        (RulesFile::Epic, "x", Some("- a")),
+        (RulesFile::Repo("no-slash".into()), "x", None),
+        (RulesFile::Repo("../etc".into()), "x", None),
+        (RulesFile::Repo("a/b/c".into()), "x", None),
+    ];
+    for (target, lines, replaces) in cases {
+        let got = write_rule(dir.path(), &target, lines, replaces);
+        assert!(
+            got.is_err(),
+            "{target:?} {lines:?} {replaces:?} was not refused"
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "- a\n- a\n");
+    }
+    assert!(!dir.path().join("repos").exists());
+}

@@ -685,6 +685,33 @@ and only while its epic is done. The summary is the last entry of the epic's log
             "required": ["text"]
         };
 
+    async read_only "orchestrator-rules_read" => orchestrator_memory::handle_rules_read,
+        "Read the operator's rules for orchestrators again, as your prompt showed them when your \
+session started: general.md, epic.md and the repo file of each repository your epic's tasks use, \
+each line with its line number. Only an epic's orchestrator calls it. Call it before each answer \
+or pass-on, so you decide by the files as they are now, not by memory, and cite a rule as \
+<file>:<line> with its text quoted. When the folder holds no rules it says so and names the folder.",
+        {
+            "type": "object",
+            "properties": {}
+        };
+
+    async write "orchestrator-rule_write" => orchestrator_memory::handle_rule_write,
+        "Write a rule change the operator approved into their rules folder for orchestrators. Only \
+an epic's orchestrator calls it, and only after the operator said yes to the exact lines. Without \
+replaces it appends the lines to the file, creating it; with replaces it swaps that exact text, \
+which must occur once, for the lines, and empty lines remove it. The reply names the file written.",
+        {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string", "enum": ["general", "epic", "repo"], "description": "Which file: general (every orchestrator), epic (epic orchestrators) or repo (one repository, named by github_path)"},
+                "github_path": {"type": "string", "description": "For file repo only, and required there: the repository's owner/repo, one a task of your epic uses"},
+                "lines": {"type": "string", "description": "The exact lines the operator approved; empty only with replaces, to remove that text"},
+                "replaces": {"type": "string", "description": "The exact text of the file to change, quoted as orchestrator-rules_read shows it without line numbers; leave it out to append"}
+            },
+            "required": ["file", "lines"]
+        };
+
     async read_only "orchestrator-log_search" => orchestrator_memory::handle_log_search,
         "Read an orchestrated epic's log, newest first: what its orchestrator started, answered, \
 passed on and acted on, and its sessions. Pass task_id for the entries about one task, and \

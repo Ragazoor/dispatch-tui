@@ -1205,6 +1205,10 @@ pub trait RepoConfigRead: Send + Sync {
     /// one, any host's row (`core.allium: SavedRepoPath.default_wrap_up_mode`).
     async fn list_repo_wrap_up_defaults(&self) -> std::collections::HashMap<String, WrapUpMode>;
 
+    /// The GitHub path (`owner/repo`) of each saved path that has one, any
+    /// host's row (`core.allium: SavedRepoPath.github_path`).
+    async fn list_repo_github_paths(&self) -> std::collections::HashMap<String, String>;
+
     /// All `(repo_path, branch)` pairs across every repo, ordered by
     /// `last_used DESC, id DESC`.
     async fn list_all_base_branches(&self) -> Vec<(String, String)>;

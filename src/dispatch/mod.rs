@@ -82,6 +82,7 @@ pub(crate) mod git_output;
 #[cfg(test)]
 pub(crate) mod mock_sequence;
 mod orchestrator;
+mod orchestrator_rules;
 mod prompts;
 mod request_host;
 mod split_panes;
@@ -101,6 +102,10 @@ pub use finish::{finish_task, finish_task_with_abort_runner, FinishContext, Fini
 pub use orchestrator::{
     build_orchestrator_prompt, end_orchestrator, holds_a_conversation, launch_orchestrator,
     orchestrator_dir, OrchestratorLaunch, OrchestratorMemory, OrchestratorPromptTask,
+};
+pub use orchestrator_rules::{
+    epic_orchestrator_rules_text, orchestrator_rules_folder, write_rule, RuleWriteError, RulesFile,
+    ORCHESTRATOR_RULES_ENV_VAR,
 };
 // Test-only re-export: `prompts` is private, and the routing tests in
 // `src/runtime/tests/` and `src/service/tasks/tests/` assert on this marker to

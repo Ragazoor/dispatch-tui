@@ -213,6 +213,9 @@ pub(super) struct OrchestratorHost {
     /// Claude Code's session registry (`<claude dir>/sessions`), where each
     /// orchestrator's inbox is found (`WakeGoesToTheInbox`).
     sessions: PathBuf,
+    /// The operator's rules folder (`orchestrator-rules.allium:
+    /// FolderComesFromTheEnvironment`).
+    rules_folder: PathBuf,
     /// The epics of the rows on this host at the last tick
     /// (`plan_orchestrators`' `seen_here`).
     seen_here: Arc<std::sync::Mutex<BTreeMap<EpicId, Option<TmuxWindow>>>>,
@@ -278,6 +281,7 @@ impl OrchestratorHost {
         data_dir: PathBuf,
         claude_json: PathBuf,
         sessions: PathBuf,
+        rules_folder: PathBuf,
     ) -> Self {
         Self {
             database,
@@ -285,6 +289,7 @@ impl OrchestratorHost {
             data_dir,
             claude_json,
             sessions,
+            rules_folder,
             seen_here: Arc::new(std::sync::Mutex::new(BTreeMap::new())),
             wakes: Arc::default(),
             board: None,
@@ -895,6 +900,7 @@ impl OrchestratorHost {
             .collect();
         mine.sort_by_key(|t| (t.sort_order.unwrap_or(i64::MAX), t.id.0));
         let mut listed = Vec::with_capacity(mine.len());
+        let mine_repos: Vec<String> = mine.iter().map(|t| t.repo_path.clone()).collect();
         for t in mine {
             let ready = match self.database.ready_mark(t.id).await {
                 Ok(mark) => mark.map(|m| m.marked_by),
@@ -913,22 +919,33 @@ impl OrchestratorHost {
                 hidden: crate::models::task_hidden_by_epics(hidden, t),
             });
         }
-        let memory = self.memory(epic).await;
+        let repos: BTreeSet<&str> = mine_repos.iter().map(String::as_str).collect();
+        let memory = self.memory(epic, &repos).await;
         crate::dispatch::build_orchestrator_prompt(&o.name, epic, on, &listed, &memory)
     }
 
     /// `orchestrators.allium: EnoughForAFreshStart`.
-    async fn memory(&self, epic: &Epic) -> crate::dispatch::OrchestratorMemory {
+    async fn memory(
+        &self,
+        epic: &Epic,
+        repos: &BTreeSet<&str>,
+    ) -> crate::dispatch::OrchestratorMemory {
         let db = &self.database;
-        let (notes, open_items, log) = tokio::join!(
+        let (notes, open_items, log, github) = tokio::join!(
             db.list_epic_notes(),
             db.list_waiting_items(),
-            db.orchestrator_log_of_epic(epic.id)
+            db.orchestrator_log_of_epic(epic.id),
+            db.list_repo_github_paths()
         );
+        let github_paths = repos
+            .iter()
+            .filter_map(|r| github.get(*r).cloned())
+            .collect();
         crate::dispatch::OrchestratorMemory {
             notes,
             open_items,
             log,
+            rules: crate::dispatch::epic_orchestrator_rules_text(&self.rules_folder, &github_paths),
         }
     }
 }
@@ -1552,6 +1569,7 @@ mod tests {
             tmp.path().join("data"),
             claude_json,
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
         let finished = |heard: &mut tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>| {
@@ -1680,6 +1698,7 @@ mod tests {
             tmp.path().join("data"),
             claude_json,
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
         let finished = |heard: &mut tokio::sync::mpsc::UnboundedReceiver<crate::tui::Message>| {
@@ -1804,6 +1823,7 @@ mod tests {
             tmp.path().join("data"),
             claude_json,
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
 
         host.tick().await;
@@ -1870,6 +1890,7 @@ mod tests {
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
 
         host.tick().await;
@@ -1943,6 +1964,7 @@ mod tests {
             tmp.path().join("data"),
             claude_json,
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
         host.tick().await;
@@ -2000,6 +2022,7 @@ mod tests {
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
         host.tick().await;
         assert!(runner.flattened_calls().is_empty());
@@ -2046,6 +2069,7 @@ mod tests {
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
         host.opener().open_after_start(epic.id);
@@ -2092,6 +2116,7 @@ mod tests {
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
 
         host.tick().await;
@@ -2140,6 +2165,7 @@ mod tests {
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
 
         host.tick().await;
@@ -2173,6 +2199,7 @@ mod tests {
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
         host.opener().open_after_start(epic.id);
@@ -2200,6 +2227,7 @@ mod tests {
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
         host.opener().open_after_start(epic.id);
@@ -2274,6 +2302,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
         host.tick().await;
@@ -2358,6 +2387,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
         let name = db.list_orchestrators().await[0].name.clone();
         let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &name);
@@ -2424,6 +2454,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
 
@@ -2480,6 +2511,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
 
@@ -2524,6 +2556,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
 
         host.tick().await;
@@ -2570,6 +2603,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
 
@@ -2649,6 +2683,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
 
         host.opener().open_after_start(epic.id);
@@ -2696,6 +2731,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
 
@@ -2740,6 +2776,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
         host.tick().await;
@@ -2787,6 +2824,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
 
@@ -2857,6 +2895,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         );
 
         host.tick().await;
@@ -2923,6 +2962,7 @@ mod tests {
             tmp.join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp),
             tmp.join("sessions"),
+            tmp.join("rules"),
         )
         .reporting_to(board);
         host.wake_states().insert(
@@ -2933,6 +2973,41 @@ mod tests {
             },
         );
         (db, epic.id, row, host, heard)
+    }
+
+    /// orchestrator-rules.allium: ThePromptAndTheReadAgree — the start prompt
+    /// carries the operator's rules as the folder holds them at the start.
+    #[tokio::test]
+    async fn the_start_prompt_carries_the_operators_rules() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (db, epic_id, row, host, _heard) = reviewed_epic_host(tmp.path()).await;
+        std::fs::create_dir_all(tmp.path().join("rules")).unwrap();
+        std::fs::write(
+            tmp.path().join("rules/general.md"),
+            "- Answer wrap-up with rebase\n",
+        )
+        .unwrap();
+        std::fs::write(tmp.path().join("rules/board.md"), "- board only\n").unwrap();
+        let epics = crate::store::EpicRead::list_epics(&*db).await;
+        let epic = epics.iter().find(|e| e.id == epic_id).unwrap().clone();
+        let tasks = db.list_all().await;
+
+        let prompt = host
+            .prompt(
+                &row,
+                &epic,
+                &switch(epic_id.0),
+                &epics,
+                &tasks,
+                &HashSet::new(),
+            )
+            .await;
+
+        assert!(
+            prompt.contains("\ngeneral.md\n1: - Answer wrap-up with rebase\n"),
+            "{prompt}"
+        );
+        assert!(!prompt.contains("board only"), "{prompt}");
     }
 
     /// agent-health.allium: WakeTheOrchestrator — a wake the session holds is
@@ -3257,6 +3332,7 @@ mod tests {
             tmp.path().join("data"),
             tmp.path().join(".claude.json"),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
 
@@ -3292,6 +3368,7 @@ mod tests {
             tmp.path().join("data"),
             crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path()),
             tmp.path().join("sessions"),
+            tmp.path().join("rules"),
         )
         .reporting_to(board);
 

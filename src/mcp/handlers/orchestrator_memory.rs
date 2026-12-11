@@ -794,3 +794,109 @@ mod tests {
         );
     }
 }
+
+/// The GitHub paths of the repositories the tasks of `epic`'s subtree use
+/// (`orchestrator-rules.allium: WhatAnEpicOrchestratorLoads`).
+async fn subtree_github_paths(
+    state: &McpState,
+    epic: crate::models::EpicId,
+) -> std::collections::BTreeSet<String> {
+    let (epics, tasks, github) = tokio::join!(
+        state.db.list_epics(),
+        state.db.list_all_tasks_with_epic_id(),
+        state.db.list_repo_github_paths()
+    );
+    let subtree = crate::models::epics::descendant_epic_ids(epic, &epics);
+    tasks
+        .iter()
+        .filter(|t| t.epic_id.is_some_and(|e| e == epic || subtree.contains(&e)))
+        .filter_map(|t| github.get(&t.repo_path).cloned())
+        .collect()
+}
+
+/// `orchestrator-rules.allium: ReadTheRules`.
+pub(super) async fn handle_rules_read(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &CallerIdentity,
+    _args: Value,
+) -> JsonRpcResponse {
+    let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rules_read");
+    let repos = subtree_github_paths(state, o.epic_id).await;
+    text(
+        id,
+        crate::dispatch::epic_orchestrator_rules_text(&state.orchestrator_rules, &repos),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum RuleFileArg {
+    General,
+    Epic,
+    Repo,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleWriteArgs {
+    file: RuleFileArg,
+    #[serde(default)]
+    github_path: Option<String>,
+    lines: String,
+    #[serde(default)]
+    replaces: Option<String>,
+}
+
+/// `orchestrator-rules.allium: RuleWriteLandsInTheNamedFile`.
+pub(super) async fn handle_rule_write(
+    state: &McpState,
+    id: Option<Value>,
+    identity: &CallerIdentity,
+    args: Value,
+) -> JsonRpcResponse {
+    let a = match parse_args::<RuleWriteArgs>(&id, args) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rule_write");
+    let refuse = |why: String| JsonRpcResponse::err(id.clone(), INVALID_PARAMS, why);
+    let file = match (a.file, a.github_path) {
+        (RuleFileArg::Repo, Some(github_path)) => {
+            let repos = subtree_github_paths(state, o.epic_id).await;
+            if !repos.contains(&github_path) {
+                let known = if repos.is_empty() {
+                    "none".to_string()
+                } else {
+                    repos.into_iter().collect::<Vec<_>>().join(", ")
+                };
+                return refuse(format!(
+                    "github_path {github_path} is not a repository a task of epic {} uses; those \
+                     are: {known}",
+                    o.epic_id.0
+                ));
+            }
+            crate::dispatch::RulesFile::Repo(github_path)
+        }
+        (RuleFileArg::Repo, None) => {
+            return refuse("file repo needs github_path, the repository's owner/repo".into())
+        }
+        (_, Some(_)) => {
+            return refuse(
+                "github_path belongs only to file repo; leave it out for general and epic".into(),
+            )
+        }
+        (RuleFileArg::General, None) => crate::dispatch::RulesFile::General,
+        (RuleFileArg::Epic, None) => crate::dispatch::RulesFile::Epic,
+    };
+    match crate::dispatch::write_rule(
+        &state.orchestrator_rules,
+        &file,
+        &a.lines,
+        a.replaces.as_deref(),
+    ) {
+        Ok(path) => text(id, format!("Wrote {}.", path.display())),
+        Err(crate::dispatch::RuleWriteError::Io(e)) => write_err(id, e),
+        Err(why) => refuse(why.to_string()),
+    }
+}

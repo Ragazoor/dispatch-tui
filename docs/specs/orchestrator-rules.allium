@@ -239,7 +239,8 @@ surface OrchestratorRulesLoading {
         -- wrap-up questions with rebase", never by number alone.
 
     @guarantee EachDecisionChecksTheRulesFresh
-        -- Before it answers a question or passes one on, the orchestrator
+        -- This order is the epic orchestrator's; another role may have its
+        -- own. Before it answers a question or passes one on, the orchestrator
         -- reads the rules with orchestrator-rules_read, not from memory, and
         -- checks in this order: MustPassOn first, which no rule lifts
         -- (TheFloorIsFixed); then the rules; then the fixed may-answer text
@@ -291,8 +292,9 @@ surface RuleProposalApproval {
         -- what lands, not a summary.
 }
 
--- The MCP side. Each tool is an epic orchestrator's own and refuses any
--- other caller.
+-- The MCP side. Each tool is an orchestrator's own and refuses any other
+-- caller. The files named here are an epic orchestrator's; another role's
+-- spec names its own set.
 surface OrchestratorRulesMcp {
     facing _: core/McpClient
 

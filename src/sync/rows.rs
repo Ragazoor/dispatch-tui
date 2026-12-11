@@ -2093,6 +2093,17 @@ impl SharedRows {
         })
     }
 
+    /// The GitHub path of each saved path that has one, any host's row.
+    pub fn repo_github_paths(&self) -> std::collections::HashMap<String, String> {
+        self.read(|rows| {
+            rows.repo_paths
+                .values()
+                .filter(|r| !r.github_path.is_empty())
+                .map(|r| (r.path.clone(), r.github_path.clone()))
+                .collect()
+        })
+    }
+
     /// This host's setting `key`.
     pub fn setting(&self, key: &str) -> Option<String> {
         self.read(|rows| rows.setting(key))

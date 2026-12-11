@@ -139,6 +139,9 @@ fn state_reading(path: std::path::PathBuf) -> Arc<McpState> {
             key_table: crate::keybindings::KeyTableLoad::defaults(&std::env::temp_dir()),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
             usage_limit_snapshot: path,
+            orchestrator_rules: std::path::PathBuf::from(
+                "/nonexistent-test-home/orchestrator-context",
+            ),
         },
         None,
     ))

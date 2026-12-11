@@ -345,6 +345,9 @@ pub struct StartupPaths {
     home: std::path::PathBuf,
     /// The managed store's data directory, the same for every `--data-dir`.
     managed_store_dir: std::path::PathBuf,
+    /// The operator's rules folder for orchestrators
+    /// (`orchestrator-rules.allium: FolderComesFromTheEnvironment`).
+    orchestrator_rules: std::path::PathBuf,
 }
 
 impl StartupPaths {
@@ -364,6 +367,10 @@ impl StartupPaths {
             tmux_conf_path: crate::tmux::tmux_conf_path_in(&home),
             budget_snapshot_path: crate::budget_snapshot_path()?,
             managed_store_dir: crate::default_data_dir()?.join("spacetime"),
+            orchestrator_rules: crate::dispatch::orchestrator_rules_folder(
+                crate::env::env_var(crate::dispatch::ORCHESTRATOR_RULES_ENV_VAR).as_deref(),
+                &home,
+            ),
             home,
         })
     }
@@ -1234,6 +1241,7 @@ impl TuiRuntime {
             key_table: key_table.clone(),
             home: inputs.paths.home.clone(),
             usage_limit_snapshot: inputs.paths.budget_snapshot_path.clone(),
+            orchestrator_rules: inputs.paths.orchestrator_rules.clone(),
         };
 
         let tasks = database.list_all().await;
@@ -1352,6 +1360,7 @@ impl TuiRuntime {
             inputs.data_dir.to_path_buf(),
             inputs.paths.claude_json_path.clone(),
             inputs.paths.claude_dir.join("sessions"),
+            inputs.paths.orchestrator_rules.clone(),
         )
         .reporting_to(msg_tx.clone());
         let runtime = TuiRuntime {

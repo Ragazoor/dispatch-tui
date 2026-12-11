@@ -83,6 +83,9 @@ fn state_over(
             key_table: crate::keybindings::KeyTableLoad::defaults(&no_data_dir()),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
             usage_limit_snapshot: no_data_dir().join("rate-limits.json"),
+            orchestrator_rules: std::path::PathBuf::from(
+                "/nonexistent-test-home/orchestrator-context",
+            ),
         },
         notify_tx,
     );

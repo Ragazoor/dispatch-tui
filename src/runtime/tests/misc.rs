@@ -1024,6 +1024,9 @@ mod bootstrap {
             ),
             home: std::path::PathBuf::from("/nonexistent-test-home"),
             managed_store_dir: std::path::PathBuf::from("/nonexistent-test-path/spacetime"),
+            orchestrator_rules: std::path::PathBuf::from(
+                "/nonexistent-test-path/orchestrator-context",
+            ),
         };
         // The host file `--db`'s directory holds, already named.
         crate::host_file::resolve_for_launch(dir.path()).unwrap();

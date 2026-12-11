@@ -56,6 +56,9 @@ fn state_over_db(db: Arc<dyn store::TaskStore>, cap: Duration, answers: usize) -
             usage_limit_snapshot: std::path::PathBuf::from(
                 "/nonexistent-test-home/rate-limits.json",
             ),
+            orchestrator_rules: std::path::PathBuf::from(
+                "/nonexistent-test-home/orchestrator-context",
+            ),
         },
         None,
     );
@@ -216,6 +219,9 @@ async fn a_refusal_in_the_tool_writes_no_request_row() {
                 home: std::path::PathBuf::from("/nonexistent-test-home"),
                 usage_limit_snapshot: std::path::PathBuf::from(
                     "/nonexistent-test-home/rate-limits.json",
+                ),
+                orchestrator_rules: std::path::PathBuf::from(
+                    "/nonexistent-test-home/orchestrator-context",
                 ),
             },
             None,
@@ -780,6 +786,9 @@ async fn update_tasks_done_closes_in_the_module_and_writes_a_close_row_without_a
                     home: std::path::PathBuf::from("/nonexistent-test-home"),
                     usage_limit_snapshot: std::path::PathBuf::from(
                         "/nonexistent-test-home/rate-limits.json",
+                    ),
+                    orchestrator_rules: std::path::PathBuf::from(
+                        "/nonexistent-test-home/orchestrator-context",
                     ),
                 },
                 None,

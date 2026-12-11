@@ -188,6 +188,9 @@ pub struct OrchestratorMemory {
     pub open_items: Vec<WaitingItem>,
     /// The epic's log; the prompt shows the newest entries.
     pub log: Vec<OrchestratorLogEntry>,
+    /// The operator's rules for orchestrators as read at the start
+    /// (`orchestrator-rules.allium: WhatAnEpicOrchestratorLoads`).
+    pub rules: String,
 }
 
 /// `dispatch-prompt.allium: OrchestratorSessionPrompt`. `tasks` come in board
@@ -222,6 +225,11 @@ pub fn build_orchestrator_prompt(
     if let Some(plan) = epic.plan_path.as_deref().filter(|s| !s.trim().is_empty()) {
         p.push_str(&format!("\nIts plan: {plan}\n"));
     }
+    if !memory.rules.trim().is_empty() {
+        p.push('\n');
+        p.push_str(memory.rules.trim_end());
+        p.push('\n');
+    }
     p.push_str(
         "\nWhat you may answer for the operator: questions about the work (scope, approach, how \
          to read the task or the plan); a plan confirmation, when the plan fits the task and the \
@@ -234,6 +242,23 @@ pub fn build_orchestrator_prompt(
          cover; new credentials, new external services or spending; anything you are not \
          confident about; and any question where you and the agent still disagree after one \
          round.\n\
+         Before you answer a question or pass one on, read the operator's rules again with \
+         orchestrator-rules_read; do not go by memory. Check in this order: what you must pass on \
+         comes first, and it wins over any rule; then the operator's rules, which may widen what \
+         you may answer; then what you may answer above. No rule covering a question is not by \
+         itself a reason to pass it on. Name the rule that decided, as <file>:<line> with its \
+         text quoted, or say none: in orchestrator-answer_record's reason, and in \
+         waiting-item_create's tried. An item you raise says why you did not answer it: the part \
+         of what you must pass on that holds, or that no rule covers it, with the nearest rule \
+         cited and why it does not apply.\n\
+         When the operator corrects you, propose a rule change at once as a waiting item: the \
+         correction in their words, the file's absolute path, the exact text it replaces and the \
+         exact lines. \"Rule N covers this\" asks for clearer or wider wording of that rule; \
+         \"that should have come to me\" asks for narrower wording of the rule you answered by, \
+         its removal, or a new rule that sends such questions to the operator. A correction that \
+         would not hold in another epic is a note (epic-note_create), not a rule. Write a change \
+         with orchestrator-rule_write only after the operator's yes, in their wording when they \
+         typed one; change the files no other way.\n\
          Answer with a decision and a one-line reason, not a menu. Pass a question on with \
          waiting-item_create: the question, what you tried and the options, one recommended. An item you \
          raise, and every time you mention an open item to the operator, gives what they need to \
@@ -513,6 +538,58 @@ mod tests {
         }
     }
 
+    /// dispatch-prompt.allium: ThePromptsParts, the operator's rules part
+    /// (orchestrator-rules.allium: OrchestratorRulesLoading): the rules text
+    /// sits after the plan and before the answer line, whose must-pass-on
+    /// list comes after it and wins.
+    #[test]
+    fn the_prompt_carries_the_rules_and_how_to_use_them() {
+        let epic = EpicBuilder::new(7)
+            .title("E")
+            .description("Build it.")
+            .plan(Some("docs/plans/p.md"))
+            .build();
+        let memory = OrchestratorMemory {
+            rules: "The operator's rules for orchestrators, from /r.\n\ngeneral.md\n1: - Answer wrap-up with rebase\n".into(),
+            ..OrchestratorMemory::default()
+        };
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &epic,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &memory,
+        );
+        let order = [
+            "Its plan: docs/plans/p.md",
+            "The operator's rules for orchestrators, from /r.",
+            "1: - Answer wrap-up with rebase",
+            "What you may answer for the operator",
+            "What you must pass on to the operator",
+            "read the operator's rules again with orchestrator-rules_read",
+        ];
+        let mut from = 0;
+        for part in order {
+            let at = p[from..]
+                .find(part)
+                .unwrap_or_else(|| panic!("{part:?} missing or out of order in:\n{p}"));
+            from += at + part.len();
+        }
+        let flat = p.split_whitespace().collect::<Vec<_>>().join(" ");
+        for part in [
+            "what you must pass on comes first, and it wins over any rule",
+            "No rule covering a question is not by itself a reason to pass it on",
+            "Name the rule that decided, as <file>:<line> with its text quoted, or say none",
+            "with the nearest rule cited and why it does not apply",
+            "\"Rule N covers this\" asks for clearer or wider wording of that rule",
+            "\"that should have come to me\" asks for narrower wording",
+            "A correction that would not hold in another epic is a note (epic-note_create)",
+            "Write a change with orchestrator-rule_write only after the operator's yes",
+        ] {
+            assert!(flat.contains(part), "{part:?} missing in:\n{p}");
+        }
+    }
+
     /// dispatch-prompt.allium: ThePromptsParts, the task list's heading: an
     /// orchestrator's tasks may sit in sub-epics, which task_search lists only
     /// with recursive.
@@ -749,6 +826,7 @@ mod tests {
                 question: None,
                 trouble: None,
             }],
+            rules: String::new(),
         };
 
         let p = build_orchestrator_prompt(

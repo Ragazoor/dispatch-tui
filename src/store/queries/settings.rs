@@ -129,6 +129,10 @@ impl super::super::RepoConfigRead for Store {
         self.rows.repo_wrap_up_defaults()
     }
 
+    async fn list_repo_github_paths(&self) -> std::collections::HashMap<String, String> {
+        self.rows.repo_github_paths()
+    }
+
     async fn list_all_base_branches(&self) -> Vec<(String, String)> {
         self.rows.base_branches()
     }
