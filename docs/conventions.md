@@ -526,6 +526,10 @@ Claude Code hooks used to be separate `dispatch` processes, each opening the dat
 
 Two consequences for tests. `stop_pending_at` is stored at millisecond resolution (millisecond-precision `stamp`, `src/sync/encode.rs`, not whole seconds) because the two events can share a second. And a test that needs one hook to be observably later than another must inject a `FixedClock` and advance it — two wall-clock reads in the same test can land in the same millisecond and tie.
 
+## A reducer that takes a host checks that the caller acts for it
+
+A module reducer whose argument names a host (`host`, `requester`, `reporter`) writes for that machine, so it calls `require_acting_for` (`spacetime/module/src/dispatch_request.rs`) before it writes (`store-split.allium`, D11), and its in-memory twin calls `acting_for` with the same refusal. A new one that forgets it lets any caller act for anyone's machine, and every test that passes its own host still goes green. The per-machine switch reducers shipped without it once (2026-12-11), and only a security review caught it. Cover the refusal in the conformance test's list of callers that do not own the host.
+
 ## Reparenting an epic — the store's guards, no immutability
 
 `parent_epic_id` **is** mutable: `EpicPatch` declares it `nullable` (`src/models/patches.rs::EpicPatch`), `patch_epic` writes it (`src/store/queries/epics.rs::patch_epic`), `EpicService::update_epic` implements reparent-and-detach (`src/service/epics.rs::update_epic`), and the TUI has a reparent picker (`src/tui/ui/kanban/popups/reparent_epic.rs`). The guards are the store's, in the `patch_epic` reducer (`check_epic_patch` in the module crate), so every client gets them and a bare `patch_epic` call cannot skip them:

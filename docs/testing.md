@@ -459,6 +459,8 @@ Two root-level tests watch the module from outside:
 
 **That check fails spuriously mid-merge.** It publishes the committed module and automigrates the working tree's over it. With a merge resolved but not committed, it reports every difference the merge brought in. Commit the merge, then re-run. See `spacetime/module/README.md`.
 
+**Its baseline is `HEAD`'s module, not `main`'s.** Once your module change is committed, it automigrates the module into itself and passes whatever the change did. To check the upgrade from `main`, commit everything, then run `git checkout --detach main && git checkout <branch> -- .`, run `cargo test --test spacetime_module -- automigrates`, and return with `git checkout -f <branch>`.
+
 **Changing the module means regenerating the client bindings.** Run `./scripts/regenerate-spacetime-bindings.sh` and commit the result. CI never runs it, because it needs the `spacetime` CLI. `src/spacetime/tests/bindings_parity.rs` fails when a table or reducer exists on one side only. Absence in the module is a sentinel (`""`, `0`), not a null, because SpacetimeDB SQL cannot filter on an optional column. `SharedTable::sentinel_columns` holds the list and the reasoning.
 
 **Name a module file apart from every table accessor.** The table macro generates a trait named after the accessor, so a module named like one (`learnings.rs` beside `accessor = learnings`) breaks every `ctx.db.learnings()` call. Split by domain with a different name (`learning.rs`). A test that reads the module's source as text must read every file in `spacetime/module/src/`, not one. Ask before a split that moves the table macros.

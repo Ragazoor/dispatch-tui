@@ -208,7 +208,7 @@
 --     with its epic's open work in place of the file tree
 --     (epic-pane.allium).
 --   - O20, everything about orchestration is per machine. Decided with the
---     operator on 2026-12-11 (sefu, #99973), for the board orchestrator
+--     operator on 2026-12-11, for the board orchestrator
 --     (one per machine), which switches epic orchestrators on and off as
 --     its daily work. The board's overview is shared between machines:
 --     the epics, the tasks, their agents and their status, and the ready
