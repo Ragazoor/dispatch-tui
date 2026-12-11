@@ -9,6 +9,7 @@ use spacetimedb::Table;
 
 fn switch_on(store: &Store, epic: i64, max: Option<i64>) {
     for host in [HOST_A, HOST_B] {
+        store.ensure_host_for(host, "alice");
         store
             .call("alice", |ctx| {
                 switch_orchestrator_on(ctx, epic, host.into(), None, max)

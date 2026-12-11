@@ -53,6 +53,14 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
         register_profiles(&real, &mem, &accepted.identity).await;
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            caller
+                .register_host(HOST.into(), String::new(), accepted.identity.clone())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
         let identity = accepted.identity.clone();
 
         let mut woken = rows_real.changed();
@@ -1277,6 +1285,29 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         let a = String::from("host-a");
         for (what, r, m) in [
             (
+                "switch on",
+                other_real
+                    .switch_orchestrator_on(epic, a.clone(), None, None)
+                    .await,
+                other_mem
+                    .switch_orchestrator_on(epic, a.clone(), None, None)
+                    .await,
+            ),
+            (
+                "settings",
+                other_real
+                    .change_orchestrator_settings(epic, a.clone(), None, Some(2))
+                    .await,
+                other_mem
+                    .change_orchestrator_settings(epic, a.clone(), None, Some(2))
+                    .await,
+            ),
+            (
+                "switch off",
+                other_real.switch_orchestrator_off(epic, a.clone()).await,
+                other_mem.switch_orchestrator_off(epic, a.clone()).await,
+            ),
+            (
                 "start",
                 other_real
                     .orchestrator_request_dispatch(
@@ -1518,6 +1549,14 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
         register_profiles(&real, &mem, &accepted.identity).await;
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            caller
+                .register_host(HOST.into(), String::new(), accepted.identity.clone())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
         let identity = accepted.identity.clone();
 
         let mut woken = rows_real.changed();

@@ -90,6 +90,13 @@ impl Store {
     }
 
     /// Register `host` as owned by the client `who`.
+    /// [`Self::register_host_for`], unless `host` is registered already.
+    pub fn ensure_host_for(&self, host: &str, who: &str) {
+        if self.db().hosts().id().find(host.to_string()).is_none() {
+            self.register_host_for(host, who);
+        }
+    }
+
     pub fn register_host_for(&self, host: &str, who: &str) {
         self.call(who, |ctx| {
             register_host(ctx, host.into(), host.into(), identity_of(who))

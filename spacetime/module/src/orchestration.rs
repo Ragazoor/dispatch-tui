@@ -121,7 +121,7 @@ fn named(r: &impl StoreReads, epic_id: i64) -> String {
     format!("epic {epic_id} ({title})")
 }
 
-fn check_host(host: &str) -> Result<(), String> {
+pub fn check_host(host: &str) -> Result<(), String> {
     if host.trim().is_empty() {
         return Err("an orchestrator runs on a named host".into());
     }
@@ -341,11 +341,19 @@ pub fn check_switch_change(
     }
 }
 
+/// A switch write names a host, and only that host's owner may make it
+/// (`store-split.allium`, D11).
+fn require_switch_host(ctx: &ReducerContext, host: &str) -> Result<(), String> {
+    check_host(host)?;
+    crate::dispatch_request::require_acting_for(ctx, host)
+}
+
 pub(crate) fn apply_switch_change(
     ctx: &ReducerContext,
     epic_id: i64,
     change: &SwitchChange,
 ) -> Result<(), String> {
+    require_switch_host(ctx, &change.host)?;
     write_switch(ctx, check_switch_change(ctx, epic_id, change)?);
     Ok(())
 }
@@ -373,6 +381,7 @@ pub fn switch_orchestrator_on(
     start_rule: Option<String>,
     max_parallel: Option<i64>,
 ) -> Result<(), String> {
+    require_switch_host(ctx, &host)?;
     let row =
         check_switch_orchestrator_on(ctx, epic_id, &host, start_rule.as_deref(), max_parallel)?;
     write_switch(ctx, SwitchWrite::Insert(row));
@@ -387,6 +396,7 @@ pub fn change_orchestrator_settings(
     start_rule: Option<String>,
     max_parallel: Option<i64>,
 ) -> Result<(), String> {
+    require_switch_host(ctx, &host)?;
     let row = check_change_orchestrator_settings(
         ctx,
         epic_id,
@@ -400,6 +410,7 @@ pub fn change_orchestrator_settings(
 
 #[spacetimedb::reducer]
 pub fn switch_orchestrator_off(ctx: &ReducerContext, epic_id: i64, host: String) -> Result<(), String> {
+    require_switch_host(ctx, &host)?;
     let row = check_switch_orchestrator_off(ctx, epic_id, &host)?;
     write_switch(ctx, SwitchWrite::Delete(row));
     Ok(())

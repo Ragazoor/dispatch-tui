@@ -20,6 +20,9 @@ impl MemoryReducerCaller {
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
+        if let Err(why) = module::check_host(&host).and_then(|()| self.acting_for(&tables, &host)) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
         let row = match module::check_switch_orchestrator_on(
             &*tables,
             epic.0,
@@ -42,6 +45,9 @@ impl MemoryReducerCaller {
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
+        if let Err(why) = module::check_host(&host).and_then(|()| self.acting_for(&tables, &host)) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
         let row = match module::check_change_orchestrator_settings(
             &*tables,
             epic.0,
@@ -62,6 +68,9 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
+        if let Err(why) = module::check_host(&host).and_then(|()| self.acting_for(&tables, &host)) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
         let row = match module::check_switch_orchestrator_off(&*tables, epic.0, &host) {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),

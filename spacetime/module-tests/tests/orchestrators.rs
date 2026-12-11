@@ -14,12 +14,14 @@ use spacetimedb::Table;
 const HOST: &str = "host-a";
 
 fn on(store: &Store, epic: i64, rule: Option<&str>, max: Option<i64>) -> Result<(), String> {
+    store.ensure_host_for(HOST, "alice");
     store.call("alice", |ctx| {
         switch_orchestrator_on(ctx, epic, HOST.into(), rule.map(str::to_string), max)
     })
 }
 
 fn off(store: &Store, epic: i64) -> Result<(), String> {
+    store.ensure_host_for(HOST, "alice");
     store.call("alice", |ctx| switch_orchestrator_off(ctx, epic, HOST.into()))
 }
 
@@ -187,6 +189,7 @@ fn changing_settings_changes_only_what_is_named() {
 fn changing_or_switching_off_an_unorchestrated_epic_is_refused() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");
+    store.ensure_host_for(HOST, "alice");
 
     assert_eq!(
         store

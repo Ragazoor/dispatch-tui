@@ -354,7 +354,11 @@ config {
 -- == The switch ==
 
 -- Each switch rule acts on one machine (O20): host is the machine whose board
--- serves the switch, the operator's key or an MCP call alike.
+-- serves the switch, the operator's key or an MCP call alike. Only the
+-- host's registered owner may turn its switch, as for every host-scoped
+-- write (store-split.allium, D11): any other caller is refused with
+-- "host <host> belongs to <owner>, so <caller> may not act for it" and
+-- nothing is written. The epic editor's switch change is held to the same.
 rule SwitchOrchestratorOn {
     when: OrchestratorSwitchedOn(epic, host, start_rule?, max_parallel?)
 

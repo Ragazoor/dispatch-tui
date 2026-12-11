@@ -290,7 +290,13 @@ impl MemoryReducerCaller {
         let switch_write = match switch {
             None => None,
             Some(change) => {
-                match module::check_switch_change(&*self.lock(), id.0, &change.mirror()) {
+                let tables = self.lock();
+                if let Err(why) = module::check_host(&change.host)
+                    .and_then(|()| self.acting_for(&tables, &change.host))
+                {
+                    return Ok(ReducerOutcome::Refused(why));
+                }
+                match module::check_switch_change(&*tables, id.0, &change.mirror()) {
                     Ok(write) => Some(write),
                     Err(why) => return Ok(ReducerOutcome::Refused(why)),
                 }
