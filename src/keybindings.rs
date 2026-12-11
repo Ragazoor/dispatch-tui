@@ -113,7 +113,6 @@ pub enum KeyNamespace {
     BoardConfirmTrustRepoQuickDispatch,
     BoardConfirmDeleteWorkPackage,
     BoardConfirmStartOrchestrator,
-    BoardConfirmResolveItem,
     BoardKeyEditor,
     BoardKeyEditorSearch,
     BoardKeyCapture,
@@ -131,7 +130,7 @@ pub enum KeyNamespace {
 impl KeyNamespace {
     /// Every namespace, in the order the spec's enum lists them. This is the
     /// order `keybinding_search` and the help overlay group by.
-    pub const ALL: [KeyNamespace; 46] = [
+    pub const ALL: [KeyNamespace; 45] = [
         Self::BoardNormal,
         Self::BoardDetail,
         Self::BoardSearch,
@@ -165,7 +164,6 @@ impl KeyNamespace {
         Self::BoardConfirmTrustRepoQuickDispatch,
         Self::BoardConfirmDeleteWorkPackage,
         Self::BoardConfirmStartOrchestrator,
-        Self::BoardConfirmResolveItem,
         Self::BoardKeyEditor,
         Self::BoardKeyEditorSearch,
         Self::BoardKeyCapture,
@@ -216,7 +214,6 @@ impl KeyNamespace {
             Self::BoardConfirmTrustRepoQuickDispatch => "board.confirm.trust_repo_quick_dispatch",
             Self::BoardConfirmDeleteWorkPackage => "board.confirm.delete_work_package",
             Self::BoardConfirmStartOrchestrator => "board.confirm.start_orchestrator",
-            Self::BoardConfirmResolveItem => "board.confirm.resolve_item",
             Self::BoardKeyEditor => "board.key_editor",
             Self::BoardKeyEditorSearch => "board.key_editor_search",
             Self::BoardKeyCapture => "board.key_capture",
@@ -290,7 +287,6 @@ impl KeyReceiver {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeyContext {
     SearchActive,
-    InsideEpicView,
     InsideNestedView,
     NestedViewNoSearch,
     TopLevel,
@@ -321,9 +317,8 @@ pub enum KeyContext {
 
 impl KeyContext {
     /// Every context, in the spec's order.
-    pub const ALL: [KeyContext; 28] = [
+    pub const ALL: [KeyContext; 27] = [
         Self::SearchActive,
-        Self::InsideEpicView,
         Self::InsideNestedView,
         Self::NestedViewNoSearch,
         Self::TopLevel,
@@ -357,7 +352,6 @@ impl KeyContext {
     pub fn literal(self) -> &'static str {
         match self {
             Self::SearchActive => "search_active",
-            Self::InsideEpicView => "inside_epic_view",
             Self::InsideNestedView => "inside_nested_view",
             Self::NestedViewNoSearch => "nested_view_no_search",
             Self::TopLevel => "top_level",
@@ -396,7 +390,6 @@ impl KeyContext {
     pub fn words(self) -> &'static str {
         match self {
             Self::SearchActive => "with a search active",
-            Self::InsideEpicView => "inside an epic view",
             Self::InsideNestedView => "inside an epic or work package view",
             Self::NestedViewNoSearch => "inside an epic or work package view, no search active",
             Self::TopLevel => "on the top-level board",
@@ -449,8 +442,9 @@ impl KeyContext {
     fn axis(self) -> ContextAxis {
         use KeyContext::*;
         match self {
-            SearchActive | InsideEpicView | InsideNestedView | NestedViewNoSearch | TopLevel
-            | WithSelection => ContextAxis::View,
+            SearchActive | InsideNestedView | NestedViewNoSearch | TopLevel | WithSelection => {
+                ContextAxis::View
+            }
             OnColumnSelectAll
             | OnFoldedSection
             | OnFoldedEpicGroup
@@ -503,13 +497,8 @@ pub fn contexts_overlap(a: KeyContext, b: KeyContext) -> bool {
     let pair = |x: KeyContext, y: KeyContext| (a == x && b == y) || (a == y && b == x);
     match xa {
         ContextAxis::View => {
-            // An epic view is one kind of nested view: InsideEpicView holds
-            // only where InsideNestedView does.
-            pair(SearchActive, InsideEpicView)
-                || pair(SearchActive, InsideNestedView)
+            pair(SearchActive, InsideNestedView)
                 || pair(SearchActive, TopLevel)
-                || pair(InsideEpicView, InsideNestedView)
-                || pair(InsideEpicView, NestedViewNoSearch)
                 || pair(InsideNestedView, NestedViewNoSearch)
                 || pair(TopLevel, WithSelection)
         }

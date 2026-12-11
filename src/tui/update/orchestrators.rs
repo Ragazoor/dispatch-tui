@@ -258,50 +258,6 @@ impl App {
             vec![Command::Epic(EpicCommand::SwitchOrchestratorOn(epic))]
         })
     }
-
-    /// The resolve key (`ResolveKey`): ask about the oldest open item of the
-    /// orchestrator that covers the epic view.
-    pub(in crate::tui) fn handle_resolve_item_key(&mut self) -> Vec<Command> {
-        let Some(view) = self.current_epic_id() else {
-            return vec![];
-        };
-        let Some(epic) = self.covering_epic(Some(view)) else {
-            self.status
-                .set("No orchestrator covers this epic".to_string());
-            return vec![];
-        };
-        let Some(item) = self
-            .board
-            .orchestration
-            .waiting_items_of(epic)
-            .first()
-            .copied()
-        else {
-            self.status.set(format!(
-                "Nothing waits for you in {}",
-                self.board.epic_label(epic)
-            ));
-            return vec![];
-        };
-        let prompt = resolve_item_prompt(self.key_table, item.id, Some(&item.about));
-        self.input.mode = InputMode::ConfirmResolveItem(item.id);
-        self.status.set(prompt);
-        vec![]
-    }
-
-    /// y / anything else on "Resolve item #N?".
-    pub(in crate::tui) fn handle_key_confirm_resolve_item(
-        &mut self,
-        label: &str,
-        yes: bool,
-        item: i64,
-    ) -> Vec<Command> {
-        self.confirm_dialog(label, yes, "confirm_resolve_item", |app| {
-            app.board.orchestration.open_items.retain(|i| i.id != item);
-            app.dirty = true;
-            vec![Command::Epic(EpicCommand::ResolveWaitingItem(item))]
-        })
-    }
 }
 
 /// "Start an orchestrator for this epic? [y/n]".
@@ -313,21 +269,4 @@ pub(in crate::tui) fn start_orchestrator_prompt(
         crate::keybindings::KeyNamespace::BoardConfirmStartOrchestrator,
     );
     format!("Start an orchestrator for this epic? {keys}")
-}
-
-/// "Resolve item #N: <about>? [y/n]", or without the about once the item
-/// has left the board.
-pub(in crate::tui) fn resolve_item_prompt(
-    table: &'static [crate::keybindings::KeyBinding],
-    id: i64,
-    about: Option<&str>,
-) -> String {
-    let keys = crate::keybindings::yes_no_hint(
-        table,
-        crate::keybindings::KeyNamespace::BoardConfirmResolveItem,
-    );
-    match about {
-        Some(about) => format!("Resolve item #{id}: {about}? {keys}"),
-        None => format!("Resolve item #{id}? {keys}"),
-    }
 }

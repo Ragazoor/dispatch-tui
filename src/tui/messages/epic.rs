@@ -28,8 +28,6 @@ pub enum EpicMessage {
     ToggleReady,
     /// The orchestrator key (`OrchestratorKey`).
     OpenOrchestrator,
-    /// The resolve key (`ResolveKey`).
-    ResolveItemKey,
     /// This machine's orchestrator ended on a done epic (`NotifyEpicFinished`).
     EpicFinished(EpicId),
     /// Splice a single fresh epic into `app.board.epics`.
@@ -74,7 +72,6 @@ impl EpicMessage {
             }
             EpicMessage::ToggleReady => app.handle_toggle_ready(),
             EpicMessage::OpenOrchestrator => app.handle_open_orchestrator(),
-            EpicMessage::ResolveItemKey => app.handle_resolve_item_key(),
             EpicMessage::EpicFinished(epic) => app.handle_epic_finished(epic),
             EpicMessage::Updated(epic) => app.handle_epic_updated(*epic),
             EpicMessage::Created(epic) => app.handle_epic_created(*epic),

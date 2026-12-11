@@ -366,8 +366,6 @@ pub enum InputMode {
     /// The orchestrator key in the view of an epic nothing orchestrates
     /// (`orchestrators.allium: OrchestratorKey`).
     ConfirmStartOrchestrator(EpicId),
-    /// The resolve key on the oldest open item (`ResolveKey`).
-    ConfirmResolveItem(i64),
     /// The key editor (`keybindings.allium: KeyEditor`). Its state is
     /// `InputState::key_editor`, which the next three modes keep too.
     KeyEditor,

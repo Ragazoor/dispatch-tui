@@ -327,17 +327,6 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
             &crate::tui::update::start_orchestrator_prompt(t),
             YELLOW,
         ),
-        InputMode::ConfirmResolveItem(id) => {
-            let about = app
-                .board
-                .orchestration
-                .open_items
-                .iter()
-                .find(|i| i.id == *id)
-                .map(|i| i.about.as_str());
-            let fallback = crate::tui::update::resolve_item_prompt(t, *id, about);
-            hint_text(app, &fallback, YELLOW)
-        }
     }
 }
 
@@ -388,7 +377,7 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
         }
     };
     if !app.has_selection() {
-        // orchestrators.allium: OrchestratorKey and ResolveKey, where they act.
+        // orchestrators.allium: OrchestratorKey, where it acts.
         let mut orch = HintBar::new(t, N::BoardNormal, key_color);
         let view = app.current_epic_id();
         let covered = app
@@ -397,16 +386,6 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
             .or_else(|| app.covering_epic(view));
         if covered.is_some() || view.is_some() {
             orch.push(None, "open_orchestrator", "O", "orchestrator");
-        }
-        if let Some(epic) = view.and(covered) {
-            if app.board.orchestration.has_waiting_items(epic) {
-                orch.push(
-                    Some(crate::keybindings::KeyContext::InsideEpicView),
-                    "resolve_waiting_item",
-                    "I",
-                    "resolve",
-                );
-            }
         }
         prepend(&mut spans, orch.spans);
     }

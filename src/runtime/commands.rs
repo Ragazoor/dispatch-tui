@@ -348,7 +348,6 @@ async fn dispatch_epic(
         SetReady { task, ready } => rt.exec_set_ready(app, task, ready).await,
         SwitchOrchestratorOn(epic) => rt.exec_switch_orchestrator_on(app, epic).await,
         RestartOrchestrator { epic, id } => rt.exec_restart_orchestrator(app, epic, id).await,
-        ResolveWaitingItem(item) => rt.exec_resolve_waiting_item(app, item).await,
     }
 }
 

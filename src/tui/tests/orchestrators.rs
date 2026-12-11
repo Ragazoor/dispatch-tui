@@ -475,71 +475,35 @@ fn a_view_above_one_orchestrator_opens_it_and_above_several_names_them() {
     );
 }
 
-// ---- the resolve key ----
+// ---- no resolve key ----
 
+/// orchestrators.allium: ResolvingIsNotAKey. Every item needs an answer, so
+/// `I` in an epic view with an item waiting does nothing.
 #[test]
-fn the_resolve_key_asks_about_the_oldest_open_item_and_y_resolves_it() {
+fn i_in_an_epic_view_with_a_waiting_item_resolves_nothing() {
     let mut board = on_ten(false);
-    board.open_items = vec![item(5, 10, HERE, Some(1)), item(7, 10, HERE, None)];
+    board.open_items = vec![item(5, 10, HERE, Some(1))];
     let mut app = covered_app(board);
     enter(&mut app, 10);
 
-    press(&mut app, EpicMessage::ResolveItemKey);
-    assert_eq!(app.input.mode, InputMode::ConfirmResolveItem(5));
-    assert!(app
-        .status
-        .message
-        .as_deref()
-        .unwrap_or_default()
-        .starts_with("Resolve item #5: question 5?"));
+    let cmds = app.handle_key(make_key(crossterm::event::KeyCode::Char('I')));
 
-    let cmds = app.handle_key_confirm_resolve_item("y", true, 5);
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Command::Epic(EpicCommand::ResolveWaitingItem(5)))));
-
-    press(&mut app, EpicMessage::ResolveItemKey);
-    assert_eq!(
-        app.input.mode,
-        InputMode::ConfirmResolveItem(7),
-        "a second press asks for the next"
-    );
-}
-
-/// orchestrators.allium: ResolveKey asks only about an item that waits for
-/// the operator; an answered one is the orchestrator's to resolve.
-#[test]
-fn the_resolve_key_skips_an_answered_item() {
-    let mut board = on_ten(false);
-    let mut answered = item(5, 10, HERE, Some(1));
-    answered.answer = Some(crate::models::ItemAnswer {
-        at: chrono::Utc::now(),
-        option: Some(1),
-        text: Some("tell the team".into()),
-    });
-    board.open_items = vec![answered, item(7, 10, HERE, None)];
-    let mut app = covered_app(board);
-    enter(&mut app, 10);
-
-    press(&mut app, EpicMessage::ResolveItemKey);
-
-    assert_eq!(app.input.mode, InputMode::ConfirmResolveItem(7));
-}
-
-#[test]
-fn the_resolve_key_with_nothing_open_says_so() {
-    let mut app = covered_app(on_ten(false));
-    enter(&mut app, 10);
-
-    press(&mut app, EpicMessage::ResolveItemKey);
-
+    assert!(cmds.is_empty(), "{cmds:?}");
     assert_eq!(app.input.mode, InputMode::Normal);
-    assert!(app
-        .status
-        .message
-        .as_deref()
-        .unwrap_or_default()
-        .contains("Nothing waits for you"));
+    assert!(app.board.orchestration.has_waiting_items(EpicId(10)));
+}
+
+#[test]
+fn the_hint_bar_offers_no_resolve_key() {
+    let mut board = on_ten(false);
+    board.open_items = vec![item(5, 10, HERE, Some(1))];
+    let mut app = covered_app(board);
+    enter(&mut app, 10);
+
+    let buf = render_to_buffer(&mut app, 240, 40);
+
+    assert!(buffer_contains(&buf, "question 5"));
+    assert!(!buffer_contains(&buf, "resolve"));
 }
 
 // ---- the header ----

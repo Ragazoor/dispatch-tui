@@ -156,7 +156,7 @@ fn namespace_names_are_unique_and_round_trip() {
 #[test]
 fn family_names_select_every_namespace_of_the_family() {
     let confirm = namespaces_matching("board.confirm").unwrap();
-    assert_eq!(confirm.len(), 17);
+    assert_eq!(confirm.len(), 16);
     assert!(confirm
         .iter()
         .all(|n| n.name().starts_with("board.confirm.")));
@@ -214,7 +214,7 @@ static FIXTURE: &[KeyBinding] = &[
     row(
         N::BoardNormal,
         &["q"],
-        Some(C::InsideEpicView),
+        Some(C::InsideNestedView),
         "exit_epic",
         "Leave epic",
         None,
@@ -291,7 +291,7 @@ fn lookup_the_catch_all_answers_a_key_no_row_lists() {
 #[test]
 fn lookup_picks_the_row_whose_context_holds() {
     assert_eq!(
-        action_of(lookup(FIXTURE, N::BoardNormal, "q", |c| c == C::InsideEpicView)),
+        action_of(lookup(FIXTURE, N::BoardNormal, "q", |c| c == C::InsideNestedView)),
         Some("exit_epic")
     );
     assert_eq!(
@@ -369,7 +369,6 @@ fn view_level_context_words_are_the_specs() {
         C::NestedViewNoSearch.words(),
         "inside an epic or work package view, no search active"
     );
-    assert_eq!(C::InsideEpicView.words(), "inside an epic view");
     assert_eq!(
         C::InsideNestedView.words(),
         "inside an epic or work package view"
@@ -469,7 +468,7 @@ fn confirm_dialogs_with_a_yes_row_catch_every_other_key_as_no() {
         assert!(yes.keys.contains(&"Y"), "{}: y and Y are one row", n.name());
         assert!(yes.action.ends_with("_yes"), "{}: {}", n.name(), yes.action);
     }
-    assert_eq!(checked, 14, "fourteen confirm dialogs answer y/Y");
+    assert_eq!(checked, 13, "thirteen confirm dialogs answer y/Y");
 }
 
 #[test]
@@ -799,9 +798,7 @@ fn a_tmux_row_without_a_tmux_key_binds_its_default() {
 fn contexts_overlap_reports_real_co_occurrence() {
     use KeyContext::*;
     for (a, b) in [
-        (SearchActive, InsideEpicView),
-        (InsideEpicView, NestedViewNoSearch),
-        (InsideEpicView, InsideNestedView),
+        (SearchActive, InsideNestedView),
         (InsideNestedView, NestedViewNoSearch),
         (OffEpicCard, OnTaskCard),
         (OnTaskCard, BacklogTask),
@@ -813,7 +810,6 @@ fn contexts_overlap_reports_real_co_occurrence() {
     for (a, b) in [
         (NestedViewNoSearch, SearchActive),
         (InsideNestedView, TopLevel),
-        (InsideEpicView, TopLevel),
         (OnEpicCard, OnTaskCard),
         (OnFoldedSection, BacklogTask),
         (BacklogTask, StuckTask),

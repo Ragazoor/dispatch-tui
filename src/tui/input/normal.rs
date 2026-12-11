@@ -200,7 +200,6 @@ impl App {
                 label,
             ),
             "open_orchestrator" => keyed(self, Message::Epic(EpicMessage::OpenOrchestrator)),
-            "resolve_waiting_item" => keyed(self, Message::Epic(EpicMessage::ResolveItemKey)),
             "reparent_epic" => match self.selected_epic_id() {
                 Some(id) => keyed(self, Message::Epic(EpicMessage::StartReparent(id))),
                 None => vec![],

@@ -56,15 +56,4 @@ impl TuiRuntime {
         }
         self.orchestrator_opener.open_after_start(epic);
     }
-
-    /// "Resolve item #N?" answered y (`WaitingItemResolved`).
-    pub(super) async fn exec_resolve_waiting_item(&self, app: &mut App, item: i64) {
-        if let Err(e) = self.database.resolve_waiting_item(item).await {
-            app.update(Message::System(SystemMessage::Error(format!(
-                "Could not resolve item #{item}: {e:#}"
-            ))));
-            // Puts the item the board dropped back.
-            drop(self.spawn_refresh_from_db());
-        }
-    }
 }

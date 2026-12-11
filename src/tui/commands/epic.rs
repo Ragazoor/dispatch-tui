@@ -48,6 +48,4 @@ pub enum EpicCommand {
         epic: EpicId,
         id: i64,
     },
-    /// "Resolve item #N?" answered y.
-    ResolveWaitingItem(i64),
 }

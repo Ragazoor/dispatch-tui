@@ -50,7 +50,6 @@ impl App {
             InputMode::ConfirmDiscardKeyEdits => N::BoardConfirmDiscardKeyEdits,
             InputMode::ConfirmDeleteWorkPackage(_) => N::BoardConfirmDeleteWorkPackage,
             InputMode::ConfirmStartOrchestrator(_) => N::BoardConfirmStartOrchestrator,
-            InputMode::ConfirmResolveItem(_) => N::BoardConfirmResolveItem,
             InputMode::InputRepoPath => N::BoardPickerRepoPath,
             InputMode::InputBaseBranch => N::BoardPickerBaseBranch,
             InputMode::InputTag => N::BoardPickerTag,
@@ -155,7 +154,6 @@ impl App {
         let nested = in_epic || matches!(self.board.view_mode, ViewMode::Package { .. });
         match context {
             C::SearchActive => self.view().search_active(),
-            C::InsideEpicView => in_epic,
             C::InsideNestedView => nested,
             C::NestedViewNoSearch => nested && !self.view().search_active(),
             C::TopLevel => !nested,
@@ -431,8 +429,7 @@ impl App {
             | N::BoardConfirmTrustRepo
             | N::BoardConfirmTrustRepoQuickDispatch
             | N::BoardConfirmDeleteWorkPackage
-            | N::BoardConfirmStartOrchestrator
-            | N::BoardConfirmResolveItem => self.run_confirm(action.ends_with("_yes"), label),
+            | N::BoardConfirmStartOrchestrator => self.run_confirm(action.ends_with("_yes"), label),
             N::AgentTreeTree
             | N::AgentTreeCommits
             | N::AgentTreeAgents
@@ -648,9 +645,6 @@ impl App {
             }
             InputMode::ConfirmStartOrchestrator(epic) => {
                 self.handle_key_confirm_start_orchestrator(label, yes, epic)
-            }
-            InputMode::ConfirmResolveItem(item) => {
-                self.handle_key_confirm_resolve_item(label, yes, item)
             }
             _ => vec![],
         }

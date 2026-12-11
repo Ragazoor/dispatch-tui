@@ -24,5 +24,5 @@ pub(in crate::tui) mod selection;
 mod split_pane;
 mod system;
 mod work_packages;
-pub(in crate::tui) use orchestrators::{resolve_item_prompt, start_orchestrator_prompt};
+pub(in crate::tui) use orchestrators::start_orchestrator_prompt;
 pub(in crate::tui) use work_packages::delete_work_package_prompt;

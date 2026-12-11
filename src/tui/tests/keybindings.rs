@@ -165,9 +165,7 @@ fn app_for(binding: &KeyBinding) -> App {
             app.search.query = "task".to_string();
             app
         }
-        Some(C::InsideEpicView) | Some(C::InsideNestedView) | Some(C::NestedViewNoSearch) => {
-            inside_epic_view()
-        }
+        Some(C::InsideNestedView) | Some(C::NestedViewNoSearch) => inside_epic_view(),
         Some(C::TopLevel) => make_app(),
         Some(C::WithSelection) => {
             let mut app = make_app();
@@ -564,7 +562,6 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
             app.input.mode = InputMode::ConfirmStartOrchestrator(EpicId(10));
             one(app)
         }
-        N::BoardConfirmResolveItem => one(draft_app(InputMode::ConfirmResolveItem(1))),
         N::BoardKeyEditor => one(key_editor_app(InputMode::KeyEditor)),
         N::BoardKeyEditorSearch => one(key_editor_app(InputMode::KeyEditorSearch)),
         N::BoardKeyCapture => one(key_editor_app(InputMode::KeyCapture)),
@@ -1421,7 +1418,7 @@ fn exactly_one_cursor_level_context_holds() {
     }
 }
 
-/// q's rows (inside_epic_view, top_level) and Esc's rows (search_active,
+/// q's rows (inside_nested_view, top_level) and Esc's rows (search_active,
 /// epic_view_no_search, with_selection), evaluated on every view-level board.
 #[test]
 fn q_and_esc_contexts_are_mutually_exclusive() {
@@ -1441,13 +1438,13 @@ fn q_and_esc_contexts_are_mutually_exclusive() {
         (
             "epic view",
             inside_epic_view(),
-            C::InsideEpicView,
+            C::InsideNestedView,
             Some(C::NestedViewNoSearch),
         ),
         (
             "epic view, search",
             inside_epic_view_with_search(),
-            C::InsideEpicView,
+            C::InsideNestedView,
             Some(C::SearchActive),
         ),
         (
@@ -1469,7 +1466,7 @@ fn q_and_esc_contexts_are_mutually_exclusive() {
             Some(C::SearchActive),
         ),
     ];
-    let q = [C::InsideEpicView, C::TopLevel];
+    let q = [C::InsideNestedView, C::TopLevel];
     let esc = [C::SearchActive, C::NestedViewNoSearch, C::WithSelection];
     for (name, app, want_q, want_esc) in boards {
         assert_eq!(holding(&app, &q), vec![want_q], "q on {name}");

@@ -393,13 +393,6 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         "toggle_bookmark",
         "Bookmark the task, or remove its bookmark: the card and every epic above it carry a green diamond until you remove it or the task is done. With cards selected: bookmark every selected task not done, or remove them all when all are bookmarked",
     ),
-    // ---- board.normal: epic view settings ----
-    normal(
-        &["I"],
-        Some(C::InsideEpicView),
-        "resolve_waiting_item",
-        "Resolve the oldest item that waits for you in the epic's orchestrator header, after a confirmation",
-    ),
     // ---- board.normal: filters, views, overlays ----
     normal(
         &["/"],
@@ -1401,19 +1394,6 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         &[ANY_OTHER_KEY],
         "confirm_start_orchestrator_no",
         "Leave the epic without an orchestrator",
-    ),
-    // ---- BoardConfirmResolveItem ----
-    r(
-        N::BoardConfirmResolveItem,
-        &["y", "Y"],
-        "confirm_resolve_item_yes",
-        "Resolve the item: it no longer waits for you",
-    ),
-    r(
-        N::BoardConfirmResolveItem,
-        &[ANY_OTHER_KEY],
-        "confirm_resolve_item_no",
-        "Keep the item open",
     ),
     // ---- board.key_editor ----
     r(
