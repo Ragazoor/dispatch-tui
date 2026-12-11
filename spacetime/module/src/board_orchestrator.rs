@@ -32,7 +32,13 @@ pub const BOARD_DOWN_RECOMMENDATION: &str = "open its window with its key, which
 
 /// A line of `host`'s board log, its `at` left for the caller. `item_id`
 /// and `epic_id` are `0` for none.
-pub fn board_log_entry(host: &str, kind: &str, item_id: i64, epic_id: i64, text: &str) -> BoardLogEntry {
+pub fn board_log_entry(
+    host: &str,
+    kind: &str,
+    item_id: i64,
+    epic_id: i64,
+    text: &str,
+) -> BoardLogEntry {
     BoardLogEntry {
         id: 0,
         host: host.to_string(),
@@ -82,7 +88,9 @@ pub fn check_start_board_orchestrator_session(
 ) -> Result<BoardOrchestrator, String> {
     let row = board_of(r, host)?;
     if !row.tmux_window.is_empty() {
-        return Err(format!("the board orchestrator of {host} is already running"));
+        return Err(format!(
+            "the board orchestrator of {host} is already running"
+        ));
     }
     if row.restarted_once && row.session_died {
         return Err(format!(
@@ -139,7 +147,10 @@ pub fn check_open_board_orchestrator(
 
 /// The board orchestrator a turn is reported for, before the caller's host
 /// check.
-pub fn board_orchestrator_of_turn(r: &impl StoreReads, name: &str) -> Result<BoardOrchestrator, String> {
+pub fn board_orchestrator_of_turn(
+    r: &impl StoreReads,
+    name: &str,
+) -> Result<BoardOrchestrator, String> {
     r.board_orchestrator_named(name)
         .ok_or_else(|| format!("no board orchestrator is named {name}"))
 }
@@ -161,7 +172,10 @@ pub fn check_board_orchestrator_turn(
     row: BoardOrchestrator,
 ) -> Result<(BoardOrchestrator, Option<WaitingItem>), String> {
     if row.tmux_window.is_empty() {
-        return Err(format!("the board orchestrator of {} is not running", row.host));
+        return Err(format!(
+            "the board orchestrator of {} is not running",
+            row.host
+        ));
     }
     let down = r
         .items_of_epic(0)
@@ -311,7 +325,10 @@ pub fn board_orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> 
 }
 
 #[spacetimedb::reducer]
-pub fn raise_board_orchestrator_down_item(ctx: &ReducerContext, host: String) -> Result<(), String> {
+pub fn raise_board_orchestrator_down_item(
+    ctx: &ReducerContext,
+    host: String,
+) -> Result<(), String> {
     require_acting_for(ctx, &host)?;
     if let Some((item, entry)) = check_board_orchestrator_down_item(ctx, &host)? {
         let stamp = now(ctx);

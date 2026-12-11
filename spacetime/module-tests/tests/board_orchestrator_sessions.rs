@@ -23,7 +23,9 @@ fn registered() -> Store {
 }
 
 fn ensure(store: &Store, host: &str) -> Result<(), String> {
-    store.call("alice", |ctx| ensure_board_orchestrator(ctx, host.to_string()))
+    store.call("alice", |ctx| {
+        ensure_board_orchestrator(ctx, host.to_string())
+    })
 }
 
 fn row(store: &Store) -> BoardOrchestrator {
@@ -42,15 +44,21 @@ fn start(store: &Store, resumed: bool) -> Result<(), String> {
 }
 
 fn end(store: &Store, died: bool) -> Result<(), String> {
-    store.call("alice", |ctx| end_board_orchestrator_session(ctx, HOST.to_string(), died))
+    store.call("alice", |ctx| {
+        end_board_orchestrator_session(ctx, HOST.to_string(), died)
+    })
 }
 
 fn open(store: &Store) -> Result<(), String> {
-    store.call("alice", |ctx| open_board_orchestrator(ctx, HOST.to_string()))
+    store.call("alice", |ctx| {
+        open_board_orchestrator(ctx, HOST.to_string())
+    })
 }
 
 fn turn(store: &Store, name: &str) -> Result<(), String> {
-    store.call("alice", |ctx| board_orchestrator_turn_completed(ctx, name.to_string()))
+    store.call("alice", |ctx| {
+        board_orchestrator_turn_completed(ctx, name.to_string())
+    })
 }
 
 fn raise_down(store: &Store) -> Result<(), String> {
@@ -118,7 +126,10 @@ fn no_agent_takes_a_board_orchestrators_name() {
     }
 
     let agents: Vec<Agent> = store.db().agents().iter().collect();
-    assert!(agents.iter().all(|a| a.name != name), "{name} also on an agent");
+    assert!(
+        agents.iter().all(|a| a.name != name),
+        "{name} also on an agent"
+    );
 }
 
 #[test]
@@ -131,11 +142,16 @@ fn a_start_records_the_window_and_says_whether_it_resumed() {
     assert_eq!(started.tmux_window, started.name);
     assert!(!started.started_at.is_empty());
     assert!(!started.restarted_once, "a first start spends no restart");
-    assert!(start(&store, false).unwrap_err().contains("already running"));
+    assert!(start(&store, false)
+        .unwrap_err()
+        .contains("already running"));
 
     end(&store, true).unwrap();
     start(&store, true).expect("restart");
-    assert!(row(&store).restarted_once, "a start after a death spends the restart");
+    assert!(
+        row(&store).restarted_once,
+        "a start after a death spends the restart"
+    );
 
     let texts: Vec<String> = log(&store).into_iter().map(|e| e.text).collect();
     assert_eq!(
@@ -168,7 +184,10 @@ fn the_operators_open_gives_a_fresh_restart_and_keeps_the_session() {
 
     let why = end(&store, false).unwrap_err();
     assert!(why.contains("operator opened"), "{why}");
-    assert!(!row(&store).tmux_window.is_empty(), "an opened session stays");
+    assert!(
+        !row(&store).tmux_window.is_empty(),
+        "an opened session stays"
+    );
 
     end(&store, true).expect("its window went");
     let gone = row(&store);
@@ -187,7 +206,10 @@ fn the_board_ends_a_session_it_did_not_open() {
     let ended = row(&store);
     assert!(ended.tmux_window.is_empty());
     assert!(!ended.session_died);
-    assert_eq!(log(&store).last().map(|e| e.text.clone()), Some("session ended".into()));
+    assert_eq!(
+        log(&store).last().map(|e| e.text.clone()),
+        Some("session ended".into())
+    );
 }
 
 #[test]
@@ -206,7 +228,9 @@ fn a_turn_clears_the_restart_and_a_turn_of_a_dead_session_is_refused() {
 
     end(&store, true).unwrap();
     assert!(turn(&store, &name).unwrap_err().contains("not running"));
-    assert!(turn(&store, "nobody").unwrap_err().contains("no board orchestrator"));
+    assert!(turn(&store, "nobody")
+        .unwrap_err()
+        .contains("no board orchestrator"));
 }
 
 #[test]
@@ -226,7 +250,10 @@ fn the_down_item_is_raised_once_and_notifies_at_the_raise() {
     assert_eq!(item.about, BOARD_DOWN_ABOUT);
     assert_eq!(item.host, HOST);
     assert!(item.options.is_none());
-    assert!(!item.notified_at.is_empty(), "an own item notifies when raised");
+    assert!(
+        !item.notified_at.is_empty(),
+        "an own item notifies when raised"
+    );
     let raised: Vec<BoardLogEntry> = log(&store)
         .into_iter()
         .filter(|e| e.kind == BOARD_LOG_RAISED)
@@ -242,7 +269,10 @@ fn the_first_turn_after_the_operators_open_resolves_the_down_item() {
     raise_down(&store).unwrap();
     open(&store).unwrap();
     start(&store, true).unwrap();
-    assert!(own_items(&store)[0].resolved_at.is_empty(), "a start alone resolves nothing");
+    assert!(
+        own_items(&store)[0].resolved_at.is_empty(),
+        "a start alone resolves nothing"
+    );
 
     turn(&store, &row(&store).name).unwrap();
 
