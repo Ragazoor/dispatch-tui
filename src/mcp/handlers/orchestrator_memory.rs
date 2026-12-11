@@ -815,12 +815,7 @@ async fn subtree_github_paths(
         state.db.list_all_tasks_with_epic_id(),
         state.db.list_repo_github_paths()
     );
-    let subtree = crate::models::epics::descendant_epic_ids(epic, &epics);
-    tasks
-        .iter()
-        .filter(|t| t.epic_id.is_some_and(|e| e == epic || subtree.contains(&e)))
-        .filter_map(|t| github.get(&t.repo_path).cloned())
-        .collect()
+    crate::dispatch::subtree_github_paths(epic, &epics, &tasks, &github)
 }
 
 /// `orchestrator-rules.allium: ReadTheRules`.
@@ -858,7 +853,9 @@ async fn rule_file(
         (RuleFileArg::Repo, Some(github_path)) => {
             let repos = subtree_github_paths(state, epic).await;
             if repos.contains(&github_path) {
-                return Ok(crate::dispatch::RulesFile::Repo(github_path));
+                return crate::dispatch::RepoFile::new(&github_path)
+                    .map(crate::dispatch::RulesFile::Repo)
+                    .map_err(|e| e.to_string());
             }
             let known = if repos.is_empty() {
                 "none".to_string()
@@ -880,6 +877,24 @@ async fn rule_file(
         (RuleFileArg::General, None) => Ok(crate::dispatch::RulesFile::General),
         (RuleFileArg::Epic, None) => Ok(crate::dispatch::RulesFile::Epic),
     }
+}
+
+/// The file a change names and the change as the board renders it, or the
+/// refusal to send.
+async fn rule_change(
+    state: &McpState,
+    id: &Option<Value>,
+    epic: crate::models::EpicId,
+    file: RuleFileArg,
+    github_path: Option<String>,
+    lines: &str,
+    replaces: Option<&str>,
+) -> Result<(crate::dispatch::RulesFile, String), JsonRpcResponse> {
+    let file = rule_file(state, epic, file, github_path)
+        .await
+        .map_err(|why| JsonRpcResponse::err(id.clone(), INVALID_PARAMS, why))?;
+    let change = crate::dispatch::render_change(&state.orchestrator_rules, &file, lines, replaces);
+    Ok((file, change))
 }
 
 /// The label of a rule proposal's write option.
@@ -911,23 +926,27 @@ pub(super) async fn handle_rule_propose(
         Err(resp) => return resp,
     };
     let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rule_propose");
-    let refuse = |why: String| JsonRpcResponse::err(id.clone(), INVALID_PARAMS, why);
-    let file = match rule_file(state, o.epic_id, a.file, a.github_path).await {
-        Ok(file) => file,
-        Err(why) => return refuse(why),
-    };
     let replaces = a.replaces.as_deref();
+    let (file, change) = match rule_change(
+        state,
+        &id,
+        o.epic_id,
+        a.file,
+        a.github_path,
+        &a.lines,
+        replaces,
+    )
+    .await
+    {
+        Ok(found) => found,
+        Err(resp) => return resp,
+    };
     match crate::dispatch::changed_text(&state.orchestrator_rules, &file, &a.lines, replaces) {
         Ok(_) => {}
         Err(crate::dispatch::RuleWriteError::Io(e)) => return write_err(id, e),
-        Err(why) => return refuse(why.to_string()),
+        Err(why) => return JsonRpcResponse::err(id, INVALID_PARAMS, why.to_string()),
     }
-    let Some(change) =
-        crate::dispatch::render_change(&state.orchestrator_rules, &file, &a.lines, replaces)
-    else {
-        return refuse(format!("{file:?} names no file"));
-    };
-    let relative = file.relative().unwrap_or_default();
+    let relative = file.relative();
     let options = [
         crate::models::ItemOption {
             label: WRITE_IT.to_string(),
@@ -989,15 +1008,20 @@ pub(super) async fn handle_rule_write(
     };
     let o = orchestrator_or_refuse!(state, id, identity, "orchestrator-rule_write");
     let refuse = |why: String| JsonRpcResponse::err(id.clone(), INVALID_PARAMS, why);
-    let file = match rule_file(state, o.epic_id, a.file, a.github_path).await {
-        Ok(file) => file,
-        Err(why) => return refuse(why),
-    };
     let replaces = a.replaces.as_deref();
-    let Some(change) =
-        crate::dispatch::render_change(&state.orchestrator_rules, &file, &a.lines, replaces)
-    else {
-        return refuse(format!("{file:?} names no file"));
+    let (file, change) = match rule_change(
+        state,
+        &id,
+        o.epic_id,
+        a.file,
+        a.github_path,
+        &a.lines,
+        replaces,
+    )
+    .await
+    {
+        Ok(found) => found,
+        Err(resp) => return resp,
     };
     let items = state.db.list_waiting_items().await;
     let item = items
@@ -1063,9 +1087,7 @@ fn approved(item: &crate::models::WaitingItem, change: &str) -> Result<(), Strin
             item.id
         ));
     }
-    let picked = answer
-        .option
-        .and_then(|k| item.options.get((k as usize).checked_sub(1)?));
+    let picked = answer.option.and_then(|k| item.option(k));
     match picked {
         Some(option) if option.label == WRITE_IT && option.leads_to == change.trim() => Ok(()),
         Some(option) if option.label == WRITE_IT => Err(format!(

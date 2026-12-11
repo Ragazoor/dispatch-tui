@@ -900,7 +900,6 @@ impl OrchestratorHost {
             .collect();
         mine.sort_by_key(|t| (t.sort_order.unwrap_or(i64::MAX), t.id.0));
         let mut listed = Vec::with_capacity(mine.len());
-        let mine_repos: Vec<String> = mine.iter().map(|t| t.repo_path.clone()).collect();
         for t in mine {
             let ready = match self.database.ready_mark(t.id).await {
                 Ok(mark) => mark.map(|m| m.marked_by),
@@ -919,8 +918,7 @@ impl OrchestratorHost {
                 hidden: crate::models::task_hidden_by_epics(hidden, t),
             });
         }
-        let repos: BTreeSet<&str> = mine_repos.iter().map(String::as_str).collect();
-        let memory = self.memory(epic, &repos).await;
+        let memory = self.memory(epic, epics, tasks).await;
         crate::dispatch::build_orchestrator_prompt(&o.name, epic, on, &listed, &memory)
     }
 
@@ -928,7 +926,8 @@ impl OrchestratorHost {
     async fn memory(
         &self,
         epic: &Epic,
-        repos: &BTreeSet<&str>,
+        epics: &[Epic],
+        tasks: &[Task],
     ) -> crate::dispatch::OrchestratorMemory {
         let db = &self.database;
         let (notes, open_items, log, github) = tokio::join!(
@@ -937,10 +936,7 @@ impl OrchestratorHost {
             db.orchestrator_log_of_epic(epic.id),
             db.list_repo_github_paths()
         );
-        let github_paths = repos
-            .iter()
-            .filter_map(|r| github.get(*r).cloned())
-            .collect();
+        let github_paths = crate::dispatch::subtree_github_paths(epic.id, epics, tasks, &github);
         crate::dispatch::OrchestratorMemory {
             notes,
             open_items,

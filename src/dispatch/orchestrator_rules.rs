@@ -1,10 +1,11 @@
 //! `orchestrator-rules.allium`: the operator's rules for orchestrators, a
 //! personal folder outside every repo.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::atomic_write;
+use crate::models::{Epic, EpicId, Task};
 
 /// `orchestrator-rules.allium: config.folder_env_var`.
 pub const ORCHESTRATOR_RULES_ENV_VAR: &str = "DISPATCH_ORCHESTRATOR_CONTEXT";
@@ -19,10 +20,30 @@ mod tests;
 /// `FolderComesFromTheEnvironment`: `env_value` is the variable's value,
 /// read at the entry point.
 pub fn orchestrator_rules_folder(env_value: Option<&str>, home: &Path) -> PathBuf {
-    match env_value.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(v) => home.join(v),
-        None => home.join(DEFAULT_FOLDER),
-    }
+    let Some(v) = env_value.map(str::trim).filter(|v| !v.is_empty()) else {
+        return home.join(DEFAULT_FOLDER);
+    };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a value that cannot expand has no ~ to expand, so it is taken under the home as given"
+    )]
+    let v = crate::models::expand_tilde(v, home.to_str()).unwrap_or_else(|_| v.to_string());
+    home.join(v)
+}
+
+/// `WhatAnEpicOrchestratorLoads`: the GitHub paths of the repositories the
+/// tasks of `epic`'s subtree use; `github` maps a repo path to its GitHub
+/// path.
+pub fn subtree_github_paths(
+    epic: EpicId,
+    epics: &[Epic],
+    tasks: &[Task],
+    github: &HashMap<String, String>,
+) -> BTreeSet<String> {
+    crate::models::epics::subtree_tasks(epic, epics, tasks)
+        .into_iter()
+        .filter_map(|t| github.get(&t.repo_path).cloned())
+        .collect()
 }
 
 /// A file of the folder an epic orchestrator may write.
@@ -30,18 +51,29 @@ pub fn orchestrator_rules_folder(env_value: Option<&str>, home: &Path) -> PathBu
 pub enum RulesFile {
     General,
     Epic,
-    /// The repo file of a repository, by its GitHub path (`owner/repo`).
-    Repo(String),
+    Repo(RepoFile),
+}
+
+/// The repo file of a repository, built only from a GitHub path of the form
+/// `owner/repo`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoFile(String);
+
+impl RepoFile {
+    pub fn new(github_path: &str) -> Result<Self, RuleWriteError> {
+        repo_file(github_path)
+            .map(RepoFile)
+            .ok_or_else(|| RuleWriteError::BadGithubPath(github_path.to_string()))
+    }
 }
 
 impl RulesFile {
-    /// The file's path relative to the folder; `None` for a GitHub path that
-    /// is not `owner/repo`.
-    pub fn relative(&self) -> Option<String> {
+    /// The file's path relative to the folder.
+    pub fn relative(&self) -> &str {
         match self {
-            RulesFile::General => Some(GENERAL_FILE.to_string()),
-            RulesFile::Epic => Some(EPIC_FILE.to_string()),
-            RulesFile::Repo(github_path) => repo_file(github_path),
+            RulesFile::General => GENERAL_FILE,
+            RulesFile::Epic => EPIC_FILE,
+            RulesFile::Repo(RepoFile(rel)) => rel,
         }
     }
 }
@@ -152,16 +184,16 @@ pub fn render_change(
     file: &RulesFile,
     lines: &str,
     replaces: Option<&str>,
-) -> Option<String> {
-    let path = folder.join(file.relative()?);
+) -> String {
+    let path = shown_folder(folder).join(file.relative());
     let path = path.display();
     let removes = lines.is_empty();
     let lines = block(lines);
-    Some(match replaces {
+    match replaces {
         None => format!("In {path}, add:\n{lines}"),
         Some(old) if removes => format!("In {path}, remove:\n{}", block(old)),
         Some(old) => format!("In {path}, replace:\n{}\nwith:\n{lines}", block(old)),
-    })
+    }
 }
 
 /// Each line indented, so a block's own text cannot read as the next heading.
@@ -185,11 +217,10 @@ pub fn changed_text(
     {
         return Err(RuleWriteError::BlankEdges);
     }
-    let rel = file.relative().ok_or_else(|| match file {
-        RulesFile::Repo(g) => RuleWriteError::BadGithubPath(g.clone()),
-        _ => RuleWriteError::EmptyLines,
-    })?;
-    let path = folder.join(rel);
+    if lines.is_empty() && replaces.is_none() {
+        return Err(RuleWriteError::EmptyLines);
+    }
+    let path = folder.join(file.relative());
     let existing = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -202,9 +233,6 @@ pub fn changed_text(
     let next = match replaces {
         None => {
             let lines = lines.trim_end_matches('\n');
-            if lines.trim().is_empty() {
-                return Err(RuleWriteError::EmptyLines);
-            }
             let mut next = existing;
             if !next.is_empty() && !next.ends_with('\n') {
                 next.push('\n');
@@ -216,17 +244,17 @@ pub fn changed_text(
         Some("") => return Err(RuleWriteError::EmptyReplaces),
         Some(old) => {
             let shown = || path.display().to_string();
-            match existing.matches(old).count() {
-                0 => return Err(RuleWriteError::NoMatch { path: shown() }),
-                1 => {}
-                count => {
+            let mut found = existing.match_indices(old).map(|(at, _)| at);
+            let at = match (found.next(), found.next()) {
+                (None, _) => return Err(RuleWriteError::NoMatch { path: shown() }),
+                (Some(at), None) => at,
+                (Some(_), Some(_)) => {
                     return Err(RuleWriteError::SeveralMatches {
                         path: shown(),
-                        count,
+                        count: existing.matches(old).count(),
                     })
                 }
-            }
-            let at = existing.find(old).unwrap_or_default();
+            };
             let before = &existing[..at];
             let mut after = &existing[at + old.len()..];
             let lines = lines.trim_end_matches('\n');
@@ -262,5 +290,5 @@ pub fn write_rule(
         next.as_bytes(),
     )
     .map_err(RuleWriteError::Io)?;
-    Ok(shown_folder(folder).join(file.relative().unwrap_or_default()))
+    Ok(shown_folder(folder).join(file.relative()))
 }

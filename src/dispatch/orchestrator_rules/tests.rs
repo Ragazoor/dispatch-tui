@@ -20,6 +20,10 @@ fn the_folder_is_the_variable_else_the_default_under_home() {
         orchestrator_rules_folder(Some("notes/rules"), home),
         PathBuf::from("/home/op/notes/rules")
     );
+    assert_eq!(
+        orchestrator_rules_folder(Some("~/notes/rules"), home),
+        PathBuf::from("/home/op/notes/rules")
+    );
     for unset in [None, Some(""), Some("  ")] {
         assert_eq!(
             orchestrator_rules_folder(unset, home),
@@ -85,12 +89,24 @@ fn the_text_loads_general_epic_and_the_subtree_repos_in_order_with_line_numbers(
 fn an_append_creates_the_folder_and_adds_the_lines() {
     let dir = folder();
     let f = dir.path().join("rules");
-    let path = write_rule(&f, &RulesFile::Repo("acme/a".into()), "- one", None).unwrap();
+    let path = write_rule(
+        &f,
+        &RulesFile::Repo(RepoFile::new("acme/a").unwrap()),
+        "- one",
+        None,
+    )
+    .unwrap();
     assert_eq!(
         path,
         std::fs::canonicalize(&f).unwrap().join("repos/acme__a.md")
     );
-    write_rule(&f, &RulesFile::Repo("acme/a".into()), "- two\n", None).unwrap();
+    write_rule(
+        &f,
+        &RulesFile::Repo(RepoFile::new("acme/a").unwrap()),
+        "- two\n",
+        None,
+    )
+    .unwrap();
     assert_eq!(
         std::fs::read_to_string(f.join("repos/acme__a.md")).unwrap(),
         "- one\n- two\n"
@@ -150,9 +166,6 @@ fn refusals_leave_the_file_as_it_was() {
         (RulesFile::Epic, "x", Some("")),
         (RulesFile::Epic, "x", Some("- missing")),
         (RulesFile::Epic, "x", Some("- a")),
-        (RulesFile::Repo("no-slash".into()), "x", None),
-        (RulesFile::Repo("../etc".into()), "x", None),
-        (RulesFile::Repo("a/b/c".into()), "x", None),
         (RulesFile::Epic, "  ", Some("- a\n- a")),
         (RulesFile::Epic, "x", Some("- a\n")),
     ];
@@ -164,7 +177,18 @@ fn refusals_leave_the_file_as_it_was() {
         );
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "- a\n- a\n");
     }
-    assert!(!dir.path().join("repos").exists());
+}
+
+/// RepoRulesNameTheirRepository: a repo file is built only from owner/repo.
+#[test]
+fn a_repo_file_needs_owner_slash_repo() {
+    for bad in ["no-slash", "../etc", "a/b/c", "a/..", "/b"] {
+        assert!(RepoFile::new(bad).is_err(), "{bad} was accepted");
+    }
+    assert_eq!(
+        RulesFile::Repo(RepoFile::new("acme/api").unwrap()).relative(),
+        "repos/acme__api.md"
+    );
 }
 
 /// ProposeRuleChange: the write option shows the file's absolute path and
@@ -176,18 +200,17 @@ fn a_change_renders_as_add_replace_or_remove() {
     let abs = f.join("epic.md");
     let abs = abs.display();
     assert_eq!(
-        render_change(f, &RulesFile::Epic, "- new\n", None).unwrap(),
+        render_change(f, &RulesFile::Epic, "- new\n", None),
         format!("In {abs}, add:\n    - new")
     );
     assert_eq!(
-        render_change(f, &RulesFile::Epic, "- new", Some("- old")).unwrap(),
+        render_change(f, &RulesFile::Epic, "- new", Some("- old")),
         format!("In {abs}, replace:\n    - old\nwith:\n    - new")
     );
     assert_eq!(
-        render_change(f, &RulesFile::Epic, "", Some("- old")).unwrap(),
+        render_change(f, &RulesFile::Epic, "", Some("- old")),
         format!("In {abs}, remove:\n    - old")
     );
-    assert!(render_change(f, &RulesFile::Repo("bad".into()), "- x", None).is_none());
 }
 
 /// A block's text cannot pass for a heading: two different changes never
@@ -196,7 +219,7 @@ fn a_change_renders_as_add_replace_or_remove() {
 fn different_changes_never_render_alike() {
     let dir = folder();
     let f = dir.path();
-    let one = render_change(f, &RulesFile::Epic, "c", Some("a\nwith:\nb")).unwrap();
-    let two = render_change(f, &RulesFile::Epic, "b\nwith:\nc", Some("a")).unwrap();
+    let one = render_change(f, &RulesFile::Epic, "c", Some("a\nwith:\nb"));
+    let two = render_change(f, &RulesFile::Epic, "b\nwith:\nc", Some("a"));
     assert_ne!(one, two);
 }
