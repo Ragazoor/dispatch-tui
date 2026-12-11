@@ -1134,13 +1134,12 @@ surface BoardOrchestratorMcpTools {
 --   - epic-pane.allium: the board orchestrator's pane, Agents and Decisions
 --     views only; the Decisions view shows answered_by and answer_rule,
 --     and its count is waits_on_operator.
---   - board-layout.allium: the inbox lens in "Board Lens" and its badge;
---     the status bar segment.
---   - board-visuals.allium: the segment's colours and the inbox's look.
---   - keybindings.allium: the inbox key I and the board orchestrator key B,
---     both free in board.normal in every lens (I has no row since its
---     resolve went; "so does I outside an epic view" in its Esc note is
---     stale and goes); the inbox's namespace.
+--   - board-layout.allium ("Inbox", "Status Bar Segment"): the segment's
+--     name and state, the inbox's "Answered by <name>" group with its rule
+--     citations and the pass-on reason in its detail (the inbox lens, its
+--     badge, the rest of the segment and board.inbox are built).
+--   - keybindings.allium: the board orchestrator key B, free in
+--     board.normal and board.inbox in every lens.
 --   - agents.allium: the picker and the name resolution cover the board
 --     orchestrator.
 --   - dispatch-prompt.allium: the board orchestrator's session prompt

@@ -12,4 +12,4 @@ expression: "screen(&mut app, 80, 10)"
 │                              ││                                              │
 │                              ││                                              │
 └──────────────────────────────┘└──────────────────────────────────────────────┘
-[inbox] [j/k] move  [t]ype  [Enter] send                                     0/4
+[inbox] [j/k] move  [t]ype  [Enter] send  [Tab] lens  [?] help               0/4

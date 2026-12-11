@@ -57,7 +57,6 @@ fn render_list(frame: &mut Frame, app: &mut App, area: Rect) {
         lines.push(item_line(item, width, selected));
     }
     let visible = usize::from(inner.height);
-    app.inbox.section.set_viewport_rows(visible);
     let offset = (cursor_line + 1).saturating_sub(visible);
     #[expect(
         clippy::disallowed_methods,

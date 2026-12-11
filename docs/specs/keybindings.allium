@@ -1025,6 +1025,24 @@ rule KeypressRunsItsRowsAction {
         -- and the status bar names the action.
 }
 
+rule InboxKeyFallsThrough {
+    -- The inbox lens is the board with its own keys on top: a press no
+    -- board.inbox row lists is the board's, so the lens keys, I, help,
+    -- search, the board filter and quit work there as on any lens. A card
+    -- or selection key finds nothing to act on there (board-layout.allium:
+    -- "Inbox"). board.inbox_answer does not fall through: typing takes
+    -- every character.
+    when: KeyPressed(user, namespace, key)
+
+    requires: namespace = board_inbox
+    requires: not KeyBindings.any(b =>
+        b.namespace = board_inbox
+        and key in b.keys
+        and (b.context = null or context_holds(b.context)))
+
+    ensures: KeyPressed(user, board_normal, key)
+}
+
 rule KeyWithoutARowCannotAct {
     -- The converse, and the half that makes the table exhaustive by
     -- construction: a key no applicable row lists in the active namespace —
@@ -1036,6 +1054,8 @@ rule KeyWithoutARowCannotAct {
     when: KeyPressed(user, namespace, key)
 
     requires: namespace != tmux_global
+    -- board.inbox hands such a press to board.normal (InboxKeyFallsThrough).
+    requires: namespace != board_inbox
     requires: not KeyBindings.any(b =>
         b.namespace = namespace
         and (key in b.keys

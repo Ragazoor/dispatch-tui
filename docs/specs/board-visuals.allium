@@ -1082,6 +1082,19 @@ enum CardFrameColour {
     resting_neutral    -- every healthy card that is not the cursor
 }
 
+-- == The Status Bar Segment and the Inbox ==
+
+-- The status bar's board orchestrator segment (board-layout.allium: "Status
+-- Bar Segment") carries hue only where something waits on the operator:
+-- "N waiting" in yellow bold, "M down" in red bold, the same alarm pair a
+-- waiting item and a down orchestrator use everywhere else; running/limit
+-- and the separators are muted. The inbox lens (board-layout.allium:
+-- "Inbox") is two plain bordered panels on the board's ground, no fill: an
+-- epic group's header in purple bold, an item that waits marked ! in yellow
+-- bold, an answered one ✓ in green, the cursor's item reversed, the picked
+-- option reversed and the recommended one ★, as the Decisions view draws
+-- them (epic-pane.allium: DecisionsViewLayout).
+
 -- == Where Hue Is Allowed ==
 
 -- The closed set of surfaces on the board — its columns, its cards and the

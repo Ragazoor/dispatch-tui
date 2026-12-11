@@ -380,7 +380,7 @@ fn with_reparent_picker() -> App {
 }
 
 /// The inbox lens with two waiting items of four options, the cursor on the
-/// first; `writing` starts typing an answer to it, "ab" typed.
+/// first: option 1 picked, or with `writing` "ab" typed.
 fn inbox_app(writing: bool) -> App {
     let mut app = App::new(vec![]);
     app.set_local_host_id("here".to_string());
@@ -411,6 +411,9 @@ fn inbox_app(writing: bool) -> App {
         app.inbox.section.start_writing();
         app.inbox_type('a');
         app.inbox_type('b');
+    } else {
+        // An answer to send, so Enter takes effect.
+        app.inbox.section.pick(1);
     }
     app
 }
@@ -1710,9 +1713,10 @@ fn read_hints_in(
         }
         let is_key = |k: &str| {
             let k = table_form(k);
-            [KEY_BINDINGS, table]
-                .iter()
-                .any(|t| t.iter().any(|b| b.namespace == ns && b.keys.contains(&k)))
+            [KEY_BINDINGS, table].iter().any(|t| {
+                t.iter()
+                    .any(|b| answered_in(ns).contains(&b.namespace) && b.keys.contains(&k))
+            })
         };
         for (board, mut app) in hint_boards(ns).into_iter().enumerate() {
             if only.is_some_and(|(_, boards)| !boards.contains(&board)) {
@@ -1793,6 +1797,15 @@ fn read_hints_in(
     (out, rows)
 }
 
+/// The namespaces a key pressed in `ns` is looked up in: board.inbox
+/// falls through to board.normal.
+fn answered_in(ns: KeyNamespace) -> Vec<KeyNamespace> {
+    match ns {
+        KeyNamespace::BoardInbox => vec![ns, KeyNamespace::BoardNormal],
+        _ => vec![ns],
+    }
+}
+
 /// Every key read is a key of its mode's namespace in `table` (or stands for
 /// its catch-all row), and every mode read names at least one key.
 fn hint_failures(table: &'static [KeyBinding], read: &[HintLine]) -> Vec<String> {
@@ -1806,7 +1819,10 @@ fn hint_failures(table: &'static [KeyBinding], read: &[HintLine]) -> Vec<String>
         }
     }
     for h in read {
-        let rows: Vec<&KeyBinding> = table.iter().filter(|b| b.namespace == h.ns).collect();
+        let rows: Vec<&KeyBinding> = table
+            .iter()
+            .filter(|b| answered_in(h.ns).contains(&b.namespace))
+            .collect();
         for hint in &h.keys {
             let key = table_form(hint);
             let known = rows
@@ -2207,14 +2223,14 @@ fn every_unrecorded_row_takes_its_effect_and_records_nothing() {
                             (app.filter_overlay.epic_query.clone(), None, cmds)
                         }
                         N::BoardInboxAnswer => {
-                            while !app.inbox.section.draft().is_empty() {
+                            while !app.inbox.section.draft.is_empty() {
                                 app.inbox.section.backspace();
                             }
                             for c in SEED.chars() {
                                 app.inbox_type(c);
                             }
                             let cmds = press(&mut app, key);
-                            (app.inbox.section.draft().to_string(), None, cmds)
+                            (app.inbox.section.draft.clone(), None, cmds)
                         }
                         N::BoardKeyEditorSearch => {
                             let query =

@@ -52,16 +52,6 @@ impl DecisionsSection {
         self.cursor
     }
 
-    /// The typed answer being made.
-    pub fn draft(&self) -> &str {
-        &self.draft
-    }
-
-    /// The rows the list shows, which sets the half-page step.
-    pub fn set_viewport_rows(&mut self, rows: usize) {
-        self.viewport_rows = rows;
-    }
-
     pub fn any_waiting(&self) -> bool {
         self.items.iter().any(|item| item.answer.is_none())
     }

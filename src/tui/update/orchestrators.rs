@@ -61,8 +61,10 @@ impl App {
             self.dirty = true;
             // The orchestrator view's cards move with these rows.
             self.sync_board_selection();
-            self.refresh_inbox();
         }
+        // Every reload, not only a changed one: the items name their tasks'
+        // agents, which the task half of the same reload may have changed.
+        self.refresh_inbox();
         cmds
     }
 

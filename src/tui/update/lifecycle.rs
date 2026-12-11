@@ -610,6 +610,9 @@ impl App {
             MoveDirection::Forward => self.filter.lens.next(),
             MoveDirection::Backward => self.filter.lens.previous(),
         };
+        if self.filter.lens == Lens::Inbox {
+            self.refresh_inbox();
+        }
         // Column item counts change with the lens (epics hidden / shown, tasks
         // from the subtree merged in / split out, idle tasks dropped), so
         // selection row indices may be out of bounds. Sync to follow the anchor.

@@ -996,11 +996,12 @@ given {
 -- waits is marked ! in yellow bold, an answered one ✓ in green, as in the
 -- Decisions view. With no items the right side says "Nothing waits for you."
 --
--- Keys (keybindings.allium: board.inbox, board.inbox_answer): the cursor
--- keys move over the items, never onto a group header; a digit picks that
--- option of the selected item (PickInboxOption); t starts typing an answer
--- (StartWritingAnInboxAnswer), Esc stops typing and keeps the text; Enter
--- sends (SendInboxAnswer). They are the Decisions view's keys
+-- Keys (keybindings.allium: board.inbox, board.inbox_answer,
+-- InboxKeyFallsThrough): the cursor keys move over the items, never onto a
+-- group header; 1 to 4 pick that option of the selected item, as in the
+-- Decisions view; t starts typing an answer
+-- (StartWritingAnAnswer), Esc stops typing and keeps the text; Enter
+-- sends (SendAnswer). They are the Decisions view's keys
 -- (epic-pane.allium: PickOption, StartWritingAnAnswer, SendAnswer), with
 -- the same answer and the same refusals: an item already answered takes no
 -- pick, no typing and no send, and a send with no option and no text says

@@ -524,8 +524,8 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
     (Line::from(spans), Style::default())
 }
 
-/// The inbox's hints: typing an answer, or moving over the items and
-/// answering the selected one.
+/// The inbox's hints: typing an answer, or moving over the items,
+/// answering the selected one and the board keys that lead away.
 fn inbox_hints(app: &App, key_color: Color) -> Vec<Span<'static>> {
     let t = app.key_table;
     if app.inbox.section.writing() {
@@ -541,6 +541,10 @@ fn inbox_hints(app: &App, key_color: Color) -> Vec<Span<'static>> {
     );
     bar.push(None, "write_answer", "t", "type");
     bar.push(None, "send_answer", "Enter", "send");
+    let mut normal = HintBar::new(t, N::BoardNormal, key_color);
+    normal.push(None, "cycle_lens_forward", "Tab", "lens");
+    normal.push(None, "toggle_help", "?", "help");
+    bar.spans.extend(normal.spans);
     bar.spans
 }
 

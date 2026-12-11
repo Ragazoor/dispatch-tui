@@ -110,7 +110,8 @@ impl App {
         vec![]
     }
 
-    /// `SendInboxAnswer`: the operator's answer to the selected item.
+    /// `SendAnswer` in the inbox (`OperatorAnswersInTheInbox`): the operator's
+    /// answer to the selected item.
     fn send_inbox_answer(&mut self, action: &'static str, label: &str) -> Vec<Command> {
         match self.inbox.section.send() {
             Ok(Some(request)) => vec![
@@ -122,10 +123,9 @@ impl App {
                 key_event(action, label),
             ],
             Ok(None) => vec![],
-            // The press took effect: it says what an answer needs.
             Err(why) => {
                 self.status.set(format!("Not sent: {why}"));
-                vec![key_event(action, label)]
+                vec![]
             }
         }
     }

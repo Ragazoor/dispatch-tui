@@ -192,7 +192,7 @@ fn the_inbox_draws_no_cards_and_keeps_the_selection() {
     assert_eq!(app.select.tasks.len(), 1);
 }
 
-/// PickInboxOption and SendInboxAnswer: a digit picks, t types, Enter sends
+/// PickOption and SendAnswer, in the inbox: a digit picks, t types, Enter sends
 /// the operator's answer.
 #[test]
 fn a_picked_option_and_a_typed_text_are_sent_as_the_answer() {
@@ -240,7 +240,7 @@ fn typing_takes_board_keys_as_text_until_esc() {
     );
 }
 
-/// SendInboxAnswer's refusals: no option and no text sends nothing and says
+/// SendAnswer's refusals, in the inbox: no option and no text sends nothing and says
 /// why; an answered item takes no pick and no send.
 #[test]
 fn an_empty_answer_or_an_answered_item_sends_nothing() {
@@ -403,4 +403,36 @@ fn the_inbox_badge_names_the_lens() {
     let mut app = inbox_app(vec![]);
     let row = status_row(&mut app, 120);
     assert!(row.contains("[inbox]"), "{row}");
+}
+
+/// The render-panic policy: the inbox draws at any size.
+#[test]
+fn a_tiny_board_draws_the_inbox_without_panicking() {
+    let mut app = inbox_app(vec![item(1, Some(10), 0), item(2, None, 1)]);
+    key(&mut app, KeyCode::Char('t'));
+    type_text(&mut app, "a long answer");
+    for (width, height) in [(0, 0), (1, 1), (5, 3), (12, 4), (30, 8)] {
+        render_to_buffer(&mut app, width, height);
+    }
+}
+
+/// The list follows the reload even when only a task changed: the item
+/// names its task's agent.
+#[test]
+fn the_inbox_follows_a_reload_that_names_the_agent() {
+    let mut task_item = item(1, Some(10), 0);
+    task_item.task_id = Some(TaskId(7));
+    let mut app = inbox_app(vec![task_item.clone()]);
+    assert_eq!(app.inbox.section.items()[0].who, "#7");
+    let mut task = epic_task(7, 10, TaskStatus::Running);
+    task.agent_name = Some("ada".into());
+    app.board.tasks = vec![task];
+    refresh(
+        &mut app,
+        OrchestrationBoard {
+            open_items: vec![task_item],
+            ..OrchestrationBoard::default()
+        },
+    );
+    assert_eq!(app.inbox.section.items()[0].who, "ada");
 }
