@@ -281,7 +281,8 @@ pub trait ReducerCaller: Send + Sync {
     /// `orchestrators.allium: OperatorAnswersAWaitingItem`. `option` counts
     /// from 1; `0` is none. `answered_by` is a `core.allium: AnsweredBy`
     /// name; `answer_rule` is `""` on any answer but the board
-    /// orchestrator's.
+    /// orchestrator's; `host` is the answering machine, `""` on the
+    /// operator's answer.
     async fn answer_waiting_item(
         &self,
         id: i64,
@@ -289,6 +290,7 @@ pub trait ReducerCaller: Send + Sync {
         text: String,
         answered_by: String,
         answer_rule: String,
+        host: String,
     ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: WaitingItemResolved`.
     async fn resolve_waiting_item(&self, id: i64) -> Result<ReducerOutcome>;

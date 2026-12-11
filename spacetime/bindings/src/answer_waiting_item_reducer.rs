@@ -12,6 +12,7 @@ pub(super) struct AnswerWaitingItemArgs {
     pub text: String,
     pub answered_by: String,
     pub answer_rule: String,
+    pub host: String,
 }
 
 impl From<AnswerWaitingItemArgs> for super::Reducer {
@@ -22,6 +23,7 @@ impl From<AnswerWaitingItemArgs> for super::Reducer {
             text: args.text,
             answered_by: args.answered_by,
             answer_rule: args.answer_rule,
+            host: args.host,
         }
     }
 }
@@ -48,8 +50,9 @@ pub trait answer_waiting_item {
         text: String,
         answered_by: String,
         answer_rule: String,
+        host: String,
     ) -> __sdk::Result<()> {
-        self.answer_waiting_item_then(id, option, text, answered_by, answer_rule, |_, _| {})
+        self.answer_waiting_item_then(id, option, text, answered_by, answer_rule, host, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `answer_waiting_item` to run as soon as possible,
@@ -65,6 +68,7 @@ pub trait answer_waiting_item {
         text: String,
         answered_by: String,
         answer_rule: String,
+        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -80,6 +84,7 @@ impl answer_waiting_item for super::RemoteReducers {
         text: String,
         answered_by: String,
         answer_rule: String,
+        host: String,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -92,6 +97,7 @@ impl answer_waiting_item for super::RemoteReducers {
                 text,
                 answered_by,
                 answer_rule,
+                host,
             },
             callback,
         )

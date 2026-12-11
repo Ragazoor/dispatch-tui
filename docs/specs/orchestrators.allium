@@ -1181,7 +1181,7 @@ rule OrchestratorPassesOnToTheOperator {
 -- (epic-pane.allium: SendAnswer) or through waiting-item_answer
 -- (mcp-task-tools.allium: AnswerWaitingItemViaMcp).
 rule OperatorAnswersAWaitingItem {
-    when: WaitingItemAnswered(item, option?, text?, by, rule?, writer)
+    when: WaitingItemAnswered(item, option?, text?, by, rule?, writer, machine?)
 
     requires: item.is_open
     requires: not item.is_answered
@@ -1194,7 +1194,8 @@ rule OperatorAnswersAWaitingItem {
     -- The board orchestrator answers neither by a rule nor in its dialog an
     -- item of its own, nor one of another machine (B4, B25).
     requires: by = operator or not item.is_own_item
-    requires: by = operator or acts_for(writer, item.host)
+    requires: by = operator or item.host = machine
+    requires: by = operator or acts_for(writer, machine)
 
     ensures: item.answered_at = now
     ensures: item.answer_option = option
@@ -1218,8 +1219,11 @@ rule OperatorAnswersAWaitingItem {
         -- operator_in_board_chat only from the board orchestrator
         -- (board-orchestrator.allium: BoardOrchestratorAnswersAnItem,
         -- BoardOrchestratorRecordsADialogAnswer). writer is the board's
-        -- identity in the store; acts_for(writer, host) is
-        -- store-split.allium's host check (D11). cites_a_rule(rule): it
+        -- identity in the store; machine is the machine the board
+        -- orchestrator answers for, null on the operator's answer;
+        -- acts_for(writer, machine) is store-split.allium's host check (D11),
+        -- which one owner of two machines passes for both, so the item's
+        -- own machine is checked too. cites_a_rule(rule): it
         -- names general.md or board.md, a line number, and quotes that
         -- line's text (orchestrator-rules.allium: RulesAreCitedByFileAndLine).
         -- rule is trimmed; a blank one counts as none.
@@ -1232,7 +1236,10 @@ rule OperatorAnswersAWaitingItem {
         -- orchestrator cites a rule as <file>:<line> with its text quoted",
         -- "only the board orchestrator's answer cites a rule", "waiting item
         -- <id> is the board orchestrator's own: the operator answers it",
-        -- and the host check's refusal.
+        -- "waiting item <id> is of another machine", the host check's
+        -- refusal, and for a who the store does not know, "<who> is not who
+        -- answers an item: operator, board_orchestrator or
+        -- operator_in_board_chat".
 }
 
 rule WaitingItemResolved {
@@ -1856,7 +1863,7 @@ surface OrchestratorMcpTools {
         WaitingItemRaised(epic, host, task?, about, tried, options, recommendation?)
         -- waiting-item_answer, from the operator's own session; never from
         -- an epic orchestrator or a task agent.
-        WaitingItemAnswered(item, option?, text?, operator, null, writer)
+        WaitingItemAnswered(item, option?, text?, operator, null, writer, null)
         WaitingItemResolved(item)
         -- orchestrator_restart: this machine's orchestrator of the epic,
         -- when it is down (OperatorRestartsADownOrchestrator).

@@ -260,6 +260,7 @@ impl super::super::OrchestratorStore for Store {
                 text.unwrap_or_default().to_string(),
                 crate::models::AnsweredBy::Operator.as_str().to_string(),
                 String::new(),
+                String::new(),
             )
             .await?
             .applied()

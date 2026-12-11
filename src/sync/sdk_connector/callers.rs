@@ -489,11 +489,12 @@ impl ReducerCaller for SdkReducerCaller {
         text: String,
         answered_by: String,
         answer_rule: String,
+        host: String,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "answering the item",
-            answer_waiting_item_then(id, option, text, answered_by, answer_rule)
+            answer_waiting_item_then(id, option, text, answered_by, answer_rule, host)
         )
     }
 

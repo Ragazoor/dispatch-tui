@@ -486,6 +486,7 @@ pub enum Reducer {
         text: String,
         answered_by: String,
         answer_rule: String,
+        host: String,
     },
     ApplyLearningVerdicts {
         task_id: i64,
@@ -1196,12 +1197,14 @@ impl __sdk::Reducer for Reducer {
                 text,
                 answered_by,
                 answer_rule,
+                host,
 }             => __sats::bsatn::to_vec(&answer_waiting_item_reducer::AnswerWaitingItemArgs {
                 id: id.clone(),
                 option: option.clone(),
                 text: text.clone(),
                 answered_by: answered_by.clone(),
                 answer_rule: answer_rule.clone(),
+                host: host.clone(),
 }),
             Reducer::ApplyLearningVerdicts{
                 task_id,

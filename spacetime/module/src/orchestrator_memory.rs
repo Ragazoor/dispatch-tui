@@ -479,8 +479,10 @@ pub fn check_resolve_waiting_item(r: &impl StoreReads, id: i64) -> Result<Waitin
 
 /// `OperatorAnswersAWaitingItem`: the item with its answer, `answered_at`
 /// left for the caller. `option` counts from 1; `0` is none. `by` is one
-/// of [`ANSWERERS`]; an answer by anyone but the operator must also pass
-/// [`answer_needs_host_check`]'s host check, which needs the caller.
+/// of [`ANSWERERS`]. `host` is the answering machine: an answer by anyone
+/// but the operator is taken only for an item of that machine, and only from
+/// a caller acting for it ([`answer_needs_host_check`]); the operator's
+/// answer leaves it blank.
 pub fn check_answer_waiting_item(
     r: &impl StoreReads,
     id: i64,
@@ -488,6 +490,7 @@ pub fn check_answer_waiting_item(
     text: &str,
     by: &str,
     rule: &str,
+    host: &str,
 ) -> Result<WaitingItem, String> {
     let item = check_resolve_waiting_item(r, id)?;
     if !item.answered_at.is_empty() {
@@ -524,6 +527,9 @@ pub fn check_answer_waiting_item(
             "waiting item {id} is the board orchestrator's own: the operator answers it"
         ));
     }
+    if answer_needs_host_check(by) && item.host != host {
+        return Err(format!("waiting item {id} is of another machine"));
+    }
     Ok(WaitingItem {
         answer_option: option,
         answer_text: text.to_string(),
@@ -533,8 +539,9 @@ pub fn check_answer_waiting_item(
     })
 }
 
-/// Whether an answer by `by` is taken only from a caller acting for the
-/// item's host: every answer but the operator's (D11).
+/// Whether an answer by `by` is taken only for an item of the answering
+/// machine and from a caller acting for it: every answer but the
+/// operator's (D11).
 pub fn answer_needs_host_check(by: &str) -> bool {
     by != ANSWERED_BY_OPERATOR
 }
@@ -549,12 +556,14 @@ fn cites_a_rule(rule: &str) -> bool {
         return false;
     };
     let quoted = quoted.trim_start();
+    let text = quoted
+        .strip_prefix('"')
+        .and_then(|q| q.strip_suffix('"'))
+        .unwrap_or_default();
     RULE_FILES.contains(&file)
         && line.parse::<u32>().is_ok_and(|n| n > 0)
         && line.bytes().all(|b| b.is_ascii_digit())
-        && quoted.len() > 2
-        && quoted.starts_with('"')
-        && quoted.ends_with('"')
+        && !text.trim().is_empty()
 }
 
 /// `WriteEpicNote`: the note to insert, `written_at` left for the caller.
@@ -817,10 +826,12 @@ pub fn answer_waiting_item(
     text: String,
     answered_by: String,
     answer_rule: String,
+    host: String,
 ) -> Result<(), String> {
-    let item = check_answer_waiting_item(ctx, id, option, &text, &answered_by, &answer_rule)?;
+    let item =
+        check_answer_waiting_item(ctx, id, option, &text, &answered_by, &answer_rule, &host)?;
     if answer_needs_host_check(&answered_by) {
-        require_acting_for(ctx, &item.host)?;
+        require_acting_for(ctx, &host)?;
     }
     ctx.db.waiting_items().id().update(WaitingItem {
         answered_at: now(ctx),

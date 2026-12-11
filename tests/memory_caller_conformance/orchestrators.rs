@@ -1241,14 +1241,16 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             each!(raise_waiting_item(0_i64, about, tried, no_choice)).expect_err("one option");
         assert_eq!(refused, "a waiting item needs 2 to 4 options, not 1");
         let (blank, out_of_range) = (" ".to_string(), String::new());
-        let (operator, board, no_rule) = (
+        let (operator, board, no_rule, no_host, here) = (
             "operator".to_string(),
             "board_orchestrator".to_string(),
             String::new(),
+            String::new(),
+            HOST.to_string(),
         );
         let rule = "board.md:3 \"Answer wrap-up questions with rebase\"".to_string();
         let refused = both!(answer_waiting_item(
-            r_item[0], 0_i64, blank, operator, no_rule
+            r_item[0], 0_i64, blank, operator, no_rule, no_host
         ))
         .expect_err("no answer");
         assert_eq!(refused, "an answer needs an option or a text");
@@ -1257,7 +1259,8 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             3_i64,
             out_of_range,
             operator,
-            no_rule
+            no_rule,
+            no_host
         ))
         .expect_err("option 3");
         assert_eq!(
@@ -1269,11 +1272,11 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         );
         let typed = " tell the team ".to_string();
         both!(answer_waiting_item(
-            r_item[0], 2_i64, typed, operator, no_rule
+            r_item[0], 2_i64, typed, operator, no_rule, no_host
         ))
         .expect("answer");
         let refused = both!(answer_waiting_item(
-            r_item[0], 1_i64, typed, operator, no_rule
+            r_item[0], 1_i64, typed, operator, no_rule, no_host
         ))
         .expect_err("answer again");
         assert_eq!(
@@ -1281,15 +1284,38 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             format!("waiting item {} is already answered", r_item[0])
         );
         // Only the board orchestrator's answer cites a rule, and it must.
-        let refused = both!(answer_waiting_item(wide, 1_i64, no_rule, board, no_rule))
-            .expect_err("a board answer with no rule");
+        let refused = both!(answer_waiting_item(
+            wide, 1_i64, no_rule, board, no_rule, here
+        ))
+        .expect_err("a board answer with no rule");
         assert_eq!(
             refused,
             "an answer by the board orchestrator cites a rule as <file>:<line> with its text quoted"
         );
-        let refused = both!(answer_waiting_item(wide, 1_i64, no_rule, operator, rule))
-            .expect_err("an operator answer with a rule");
+        let refused = both!(answer_waiting_item(
+            wide, 1_i64, no_rule, operator, rule, no_host
+        ))
+        .expect_err("an operator answer with a rule");
         assert_eq!(refused, "only the board orchestrator's answer cites a rule");
+        // Another machine of the same owner: its items are its own board
+        // orchestrator's.
+        let elsewhere = "host-b".to_string();
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            caller
+                .register_host(elsewhere.clone(), String::new(), identity.clone())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        let refused = both!(answer_waiting_item(
+            wide, 1_i64, no_rule, board, rule, elsewhere
+        ))
+        .expect_err("another machine's item");
+        assert_eq!(
+            refused,
+            format!("waiting item {wide} is of another machine")
+        );
         let note = "v3 is next".to_string();
         let (r_note, m_note) = each!(write_epic_note(note)).expect("note");
         assert_eq!(r_note, m_note, "note ids are assigned alike");
@@ -1532,10 +1558,24 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             (
                 "board orchestrator's answer",
                 other_real
-                    .answer_waiting_item(wide, 1, String::new(), board.clone(), rule.clone())
+                    .answer_waiting_item(
+                        wide,
+                        1,
+                        String::new(),
+                        board.clone(),
+                        rule.clone(),
+                        here.clone(),
+                    )
                     .await,
                 other_mem
-                    .answer_waiting_item(wide, 1, String::new(), board.clone(), rule.clone())
+                    .answer_waiting_item(
+                        wide,
+                        1,
+                        String::new(),
+                        board.clone(),
+                        rule.clone(),
+                        here.clone(),
+                    )
                     .await,
             ),
         ] {
@@ -1555,7 +1595,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             before,
             "a stranger writes nothing"
         );
-        both!(answer_waiting_item(wide, 1_i64, no_rule, board, rule))
+        both!(answer_waiting_item(wide, 1_i64, no_rule, board, rule, here))
             .expect("the board orchestrator answers under a rule");
 
         // A finished task resolves its items; switch-off resolves the rest.

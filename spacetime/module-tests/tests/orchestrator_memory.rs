@@ -104,8 +104,23 @@ fn answer_by(
     by: &str,
     rule: &str,
 ) -> Result<(), String> {
+    let host = if by == ANSWERED_BY_OPERATOR { "" } else { HOST };
+    answer_on(store, caller, id, option, text, by, rule, host)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn answer_on(
+    store: &Store,
+    caller: &str,
+    id: i64,
+    option: i64,
+    text: &str,
+    by: &str,
+    rule: &str,
+    host: &str,
+) -> Result<(), String> {
     store.call(caller, |ctx| {
-        answer_waiting_item(ctx, id, option, text.into(), by.into(), rule.into())
+        answer_waiting_item(ctx, id, option, text.into(), by.into(), rule.into(), host.into())
     })
 }
 
@@ -1059,6 +1074,7 @@ fn the_board_orchestrators_answer_without_a_cited_rule_is_refused() {
         "board.md:x \"Answer\"",
         "board.md:0 \"Answer\"",
         "board.md:3 \"\"",
+        "board.md:3 \"   \"",
         "board.md:3 Answer wrap-up questions",
         "epic.md:3 \"Answer\"",
     ] {
@@ -1185,6 +1201,28 @@ fn a_board_orchestrators_answer_is_taken_only_from_a_caller_acting_for_the_items
     ] {
         let why = answer_by(&store, "zed", id, 1, "", by, rule).unwrap_err();
         assert!(why.contains("may not act for it"), "{why}");
+    }
+    assert!(items(&store, epic)[0].answered_at.is_empty());
+}
+
+/// B2: the board orchestrator answers only its own machine's items, though
+/// the person who owns this machine owns the other one too.
+#[test]
+fn a_board_orchestrators_answer_is_refused_for_another_machines_item() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    raise(&store, &o.name, task).expect("raise");
+    let id = items(&store, epic)[0].id;
+    store.register_host_for("host-b", "alice");
+
+    for (by, rule) in [
+        (ANSWERED_BY_BOARD_ORCHESTRATOR, RULE),
+        (ANSWERED_BY_OPERATOR_IN_BOARD_CHAT, ""),
+    ] {
+        assert_eq!(
+            answer_on(&store, "alice", id, 1, "", by, rule, "host-b").unwrap_err(),
+            format!("waiting item {id} is of another machine")
+        );
     }
     assert!(items(&store, epic)[0].answered_at.is_empty());
 }

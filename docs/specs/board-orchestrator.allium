@@ -488,7 +488,7 @@ rule OperatorAnswersViaMcp {
 
     requires: caller = operator_session
 
-    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board)
+    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board, null)
 
     @guidance
         -- The board's Decisions view and inbox answer as the operator too.
@@ -506,7 +506,7 @@ rule OperatorAnswersViaMcp {
 rule OperatorAnswersInTheInbox {
     when: InboxAnswerSent(item, option?, text?)
 
-    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board)
+    ensures: orch/WaitingItemAnswered(item, option, text, operator, null, this_board, null)
 }
 
 rule BoardOrchestratorAnswersViaMcp {
@@ -536,7 +536,7 @@ rule BoardOrchestratorAnswersAnItem {
     -- The store's write checks the rule, the own item and the host again
     -- (orchestrators.allium: OperatorAnswersAWaitingItem) and stamps
     -- answered_by and answer_rule.
-    ensures: orch/WaitingItemAnswered(item, option, text, board_orchestrator, rule_cited, this_board)
+    ensures: orch/WaitingItemAnswered(item, option, text, board_orchestrator, rule_cited, this_board, board.host)
     ensures: BoardLogEntry.created(
         host: board.host, at: now, kind: answered,
         item: item, epic: item.epic, text: rule_cited
@@ -547,7 +547,7 @@ rule BoardOrchestratorAnswersAnItem {
         -- orchestrator is woken by it as by the operator's answer
         -- (agent-health.allium: OrchestratorWakeEvents), relays it, records
         -- it and resolves it. Each refusal says why: "waiting item <id> is
-        -- your own: the operator answers it", "waiting item <id> is of
+        -- the board orchestrator's own: the operator answers it", "waiting item <id> is of
         -- another machine", "an answer by the board orchestrator cites a
         -- rule as <file>:<line> with its text quoted". The floor (B5) is
         -- its prompt's, not the store's: a rule cited is no proof the item
@@ -565,7 +565,7 @@ rule BoardOrchestratorRecordsADialogAnswer {
     -- WriteNeedsTheOperatorsAnswer).
     requires: not is_own_item(item)
 
-    ensures: orch/WaitingItemAnswered(item, option, text, operator_in_board_chat, null, this_board)
+    ensures: orch/WaitingItemAnswered(item, option, text, operator_in_board_chat, null, this_board, board.host)
     ensures: BoardLogEntry.created(
         host: board.host, at: now, kind: answered,
         item: item, epic: item.epic, text: "the operator answered in its chat"
@@ -579,8 +579,8 @@ rule BoardOrchestratorRecordsADialogAnswer {
         -- dialog answer. An item of an epic reaches its orchestrator by the
         -- same answer wake as any answer. Its own items (a rule proposal,
         -- limit full, a switch-off over open items, no summary, its own
-        -- down item) are refused: "waiting item <id> is your own: the
-        -- operator answers it on the board".
+        -- down item) are refused: "waiting item <id> is the board
+        -- orchestrator's own: the operator answers it".
 }
 
 rule BoardOrchestratorPassesOn {

@@ -1859,7 +1859,7 @@ rule OrchestratorMemoryViaMcp {
 rule AnswerWaitingItemViaMcp {
     when: McpWaitingItemAnswer(item, option?, text?)
 
-    ensures: WaitingItemAnswered(item, option, text, operator, null, this_board)
+    ensures: WaitingItemAnswered(item, option, text, operator, null, this_board, null)
 
     @guidance
         -- waiting-item_answer(waiting_item_id, option?, text?), from the
