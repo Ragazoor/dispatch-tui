@@ -7,7 +7,8 @@
 --        default-wrap-up-mode_set, review-command_read,
 --        review-command_set, usage-limit_read), an orchestrator's memory tools
 --        (orchestrator-answer_record, orchestrator-summary_record,
---        orchestrator-log_search, waiting-item_create, waiting-item_resolve,
+--        orchestrator-log_search, waiting-item_create, waiting-item_answer,
+--        waiting-item_resolve,
 --        epic-note_create, epic-note_update, epic-note_delete), the
 --        CLI plan attachment, the agent port that serves them, the standard
 --        every tool description and agent-facing skill is held to, and the
@@ -1802,15 +1803,15 @@ rule DispatchTaskViaMcp {
 }
 
 -- An orchestrator's memory (orchestrators.allium, O13): the log, the notes and
--- the items that wait for the operator. Every write but waiting-item_resolve
--- is the orchestrator's own: its epic and host come from its caller identity
+-- the items that wait for the operator. Every write but waiting-item_answer
+-- and waiting-item_resolve is the orchestrator's own: its epic and host come from its caller identity
 -- (orch/ItsOwnCallerIdentity), never from an argument, and any other caller
 -- is refused with an error saying the tool is an orchestrator's.
 rule OrchestratorMemoryViaMcp {
     when: McpOrchestratorAnswerRecord(caller_identity, task, question, answer, reason)
        or McpOrchestratorSummaryRecord(caller_identity, text)
        or McpOrchestratorTroubleRecord(caller_identity, task, trouble, text)
-       or McpWaitingItemCreate(caller_identity, task, about, tried, recommendation)
+       or McpWaitingItemCreate(caller_identity, task, about, tried, options)
        or McpEpicNoteCreate(caller_identity, text)
        or McpEpicNoteUpdate(caller_identity, note, text, done)
        or McpEpicNoteDelete(caller_identity, note)
@@ -1830,13 +1831,18 @@ rule OrchestratorMemoryViaMcp {
         -- crashed, start_failed or conflict, recorded before the orchestrator
         -- acts. A second retry in the same bout is refused with the advice
         -- to raise a waiting item instead.
-        -- waiting-item_create(task_id?, about, tried, recommendation):
-        -- orch/WaitingItemRaised, which also writes the passed_on entry. Its
-        -- description and field descriptions ask for the context the operator
-        -- needs to decide alone (orch/GivesTheOperatorTheContextToDecide):
-        -- about the question in one plain line, tried why it came up and
-        -- what was done, recommendation the pick with its reason first, then
-        -- the options, what each leads to and what the answer blocks.
+        -- waiting-item_create(task_id?, about, tried, options):
+        -- orch/WaitingItemRaised with no recommendation text, which also
+        -- writes the passed_on entry. options is a list of {label, leads_to,
+        -- recommended}. Its description and field descriptions ask for the
+        -- context the operator needs to decide alone
+        -- (orch/GivesTheOperatorTheContextToDecide): about the question in
+        -- one plain line, tried why it came up, what was done and what the
+        -- answer blocks, and 2 to core/config.waiting_item_max_options
+        -- options, each a short label and what it leads to, exactly one
+        -- recommended with its reason in its leads_to. It is refused, in the
+        -- store's words, with fewer or more options, not exactly one
+        -- recommended, or a blank label or leads_to.
         -- epic-note_create(text), epic-note_update(epic_note_id, text?, done?),
         -- epic-note_delete(epic_note_id): orch/WriteEpicNote, ChangeEpicNote,
         -- RemoveEpicNote, on its own epic's notes only. An update with
@@ -1845,6 +1851,22 @@ rule OrchestratorMemoryViaMcp {
         -- Each reply names what was written by id, so the caller can update
         -- or resolve it later. Everyone reads the notes and items through
         -- epic_search's one-epic form (epics.allium: GetEpicViaMcp).
+}
+
+rule AnswerWaitingItemViaMcp {
+    when: McpWaitingItemAnswer(item, option?, text?)
+
+    ensures: WaitingItemAnswered(item, option, text)
+
+    @guidance
+        -- waiting-item_answer(waiting_item_id, option?, text?), from any
+        -- caller: the agent twin of the Decisions view
+        -- (epic-pane.allium: SendAnswer), so the operator's own
+        -- session can answer an item. option is the option's number, from 1.
+        -- Refusals are the store's (orchestrators.allium:
+        -- OperatorAnswersAWaitingItem) and change nothing. The reply says the
+        -- item is answered and that its orchestrator acts on the answer and
+        -- resolves it.
 }
 
 rule ResolveWaitingItemViaMcp {
@@ -2889,7 +2911,8 @@ surface McpTaskTools {
         McpOrchestratorAnswerRecord(caller_identity, task, question, answer, reason)
         McpOrchestratorSummaryRecord(caller_identity, text)
         McpOrchestratorLogSearch(epic, task?, before?, limit?)
-        McpWaitingItemCreate(caller_identity, task?, about, tried, recommendation)
+        McpWaitingItemCreate(caller_identity, task?, about, tried, options)
+        McpWaitingItemAnswer(item, option?, text?)
         McpWaitingItemResolve(item)
         McpOrchestratorRestart(epic)
         McpEpicNoteCreate(caller_identity, text)

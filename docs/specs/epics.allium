@@ -792,8 +792,11 @@ rule GetEpicViaMcp {
         -- are each machine's orchestrator ("Orchestrator <name> on <host>:
         -- <state>", state as orchestrators.allium's orchestrator_state), the
         -- open items ("Waiting for the operator:", one line each with its
-        -- id, its task when it has one, what it is about, what was tried and
-        -- the recommendation), the notes ("Notes:", open ones first, each
+        -- id, its task when it has one, what it is about, what was tried,
+        -- and its options numbered from 1 with the recommended one marked,
+        -- or its recommendation text when it has no options; an answered
+        -- item adds the answer, the option's number and label and any typed
+        -- text, and reads as waiting for the orchestrator), the notes ("Notes:", open ones first, each
         -- with its id and [done] when ticked) and the newest
         -- config.orchestrator_log_shown log entries ("Log:", newest first,
         -- as orchestrator-log_search renders them), with a last line naming

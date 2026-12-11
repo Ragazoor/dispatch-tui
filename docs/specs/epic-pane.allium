@@ -3,15 +3,20 @@
 --
 -- Scope: The companion pane inside an orchestrator's tmux window. An
 --        orchestrator works like a task agent in its own window, so its window
---        gets the side pane a task window has. The pane has two views: the
---        Agents view, which is the agent-tree pane's agents section, and the
+--        gets the side pane a task window has. The pane has three views: the
+--        Agents view, which is the agent-tree pane's agents section; the
 --        Epic view, which lists the open work of the orchestrator's epic by
---        stage, in place of the file tree an orchestrator has no worktree for.
+--        stage, in place of the file tree an orchestrator has no worktree
+--        for; and the Decisions view, where the operator answers the items
+--        that wait for them.
 -- Includes: When the pane opens and closes (at the session's launch, by the
---           agent-tree toggle, by its exit key, with the window); the two views
---           and the key that flips between them; what the Epic view lists,
---           how it groups and orders the rows and what a row shows; what Space
---           and Enter do on a row; the board read behind the Epic view.
+--           agent-tree toggle, by its exit key, with the window); the three
+--           views, which one the pane opens on and the key that cycles
+--           them; what the Epic view lists, how it groups and orders the rows
+--           and what a row shows; what Space and Enter do on a row; what the
+--           Decisions view lists and shows, and how an answer is picked,
+--           typed and sent; the board read behind the views and the board
+--           write behind an answer.
 -- Excludes: The Agents view's own behaviour, which is agent-tree.allium's
 --           agents section over the epic's subtree
 --           (EpicPaneAgentsViewIsTheAgentsSection);
@@ -20,8 +25,8 @@
 --           binding (agent-tree.allium: BindAgentTreeToggle); the keys' table
 --           (keybindings.allium: agent_tree.epic); how long a task has been in
 --           its stage, which the store does not record.
--- Dependencies: Task, Epic, Orchestrator, ReadyMark, WaitingItem, TmuxWindow,
---               TmuxPane from core.allium; PaneView, BoardPaneView,
+-- Dependencies: Task, Epic, Orchestrator, ReadyMark, WaitingItem,
+--               WaitingItemOption, TmuxWindow, TmuxPane from core.allium; PaneView, BoardPaneView,
 --               AgentListFilter and AgentWindowSelected from agent-tree.allium.
 --
 -- Decisions taken with the operator, recorded so they are not re-litigated:
@@ -53,6 +58,22 @@
 --     not narrow the view, so the Agents view and the Epic view agree about
 --     which tasks exist. A task's own pane still lists every agent the
 --     board's filter admits.
+--   - E6, answering an item only through the orchestrator's chat was too
+--     slow, so the pane has a Decisions view: the items on top, the selected
+--     item's question, why it came up, its options with what each leads to
+--     and the recommended one marked, and a typed answer of the operator's
+--     own. The orchestrator acts on the answer (orchestrators.allium:
+--     ActsOnTheOperatorsAnswer); the pane only stores it.
+--   - E7, every item needs an answer. The view has no key that sets an item
+--     aside unanswered. An item with no options (the board's
+--     orchestrator-down item, or one raised before options existed) shows
+--     its recommendation text and takes a typed answer.
+--   - E8, an answer is final once sent. An answered item stays listed,
+--     with its answer, as waiting for the orchestrator until it is resolved.
+--   - E9, the pane opens on the Decisions view when an item waits for the
+--     operator, and on the Agents view otherwise. It never changes view on
+--     its own after that: a new item does not pull the operator away from
+--     the view they are on.
 
 use "./core.allium" as core
 use "./agent-tree.allium" as tree
@@ -65,8 +86,17 @@ use "./agent-tree.allium" as tree
 value EpicPaneRow {
     task: core/Task
     stage: EpicPaneStage
-    -- An open core/WaitingItem names this task.
+    -- A core/WaitingItem that waits for the operator names this task.
     waiting: Boolean
+}
+
+-- The board's answer to a pane's answer (BoardEpicPaneView.answer_item).
+-- Reported as definition.unused for the reason EpicPaneView is.
+value PaneItemAnswer {
+    -- True when the store took the answer; false when it was refused.
+    accepted: Boolean
+    -- Why it was refused, worded for the pane's notice. Null when accepted.
+    refusal: String?
 }
 
 -- The board's answer to an epic pane: the epic, the rows of its Epic view,
@@ -79,6 +109,8 @@ value EpicPaneView {
     -- Null when the board does not hold the epic: not arrived yet, or deleted.
     epic: core/Epic?
     rows: [EpicPaneRow]
+    -- The Decisions view's list.
+    items: [core/WaitingItem]
     agents: tree/PaneView
 }
 
@@ -124,8 +156,28 @@ contract BoardEpicPaneView {
         -- pane_view holds as stated.
 
     @invariant WaitingIsAnOpenItemOfTheTask
-        -- A row's waiting holds exactly when an open core/WaitingItem names
-        -- the row's task, on any host.
+        -- A row's waiting holds exactly when a core/WaitingItem that waits
+        -- for the operator (waits_for_operator) names the row's task, on any
+        -- host. An answered item no longer marks its row.
+
+    @invariant ItemsAreThisMachinesUnresolvedItems
+        -- items holds exactly the core/WaitingItems of the epic raised on
+        -- the host of the pane's orchestrator that are open (is_open),
+        -- answered or not: those that wait for the operator first, then the
+        -- answered ones, each part oldest first (raised_at, then id). Another
+        -- machine's items are its orchestrator's to act on, so they are not
+        -- listed. A resolved item is never listed.
+
+    -- Send the operator's answer to an item. A write, like resume_agent; it
+    -- is not covered by AskingChangesNothing.
+    answer_item: (item_id: Integer, option: Integer?, text: String?) -> PaneItemAnswer
+
+    @invariant AnswerIsTheStoresAnswer
+        -- The board answers answer_item by raising
+        -- orchestrators.allium's WaitingItemAnswered, the same write as the
+        -- MCP tool waiting-item_answer, and passes on the store's refusal in
+        -- its words. A board that cannot write (no store connection, or
+        -- shutting down) refuses and says so.
 }
 
 ------------------------------------------------------------
@@ -134,8 +186,8 @@ contract BoardEpicPaneView {
 
 enum EpicPaneStage { running | review | ready }
 
--- The pane's two views. It starts on agents, as a task's pane does.
-enum EpicPaneFocus { agents | epic }
+-- The pane's three views, in the order the switch key cycles them.
+enum EpicPaneFocus { agents | epic | decisions }
 
 ------------------------------------------------------------
 -- Entities
@@ -166,6 +218,20 @@ entity EpicPane {
     -- that list is empty.
     selected_row: core/Task?
     last_rows_listed_at: Timestamp
+    -- Whether the view has been chosen: by the first successful read (E9)
+    -- or by the switch key. Until then the pane shows the Agents view.
+    focus_chosen: Boolean
+
+    -- The Decisions view's state. listed_items: the items of the last
+    -- successful read. selected_item: the item under its cursor, null when
+    -- the list is empty. picked_option: the option the operator picked for
+    -- the selected item, counted from 1. draft: the answer the operator is
+    -- typing for it. writing: whether keys go into draft.
+    listed_items: [core/WaitingItem]
+    selected_item: core/WaitingItem?
+    picked_option: Integer?
+    draft: String
+    writing: Boolean
 
     -- The Agents view's state, the same fields tree/AgentTreePane holds for
     -- its agents section, with the same meaning.
@@ -213,6 +279,12 @@ rule SplitEpicPaneOnOrchestratorLaunch {
         epic_found: false,
         selected_row: null,
         last_rows_listed_at: now - config.epic_pane_refresh_interval,
+        focus_chosen: false,
+        listed_items: [],
+        selected_item: null,
+        picked_option: null,
+        draft: "",
+        writing: false,
         listed_agents: [],
         listed_orchestrators: [],
         agent_filter: running,
@@ -273,6 +345,12 @@ rule ShowEpicPane {
     ensures: pane.epic_found = false
     ensures: pane.selected_row = null
     ensures: pane.last_rows_listed_at = now - config.epic_pane_refresh_interval
+    ensures: pane.focus_chosen = false
+    ensures: pane.listed_items = []
+    ensures: pane.selected_item = null
+    ensures: pane.picked_option = null
+    ensures: pane.draft = ""
+    ensures: pane.writing = false
     ensures: pane.listed_agents = []
     ensures: pane.agent_filter = running
     ensures: pane.hidden_agent_count = 0
@@ -385,6 +463,23 @@ rule RefreshEpicPaneRows {
     -- A successful read ends a notice an earlier failed read left.
     ensures:
         if pane.error_notice = epic_read_failed_reason(): pane.error_notice = null
+    ensures: pane.listed_items = answer.items
+    -- The Decisions cursor follows its item, as the Epic view's follows its
+    -- task; the start of an answer belongs to the item it was made for, so
+    -- it goes when the cursor lands on another item or the item is answered.
+    ensures: pane.selected_item =
+        if pane.selected_item != null and pane.selected_item in answer.items: pane.selected_item
+        else: row_at_clamped(answer.items, row_index_of(pane.listed_items, pane.selected_item))
+    ensures:
+        if pane.selected_item = null or pane.selected_item not in answer.items or pane.selected_item.is_answered:
+            pane.picked_option = null
+            pane.draft = ""
+            pane.writing = false
+    -- E9: the first successful read picks the view.
+    ensures:
+        if not pane.focus_chosen:
+            pane.focus_chosen = true
+            pane.focus = if answer.items.any(i => i.waits_for_operator): decisions else: agents
 
     @guidance
         -- board_epic_view(epic) is BoardEpicPaneView.epic_pane_view, run
@@ -409,17 +504,149 @@ rule EpicPaneReadFailureKeepsLastRows {
 }
 
 rule SwitchEpicPaneView {
-    -- `s` flips between the Agents view and the Epic view.
+    -- `s` cycles the views: Agents, Epic, Decisions, and back to Agents.
     when: SwitchEpicPaneViewKeyPressed(user, pane)
 
     requires: pane.status = shown
+    requires: not pane.writing
 
-    ensures: pane.focus = if pane.focus = agents: epic else: agents
+    ensures: pane.focus =
+        if pane.focus = agents: epic
+        else if pane.focus = epic: decisions
+        else: agents
+    ensures: pane.focus_chosen = true
 
     @guidance
         -- The key that flips a task's pane between its browse view and its
         -- agents view (tree/SwitchAgentTreeView). Each view keeps its cursor
-        -- while hidden.
+        -- while hidden, and the Decisions view keeps a picked option and a
+        -- draft. Pressed before the first read, it chooses the view, so the
+        -- read does not change it (E9).
+}
+
+rule MoveDecisionsCursor {
+    -- A cursor motion of the Epic view (EpicViewCursorKeys) moves the
+    -- Decisions view's cursor to another item.
+    when: DecisionsCursorMoved(user, pane, target)
+
+    requires: pane.focus = decisions
+    requires: not pane.writing
+    requires: target in pane.listed_items
+    requires: target != pane.selected_item
+
+    ensures: pane.selected_item = target
+    ensures: pane.picked_option = null
+    ensures: pane.draft = ""
+}
+
+rule PickOption {
+    -- A digit picks the selected item's option of that number.
+    when: PickOptionKeyPressed(user, pane, number)
+
+    requires: pane.focus = decisions
+    requires: not pane.writing
+    requires: pane.selected_item != null
+    requires: pane.selected_item.waits_for_operator
+    requires: number >= 1 and number <= pane.selected_item.options.count
+
+    ensures: pane.picked_option = number
+
+    @guidance
+        -- The digits 1 to core/config.waiting_item_max_options. A digit with
+        -- no option of that number, on an answered item or with no item,
+        -- does nothing. Picking another option replaces the pick; nothing is
+        -- sent until Enter (SendAnswer).
+}
+
+rule StartWritingAnAnswer {
+    -- `t` starts typing an answer of the operator's own.
+    when: WriteAnswerKeyPressed(user, pane)
+
+    requires: pane.focus = decisions
+    requires: not pane.writing
+    requires: pane.selected_item != null
+    requires: pane.selected_item.waits_for_operator
+
+    ensures: pane.writing = true
+
+    @guidance
+        -- It goes on from any draft already typed. While writing, every key
+        -- that types a character goes into the draft, letters such as q, s,
+        -- j, k and t and the digits included; Backspace deletes the last
+        -- character; Enter sends (SendAnswer); Esc stops writing and keeps
+        -- the draft (StopWritingAnAnswer). The answer is one line.
+}
+
+rule TypeIntoTheAnswer {
+    when: AnswerTextEdited(user, pane, text)
+
+    requires: pane.writing
+
+    ensures: pane.draft = text
+}
+
+rule StopWritingAnAnswer {
+    when: StopWritingKeyPressed(user, pane)
+
+    requires: pane.writing
+
+    ensures: pane.writing = false
+}
+
+rule SendAnswer {
+    -- Enter sends the picked option, the typed text, or both.
+    when: SendAnswerKeyPressed(user, pane)
+
+    requires: pane.focus = decisions
+    requires: pane.selected_item != null
+    requires: pane.selected_item.waits_for_operator
+    requires: pane.picked_option != null or trimmed(pane.draft) != ""
+
+    ensures: pane.writing = false
+    -- observable output; no rule listens: the pane sends it to the board
+    -- through BoardEpicPaneView.answer_item
+    ensures: ItemAnswerRequested(
+        pane: pane, item: pane.selected_item,
+        option: pane.picked_option,
+        text: if trimmed(pane.draft) = "": null else: trimmed(pane.draft)
+    )
+
+    @guidance
+        -- With neither a pick nor a typed text, Enter does nothing and the
+        -- view says an answer needs an option or a text. The request runs
+        -- beside the renderer, as the resume does, so a slow board never
+        -- delays a key; its answer arrives as ItemAnswerAnswered.
+}
+
+rule AnswerTaken {
+    -- The board took the answer.
+    when: ItemAnswerAnswered(pane, item, answer)
+
+    requires: answer.accepted
+
+    ensures:
+        if pane.selected_item = item:
+            pane.picked_option = null
+            pane.draft = ""
+
+    @guidance
+        -- The write is orchestrators.allium's WaitingItemAnswered, made by
+        -- the board (AnswerIsTheStoresAnswer). The next read shows the item
+        -- answered, waiting for the orchestrator.
+}
+
+rule AnswerRefusedIsVisible {
+    -- The board refused the answer, or could not be reached.
+    when: ItemAnswerAnswered(pane, item, answer)
+
+    requires: not answer.accepted
+
+    ensures: pane.error_notice = answer.refusal
+
+    @guidance
+        -- The pick and the draft stay, so the operator can send again. A
+        -- board that could not be reached is answered the same way, with a
+        -- refusal naming the board's address.
 }
 
 rule JumpFromEpicView {
@@ -474,6 +701,11 @@ surface EpicPaneSurface {
         pane.selected_row
         pane.epic_found
         pane.error_notice
+        pane.listed_items
+        pane.selected_item
+        pane.picked_option
+        pane.draft
+        pane.writing
 
     contracts:
         demands BoardEpicPaneView
@@ -482,6 +714,13 @@ surface EpicPaneSurface {
         ExitEpicPaneKeyPressed(user, pane)
         SwitchEpicPaneViewKeyPressed(user, pane)
         EpicRowActivated(user, pane, target)
+        DecisionsCursorMoved(user, pane, target)
+        PickOptionKeyPressed(user, pane, number)
+        WriteAnswerKeyPressed(user, pane)
+        AnswerTextEdited(user, pane, text)
+        StopWritingKeyPressed(user, pane)
+        SendAnswerKeyPressed(user, pane)
+        ItemAnswerAnswered(pane, item, answer)
 
     @guarantee EpicPaneAgentsViewIsTheAgentsSection
         -- The Agents view is agent-tree.allium's agents section over the
@@ -525,6 +764,37 @@ surface EpicPaneSurface {
         -- The cursor motions of the agents section (j/k, Up/Down, gg, G,
         -- Ctrl-D, Ctrl-U) move the Epic view's cursor, with the same clamp
         -- and half-page rules (keybindings.allium: agent_tree.epic).
+
+    @guarantee DecisionsViewLayout
+        -- The Decisions view draws "Decisions" in the pane's top border. Its
+        -- top part lists listed_items, one line each: a marker, "!" in the
+        -- warning colour for an item that waits for the operator and "✓"
+        -- for an answered one; the task's agent name, or "epic" for an item
+        -- about the epic as a whole; and what the item is about, cut to the
+        -- pane's width. Below a separator it shows the selected item:
+        --   what it is about, whole and wrapped;
+        --   "Why:" and its tried text, wrapped;
+        --   its options, one per line, numbered from 1, each its label and
+        --   what it leads to, wrapped, the recommended one marked "★", the
+        --   picked one highlighted; an item with no options shows
+        --   "Recommendation:" and its text instead (E7);
+        --   "Your answer:" and the draft, with a caret while writing.
+        -- An answered item shows its answer in place of the answer line, the
+        -- chosen option and any typed text, and "waiting for the
+        -- orchestrator" (E8); it takes no keys but the cursor's. The bottom
+        -- line names the keys that act on the selected item: the digits, t,
+        -- Enter; while writing, Enter sends and Esc stops writing.
+
+    @guarantee DecisionsViewEmptyStates
+        -- Before the first successful read the view says it is waiting for
+        -- the board. With no listed item it says that nothing waits for the
+        -- operator.
+
+    @guarantee DecisionsViewCursorKeys
+        -- The Epic view's cursor motions move the Decisions view's cursor
+        -- over the items (MoveDecisionsCursor), with the same clamp; they
+        -- are typed text while writing (keybindings.allium:
+        -- agent_tree.decisions, agent_tree.answer).
 
     @guarantee EpicPaneNotice
         -- error_notice shows in the pane's bottom border, which turns red

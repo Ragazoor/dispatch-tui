@@ -266,6 +266,8 @@ contract KeybindingDriftGate {
 --   agent_tree_commits           agent_tree.commits           companion pane, Commits section
 --   agent_tree_agents            agent_tree.agents            companion pane, Agents section
 --   agent_tree_epic              agent_tree.epic              an orchestrator's pane, Epic view (epic-pane.allium)
+--   agent_tree_decisions         agent_tree.decisions         an orchestrator's pane, Decisions view (epic-pane.allium)
+--   agent_tree_answer            agent_tree.answer            typing an answer in the Decisions view
 --   agent_diff                   agent_diff                   the agent-tree diff pane
 --   tmux_global                  tmux.global                  prefixed tmux bindings
 --
@@ -289,10 +291,11 @@ contract KeybindingDriftGate {
 -- repo_filter_delete_repo_path and stays recorded. board.filter_search carries
 -- only text_backspace [Backspace], records_usage false, like board.search.
 --
--- Text namespaces. Eight namespaces take typed text, and a plain character or
+-- Text namespaces. Nine namespaces take typed text, and a plain character or
 -- Space pressed there is data, not a binding: board.text, board.search,
 -- board.filter_search, board.picker.repo_path, board.picker.base_branch,
--- board.picker.quick_dispatch, board.key_editor_search and board.key_capture.
+-- board.picker.quick_dispatch, board.key_editor_search, board.key_capture
+-- and agent_tree.answer.
 -- namespace_takes_text holds for exactly these. board.key_capture takes more
 -- than characters as data: every press no row of it lists, a named or a
 -- modified key included, is the key being captured (CaptureTakesThePress).
@@ -377,6 +380,32 @@ contract KeybindingDriftGate {
 --                                               no row, it does nothing and
 --                                               records nothing
 --     Tab, BackTab, h, l, Left and Right have no row here and do nothing.
+--   In an orchestrator's pane toggle_focus (s) cycles three views, Agents,
+--   Epic and Decisions (epic-pane.allium: SwitchEpicPaneView), in
+--   agent_tree.agents, agent_tree.epic and agent_tree.decisions alike.
+--   agent_tree.decisions (an orchestrator's pane, the Decisions view)
+--     exit_pane, toggle_focus, navigate_row_down, navigate_row_up,
+--     navigate_row_first, navigate_row_last, navigate_half_page_down,
+--     navigate_half_page_up — the same keys as in agent_tree.tree; they
+--     move between the items
+--     pick_option_1              1              pick the selected item's
+--     pick_option_2              2              option of that number
+--     pick_option_3              3              (epic-pane.allium: PickOption);
+--     pick_option_4              4              without that option, or on
+--                                               an answered item, nothing
+--                                               happens and nothing is
+--                                               recorded
+--     write_answer               t              start typing an answer
+--                                               (StartWritingAnAnswer)
+--     send_answer                Enter          send the pick and the typed
+--                                               text (SendAnswer)
+--     Space, Tab, BackTab, h, l, Left and Right have no row here and do
+--     nothing.
+--   agent_tree.answer (typing an answer; a text namespace)
+--     text_backspace             Backspace      records_usage false
+--     send_answer                Enter          send it (SendAnswer)
+--     stop_writing               Esc            stop typing, keep the text
+--                                               (StopWritingAnAnswer)
 --   agent_diff
 --     exit_pane                  q, Ctrl+C
 --     navigate_row_down          j, Down
@@ -422,6 +451,7 @@ enum KeyNamespace {
     board_key_editor | board_key_editor_search | board_key_capture |
     board_confirm_discard_key_edits |
     agent_tree_tree | agent_tree_commits | agent_tree_agents | agent_tree_epic |
+    agent_tree_decisions | agent_tree_answer |
     agent_diff |
     tmux_global
 }

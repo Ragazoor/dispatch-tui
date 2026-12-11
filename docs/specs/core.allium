@@ -137,6 +137,14 @@ value BackgroundWork {
     total: shells + workflows + monitors + mcp_tasks
 }
 
+-- One choice of a WaitingItem (orchestrators.allium:
+-- GivesTheOperatorTheContextToDecide).
+value WaitingItemOption {
+    label: String        -- what the operator would decide, in a few words
+    leads_to: String     -- what follows from it; for the recommended one, also why it is recommended
+    recommended: Boolean
+}
+
 ------------------------------------------------------------
 -- Enumerations
 ------------------------------------------------------------
@@ -732,21 +740,57 @@ entity EpicNote {
 
 -- WaitingItem: something that waits for the operator (orchestrators.allium,
 -- O1). Raised by the orchestrator (OrchestratorPassesOnToTheOperator) and by
--- the board for an orchestrator that keeps dying; open until resolved
--- (WaitingItemResolved), and resolved by the store when its task is done or
--- deleted and when the switch goes off. Never reopened. A snapshot does not
--- carry it.
+-- the board for an orchestrator that keeps dying; answered by the operator
+-- (OperatorAnswersAWaitingItem); open until resolved (WaitingItemResolved),
+-- and resolved by the store when its task is done or deleted and when the
+-- switch goes off. Never reopened. A snapshot does not carry it.
 entity WaitingItem {
     epic: Epic
     host: Host
     task: Task?         -- null when it is about the epic as a whole
     about: String            -- the question or the problem, in one plain line
-    tried: String            -- why it came up, and what the orchestrator already did about it
-    recommendation: String   -- what it would do and why, then the options, what each leads to and what the answer blocks
+    tried: String            -- why it came up, what the orchestrator already did about it, and what the answer blocks
+    -- The choices the operator picks from: 2 to
+    -- config.waiting_item_max_options, exactly one recommended, for every
+    -- item the orchestrator raises. Empty for the board's orchestrator-down
+    -- item and for an item raised before options existed.
+    options: [WaitingItemOption]
+    -- The item's advice as one text, for an item with no options: the
+    -- board's fixed text, or an old item's pick and options in prose. Null
+    -- on an item with options.
+    recommendation: String?
     raised_at: Timestamp
+    -- The operator's answer: an option, a typed text, or both. Set once
+    -- (OperatorAnswersAWaitingItem); answer_option counts from 1.
+    answered_at: Timestamp?
+    answer_option: Integer?
+    answer_text: String?
     resolved_at: Timestamp?
 
     is_open: resolved_at = null
+    is_answered: answered_at != null
+    -- Open and not yet answered: the operator still owes it an answer. An
+    -- answered item waits for its orchestrator, which relays the answer and
+    -- resolves it, so it is open but no longer waits for the operator.
+    waits_for_operator: is_open and not is_answered
+}
+
+invariant WaitingItemOptionsAreAChoice {
+    for item in WaitingItems:
+        item.options.count = 0
+        or (item.options.count >= 2
+            and item.options.count <= config.waiting_item_max_options
+            and item.options.count(o => o.recommended) = 1)
+}
+
+invariant WaitingItemHasOptionsOrARecommendation {
+    for item in WaitingItems:
+        (item.options.count = 0) = (item.recommendation != null)
+}
+
+invariant AnAnswerHasAnOptionOrText {
+    for item in WaitingItems:
+        item.is_answered implies (item.answer_option != null or item.answer_text != null)
 }
 
 entity Task {
@@ -1504,6 +1548,11 @@ entity ArchivedTask {
 
 config {
     tick_interval: Duration = 2.seconds
+    -- The most options a WaitingItem carries: the most an AskUserQuestion
+    -- question takes, so the orchestrator can ask the same choices there
+    -- (orchestrators.allium: AsksOpenItemsWithAQuestionDialog). The module's
+    -- spacetime/module/src/orchestrator_memory.rs::MAX_ITEM_OPTIONS.
+    waiting_item_max_options: Integer = 4
     -- How many changes a task keeps besides its created one
     -- (TaskChangesKeepTheNewest). The module's
     -- spacetime/module/src/change_record.rs::TASK_CHANGES_KEPT.

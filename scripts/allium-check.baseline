@@ -44,3 +44,4 @@ docs/specs/core.allium	allium.externalEntity.missingSourceHint	External entity '
 docs/specs/learnings.allium	allium.definition.unused	Value 'LearningCaller' is declared but not referenced elsewhere.
 docs/specs/learnings.allium	allium.definition.unused	Value 'Sort' is declared but not referenced elsewhere.
 docs/specs/epic-pane.allium	allium.definition.unused	Value 'EpicPaneView' is declared but not referenced elsewhere.
+docs/specs/epic-pane.allium	allium.definition.unused	Value 'PaneItemAnswer' is declared but not referenced elsewhere.

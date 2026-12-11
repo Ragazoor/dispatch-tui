@@ -1784,7 +1784,8 @@ surface OrchestratorSessionPrompt {
         --     what it may answer for the operator and what it must pass on,
         --     that an answer is a decision with a one-line reason, that a
         --     question passed on is raised with waiting-item_create (the
-        --     question, what it tried, what it recommends), and that an item,
+        --     question, what it tried, its options with one recommended), and
+        --     that an item,
         --     and every mention of an open item to the operator, reminders
         --     included, carries what the operator needs to decide alone
         --     (orchestrators.allium: GivesTheOperatorTheContextToDecide):
@@ -1793,10 +1794,16 @@ surface OrchestratorSessionPrompt {
         --     to; what the answer blocks; and the recommendation with its
         --     reason; a reminder repeats it and never points back at an
         --     earlier message; in waiting-item_create, about is the question
-        --     in one plain line, tried why it came up and what it already
-        --     did, and recommendation its pick with the reason first, then
-        --     the options, what each leads to and what the answer blocks;
-        --     and that the
+        --     in one plain line, tried why it came up, what it already did
+        --     and what the answer blocks, and options 2 to 4 choices, each a
+        --     short label and what it leads to, one marked recommended with
+        --     its reason; that the operator answers an item on the board, by
+        --     an option, a typed text or both, and that the answer wakes it;
+        --     that it then acts on the answer (orchestrators.allium:
+        --     ActsOnTheOperatorsAnswer): relays it to the task agent and
+        --     records it with orchestrator-answer_record for an item that
+        --     names a task, acts on it itself for an epic-wide one, and then
+        --     resolves the item; and that the
         --     operator's answer, given to it or to the task agent, must reach
         --     the agent before the item is resolved; and that while the
         --     operator is present in its session (typed a message there; this
@@ -1840,7 +1847,10 @@ surface OrchestratorSessionPrompt {
         --     the schema cannot imply (ThePromptNamesNoToolMerelyToSayItExists);
         --   its memory (orchestrators.allium, O13): every note of the epic,
         --     open first, each with its id and a done tick; every open item,
-        --     with its id, task, what it is about and what it recommends; and
+        --     with its id, task, what it is about, what was tried, its
+        --     options with the recommended one marked (or its recommendation
+        --     text when it has none) and, for an answered item, the
+        --     operator's answer, marked as waiting for it to act on; and
         --     the newest config.orchestrator_log_shown log entries, newest
         --     first, with the tool that reads the rest. Each part says "none"
         --     when it is empty;

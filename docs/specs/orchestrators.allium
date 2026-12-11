@@ -251,7 +251,8 @@ config {
 --
 -- has_open_work(epic): some task in the epic's subtree is not done.
 -- has_open_item_here(epic, host): some core/WaitingItem of the epic, raised
--- on host, is open. FinishedTaskResolvesItsItems closes a task's items when
+-- on host, is open, answered or not: an answered item still needs the
+-- session that relays the answer and resolves it. FinishedTaskResolvesItsItems closes a task's items when
 -- the task is done, so once no work is open only epic-wide items (task null)
 -- can still be open, the orchestrator-down item among them.
 -- needs_session(epic, host): has_open_work(epic) or
@@ -650,6 +651,7 @@ rule OrchestratorThatKeepsDyingWaitsForTheOperator {
         epic: orchestrator.epic, host: orchestrator.host, task: null,
         about: "the orchestrator's session died twice in a row",
         tried: "restarted it once",
+        options: [],
         recommendation: "open its window, or start it again from the epic view"
     )
 
@@ -1032,17 +1034,19 @@ rule OrchestratorRecordsATroubleAction {
 }
 
 rule OrchestratorPassesOnToTheOperator {
-    when: WaitingItemRaised(epic, host, task?, about, tried, recommendation)
+    when: WaitingItemRaised(epic, host, task?, about, tried, options, recommendation?)
 
     ensures: core/WaitingItem.created(
         epic: epic, host: host, task: task,
-        about: about, tried: tried, recommendation: recommendation,
-        raised_at: now, resolved_at: null
+        about: about, tried: tried,
+        options: options, recommendation: recommendation,
+        raised_at: now, answered_at: null, answer_option: null,
+        answer_text: null, resolved_at: null
     )
     ensures: core/OrchestratorLogEntry.created(
         epic: epic, host: host, at: now,
         kind: passed_on, task: task, question: about, trouble: null,
-        text: recommendation
+        text: if recommendation != null: recommendation else: recommended_label(options)
     )
     ensures:
         if notifications_enabled():
@@ -1050,6 +1054,46 @@ rule OrchestratorPassesOnToTheOperator {
 
     @guidance
         -- One notification per item, when it is raised (O16).
+        -- recommended_label(options) is the label of the option marked
+        -- recommended. Every item the orchestrator raises carries options
+        -- (core/WaitingItemOptionsAreAChoice): waiting-item_create refuses
+        -- fewer than 2, more than core/config.waiting_item_max_options, not
+        -- exactly one recommended, or a blank label or leads_to. Only the
+        -- board's orchestrator-down item carries a recommendation text in
+        -- place of options; items raised before options existed keep theirs.
+}
+
+-- The operator answers an item: on the epic pane's Decisions view
+-- (epic-pane.allium: SendAnswer) or through waiting-item_answer
+-- (mcp-task-tools.allium: AnswerWaitingItemViaMcp).
+rule OperatorAnswersAWaitingItem {
+    when: WaitingItemAnswered(item, option?, text?)
+
+    requires: item.is_open
+    requires: not item.is_answered
+    requires: option != null or text != null
+    requires: option = null or numbers_an_option(item, option)
+
+    ensures: item.answered_at = now
+    ensures: item.answer_option = option
+    ensures: item.answer_text = text
+
+    @guidance
+        -- An answer is set once, and the operator cannot change it
+        -- (decided with the operator, through the orchestrator). The item
+        -- stays open: the orchestrator, woken by the answer
+        -- (agent-health.allium: OrchestratorWakeEvents), acts on it
+        -- (ActsOnTheOperatorsAnswer) and resolves it. Every item needs an
+        -- answer: there is no way to set an item aside from the pane.
+        --
+        -- numbers_an_option(item, k): 1 <= k <= item.options.count.
+        -- text is the typed answer, trimmed; a blank one counts as none.
+        -- Each refusal says why in the store's words and changes nothing:
+        -- "waiting item <id> does not exist", "waiting item <id> is already
+        -- resolved", "waiting item <id> is already answered", "an answer
+        -- needs an option or a text", and "waiting item <id> has <n>
+        -- options; there is no option <k>" (an item with no options takes
+        -- text only).
 }
 
 rule WaitingItemResolved {
@@ -1226,7 +1270,7 @@ rule StaleAgentDidNotAnswer {
         epic: orchestrator.epic, host: orchestrator.host, task: task,
         about: "the agent is stale and did not answer",
         tried: "asked it for status",
-        recommendation: stale_recommendation(orchestrator, task)
+        options: stale_options(orchestrator, task)
     )
 
     @guidance
@@ -1258,7 +1302,7 @@ rule AgentCrashed {
                 epic: orchestrator.epic, host: orchestrator.host, task: task,
                 about: "the agent crashed again after a resume",
                 tried: "resumed it once",
-                recommendation: crash_recommendation(orchestrator, task)
+                options: crash_options(orchestrator, task)
             )
 
 }
@@ -1286,7 +1330,7 @@ rule StartFailed {
                 epic: orchestrator.epic, host: orchestrator.host, task: request.task,
                 about: "the task could not be started",
                 tried: "started it twice",
-                recommendation: request.reason
+                options: start_failed_options(orchestrator, request)
             )
 
     @guidance
@@ -1316,7 +1360,7 @@ rule WrapUpConflict {
                 epic: orchestrator.epic, host: orchestrator.host, task: task,
                 about: "the wrap-up hit a conflict again",
                 tried: "told the agent to resolve it once",
-                recommendation: conflict_recommendation(orchestrator, task)
+                options: conflict_options(orchestrator, task)
             )
 
     @guidance
@@ -1344,7 +1388,7 @@ rule LongWaitInReview {
         task: task,
         about: "the task has waited in review",
         tried: "nothing: a review is the operator's",
-        recommendation: review_recommendation(task)
+        options: review_options(task)
     )
 
     @guidance
@@ -1458,12 +1502,14 @@ surface OrchestratorAnswerLine {
         -- blocks; and the option it recommends with its reason. A term an
         -- agent made up is explained, not just named. A reminder repeats
         -- that context; it never points back at an earlier message.
-        -- In waiting-item_create the three fields carry it: about is the
-        -- question in one plain line, since the board shows it as one row;
-        -- tried says why it came up and what was already done; recommendation
-        -- gives the pick with its reason first, then the options, what each
-        -- leads to and what the answer blocks, so a row cut to the board's
-        -- width still shows the pick. In an AskUserQuestion dialog the question
+        -- In waiting-item_create the fields carry it: about is the question
+        -- in one plain line, since the board shows it as one row; tried
+        -- says why it came up, what was already done and what the answer
+        -- blocks; options are 2 to core/config.waiting_item_max_options
+        -- choices, each a short label and what it leads to, with exactly one
+        -- marked recommended, whose leads_to also gives the reason. The
+        -- operator may always type an answer of their own instead of, or
+        -- beside, an option. In an AskUserQuestion dialog the question
         -- carries what the thing is, why it came up and what it blocks, and
         -- each option's description says what that option leads to.
         -- The short strings in AgentCrashed, StartFailed, WrapUpConflict,
@@ -1485,13 +1531,23 @@ surface OrchestratorAnswerLine {
         -- presence. One call asks up to 4 items, each a question with 2-4
         -- concrete options, one marked as its recommendation, and enough
         -- context to decide without reading anything else
-        -- (GivesTheOperatorTheContextToDecide). After the answer,
-        -- for an item that names a task, it relays the answer to the task
-        -- agent and records it with orchestrator-answer_record; then it
-        -- resolves the item with waiting-item_resolve. The item is still
-        -- raised first (OrchestratorPassesOnToTheOperator), so the board
-        -- shows it while the operator is away. An item the operator does not
-        -- settle in the dialog stays open.
+        -- (GivesTheOperatorTheContextToDecide); the item's own options are
+        -- the dialog's options. After the answer it acts on it as
+        -- ActsOnTheOperatorsAnswer says. The item is still raised first
+        -- (OrchestratorPassesOnToTheOperator), so the board shows it while
+        -- the operator is away. An item the operator does not settle in the
+        -- dialog stays open. An item already answered is not asked again.
+
+    @guarantee ActsOnTheOperatorsAnswer
+        -- An answer reaches it as a wake (an item of the epic was answered),
+        -- in its prompt's open items, or in the dialog. For an item that
+        -- names a task, it relays the answer, the chosen option's label and
+        -- what it leads to and any typed text, to the task agent and records
+        -- it with orchestrator-answer_record; for an item about the epic as a
+        -- whole it acts on the answer itself, within NeverDoesTheWork. Then it
+        -- resolves the item with waiting-item_resolve. It acts on the answer
+        -- the operator gave, and asks again with a new item when the answer
+        -- leaves the question open.
 
     @guidance
         -- An open dialog holds the orchestrator's turn until the operator
@@ -1509,11 +1565,12 @@ surface OrchestratorAnswerLine {
 
     @guidance
         -- A question passed on raises a WaitingItem with the question, what
-        -- the orchestrator tried and what it recommends, written so the
-        -- operator can decide from it alone (GivesTheOperatorTheContextToDecide).
-        -- The operator may
-        -- answer the orchestrator or the task agent; either way the answer
-        -- reaches the task agent, and the item is resolved.
+        -- the orchestrator tried and its options with one recommended,
+        -- written so the operator can decide from it alone
+        -- (GivesTheOperatorTheContextToDecide). The operator may answer on
+        -- the item (OperatorAnswersAWaitingItem), to the orchestrator or to
+        -- the task agent; either way the answer reaches the task agent, and
+        -- the item is resolved.
 }
 
 -- What wakes a live orchestrator is agent-health.allium's
@@ -1637,7 +1694,9 @@ surface OrchestratorMcpTools {
         OrchestratorSummaryRecorded(orchestrator, text)
         OrchestratorCurates(orchestrator)
         OrchestratorActedOnTrouble(orchestrator, task, trouble, text)
-        WaitingItemRaised(epic, host, task?, about, tried, recommendation)
+        WaitingItemRaised(epic, host, task?, about, tried, options, recommendation?)
+        -- waiting-item_answer, from any caller: the operator's own session.
+        WaitingItemAnswered(item, option?, text?)
         WaitingItemResolved(item)
         -- orchestrator_restart: this machine's orchestrator of the epic,
         -- when it is down (OperatorRestartsADownOrchestrator).
@@ -1675,7 +1734,9 @@ surface OrchestratorView {
     let epic = orchestration.epic
     let host = core/local_host()
     let orchestrator = core/Orchestrator{orchestration: orchestration, host: host}
-    let open_items = core/WaitingItems where epic = epic and is_open
+    -- Items the operator still owes an answer; an answered item waits for
+    -- the orchestrator, not for the operator.
+    let open_items = core/WaitingItems where epic = epic and waits_for_operator
     let state = card_state(orchestration, host)
     let column = orchestrator_column(epic, host)
 
@@ -1764,8 +1825,9 @@ surface OrchestratorInEpicView {
     @guarantee HeaderShowsTheOrchestrator
         -- In an orchestrated epic's view, and in the view of any epic below
         -- it, the header shows the orchestrator's name and state, the start
-        -- rule, the agents running out of the limit, the open items with
-        -- what each is about, and the newest config.orchestrator_log_shown
+        -- rule, the agents running out of the limit, the items that wait for
+        -- the operator (waits_for_operator) with what each is about, and the
+        -- newest config.orchestrator_log_shown
         -- log entries, newest first. The start rule is shown so the
         -- operator sees why unmarked tasks start under everything. The
         -- layout is epics.allium's OrchestratorHeader.
@@ -1786,8 +1848,8 @@ surface OrchestratorInEpicView {
 
     @guarantee ResolveKey
         -- One key, I, in the epic view: it asks "Resolve item #N: <about>?
-        -- [y/n]" for the oldest open item of the epic's orchestrator, the
-        -- first one the header lists, and y resolves it
+        -- [y/n]" for the oldest item of the epic's orchestrator that waits
+        -- for the operator, the first one the header lists, and y resolves it
         -- (WaitingItemResolved). A second press asks for the next. With no
         -- open item it says so.
 

@@ -1652,7 +1652,9 @@ surface OrchestratorWakeEvents {
         -- or enters needs input, stale, crashed or conflict. A start the
         -- orchestrator asked for fails. A ping or a review reminder comes
         -- due. A task agent or the operator writes to it. A WaitingItem of
-        -- the epic is resolved. The epic finishes (the summary ask,
+        -- the epic is answered (orchestrators.allium:
+        -- OperatorAnswersAWaitingItem; the wake names the item, its task and
+        -- the answer) or resolved. The epic finishes (the summary ask,
         -- orchestrators.allium: BoardWaitsForTheSummary).
 
     @guarantee QuietOtherwise
