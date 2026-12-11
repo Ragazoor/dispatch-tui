@@ -222,6 +222,8 @@ pub(super) struct OrchestratorHost {
     /// (`plan_orchestrators`' `seen_here`).
     seen_here: Arc<std::sync::Mutex<BTreeMap<EpicId, Option<TmuxWindow>>>>,
     wakes: Arc<std::sync::Mutex<std::collections::HashMap<EpicId, WakeState>>>,
+    /// What this board remembers of its board orchestrator between ticks.
+    board_wake: Arc<std::sync::Mutex<board::BoardWakeState>>,
     /// Where the board hears what a tick did (`NotifyEpicFinished`, an
     /// open that found nothing to start). `None` in tests that do not
     /// listen.
@@ -312,6 +314,7 @@ impl OrchestratorHost {
             rules_folder,
             seen_here: Arc::new(std::sync::Mutex::new(BTreeMap::new())),
             wakes: Arc::default(),
+            board_wake: Arc::default(),
             board: None,
             opener: OrchestratorOpener::default(),
             errors: Arc::default(),

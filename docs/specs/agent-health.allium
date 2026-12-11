@@ -1659,6 +1659,37 @@ surface BoardOrchestratorHooks {
         -- a failed delivery.
 }
 
+-- What wakes a live board orchestrator (board-orchestrator.allium, B12:
+-- BoardOrchestratorWakeEvents). The board compares what it sees of this
+-- machine with its last tick, as WakeTheOrchestrator does for an epic's
+-- orchestrator, and sends the events of one tick as one line to the board
+-- orchestrator's inbox.
+surface BoardOrchestratorWakes {
+    facing agent: core/DispatchedAgent
+
+    @guarantee TheEvents
+        -- An item is raised on this machine. One of its own items is
+        -- answered. An epic orchestrator of this machine goes down. An epic
+        -- of this machine's orchestrators records its closing summary. A
+        -- task is marked ready whose epic no switch of this machine covers
+        -- and this machine does not hide. A slot freeing under the limit
+        -- joins with the slot count's build step.
+
+    @guarantee IdsOnly
+        -- The line starts "[dispatch] Board: " and names each event by its
+        -- item, epic or task id and the read that shows it. It carries no
+        -- title and no about text, so an item's words never reach the
+        -- session as the board's.
+
+    @guarantee FromItsStart
+        -- The first tick of a session this board started sends nothing:
+        -- its prompt holds the board as it was. A session this board finds
+        -- running, started before it, gets a line that its board restarted
+        -- and to read board-orchestrator_read. A send that fails is an
+        -- error on the board and is tried again at the next tick; one the
+        -- session may still take is not sent twice.
+}
+
 -- What wakes a live orchestrator (orchestrators.allium, O12). Each event
 -- arrives as a message in its session; between events it costs nothing.
 surface OrchestratorWakeEvents {

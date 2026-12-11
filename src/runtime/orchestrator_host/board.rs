@@ -9,6 +9,8 @@ use std::collections::HashSet;
 use super::*;
 use crate::models::BoardOrchestrator;
 
+mod wake;
+
 /// What one tick does for this machine's board orchestrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum BoardAction {
@@ -22,6 +24,16 @@ pub(super) enum BoardAction {
     End(BoardOrchestrator),
     /// It died twice in a row and waits for the operator.
     GiveUp(BoardOrchestrator),
+}
+
+/// What this board remembers of its board orchestrator's session between
+/// ticks (`agent-health.allium: BoardOrchestratorWakes`).
+#[derive(Default)]
+pub(super) struct BoardWakeState {
+    /// The board at the last tick its wake went out; `None` until the first.
+    seen: Option<wake::BoardSeen>,
+    /// This board started the session, so its prompt shows the board.
+    started_here: bool,
 }
 
 /// `wanted_board` while B29's gate holds (`BoardSessionStartsOnlyWhenOpened`):
@@ -92,9 +104,20 @@ impl OrchestratorHost {
             None => None,
         };
         let mut started = false;
+        let mut acted = false;
         for action in plan_board_orchestrator(board, windows.as_ref()) {
             started |= matches!(action, BoardAction::Start(_));
+            acted = true;
             self.apply_board(action, snapshot, hidden).await;
+        }
+        match board {
+            Some(b) if b.is_live() && !acted => self.wake_board(b, snapshot, hidden).await,
+            _ => {
+                *self.board_wake.lock_unpoisoned() = BoardWakeState {
+                    seen: None,
+                    started_here: started,
+                };
+            }
         }
         if !self.opener.board_taken() {
             return;
@@ -110,6 +133,53 @@ impl OrchestratorHost {
                     "The board orchestrator did not start".to_string(),
                 ),
             )),
+        }
+    }
+
+    /// `BoardOrchestratorWakes` for a live board orchestrator.
+    async fn wake_board(
+        &self,
+        b: &BoardOrchestrator,
+        snapshot: &store::OrchestratorTickInputs,
+        hidden: &HashSet<EpicId>,
+    ) {
+        let current = wake::board_seen(&b.host, snapshot, hidden);
+        let line = {
+            let state = self.board_wake.lock_unpoisoned();
+            match &state.seen {
+                Some(prev) => {
+                    let events = wake::board_events(prev, &current);
+                    (!events.is_empty()).then(|| wake::board_wake_line(&events))
+                }
+                None if state.started_here => None,
+                None => Some(wake::BOARD_RESTARTED.to_string()),
+            }
+        };
+        let Some(line) = line else {
+            self.board_wake.lock_unpoisoned().seen = Some(current);
+            return;
+        };
+        let sessions = self.sessions.clone();
+        let name = b.name.clone();
+        let sent = tokio::task::spawn_blocking(move || {
+            super::super::orchestrator_inbox::send(&sessions, &name, &line)
+        })
+        .await
+        .map_err(anyhow::Error::from)
+        .and_then(|r| r);
+        let commit = match sent {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::error!(board_orchestrator = %b.name, "could not wake the board orchestrator: {e:#}");
+                self.tell_error(format!(
+                    "Could not wake board orchestrator {}: {e:#}",
+                    b.name
+                ));
+                super::super::orchestrator_inbox::may_still_arrive(&e)
+            }
+        };
+        if commit {
+            self.board_wake.lock_unpoisoned().seen = Some(current);
         }
     }
 

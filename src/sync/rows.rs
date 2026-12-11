@@ -1734,8 +1734,13 @@ impl SharedRows {
                 .filter(|o| o.host == host)
                 .cloned()
                 .collect();
-            let orchestrated =
-                !orchestrations.is_empty() || rows.orchestrators.values().any(|o| o.host == host);
+            let board_live = rows
+                .board_orchestrators
+                .values()
+                .any(|b| b.host == host && !b.tmux_window.is_empty());
+            let orchestrated = !orchestrations.is_empty()
+                || rows.orchestrators.values().any(|o| o.host == host)
+                || board_live;
             let mut tick = OrchestratorTickRows {
                 unreadable: rows.unreadable_rows_of(|k| kinds.contains(&k)),
                 orchestrations,
