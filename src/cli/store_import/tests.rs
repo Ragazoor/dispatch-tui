@@ -44,6 +44,11 @@ impl StoreSpawner for FakeSpawner {
         if self.cannot_tell {
             return Err("`ss` and `lsof` could not be run".to_string());
         }
+        // A fake that never listens owns no listener: whatever answers on its
+        // port belongs to another test or a live store on this host.
+        if !self.answer_on_start {
+            return Ok(false);
+        }
         Ok(self
             .foreign_listeners
             .try_update(SeqCst, SeqCst, |n| n.checked_sub(1))
