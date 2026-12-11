@@ -1242,8 +1242,8 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         assert_eq!(refused, "a waiting item needs 2 to 4 options, not 1");
         let (blank, out_of_range) = (" ".to_string(), String::new());
         let (operator, board, no_rule, no_host, here) = (
-            "operator".to_string(),
-            "board_orchestrator".to_string(),
+            dispatch_spacetime_module::ANSWERED_BY_OPERATOR.to_string(),
+            dispatch_spacetime_module::ANSWERED_BY_BOARD_ORCHESTRATOR.to_string(),
             String::new(),
             String::new(),
             HOST.to_string(),

@@ -522,7 +522,7 @@ pub fn check_answer_waiting_item(
     } else if !rule.is_empty() {
         return Err("only the board orchestrator's answer cites a rule".into());
     }
-    if by != ANSWERED_BY_OPERATOR && item.epic_id == 0 {
+    if answer_needs_host_check(by) && item.epic_id == 0 {
         return Err(format!(
             "waiting item {id} is the board orchestrator's own: the operator answers it"
         ));
@@ -561,8 +561,9 @@ fn cites_a_rule(rule: &str) -> bool {
         .and_then(|q| q.strip_suffix('"'))
         .unwrap_or_default();
     RULE_FILES.contains(&file)
-        && line.parse::<u32>().is_ok_and(|n| n > 0)
+        && !line.is_empty()
         && line.bytes().all(|b| b.is_ascii_digit())
+        && line.bytes().any(|b| b != b'0')
         && !text.trim().is_empty()
 }
 
@@ -908,27 +909,16 @@ pub fn waiting_items_of_held(r: &impl StoreReads, who: &str) -> Vec<WaitingItem>
 /// first connection after the upgrade that brought who answered and when an
 /// item notified. Idempotent.
 pub fn backfill_answers_and_notifications(ctx: &ReducerContext) {
-    let stale: Vec<WaitingItem> = ctx
-        .db
-        .waiting_items()
-        .iter()
-        .filter(|i| (!i.answered_at.is_empty() && i.answered_by.is_empty()) || i.notified_at.is_empty())
-        .collect();
-    for item in stale {
-        let answered_by = if !item.answered_at.is_empty() && item.answered_by.is_empty() {
-            ANSWERED_BY_OPERATOR.to_string()
-        } else {
-            item.answered_by.clone()
-        };
-        let notified_at = if item.notified_at.is_empty() {
-            item.raised_at.clone()
-        } else {
-            item.notified_at.clone()
-        };
-        ctx.db.waiting_items().id().update(WaitingItem {
-            answered_by,
-            notified_at,
-            ..item
-        });
+    for item in ctx.db.waiting_items().iter().collect::<Vec<_>>() {
+        let mut filled = item.clone();
+        if !filled.answered_at.is_empty() && filled.answered_by.is_empty() {
+            filled.answered_by = ANSWERED_BY_OPERATOR.to_string();
+        }
+        if filled.notified_at.is_empty() {
+            filled.notified_at = filled.raised_at.clone();
+        }
+        if filled != item {
+            ctx.db.waiting_items().id().update(filled);
+        }
     }
 }

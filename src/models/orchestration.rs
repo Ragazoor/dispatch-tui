@@ -112,25 +112,11 @@ pub enum AnsweredBy {
     OperatorInBoardChat,
 }
 
-impl AnsweredBy {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            AnsweredBy::Operator => "operator",
-            AnsweredBy::BoardOrchestrator => "board_orchestrator",
-            AnsweredBy::OperatorInBoardChat => "operator_in_board_chat",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        [
-            AnsweredBy::Operator,
-            AnsweredBy::BoardOrchestrator,
-            AnsweredBy::OperatorInBoardChat,
-        ]
-        .into_iter()
-        .find(|by| by.as_str() == s)
-    }
-}
+define_str_enum!(AnsweredBy, "answerer" {
+    Operator => "operator",
+    BoardOrchestrator => "board_orchestrator",
+    OperatorInBoardChat => "operator_in_board_chat",
+});
 
 impl WaitingItem {
     pub fn is_open(&self) -> bool {

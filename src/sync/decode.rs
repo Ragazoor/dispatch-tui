@@ -794,7 +794,7 @@ pub fn waiting_item(row: &bindings::WaitingItem) -> Decoded<crate::models::Waiti
     const T: &str = "waiting_items";
     Ok(crate::models::WaitingItem {
         id: row.id,
-        epic_id: (row.epic_id != 0).then_some(EpicId(row.epic_id)),
+        epic_id: id(row.epic_id).map(EpicId),
         host: row.host.clone(),
         task_id: (row.task_id != 0).then_some(TaskId(row.task_id)),
         about: row.about.clone(),
@@ -833,9 +833,10 @@ fn item_answer(row: &bindings::WaitingItem) -> Decoded<Option<crate::models::Ite
             )
         })?),
     };
-    let by = crate::models::AnsweredBy::parse(&row.answered_by).ok_or_else(|| {
-        DecodeError::new(T, row.id, format!("unknown answerer {:?}", row.answered_by))
-    })?;
+    let by = row
+        .answered_by
+        .parse::<crate::models::AnsweredBy>()
+        .map_err(|e| DecodeError::new(T, row.id, e))?;
     Ok(Some(crate::models::ItemAnswer {
         at,
         option,
