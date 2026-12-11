@@ -298,6 +298,42 @@ async fn a_stop_for_an_unknown_orchestrator_succeeds() {
     assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
 }
 
+/// `agent-health.allium: BoardOrchestratorHooks`: the board orchestrator's
+/// Stop records its turn on its own row, and a Stop of a session that is not
+/// live is a failed delivery.
+#[tokio::test]
+async fn a_board_orchestrators_stop_records_its_turn() {
+    use crate::hooks::wire::{HookResponse, ObserveOutcome, OrchestratorEvent};
+    let (state, _db) =
+        test_state_with_overrides(Arc::new(MockProcessRunner::new(vec![])), None, None).await;
+    state.db.ensure_board_orchestrator().await.unwrap();
+    let name = state
+        .db
+        .board_orchestrator_here()
+        .await
+        .unwrap()
+        .unwrap()
+        .name;
+    let stop = || HookRequest::ObserveOrchestrator(OrchestratorEvent::Stop { name: name.clone() });
+
+    let Json(refused) = handle_hook(State(state.clone()), Json(stop())).await;
+    let HookResponse::Observed(ObserveOutcome::Failed { reason }) = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(reason.contains("is not running"), "{reason}");
+
+    state
+        .db
+        .start_board_orchestrator_session(false)
+        .await
+        .unwrap();
+    let Json(answer) = handle_hook(State(state.clone()), Json(stop())).await;
+
+    assert_eq!(answer, HookResponse::Observed(ObserveOutcome::Applied));
+    let after = state.db.board_orchestrator_here().await.unwrap().unwrap();
+    assert!(after.last_turn_at.is_some());
+}
+
 /// A buffer a test's tracing subscriber writes into.
 #[derive(Clone, Default)]
 struct LogBuffer(Arc<std::sync::Mutex<Vec<u8>>>);

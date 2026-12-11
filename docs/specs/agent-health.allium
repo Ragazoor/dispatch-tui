@@ -1641,6 +1641,24 @@ surface OrchestratorHooks {
         -- reported as a failed delivery.
 }
 
+-- The board orchestrator's hooks (board-orchestrator.allium, B1, B10). Its
+-- window environment carries DISPATCH_ORCHESTRATOR=<its name>, as an epic
+-- orchestrator's does, so its session runs OrchestratorHooks unchanged: its
+-- Stop runs `dispatch hook-orchestrator <name> stop`, and the board, finding
+-- the name on this machine's board orchestrator (names are unique across
+-- both kinds: core/OrchestratorNamesAreUnique), applies it as
+-- board-orchestrator.allium's BoardOrchestratorCompletedATurn. A name no
+-- orchestrator and no board orchestrator holds succeeds quietly.
+surface BoardOrchestratorHooks {
+    facing _: core/HookRunner
+
+    @guarantee SameHooksAsAnEpicOrchestrator
+        -- Only a Stop is reported, delivered as OrchestratorHooks says. A
+        -- Stop for a board orchestrator that is not live is refused by the
+        -- store (BoardOrchestratorTurnClearsTheRestartFlag) and reported as
+        -- a failed delivery.
+}
+
 -- What wakes a live orchestrator (orchestrators.allium, O12). Each event
 -- arrives as a message in its session; between events it costs nothing.
 surface OrchestratorWakeEvents {

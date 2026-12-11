@@ -190,7 +190,7 @@ macro_rules! mcp_tools {
         pub const TOOL_NAMES: &[&str] = &[$($name),+];
 
         /// Whether `tool_name` is a registered tool that only reads.
-        fn is_read_only(tool_name: &str) -> bool {
+        pub(super) fn is_read_only(tool_name: &str) -> bool {
             match tool_name {
                 $(
                     $name => matches!(mcp_tools!(@access $access), Access::ReadOnly),
@@ -1340,6 +1340,40 @@ fn negotiate_initialize(id: Option<Value>, params: Option<Value>) -> JsonRpcResp
     )
 }
 
+/// The writes a board orchestrator caller may make besides the tools that
+/// only read (`mcp-task-tools.allium: BoardOrchestratorToolsOnly`). Each
+/// build step of `board-orchestrator.allium` adds its own.
+pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[];
+
+/// Whether a board orchestrator caller may call `tool_name`.
+pub(super) fn board_orchestrator_may_call(tool_name: &str) -> bool {
+    is_read_only(tool_name) || BOARD_ORCHESTRATOR_WRITES.contains(&tool_name)
+}
+
+/// `BoardOrchestratorToolsOnly`: the board orchestrator named `name` is this
+/// machine's, and `tool_name` is one it may call.
+async fn board_orchestrator_gate(
+    state: &McpState,
+    name: &str,
+    tool_name: &str,
+) -> Result<(), String> {
+    match state.db.board_orchestrator_here().await {
+        Ok(Some(row)) if row.name == name => {}
+        Ok(_) => {
+            return Err(format!(
+                "no board orchestrator of this machine is named {name}"
+            ))
+        }
+        Err(e) => return Err(format!("{e:#}")),
+    }
+    if !board_orchestrator_may_call(tool_name) {
+        return Err(format!(
+            "the board orchestrator does not call {tool_name}: it edits no task, epic or file"
+        ));
+    }
+    Ok(())
+}
+
 /// The `"tools/call"` arm of [`handle_mcp`]: resolves caller identity,
 /// dispatches the tool, and records trajectory/usage as a side effect.
 async fn handle_tools_call(
@@ -1364,6 +1398,14 @@ async fn handle_tools_call(
     let entry = state.db.seeding().await;
     if needs_complete_rows(tool_name) && entry.is_none() {
         return tool_error(id, ROWS_INCOMPLETE);
+    }
+    if let CallerIdentity::BoardOrchestrator(name) = identity {
+        if entry.is_none() {
+            return tool_error(id, ROWS_INCOMPLETE);
+        }
+        if let Err(why) = board_orchestrator_gate(state, name, tool_name).await {
+            return JsonRpcResponse::err(id, INVALID_PARAMS, why);
+        }
     }
 
     let start = std::time::Instant::now();
@@ -1398,9 +1440,9 @@ async fn handle_tools_call(
     // resolved (e.g. malformed request) to avoid recording empty rows.
     if !tool_name.is_empty() {
         let actor = match identity {
-            CallerIdentity::Task(_) | CallerIdentity::Orchestrator(_) => {
-                crate::models::UsageActor::Agent
-            }
+            CallerIdentity::Task(_)
+            | CallerIdentity::Orchestrator(_)
+            | CallerIdentity::BoardOrchestrator(_) => crate::models::UsageActor::Agent,
             CallerIdentity::Session => crate::models::UsageActor::Human,
         };
         let db = Arc::clone(&state.db);

@@ -105,6 +105,16 @@ pub async fn handle_hook(
 /// switch went off) succeeds quietly, as a missing task does.
 async fn observe_orchestrator(state: &McpState, event: OrchestratorEvent) -> ObserveOutcome {
     let OrchestratorEvent::Stop { name } = event;
+    // `agent-health.allium: BoardOrchestratorHooks`: the board orchestrator
+    // runs the same hook under its own name.
+    if let Ok(Some(_)) = state.db.board_orchestrator_named(&name).await {
+        return match state.db.board_orchestrator_turn_completed(&name).await {
+            Ok(()) => ObserveOutcome::Applied,
+            Err(e) => ObserveOutcome::Failed {
+                reason: format!("{e:#}"),
+            },
+        };
+    }
     match state.db.orchestrator_named(&name).await {
         Ok(Some(_)) => {}
         Ok(None) => {

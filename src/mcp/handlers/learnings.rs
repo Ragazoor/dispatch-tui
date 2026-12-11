@@ -55,6 +55,9 @@ fn check_caller_is_identity(
                 "task_id must be your own name {own}: an orchestrator uses the knowledge base as itself"
             )))
         }
+        (CallerIdentity::BoardOrchestrator(_), _) => Err(crate::service::ServiceError::Validation(
+            "the board orchestrator has no task or epic to use the knowledge base as".into(),
+        )),
     }
 }
 

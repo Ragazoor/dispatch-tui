@@ -7,7 +7,8 @@ use axum::{
 };
 
 use crate::mcp::identity::{
-    CallerIdentity, IdentityError, HEADER_KIND, HEADER_ORCHESTRATOR, HEADER_TASK_ID,
+    CallerIdentity, IdentityError, HEADER_BOARD_ORCHESTRATOR, HEADER_KIND, HEADER_ORCHESTRATOR,
+    HEADER_TASK_ID,
 };
 
 /// Parse the two caller-identity headers and attach the result to the
@@ -47,6 +48,7 @@ fn caller_identity(headers: &HeaderMap) -> Result<CallerIdentity, IdentityError>
         read(HEADER_TASK_ID)?,
         read(HEADER_KIND)?,
         read(HEADER_ORCHESTRATOR)?,
+        read(HEADER_BOARD_ORCHESTRATOR)?,
     )
 }
 

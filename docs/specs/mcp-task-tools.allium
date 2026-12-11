@@ -909,6 +909,8 @@ rule CreateTaskViaMcp {
     --   Task(task_id)   — a dispatched agent
     --   Orchestrator(name) — an epic's orchestrator on this machine
     --                     (core/Orchestrator)
+    --   BoardOrchestrator(name) — this machine's board orchestrator
+    --                     (core/BoardOrchestrator)
     --   Session         — any other session
     --
     -- The identities reach the transport by different routes, and the
@@ -928,6 +930,15 @@ rule CreateTaskViaMcp {
     --     name no orchestrator holds: the header carries any string). A
     --     task write naming it is refused the same way
     --     (tasks.allium: ActorNamesAHeldOrchestrator).
+    --   BoardOrchestrator(name) — a fixed X-Caller-Board-Orchestrator
+    --     header in the MCP configuration the board writes into the board
+    --     orchestrator's own directory before it launches it
+    --     (board-orchestrator.allium: StartBoardOrchestratorSession), read
+    --     with the same rules as the other three. A name that is not this
+    --     machine's board orchestrator's is refused: "no board orchestrator
+    --     of this machine is named <name>". It may call only the tools that
+    --     read and the writes that are its own (BoardOrchestratorToolsOnly);
+    --     every other tool refuses it.
     --   Task(id) — a fixed X-Caller-Task-Id header in the per-task MCP
     --     configuration the launcher writes for that agent (see
     --     AgentCarriesItsOwnCallerIdentity in dispatch.allium).
@@ -953,6 +964,16 @@ rule CreateTaskViaMcp {
     -- of the guard. Under this trust, default-wrap-up-mode_set and
     -- verify-command_set are open to every caller: a task's agent may change
     -- its repository's defaults as the operator may.
+
+    -- BoardOrchestratorToolsOnly (board-orchestrator.allium:
+    -- BoardOrchestratorIdentity, OwnWritesAreItsOwn). A board orchestrator
+    -- caller reaches a tool that only reads, and the writes named in
+    -- board_orchestrator_writes: board-orchestrator_open today; the answer,
+    -- the pass-on, its own item, the switch and the restart join as their
+    -- build steps land. Any other tool refuses it before it runs: "the
+    -- board orchestrator does not call <tool>: it edits no task, epic or
+    -- file". A caller whose name is not this machine's board orchestrator's
+    -- is refused for every tool.
 
     -- A Task-kind caller must reference an existing task.
     requires:
