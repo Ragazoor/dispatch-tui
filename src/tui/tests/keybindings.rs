@@ -1419,7 +1419,7 @@ fn exactly_one_cursor_level_context_holds() {
 }
 
 /// q's rows (inside_nested_view, top_level) and Esc's rows (search_active,
-/// epic_view_no_search, with_selection), evaluated on every view-level board.
+/// nested_view_no_search, with_selection), evaluated on every view-level board.
 #[test]
 fn q_and_esc_contexts_are_mutually_exclusive() {
     let top_with_search_and_selection = || {

@@ -379,12 +379,11 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
     if !app.has_selection() {
         // orchestrators.allium: OrchestratorKey, where it acts.
         let mut orch = HintBar::new(t, N::BoardNormal, key_color);
-        let view = app.current_epic_id();
-        let covered = app
+        let on_covered_task = app
             .selected_task()
             .and_then(|task| app.covering_epic(task.epic_id))
-            .or_else(|| app.covering_epic(view));
-        if covered.is_some() || view.is_some() {
+            .is_some();
+        if on_covered_task || app.current_epic_id().is_some() {
             orch.push(None, "open_orchestrator", "O", "orchestrator");
         }
         prepend(&mut spans, orch.spans);
