@@ -1780,6 +1780,14 @@ surface OrchestratorSessionPrompt {
         --     on another machine (OrchestratorClosesATask, D6), so it raises
         --     a waiting item for such a task instead;
         --   the epic's description, and its plan path when it has one;
+        --   the operator's rules for orchestrators (orchestrator-rules.allium:
+        --     WhatAnEpicOrchestratorLoads), read when the session starts, with
+        --     how to cite a rule (RulesAreCitedByFileAndLine), that it reads
+        --     them again with orchestrator-rules_read before each answer or
+        --     pass-on and in which order it checks (EachDecisionChecksTheRulesFresh,
+        --     APassOnSaysWhyNoRuleAnswered), that no rule lifts what it must
+        --     pass on (TheFloorIsFixed), and how a correction becomes a rule
+        --     change on the operator's yes (ToldHowToLearn);
         --   the answer line (orchestrators.allium: OrchestratorAnswerLine):
         --     what it may answer for the operator and what it must pass on,
         --     that an answer is a decision with a one-line reason, that a

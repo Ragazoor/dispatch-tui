@@ -1,0 +1,40 @@
+# 0004: Orchestrator rules change by proposal, not by repeated observation
+
+## Status
+
+Accepted, 2026-12-11 (hagen #99972, with the board-orchestrator design in yoko #99967).
+
+## Context
+
+Epic orchestrators answer agents' questions for the operator. The operator
+corrects them ("rule N covers this", "that should have come to me"), but each
+orchestrator kept the lesson only in its own epic. `docs/specs/orchestrator-rules.allium`
+gives every orchestrator one personal rules folder outside the repo. It needed a
+way to turn a correction into a rule.
+
+## Decision
+
+Every correction that would hold in another epic becomes a proposed rule change
+at once: the exact lines, the text they replace, and the file's path, raised as a
+waiting item. The orchestrator writes it with `orchestrator-rule_write` only on
+the operator's yes. A correction about one epic alone is an epic note. Before each
+answer or pass-on the orchestrator reads the rules again and names the rule that
+decided, so a needless question shows at once and is corrected in a word.
+
+Rejected:
+
+- **Observe, then propose after a repeat** (the operator-voice model). A voice rule
+  is guessed from an edit, so a repeat guards against noise. Here the operator
+  states the correction outright and approves the wording, so the count only
+  delays, and the first lesson is lost: the gap this work closes.
+- **A draft or probation stage for new rules.** The operator rejected it for the
+  board orchestrator as costing too much of their time.
+
+## Consequences
+
+- No observations file and no repeat count. The operator answers more proposals,
+  one per correction.
+- An orchestrator writes one place outside its own memory: the rules folder,
+  through one MCP tool. It still edits no file with a file tool.
+- The board orchestrator, when built, shares the folder, the citing and the
+  corrections; its spec cites `orchestrator-rules.allium`.

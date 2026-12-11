@@ -1577,7 +1577,16 @@ surface OrchestratorAnswerLine {
         -- rebases, approves or deletes nothing, and closes no epic. The one
         -- task it closes is one of its epic's that is no longer wanted
         -- (O19, OrchestratorClosesATask). It talks to agents and uses the
-        -- dispatch tools.
+        -- dispatch tools. The one file it changes is the operator's rules
+        -- folder, through orchestrator-rule_write and only on the operator's
+        -- yes (orchestrator-rules.allium: RuleWriteLandsInTheNamedFile).
+
+    @guarantee TheOperatorsRulesWidenMayAnswer
+        -- The operator's rules for orchestrators (orchestrator-rules.allium)
+        -- may widen MayAnswer; they never lift MustPassOn, which is checked
+        -- first and wins over any rule (TheFloorIsFixed). Before it answers
+        -- or passes on, it reads the rules again and names the rule that
+        -- decided, or none (EachDecisionChecksTheRulesFresh).
 
     @guidance
         -- A question passed on raises a WaitingItem with the question, what
@@ -1619,6 +1628,9 @@ surface OrchestratorPrompt {
         -- and the limit, and the trouble rules with their one retry (O10). It names
         -- tasks to the operator by agent name first (dispatch-prompt.allium:
         -- TasksAreNamedByTheirAgentName).
+        -- It carries the operator's rules for orchestrators, read when the
+        -- session starts (orchestrator-rules.allium:
+        -- OrchestratorRulesLoading).
 
     @guarantee ToldToCurateWhenDone
         -- O17, O18. The prompt carries the one sentence that tells a note

@@ -1,0 +1,323 @@
+-- allium: 3
+-- orchestrator-rules.allium
+--
+-- Scope: The operator's rules for orchestrators: a personal folder outside
+--        every repo that each epic orchestrator loads when its session
+--        starts and reads again before each decision, how it checks a
+--        question against the rules, and how a correction from the operator
+--        becomes a rule change.
+-- Includes: the folder's resolution and its files; what an epic
+--           orchestrator loads, in its prompt and through
+--           orchestrator-rules_read; how a rule is cited; the check before
+--           each answer or pass-on and the reason it gives; the two
+--           corrections and the rule change each leads to, written only on
+--           the operator's yes; the floor no rule can lift.
+-- Excludes: the rest of the orchestrator's prompt (orchestrators.allium:
+--           OrchestratorPrompt; dispatch-prompt.allium:
+--           OrchestratorSessionPrompt); the board orchestrator, which has no
+--           spec yet: board.md is only reserved for it, and its spec is to
+--           cite this one for the folder, the citing and the corrections;
+--           the operator's global rules (preferences.allium), which every
+--           session loads already; the content of any rule.
+--
+-- Design decisions (settled with the operator, 2026-12-11, hagen #99972;
+-- the learning model with yoko #99967, see docs/adr/0004):
+--   - One folder for every orchestrator role: general.md for all of them,
+--     epic.md for epic orchestrators, board.md reserved for the board
+--     orchestrator, and repos/<owner>__<repo>.md per repository, as the
+--     review folder names them (preference-review.allium). Like the review
+--     and voice folders it comes from the environment, else a fixed default
+--     that does not follow --data-dir.
+--   - An epic has no repository of its own, so an epic orchestrator loads
+--     the repo file of each repository its subtree's tasks use. A
+--     repository is named by its saved GitHub path (core/SavedRepoPath.
+--     github_path); one with none has no repo file.
+--   - The board reads the files and puts their text in the start prompt, so
+--     the rules are always loaded; orchestrator-rules_read returns the same
+--     text read again, and the orchestrator reads it before each decision,
+--     so the rules in force are the files', not its memory of them.
+--   - The text numbers each line of a file, so a rule is cited by file and
+--     line with its text quoted; a number alone shifts after an edit.
+--   - Every correction becomes a proposed change at once, with the exact
+--     lines, written only on the operator's yes. There is no observation
+--     stage and no repeat count: the operator states a correction outright
+--     and approves its wording, so waiting for a repeat only loses the
+--     first lesson. A correction that would not hold in another epic is an
+--     epic note, not a rule.
+--   - An orchestrator edits no file (O2). It writes the folder through one
+--     MCP tool, never with a file edit, so the write needs no permission
+--     prompt in an unattended session and the board owns where it lands.
+--   - A rule may widen what the orchestrator may answer. It never lifts what
+--     it must pass on (orchestrators.allium: MustPassOn), which stays in
+--     the prompt's fixed text and wins over any rule.
+
+use "./core.allium" as core
+
+------------------------------------------------------------
+-- Entities and Variants
+------------------------------------------------------------
+
+-- Which file of the folder a rule is in. board is reserved for the board
+-- orchestrator; no epic orchestrator writes it.
+enum RulesFile { general | epic | board | repo }
+
+-- What the operator said about how an orchestrator handled a question.
+enum CorrectionKind {
+    -- "rule N covers this": it passed on what a rule already answers.
+    rule_covers_it |
+    -- "that should have come to me": it answered what it should have
+    -- passed on.
+    should_have_come_to_me |
+    -- Any other correction that would hold in another epic.
+    other
+}
+
+-- A change to the rules an orchestrator proposed to the operator.
+entity RuleProposal {
+    orchestrator: core/Orchestrator
+    correction: CorrectionKind
+    file: RulesFile
+    -- The repository's GitHub path when file = repo, else absent.
+    github_path: String?
+    -- The text the change replaces, quoted exactly; absent for a new rule.
+    replaces: String?
+    -- The exact lines to write; empty removes the replaced text.
+    lines: String
+
+    stage: proposed | written | declined
+
+    transitions stage {
+        proposed -> written
+        proposed -> declined
+        terminal: written, declined
+    }
+
+    removes_a_rule: replaces != null and lines = ""
+}
+
+------------------------------------------------------------
+-- Config
+------------------------------------------------------------
+
+config {
+    -- Names the folder when set and not blank.
+    folder_env_var: String = "DISPATCH_ORCHESTRATOR_CONTEXT"
+    -- The folder otherwise, under the operator's home.
+    default_folder: String = "~/.local/share/dispatch/orchestrator-context"
+    general_file: String = "general.md"
+    epic_file: String = "epic.md"
+    board_file: String = "board.md"
+    repo_file_pattern: String = "repos/<owner>__<repo>.md"
+}
+
+------------------------------------------------------------
+-- Rules
+------------------------------------------------------------
+
+rule ProposeRuleChange {
+    when: OperatorCorrectedOrchestrator(orchestrator, correction, file, github_path?, replaces?, lines)
+
+    requires: file != board
+    requires: (file = repo) = (github_path != null)
+    -- Only a change to an existing rule may remove text.
+    requires: lines != "" or replaces != null
+
+    ensures: RuleProposal.created(
+        orchestrator: orchestrator,
+        correction: correction,
+        file: file,
+        github_path: github_path,
+        replaces: replaces,
+        lines: lines,
+        stage: proposed
+    )
+
+    @guidance
+        -- A correction reaches the orchestrator as an answer's typed text or
+        -- as a message in its session. It proposes the change at once:
+        --   rule_covers_it: clearer or wider wording of the rule cited, so
+        --     the next such question is answered;
+        --   should_have_come_to_me: narrower wording of the rule it
+        --     answered by, or the rule's removal; when it answered by no
+        --     rule but the fixed may-answer text, a new rule that sends such
+        --     questions to the operator;
+        --   other: a new rule or a change, as the correction says.
+        -- A correction that would not hold in another epic of the same
+        -- repositories is a note of this epic (epic-note_create), not a
+        -- proposal. The proposal is a waiting item
+        -- (orchestrators.allium: OrchestratorPassesOnToTheOperator): the
+        -- correction in the operator's words, the file's absolute path, the
+        -- text replaced and the exact lines, merged with a line the file
+        -- already holds when they say the same thing. Its options are to
+        -- write it or not; a typed answer may change the wording, and then
+        -- the operator's wording is what gets written.
+}
+
+rule OperatorApprovesRule {
+    when: OperatorApprovedRule(proposal)
+
+    requires: proposal.stage = proposed
+
+    ensures: proposal.stage = written
+    -- observable output; no rule listens
+    ensures: RulesFileWritten(file: proposal.file, github_path: proposal.github_path, replaces: proposal.replaces, lines: proposal.lines)
+
+    @guidance
+        -- The orchestrator writes the change with orchestrator-rule_write
+        -- once the yes reaches it, and only then.
+}
+
+rule OperatorDeclinesRule {
+    when: OperatorDeclinedRule(proposal)
+
+    requires: proposal.stage = proposed
+
+    ensures: proposal.stage = declined
+
+    @guidance
+        -- A declined change is dropped and the files stay as they were.
+}
+
+------------------------------------------------------------
+-- Invariants
+------------------------------------------------------------
+
+-- A repo file is named by a repository's GitHub path.
+invariant RepoRulesNameTheirRepository {
+    for proposal in RuleProposals:
+        (proposal.file = repo) = (proposal.github_path != null)
+}
+
+-- No epic orchestrator changes the board orchestrator's file.
+invariant BoardFileIsNotAnEpicOrchestratorsToChange {
+    for proposal in RuleProposals:
+        proposal.file != board
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+-- What an epic orchestrator is given of the folder and how it uses it.
+surface OrchestratorRulesLoading {
+    facing agent: core/DispatchedAgent
+
+    context orchestrator: core/Orchestrator
+
+    exposes:
+        orchestrator.epic.subtree_tasks
+
+    @guarantee FolderComesFromTheEnvironment
+        -- The folder is $DISPATCH_ORCHESTRATOR_CONTEXT of the board's
+        -- process when it is set and not blank, else the default under the
+        -- operator's home. It does not follow --data-dir. A variable that
+        -- names a missing folder does not fall back to the default.
+
+    @guarantee WhatAnEpicOrchestratorLoads
+        -- In this order, each that exists and holds more than blank lines:
+        -- general.md, epic.md, then the repo file of each repository the
+        -- epic's subtree tasks use, ordered by GitHub path. Each is headed by
+        -- its path relative to the folder, and each of its lines carries its
+        -- line number. board.md never loads for an epic orchestrator. A
+        -- repository with no saved GitHub path has no repo file. The text
+        -- names the folder's absolute path.
+
+    @guarantee NoFolderIsNormal
+        -- A missing folder, or one with none of the files, is not an error:
+        -- the text says the operator has no rules for orchestrators yet and
+        -- names the folder's path.
+
+    @guarantee ThePromptAndTheReadAgree
+        -- The start prompt, fresh or resumed, carries the text read when
+        -- the session starts (dispatch-prompt.allium: ThePromptsParts), and
+        -- orchestrator-rules_read returns the same text read at the call.
+        -- Where they differ, the read wins.
+
+    @guarantee RulesAreCitedByFileAndLine
+        -- A rule is one line of a file. The orchestrator cites it as
+        -- <file>:<line> with its text quoted, as in general.md:3 "Answer
+        -- wrap-up questions with rebase", never by number alone.
+
+    @guarantee EachDecisionChecksTheRulesFresh
+        -- Before it answers a question or passes one on, the orchestrator
+        -- reads the rules with orchestrator-rules_read, not from memory, and
+        -- checks in this order: MustPassOn first, which no rule lifts
+        -- (TheFloorIsFixed); then the rules; then the fixed may-answer text
+        -- (orchestrators.allium: MayAnswer). No rule covering a question is
+        -- not by itself a reason to pass it on. It names the rule that
+        -- decided, or none: in an answer's reason
+        -- (orchestrator-answer_record), and in a pass-on's tried
+        -- (waiting-item_create).
+
+    @guarantee APassOnSaysWhyNoRuleAnswered
+        -- An item it raises says why it was not answered: the MustPassOn
+        -- part that holds, or that no rule covers it, with the nearest rule
+        -- cited and why that rule does not apply. A needless question then
+        -- shows at once, and the operator corrects it in a word.
+
+    @guarantee TheFloorIsFixed
+        -- A rule may widen what the orchestrator may answer. Nothing in the
+        -- folder lifts MustPassOn: that list is fixed text of the prompt, it
+        -- comes after the rules, and the prompt says it wins over any rule.
+
+    @guarantee ToldHowToLearn
+        -- The prompt names the two one-word corrections and what each leads
+        -- to (ProposeRuleChange), says that every change is proposed as a
+        -- waiting item with the exact lines and written with
+        -- orchestrator-rule_write only after the operator's yes, and that a
+        -- correction about this epic alone is a note.
+}
+
+-- The operator's side of a proposal.
+surface RuleProposalApproval {
+    facing _: core/Operator
+
+    context proposal: RuleProposal
+
+    exposes:
+        proposal.file
+        proposal.github_path
+        proposal.replaces
+        proposal.lines
+
+    provides:
+        OperatorApprovedRule(proposal) when proposal.stage = proposed
+        OperatorDeclinedRule(proposal) when proposal.stage = proposed
+        OperatorCorrectedOrchestrator(orchestrator, correction, file, github_path?, replaces?, lines)
+
+    @guarantee ProposalsShowPathAndLines
+        -- Each proposal shows the file's absolute path, the text it
+        -- replaces and the exact lines to write, so the operator approves
+        -- what lands, not a summary.
+}
+
+-- The MCP side. Each tool is an epic orchestrator's own and refuses any
+-- other caller.
+surface OrchestratorRulesMcp {
+    facing _: core/McpClient
+
+    @guarantee ReadTheRules
+        -- orchestrator-rules_read, read-only and without arguments: the
+        -- calling orchestrator's rules text (WhatAnEpicOrchestratorLoads),
+        -- read now.
+
+    @guarantee RuleWriteLandsInTheNamedFile
+        -- orchestrator-rule_write(file, github_path?, lines, replaces?)
+        -- writes into general.md, epic.md or the repo file of github_path.
+        -- file board is refused. github_path is required for repo and
+        -- refused for the others; it must be the GitHub path of a
+        -- repository a task of the caller's epic subtree uses. Without
+        -- replaces the lines are appended as lines of their own, the folder
+        -- and the file created when missing, and empty lines are refused.
+        -- With replaces the text must occur exactly once in the file and is
+        -- replaced by the lines; empty lines remove it, and a line left
+        -- blank by the removal goes with it. No match or several are
+        -- refused and the file is left as it was. The reply names the
+        -- file's absolute path.
+
+    @guidance
+        -- The write is the operator's yes put into effect: the tool does not
+        -- check for the yes, the prompt rule does (ToldHowToLearn). No
+        -- tool runs git in the folder; it belongs to the operator
+        -- (preferences.allium: NeverCommitsInTheOperatorsFiles).
+}

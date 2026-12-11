@@ -17,7 +17,9 @@
 -- Excludes: task lifecycle (tasks.allium); dispatch and retry
 --           (dispatch.allium); the epic tools (epics.allium); the learnings
 --           tools (learnings.allium: LearningMcpTools); the work-package tools
---           (work-packages.allium); agent-to-agent messaging, which is Claude
+--           (work-packages.allium); the orchestrator rules tools,
+--           orchestrator-rules_read and orchestrator-rule_write
+--           (orchestrator-rules.allium: OrchestratorRulesMcp); agent-to-agent messaging, which is Claude
 --           Code's own ListAgents/SendMessage (agent-health.allium:
 --           HookPeerMessageSent).
 
