@@ -96,7 +96,7 @@ pub(in crate::sync) fn subscription_queries(
         // The orchestrator switches of the epics the caller holds and the
         // ready marks of the tasks they hold (core.allium:
         // EpicOrchestration, ReadyMark).
-        "SELECT * FROM visible_epic_orchestrations".to_string(),
+        "SELECT * FROM visible_host_orchestrations".to_string(),
         "SELECT * FROM visible_ready_marks".to_string(),
         // The orchestrators of those epics, every machine's
         // (core.allium: Orchestrator).

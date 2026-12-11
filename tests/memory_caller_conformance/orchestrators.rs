@@ -1,9 +1,12 @@
 use super::*;
 
+/// The machine whose switches these tests turn.
+const HOST: &str = "host-a";
+
 /// The switch and the ready mark, as the module and the twin keep them: the
 /// part of a row that is not a clock stamp.
 fn switch_of(rows: &SharedRows, epic: EpicId) -> Option<(String, i64)> {
-    rows.epic_orchestration(epic)
+    rows.epic_orchestration(epic, HOST)
         .map(|o| (o.start_rule, o.max_parallel))
 }
 
@@ -109,16 +112,39 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
 
         // Switch on, with the defaults, and the refusals.
         assert_eq!(
-            both!(switch_orchestrator_on(sub, none_rule, none_max)),
+            both!(switch_orchestrator_on(
+                sub,
+                HOST.to_string(),
+                none_rule,
+                none_max
+            )),
             None
         );
-        let below = both!(switch_orchestrator_on(root, none_rule, none_max))
-            .expect("an orchestrator below refuses");
+        let below = both!(switch_orchestrator_on(
+            root,
+            HOST.to_string(),
+            none_rule,
+            none_max
+        ))
+        .expect("an orchestrator below refuses");
         assert!(below.contains("below this one"), "{below}");
-        assert!(both!(switch_orchestrator_on(sub, none_rule, none_max)).is_some());
-        assert!(both!(switch_orchestrator_on(other, none_rule, Some(0_i64))).is_some());
+        assert!(both!(switch_orchestrator_on(
+            sub,
+            HOST.to_string(),
+            none_rule,
+            none_max
+        ))
+        .is_some());
         assert!(both!(switch_orchestrator_on(
             other,
+            HOST.to_string(),
+            none_rule,
+            Some(0_i64)
+        ))
+        .is_some());
+        assert!(both!(switch_orchestrator_on(
+            other,
+            HOST.to_string(),
             Some("sometimes".to_string()),
             none_max
         ))
@@ -130,23 +156,40 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
         assert_eq!(
             both!(change_orchestrator_settings(
                 sub,
+                HOST.to_string(),
                 Some("everything".to_string()),
                 Some(4_i64)
             )),
             None
         );
-        assert!(both!(change_orchestrator_settings(other, none_rule, Some(2_i64))).is_some());
+        assert!(both!(change_orchestrator_settings(
+            other,
+            HOST.to_string(),
+            none_rule,
+            Some(2_i64)
+        ))
+        .is_some());
         assert_eq!(switch_of(&rows_mem, sub), Some(("everything".into(), 4)));
         wait_for!(switch_of(&rows_real, sub) == Some(("everything".into(), 4)));
         // A limit of 0 sets it back to the default.
         assert_eq!(
-            both!(change_orchestrator_settings(sub, none_rule, Some(0_i64))),
+            both!(change_orchestrator_settings(
+                sub,
+                HOST.to_string(),
+                none_rule,
+                Some(0_i64)
+            )),
             None
         );
         assert_eq!(switch_of(&rows_mem, sub), Some(("everything".into(), 0)));
         wait_for!(switch_of(&rows_real, sub) == Some(("everything".into(), 0)));
         assert_eq!(
-            both!(change_orchestrator_settings(sub, none_rule, Some(4_i64))),
+            both!(change_orchestrator_settings(
+                sub,
+                HOST.to_string(),
+                none_rule,
+                Some(4_i64)
+            )),
             None
         );
         wait_for!(switch_of(&rows_real, sub) == Some(("everything".into(), 4)));
@@ -229,7 +272,12 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
 
         // A re-parent under an orchestrated epic switches the moved switch off.
         assert_eq!(
-            both!(switch_orchestrator_on(other, none_rule, none_max)),
+            both!(switch_orchestrator_on(
+                other,
+                HOST.to_string(),
+                none_rule,
+                none_max
+            )),
             None
         );
         wait_for!(switch_of(&rows_real, other).is_some());
@@ -243,15 +291,21 @@ fn memory_caller_keeps_orchestrators_and_ready_marks_like_the_real_module() {
         assert!(switch_of(&rows_mem, sub).is_some(), "the one above stays");
 
         // Switch off.
-        assert_eq!(both!(switch_orchestrator_off(sub)), None);
-        let off_again = both!(switch_orchestrator_off(sub)).expect("nothing to switch off");
+        assert_eq!(both!(switch_orchestrator_off(sub, HOST.to_string())), None);
+        let off_again =
+            both!(switch_orchestrator_off(sub, HOST.to_string())).expect("nothing to switch off");
         assert_eq!(off_again, format!("epic {} has no orchestrator", sub.0));
         assert_eq!(switch_of(&rows_mem, sub), None);
         wait_for!(switch_of(&rows_real, sub).is_none());
 
         // A delete takes the switch with the epic.
         assert_eq!(
-            both!(switch_orchestrator_on(doomed, none_rule, none_max)),
+            both!(switch_orchestrator_on(
+                doomed,
+                HOST.to_string(),
+                none_rule,
+                none_max
+            )),
             None
         );
         wait_for!(switch_of(&rows_real, doomed).is_some());
@@ -381,7 +435,12 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         let none_rule: Option<String> = None;
         let none_max: Option<i64> = None;
         assert_eq!(
-            both!(switch_orchestrator_on(epic, none_rule, none_max)),
+            both!(switch_orchestrator_on(
+                epic,
+                HOST.to_string(),
+                none_rule,
+                none_max
+            )),
             None
         );
         assert_eq!(both!(ensure_orchestrator(epic, host)), None);
@@ -470,7 +529,7 @@ fn memory_caller_runs_orchestrator_sessions_like_the_real_module() {
         assert_eq!(refused, "no orchestrator is named nobody");
 
         // The switch takes the row with it.
-        assert_eq!(both!(switch_orchestrator_off(epic)), None);
+        assert_eq!(both!(switch_orchestrator_off(epic, HOST.to_string())), None);
         assert!(rows_mem.orchestrators().is_empty());
         wait_for!(rows_real.orchestrators().is_empty());
     });
@@ -567,7 +626,13 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
         assert_eq!(epic, mem.create_epic(row).await.unwrap());
         wait_for!(rows_real.epic(epic).is_some());
         let none_rule: Option<String> = None;
-        both!(switch_orchestrator_on(epic, none_rule, Some(1_i64))).expect("switch on");
+        both!(switch_orchestrator_on(
+            epic,
+            HOST.to_string(),
+            none_rule,
+            Some(1_i64)
+        ))
+        .expect("switch on");
 
         let task_row = bindings::Task {
             created_by: identity.clone(),
@@ -614,6 +679,18 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
             "operator".to_string()
         ))
         .is_err());
+
+        // Each machine has its own switch (O20): host b switches the same
+        // epic on, and switching it off leaves host a's.
+        let none_max: Option<i64> = None;
+        both!(switch_orchestrator_on(epic, host_b, none_rule, none_max)).expect("host b's switch");
+        wait_for!(rows_real.epic_orchestration(epic, "host-b").is_some());
+        assert!(rows_mem.epic_orchestration(epic, "host-b").is_some());
+        both!(switch_orchestrator_off(epic, host_b)).expect("host b's switch off");
+        both!(switch_orchestrator_off(epic, host_b)).expect_err("host b has none left");
+        wait_for!(rows_real.epic_orchestration(epic, "host-b").is_none());
+        assert!(rows_mem.epic_orchestration(epic, "host-a").is_some());
+        assert!(rows_real.epic_orchestration(epic, "host-a").is_some());
 
         // A failed request gives the slot back.
         let (r_req, m_req) = (DispatchRequestId(r_ids[0]), DispatchRequestId(m_ids[0]));
@@ -785,7 +862,13 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         let host = "host-a".to_string();
         let none_rule: Option<String> = None;
         let none_max: Option<i64> = None;
-        both!(switch_orchestrator_on(epic, none_rule, none_max)).expect("switch on");
+        both!(switch_orchestrator_on(
+            epic,
+            HOST.to_string(),
+            none_rule,
+            none_max
+        ))
+        .expect("switch on");
         both!(ensure_orchestrator(epic, host)).expect("ensure");
         wait_for!(!rows_real.orchestrators().is_empty());
         let (o_real, o_mem) = (
@@ -1382,7 +1465,7 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         assert_eq!(expected.2.len(), 3, "{:?}", expected.2);
         wait_for!(memory_of(&rows_real, epic) == expected);
 
-        both!(switch_orchestrator_off(epic)).expect("off");
+        both!(switch_orchestrator_off(epic, HOST.to_string())).expect("off");
         assert!(memory_of(&rows_mem, epic).2.iter().all(|i| !i.2));
         wait_for!(memory_of(&rows_real, epic) == memory_of(&rows_mem, epic));
 
@@ -1509,7 +1592,12 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
         let none_rule: Option<String> = None;
         let none_max: Option<i64> = None;
         assert_eq!(
-            both!(switch_orchestrator_on(above, none_rule, none_max)),
+            both!(switch_orchestrator_on(
+                above,
+                HOST.to_string(),
+                none_rule,
+                none_max
+            )),
             None
         );
 
@@ -1521,6 +1609,7 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
             kind: "on".into(),
             start_rule: Some("everything".into()),
             max_parallel: Some(2),
+            host: HOST.into(),
         });
         let title_of = |rows: &SharedRows, id: EpicId| rows.epic(id).map(|e| e.title);
         let grouped =

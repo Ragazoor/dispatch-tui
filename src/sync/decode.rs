@@ -698,24 +698,25 @@ pub fn feed_request(row: &bindings::FeedRequest) -> Decoded<FeedRequest> {
 // Orchestration (orchestrators.allium, step 1's rows)
 // ---------------------------------------------------------------------------
 
-/// The store's `epic_orchestrations` row. `max_parallel` 0 is absence: the
+/// The store's `host_orchestrations` row. `max_parallel` 0 is absence: the
 /// epic follows the default limit. An unknown start rule refuses the row.
 pub fn epic_orchestration(
-    row: &bindings::EpicOrchestration,
+    row: &bindings::HostOrchestration,
 ) -> Decoded<crate::models::EpicOrchestration> {
-    const T: &str = "epic_orchestrations";
+    const T: &str = "host_orchestrations";
     let start_rule = crate::models::StartRule::parse(&row.start_rule).ok_or_else(|| {
         DecodeError::new(
             T,
-            row.epic_id,
+            row.id,
             format!("unknown start rule {:?}", row.start_rule),
         )
     })?;
     Ok(crate::models::EpicOrchestration {
         epic_id: EpicId(row.epic_id),
+        host: row.host.clone(),
         start_rule,
         max_parallel: id(row.max_parallel),
-        switched_on_at: required_timestamp(T, row.epic_id, "switched_on_at", &row.switched_on_at)?,
+        switched_on_at: required_timestamp(T, row.id, "switched_on_at", &row.switched_on_at)?,
     })
 }
 
@@ -781,6 +782,7 @@ pub fn epic_note(row: &bindings::EpicNote) -> Decoded<crate::models::EpicNote> {
     Ok(crate::models::EpicNote {
         id: row.id,
         epic_id: EpicId(row.epic_id),
+        host: row.host.clone(),
         text: row.text.clone(),
         done: row.done,
         written_at: required_timestamp(T, row.id, "written_at", &row.written_at)?,

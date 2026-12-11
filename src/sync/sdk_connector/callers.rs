@@ -260,34 +260,40 @@ impl ReducerCaller for SdkReducerCaller {
     async fn switch_orchestrator_on(
         &self,
         epic: EpicId,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "switching the orchestrator on",
-            switch_orchestrator_on_then(epic.0, start_rule, max_parallel)
+            switch_orchestrator_on_then(epic.0, host, start_rule, max_parallel)
         )
     }
 
     async fn change_orchestrator_settings(
         &self,
         epic: EpicId,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "the orchestrator settings",
-            change_orchestrator_settings_then(epic.0, start_rule, max_parallel)
+            change_orchestrator_settings_then(epic.0, host, start_rule, max_parallel)
         )
     }
 
-    async fn switch_orchestrator_off(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
+    async fn switch_orchestrator_off(
+        &self,
+        epic: EpicId,
+        host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
         answered_call!(
             self,
             "switching the orchestrator off",
-            switch_orchestrator_off_then(epic.0)
+            switch_orchestrator_off_then(epic.0, host)
         )
     }
 

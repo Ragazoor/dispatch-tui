@@ -398,7 +398,7 @@ pub(super) async fn handle_epic_update(
             match crate::store::switches_a_move_turns_off(&*state.db, parsed.epic_id, new_parent)
                 .await
             {
-                Ok(moved) => moved,
+                Ok(off) => off,
                 Err(e) => {
                     return JsonRpcResponse::err(
                         id,
@@ -408,7 +408,7 @@ pub(super) async fn handle_epic_update(
                 }
             }
         }
-        None => None,
+        None => Vec::new(),
     };
 
     let params = epic_fields(&parsed);
@@ -426,11 +426,9 @@ pub(super) async fn handle_epic_update(
     state.notify_epic_changed(epic_id);
     let epic_ref = super::types::epic_ref(state, epic_id).await;
     let mut text = format!("{epic_ref} updated ({})", field_names.join(", "));
-    if let Some((above, off)) = moved {
-        for line in crate::store::switched_off_lines(above, &off) {
-            text.push('\n');
-            text.push_str(&line);
-        }
+    for line in crate::store::switched_off_lines(&moved) {
+        text.push('\n');
+        text.push_str(&line);
     }
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }

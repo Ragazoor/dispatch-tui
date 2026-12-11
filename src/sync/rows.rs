@@ -101,7 +101,7 @@ pub struct PollOwnerRow {
 #[derive(Default)]
 pub struct OrchestratorTickRows {
     pub unreadable: Vec<crate::models::UnreadableRow>,
-    pub orchestrations: Vec<bindings::EpicOrchestration>,
+    pub orchestrations: Vec<bindings::HostOrchestration>,
     pub orchestrators: Vec<bindings::Orchestrator>,
     pub epics: Vec<Epic>,
     pub tasks_with_epic: Vec<Task>,
@@ -200,9 +200,10 @@ struct Rows {
     /// `core.allium: Bookmark`. Arrive scoped to this person by the
     /// `own_bookmarks` view, so nothing here filters by subscriber.
     bookmarks: BTreeMap<String, bindings::Bookmark>,
-    /// `core.allium: EpicOrchestration`, keyed by epic. Arrive scoped to the
-    /// epics this person holds by the `visible_epic_orchestrations` view.
-    epic_orchestrations: BTreeMap<i64, bindings::EpicOrchestration>,
+    /// `core.allium: EpicOrchestration`, every machine's, keyed by row id.
+    /// Arrive scoped to the epics this person holds by the
+    /// `visible_host_orchestrations` view.
+    epic_orchestrations: BTreeMap<i64, bindings::HostOrchestration>,
     /// `core.allium: ReadyMark`, keyed by task. Arrive scoped to the tasks
     /// this person holds by the `visible_ready_marks` view.
     ready_marks: BTreeMap<i64, bindings::ReadyMark>,
@@ -870,31 +871,41 @@ impl SharedRows {
         self.write(|rows| rows.bookmarks.remove(&id).is_some());
     }
 
-    pub fn upsert_epic_orchestration(&self, row: &bindings::EpicOrchestration) {
+    pub fn upsert_epic_orchestration(&self, row: &bindings::HostOrchestration) {
         self.upsert_raw(
             row_kind::EPIC_ORCHESTRATION,
-            row.epic_id,
+            row.id,
             row,
             decode::epic_orchestration(row),
             |rows| &mut rows.epic_orchestrations,
         );
     }
 
-    pub fn remove_epic_orchestration(&self, epic: EpicId) {
+    /// Removes the switch row `id`.
+    pub fn remove_epic_orchestration(&self, id: i64) {
         self.write(|rows| {
-            let unmarked = rows.unmark_unreadable(row_kind::EPIC_ORCHESTRATION, epic.0);
-            rows.epic_orchestrations.remove(&epic.0).is_some() || unmarked
+            let unmarked = rows.unmark_unreadable(row_kind::EPIC_ORCHESTRATION, id);
+            rows.epic_orchestrations.remove(&id).is_some() || unmarked
         });
     }
 
-    /// Every orchestrator switch this subscription holds.
-    pub fn epic_orchestrations(&self) -> Vec<bindings::EpicOrchestration> {
+    /// Every machine's orchestrator switches this subscription holds.
+    pub fn epic_orchestrations(&self) -> Vec<bindings::HostOrchestration> {
         self.read(|rows| rows.epic_orchestrations.values().cloned().collect())
     }
 
-    /// The orchestrator switch on `epic` (`core.allium: EpicOrchestration`).
-    pub fn epic_orchestration(&self, epic: EpicId) -> Option<bindings::EpicOrchestration> {
-        self.read(|rows| rows.epic_orchestrations.get(&epic.0).cloned())
+    /// `host`'s orchestrator switch on `epic` (`core.allium: EpicOrchestration`).
+    pub fn epic_orchestration(
+        &self,
+        epic: EpicId,
+        host: &str,
+    ) -> Option<bindings::HostOrchestration> {
+        self.read(|rows| {
+            rows.epic_orchestrations
+                .values()
+                .find(|o| o.epic_id == epic.0 && o.host == host)
+                .cloned()
+        })
     }
 
     pub fn upsert_ready_mark(&self, row: &bindings::ReadyMark) {
@@ -1432,10 +1443,10 @@ impl SharedRows {
         self.write(|rows| remove_if_held(&mut rows.bookmarks, &old.id, old));
     }
 
-    pub fn retire_epic_orchestration(&self, old: &bindings::EpicOrchestration) {
+    pub fn retire_epic_orchestration(&self, old: &bindings::HostOrchestration) {
         self.write(|rows| {
-            let unmarked = rows.retire_unreadable(row_kind::EPIC_ORCHESTRATION, old.epic_id, old);
-            remove_if_held(&mut rows.epic_orchestrations, &old.epic_id, old) || unmarked
+            let unmarked = rows.retire_unreadable(row_kind::EPIC_ORCHESTRATION, old.id, old);
+            remove_if_held(&mut rows.epic_orchestrations, &old.id, old) || unmarked
         });
     }
 

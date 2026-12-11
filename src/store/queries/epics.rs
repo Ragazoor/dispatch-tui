@@ -31,7 +31,7 @@ impl super::super::EpicRead for Store {
         &self,
         id: EpicId,
     ) -> Result<Option<crate::models::EpicOrchestration>> {
-        let Some(row) = self.rows.epic_orchestration(id) else {
+        let Some(row) = self.rows.epic_orchestration(id, &self.host) else {
             return Ok(None);
         };
         crate::sync::decode::epic_orchestration(&row)
@@ -165,7 +165,7 @@ impl super::super::EpicCrud for Store {
                 id,
                 encode::epic_patch(patch),
                 group_by_repo,
-                switch.map(encode::switch_change),
+                switch.map(|change| encode::switch_change(change, &self.host)),
             )
             .await?
             .applied()
@@ -178,7 +178,12 @@ impl super::super::EpicCrud for Store {
         max_parallel: Option<i64>,
     ) -> Result<()> {
         self.caller
-            .switch_orchestrator_on(id, start_rule.map(|r| r.as_str().to_string()), max_parallel)
+            .switch_orchestrator_on(
+                id,
+                self.host.clone(),
+                start_rule.map(|r| r.as_str().to_string()),
+                max_parallel,
+            )
             .await?
             .applied()
     }
@@ -192,6 +197,7 @@ impl super::super::EpicCrud for Store {
         self.caller
             .change_orchestrator_settings(
                 id,
+                self.host.clone(),
                 start_rule.map(|r| r.as_str().to_string()),
                 max_parallel,
             )
@@ -200,6 +206,9 @@ impl super::super::EpicCrud for Store {
     }
 
     async fn switch_orchestrator_off(&self, id: EpicId) -> Result<()> {
-        self.caller.switch_orchestrator_off(id).await?.applied()
+        self.caller
+            .switch_orchestrator_off(id, self.host.clone())
+            .await?
+            .applied()
     }
 }

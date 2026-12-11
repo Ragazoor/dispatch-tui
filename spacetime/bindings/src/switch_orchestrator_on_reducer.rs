@@ -8,6 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct SwitchOrchestratorOnArgs {
     pub epic_id: i64,
+    pub host: String,
     pub start_rule: Option<String>,
     pub max_parallel: Option<i64>,
 }
@@ -16,6 +17,7 @@ impl From<SwitchOrchestratorOnArgs> for super::Reducer {
     fn from(args: SwitchOrchestratorOnArgs) -> Self {
         Self::SwitchOrchestratorOn {
             epic_id: args.epic_id,
+            host: args.host,
             start_rule: args.start_rule,
             max_parallel: args.max_parallel,
         }
@@ -40,10 +42,11 @@ pub trait switch_orchestrator_on {
     fn switch_orchestrator_on(
         &self,
         epic_id: i64,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> __sdk::Result<()> {
-        self.switch_orchestrator_on_then(epic_id, start_rule, max_parallel, |_, _| {})
+        self.switch_orchestrator_on_then(epic_id, host, start_rule, max_parallel, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `switch_orchestrator_on` to run as soon as possible,
@@ -55,6 +58,7 @@ pub trait switch_orchestrator_on {
     fn switch_orchestrator_on_then(
         &self,
         epic_id: i64,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
 
@@ -68,6 +72,7 @@ impl switch_orchestrator_on for super::RemoteReducers {
     fn switch_orchestrator_on_then(
         &self,
         epic_id: i64,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
 
@@ -78,6 +83,7 @@ impl switch_orchestrator_on for super::RemoteReducers {
         self.imp.invoke_reducer_with_callback(
             SwitchOrchestratorOnArgs {
                 epic_id,
+                host,
                 start_rule,
                 max_parallel,
             },

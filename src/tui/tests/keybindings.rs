@@ -214,6 +214,7 @@ fn app_for(binding: &KeyBinding) -> App {
                     crate::models::OrchestrationBoard {
                         orchestrations: vec![crate::models::EpicOrchestration {
                             epic_id: EpicId(10),
+                            host: "here".into(),
                             start_rule: crate::models::StartRule::MarkedOnly,
                             max_parallel: None,
                             switched_on_at: chrono::Utc::now(),

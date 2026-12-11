@@ -129,11 +129,11 @@ impl MemoryReducerCaller {
 
     /// Mirrors the module's `delete_orchestrators_of`, called with the
     /// switch's delete.
-    pub(super) fn delete_orchestrators_of(&self, tables: &mut Tables, epic_id: i64) {
+    pub(super) fn delete_orchestrators_of(&self, tables: &mut Tables, epic_id: i64, host: &str) {
         let ids: Vec<i64> = tables
             .orchestrators
             .values()
-            .filter(|o| o.epic_id == epic_id)
+            .filter(|o| o.epic_id == epic_id && o.host == host)
             .map(|o| o.id)
             .collect();
         for id in ids {

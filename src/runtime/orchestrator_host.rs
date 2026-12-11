@@ -937,10 +937,11 @@ impl OrchestratorHost {
             db.list_repo_github_paths()
         );
         let github_paths = crate::dispatch::subtree_github_paths(epic.id, epics, tasks, &github);
+        let here = db.host_id();
         crate::dispatch::OrchestratorMemory {
-            notes,
-            open_items,
-            log,
+            notes: notes.into_iter().filter(|n| n.host == here).collect(),
+            open_items: open_items.into_iter().filter(|i| i.host == here).collect(),
+            log: log.into_iter().filter(|e| e.host == here).collect(),
             rules: crate::dispatch::epic_orchestrator_rules_text(&self.rules_folder, &github_paths),
         }
     }
@@ -958,6 +959,7 @@ mod tests {
     fn switch(epic: i64) -> EpicOrchestration {
         EpicOrchestration {
             epic_id: EpicId(epic),
+            host: HOST.into(),
             start_rule: StartRule::MarkedOnly,
             max_parallel: None,
             switched_on_at: chrono::Utc::now(),

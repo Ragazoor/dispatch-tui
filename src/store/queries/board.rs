@@ -40,11 +40,12 @@ impl crate::store::BoardReads for Store {
     async fn orchestration_board(&self) -> crate::models::OrchestrationBoard {
         use super::decoded;
         use crate::sync::decode;
+        let here = |host: &str| host == self.host;
         let open = self
             .rows
             .waiting_items()
             .into_iter()
-            .filter(|i| i.resolved_at.is_empty())
+            .filter(|i| i.resolved_at.is_empty() && here(&i.host))
             .collect();
         // Newest first, cut per epic before anything is decoded: the log
         // only grows, the board shows the newest few.
@@ -54,6 +55,7 @@ impl crate::store::BoardReads for Store {
             .orchestrator_log()
             .into_iter()
             .rev()
+            .filter(|e| here(&e.host))
             .filter(|e| {
                 let n = shown.entry(e.epic_id).or_default();
                 *n += 1;
@@ -61,7 +63,14 @@ impl crate::store::BoardReads for Store {
             })
             .collect();
         crate::models::OrchestrationBoard {
-            orchestrations: decoded(self.rows.epic_orchestrations(), decode::epic_orchestration),
+            orchestrations: decoded(
+                self.rows
+                    .epic_orchestrations()
+                    .into_iter()
+                    .filter(|o| here(&o.host))
+                    .collect(),
+                decode::epic_orchestration,
+            ),
             orchestrators: decoded(self.rows.orchestrators(), decode::orchestrator),
             open_items: decoded(open, decode::waiting_item),
             log: decoded(newest, decode::orchestrator_log_entry),

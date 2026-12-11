@@ -64,6 +64,7 @@ pub mod filter_preset_type;
 pub mod flatten_epic_reducer;
 pub mod handed_out_agent_name_type;
 pub mod handed_out_agent_names_table;
+pub mod host_orchestration_type;
 pub mod host_type;
 pub mod hosts_table;
 pub mod ingest_feed_reducer;
@@ -212,8 +213,8 @@ pub mod user_profiles_table;
 pub mod visible_agents_table;
 pub mod visible_dispatch_requests_table;
 pub mod visible_epic_notes_table;
-pub mod visible_epic_orchestrations_table;
 pub mod visible_feed_requests_table;
+pub mod visible_host_orchestrations_table;
 pub mod visible_learning_retrievals_table;
 pub mod visible_learning_verdicts_table;
 pub mod visible_learnings_table;
@@ -294,6 +295,7 @@ pub use filter_preset_type::FilterPreset;
 pub use flatten_epic_reducer::flatten_epic;
 pub use handed_out_agent_name_type::HandedOutAgentName;
 pub use handed_out_agent_names_table::*;
+pub use host_orchestration_type::HostOrchestration;
 pub use host_type::Host;
 pub use hosts_table::*;
 pub use ingest_feed_reducer::ingest_feed;
@@ -442,8 +444,8 @@ pub use user_profiles_table::*;
 pub use visible_agents_table::*;
 pub use visible_dispatch_requests_table::*;
 pub use visible_epic_notes_table::*;
-pub use visible_epic_orchestrations_table::*;
 pub use visible_feed_requests_table::*;
+pub use visible_host_orchestrations_table::*;
 pub use visible_learning_retrievals_table::*;
 pub use visible_learning_verdicts_table::*;
 pub use visible_learnings_table::*;
@@ -511,6 +513,7 @@ pub enum Reducer {
     },
     ChangeOrchestratorSettings {
         epic_id: i64,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     },
@@ -983,9 +986,11 @@ pub enum Reducer {
     },
     SwitchOrchestratorOff {
         epic_id: i64,
+        host: String,
     },
     SwitchOrchestratorOn {
         epic_id: i64,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     },
@@ -1240,10 +1245,12 @@ Reducer::BatchDelete{
 }),
             Reducer::ChangeOrchestratorSettings{
                 epic_id,
+                host,
                 start_rule,
                 max_parallel,
 }             => __sats::bsatn::to_vec(&change_orchestrator_settings_reducer::ChangeOrchestratorSettingsArgs {
                 epic_id: epic_id.clone(),
+                host: host.clone(),
                 start_rule: start_rule.clone(),
                 max_parallel: max_parallel.clone(),
 }),
@@ -2072,15 +2079,19 @@ Reducer::RaiseOrchestratorDownItem{
 }),
             Reducer::SwitchOrchestratorOff{
                 epic_id,
+                host,
 }             => __sats::bsatn::to_vec(&switch_orchestrator_off_reducer::SwitchOrchestratorOffArgs {
                 epic_id: epic_id.clone(),
+                host: host.clone(),
 }),
             Reducer::SwitchOrchestratorOn{
                 epic_id,
+                host,
                 start_rule,
                 max_parallel,
 }             => __sats::bsatn::to_vec(&switch_orchestrator_on_reducer::SwitchOrchestratorOnArgs {
                 epic_id: epic_id.clone(),
+                host: host.clone(),
                 start_rule: start_rule.clone(),
                 max_parallel: max_parallel.clone(),
 }),
@@ -2181,8 +2192,8 @@ pub struct DbUpdate {
     visible_agents: __sdk::TableUpdate<Agent>,
     visible_dispatch_requests: __sdk::TableUpdate<DispatchRequest>,
     visible_epic_notes: __sdk::TableUpdate<EpicNote>,
-    visible_epic_orchestrations: __sdk::TableUpdate<EpicOrchestration>,
     visible_feed_requests: __sdk::TableUpdate<FeedRequest>,
+    visible_host_orchestrations: __sdk::TableUpdate<HostOrchestration>,
     visible_learning_retrievals: __sdk::TableUpdate<LearningRetrieval>,
     visible_learning_verdicts: __sdk::TableUpdate<LearningVerdict>,
     visible_learnings: __sdk::TableUpdate<Learning>,
@@ -2261,11 +2272,11 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "visible_epic_notes" => db_update
                     .visible_epic_notes
                     .append(visible_epic_notes_table::parse_table_update(table_update)?),
-                "visible_epic_orchestrations" => db_update.visible_epic_orchestrations.append(
-                    visible_epic_orchestrations_table::parse_table_update(table_update)?,
-                ),
                 "visible_feed_requests" => db_update.visible_feed_requests.append(
                     visible_feed_requests_table::parse_table_update(table_update)?,
+                ),
+                "visible_host_orchestrations" => db_update.visible_host_orchestrations.append(
+                    visible_host_orchestrations_table::parse_table_update(table_update)?,
                 ),
                 "visible_learning_retrievals" => db_update.visible_learning_retrievals.append(
                     visible_learning_retrievals_table::parse_table_update(table_update)?,
@@ -2380,13 +2391,13 @@ impl __sdk::DbUpdate for DbUpdate {
         );
         diff.visible_epic_notes =
             cache.apply_diff_to_table::<EpicNote>("visible_epic_notes", &self.visible_epic_notes);
-        diff.visible_epic_orchestrations = cache.apply_diff_to_table::<EpicOrchestration>(
-            "visible_epic_orchestrations",
-            &self.visible_epic_orchestrations,
-        );
         diff.visible_feed_requests = cache.apply_diff_to_table::<FeedRequest>(
             "visible_feed_requests",
             &self.visible_feed_requests,
+        );
+        diff.visible_host_orchestrations = cache.apply_diff_to_table::<HostOrchestration>(
+            "visible_host_orchestrations",
+            &self.visible_host_orchestrations,
         );
         diff.visible_learning_retrievals = cache.apply_diff_to_table::<LearningRetrieval>(
             "visible_learning_retrievals",
@@ -2496,11 +2507,11 @@ impl __sdk::DbUpdate for DbUpdate {
                 "visible_epic_notes" => db_update
                     .visible_epic_notes
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "visible_epic_orchestrations" => db_update
-                    .visible_epic_orchestrations
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "visible_feed_requests" => db_update
                     .visible_feed_requests
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "visible_host_orchestrations" => db_update
+                    .visible_host_orchestrations
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "visible_learning_retrievals" => db_update
                     .visible_learning_retrievals
@@ -2611,11 +2622,11 @@ impl __sdk::DbUpdate for DbUpdate {
                 "visible_epic_notes" => db_update
                     .visible_epic_notes
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "visible_epic_orchestrations" => db_update
-                    .visible_epic_orchestrations
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "visible_feed_requests" => db_update
                     .visible_feed_requests
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "visible_host_orchestrations" => db_update
+                    .visible_host_orchestrations
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "visible_learning_retrievals" => db_update
                     .visible_learning_retrievals
@@ -2690,8 +2701,8 @@ pub struct AppliedDiff<'r> {
     visible_agents: __sdk::TableAppliedDiff<'r, Agent>,
     visible_dispatch_requests: __sdk::TableAppliedDiff<'r, DispatchRequest>,
     visible_epic_notes: __sdk::TableAppliedDiff<'r, EpicNote>,
-    visible_epic_orchestrations: __sdk::TableAppliedDiff<'r, EpicOrchestration>,
     visible_feed_requests: __sdk::TableAppliedDiff<'r, FeedRequest>,
+    visible_host_orchestrations: __sdk::TableAppliedDiff<'r, HostOrchestration>,
     visible_learning_retrievals: __sdk::TableAppliedDiff<'r, LearningRetrieval>,
     visible_learning_verdicts: __sdk::TableAppliedDiff<'r, LearningVerdict>,
     visible_learnings: __sdk::TableAppliedDiff<'r, Learning>,
@@ -2785,14 +2796,14 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             &self.visible_epic_notes,
             event,
         );
-        callbacks.invoke_table_row_callbacks::<EpicOrchestration>(
-            "visible_epic_orchestrations",
-            &self.visible_epic_orchestrations,
-            event,
-        );
         callbacks.invoke_table_row_callbacks::<FeedRequest>(
             "visible_feed_requests",
             &self.visible_feed_requests,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<HostOrchestration>(
+            "visible_host_orchestrations",
+            &self.visible_host_orchestrations,
             event,
         );
         callbacks.invoke_table_row_callbacks::<LearningRetrieval>(
@@ -3539,8 +3550,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         visible_agents_table::register_table(client_cache);
         visible_dispatch_requests_table::register_table(client_cache);
         visible_epic_notes_table::register_table(client_cache);
-        visible_epic_orchestrations_table::register_table(client_cache);
         visible_feed_requests_table::register_table(client_cache);
+        visible_host_orchestrations_table::register_table(client_cache);
         visible_learning_retrievals_table::register_table(client_cache);
         visible_learning_verdicts_table::register_table(client_cache);
         visible_learnings_table::register_table(client_cache);
@@ -3575,8 +3586,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "visible_agents",
         "visible_dispatch_requests",
         "visible_epic_notes",
-        "visible_epic_orchestrations",
         "visible_feed_requests",
+        "visible_host_orchestrations",
         "visible_learning_retrievals",
         "visible_learning_verdicts",
         "visible_learnings",

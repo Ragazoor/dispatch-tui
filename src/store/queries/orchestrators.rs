@@ -53,7 +53,13 @@ impl super::super::OrchestratorStore for Store {
             return OrchestratorTickReads::Held(rows.unreadable);
         }
         OrchestratorTickReads::Ready(Box::new(OrchestratorTickInputs {
-            orchestrations: decoded(rows.orchestrations, crate::sync::decode::epic_orchestration),
+            orchestrations: decoded(
+                rows.orchestrations
+                    .into_iter()
+                    .filter(|o| o.host == self.host)
+                    .collect(),
+                crate::sync::decode::epic_orchestration,
+            ),
             orchestrators: decoded(rows.orchestrators, crate::sync::decode::orchestrator),
             epics: rows.epics,
             tasks: rows.tasks_with_epic,
@@ -62,7 +68,10 @@ impl super::super::OrchestratorStore for Store {
             ready: rows.ready_task_ids.into_iter().collect(),
             changes: decoded(rows.task_changes, crate::sync::decode::task_change),
             log: by_epic(decoded(
-                rows.orchestrator_log,
+                rows.orchestrator_log
+                    .into_iter()
+                    .filter(|e| e.host == self.host)
+                    .collect(),
                 crate::sync::decode::orchestrator_log_entry,
             )),
             requests: rows.dispatch_requests,

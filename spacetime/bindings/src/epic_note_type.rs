@@ -12,6 +12,7 @@ pub struct EpicNote {
     pub text: String,
     pub done: bool,
     pub written_at: String,
+    pub host: String,
 }
 
 impl __sdk::InModule for EpicNote {
@@ -27,6 +28,7 @@ pub struct EpicNoteCols {
     pub text: __sdk::__query_builder::Col<EpicNote, String>,
     pub done: __sdk::__query_builder::Col<EpicNote, bool>,
     pub written_at: __sdk::__query_builder::Col<EpicNote, String>,
+    pub host: __sdk::__query_builder::Col<EpicNote, String>,
 }
 
 impl __sdk::__query_builder::HasCols for EpicNote {
@@ -38,6 +40,7 @@ impl __sdk::__query_builder::HasCols for EpicNote {
             text: __sdk::__query_builder::Col::new(table_name, "text"),
             done: __sdk::__query_builder::Col::new(table_name, "done"),
             written_at: __sdk::__query_builder::Col::new(table_name, "written_at"),
+            host: __sdk::__query_builder::Col::new(table_name, "host"),
         }
     }
 }

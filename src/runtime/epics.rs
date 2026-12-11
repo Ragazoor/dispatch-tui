@@ -202,13 +202,11 @@ impl TuiRuntime {
             .ok()
             .flatten()
             .map(|e| e.parent_epic_id);
-        if let Some((above, off)) = moved.filter(|(_, off)| !off.is_empty()) {
-            if landed == Some(new_parent) && landed != before {
-                let lines = crate::store::switched_off_lines(above, &off);
-                app.update(Message::System(
-                    crate::tui::messages::SystemMessage::StatusInfo(lines.join(" ")),
-                ));
-            }
+        if !moved.is_empty() && landed == Some(new_parent) && landed != before {
+            let lines = crate::store::switched_off_lines(&moved);
+            app.update(Message::System(
+                crate::tui::messages::SystemMessage::StatusInfo(lines.join(" ")),
+            ));
         }
         // Refresh so the board reflects the new hierarchy.
         self.exec_refresh_epics_from_db(app).await;

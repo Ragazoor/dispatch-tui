@@ -1209,6 +1209,7 @@ fn orchestration(
 ) -> crate::models::EpicOrchestration {
     crate::models::EpicOrchestration {
         epic_id: crate::models::EpicId(1),
+        host: "host-a".into(),
         start_rule: rule,
         max_parallel: limit,
         switched_on_at: chrono::Utc::now(),
@@ -1481,6 +1482,7 @@ fn every_epic_value_the_editor_writes_parses_back_cleanly() {
         for limit in [None, Some(2)] {
             let switch = crate::models::EpicOrchestration {
                 epic_id: base.id,
+                host: "host-a".into(),
                 start_rule: *rule,
                 max_parallel: limit,
                 switched_on_at: chrono::Utc::now(),

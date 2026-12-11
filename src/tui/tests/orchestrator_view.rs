@@ -17,6 +17,7 @@ const HERE: &str = "here";
 pub(super) fn switch(epic: i64) -> EpicOrchestration {
     EpicOrchestration {
         epic_id: EpicId(epic),
+        host: HERE.into(),
         start_rule: StartRule::MarkedOnly,
         max_parallel: None,
         switched_on_at: chrono::Utc::now(),

@@ -765,35 +765,59 @@ async fn covering_walk(
     Ok(None)
 }
 
+/// A switch an epic move turns off: the epic above with its machine's
+/// switch, and the switched-off epic with its title.
+pub type SwitchedOff = (EpicId, EpicId, String);
+
 /// `epics.allium: ReparentingKeepsOneOrchestratorOnAPath`, read before the
-/// move: the epic whose switch covers `new_parent`, with the switched-on
-/// epics of the moved subtree (`epic` included), which the move turns off.
-/// `None` when nothing covers `new_parent`.
+/// move: every machine's switch in the moved subtree (`epic` included) whose
+/// machine also has one on `new_parent` or above it. Finding none says so
+/// only from complete rows; otherwise it is a [`RowsIncomplete`] error.
 pub async fn switches_a_move_turns_off(
     db: &dyn TaskReadStore,
     epic: EpicId,
     new_parent: Option<EpicId>,
-) -> Result<Option<(EpicId, Vec<(EpicId, String)>)>> {
-    let Some((above, _)) = covering(db, new_parent).await? else {
-        return Ok(None);
+) -> Result<Vec<SwitchedOff>> {
+    let Some(new_parent) = new_parent else {
+        return Ok(Vec::new());
     };
-    let epics = db.list_epics().await;
+    let ((epics, switches), complete) = read_whole(db, async {
+        tokio::join!(db.list_epics(), db.list_epic_orchestrations())
+    })
+    .await;
+    let mut chain = crate::models::epic_path(new_parent, &epics);
+    chain.reverse();
     let subtree = crate::models::descendant_epic_ids(epic, &epics);
-    let mut off = Vec::new();
-    for e in epics.iter().filter(|e| subtree.contains(&e.id)) {
-        if db.epic_orchestration(e.id).await?.is_some() {
-            off.push((e.id, e.title.clone()));
-        }
+    let mut off: Vec<SwitchedOff> = switches
+        .iter()
+        .filter(|s| subtree.contains(&s.epic_id))
+        .filter_map(|s| {
+            let above = chain.iter().find(|a| {
+                switches
+                    .iter()
+                    .any(|o| o.epic_id == **a && o.host == s.host)
+            })?;
+            let title = epics
+                .iter()
+                .find(|e| e.id == s.epic_id)
+                .map(|e| e.title.clone())
+                .unwrap_or_default();
+            Some((*above, s.epic_id, title))
+        })
+        .collect();
+    if off.is_empty() && !complete {
+        return Err(RowsIncomplete.into());
     }
-    off.sort_unstable_by_key(|(id, _)| *id);
-    Ok(Some((above.id, off)))
+    off.sort_unstable();
+    off.dedup();
+    Ok(off)
 }
 
 /// What a move says about the switches it turned off, one line each, in the
 /// words both the board and `epic_update` use.
-pub fn switched_off_lines(above: EpicId, off: &[(EpicId, String)]) -> Vec<String> {
+pub fn switched_off_lines(off: &[SwitchedOff]) -> Vec<String> {
     off.iter()
-        .map(|(id, title)| {
+        .map(|(above, id, title)| {
             format!(
                 "Switched off the orchestrator of epic {} ({title}): epic {} above it has one.",
                 id.0, above.0
@@ -960,14 +984,15 @@ pub trait EpicRead: Send + Sync {
     /// Fetch all tasks that have a non-null epic_id in a single query.
     /// Use instead of looping over epics and calling list_tasks_for_epic() per epic.
     async fn list_all_tasks_with_epic_id(&self) -> Vec<Task>;
-    /// `core.allium: EpicOrchestration`: the orchestrator switch on `id`
-    /// itself, if it is on. A row that does not decode is an error.
+    /// `core.allium: EpicOrchestration`: this machine's orchestrator switch
+    /// on `id` itself, if it is on (`orchestrators.allium`, O20). A row that
+    /// does not decode is an error.
     async fn epic_orchestration(
         &self,
         id: EpicId,
     ) -> Result<Option<crate::models::EpicOrchestration>>;
-    /// Every orchestrator switch this board holds. A row that does not
-    /// decode is left out.
+    /// Every machine's orchestrator switches this board holds. A row that
+    /// does not decode is left out.
     async fn list_epic_orchestrations(&self) -> Vec<crate::models::EpicOrchestration>;
 }
 
@@ -2086,6 +2111,33 @@ impl Store {
             .expect("requesting a refresh")
             .applied()
             .expect("the refresh request");
+    }
+
+    /// Switch `epic`'s orchestrator on for `host`, another machine of this
+    /// handle's owner, with the default settings: for a test about a switch
+    /// this machine does not own (`orchestrators.allium`, O20). Only an
+    /// in-memory handle has one.
+    #[cfg(any(test, feature = "test-support"))]
+    #[expect(
+        clippy::expect_used,
+        reason = "test support: a handle without the in-memory store is a bug in the test"
+    )]
+    pub async fn seed_foreign_switch(&self, epic: crate::models::EpicId, host: &str) {
+        use crate::sync::ReducerCaller;
+        let memory = self
+            .memory_caller
+            .as_ref()
+            .expect("seed_foreign_switch needs an in-memory handle");
+        memory
+            .register_host(host.into(), String::new(), MEMORY_USER_ID.into())
+            .await
+            .expect("registering the other host");
+        memory
+            .switch_orchestrator_on(epic, host.into(), None, None)
+            .await
+            .expect("switching on")
+            .applied()
+            .expect("the switch");
     }
 
     /// [`DispatchRequestStore::give_agent`] without the trait in scope.

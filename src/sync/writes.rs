@@ -182,9 +182,11 @@ pub trait ReducerCaller: Send + Sync {
     ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: SwitchOrchestratorOn`. `None` takes the default
     /// start rule, or the default limit.
+    /// `host` is the machine whose switch it is (O20).
     async fn switch_orchestrator_on(
         &self,
         epic: EpicId,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome>;
@@ -192,11 +194,12 @@ pub trait ReducerCaller: Send + Sync {
     async fn change_orchestrator_settings(
         &self,
         epic: EpicId,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: SwitchOrchestratorOff`.
-    async fn switch_orchestrator_off(&self, epic: EpicId) -> Result<ReducerOutcome>;
+    async fn switch_orchestrator_off(&self, epic: EpicId, host: String) -> Result<ReducerOutcome>;
     /// `tasks.allium: MarkTaskReady`. `agent_name` is empty for the operator's
     /// mark.
     async fn mark_task_ready(

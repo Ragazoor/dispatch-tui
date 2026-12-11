@@ -167,7 +167,10 @@ pub async fn handle_epic_pane_view(
             .map(|item| pane_item(item, &tasks))
             .collect();
     let board = crate::models::OrchestrationBoard {
-        orchestrations,
+        orchestrations: orchestrations
+            .into_iter()
+            .filter(|o| o.host == state.host_id)
+            .collect(),
         open_items,
         ..Default::default()
     };

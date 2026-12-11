@@ -131,13 +131,17 @@ pins_view_updates!(
     an_epic_orchestration_update_pair_keeps_the_new_row,
     upsert_epic_orchestration,
     retire_epic_orchestration,
-    |tag: &str| bindings::EpicOrchestration {
+    |tag: &str| bindings::HostOrchestration {
+        id: 4,
         epic_id: 3,
+        host: "host-a".into(),
         start_rule: tag.into(),
         max_parallel: 0,
         switched_on_at: "2026-01-01 00:00:00.000".into(),
     },
-    |rows: &SharedRows| rows.epic_orchestration(EpicId(3)).map(|o| o.start_rule)
+    |rows: &SharedRows| rows
+        .epic_orchestration(EpicId(3), "host-a")
+        .map(|o| o.start_rule)
 );
 
 pins_view_updates!(
@@ -211,6 +215,7 @@ pins_view_updates!(
     |tag: &str| bindings::EpicNote {
         id: 6,
         epic_id: 3,
+        host: "host-a".into(),
         text: tag.into(),
         done: false,
         written_at: "2026-01-01 00:00:00.000".into(),

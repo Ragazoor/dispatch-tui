@@ -309,7 +309,7 @@ impl MemoryReducerCaller {
             }
         }
         if let Some(write) = switch_write {
-            self.write_switch(&mut self.lock(), id.0, write);
+            self.write_switch(&mut self.lock(), write);
         }
         Ok(ReducerOutcome::Applied(vec![]))
     }

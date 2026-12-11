@@ -51,9 +51,9 @@ enum Sent {
     CreateTaskSignalled(Box<bindings::Task>),
     MarkTaskSeen(String, TaskId),
     SetBookmark(String, TaskId, bool),
-    SwitchOrchestratorOn(EpicId, Option<String>, Option<i64>),
-    ChangeOrchestratorSettings(EpicId, Option<String>, Option<i64>),
-    SwitchOrchestratorOff(EpicId),
+    SwitchOrchestratorOn(EpicId, String, Option<String>, Option<i64>),
+    ChangeOrchestratorSettings(EpicId, String, Option<String>, Option<i64>),
+    SwitchOrchestratorOff(EpicId, String),
     MarkTaskReady(TaskId, String, String),
     ClearReadyMark(TaskId),
     EnsureOrchestrator(EpicId, String),
@@ -333,27 +333,39 @@ impl ReducerCaller for RecordingCaller {
     async fn switch_orchestrator_on(
         &self,
         epic: EpicId,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::SwitchOrchestratorOn(epic, start_rule, max_parallel))
-    }
-
-    async fn change_orchestrator_settings(
-        &self,
-        epic: EpicId,
-        start_rule: Option<String>,
-        max_parallel: Option<i64>,
-    ) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::ChangeOrchestratorSettings(
+        self.answer(Sent::SwitchOrchestratorOn(
             epic,
+            host,
             start_rule,
             max_parallel,
         ))
     }
 
-    async fn switch_orchestrator_off(&self, epic: EpicId) -> anyhow::Result<ReducerOutcome> {
-        self.answer(Sent::SwitchOrchestratorOff(epic))
+    async fn change_orchestrator_settings(
+        &self,
+        epic: EpicId,
+        host: String,
+        start_rule: Option<String>,
+        max_parallel: Option<i64>,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::ChangeOrchestratorSettings(
+            epic,
+            host,
+            start_rule,
+            max_parallel,
+        ))
+    }
+
+    async fn switch_orchestrator_off(
+        &self,
+        epic: EpicId,
+        host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::SwitchOrchestratorOff(epic, host))
     }
 
     async fn mark_task_ready(

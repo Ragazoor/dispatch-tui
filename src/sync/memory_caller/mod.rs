@@ -124,7 +124,8 @@ struct Tables {
     subscriptions: BTreeMap<String, module::Subscription>,
     unseen_tasks: BTreeMap<String, module::UnseenTask>,
     bookmarks: BTreeMap<String, module::Bookmark>,
-    epic_orchestrations: BTreeMap<i64, module::EpicOrchestration>,
+    /// Keyed by row id.
+    epic_orchestrations: BTreeMap<i64, module::HostOrchestration>,
     ready_marks: BTreeMap<i64, module::ReadyMark>,
     orchestrators: BTreeMap<i64, module::Orchestrator>,
     orchestrator_log: BTreeMap<i64, module::OrchestratorLogEntry>,
@@ -186,6 +187,7 @@ struct Tables {
     next_task_change_id: i64,
     next_epic_note_id: i64,
     next_waiting_item_id: i64,
+    next_host_orchestration_id: i64,
 }
 
 impl Tables {
@@ -211,6 +213,7 @@ impl Tables {
             next_task_change_id: 1,
             next_epic_note_id: 1,
             next_waiting_item_id: 1,
+            next_host_orchestration_id: 1,
             ..Self::default()
         }
     }
@@ -498,23 +501,25 @@ impl ReducerCaller for MemoryReducerCaller {
     async fn switch_orchestrator_on(
         &self,
         epic: EpicId,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
-        self.apply_switch_orchestrator_on(epic, start_rule, max_parallel)
+        self.apply_switch_orchestrator_on(epic, host, start_rule, max_parallel)
     }
 
     async fn change_orchestrator_settings(
         &self,
         epic: EpicId,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
-        self.apply_change_orchestrator_settings(epic, start_rule, max_parallel)
+        self.apply_change_orchestrator_settings(epic, host, start_rule, max_parallel)
     }
 
-    async fn switch_orchestrator_off(&self, epic: EpicId) -> Result<ReducerOutcome> {
-        self.apply_switch_orchestrator_off(epic)
+    async fn switch_orchestrator_off(&self, epic: EpicId, host: String) -> Result<ReducerOutcome> {
+        self.apply_switch_orchestrator_off(epic, host)
     }
 
     async fn mark_task_ready(

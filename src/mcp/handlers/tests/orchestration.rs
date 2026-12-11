@@ -532,6 +532,165 @@ async fn a_move_under_an_orchestrated_epic_names_the_switch_it_turned_off() {
     assert!(state.db.epic_orchestration(moved).await.unwrap().is_none());
 }
 
+// -- one switch per machine (orchestrators.allium, O20) -------------------------
+
+/// A state over an in-memory store the test keeps, to seed another
+/// machine's switch.
+fn state_with_store() -> (Arc<McpState>, Arc<Store>) {
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let runner: Arc<dyn ProcessRunner> =
+        Arc::new(MockProcessRunner::new(vec![]).with_no_default_branch());
+    let (state, _) = state_over(store.clone(), runner, None, None, None);
+    (state, store)
+}
+
+async fn switches(state: &Arc<McpState>) -> Vec<(EpicId, String)> {
+    let mut all: Vec<_> = state
+        .db
+        .list_epic_orchestrations()
+        .await
+        .into_iter()
+        .map(|o| (o.epic_id, o.host))
+        .collect();
+    all.sort();
+    all
+}
+
+#[tokio::test]
+async fn another_machines_switch_is_neither_shown_nor_turned_here() {
+    let (state, store) = state_with_store();
+    let e = epic(&state, "E", None).await;
+    store.seed_foreign_switch(e, "host-b").await;
+
+    assert!(state.db.epic_orchestration(e).await.unwrap().is_none());
+    assert!(!epic_detail(&state, e).await.contains("Orchestrator:"));
+    let board = crate::store::BoardReads::orchestration_board(&*store).await;
+    assert!(board.orchestrations.is_empty(), "{board:?}");
+    let off = tool(
+        &state,
+        "epic_update",
+        json!({ "epic_id": e.0, "orchestrator": false }),
+    )
+    .await;
+    assert!(is_error(&off));
+
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": e.0, "orchestrator": true, "start_rule": "everything" }),
+        )
+        .await,
+    );
+    let here = state.db.host_id().to_string();
+    assert_eq!(
+        switches(&state).await,
+        vec![(e, "host-b".to_string()), (e, here.clone())]
+    );
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": e.0, "orchestrator": false }),
+        )
+        .await,
+    );
+    assert_eq!(switches(&state).await, vec![(e, "host-b".to_string())]);
+}
+
+#[tokio::test]
+async fn a_move_turns_off_only_the_switches_of_machines_orchestrating_above() {
+    let (state, store) = state_with_store();
+    let here = state.db.host_id().to_string();
+    let above = epic(&state, "Above", None).await;
+    let mine = epic(&state, "Mine", None).await;
+    let theirs = epic(&state, "Theirs", Some(mine)).await;
+    for e in [above, mine] {
+        ok_text(
+            &tool(
+                &state,
+                "epic_update",
+                json!({ "epic_id": e.0, "orchestrator": true }),
+            )
+            .await,
+        );
+    }
+    store.seed_foreign_switch(theirs, "host-b").await;
+
+    let reply = ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": mine.0, "parent_epic_id": above.0 }),
+        )
+        .await,
+    );
+    assert!(
+        reply.contains(&format!(
+            "Switched off the orchestrator of epic {} (Mine): epic {} above it has one.",
+            mine.0, above.0
+        )),
+        "{reply}"
+    );
+    assert!(!reply.contains("Theirs"), "{reply}");
+    assert_eq!(
+        switches(&state).await,
+        vec![(above, here), (theirs, "host-b".to_string())]
+    );
+}
+
+#[tokio::test]
+async fn a_move_names_another_machines_switch_it_turned_off() {
+    let (state, store) = state_with_store();
+    let above = epic(&state, "Above", None).await;
+    let moved = epic(&state, "Moved", None).await;
+    store.seed_foreign_switch(above, "host-b").await;
+    store.seed_foreign_switch(moved, "host-b").await;
+
+    let reply = ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": moved.0, "parent_epic_id": above.0 }),
+        )
+        .await,
+    );
+    assert!(
+        reply.contains(&format!(
+            "Switched off the orchestrator of epic {} (Moved): epic {} above it has one.",
+            moved.0, above.0
+        )),
+        "{reply}"
+    );
+    assert_eq!(switches(&state).await, vec![(above, "host-b".to_string())]);
+}
+
+#[tokio::test]
+async fn the_epics_read_shows_only_this_machines_orchestrator_and_notes() {
+    let (state, store) = state_with_store();
+    let e = epic(&state, "E", None).await;
+    let ours = orchestrator_of(&state, e).await;
+    store.seed_foreign_switch(e, "host-b").await;
+    let db = state.db_write();
+    db.ensure_orchestrator(e, "host-b").await.unwrap();
+    let theirs = state
+        .db
+        .list_orchestrators()
+        .await
+        .into_iter()
+        .find(|o| o.host == "host-b")
+        .unwrap()
+        .name;
+    db.write_epic_note(&theirs, "their fact").await.unwrap();
+    db.write_epic_note(&ours, "our fact").await.unwrap();
+
+    let read = epic_detail(&state, e).await;
+    assert!(read.contains("our fact"), "{read}");
+    assert!(read.contains(&ours), "{read}");
+    assert!(!read.contains("their fact"), "{read}");
+    assert!(!read.contains(&theirs), "{read}");
+}
+
 // -- refusals the handler owns -------------------------------------------------
 
 #[tokio::test]

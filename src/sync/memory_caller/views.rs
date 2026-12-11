@@ -78,8 +78,16 @@ impl StoreReads for Tables {
             s.task_id == task_id
         })
     }
-    fn orchestration_of(&self, epic_id: i64) -> Option<module::EpicOrchestration> {
-        self.epic_orchestrations.get(&epic_id).cloned()
+    fn orchestration_of(&self, epic_id: i64, host: &str) -> Option<module::HostOrchestration> {
+        self.epic_orchestrations
+            .values()
+            .find(|o| o.epic_id == epic_id && o.host == host)
+            .cloned()
+    }
+    fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<module::HostOrchestration> {
+        keep(self.epic_orchestrations.values().cloned(), |o| {
+            o.epic_id == epic_id
+        })
     }
     fn ready_mark_of(&self, task_id: i64) -> Option<module::ReadyMark> {
         self.ready_marks.get(&task_id).cloned()
@@ -226,9 +234,9 @@ impl MemoryReducerCaller {
                 .into_iter()
                 .map(|u| u.id)
                 .collect(),
-            "visible_epic_orchestrations" => ids(module::orchestrations_of_held(t, who)
+            "visible_host_orchestrations" => ids(module::orchestrations_of_held(t, who)
                 .iter()
-                .map(|o| o.epic_id)
+                .map(|o| o.id)
                 .collect()),
             "visible_ready_marks" => ids(module::ready_marks_of_held(t, who)
                 .iter()

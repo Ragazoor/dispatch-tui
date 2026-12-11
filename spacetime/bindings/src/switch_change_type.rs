@@ -10,6 +10,7 @@ pub struct SwitchChange {
     pub kind: String,
     pub start_rule: Option<String>,
     pub max_parallel: Option<i64>,
+    pub host: String,
 }
 
 impl __sdk::InModule for SwitchChange {

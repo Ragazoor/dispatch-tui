@@ -98,7 +98,7 @@ fn every_source_the_board_reads_is_asked_for() {
         "visible_poll_owners",
         "own_unseen_tasks",
         "own_bookmarks",
-        "visible_epic_orchestrations",
+        "visible_host_orchestrations",
         "visible_ready_marks",
         "visible_orchestrators",
         "visible_orchestrator_log",

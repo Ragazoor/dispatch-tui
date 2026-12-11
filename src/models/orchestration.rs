@@ -56,6 +56,8 @@ pub struct OrchestratorLogEntry {
 pub struct EpicNote {
     pub id: i64,
     pub epic_id: EpicId,
+    /// The machine whose orchestrator keeps it (`orchestrators.allium`, O20).
+    pub host: String,
     pub text: String,
     pub done: bool,
     pub written_at: DateTime<Utc>,
@@ -154,6 +156,8 @@ pub const DEFAULT_ORCHESTRATOR_LIMIT: i64 = 3;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EpicOrchestration {
     pub epic_id: EpicId,
+    /// The machine whose switch this is (`orchestrators.allium`, O20).
+    pub host: String,
     pub start_rule: StartRule,
     /// `None` follows [`DEFAULT_ORCHESTRATOR_LIMIT`].
     pub max_parallel: Option<i64>,

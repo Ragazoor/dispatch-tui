@@ -127,9 +127,10 @@ fn parse_field(accessor: &str, line: &str) -> Column {
 /// rare disaster path and a bookmark is cheap to set again
 /// (`spacetime-seed.allium`).
 ///
-/// `epic_orchestrations` and `ready_marks` (`core.allium: EpicOrchestration`,
+/// `host_orchestrations` and `ready_marks` (`core.allium: EpicOrchestration`,
 /// `ReadyMark`) are excluded too: a restore must not switch an orchestrator
-/// on by itself (`spacetime-seed.allium`). `orchestrators` (`core.allium:
+/// on by itself (`spacetime-seed.allium`). `epic_orchestrations` is the
+/// switch's table from before O20 (`orchestrators.allium`), kept empty. `orchestrators` (`core.allium:
 /// Orchestrator`) goes with them, and so do `orchestrator_log`, `epic_notes`
 /// and `waiting_items` (`OrchestratorLogEntry`, `EpicNote`, `WaitingItem`).
 /// `task_changes` (`core.allium: TaskChange`) is not carried either: a
@@ -165,6 +166,7 @@ fn the_module_declares_every_shared_table_and_nothing_else() {
                     | "unseen_tasks"
                     | "bookmarks"
                     | "epic_orchestrations"
+                    | "host_orchestrations"
                     | "ready_marks"
                     | "orchestrators"
                     | "orchestrator_log"

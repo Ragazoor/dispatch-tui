@@ -23,6 +23,7 @@ fn orchestrated(epics: &[(i64, bool)]) -> OrchestrationBoard {
             .iter()
             .map(|&(e, _)| EpicOrchestration {
                 epic_id: EpicId(e),
+                host: "here".into(),
                 start_rule: StartRule::MarkedOnly,
                 max_parallel: None,
                 switched_on_at: chrono::Utc::now(),

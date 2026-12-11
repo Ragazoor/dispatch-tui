@@ -353,9 +353,9 @@ impl MemoryReducerCaller {
         self.resolve_all(tables, open);
     }
 
-    /// Mirrors the module's `resolve_items_of_epic`.
-    pub(super) fn resolve_items_of_epic(&self, tables: &mut Tables, epic_id: i64) {
-        let open = module::open_items_of_epic(&*tables, epic_id);
+    /// Mirrors the module's `resolve_items_of_epic_on`.
+    pub(super) fn resolve_items_of_epic_on(&self, tables: &mut Tables, epic_id: i64, host: &str) {
+        let open = module::open_items_of_epic_on(&*tables, epic_id, host);
         self.resolve_all(tables, open);
     }
 

@@ -213,6 +213,7 @@ mirror!(
         kind,
         start_rule,
         max_parallel,
+        host,
     }
 );
 
@@ -258,9 +259,11 @@ mirror!(
 );
 
 mirror!(
-    module::EpicOrchestration,
-    bindings::EpicOrchestration {
+    module::HostOrchestration,
+    bindings::HostOrchestration {
+        id,
         epic_id,
+        host,
         start_rule,
         max_parallel,
         switched_on_at
@@ -304,7 +307,8 @@ mirror!(
         epic_id,
         text,
         done,
-        written_at
+        written_at,
+        host
     }
 );
 

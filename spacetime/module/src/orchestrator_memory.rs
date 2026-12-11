@@ -316,7 +316,7 @@ pub fn review_entries(
         return Ok(Vec::new());
     }
     let mut hosts: Vec<String> = if next.host.is_empty() {
-        hosts_with_a_switch_above(r, next.epic_id)
+        hosts_with_a_switch_above(r, next.epic_id)?
     } else {
         vec![next.host.clone()]
     };
@@ -331,21 +331,24 @@ pub fn review_entries(
     Ok(entries)
 }
 
-/// The machines with a switch on `epic_id` or an epic above it.
-fn hosts_with_a_switch_above(r: &impl StoreReads, epic_id: i64) -> Vec<String> {
+/// The machines with a switch on `epic_id` or an epic above it, refused
+/// as `covering_orchestration` refuses a chain it cannot walk.
+fn hosts_with_a_switch_above(r: &impl StoreReads, epic_id: i64) -> Result<Vec<String>, String> {
     let mut hosts = Vec::new();
     let mut next = epic_id;
     for _ in 0..MAX_EPIC_DEPTH {
         if next == 0 {
-            break;
+            return Ok(hosts);
         }
         hosts.extend(r.orchestrations_of_epic(next).into_iter().map(|o| o.host));
-        let Some(epic) = r.epic(next) else {
-            break;
-        };
-        next = epic.parent_epic_id;
+        next = r
+            .epic(next)
+            .ok_or_else(|| format!("epic {next} above epic {epic_id} does not exist"))?
+            .parent_epic_id;
     }
-    hosts
+    Err(format!(
+        "epic {epic_id}'s parent chain runs deeper than {MAX_EPIC_DEPTH} epics"
+    ))
 }
 
 /// `OrchestratorPassesOnToTheOperator`: the item and its `passed_on` entry,

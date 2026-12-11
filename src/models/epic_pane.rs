@@ -238,6 +238,7 @@ mod tests {
         let board = OrchestrationBoard {
             orchestrations: vec![crate::models::EpicOrchestration {
                 epic_id: EpicId(1),
+                host: "host-a".into(),
                 start_rule: crate::models::StartRule::Everything,
                 max_parallel: None,
                 switched_on_at: chrono::Utc::now(),

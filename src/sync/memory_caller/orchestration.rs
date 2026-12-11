@@ -15,6 +15,7 @@ impl MemoryReducerCaller {
     pub(super) fn apply_switch_orchestrator_on(
         &self,
         epic: EpicId,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
@@ -22,19 +23,21 @@ impl MemoryReducerCaller {
         let row = match module::check_switch_orchestrator_on(
             &*tables,
             epic.0,
+            &host,
             start_rule.as_deref(),
             max_parallel,
         ) {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        self.write_switch(&mut tables, epic.0, module::SwitchWrite::Insert(row));
+        self.write_switch(&mut tables, module::SwitchWrite::Insert(row));
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
     pub(super) fn apply_change_orchestrator_settings(
         &self,
         epic: EpicId,
+        host: String,
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     ) -> Result<ReducerOutcome> {
@@ -42,42 +45,45 @@ impl MemoryReducerCaller {
         let row = match module::check_change_orchestrator_settings(
             &*tables,
             epic.0,
+            &host,
             start_rule.as_deref(),
             max_parallel,
         ) {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
-        self.write_switch(&mut tables, epic.0, module::SwitchWrite::Update(row));
+        self.write_switch(&mut tables, module::SwitchWrite::Update(row));
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    pub(super) fn apply_switch_orchestrator_off(&self, epic: EpicId) -> Result<ReducerOutcome> {
+    pub(super) fn apply_switch_orchestrator_off(
+        &self,
+        epic: EpicId,
+        host: String,
+    ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        if let Err(why) = module::check_switch_orchestrator_off(&*tables, epic.0) {
-            return Ok(ReducerOutcome::Refused(why));
-        }
-        self.write_switch(&mut tables, epic.0, module::SwitchWrite::Delete);
+        let row = match module::check_switch_orchestrator_off(&*tables, epic.0, &host) {
+            Ok(row) => row,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
+        };
+        self.write_switch(&mut tables, module::SwitchWrite::Delete(row));
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
     /// The module's `write_switch`.
-    pub(super) fn write_switch(
-        &self,
-        tables: &mut Tables,
-        epic_id: i64,
-        write: module::SwitchWrite,
-    ) {
+    pub(super) fn write_switch(&self, tables: &mut Tables, write: module::SwitchWrite) {
         match write {
             module::SwitchWrite::Insert(row) => {
-                let row = module::EpicOrchestration {
+                let id = Self::assign_id(row.id, &mut tables.next_host_orchestration_id);
+                let row = module::HostOrchestration {
+                    id,
                     switched_on_at: self.now(),
                     ..row
                 };
                 self.write_orchestration(tables, row);
             }
             module::SwitchWrite::Update(row) => self.write_orchestration(tables, row),
-            module::SwitchWrite::Delete => self.delete_orchestration(tables, epic_id),
+            module::SwitchWrite::Delete(row) => self.delete_orchestration(tables, &row),
         }
     }
 
@@ -130,8 +136,8 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
-    fn write_orchestration(&self, tables: &mut Tables, row: module::EpicOrchestration) {
-        tables.epic_orchestrations.insert(row.epic_id, row.clone());
+    fn write_orchestration(&self, tables: &mut Tables, row: module::HostOrchestration) {
+        tables.epic_orchestrations.insert(row.id, row.clone());
         self.rows.upsert_epic_orchestration(&row.mirror());
     }
 
@@ -140,14 +146,28 @@ impl MemoryReducerCaller {
         self.rows.upsert_ready_mark(&row.mirror());
     }
 
-    pub(super) fn delete_orchestration(&self, tables: &mut Tables, epic_id: i64) {
-        if tables.epic_orchestrations.contains_key(&epic_id) {
-            self.resolve_items_of_epic(tables, epic_id);
+    /// Mirrors the module's `delete_orchestration`.
+    pub(super) fn delete_orchestration(
+        &self,
+        tables: &mut Tables,
+        switch: &module::HostOrchestration,
+    ) {
+        self.resolve_items_of_epic_on(tables, switch.epic_id, &switch.host);
+        if tables.epic_orchestrations.remove(&switch.id).is_some() {
+            self.rows.remove_epic_orchestration(switch.id);
         }
-        if tables.epic_orchestrations.remove(&epic_id).is_some() {
-            self.rows.remove_epic_orchestration(EpicId(epic_id));
+        self.delete_orchestrators_of(tables, switch.epic_id, &switch.host);
+    }
+
+    /// Mirrors the module's `delete_orchestrations_of_epic`.
+    pub(super) fn delete_orchestrations_of_epic(&self, tables: &mut Tables, epic_id: i64) {
+        let switches = {
+            use module::StoreReads;
+            tables.orchestrations_of_epic(epic_id)
+        };
+        for switch in switches {
+            self.delete_orchestration(tables, &switch);
         }
-        self.delete_orchestrators_of(tables, epic_id);
     }
 
     pub(super) fn delete_ready_mark(&self, tables: &mut Tables, task_id: i64) {
@@ -175,8 +195,8 @@ impl MemoryReducerCaller {
         epic_id: i64,
         new_parent: i64,
     ) -> Result<(), String> {
-        for id in module::switches_off_on_reparent(&*tables, epic_id, new_parent)? {
-            self.delete_orchestration(tables, id);
+        for switch in module::switches_off_on_reparent(&*tables, epic_id, new_parent)? {
+            self.delete_orchestration(tables, &switch);
         }
         Ok(())
     }

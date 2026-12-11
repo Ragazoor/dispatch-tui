@@ -44,8 +44,8 @@ impl MemoryReducerCaller {
         // after it wrote the row, and rolls the row back; this double reads
         // the entry before it writes anything.
         let review = match tables.tasks.get(&row.id).filter(|_| !created) {
-            Some(prior) => module::review_entry(&*tables, prior, &row)?,
-            None => None,
+            Some(prior) => module::review_entries(&*tables, prior, &row)?,
+            None => Vec::new(),
         };
         let id = Self::assign_id(row.id, &mut tables.next_task_id);
         row.id = id;
@@ -56,7 +56,7 @@ impl MemoryReducerCaller {
             self.drop_ready_mark_on_leaving_backlog(tables, prior, &row);
             self.resolve_items_on_finish(tables, prior, &row);
         }
-        if let Some(entry) = review {
+        for entry in review {
             self.insert_log_entry(tables, entry);
         }
         // Mirrors the module's `write_task`: EndAgentWhenWorktreeGoes
@@ -255,7 +255,7 @@ impl MemoryReducerCaller {
             self.delete_task_side_effects(tables, task_id)?;
         }
         self.delete_epic_row(tables, id);
-        self.delete_orchestration(tables, id);
+        self.delete_orchestrations_of_epic(tables, id);
         self.delete_orchestrator_memory(tables, id);
         self.delete_work_package_links_to(tables, module::WORK_PACKAGE_ITEM_EPIC, id);
         Ok(())

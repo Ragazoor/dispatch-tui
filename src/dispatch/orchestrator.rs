@@ -422,6 +422,7 @@ mod tests {
     fn switch(rule: StartRule, max: Option<i64>) -> EpicOrchestration {
         EpicOrchestration {
             epic_id: EpicId(7),
+            host: "host-a".into(),
             start_rule: rule,
             max_parallel: max,
             switched_on_at: chrono::Utc::now(),
@@ -802,6 +803,7 @@ mod tests {
         let note = |id, text: &str, done| EpicNote {
             id,
             epic_id: EpicId(7),
+            host: "host-a".into(),
             text: text.into(),
             done,
             written_at: at,
