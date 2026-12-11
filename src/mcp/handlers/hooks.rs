@@ -143,7 +143,7 @@ pub async fn handle_pane_view(
     };
     Ok(Json(PaneView {
         task,
-        ..agents_view(&state).await
+        ..agents_view(&state, AgentsScope::Board).await
     }))
 }
 
@@ -154,7 +154,7 @@ pub async fn handle_epic_pane_view(
     Json(request): Json<EpicPaneViewRequest>,
 ) -> Json<EpicPaneView> {
     let (agents, epics, tasks, open_items, orchestrations, ready) = tokio::join!(
-        agents_view(&state),
+        agents_view(&state, AgentsScope::Subtree(request.epic_id)),
         state.db.list_epics(),
         state.db.list_all_tasks_with_epic_id(),
         state.db.list_waiting_items(),
@@ -199,29 +199,61 @@ pub async fn handle_epic_pane_view(
     })
 }
 
-/// The agents half of a pane's answer, the same for a task's pane and an
-/// orchestrator's: every listed agent and orchestrator, with no task.
-async fn agents_view(state: &McpState) -> PaneView {
+/// Which agents a pane's answer lists.
+#[derive(Clone, Copy)]
+enum AgentsScope {
+    /// A task's pane: every agent the board's saved filter admits
+    /// (agent-tree.allium: ListsFollowTheBoardFilter).
+    Board,
+    /// An orchestrator's pane: the agents of this epic's subtree, unnarrowed
+    /// by the board's filter (epic-pane.allium: AgentsAreTheSubtreesAgents).
+    Subtree(crate::models::EpicId),
+}
+
+/// The agents half of a pane's answer, with no task.
+async fn agents_view(state: &McpState, scope: AgentsScope) -> PaneView {
     let ((mut live_tasks, mut detached_tasks), epics, orchestrators) = tokio::join!(
         state.db.list_agent_tasks(),
         state.db.list_epics(),
         state.db.list_orchestrators()
     );
-    let filter = crate::store::load_saved_board_filter(state.db.as_ref()).await;
-    // The board's saved repo filter and epic hide-list narrow both lists, and
-    // the answer says how many they left out (ListsFollowTheBoardFilter).
-    let nothing = std::collections::HashSet::new();
-    let (listed, hide_list_unreadable) = match &filter.hidden_epics {
-        Ok(listed) => (listed, false),
-        Err(_) => (&nothing, true),
+    let (hidden_agents, hidden_detached_agents, hide_list_unreadable, orchestrators) = match scope {
+        AgentsScope::Board => {
+            let filter = crate::store::load_saved_board_filter(state.db.as_ref()).await;
+            let nothing = std::collections::HashSet::new();
+            let (listed, hide_list_unreadable) = match &filter.hidden_epics {
+                Ok(listed) => (listed, false),
+                Err(_) => (&nothing, true),
+            };
+            let hidden = crate::models::hidden_epic_closure(listed, &epics);
+            let (live_before, detached_before) = (live_tasks.len(), detached_tasks.len());
+            live_tasks.retain(|t| filter.admits(t, &hidden));
+            detached_tasks.retain(|t| filter.admits(t, &hidden));
+            let hidden_detached_agents = detached_before - detached_tasks.len();
+            let hidden_agents = live_before - live_tasks.len() + hidden_detached_agents;
+            let orchestrators = listed_orchestrators(orchestrators, &state.host_id, &hidden);
+            (
+                hidden_agents,
+                hidden_detached_agents,
+                hide_list_unreadable,
+                orchestrators,
+            )
+        }
+        AgentsScope::Subtree(root) => {
+            let subtree = crate::models::epics::descendant_epic_ids(root, &epics);
+            let in_subtree =
+                |t: &crate::models::Task| t.epic_id.is_some_and(|e| subtree.contains(&e));
+            live_tasks.retain(in_subtree);
+            detached_tasks.retain(in_subtree);
+            let mut orchestrators = listed_orchestrators(
+                orchestrators,
+                &state.host_id,
+                &std::collections::HashSet::new(),
+            );
+            orchestrators.retain(|(_, o)| subtree.contains(&o.epic_id));
+            (0, 0, false, orchestrators)
+        }
     };
-    let hidden = crate::models::hidden_epic_closure(listed, &epics);
-    let (live_before, detached_before) = (live_tasks.len(), detached_tasks.len());
-    live_tasks.retain(|t| filter.admits(t, &hidden));
-    detached_tasks.retain(|t| filter.admits(t, &hidden));
-    let hidden_detached_agents = detached_before - detached_tasks.len();
-    let hidden_agents = live_before - live_tasks.len() + hidden_detached_agents;
-    let orchestrators = listed_orchestrators(orchestrators, &state.host_id, &hidden);
     // Each epic once, however many of its agents are listed.
     let by_id = crate::models::epics::epic_id_lookup(&epics);
     let mut pane_epics: std::collections::HashMap<crate::models::EpicId, PaneEpic> =

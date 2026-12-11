@@ -222,8 +222,9 @@ value AgentCommit {
 -- whose agent is detached (core/Task.is_detached), narrowed by the board's
 -- filter (ListsFollowTheBoardFilter), as RefreshAgentTreeAgentList lists them.
 --
--- Returned by BoardPaneView.pane_view, and carried as the agents half of an
--- orchestrator's pane's answer (epic-pane.allium: EpicPaneView).
+-- Returned by BoardPaneView.pane_view, and carried, held to the epic's
+-- subtree in place of the board's filter, as the agents half of an
+-- orchestrator's pane's answer (epic-pane.allium: AgentsAreTheSubtreesAgents).
 value PaneView {
     -- Never narrowed by the filter: the tree and the commits section of a
     -- pane whose own agent the board hides still show its work.

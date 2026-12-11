@@ -13,7 +13,8 @@
 --           how it groups and orders the rows and what a row shows; what Space
 --           and Enter do on a row; the board read behind the Epic view.
 -- Excludes: The Agents view's own behaviour, which is agent-tree.allium's
---           agents section unchanged (EpicPaneAgentsViewIsTheAgentsSection);
+--           agents section over the epic's subtree
+--           (EpicPaneAgentsViewIsTheAgentsSection);
 --           the orchestrator's session and its window name
 --           (orchestrators.allium: StartOrchestratorSession); the toggle
 --           binding (agent-tree.allium: BindAgentTreeToggle); the keys' table
@@ -42,6 +43,17 @@
 --   - E4, the Epic view shows the whole epic. The board's repo filter and
 --     epic hide-list do not narrow it: the pane belongs to one epic, and a
 --     hidden task of that epic is still the orchestrator's work.
+--   - E5, the Agents view lists only the agents of the epic's subtree: task
+--     agents whose task is in the epic or an epic below it, at any depth,
+--     and the orchestrators of those epics, sub-epic orchestrators included,
+--     each leading its own epic's group. The pane's own orchestrator leads
+--     the list, since its epic is the root of every group. As E4, the
+--     board's repo filter and epic hide-list do not narrow it, so the Agents
+--     view and the Epic view agree about which tasks exist. A task's own
+--     pane still lists every agent the board's filter admits. Orchestrations
+--     do not nest (orchestrators.allium, O4), so a subtree whose root is
+--     orchestrated holds only that orchestrator; a sub-epic's orchestrator is
+--     listed only in the pane of an epic above it that has none.
 
 use "./core.allium" as core
 use "./agent-tree.allium" as tree
@@ -98,9 +110,19 @@ contract BoardEpicPaneView {
         -- ready; inside a stage in the board's own card order: sort_order,
         -- a null sorting as the task's id, then the id.
 
-    @invariant AgentsAsForATaskPane
-        -- agents is what BoardPaneView.pane_view answers, every invariant
-        -- of it included, with its task null: the epic pane has no task.
+    @invariant AgentsAreTheSubtreesAgents
+        -- agents is what BoardPaneView.pane_view answers, with its task
+        -- null (the epic pane has no task), held to the epic's subtree (E5)
+        -- in place of the board's filter: live_agents and detached_agents
+        -- hold exactly the tasks LiveIsTheBoardsOwnDefinition and
+        -- DetachedIsTheBoardsOwnDefinition would list whose epic is the
+        -- epic or any epic below it; orchestrators holds exactly those
+        -- OrchestratorsAreThisMachinesLiveOnes would list, the hide-list
+        -- aside, whose epic is in the subtree. The repo filter and epic
+        -- hide-list leave nothing out, so hidden_agents and
+        -- hidden_detached_agents are zero and hide_list_unreadable is false.
+        -- An epicless task is never listed. Every other invariant of
+        -- pane_view holds as stated.
 
     @invariant WaitingIsAnOpenItemOfTheTask
         -- A row's waiting holds exactly when an open core/WaitingItem names
@@ -463,14 +485,19 @@ surface EpicPaneSurface {
         EpicRowActivated(user, pane, target)
 
     @guarantee EpicPaneAgentsViewIsTheAgentsSection
-        -- The Agents view is agent-tree.allium's agents section, unchanged:
+        -- The Agents view is agent-tree.allium's agents section over the
+        -- agents BoardEpicPaneView answers (AgentsAreTheSubtreesAgents, E5):
         -- the same rows, groups, filter, keys, jump, resume and notices
         -- (tree/RefreshAgentTreeAgentList, tree/CycleAgentListFilter,
         -- tree/JumpToAgentWindow, tree/JumpToOrchestratorWindow,
         -- tree/ResumeDetachedAgentFromThePane and the rules after them), read
-        -- with no own task: every task row is another task's. The pane's own
-        -- orchestrator leads its epic's group like any listed orchestrator,
-        -- and Space on it jumps to the window the pane is already in.
+        -- with no own task: every task row is another task's. Only agents of
+        -- the epic's subtree are listed. The pane's own orchestrator leads its
+        -- epic's group, the first group, since every other group sits below
+        -- that epic; a sub-epic's orchestrator leads its own group. Space on
+        -- the pane's own orchestrator jumps to the window the pane is already
+        -- in. The board's filter hides nothing here, so the view never draws
+        -- the hidden-agents line or the unreadable hide-list line.
 
     @guarantee EpicViewLayout
         -- The Epic view draws the epic's title in the pane's top border,

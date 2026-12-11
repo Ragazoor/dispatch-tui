@@ -152,7 +152,7 @@ async fn the_asking_panes_own_hidden_agent_is_left_out_but_its_task_is_answered(
 
 /// An orchestrator of a fresh epic on this machine, its session started when
 /// `live`.
-async fn orchestrator_of(
+pub(super) async fn orchestrator_of(
     state: &Arc<McpState>,
     title: &str,
     parent: Option<crate::models::EpicId>,
