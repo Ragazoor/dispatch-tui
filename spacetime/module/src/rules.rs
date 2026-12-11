@@ -510,8 +510,13 @@ use super::*;
 /// `epic-<epic id>`, finds the recorded window missing, and reads every
 /// session it starts as dead.
 ///
+/// Bumped: `delete_epic` and `batch_delete` delete an epic whatever the
+/// status of its subtree's tasks, and `check_deletable` names no blocker for
+/// one (`epics.allium: DeleteEpic`). A board on an older build refuses the
+/// delete the module now accepts.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 92;
+pub const RULES_VERSION: i64 = 93;
 
 /// The rules version that trims the task changes a store kept from before
 /// `TaskChangesKeepTheNewest` held: a store stamped with anything older has

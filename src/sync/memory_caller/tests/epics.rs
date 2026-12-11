@@ -166,7 +166,7 @@ async fn delete_epic_cascades_to_sub_epics_and_their_tasks() {
 }
 
 #[tokio::test]
-async fn delete_epic_refuses_while_a_subtree_task_is_not_done() {
+async fn delete_epic_takes_a_subtree_task_that_is_not_done() {
     let (caller, rows) = caller();
     let parent = caller.create_epic(blank_epic()).await.unwrap();
     let child = caller
@@ -190,10 +190,10 @@ async fn delete_epic_refuses_while_a_subtree_task_is_not_done() {
 
     let outcome = caller.delete_epic(parent).await.unwrap();
 
-    assert!(!outcome.won());
-    assert!(rows.epic(parent).is_some());
-    assert!(rows.epic(child).is_some());
-    assert!(rows.task(task_id).is_some());
+    assert!(outcome.won());
+    assert!(rows.epic(parent).is_none());
+    assert!(rows.epic(child).is_none());
+    assert!(rows.task(task_id).is_none());
 }
 
 #[tokio::test]
@@ -261,7 +261,7 @@ async fn batch_delete_removes_a_plain_task_and_an_epic_subtree_together() {
 }
 
 #[tokio::test]
-async fn batch_delete_refuses_and_deletes_nothing_when_one_item_is_not_done() {
+async fn batch_delete_takes_an_epic_whose_task_is_not_done() {
     let (caller, rows) = caller();
     let done_epic = caller.create_epic(blank_epic()).await.unwrap();
     let done_task = caller
@@ -305,12 +305,11 @@ async fn batch_delete_refuses_and_deletes_nothing_when_one_item_is_not_done() {
         .await
         .unwrap();
 
-    assert!(!outcome.won());
-    // "one operation, or nothing at all": the done epic survives too.
-    assert!(rows.epic(done_epic).is_some());
-    assert!(rows.task(done_task).is_some());
-    assert!(rows.epic(not_done_epic).is_some());
-    assert!(rows.task(not_done_task).is_some());
+    assert!(outcome.won());
+    assert!(rows.epic(done_epic).is_none());
+    assert!(rows.task(done_task).is_none());
+    assert!(rows.epic(not_done_epic).is_none());
+    assert!(rows.task(not_done_task).is_none());
 }
 
 #[tokio::test]

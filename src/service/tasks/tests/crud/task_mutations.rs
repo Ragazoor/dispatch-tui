@@ -301,7 +301,7 @@ async fn task_in(svc: &TaskService, epic: EpicId, status: TaskStatus) -> TaskId 
 }
 
 #[tokio::test]
-async fn delete_epic_refuses_while_a_nested_subtree_task_is_not_done() {
+async fn delete_epic_takes_a_nested_subtree_task_that_is_not_done() {
     let db = test_db().await;
     let epics = epic_svc(&db);
     let tasks = task_svc(&db);
@@ -310,15 +310,20 @@ async fn delete_epic_refuses_while_a_nested_subtree_task_is_not_done() {
     let done = task_in(&tasks, root, TaskStatus::Done).await;
     let open = task_in(&tasks, child, TaskStatus::Running).await;
 
-    let err = epics.delete_epic(root).await.unwrap_err();
-    assert!(
-        matches!(err, ServiceError::Validation(_)),
-        "an unfinished task anywhere in the subtree refuses the delete, got {err:?}"
-    );
-    assert!(epics.get_epic(root).await.is_ok(), "nothing is deleted");
-    assert!(epics.get_epic(child).await.is_ok());
-    assert!(tasks.get_task(done).await.is_ok());
-    assert!(tasks.get_task(open).await.is_ok());
+    epics.delete_epic(root).await.unwrap();
+
+    for id in [root, child] {
+        assert!(matches!(
+            epics.get_epic(id).await.unwrap_err(),
+            ServiceError::NotFound(_)
+        ));
+    }
+    for id in [done, open] {
+        assert!(matches!(
+            tasks.get_task(id).await.unwrap_err(),
+            ServiceError::NotFound(_)
+        ));
+    }
 }
 
 #[tokio::test]

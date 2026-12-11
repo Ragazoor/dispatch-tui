@@ -695,58 +695,42 @@ fn deleting_a_sub_epic_retires_its_whole_subtrees_feed_tasks() {
     );
 }
 
-/// `epics.allium: DeleteEpicRefused`: the store's refusal names the LOWEST-id
-/// undone task in the subtree, the same one the client pre-check names, not
-/// whichever task a walk over the subtree's epics happens to reach first.
+/// `epics.allium: DeleteEpic` has no status guard: an epic goes with every
+/// task of its subtree, at any depth, whatever their status.
 #[test]
-fn a_refused_epic_delete_names_the_lowest_id_undone_task() {
-    let store = Store::new();
-    let root = plain_epic(&store, "root", 0);
-    let subs: Vec<i64> = (0..8)
-        .map(|n| plain_epic(&store, &format!("sub {n}"), root))
-        .collect();
-    // The lowest id goes into the LAST sub-epic, the others after it.
-    let lowest = store.create("alice", epic_task("first", subs[7], "running"));
-    for &sub in &subs[..7] {
-        store.create("alice", epic_task("later", sub, "running"));
-    }
-
-    let why = store
-        .call("alice", |ctx| delete_epic(ctx, root))
-        .expect_err("a subtree holding undone tasks must be refused");
-    assert!(
-        why.contains(&format!("task {lowest} in its subtree")),
-        "the refusal must name the lowest-id undone task {lowest}: {why}"
-    );
-}
-
-/// `epics.allium: DeleteEpic`'s guard — every task anywhere in the subtree is
-/// `done` — enforced at the reducer, not only in the client's view check.
-#[test]
-fn deleting_an_epic_with_an_undone_subtree_task_is_refused_at_the_reducer() {
+fn deleting_an_epic_takes_its_unfinished_subtree_tasks() {
     let store = Store::new();
     let root = plain_epic(&store, "root", 0);
     let sub = plain_epic(&store, "sub", root);
     store.create("alice", epic_task("done one", root, "done"));
-    let running = store.create("alice", epic_task("still running", sub, "running"));
+    store.create("alice", epic_task("still running", sub, "running"));
+    store.create("alice", epic_task("not started", sub, "backlog"));
 
-    let why = store
+    store
         .call("alice", |ctx| delete_epic(ctx, root))
-        .expect_err("a subtree holding an undone task must be refused");
-    assert!(why.contains("not done"), "the refusal must say why: {why}");
-    assert_eq!(store.db().epics().iter().count(), 2, "the subtree stays");
-    assert_eq!(store.db().tasks().iter().count(), 2, "every task stays");
+        .expect("an epic with unfinished tasks is deleted");
+    assert_eq!(store.db().epics().iter().count(), 0, "the subtree is gone");
+    assert_eq!(store.db().tasks().iter().count(), 0, "every task is gone");
+}
 
-    // The same subtree with its task finished is accepted, so the refusal is
-    // the rule rather than the reducer being broken.
+/// `tasks.allium: BatchDelete`: a selected epic goes with its unfinished
+/// subtree too; only a task selected on its own must be done.
+#[test]
+fn batch_delete_takes_a_selected_epics_unfinished_tasks() {
+    let store = Store::new();
+    let epic = plain_epic(&store, "E", 0);
+    let running = store.create("alice", epic_task("still running", epic, "running"));
+    let other = plain_epic(&store, "other", 0);
+    let finished = store.create("alice", epic_task("finished", other, "done"));
+
+    // The running task is selected too, but it is inside the selected epic.
     store
         .call("alice", |ctx| {
-            patch_task(ctx, running, status_patch("done"), "operator".to_string())
+            batch_delete(ctx, vec![finished, running], vec![epic])
         })
-        .expect("patch_task");
-    store
-        .call("alice", |ctx| delete_epic(ctx, root))
-        .expect("delete_epic");
+        .expect("batch_delete");
+    assert_eq!(store.db().tasks().iter().count(), 0);
+    assert_eq!(store.db().epics().iter().count(), 1, "only the selected epic goes");
 }
 
 /// `tasks.allium: BatchDelete`'s atomic guarantee: one done task and one undone

@@ -116,10 +116,7 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
         ),
         InputMode::ConfirmDeleteEpic(_) => hint_text(
             app,
-            &format!(
-                "Delete epic and subtasks? {}",
-                yes_no(N::BoardConfirmDeleteEpic)
-            ),
+            &format!("Delete epic? {}", yes_no(N::BoardConfirmDeleteEpic)),
             RED,
         ),
         InputMode::Help => {

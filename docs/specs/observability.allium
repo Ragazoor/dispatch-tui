@@ -671,9 +671,8 @@ rule ReadByIdReportsAnUndecodableTask {
 
     @guidance
         -- The board keeps the raw row of each task it could not decode, by
-        -- id, until a copy that decodes or a removal replaces it; the same
-        -- record lets an epic delete count that task (epics.allium:
-        -- DeleteEpicRefused). A read by id decodes the kept row again to name
+        -- id, until a copy that decodes or a removal replaces it. A read by
+        -- id decodes the kept row again to name
         -- the reason. The message says the board is likely older than the
         -- writer and that the task should not be recreated.
         -- Every task-service path that names one task by id and finds it

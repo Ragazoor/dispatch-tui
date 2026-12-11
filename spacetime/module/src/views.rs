@@ -682,8 +682,9 @@ pub fn usage_summary_for(
 /// One task that stops a delete: what `check_deletable` returns per blocker.
 #[derive(spacetimedb::SpacetimeType, Clone, Debug, PartialEq)]
 pub struct DeleteBlocker {
-    /// The epic whose delete this task blocks, or 0 when the task itself was
-    /// asked to be deleted.
+    /// Always 0: only a task asked to be deleted on its own can block, as an
+    /// epic delete has no status guard (`epics.allium: DeleteEpic`). Kept so
+    /// the procedure's return type does not change.
     pub epic_id: i64,
     pub task_id: i64,
     pub title: String,
@@ -694,9 +695,8 @@ pub struct DeleteBlocker {
 /// the store's true rows. Empty means the reducers would not refuse it.
 #[derive(spacetimedb::SpacetimeType, Clone, Debug, PartialEq, Default)]
 pub struct DeleteCheck {
-    /// For each requested epic, every task in its subtree that is not done,
-    /// lowest id first; for each requested task, the task itself when it is
-    /// not done.
+    /// Each requested task that is not done and is not inside a requested
+    /// epic's subtree.
     pub blockers: Vec<DeleteBlocker>,
     /// A refusal that names no task: a subtree nested too deep to delete.
     pub refusal: Option<String>,
@@ -708,16 +708,10 @@ pub struct DeleteCheck {
 /// `MemoryReducerCaller::apply_check_deletable`.
 pub fn delete_check_for(r: &impl StoreReads, task_ids: &[i64], epic_ids: &[i64]) -> DeleteCheck {
     let mut check = DeleteCheck::default();
+    let mut doomed = std::collections::HashSet::new();
     for &id in epic_ids {
         if r.epic(id).is_none() {
             continue;
-        }
-        let mut doomed = std::collections::HashSet::new();
-        let mut stack = vec![id];
-        while let Some(next) = stack.pop() {
-            if doomed.insert(next) {
-                stack.extend(r.epics_under(next).into_iter().map(|e| e.id));
-            }
         }
         if crate::rules::subtree_exceeds_depth(
             id,
@@ -730,27 +724,16 @@ pub fn delete_check_for(r: &impl StoreReads, task_ids: &[i64], epic_ids: &[i64])
             ));
             return check;
         }
-        // Every undone task, lowest id first, not just the lowest: a board
-        // that cannot decode the lowest one still names its lowest readable
-        // blocker (`epics.allium: DeleteEpicRefused`).
-        let mut undone: Vec<_> = doomed
-            .iter()
-            .flat_map(|e| r.tasks_in_epic(*e))
-            .filter(|t| t.status != DONE)
-            .collect();
-        undone.sort_by_key(|t| t.id);
-        check
-            .blockers
-            .extend(undone.into_iter().map(|t| DeleteBlocker {
-                epic_id: id,
-                task_id: t.id,
-                title: t.title,
-                status: t.status,
-            }));
+        let mut stack = vec![id];
+        while let Some(next) = stack.pop() {
+            if doomed.insert(next) {
+                stack.extend(r.epics_under(next).into_iter().map(|e| e.id));
+            }
+        }
     }
     for &id in task_ids {
         let Some(task) = r.task(id) else { continue };
-        if task.status != DONE {
+        if task.status != DONE && !doomed.contains(&task.epic_id) {
             check.blockers.push(DeleteBlocker {
                 epic_id: 0,
                 task_id: task.id,

@@ -133,15 +133,26 @@ impl BoardState {
         }
     }
 
-    /// `epics.allium: ConfirmDeleteEpic`'s guard — every task anywhere in
-    /// `id`'s subtree, at any depth, is done. An epic with no tasks at all
-    /// (an empty subtree) qualifies vacuously.
+    /// Whether every task anywhere in `id`'s subtree, at any depth, is done.
+    /// An epic with no tasks at all (an empty subtree) qualifies vacuously.
     pub(in crate::tui) fn epic_subtree_all_done(&self, id: EpicId) -> bool {
+        let (_, not_done) = self.epic_subtree_task_counts(id);
+        not_done == 0
+    }
+
+    /// How many tasks `id`'s subtree holds, at any depth, and how many of
+    /// them are not done (`epics.allium: ConfirmDeleteEpic`).
+    pub(in crate::tui) fn epic_subtree_task_counts(&self, id: EpicId) -> (usize, usize) {
         let subtree = crate::models::descendant_epic_ids(id, &self.epics);
         self.tasks
             .iter()
             .filter(|t| t.epic_id.is_some_and(|eid| subtree.contains(&eid)))
-            .all(|t| t.status == TaskStatus::Done)
+            .fold((0, 0), |(all, not_done), t| {
+                (
+                    all + 1,
+                    not_done + usize::from(t.status != TaskStatus::Done),
+                )
+            })
     }
 
     pub(in crate::tui) fn find_work_package(&self, id: WorkPackageId) -> Option<&WorkPackage> {

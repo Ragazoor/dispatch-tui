@@ -399,45 +399,37 @@ rule MoveEpicBackward {
 rule ConfirmDeleteEpic {
     when: ConfirmDeleteEpic(epic)
 
-    -- Every task anywhere in the epic's subtree, at any depth, is done. An
-    -- epic with no tasks at all qualifies.
-    requires: epic.subtree_tasks.all(t => t.status = done)
+    -- The prompt says what the delete takes: how many tasks the epic's
+    -- subtree holds, at any depth, and how many of them are not done.
+    let task_count = epic.subtree_tasks.count
+    let not_done_count = (epic.subtree_tasks where status != done).count
 
-    -- Prompts the user with "Delete epic <title> and subtasks? [y/n]".
     -- Pressing y emits DeleteEpic(epic); any other key cancels.
-    ensures: ConfirmationShown(epic, "Delete epic and subtasks?")
+    ensures: ConfirmationShown(epic, task_count, not_done_count)
 
     @guidance
+        -- The wording, by what the subtree holds:
+        --   no tasks:          Delete epic "<title>"? [y/n]
+        --   all tasks done:    Delete epic "<title>" and its 3 task(s)? [y/n]
+        --   some not done:     Delete epic "<title>" and its 5 task(s) (3 not done)? [y/n]
+        -- The counts come from the board's view. The prompt is the only step
+        -- in front of the delete: an epic is deleted with its tasks whatever
+        -- their status, running agents included, so the prompt names the
+        -- unfinished work it takes.
+        --
         -- The prompt holds the epic it was opened on, never the card under the
         -- cursor: a reload that moves or removes that card while the prompt is
-        -- open cannot point y at another epic. y checks the requires clause
-        -- again against the board as it is then; an epic that has left the
-        -- board, or whose subtree now holds unfinished work, deletes nothing,
-        -- and the status bar says why.
+        -- open cannot point y at another epic. An epic that has left the
+        -- board by the time y is pressed deletes nothing, and the status bar
+        -- says why.
         --
         -- Reached from 'x' on a single selected epic, or on an orchestrator
         -- card in the orchestrator view (tasks.allium: DeleteKeyRouting). A
-        -- multi-selection containing epics goes through
-        -- BatchDelete instead, which applies the same guard per epic and
-        -- refuses the whole batch if any epic (or any selected task) fails.
-        --
-        -- Why the whole subtree and not only direct subtasks: delete is
-        -- permanent and cascades to every descendant, so a guard that looked
-        -- one level down would let a grouped or nested epic take unfinished
-        -- work with it. The guard is the same "finished" test a single task
-        -- delete applies (DeleteTask requires done), lifted to the subtree.
-        -- Sub-epics themselves are not tested by status; an empty sub-epic,
-        -- or one whose tasks are all done, does not block the parent.
+        -- multi-selection containing epics goes through BatchDelete instead.
 }
 
 rule DeleteEpic {
     when: DeleteEpic(epic)
-
-    -- decodable(t): the deleting client could decode t's row. A row it could
-    -- not decode is dropped from its reads (observability.allium:
-    -- BulkReadSkipsUndecodableRow) but is still in the subtree, and its status
-    -- is unknown, so it never counts as done.
-    requires: epic.subtree_tasks.all(t => decodable(t) and t.status = done)
 
     -- subtree_depth(epic): how many levels of sub-epics hang below epic (0
     -- for an epic with none), counting each epic once, so a loop that got in
@@ -494,52 +486,39 @@ rule DeleteEpic {
         -- The epic itself is removed for good: there is no archived state for
         -- an epic. Each task of its subtree is archived like a DeleteTask
         -- (tasks.allium: ArchiveDeletedTask), keeping the epic's title, so
-        -- its history stays readable after the epic is gone. The guard lives on the rule as well as on the
-        -- confirmation because DeleteEpic has internal callers besides the
-        -- TUI — FlattenEpic and the feed's empty repo-group cleanup
-        -- (feeds.allium: FlatFeedReconcile, delete_if_empty_repo_group) — and
-        -- every one of them deletes only epics with no tasks left, which the
-        -- guard admits.
+        -- its history stays readable after the epic is gone.
         --
-        -- ENFORCED TWICE OVER THE STORE, DELIBERATELY.
-        -- EpicService::ensure_deletable (src/service/epics.rs) checks this
-        -- guard client-side before the teardown, by asking the store's
-        -- check_deletable procedure, not the board's subscription view —
-        -- that is what lets a refusal be early and say why. The view can be
-        -- incomplete or stale, and a delete is permanent: an
-        -- epic visible only through own_creations, or a task reopened on
-        -- another board, can look done there. Only the tasks this board
-        -- cannot decode are still judged from the board's own rows. The same
-        -- guard is checked again inside the delete_epic reducer itself
-        -- (spacetime/module/src/tasks_epics.rs::validate_epic_deletable), over the store's true row set, and
-        -- the reducer refuses (returns an error, deletes nothing) rather
-        -- than trusting the caller. The client check is the responsive
-        -- path; the reducer check is the one that actually holds against
-        -- every board, not just the caller's own subscription.
+        -- NO STATUS GUARD. The subtree's tasks go whatever their status:
+        -- backlog, running with a live agent, review or done. Their agents'
+        -- windows, worktrees and branches are torn down as for done ones.
+        -- A task this board cannot decode goes too: the store deletes the
+        -- whole subtree over its own rows. The y/n prompt
+        -- (ConfirmDeleteEpic) is the safety step, and it names how many
+        -- tasks are not done. A single task delete keeps its done guard
+        -- (tasks.allium: DeleteTask): 'x' on a live task completes it first.
+        --
+        -- DeleteEpic has internal callers besides the TUI — FlattenEpic and
+        -- the feed's empty repo-group cleanup (feeds.allium:
+        -- FlatFeedReconcile, delete_if_empty_repo_group). Each checks for
+        -- itself, in the same transaction, that the epic holds no tasks and no
+        -- sub-epics before it deletes, so none of them can take work.
         --
         -- THE DEPTH GUARD. delete_epic and batch_delete refuse a subtree
         -- nested more than core/config.max_epic_depth levels deep, with "epic
         -- <id>: cannot delete a subtree nested more than 64 levels deep",
-        -- before deleting anything. The pre-check measures it too, because it
-        -- is the store's own check_deletable answer, so such a refusal comes
-        -- before any teardown. A walk that still meets a deeper level (a path
+        -- before deleting anything. The client pre-check
+        -- (EpicService::ensure_deletable) asks the store's check_deletable
+        -- procedure, so such a refusal comes before any teardown. A walk that still meets a deeper level (a path
         -- the pre-check did not cover) refuses the whole delete; it never
         -- deletes the shallow part and reports success.
         --
         -- DELETE FIRST, TEAR DOWN AFTER. The subtree's teardown — every
         -- worktree, tmux window and branch — runs client-side, but only once
-        -- the delete has gone through. The check that decides the delete is
-        -- the one the delete itself makes: the service reads the TRUE status
-        -- of every task in the subtree from the store (the check_deletable
-        -- procedure, run in one transaction over the module's own delete
-        -- rules), not the board's subscription view, and the delete_epic
-        -- reducer checks again. A store that cannot be asked refuses the
-        -- delete. A refusal (DeleteEpicRefused below) touches NOTHING anywhere
-        -- in the subtree: no teardown, no row removal, no retirement; the
-        -- board is refreshed from the store, restoring the cards it dropped
-        -- optimistically. Because nothing is torn down before the reducer has
-        -- accepted, a subtree task another board reopened and resumed in the
-        -- meantime keeps its window and worktree.
+        -- the delete has gone through. A store that cannot be asked refuses
+        -- the delete. A refusal (DeleteEpicRefused below) touches NOTHING
+        -- anywhere in the subtree: no teardown, no row removal, no
+        -- retirement; the board is refreshed from the store, restoring the
+        -- cards it dropped optimistically.
         --
         -- ONE CHECK, SERIAL TEARDOWNS. As for BatchDelete (tasks.allium:
         -- BatchTeardownsAreSerialPerRepo), the delete command carries the
@@ -582,69 +561,15 @@ rule DeleteEpicRefused {
 
     -- Evaluated over the store's TRUE rows (DeleteEpic's pre-check), before
     -- any subtree teardown begins.
-    requires: not epic.subtree_tasks.all(t => decodable(t) and t.status = done)
+    requires: subtree_depth(epic) > core/config.max_epic_depth
 
-    -- A subtree that is all done but nested too deep (DeleteEpic's
-    -- subtree_depth guard) is refused by the same pre-check, with the
-    -- store's own wording, before any teardown.
-
-    -- The refusal names what blocks the delete. The blocking task is the
-    -- LOWEST-ID readable subtree task that is not done — not the first one a
-    -- subtree walk happens to reach — so the same epic always names the same
-    -- task. The tasks the client could not decode are counted and named by id.
-    -- decoded(ts) and undecoded(ts) are black boxes: the tasks of ts the
-    -- client could, and could not, decode (decodable, in DeleteEpic). The
-    -- undecodable ones are found in the board's own rows, so a sub-epic
-    -- outside its subscription is not searched for them; the store's
-    -- pre-check still judges every task's done-ness over its true rows.
-    -- lowest_id(ts) is a black box: the task in ts with the smallest id, or
-    -- null when ts is empty.
-    let unreadable = undecoded(epic.subtree_tasks)
-    let undone = decoded(epic.subtree_tasks) where status != done
-    let blocking_task = lowest_id(undone)
-
-    ensures:
-        UserInformed(
-            about: delete_refused,
-            epic: epic,
-            blocking_task: blocking_task,
-            unreadable_count: unreadable.count
-        )
+    ensures: UserInformed(about: delete_refused, epic: epic)
 
     @guidance
-        -- The refusal arm of DeleteEpic's pre-check: the epic, every
-        -- sub-epic and subtree task, their worktrees, tmux windows and
-        -- branches are all left as they are, and the board is
-        -- refreshed from the store. See DeleteTask's guidance (tasks.allium)
-        -- for the narrow pre-check-to-reducer race that remains.
-        --
-        -- WHAT THE MESSAGE SAYS. A refusal that only says "a task is not done"
-        -- leaves the user hunting through a deep subtree for it, so the
-        -- message names the blocker:
-        --   - a readable blocker: its id, title and status, e.g.
-        --     cannot delete epic: task #123 "Title" (status: running) in its subtree is not done
-        --   - only unreadable tasks block: how many, and their ids, e.g.
-        --     cannot delete epic: 2 task(s) in its subtree could not be read (ids #7, #9)
-        --   - both: the readable blocker as above, plus the unreadable count
-        --     and ids. The readable blocker leads because it is the one the
-        --     user can act on.
-        -- Lowest id is what the store's own delete_epic guard names too
-        -- (spacetime/module/src/tasks_epics.rs::first_undone_task_in), so a
-        -- refusal from either check points at the same task.
-        -- The pre-check's answer (spacetime/module/src/views.rs::delete_check_for)
-        -- lists every undone subtree task, lowest id first, so a lower-id
-        -- task this board cannot decode never hides its lowest readable one.
-        --
-        -- WHY UNREADABLE TASKS BLOCK. A row the client cannot decode is
-        -- skipped by its reads, so it is invisible on the board but still in
-        -- the subtree. Its status is unknown, and delete is permanent; treating
-        -- an unknown status as done would let the delete take work nobody
-        -- could see. Refusing, and saying the rows could not be read, is the
-        -- only honest answer.
-        --
-        -- Only the client pre-check (EpicService::ensure_deletable) composes
-        -- this message. The store's delete_epic reducer has the final say
-        -- over its own true rows.
+        -- The epic, every sub-epic and subtree task, their worktrees, tmux
+        -- windows and branches are all left as they are, and the board is
+        -- refreshed from the store. The message is the store's own:
+        --     epic <id>: cannot delete a subtree nested more than 64 levels deep
 }
 
 -- == MCP Epic Tools ==
@@ -2025,7 +1950,7 @@ surface EpicBoard {
         -- [x] on one epic card (tasks.allium: DeleteKeyRouting), then y on
         -- its prompt (ConfirmDeleteEpic, DeleteEpic).
         ConfirmDeleteEpic(epic)
-        DeleteEpic(epic) when epic.subtree_tasks.all(t => t.status = done)
+        DeleteEpic(epic)
         -- [m] on an epic card, the target confirmed (ReparentEpicFromTui).
         ReparentEpic(epic, new_parent?)
         -- Enter on an epic card (JumpToDeepestEpic), or on a task card in a

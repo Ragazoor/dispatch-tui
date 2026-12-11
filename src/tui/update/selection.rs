@@ -329,18 +329,22 @@ impl App {
     }
 
     /// `tasks.allium: BatchDelete` — permanently deletes the selected tasks
-    /// and epics in one operation, or nothing at all. Every task must be
-    /// `done`, and every epic's whole subtree must be done (an empty subtree
-    /// qualifies); one failing item refuses the whole batch, and the status
-    /// bar names it ("No partial batches" in the spec's guidance).
+    /// and epics in one operation, or nothing at all. A selected epic goes with
+    /// its whole subtree whatever its tasks' status; every other selected task
+    /// must be `done`. One failing task refuses the whole batch, and the
+    /// status bar names it ("No partial batches" in the spec's guidance).
     pub(in crate::tui) fn handle_batch_delete(&mut self) -> Vec<Command> {
         let task_ids: Vec<TaskId> = self.select.tasks.iter().copied().collect();
         let epic_ids: Vec<EpicId> = self.select.epics.iter().copied().collect();
 
+        let doomed: std::collections::HashSet<EpicId> = epic_ids
+            .iter()
+            .flat_map(|id| crate::models::descendant_epic_ids(*id, &self.board.epics))
+            .collect();
         let bad_task = task_ids.iter().copied().find(|id| {
-            self.board
-                .find_task(*id)
-                .is_some_and(|t| t.status != TaskStatus::Done)
+            self.board.find_task(*id).is_some_and(|t| {
+                t.status != TaskStatus::Done && !t.epic_id.is_some_and(|e| doomed.contains(&e))
+            })
         });
         if let Some(id) = bad_task {
             let title = self
@@ -350,22 +354,6 @@ impl App {
                 .unwrap_or_default();
             self.status
                 .set(format!("Cannot delete: {title} is not done"));
-            return vec![];
-        }
-        let bad_epic = epic_ids
-            .iter()
-            .copied()
-            .find(|id| !self.board.epic_subtree_all_done(*id));
-        if let Some(id) = bad_epic {
-            let title = self
-                .board
-                .epics
-                .iter()
-                .find(|e| e.id == id)
-                .map(|e| crate::tui::truncate_title(&e.title, crate::tui::TITLE_DISPLAY_LENGTH))
-                .unwrap_or_default();
-            self.status
-                .set(format!("Cannot delete: epic {title} has unfinished work"));
             return vec![];
         }
 

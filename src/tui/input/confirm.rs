@@ -110,8 +110,7 @@ impl App {
     }
 
     /// `epics.allium: ConfirmDeleteEpic` — the id was captured when 'x' was
-    /// pressed, and the subtree guard is checked again here, against the
-    /// board as it is now.
+    /// pressed; an epic that has left the board since deletes nothing.
     pub(in crate::tui) fn handle_key_confirm_delete_epic(
         &mut self,
         label: &str,

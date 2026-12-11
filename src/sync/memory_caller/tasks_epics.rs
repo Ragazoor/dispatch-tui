@@ -221,23 +221,6 @@ impl MemoryReducerCaller {
         })
     }
 
-    /// Mirrors the module's `first_undone_task_in`: the first non-`done`
-    /// task anywhere in `doomed`, or `None` when every task in the subtree
-    /// qualifies (an empty subtree qualifies).
-    pub(super) fn first_undone_task_in(
-        tables: &Tables,
-        doomed: &std::collections::HashSet<i64>,
-    ) -> Option<i64> {
-        // `tasks` is ordered by id, so this is the LOWEST-id undone task, as
-        // the module's `first_undone_task_in` names (epics.allium:
-        // DeleteEpicRefused).
-        tables
-            .tasks
-            .values()
-            .find(|t| doomed.contains(&t.epic_id) && t.status != DONE)
-            .map(|t| t.id)
-    }
-
     /// Mirrors the module's `delete_epic_subtree`: recurse into sub-epics
     /// first, then delete this epic's own tasks, then this epic itself.
     fn delete_epic_subtree(
@@ -865,16 +848,9 @@ impl MemoryReducerCaller {
         let Some(row) = tables.epics.get(&id).cloned() else {
             return Ok(ReducerOutcome::Applied(vec![]));
         };
-        // The module's `delete_epic` guard (task #4971): every task anywhere
-        // in the subtree must be `done`.
         let doomed = Self::collect_epic_subtree_ids(&tables, id);
         if let Some(why) = Self::subtree_too_deep(&tables, id) {
             return Ok(ReducerOutcome::Refused(why));
-        }
-        if let Some(undone_task_id) = Self::first_undone_task_in(&tables, &doomed) {
-            return Ok(ReducerOutcome::Refused(format!(
-                "epic {id}: cannot delete while task {undone_task_id} in its subtree is not done"
-            )));
         }
         let parent = row.parent_epic_id;
         Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
@@ -954,16 +930,12 @@ impl MemoryReducerCaller {
             if let Some(why) = Self::subtree_too_deep(&tables, id) {
                 return Ok(ReducerOutcome::Refused(why));
             }
-            if let Some(undone_task_id) = Self::first_undone_task_in(&tables, &doomed) {
-                return Ok(ReducerOutcome::Refused(format!(
-                    "epic {id}: cannot delete while task {undone_task_id} in its subtree is not done"
-                )));
-            }
             epic_doomed.push((id, doomed));
         }
+        let in_doomed_epic = |epic_id: i64| epic_doomed.iter().any(|(_, d)| d.contains(&epic_id));
         for &id in &task_ids {
             if let Some(row) = tables.tasks.get(&id).cloned() {
-                if row.status != DONE {
+                if row.status != DONE && !in_doomed_epic(row.epic_id) {
                     return Ok(ReducerOutcome::Refused(format!(
                         "task {id}: cannot delete because it is not done"
                     )));

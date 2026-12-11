@@ -335,7 +335,7 @@ fn x_on_an_epic_whose_whole_subtree_is_done_asks_to_delete_it() {
     assert!(cmds.is_empty());
     assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
     assert!(
-        status_message(&app).contains("Delete epic"),
+        status_message(&app).starts_with("Delete epic \"Epic 10\" and its 2 task(s)? "),
         "got {:?}",
         status_message(&app)
     );
@@ -364,11 +364,11 @@ fn confirming_an_epic_delete_removes_its_whole_subtree() {
     );
 }
 
-/// ConfirmDeleteEpic's guard is the WHOLE subtree, at any depth: an
-/// unfinished task two levels down refuses the delete even though the epic's
-/// direct task is done. A backlog task, so the epic's card is in Backlog.
+/// An unfinished task two levels down does not stop the delete: the prompt
+/// counts the whole subtree and names how much of it is not done. A backlog
+/// task, so the epic's card is in Backlog.
 #[test]
-fn x_on_an_epic_with_an_unfinished_task_deep_in_its_subtree_refuses() {
+fn x_on_an_epic_with_unfinished_work_asks_and_counts_it() {
     let mut app = app_with_nested_epic(Some(task_in(3, TaskStatus::Backlog, 20)));
     app.selection_mut().set_column(1);
     app.selection_mut().set_row(1, 0);
@@ -377,14 +377,50 @@ fn x_on_an_epic_with_an_unfinished_task_deep_in_its_subtree_refuses() {
     let cmds = without_usage(press(&mut app, 'x'));
 
     assert!(cmds.is_empty(), "got {cmds:?}");
-    assert_eq!(app.input.mode, InputMode::Normal, "no prompt is offered");
+    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
     assert!(
-        status_message(&app).to_lowercase().contains("delete"),
-        "the refusal is explained, got {:?}",
+        status_message(&app)
+            .starts_with("Delete epic \"Epic 10\" and its 3 task(s) (1 not done)? "),
+        "got {:?}",
         status_message(&app)
     );
-    assert_eq!(app.board.epics.len(), 2);
-    assert_eq!(app.board.tasks.len(), 3);
+}
+
+/// y on that prompt deletes the subtree, the running task included, and
+/// tears down its agent's window.
+#[test]
+fn confirming_an_epic_delete_takes_its_running_task_and_window() {
+    let mut running = task_in(3, TaskStatus::Running, 20);
+    running.tmux_window = Some(test_tmux_window("task-3"));
+    let mut app = app_with_nested_epic(Some(running));
+    // Put the cursor on epic 10's card, whichever column it is in.
+    let _ = (0..5).find(|&c| {
+        app.selection_mut().set_column(c);
+        app.selection_mut().set_row(c, 0);
+        matches!(app.selected_column_item(), Some(ColumnItem::Epic(e)) if e.id == EpicId(10))
+    });
+    assert_selected_epic(&app, 10);
+
+    press(&mut app, 'x');
+    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
+    let cmds = press(&mut app, 'y');
+
+    assert!(app.board.epics.is_empty(), "epic and sub-epic are gone");
+    assert!(app.board.tasks.is_empty(), "the running task goes too");
+    assert_eq!(deleted_epic_ids(&cmds), vec![EpicId(10)]);
+    let teardown_windows: Vec<_> = cmds
+        .iter()
+        .filter_map(|c| match c {
+            Command::Epic(EpicCommand::Delete { teardowns, .. }) => Some(teardowns),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|t| t.tmux_window.clone())
+        .collect();
+    assert!(
+        teardown_windows.len() == 1 && teardown_windows[0] == *"task-3",
+        "got {teardown_windows:?}"
+    );
 }
 
 /// A reload while the prompt is open removes epic 10 and leaves a finished
@@ -417,28 +453,6 @@ fn y_deletes_only_the_epic_the_prompt_named() {
     );
 }
 
-/// Unfinished work that reaches the subtree while the prompt is open refuses
-/// the delete at `y`.
-#[test]
-fn y_refuses_when_the_subtree_gained_unfinished_work_under_the_prompt() {
-    let mut app = app_with_nested_epic(None);
-    app.selection_mut().set_column(4);
-    app.selection_mut().set_row(4, 0);
-    press(&mut app, 'x');
-    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
-
-    app.board.tasks.push(task_in(3, TaskStatus::Running, 20));
-    let cmds = press(&mut app, 'y');
-
-    assert!(deleted_epic_ids(&cmds).is_empty(), "got {cmds:?}");
-    assert_eq!(app.board.epics.len(), 2);
-    assert!(
-        status_message(&app).contains("unfinished work"),
-        "got {:?}",
-        status_message(&app)
-    );
-}
-
 #[test]
 fn x_on_an_epic_with_no_tasks_at_all_asks_to_delete_it() {
     let mut app = App::new(vec![]);
@@ -449,6 +463,11 @@ fn x_on_an_epic_with_no_tasks_at_all_asks_to_delete_it() {
 
     press(&mut app, 'x');
     assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
+    assert!(
+        status_message(&app).starts_with("Delete epic \"Epic 10\"? "),
+        "got {:?}",
+        status_message(&app)
+    );
     let cmds = press(&mut app, 'y');
     assert!(app.board.epics.is_empty());
     assert_eq!(deleted_epic_ids(&cmds), vec![EpicId(10)]);
@@ -533,24 +552,20 @@ fn batch_delete_with_a_non_done_task_deletes_nothing() {
     );
 }
 
-/// The same all-or-nothing refusal when the failing item is an epic whose
-/// subtree still holds unfinished work, at any depth.
+/// A selected epic goes with its whole subtree, unfinished work at any depth
+/// included (`BatchDelete` has no status check on an epic).
 #[test]
-fn batch_delete_with_an_epic_holding_unfinished_work_deletes_nothing() {
+fn batch_delete_with_an_epic_holding_unfinished_work_deletes_it() {
     let mut app = app_with_nested_epic(Some(task_in(3, TaskStatus::Review, 20)));
     app.board.tasks.push(make_task(5, TaskStatus::Done));
     select(&mut app, &[5], &[10]);
 
     let cmds = press_x_then_confirm(&mut app);
 
-    assert!(deleted_task_ids(&cmds).is_empty(), "got {cmds:?}");
-    assert!(deleted_epic_ids(&cmds).is_empty(), "got {cmds:?}");
-    assert!(
-        app.board.find_task(TaskId(5)).is_some(),
-        "the Done task is spared too"
-    );
-    assert_eq!(app.board.epics.len(), 2);
-    assert!(!status_message(&app).is_empty());
+    assert!(deleted_task_ids(&cmds).contains(&TaskId(5)), "got {cmds:?}");
+    assert_eq!(deleted_epic_ids(&cmds), vec![EpicId(10)]);
+    assert!(app.board.epics.is_empty());
+    assert!(app.board.tasks.is_empty());
 }
 
 // --- Board layout: no Archive edge column -------------------------------------

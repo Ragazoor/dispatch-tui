@@ -406,8 +406,10 @@ async fn ensure_deletable_passes_a_task_the_store_no_longer_holds() {
     svc.ensure_deletable(TaskId(999)).await.unwrap();
 }
 
+/// `epics.allium: DeleteEpic` has no status guard: unfinished subtree tasks
+/// pass the pre-check.
 #[tokio::test]
-async fn epic_ensure_deletable_refuses_when_any_subtree_task_is_not_done() {
+async fn epic_ensure_deletable_passes_a_subtree_with_an_unfinished_task() {
     let db = test_db().await;
     let tasks = task_svc(&db);
     let epics = epic_svc(&db);
@@ -426,115 +428,5 @@ async fn epic_ensure_deletable_refuses_when_any_subtree_task_is_not_done() {
         .await
         .unwrap();
 
-    let err = epics.ensure_deletable(epic.id).await.unwrap_err();
-    assert!(matches!(err, ServiceError::Validation(_)), "got {err:?}");
-
-    db.patch_task(
-        t,
-        &store::TaskPatch::new().status(TaskStatus::Done),
-        &crate::models::ChangeActor::Operator,
-    )
-    .await
-    .unwrap();
     epics.ensure_deletable(epic.id).await.unwrap();
-}
-
-#[tokio::test]
-async fn epic_ensure_deletable_names_the_lowest_id_blocking_task_across_sub_epics() {
-    let db = test_db().await;
-    let tasks = task_svc(&db);
-    let epics = epic_svc(&db);
-    let mk = |parent| CreateEpicParams {
-        parent_epic_id: parent,
-        ..CreateEpicParams::fixture("E")
-    };
-    let root = epics.create_epic(mk(None)).await.unwrap();
-    let sub = epics.create_epic(mk(Some(root.id))).await.unwrap();
-    // The lower id lives in the sub-epic, the higher one directly in the root.
-    let deep = tasks
-        .create_task(
-            CreateTaskParams::fixture("Deep blocker", "/repo"),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    db.set_task_epic_id(deep, Some(sub.id), &crate::models::ChangeActor::Operator)
-        .await
-        .unwrap();
-    let shallow = tasks
-        .create_task(
-            CreateTaskParams::fixture("Shallow blocker", "/repo"),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    db.set_task_epic_id(
-        shallow,
-        Some(root.id),
-        &crate::models::ChangeActor::Operator,
-    )
-    .await
-    .unwrap();
-
-    let err = epics.ensure_deletable(root.id).await.unwrap_err();
-
-    let ServiceError::Validation(msg) = err else {
-        panic!("expected Validation, got {err:?}");
-    };
-    assert!(msg.contains(&format!("#{}", deep.0)), "{msg}");
-    assert!(msg.contains("Deep blocker"), "{msg}");
-    assert!(!msg.contains("Shallow blocker"), "{msg}");
-}
-
-/// `epics.allium: DeleteEpicRefused`. The lowest undone task is one this
-/// board cannot decode, and a higher readable one blocks too: the message
-/// still names the readable one, beside the unreadable id.
-#[tokio::test]
-async fn epic_ensure_deletable_names_a_readable_blocker_above_an_unreadable_one() {
-    let store = Store::open_in_memory().unwrap();
-    let concrete = Arc::new(store);
-    let db: Arc<dyn store::TaskStore> = concrete.clone();
-    let tasks = task_svc(&db);
-    let epics = epic_svc(&db);
-    let epic = epics
-        .create_epic(CreateEpicParams::fixture("E"))
-        .await
-        .unwrap();
-    let unreadable = tasks
-        .create_task(
-            CreateTaskParams::fixture("Lower", "/repo"),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    db.set_task_epic_id(
-        unreadable,
-        Some(epic.id),
-        &crate::models::ChangeActor::Operator,
-    )
-    .await
-    .unwrap();
-    let readable = tasks
-        .create_task(
-            CreateTaskParams::fixture("Readable blocker", "/repo"),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    db.set_task_epic_id(
-        readable,
-        Some(epic.id),
-        &crate::models::ChangeActor::Operator,
-    )
-    .await
-    .unwrap();
-    concrete.plant_undecodable_task_in_epic(unreadable.0, epic.id.0);
-
-    let err = epics.ensure_deletable(epic.id).await.unwrap_err();
-
-    let ServiceError::Validation(msg) = err else {
-        panic!("expected Validation, got {err:?}");
-    };
-    assert!(msg.contains("Readable blocker"), "{msg}");
-    assert!(msg.contains(&format!("#{}", unreadable.0)), "{msg}");
 }

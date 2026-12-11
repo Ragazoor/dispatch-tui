@@ -710,9 +710,7 @@ pub(crate) fn patch_task_row(
 /// `tasks.allium: DeleteTask`'s `requires: task.status = done` is checked
 /// again HERE, over this row's true status, not only by the TUI's
 /// `DeleteKeyRouting` over a subscription view that can be stale. Permanent
-/// delete makes a stale-view false pass irrecoverable, the same reasoning
-/// `delete_epic`'s `first_undone_task_in` guard already applies to a whole
-/// subtree — here there is only the one row to check. Refusing leaves the row
+/// delete makes a stale-view false pass irrecoverable. Refusing leaves the row
 /// (and everything it would have retired or torn down) untouched.
 #[spacetimedb::reducer]
 pub fn delete_task(ctx: &ReducerContext, id: i64) -> Result<(), String> {
@@ -1126,16 +1124,6 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
 /// SQLite's `ON DELETE CASCADE` has no module-side equivalent to do this for
 /// free.
 ///
-/// `DeleteEpic`'s guard — every task anywhere in the subtree is `done` — is
-/// checked HERE too, not only in `EpicService::delete_epic`
-/// (`src/service/epics.rs`), which reads through a subscription view that can
-/// be a strict subset of what the store holds. Before task #4971 an
-/// incomplete view passing a guard the server would have refused cost an
-/// archive that a later archive-then-recoverable mistake could undo;
-/// permanent delete makes the same gap irreversible, so this reducer refuses
-/// rather than trusting the caller. See `DeleteEpic`'s guidance for why both
-/// checks stay: the client's is the responsive, explain-why path, this one is
-/// the actual safety net.
 #[spacetimedb::reducer]
 pub fn delete_epic(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     let Some(row) = ctx.db.epics().id().find(id) else {
@@ -1209,12 +1197,15 @@ pub fn batch_delete(
         let doomed = validate_epic_deletable(ctx, id)?;
         epic_doomed.push((id, doomed));
     }
-    // Validate every plain task next. A task already covered by one of the
-    // doomed epic subtrees above is validated again here if the caller passed
-    // it too — harmless, since epics.allium's guard already required it done.
+    // Validate every plain task next. A task inside one of the doomed epic
+    // subtrees goes with its epic, whatever its status.
+    let batch_doomed: std::collections::HashSet<i64> = epic_doomed
+        .iter()
+        .flat_map(|(_, doomed)| doomed.iter().copied())
+        .collect();
     for &id in &task_ids {
         if let Some(row) = ctx.db.tasks().id().find(id) {
-            if row.status != DONE {
+            if row.status != DONE && !batch_doomed.contains(&row.epic_id) {
                 return Err(format!("task {id}: cannot delete because it is not done"));
             }
         }
@@ -1226,10 +1217,6 @@ pub fn batch_delete(
     let mut recalc: std::collections::HashSet<i64> = std::collections::HashSet::new();
     // Learnings move past an epic above that this batch deletes too, to the
     // nearest one left standing.
-    let batch_doomed: std::collections::HashSet<i64> = epic_doomed
-        .iter()
-        .flat_map(|(_, doomed)| doomed.iter().copied())
-        .collect();
     for (id, doomed) in &epic_doomed {
         let Some(row) = ctx.db.epics().id().find(*id) else {
             // A nested selection: an earlier epic in this same batch already
@@ -1281,33 +1268,10 @@ pub(crate) fn collect_epic_subtree_ids(
     doomed
 }
 
-/// epics.allium: `DeleteEpic`'s guard, `epic.subtree_tasks.all(t => t.status
-/// = done)`, evaluated against `doomed` — every epic id in the subtree,
-/// itself included — rather than a single epic's own direct tasks, for the
-/// same reason `collect_epic_subtree_ids` walks the whole tree: a nested
-/// sub-epic's unfinished task must block the delete exactly as one of the
-/// root's own would. Returns the LOWEST id among the non-`done` tasks, the one
-/// the client pre-check names too (`epics.allium: DeleteEpicRefused`), or
-/// `None` when every task in the subtree qualifies (an empty subtree
-/// qualifies). The doomed set is a `HashSet`, so the first task a walk meets
-/// would differ from run to run.
-pub(crate) fn first_undone_task_in(
-    ctx: &ReducerContext,
-    doomed: &std::collections::HashSet<i64>,
-) -> Option<i64> {
-    doomed
-        .iter()
-        .flat_map(|epic_id| ctx.db.tasks().epic_id().filter(epic_id))
-        .filter(|task| task.status != DONE)
-        .map(|task| task.id)
-        .min()
-}
-
-/// epics.allium: `DeleteEpic`'s guard, combining [`collect_epic_subtree_ids`]
-/// and [`first_undone_task_in`] into the one check both [`delete_epic`] and
-/// `batch_delete`'s epic-validation pass need: collect `id`'s doomed subtree
-/// and refuse if any task in it is not done. Returns the doomed set on
-/// success so callers reuse it rather than recomputing the subtree walk.
+/// epics.allium: `DeleteEpic`'s depth guard, the one check both
+/// [`delete_epic`] and `batch_delete`'s epic-validation pass need: refuse a
+/// subtree nested deeper than [`MAX_EPIC_DEPTH`], else return `id`'s doomed
+/// subtree so callers reuse it rather than recomputing the walk.
 pub(crate) fn validate_epic_deletable(
     ctx: &ReducerContext,
     id: i64,
@@ -1328,13 +1292,7 @@ pub(crate) fn validate_epic_deletable(
             "epic {id}: cannot delete a subtree nested more than {MAX_EPIC_DEPTH} levels deep"
         ));
     }
-    let doomed = collect_epic_subtree_ids(ctx, id);
-    if let Some(undone_task_id) = first_undone_task_in(ctx, &doomed) {
-        return Err(format!(
-            "epic {id}: cannot delete while task {undone_task_id} in its subtree is not done"
-        ));
-    }
-    Ok(doomed)
+    Ok(collect_epic_subtree_ids(ctx, id))
 }
 
 /// How deep a delete or a recalculation will walk before it gives up.

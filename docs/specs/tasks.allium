@@ -2173,8 +2173,8 @@ rule BatchDelete {
 
     -- Deletes the selected tasks and epics in one operation, or nothing at
     -- all. Every item must pass its own check: a task must be done, and an
-    -- epic must have every task anywhere in its subtree done (an empty subtree
-    -- qualifies). One failing item refuses the whole batch. `all_pass` is
+    -- epic goes with its whole subtree whatever its tasks' status (DeleteEpic
+    -- has no status guard). One failing item refuses the whole batch. `all_pass` is
     -- evaluated over the TRUE state of every task and epic together, inside
     -- ONE atomic reducer call (batch_delete), which validates everything
     -- before deleting anything. A handle with no shared store attached
@@ -2189,7 +2189,6 @@ rule BatchDelete {
     -- check_deletable), before any teardown.
     let all_pass =
         tasks.all(t => t.status = done)
-        and epics.all(e => e.subtree_tasks.all(t => t.status = done))
         and epics.all(e => subtree_depth(e) <= core/config.max_epic_depth)
 
     ensures:
@@ -2223,9 +2222,10 @@ rule BatchDelete {
         -- rows are gone. batch_delete validates EVERY selected item against
         -- the true state first, mutates nothing until all pass, then deletes
         -- everything in the same transaction, so a refusal means nothing at
-        -- all was deleted. The status bar names what failed (a task not in
-        -- Done, or an epic with unfinished work in its subtree); the user
-        -- narrows the selection and presses 'x' again.
+        -- all was deleted. The status bar names what failed (a selected task
+        -- not in Done, or an epic nested too deep); the user narrows the
+        -- selection and presses 'x' again. A task inside a selected epic's
+        -- subtree is judged as part of that epic, so it never blocks.
         --
         -- Teardown is best effort for the whole batch, not gated on it. One
         -- atomic call leaves no surviving row per item to hold
@@ -2235,14 +2235,15 @@ rule BatchDelete {
         -- atomic delete went through: delete first, tear down after. A
         -- refused batch therefore tears nothing down, and a task another board
         -- reopened and resumed in the meantime keeps its window and worktree
-        -- (the reducer refuses it, and nothing else ran). Teardowns fire
+        -- when it was selected on its own (the reducer refuses it, and
+        -- nothing else ran). Teardowns fire
         -- without waiting, one repo at a time (BatchTeardownsAreSerialPerRepo).
         -- A task whose worktree removal then fails is still deleted with the
         -- rest of the batch: that is the price of the atomicity above.
         --
         -- All or nothing, judged once. `all_pass` is evaluated over the TRUE
         -- state inside the one batch_delete reducer call — every selected
-        -- task, and every task in every selected epic's subtree. One failing
+        -- task, and every selected epic's depth. One failing
         -- item refuses the whole batch and touches nothing for any item; the
         -- board is refreshed from the store to restore the cards it dropped
         -- optimistically. There is no separate per-item pre-check round trip.

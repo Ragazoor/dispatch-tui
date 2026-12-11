@@ -507,53 +507,27 @@ impl EpicService {
         Ok(self.db.switch_orchestrator_off(id).await?)
     }
 
-    /// The delete pre-check (`DeleteEpic`, epics.allium): every task in the
-    /// subtree must be done in the store's true rows.
-    ///
-    /// The refusal names what blocks the delete (`DeleteEpicRefused`): the
-    /// lowest-id task that is not done, and any subtree task whose row the
-    /// client could not decode — its status is unknown, so it blocks too.
-    ///
-    /// The not-done check asks the store itself (`TaskCrud::check_deletable`),
-    /// not this board's subscription replica, which can still read a reopened
-    /// task as done. A task the store holds but this board cannot decode is
-    /// invisible to the store's answer to a decoder, so that part stays a read
-    /// of the board's own rows. An epic the store no longer holds passes; a
-    /// store that cannot be asked is an error, so the delete is refused.
+    /// The delete pre-check (`DeleteEpic`, epics.allium), asked of the store
+    /// itself (`TaskCrud::check_deletable`): a subtree nested too deep is
+    /// refused before any teardown. The subtree's task statuses do not matter.
+    /// An epic the store no longer holds passes; a store that cannot be asked
+    /// is an error, so the delete is refused.
     pub async fn ensure_deletable(&self, epic_id: EpicId) -> Result<(), ServiceError> {
         let check = self.db.check_deletable(&[], &[epic_id]).await?;
-        if let Some(why) = check.refusal {
-            return Err(ServiceError::Validation(why));
-        }
-        let mut blocking = SubtreeBlockers::default();
-        collect_unreadable_in_subtree(&*self.db, epic_id, &mut blocking).await?;
-        // A blocker this board cannot decode is reported among the unreadable
-        // ids, not as the readable blocker (epics.allium: DeleteEpicRefused).
-        if let Some(b) = check
-            .blockers
-            .into_iter()
-            .filter(|b| !blocking.unreadable.contains(&b.task_id))
-            .min_by_key(|b| b.task_id)
-        {
-            blocking.first_undone = Some((b.task_id, b.title, b.status));
-        }
-        match blocking.message() {
-            Some(msg) => Err(ServiceError::Validation(msg)),
+        match check.refusal {
+            Some(why) => Err(ServiceError::Validation(why)),
             None => Ok(()),
         }
     }
 
-    /// epics.allium: `ConfirmDeleteEpic`/`DeleteEpic`. Refuses unless every
-    /// task anywhere in `epic_id`'s subtree, at any depth, is `done` — an
-    /// empty subtree qualifies. Permanent: there is no archived fallback for
-    /// an epic to land in instead. The DB-layer delete itself (`self.db`'s
-    /// `delete_epic`) writes the `RetiredFeedItem` retirement records and
-    /// performs the actual recursive removal. The module's `delete_epic`
-    /// reducer re-checks this guard against the true rows (a stale board view
-    /// must not pass it); this pre-check gives the caller the typed error
-    /// early. `FlattenEpic` and the feed's empty repo-group cleanup call the
-    /// DB method directly and apply their own, narrower guarantee (no tasks
-    /// left at all) rather than this one.
+    /// epics.allium: `ConfirmDeleteEpic`/`DeleteEpic`. Deletes `epic_id`'s
+    /// whole subtree, whatever its tasks' status. Permanent: there is no
+    /// archived fallback for an epic to land in instead. The DB-layer delete
+    /// itself (`self.db`'s `delete_epic`) writes the `RetiredFeedItem`
+    /// retirement records and performs the recursive removal; the module's
+    /// `delete_epic` reducer applies the depth guard again over the true rows.
+    /// `FlattenEpic` and the feed's empty repo-group cleanup call the DB method
+    /// directly and check for themselves that no tasks are left.
     pub async fn delete_epic(&self, epic_id: EpicId) -> Result<(), ServiceError> {
         self.get_epic(epic_id).await?;
         self.ensure_deletable(epic_id).await?;
@@ -563,66 +537,6 @@ impl EpicService {
             .await
             .map_err(ServiceError::from)
     }
-}
-
-/// What stops an epic delete (epics.allium: `DeleteEpicRefused`), gathered
-/// over the whole subtree.
-#[derive(Default)]
-struct SubtreeBlockers {
-    /// The lowest-id task that is not done: id, title, status.
-    first_undone: Option<(crate::models::TaskId, String, String)>,
-    /// Tasks whose row the client could not decode. Their status is unknown,
-    /// so they block the delete.
-    unreadable: Vec<crate::models::TaskId>,
-}
-
-impl SubtreeBlockers {
-    fn message(&self) -> Option<String> {
-        let mut parts = Vec::new();
-        if let Some((id, title, status)) = &self.first_undone {
-            parts.push(format!(
-                "task #{} \"{}\" (status: {}) in its subtree is not done",
-                id.0, title, status
-            ));
-        }
-        if !self.unreadable.is_empty() {
-            let mut ids = self.unreadable.clone();
-            ids.sort();
-            let ids = ids
-                .iter()
-                .map(|id| format!("#{}", id.0))
-                .collect::<Vec<_>>()
-                .join(", ");
-            parts.push(format!(
-                "{} task(s) in its subtree could not be read (ids {ids})",
-                self.unreadable.len()
-            ));
-        }
-        if parts.is_empty() {
-            None
-        } else {
-            Some(format!("cannot delete epic: {}", parts.join("; ")))
-        }
-    }
-}
-
-/// Walk `epic_id`'s subtree (every descendant epic, at any depth) on this
-/// board's own rows and record the tasks it cannot decode. Boxed for recursion
-/// — async fns cannot recurse unboxed, since the compiler would need an
-/// infinitely-sized future type.
-fn collect_unreadable_in_subtree<'a>(
-    db: &'a dyn store::TaskAndEpicStore,
-    epic_id: EpicId,
-    out: &'a mut SubtreeBlockers,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), ServiceError>> + Send + 'a>> {
-    Box::pin(async move {
-        out.unreadable
-            .extend(db.list_undecodable_task_ids_for_epic(epic_id).await);
-        for sub in db.list_sub_epics(epic_id).await {
-            collect_unreadable_in_subtree(db, sub.id, out).await?;
-        }
-        Ok(())
-    })
 }
 
 #[cfg(test)]

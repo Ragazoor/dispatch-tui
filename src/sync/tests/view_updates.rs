@@ -339,8 +339,7 @@ pins_view_updates!(
     |rows: &SharedRows| rows.agents().first().map(|a| a.name.clone())
 );
 
-/// A row that never decoded leaves the view too: the id must stop counting as
-/// an undecodable task of its epic.
+/// A row that never decoded leaves the view too: its unreadable mark goes.
 #[test]
 fn an_undecodable_task_leaving_the_view_is_forgotten() {
     let rows = SharedRows::new();
@@ -348,12 +347,9 @@ fn an_undecodable_task_leaving_the_view_is_forgotten() {
     bad.epic_id = 3;
     bad.status = "teleported".into();
     rows.upsert_task(&bad);
-    assert_eq!(
-        rows.undecodable_task_ids_for_epic(EpicId(3)),
-        vec![TaskId(7)]
-    );
+    assert!(rows.unreadable_reason("task", "7").is_some());
     rows.retire_task(&bad);
-    assert!(rows.undecodable_task_ids_for_epic(EpicId(3)).is_empty());
+    assert!(rows.unreadable_reason("task", "7").is_none());
 }
 
 /// Task 98793: the PR-learnings hook sets `pr_learnings_gate_shown_at`, a
@@ -463,10 +459,7 @@ fn an_undecodable_to_undecodable_task_update_keeps_the_mark() {
     rows.upsert_task(&old);
     rows.upsert_task(&new);
     rows.retire_task(&old);
-    assert_eq!(
-        rows.undecodable_task_ids_for_epic(EpicId(3)),
-        vec![TaskId(7)]
-    );
+    assert!(rows.unreadable_reason("task", "7").is_some());
 }
 
 /// Y4: an epic that stops decoding leaves the board instead of lingering in

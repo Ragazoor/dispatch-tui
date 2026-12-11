@@ -23,10 +23,6 @@ impl super::super::EpicRead for Store {
         self.rows.tasks_for_epic(epic_id)
     }
 
-    async fn list_undecodable_task_ids_for_epic(&self, epic_id: EpicId) -> Vec<TaskId> {
-        self.rows.undecodable_task_ids_for_epic(epic_id)
-    }
-
     async fn list_all_tasks_with_epic_id(&self) -> Vec<Task> {
         self.rows.tasks_with_epic()
     }

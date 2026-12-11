@@ -1764,9 +1764,7 @@ config {
 -- never defaulted to a fallback variant (src/sync/decode_support.rs::drop_undecodable). The
 -- drop is counted as well as logged, and the board lists the dropped row
 -- (observability.allium: BulkReadSkipsUndecodableRow), so the operator sees
--- a count on the board and an MCP read names it. An undecodable task is
--- still remembered by id and epic, so the epic delete guard can count it
--- (epics.allium: DeleteEpic, decodable).
+-- a count on the board and an MCP read names it.
 --
 -- Rationale: a row a newer binary wrote is better missing from the board
 -- than sitting on it with a plausible wrong status, which is hard to trace

@@ -242,7 +242,7 @@ fn epic_text_input_unrecognized_key_is_noop() {
 fn make_app_confirm_delete_epic() -> App {
     let mut app = make_app_with_epic_selected();
     app.input.mode = InputMode::ConfirmDeleteEpic(EpicId(10));
-    app.status.message = Some("Delete epic \"Epic 10\" and subtasks? [y/n]".to_string());
+    app.status.message = Some("Delete epic \"Epic 10\"? [y/n]".to_string());
     app
 }
 
@@ -255,7 +255,7 @@ fn confirm_delete_epic_enters_mode_with_title() {
     assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
     assert_eq!(
         app.status.message.as_deref(),
-        Some("Delete epic \"Epic 10\" and subtasks? [y/n]")
+        Some("Delete epic \"Epic 10\"? [y/n]")
     );
 }
 

@@ -152,20 +152,9 @@ struct Rows {
     /// would erase the row (`sync.allium: AViewUpdateNeverErasesTheRow`).
     raw_tasks: BTreeMap<i64, bindings::Task>,
     raw_epics: BTreeMap<i64, bindings::Epic>,
-    /// Tasks the store delivered that did not decode, as `id -> raw epic_id`
-    /// (`0` for none). They are absent from `tasks` but still exist in the
-    /// store, so a subtree check has to be able to count them
-    /// (epics.allium: `DeleteEpicRefused`). A later good copy or a removal
-    /// forgets the entry.
-    ///
-    /// The value is the raw row, so `retire_task` can tell whether a departing
-    /// row is the one the mark belongs to (an undecodable-to-undecodable
-    /// update is insert(new) then delete(old)).
-    undecodable_tasks: BTreeMap<i64, bindings::Task>,
     /// Every other row decoded on arrival that did not decode, by kind and
     /// key, with why and the raw row it was (observability.allium:
-    /// `BulkReadSkipsUndecodableRow`). Tasks keep theirs in
-    /// `undecodable_tasks`.
+    /// `BulkReadSkipsUndecodableRow`).
     unreadable: BTreeMap<(&'static str, String), Unreadable>,
     epics: BTreeMap<i64, Epic>,
     repo_paths: BTreeMap<i64, RepoPathRow>,
@@ -466,7 +455,6 @@ impl Rows {
 
     fn is_empty(&self) -> bool {
         self.tasks.is_empty()
-            && self.undecodable_tasks.is_empty()
             && self.unreadable.is_empty()
             && self.epics.is_empty()
             && self.repo_paths.is_empty()
@@ -633,18 +621,14 @@ impl SharedRows {
         match decode::task(row) {
             Ok(task) => self.write(|rows| {
                 rows.unmark_unreadable(row_kind::TASK, task.id.0);
-                rows.undecodable_tasks.remove(&task.id.0);
                 rows.raw_tasks.insert(task.id.0, row.clone());
                 rows.tasks.insert(task.id.0, task);
                 true
             }),
             Err(e) => {
-                // Dropped from the board, but remembered by id and epic so a
-                // delete pre-check can still count it.
                 self.write(|rows| {
                     rows.tasks.remove(&row.id);
                     rows.raw_tasks.remove(&row.id);
-                    rows.undecodable_tasks.insert(row.id, row.clone());
                     rows.mark_unreadable(row_kind::TASK, row.id, &e, row)
                 });
             }
@@ -653,7 +637,6 @@ impl SharedRows {
 
     pub fn remove_task(&self, id: TaskId) {
         self.write(|rows| {
-            rows.undecodable_tasks.remove(&id.0);
             let undecodable = rows.unmark_unreadable(row_kind::TASK, id.0);
             rows.raw_tasks.remove(&id.0);
             rows.tasks.remove(&id.0).is_some() || undecodable
@@ -675,10 +658,7 @@ impl SharedRows {
         if decode::task(old).is_err() {
             // Never stored decoded; only its undecodable mark can remain.
             let id = old.id;
-            self.write(|rows| {
-                remove_if_held(&mut rows.undecodable_tasks, &id, old);
-                rows.retire_unreadable(row_kind::TASK, id, old)
-            });
+            self.write(|rows| rows.retire_unreadable(row_kind::TASK, id, old));
             return;
         }
         self.write(|rows| retire_raw(&mut rows.raw_tasks, &mut rows.tasks, &old.id, old));
@@ -1717,18 +1697,6 @@ impl SharedRows {
             .iter()
             .map(|t| rows.view(t))
             .collect()
-        })
-    }
-
-    /// Ids of the epic's tasks the store delivered but that did not decode,
-    /// ascending. Not on the board; counted by the delete pre-check.
-    pub fn undecodable_task_ids_for_epic(&self, epic: EpicId) -> Vec<TaskId> {
-        self.read(|rows| {
-            rows.undecodable_tasks
-                .iter()
-                .filter(|(_, t)| t.epic_id == epic.0)
-                .map(|(id, _)| TaskId(*id))
-                .collect()
         })
     }
 

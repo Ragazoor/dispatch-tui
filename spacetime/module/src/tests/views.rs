@@ -639,27 +639,17 @@ fn status_task(id: i64, epic_id: i64, status: &str) -> Task {
     }
 }
 
-/// Every undone task, lowest id first: the board drops the ones it cannot
-/// decode and names the lowest readable one (`epics.allium:
-/// DeleteEpicRefused`), so a lower-id unreadable task must not hide it.
+/// An epic delete has no status guard (`epics.allium: DeleteEpic`), so
+/// unfinished tasks in its subtree block nothing.
 #[test]
-fn delete_check_names_every_undone_task_in_a_subtree_lowest_first() {
+fn delete_check_passes_an_epic_whose_subtree_holds_unfinished_tasks() {
     let mut store = tree();
     store.tasks = vec![
         status_task(30, 5, "running"),
         status_task(20, 2, "done"),
         status_task(25, 2, "review"),
     ];
-    let check = delete_check_for(&store, &[], &[1]);
-    assert_eq!(check.refusal, None);
-    assert_eq!(
-        check
-            .blockers
-            .iter()
-            .map(|b| (b.epic_id, b.task_id, b.status.as_str()))
-            .collect::<Vec<_>>(),
-        [(1, 25, "review"), (1, 30, "running")]
-    );
+    assert_eq!(delete_check_for(&store, &[], &[1]), DeleteCheck::default());
 }
 
 #[test]

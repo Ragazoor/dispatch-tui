@@ -142,34 +142,6 @@ async fn a_guarded_cleanup_of_a_done_task_still_tears_down() {
 }
 
 #[tokio::test]
-async fn a_guarded_epic_teardown_is_refused_when_a_subtree_task_is_not_done() {
-    let mut h = quiet_harness().await;
-    let epic = h.rt.db_write().create_epic("E", "", None).await.unwrap();
-    let task = seed(&h.rt, "Live", models::TaskStatus::Running).await;
-    h.rt.db_write()
-        .set_task_epic_id(
-            task.id,
-            Some(epic.id),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-
-    h.dispatch(Command::Task(TaskCommand::Cleanup {
-        id: task.id,
-        repo_path: "/repo".into(),
-        worktree: Some("/repo/.worktrees/1-live".into()),
-        tmux_window: None,
-        follow_up: crate::tui::commands::CleanupFollowUp::Nothing,
-        guard: Some(crate::tui::commands::DeleteGuard::Epic(epic.id)),
-    }))
-    .await;
-
-    assert!(refused(&h.next_msg().await));
-    assert!(h.mock.recorded_calls().is_empty());
-}
-
-#[tokio::test]
 async fn deleting_a_task_that_is_not_done_in_the_store_changes_nothing() {
     let mut h = quiet_harness().await;
     let task = seed(&h.rt, "Reopened", models::TaskStatus::Backlog).await;
@@ -246,10 +218,11 @@ async fn a_guarded_cleanup_runs_no_teardown_when_the_store_says_not_done_but_the
 }
 
 #[tokio::test]
-async fn a_guarded_epic_cleanup_runs_no_teardown_when_the_store_holds_a_live_subtree_task() {
+async fn a_guarded_epic_cleanup_runs_no_teardown_when_the_store_cannot_be_asked() {
     let mut h = lagging_harness(vec![]).await;
     let epic = h.db.seed_lagging_epic().await;
     let id = h.db.seed_lagging_task(Some(epic), "done", "running").await;
+    h.db.fail_next_delete_check();
 
     h.dispatch(guarded_cleanup(
         id,
@@ -311,18 +284,34 @@ async fn batch_deleting_with_an_item_the_store_says_is_not_done_changes_nothing(
 }
 
 #[tokio::test]
-async fn deleting_an_epic_the_store_says_holds_a_live_task_changes_nothing() {
-    let mut h = lagging_harness(vec![]).await;
-    let epic = h.db.seed_lagging_epic().await;
-    h.db.seed_lagging_task(Some(epic), "done", "running").await;
+async fn deleting_an_epic_the_store_says_holds_a_live_task_deletes_it() {
+    // epics.allium: DeleteEpic has no status guard.
+    let mut h = quiet_harness().await;
+    let epic = h.rt.db_write().create_epic("E", "", None).await.unwrap();
+    let task = seed(&h.rt, "Live", models::TaskStatus::Running).await;
+    h.rt.db_write()
+        .set_task_epic_id(
+            task.id,
+            Some(epic.id),
+            &crate::models::ChangeActor::Operator,
+        )
+        .await
+        .unwrap();
 
     h.dispatch(Command::Epic(crate::tui::commands::EpicCommand::Delete {
-        id: epic,
+        id: epic.id,
         teardowns: vec![],
     }))
     .await;
 
-    assert!(refused(&h.next_msg().await));
+    assert!(h
+        .rt
+        .db_write()
+        .list_epics()
+        .await
+        .iter()
+        .all(|e| e.id != epic.id));
+    assert!(h.rt.db_write().get_task(task.id).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -470,6 +459,8 @@ async fn a_refused_epic_delete_starts_no_teardown_for_any_subtask() {
     let epic = h.db.seed_lagging_epic().await;
     let ok = h.db.seed_lagging_task(Some(epic), "done", "done").await;
     let bad = h.db.seed_lagging_task(Some(epic), "done", "running").await;
+    // A store that cannot be asked refuses the delete (epics.allium: DeleteEpic).
+    h.db.fail_next_delete_check();
 
     h.dispatch(Command::Epic(crate::tui::commands::EpicCommand::Delete {
         id: epic,

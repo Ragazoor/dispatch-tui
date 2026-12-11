@@ -41,10 +41,7 @@ impl TuiRuntime {
         id: models::EpicId,
         teardowns: Vec<crate::tui::commands::TeardownTarget>,
     ) {
-        // Delete first, tear down after. `delete_epic` checks the store's true
-        // rows itself and the reducer re-checks, so a refused delete tears
-        // nothing down and an agent another board started in the meantime is
-        // never killed.
+        // Delete first, tear down after: a refused delete tears nothing down.
         match self.epic_svc.delete_epic(id).await {
             Ok(()) => drop(self.exec_cleanup_queues(teardowns)),
             Err(e) => self.report_delete_refused(Self::db_error("deleting epic", e)),

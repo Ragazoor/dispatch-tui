@@ -633,7 +633,7 @@ fn x_on_a_card_asks_then_deletes_its_epic() {
 }
 
 #[test]
-fn x_on_a_card_with_unfinished_work_refuses() {
+fn x_on_a_card_with_unfinished_work_asks_and_counts_it() {
     let mut app = orchestrator_app(
         vec![epic_task(1, 10, TaskStatus::Backlog)],
         vec![make_epic(10)],
@@ -641,12 +641,12 @@ fn x_on_a_card_with_unfinished_work_refuses() {
     );
     on_first_card(&mut app);
     assert!(key(&mut app, KeyCode::Char('x')).is_empty());
-    assert!(matches!(app.input.mode, InputMode::Normal));
+    assert_eq!(app.input.mode, InputMode::ConfirmDeleteEpic(EpicId(10)));
     assert!(
         app.status
             .message
             .as_deref()
-            .is_some_and(|m| m.contains("Cannot delete epic")),
+            .is_some_and(|m| m.contains("and its 1 task(s) (1 not done)?")),
         "{:?}",
         app.status.message
     );
@@ -690,7 +690,7 @@ fn a_selection_from_flat_is_kept_but_not_acted_on_in_the_orchestrator_view() {
     assert!(app.selected_tasks().contains(&TaskId(1)));
     cycle_lens_to(&mut app, Lens::Orchestrators);
     on_first_card(&mut app);
-    for c in ['x', 'H', 'L', 'm'] {
+    for c in ['H', 'L', 'm'] {
         let cmds = key(&mut app, KeyCode::Char(c));
         assert!(cmds.is_empty(), "{c} sent {cmds:?}");
         assert!(matches!(app.input.mode, InputMode::Normal), "{c}");

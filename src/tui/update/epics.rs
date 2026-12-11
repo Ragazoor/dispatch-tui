@@ -382,15 +382,10 @@ impl App {
     /// Why epic `id` cannot be deleted now (`epics.allium: ConfirmDeleteEpic`),
     /// or `None` when it can.
     pub(in crate::tui) fn epic_delete_refusal(&self, id: EpicId) -> Option<String> {
-        let Some(epic) = self.board.find_epic(id) else {
-            return Some("Cannot delete the epic: it is no longer on the board".to_string());
-        };
-        (!self.board.epic_subtree_all_done(id)).then(|| {
-            format!(
-                "Cannot delete epic {}: unfinished work in its subtree",
-                truncate_title(&epic.title, TITLE_DISPLAY_LENGTH)
-            )
-        })
+        self.board
+            .find_epic(id)
+            .is_none()
+            .then(|| "Cannot delete the epic: it is no longer on the board".to_string())
     }
 
     pub(in crate::tui) fn handle_confirm_delete_epic(&mut self) -> Vec<Command> {
@@ -399,14 +394,15 @@ impl App {
         {
             let id = epic.id;
             let title = truncate_title(&epic.title, TITLE_DISPLAY_LENGTH);
-            if let Some(refusal) = self.epic_delete_refusal(id) {
-                self.status.set(refusal);
-                return vec![];
-            }
+            let what = match self.board.epic_subtree_task_counts(id) {
+                (0, _) => String::new(),
+                (all, 0) => format!(" and its {all} task(s)"),
+                (all, not_done) => format!(" and its {all} task(s) ({not_done} not done)"),
+            };
             self.input.mode = InputMode::ConfirmDeleteEpic(id);
             let keys = self.yes_no(crate::keybindings::KeyNamespace::BoardConfirmDeleteEpic);
             self.status
-                .set(format!("Delete epic {title} and subtasks? {keys}"));
+                .set(format!("Delete epic {title}{what}? {keys}"));
         }
         vec![]
     }
