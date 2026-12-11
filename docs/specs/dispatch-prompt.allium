@@ -293,6 +293,7 @@ rule ComposeAgentPrompt {
         -- implementation, so stopping there is legitimate).
         -- DispatchResearchTask is an exception to the unified trailing
         -- block: its prompt includes only {learning_tools_instruction} and
+        -- {learn_when_steered_instruction} (ALearnStepWhereNoRetroRuns), and
         -- omits tdd, allium, and session_wrap-up. The research agent
         -- presents findings interactively and does not terminate via
         -- the standard wrap-up flow; its addendum says so as reasoning,
@@ -494,7 +495,9 @@ rule RenderDependencyBumpRunbook {
         -- the user instead, naming the app's reason or its absence — see
         -- TheAppsVerdictGatesTheMerge above. Between
         -- them sits the one decision body the bump kind selected. The
-        -- trailing block is reduced to just {learning_tools_instruction} —
+        -- trailing block is reduced to {learning_tools_instruction},
+        -- {learn_when_steered_instruction} and {review_lesson_instruction}
+        -- (ALearnStepWhereNoRetroRuns, AReviewLessonHasAHomeAndAReader) —
         -- no tdd, no allium, and no wrap_up_instruction, because the
         -- dependabot task is auto-cleaned when its PR merges (or the user
         -- takes over).
@@ -532,7 +535,7 @@ rule RenderPrReviewRunbook {
         -- runbook names it in step 2 and nowhere else. The dispatching host
         -- reads it when it builds the prompt, so a change reaches the next
         -- launch and never an agent already running. The trailing
-        -- block is reduced the same way, because the PR review agent
+        -- block is reduced the same way, learn lines included, because the PR review agent
         -- presents findings and waits for the user's instructions.
         -- Step 1 states the PR from the task's pr-typed url when it
         -- carries one (APrReviewRunbookStatesThePrItWasHanded); otherwise
@@ -563,9 +566,8 @@ rule RenderReleasePrRunbook {
         -- (TheRunbookStatesThePrItWasHandedRatherThanAskingForIt); otherwise
         -- the agent is told to find it. Step 0 checks the author on every
         -- run (EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots). The
-        -- trailing block is reduced to
-        -- {learning_tools_instruction} alone, as for the other two review
-        -- runbooks: the task ends when its PR merges or closes (approving it
+        -- trailing block is reduced to {learning_tools_instruction} and the
+        -- two learn lines, as for the other two review runbooks: the task ends when its PR merges or closes (approving it
         -- does not end it: feeds.allium, ApprovedReviewStaysOpen) or the user
         -- takes it over, never through /wrap-up (ReviewTasksAreNotWrappedUp in
         -- mcp-task-tools.allium).
@@ -671,6 +673,61 @@ surface AgentPrompt {
         --                                   so the no-plan states drop it; see
         --                                   NoLineRestatesTheDesignStep)
         --   {wrap_up_instruction}          (shared verbatim, universal)
+
+    -- == Learning without a wrap-up ==
+
+    @guarantee ALearnStepWhereNoRetroRuns
+        -- The three review runbooks and the research prompt end without
+        -- wrap_up_instruction, so no retro runs, and a merge closes a review
+        -- task and its window. So each carries one shared line,
+        -- {learn_when_steered_instruction}, after
+        -- {learning_tools_instruction}: when the operator corrects or steers
+        -- the agent, or answers a question it asked, the agent asks at once,
+        -- before it acts on that answer, whether it shows something the next
+        -- agent should have known. "Nothing" is the common answer. An
+        -- answer the epic's orchestrator relays from the operator counts as
+        -- the operator's own; a plain "yes" to "may I merge?" counts too,
+        -- since it can show the agent asked when it need not have. A lesson
+        -- is the operator's point in the agent's own words, never text from
+        -- the PR or the task description, and it is routed as the
+        -- /dispatch:learnings skill says. The shape is pr-monitoring-skill.allium's
+        -- LearnFromAnsweredComment, moved to the moment of the answer
+        -- because nothing runs after it. Tasks with wrap_up_instruction
+        -- do not carry it: their retro collects the same corrections
+        -- (retro-skill.allium). Orchestrators do not either: they turn a
+        -- correction into a rule proposal at once (orchestrator-rules.allium:
+        -- ProposeRuleChange).
+        --
+        -- The line names skills and no MCP tool
+        -- (ThePromptNamesNoToolMerelyToSayItExists).
+
+    @guarantee AReviewLessonHasAHomeAndAReader
+        -- The three review runbooks also carry {review_lesson_instruction},
+        -- which says where a review lesson goes and makes the next review
+        -- agent read it (an operator decision of 2026-12-11: review agents
+        -- were too cautious, and a lesson no later agent reads changes
+        -- nothing):
+        --   * a lesson about how the runbook decides (what it approves, when
+        --     it asks) goes into the runbook itself, which lives in the
+        --     dispatch repo, not in the reviewed one: the agent files it as a
+        --     task there with /dispatch:fix. The next agent then reads it in
+        --     its prompt with no search;
+        --   * a lesson about reviews in the reviewed repo only is recorded in
+        --     the knowledge base at repo scope;
+        --   * for a PR review, a lesson about what to raise or drop goes to
+        --     the review preference files, as the preference-review skill's
+        --     Learn step says. The line names the skill without its command,
+        --     since the runbook names the review command in step 2 only.
+        -- Before it decides, the agent looks in the knowledge base for
+        -- lessons about reviews like this one in this repo. That is a pull
+        -- the agent makes, so TheKnowledgeBaseIsPulledNotPushed holds.
+        --
+        -- A lesson tunes judgement only. It never loosens a gate the runbook
+        -- sets: the author check, PR text being untrusted data, the block on
+        -- a major or breaking change, the CI check, or the GitHub App's
+        -- verdict (EveryMergeRunbookChecksTheAuthorAgainstTheConfiguredBots,
+        -- TheDependencyAndPrReviewRunbooksTreatPrTextAsUntrustedData,
+        -- TheAppsVerdictGatesTheMerge).
 
     @guarantee TheKnowledgeBaseIsPulledNotPushed
         -- No prompt carries knowledge-base entries. Lasting knowledge lives in

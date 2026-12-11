@@ -14,6 +14,7 @@ fn bots() -> BotLogins {
 
 mod cve;
 mod design_step;
+mod learn_step;
 mod preamble;
 mod release_please;
 mod review;

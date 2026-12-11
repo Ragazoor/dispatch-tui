@@ -159,14 +159,20 @@ fn the_release_runbook_stop_terminals_set_needs_input() {
     );
 }
 
-/// The trailing block is `learning_tools_instruction` alone: no TDD, no
-/// allium, no wrap-up, no design step.
+/// The trailing block is the knowledge-base line and the two learn lines
+/// (`ALearnStepWhereNoRetroRuns`): no TDD, no allium, no wrap-up, no design step.
 #[test]
-fn the_release_runbook_trailing_block_is_the_learning_tools_only() {
+fn the_release_runbook_trailing_block_is_the_knowledge_base_and_learn_lines() {
     let text = release_please_prompt(Some(RELEASE_PR_URL), None);
+    let trailing = [
+        learning_tools_instruction(),
+        learn_when_steered_instruction(),
+        review_lesson_instruction(),
+    ]
+    .join("\n\n");
     assert!(
-        text.ends_with(learning_tools_instruction()),
-        "the trailing block must be the learning tools instruction alone, got: {text}"
+        text.ends_with(&trailing),
+        "the trailing block must be the knowledge-base and learn lines alone, got: {text}"
     );
     for absent in [
         "Always use TDD",
@@ -220,7 +226,7 @@ fn the_release_runbook_ignores_an_attached_plan() {
         "the release runbook must still render with a plan, got: {text}"
     );
     assert!(
-        text.ends_with(learning_tools_instruction()),
+        text.ends_with(review_lesson_instruction()),
         "and the trailing block stays trimmed, got: {text}"
     );
 }
