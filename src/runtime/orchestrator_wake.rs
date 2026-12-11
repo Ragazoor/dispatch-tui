@@ -60,6 +60,7 @@ struct SeenTask {
 pub(super) struct Subtree {
     tasks: BTreeMap<TaskId, SeenTask>,
     resolved_items: BTreeSet<i64>,
+    answered_items: BTreeSet<i64>,
     failed_starts: BTreeSet<i64>,
     /// The newest change id of the subtree's tasks, `0` for none: an event
     /// names only an actor recorded after the tick before it.
@@ -118,9 +119,16 @@ pub(super) fn subtree(host: &str, reads: &EpicReads) -> Subtree {
         .filter(|i| !i.is_open())
         .map(|i| i.id)
         .collect();
+    let answered_items = reads
+        .items
+        .iter()
+        .filter(|i| i.answer.is_some())
+        .map(|i| i.id)
+        .collect();
     Subtree {
         tasks,
         resolved_items,
+        answered_items,
         failed_starts,
         newest_change: reads.changes.iter().map(|c| c.id).max().unwrap_or(0),
     }
@@ -249,6 +257,11 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
             quoted(request.reason.as_deref().unwrap_or("none given"))
         ));
     }
+    for item in reads.items.iter().filter(|i| {
+        i.is_open() && cur.answered_items.contains(&i.id) && !prev.answered_items.contains(&i.id)
+    }) {
+        events.push(answered_event(item));
+    }
     for item in reads
         .items
         .iter()
@@ -257,6 +270,42 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
         events.push(format!("waiting item #{} was resolved", item.id));
     }
     events
+}
+
+/// `orchestrators.allium: ActsOnTheOperatorsAnswer`: the answer, and what to
+/// do with it.
+fn answered_event(item: &WaitingItem) -> String {
+    let Some(answer) = &item.answer else {
+        return format!("waiting item #{} was answered", item.id);
+    };
+    let option = answer.option.map(|n| {
+        let label = usize::try_from(n)
+            .ok()
+            .and_then(|n| item.options.get(n.wrapping_sub(1)))
+            .map(|o| format!(" {}", quoted(&o.label)))
+            .unwrap_or_default();
+        format!("option {n}{label}")
+    });
+    let text = answer
+        .text
+        .as_deref()
+        .map(|t| format!("text {}", quoted(t)));
+    let given = [option, text]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+    match item.task_id {
+        Some(task) => format!(
+            "waiting item #{} of task #{} was answered: {given}: relay it to the task's agent, \
+             record it with orchestrator-answer_record, then resolve the item",
+            item.id, task.0
+        ),
+        None => format!(
+            "waiting item #{} of the epic was answered: {given}: act on it, then resolve the item",
+            item.id
+        ),
+    }
 }
 
 fn has_open_item(reads: &EpicReads, task: TaskId) -> bool {
@@ -763,6 +812,47 @@ mod tests {
             &reads(&tasks, &[], &log, &someone_elses, &[])
         )
         .is_empty());
+    }
+
+    /// agent-health.allium: OrchestratorWakeEvents; orchestrators.allium:
+    /// ActsOnTheOperatorsAnswer. The wake names the item, its task and the
+    /// answer, and says what to do with it.
+    #[test]
+    fn an_answered_item_wakes_it_with_the_answer() {
+        let tasks = [task(10, TaskStatus::Running, SubStatus::Active, Some(HOST))];
+        let mut open = item(3, 10, at(0), None);
+        open.options = vec![
+            crate::models::ItemOption {
+                label: "keep it".into(),
+                leads_to: "x".into(),
+                recommended: true,
+            },
+            crate::models::ItemOption {
+                label: "drop it".into(),
+                leads_to: "y".into(),
+                recommended: false,
+            },
+        ];
+        let mut answered = open.clone();
+        answered.answer = Some(crate::models::ItemAnswer {
+            at: at(1),
+            option: Some(1),
+            text: Some("tell the team".into()),
+        });
+        let (before, after) = ([open], [answered]);
+
+        let events = diff(
+            &reads(&tasks, &before, &[], &[], &[]),
+            &reads(&tasks, &after, &[], &[], &[]),
+        );
+
+        assert_eq!(
+            events,
+            vec![
+                "waiting item #3 of task #10 was answered: option 1 \"keep it\", text \"tell the team\": \
+                 relay it to the task's agent, record it with orchestrator-answer_record, then resolve the item"
+            ]
+        );
     }
 
     #[test]

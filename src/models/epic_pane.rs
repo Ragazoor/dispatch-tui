@@ -52,7 +52,7 @@ pub fn epic_pane_rows<'a>(
     let waiting: HashSet<TaskId> = board
         .open_items
         .iter()
-        .filter(|i| i.is_open())
+        .filter(|i| i.waits_for_operator())
         .filter_map(|i| i.task_id)
         .collect();
     let mut rows: Vec<EpicPaneRow<'a>> = tasks
@@ -122,6 +122,18 @@ mod tests {
             answer: None,
             raised_at: chrono::Utc::now(),
             resolved_at: resolved.then(chrono::Utc::now),
+        }
+    }
+
+    /// An open item the operator answered: it waits for the orchestrator.
+    fn answered(task: i64) -> WaitingItem {
+        WaitingItem {
+            answer: Some(crate::models::ItemAnswer {
+                at: chrono::Utc::now(),
+                option: Some(1),
+                text: Some("tell the team".into()),
+            }),
+            ..item(task, false)
         }
     }
 
@@ -218,7 +230,7 @@ mod tests {
             task(12, 1, TaskStatus::Running),
         ];
         let board = OrchestrationBoard {
-            open_items: vec![item(10, false), item(11, true)],
+            open_items: vec![item(10, false), item(11, true), answered(12)],
             ..Default::default()
         };
 

@@ -42,7 +42,7 @@ pub(super) fn orchestrator_summary(app: &App, epic: EpicId) -> OrchestratorSumma
         orchestrator,
         state,
         running,
-        waiting: app.board.orchestration.open_items_of(epic).len(),
+        waiting: app.board.orchestration.waiting_items_of(epic).len(),
         subtree,
     }
 }
@@ -78,7 +78,7 @@ pub(in crate::tui) fn orchestrator_header_lines(
     let width = usize::from(width);
     let board = &app.board.orchestration;
     let summary = orchestrator_summary(app, epic);
-    let items = board.open_items_of(epic);
+    let items = board.waiting_items_of(epic);
 
     let mut first: Vec<Span<'static>> = Vec::new();
     match summary.orchestrator {

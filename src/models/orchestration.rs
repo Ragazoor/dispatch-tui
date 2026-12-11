@@ -238,13 +238,19 @@ impl OrchestrationBoard {
         self.ready_marks.iter().find(|m| m.task_id == task)
     }
 
-    /// The open items of `epic`, oldest first.
-    pub fn open_items_of(&self, epic: EpicId) -> Vec<&WaitingItem> {
+    /// The items of `epic` that wait for the operator, oldest first: open
+    /// and not answered (`WaitingItem.waits_for_operator`).
+    pub fn waiting_items_of(&self, epic: EpicId) -> Vec<&WaitingItem> {
         open_items(&self.open_items, epic)
+            .into_iter()
+            .filter(|i| i.waits_for_operator())
+            .collect()
     }
 
-    pub fn has_open_items(&self, epic: EpicId) -> bool {
-        self.open_items.iter().any(|i| i.epic_id == epic)
+    pub fn has_waiting_items(&self, epic: EpicId) -> bool {
+        self.open_items
+            .iter()
+            .any(|i| i.epic_id == epic && i.waits_for_operator())
     }
 
     /// The log entries of `epic` this board read, newest first.

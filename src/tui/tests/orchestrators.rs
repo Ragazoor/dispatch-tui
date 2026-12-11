@@ -506,6 +506,26 @@ fn the_resolve_key_asks_about_the_oldest_open_item_and_y_resolves_it() {
     );
 }
 
+/// orchestrators.allium: ResolveKey asks only about an item that waits for
+/// the operator; an answered one is the orchestrator's to resolve.
+#[test]
+fn the_resolve_key_skips_an_answered_item() {
+    let mut board = on_ten(false);
+    let mut answered = item(5, 10, HERE, Some(1));
+    answered.answer = Some(crate::models::ItemAnswer {
+        at: chrono::Utc::now(),
+        option: Some(1),
+        text: Some("tell the team".into()),
+    });
+    board.open_items = vec![answered, item(7, 10, HERE, None)];
+    let mut app = covered_app(board);
+    enter(&mut app, 10);
+
+    press(&mut app, EpicMessage::ResolveItemKey);
+
+    assert_eq!(app.input.mode, InputMode::ConfirmResolveItem(7));
+}
+
 #[test]
 fn the_resolve_key_with_nothing_open_says_so() {
     let mut app = covered_app(on_ten(false));

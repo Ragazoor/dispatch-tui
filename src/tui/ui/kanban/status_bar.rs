@@ -399,7 +399,7 @@ fn normal_status_line(app: &App) -> (Line<'static>, Style) {
             orch.push(None, "open_orchestrator", "O", "orchestrator");
         }
         if let Some(epic) = view.and(covered) {
-            if app.board.orchestration.has_open_items(epic) {
+            if app.board.orchestration.has_waiting_items(epic) {
                 orch.push(
                     Some(crate::keybindings::KeyContext::InsideEpicView),
                     "resolve_waiting_item",

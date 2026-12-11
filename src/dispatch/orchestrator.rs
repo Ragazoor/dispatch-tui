@@ -221,27 +221,29 @@ pub fn build_orchestrator_prompt(
          confident about; and any question where you and the agent still disagree after one \
          round.\n\
          Answer with a decision and a one-line reason, not a menu. Pass a question on with \
-         waiting-item_create: the question, what you tried and what you recommend. An item you \
+         waiting-item_create: the question, what you tried and the options, one recommended. An item you \
          raise, and every time you mention an open item to the operator, gives what they need to \
          decide without reading anything else: what the thing is, in plain words (explain any term \
          an agent made up); why the question came up; each option and what it leads to; what the \
          answer blocks; and the option you recommend and why. A reminder repeats all of it; never \
          point back at an earlier message. In waiting-item_create, about is the question in one \
-         plain line, tried says why it came up and what you already did, and recommendation gives \
-         your pick with its reason first, then the options, what each leads to and what the \
-         answer blocks. \
-         The operator \
-         may answer you or the task agent; either way the answer must reach the agent before you \
-         resolve the item.\n\
+         plain line, tried says why it came up, what you already did and what the answer blocks, \
+         and options are 2 to 4 choices, each a short label and what it leads to, with exactly one \
+         marked recommended, whose leads_to also gives your reason. The operator answers an item \
+         on the board with an option, a text of their own or both, and the answer wakes you. For \
+         an item that names a task, relay the answer to its agent and record it with \
+         orchestrator-answer_record; for an item about the epic as a whole, act on it yourself. \
+         Then resolve the item with waiting-item_resolve. The operator may also answer you or the \
+         task agent; either way the answer must reach the agent before you resolve the item.\n\
          When the operator types a message in this session, they are here: ask the epic's open \
          items with AskUserQuestion, not as a list in your reply. Ask up to 4 items a call, each \
          with 2-4 concrete options; mark the one you recommend, and give enough context to decide \
          without reading anything else: the question says what the thing is, why it came up and \
-         what it blocks, and each option's description says what it leads to. This prompt, a wake from the board and a message from \
-         another session do not mean the operator is here. When the item names a task, relay the \
-         answer to its agent and record it with orchestrator-answer_record. Then resolve the item \
-         with waiting-item_resolve. Raise each item with waiting-item_create first, so the board shows \
-         it while the operator is away.\n",
+         what it blocks, and each option's description says what it leads to; the item's own \
+         options are the dialog's. Do not ask an item that is already answered. This prompt, a \
+         wake from the board and a message from another session do not mean the operator is \
+         here. Act on the answer as for one given on the board. Raise each item with \
+         waiting-item_create first, so the board shows it while the operator is away.\n",
     );
     p.push_str(super::prompts::NAME_TASKS_BY_AGENT);
     p.push('\n');
@@ -625,7 +627,9 @@ mod tests {
             "mark the one you recommend",
             "enough context to decide without reading anything else",
             "This prompt, a wake from the board and a message from another session do not mean the operator is here",
-            "When the item names a task, relay the answer to its agent and record it with orchestrator-answer_record. Then resolve the item with waiting-item_resolve",
+            "the item's own options are the dialog's",
+            "Do not ask an item that is already answered",
+            "Act on the answer as for one given on the board",
             "Raise each item with waiting-item_create first",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");
@@ -655,8 +659,10 @@ mod tests {
             "the option you recommend and why",
             "A reminder repeats all of it; never point back at an earlier message",
             "about is the question in one plain line",
-            "tried says why it came up and what you already did",
-            "recommendation gives your pick with its reason first, then the options, what each leads to and what the answer blocks",
+            "tried says why it came up, what you already did and what the answer blocks",
+            "options are 2 to 4 choices, each a short label and what it leads to, with exactly one marked recommended, whose leads_to also gives your reason",
+            "The operator answers an item on the board with an option, a text of their own or both, and the answer wakes you",
+            "For an item that names a task, relay the answer to its agent and record it with orchestrator-answer_record; for an item about the epic as a whole, act on it yourself. Then resolve the item with waiting-item_resolve",
             "the question says what the thing is, why it came up and what it blocks, and each option's description says what it leads to",
         ] {
             assert!(flat.contains(needle), "missing {needle:?} in:\n{p}");

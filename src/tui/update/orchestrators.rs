@@ -273,7 +273,7 @@ impl App {
         let Some(item) = self
             .board
             .orchestration
-            .open_items_of(epic)
+            .waiting_items_of(epic)
             .first()
             .copied()
         else {

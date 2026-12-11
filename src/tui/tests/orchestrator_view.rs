@@ -308,6 +308,24 @@ fn an_open_item_puts_the_card_in_review_even_with_a_task_running_here() {
     assert_eq!(cards(&app), vec![vec![], vec![], vec![10], vec![]]);
 }
 
+/// core.allium: WaitingItem.waits_for_operator. An answered item waits for
+/// the orchestrator, not the operator: no review column, no count.
+#[test]
+fn an_answered_item_does_not_put_the_card_in_review() {
+    let mut answered = item(1, 10);
+    answered.answer = Some(crate::models::ItemAnswer {
+        at: chrono::Utc::now(),
+        option: Some(1),
+        text: Some("tell the team".into()),
+    });
+    let board = OrchestrationBoard {
+        open_items: vec![answered],
+        ..on_ten()
+    };
+    let app = orchestrator_app(vec![running_here(1, 10)], vec![make_epic(10)], board);
+    assert_eq!(cards(&app), vec![vec![], vec![10], vec![], vec![]]);
+}
+
 #[test]
 fn a_task_running_here_puts_the_card_in_running() {
     let app = orchestrator_app(vec![running_here(1, 10)], vec![make_epic(10)], on_ten());

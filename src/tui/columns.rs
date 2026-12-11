@@ -106,8 +106,11 @@ impl<'a> BoardView<'a> {
                         .flatten()
                         .copied()
                         .collect();
-                let column =
-                    crate::models::orchestrator_column(board.has_open_items(e.id), &subtree, host);
+                let column = crate::models::orchestrator_column(
+                    board.has_waiting_items(e.id),
+                    &subtree,
+                    host,
+                );
                 (e, column)
             })
             .collect();
@@ -428,6 +431,7 @@ impl<'a> BoardView<'a> {
             }
             for i in &o.open_items {
                 acc = fnv_fold(fnv_fold(acc, i.id as u64), i.epic_id.0 as u64);
+                acc = fnv_fold(acc, u64::from(i.answer.is_some()));
             }
         }
         fnv_fold(acc, fnv_bytes(self.search.query.as_bytes()))
