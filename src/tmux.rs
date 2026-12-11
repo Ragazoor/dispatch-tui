@@ -948,19 +948,11 @@ pub fn owner_window_is_live(
     runner: &dyn ProcessRunner,
 ) -> Result<bool> {
     let filter = owner_filter(owner, legacy);
-    let output = runner.run_with_timeout(
-        "tmux",
+    Ok(!list_all(
         &["list-panes", "-a", "-f", &filter, "-F", "#{pane_id}"],
-        SUBPROCESS_TIMEOUT,
-    )?;
-    if output.status.success() {
-        return Ok(!String::from_utf8_lossy(&output.stdout).trim().is_empty());
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if is_no_server(&stderr) {
-        return Ok(false);
-    }
-    bail!("tmux list-panes failed: {}", stderr.trim())
+        runner,
+    )?
+    .is_empty())
 }
 
 /// Set window-scoped user option `option` on `window`, resolved exactly by
@@ -1832,48 +1824,22 @@ pub fn set_pane_home(
     set_pane_option(pane_id, HOME_WINDOW_OPTION, window.as_str(), runner)
 }
 
-/// Remove a respawned `pane_id`'s [`HOME_WINDOW_OPTION`] and
-/// [`AGENT_OWNER_OPTION`] in one call: the shell now in it is no pinned agent
-/// and no agent at all. Unsetting an absent tag is not an error.
-pub fn clear_respawned_pane_tags(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
+/// Unset each of `options` on `pane_id`, in one tmux call. Unsetting an
+/// absent option is not an error.
+pub fn unset_pane_options(
+    pane_id: &PaneId,
+    options: &[&str],
+    runner: &dyn ProcessRunner,
+) -> Result<()> {
     let pane = pane_id.as_str();
-    run_checked(
-        runner,
-        &[
-            "set-option",
-            "-p",
-            "-u",
-            "-t",
-            pane,
-            HOME_WINDOW_OPTION,
-            ";",
-            "set-option",
-            "-p",
-            "-u",
-            "-t",
-            pane,
-            AGENT_OWNER_OPTION,
-        ],
-        "set-option",
-    )?;
-    Ok(())
-}
-
-/// Remove `pane_id`'s [`HOME_WINDOW_OPTION`] tag. Unsetting an absent tag is not
-/// an error.
-pub fn clear_pane_home(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<()> {
-    run_checked(
-        runner,
-        &[
-            "set-option",
-            "-p",
-            "-u",
-            "-t",
-            pane_id.as_str(),
-            HOME_WINDOW_OPTION,
-        ],
-        "set-option",
-    )?;
+    let mut args: Vec<&str> = Vec::new();
+    for option in options {
+        if !args.is_empty() {
+            args.push(";");
+        }
+        args.extend(["set-option", "-p", "-u", "-t", pane, option]);
+    }
+    run_checked(runner, &args, "set-option")?;
     Ok(())
 }
 

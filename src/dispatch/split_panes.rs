@@ -71,11 +71,13 @@ pub enum HomeTag {
 }
 
 fn clear_home_tag(pane_id: &PaneId, runner: &dyn ProcessRunner) -> HomeTag {
-    home_tag_outcome(pane_id, tmux::clear_pane_home(pane_id, runner))
+    clear_tags(pane_id, &[tmux::HOME_WINDOW_OPTION], runner)
 }
 
-fn home_tag_outcome(pane_id: &PaneId, cleared: Result<()>) -> HomeTag {
-    match cleared {
+/// Unset `options`, the home tag among them, on a pane that stopped being a
+/// pinned agent.
+fn clear_tags(pane_id: &PaneId, options: &[&str], runner: &dyn ProcessRunner) -> HomeTag {
+    match tmux::unset_pane_options(pane_id, options, runner) {
         Ok(()) => HomeTag::Cleared,
         Err(e) => {
             HomeTag::Stale(e.context(format!("could not clear the home tag of pane {pane_id}")))
@@ -172,9 +174,10 @@ pub fn kill_task_window_if_present(window: &TmuxWindow, runner: &dyn ProcessRunn
 /// window count as the task's. The tags are cleared only once the respawn lands.
 pub fn respawn_pinned_pane(pane_id: &PaneId, runner: &dyn ProcessRunner) -> Result<HomeTag> {
     tmux::respawn_pane(pane_id, runner)?;
-    Ok(home_tag_outcome(
+    Ok(clear_tags(
         pane_id,
-        tmux::clear_respawned_pane_tags(pane_id, runner),
+        &[tmux::HOME_WINDOW_OPTION, tmux::AGENT_OWNER_OPTION],
+        runner,
     ))
 }
 

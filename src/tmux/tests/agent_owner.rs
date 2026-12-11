@@ -163,3 +163,14 @@ fn open_agent_windows_are_the_owned_and_the_older_names_but_never_the_board() {
         vec![("%1", "ada"), ("%5", "task-9"), ("%7", "grace")]
     );
 }
+
+/// The tmux formats spell the option names out; they must stay the options
+/// dispatch writes, or tags are written and never read.
+#[test]
+fn the_owner_formats_read_the_options_dispatch_writes() {
+    let owner = option_format(AGENT_OWNER_OPTION);
+    let board = option_format(BOARD_WINDOW_OPTION);
+    assert_eq!(OWNER_LISTING_FORMAT, format!("{board}\t{owner}"));
+    assert!(AGENT_WINDOW_LISTING_FORMAT.contains(&format!("{board}\t{owner}")));
+    assert!(OWNER_FILTER_PREFIX.contains(&owner));
+}

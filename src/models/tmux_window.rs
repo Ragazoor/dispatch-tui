@@ -268,17 +268,11 @@ impl TmuxWindow {
     /// Whether this is one of the older agent window names: a task's or an
     /// orchestrator's.
     pub fn has_legacy_agent_name(&self) -> bool {
-        self.legacy_task_id().is_some()
-            || [
-                ORCHESTRATOR_WINDOW_PREFIX,
-                LEGACY_ORCHESTRATOR_WINDOW_PREFIX,
-            ]
-            .iter()
-            .any(|prefix| {
-                self.0
-                    .strip_prefix(prefix)
-                    .is_some_and(|epic| epic.parse::<super::EpicId>().is_ok())
-            })
+        self.legacy_owner().is_some()
+            || self
+                .0
+                .strip_prefix(LEGACY_ORCHESTRATOR_WINDOW_PREFIX)
+                .is_some_and(|epic| epic.parse::<super::EpicId>().is_ok())
     }
 
     /// The epic an older `epic-<id>` name names, or `None` for any other name.

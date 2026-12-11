@@ -1081,8 +1081,6 @@ impl MockProcessRunner {
         self
     }
 
-    /// Answer window lookups from the positional response queue and record them,
-    /// instead of resolving them out of band. See [`WindowLookup::Queued`].
     /// Answer a `tmux::owner_window_is_live` lookup for any of `tags` (as
     /// `WindowOwner::tag` spells them) with a live pane. Like a window lookup
     /// it is answered out of band, unless [`Self::with_queued_window_lookup`]
@@ -1092,6 +1090,8 @@ impl MockProcessRunner {
         self
     }
 
+    /// Answer window lookups from the positional response queue and record them,
+    /// instead of resolving them out of band. See [`WindowLookup::Queued`].
     pub fn with_queued_window_lookup(mut self) -> Self {
         self.window_lookup = WindowLookup::Queued;
         self
