@@ -62,7 +62,7 @@ pub fn is_candidate(
             .any(|id| switched.contains(id))
 }
 
-/// The candidate epics, oldest ready first (`oldest_ready`). `ready` is
+/// The candidate epics, oldest ready first. `ready` is
 /// each ready task's own epic and when it was marked.
 pub fn candidate_epics(
     ready: &[(EpicId, DateTime<Utc>)],
