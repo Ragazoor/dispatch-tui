@@ -2184,7 +2184,7 @@ surface OrchestratorHeader {
     @guarantee FirstRowSaysWhoAndHow
         -- "orchestrator <name> · <state> · <start rule> · <running>/<limit>"
         -- for this machine's orchestrator of the covering epic, then
-        -- "· <n> waiting" when items are open. The state is working, idle,
+        -- "· <n> waiting" when items wait for the operator. The state is working, idle,
         -- resting, hidden or down (orchestrators.allium: card_state), as
         -- epic_search says it; down is drawn as an alarm, like crashed.
         -- With no row on this machine yet "orchestrator: resting" stands in
@@ -2193,7 +2193,8 @@ surface OrchestratorHeader {
         -- the orchestrator covers from.
 
     @guarantee ThenItemsThenLog
-        -- One row per open item of the covering epic, oldest first ("#<id>
+        -- One row per item of the covering epic that waits for the operator
+        -- (orchestrators.allium: WaitingItem.waits_for_operator), oldest first ("#<id>
         -- <task>: <about>" or "#<id> the epic: <about>"). A task, here and in the log rows, is
         -- named by its current agent's name, or #<id> with no agent. Then the newest log entries, newest
         -- first, up to orchestrators.allium's config.orchestrator_log_shown,
