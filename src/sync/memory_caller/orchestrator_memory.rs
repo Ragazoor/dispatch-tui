@@ -315,11 +315,13 @@ impl MemoryReducerCaller {
         (item, entry): (module::WaitingItem, module::OrchestratorLogEntry),
     ) -> i64 {
         let id = Self::assign_id(0, &mut tables.next_waiting_item_id);
+        let stamp = self.now();
         self.write_waiting_item(
             tables,
             module::WaitingItem {
                 id,
-                raised_at: self.now(),
+                raised_at: stamp.clone(),
+                notified_at: stamp,
                 ..item
             },
         );
