@@ -474,3 +474,26 @@ fn a_waiting_items_answer_by_an_unknown_answerer_is_refused() {
     let error = decode::waiting_item(&row).unwrap_err().to_string();
     assert!(error.contains("unknown answerer"), "{error}");
 }
+
+/// The board's names for who answered are the module's.
+#[test]
+fn the_answerer_names_are_the_modules() {
+    use crate::models::AnsweredBy;
+    for (by, name) in [
+        (
+            AnsweredBy::Operator,
+            dispatch_spacetime_module::ANSWERED_BY_OPERATOR,
+        ),
+        (
+            AnsweredBy::BoardOrchestrator,
+            dispatch_spacetime_module::ANSWERED_BY_BOARD_ORCHESTRATOR,
+        ),
+        (
+            AnsweredBy::OperatorInBoardChat,
+            dispatch_spacetime_module::ANSWERED_BY_OPERATOR_IN_BOARD_CHAT,
+        ),
+    ] {
+        assert_eq!(by.as_str(), name);
+        assert_eq!(AnsweredBy::parse(name), Some(by));
+    }
+}
