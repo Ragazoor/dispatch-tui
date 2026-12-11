@@ -30,8 +30,9 @@ a decision, probe its edges: nulls, concurrent agents, the failure path.
 - **New or changed domain concepts** (entity, enum, rule, canonical term) go
   into the relevant spec through the `allium:tend` skill. Record only what was
   decided.
-- **An ADR** in `docs/adr/NNNN-slug.md` (next free number; create the directory
-  if needed) when a decision is hard to reverse, surprising without context,
+- **An ADR** in `docs/adr/NNNN-slug.md` (next free number on `main` when you
+  land; agents on other branches pick numbers too, so renumber if one landed
+  first; create the directory if needed) when a decision is hard to reverse, surprising without context,
   and had real alternatives. Skip obvious choices, anything the spec already
   captures, and implementation details.
 
