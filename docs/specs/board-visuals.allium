@@ -1090,7 +1090,7 @@ enum CardFrameColour {
 -- waiting item and a down orchestrator use everywhere else; running/limit
 -- and the separators are muted. The inbox lens (board-layout.allium:
 -- "Inbox") is two plain bordered panels on the board's ground, no fill: an
--- epic group's header in purple bold, an item that waits marked ! in yellow
+-- epic group's header in purple bold, an unanswered item marked ! in yellow
 -- bold, an answered one ✓ in green, the cursor's item reversed, the picked
 -- option reversed and the recommended one ★, as the Decisions view draws
 -- them (epic-pane.allium: DecisionsViewLayout).

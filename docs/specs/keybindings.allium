@@ -504,7 +504,8 @@ enum KeyReceiver { dispatch | tmux }
 --   exclusive by these definitions. Esc on the top-level board with no
 --   search, no selection and the cursor off a select-all row has no row and
 --   does nothing.
---   I (jump_to_inbox) has no context: in every view it shows the inbox
+--   I (jump_to_inbox) has no context: in every view of the board (not the
+--   task detail, whose keys are board.detail's) it shows the inbox
 --   (board-layout.allium: JumpToInbox).
 --   O (open_orchestrator) has no context: it acts in an epic view, on a
 --   task card of a covered epic (orchestrators.allium: OrchestratorKey) and

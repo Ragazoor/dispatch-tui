@@ -1416,9 +1416,9 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
     ),
     r(
         N::BoardInbox,
-        &["gg"],
+        &["gg", "["],
         "navigate_row_first",
-        "Jump to the first item; the chord never times out",
+        "Jump to the first item",
     ),
     r(N::BoardInbox, &["G"], "navigate_row_last", "Jump to the last item"),
     r(

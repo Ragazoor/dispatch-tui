@@ -40,9 +40,6 @@ impl App {
 
     /// `JumpToInbox`: the inbox lens, on the main board.
     pub(in crate::tui) fn handle_jump_to_inbox(&mut self) -> Vec<Command> {
-        if matches!(self.board.view_mode, ViewMode::TaskDetail { .. }) {
-            return vec![];
-        }
         self.handle_exit_all_epics();
         self.filter.lens = Lens::Inbox;
         self.refresh_inbox();

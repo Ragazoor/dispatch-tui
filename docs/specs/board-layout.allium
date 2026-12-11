@@ -1033,7 +1033,8 @@ given {
 -- running/limit, which always shows. The hints, badges, prompt or status
 -- message take the rest of the line, to the left of it. When the line is too
 -- narrow for both, a dialog prompt or a status message wins and the segment
--- is cut from its left; in board.normal the hints are cut first.
+-- is cut from its left; where the line shows key hints, the hints are cut
+-- first.
 --
 -- The board orchestrator's name and state ("<name> <state> · " at the
 -- segment's start) come with its row (board-orchestrator.allium:

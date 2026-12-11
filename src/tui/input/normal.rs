@@ -7,7 +7,8 @@ use crate::keybindings::KeyBinding;
 use super::key_event;
 
 /// The board.normal actions that act on the selection, or on a task or epic
-/// card, and so do nothing in the orchestrator view.
+/// card, and so do nothing in a view without cards (the orchestrators and
+/// inbox lenses).
 const ACTS_ON_CARDS_OR_SELECTION: &[&str] = &[
     "move_task_forward",
     "move_task_backward",
