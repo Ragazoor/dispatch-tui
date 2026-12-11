@@ -738,6 +738,57 @@ entity OrchestratorLogEntry {
     trouble: TroubleKind?    -- for acted_on_trouble: which trouble
 }
 
+-- BoardOrchestrator: the board orchestrator of one machine
+-- (board-orchestrator.allium, B1). A new kind of agent: it has no epic, no
+-- task and no worktree, so OneOrchestratorOnAPath does not count it. The
+-- store creates the row once per host at the board's first complete tick
+-- (BoardRunsItsBoardOrchestrator) and keeps it; the name never changes. Its
+-- session is run by StartBoardOrchestratorSession,
+-- BoardOrchestratorWindowGone and EndBoardOrchestratorSession, its turns
+-- reported by its hooks (BoardOrchestratorTurnClearsTheRestartFlag). A
+-- snapshot does not carry it (spacetime-seed.allium). A board reads the rows
+-- of the machines its person owns.
+entity BoardOrchestrator {
+    host: Host
+    name: String             -- picked by the store from the pool agent names come from; never changes
+    tmux_window: TmuxWindow?
+    started_at: Timestamp?   -- when the session it now holds, or last held, started
+    restarted_once: Boolean = false  -- a session that died was started again and has not yet done a turn
+    session_died: Boolean = false    -- the last session ended without the board ending it
+    last_turn_at: Timestamp? -- when its session last completed a turn (its Stop hook)
+    -- The operator opened it (B11): the session stays though no work wants
+    -- it, until the session ends, with no idle timer (B26).
+    operator_opened: Boolean = false
+
+    is_live: tmux_window != null
+}
+
+-- What a line of the board orchestrator's log records
+-- (board-orchestrator.allium, B7).
+enum BoardLogKind {
+    answered
+    | passed_on
+    | switched_on
+    | switched_off
+    | restarted
+    | raised
+    | session
+}
+
+-- BoardLogEntry: one line of a machine's board orchestrator's log
+-- (board-orchestrator.allium, B7): its answers, its pass-ons with their
+-- reasons, its switches and restarts, its own items and its sessions.
+-- Append-only, written in the store write it records. A snapshot does not
+-- carry it. A board reads the lines of the machines its person owns.
+entity BoardLogEntry {
+    host: Host
+    at: Timestamp
+    kind: BoardLogKind
+    item: WaitingItem?   -- for answered, passed_on and raised
+    epic: Epic?          -- for switched_on, switched_off and restarted
+    text: String         -- one line: what it did and why
+}
+
 -- EpicNote: something an epic's orchestrator on one machine keeps for the
 -- epic across its sessions: a decision that binds later tasks, a fact about
 -- the epic's work (orchestrators.allium, O13, O17, O20). Written, changed and
@@ -1956,13 +2007,25 @@ invariant OneOrchestratorPerEpicAndHost {
             (a.orchestration = b.orchestration and a.host = b.host) implies a = b
 }
 
--- An orchestrator's name is no agent's name and no other orchestrator's, so a
--- message to a name reaches one session (orchestrators.allium:
--- OrchestratorIdentity).
+-- An orchestrator's name is no agent's name, no other orchestrator's and no
+-- board orchestrator's, so a message to a name reaches one session
+-- (orchestrators.allium: OrchestratorIdentity; board-orchestrator.allium:
+-- BoardOrchestratorIdentity).
 invariant OrchestratorNamesAreUnique {
     for o in Orchestrators:
         not Agents.any(a => a.name = o.name)
         and not Orchestrators.any(p => p != o and p.name = o.name)
+        and not BoardOrchestrators.any(b => b.name = o.name)
+    for b in BoardOrchestrators:
+        not Agents.any(a => a.name = b.name)
+        and not BoardOrchestrators.any(c => c != b and c.name = b.name)
+}
+
+-- One board orchestrator per machine (board-orchestrator.allium, B1).
+invariant OneBoardOrchestratorPerHost {
+    for a in BoardOrchestrators:
+        for b in BoardOrchestrators:
+            (a != b) implies (a.host != b.host)
 }
 
 invariant ReadyMarkIsUniquePerTask {

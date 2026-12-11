@@ -183,6 +183,19 @@
 --     config.board_triage_wait of its raise, say while an open dialog holds
 --     its turn, notifies the operator and counts as waiting, as if passed
 --     on.
+--   - B29, until the board orchestrator can answer and pass on (rikard's
+--     build step, #99986), its session starts only when the operator opens
+--     it (OperatorOpensTheBoardOrchestrator): wanted_board reads only
+--     operator_opened, so a board with work starts no session that could
+--     not act on it (decided with the epic's orchestrator, 2026-12-11). The
+--     gate is BoardSessionStartsOnlyWhenOpened; that build step removes it.
+--   - B30, a start resumes the conversation the board orchestrator last
+--     held on this machine when there is one, as an epic orchestrator's
+--     does (orchestrators.allium: StartOrchestratorSession), and its log
+--     says "session resumed".
+--   - B31, its down item (B10) is resolved by the store when a session
+--     started after it completes its first turn: the session worked, as B24
+--     says for an epic orchestrator the board orchestrator restarted.
 
 use "./core.allium" as core
 use "./orchestrators.allium" as orch
@@ -196,17 +209,6 @@ use "./orchestrators.allium" as orch
 -- operator_session, board_orchestrator_session, an epic orchestrator or a
 -- task agent.
 
--- What a line of its log records (B7).
-enum BoardLogKind {
-    answered
-    | passed_on
-    | switched_on
-    | switched_off
-    | restarted
-    | raised
-    | session
-}
-
 ------------------------------------------------------------
 -- Config
 ------------------------------------------------------------
@@ -219,38 +221,7 @@ config {
     board_triage_wait: Duration = 10.minutes
 }
 
-------------------------------------------------------------
--- Entities
-------------------------------------------------------------
-
--- The board orchestrator of one machine (B1). The store creates the row
--- once per host and keeps it; the name never changes.
-entity BoardOrchestrator {
-    host: core/Host
-    name: String              -- from the agent name pool; never changes
-    tmux_window: core/TmuxWindow?
-    started_at: Timestamp?
-    restarted_once: Boolean = false  -- a session that died was started again and has not done a turn
-    session_died: Boolean = false    -- the last session ended without the board ending it
-    last_turn_at: Timestamp?
-    -- The operator opened it (B11): the session stays though no work wants
-    -- it, until the session ends, with no idle timer (B26).
-    operator_opened: Boolean = false
-
-    is_live: tmux_window != null
-}
-
--- One line of the board orchestrator's log (B7): its answers, its pass-ons
--- with their reasons, its switches and restarts, its own items and its
--- sessions. Append-only. Written in the store write it records.
-entity BoardLogEntry {
-    host: core/Host
-    at: Timestamp
-    kind: BoardLogKind
-    item: core/WaitingItem?   -- for answered, passed_on and raised
-    epic: core/Epic?          -- for switched_on, switched_off and restarted
-    text: String              -- one line: what it did and why
-}
+-- BoardOrchestrator, BoardLogKind and BoardLogEntry are core.allium's.
 
 ------------------------------------------------------------
 -- Derived facts
@@ -298,7 +269,11 @@ entity BoardLogEntry {
 -- RulesAreCitedByFileAndLine).
 -- wanted_board(board) (B11): the board runs, and inbox(board.host) is not
 -- empty, or an epic orchestrator of board.host is live or orch/wanted, or
--- some epic is_candidate here; or board.operator_opened.
+-- some epic is_candidate here; or board.operator_opened. While B29's gate
+-- holds (BoardSessionStartsOnlyWhenOpened), only board.operator_opened.
+-- has_open_down_item(host): an own item of host is open whose about is the
+-- down item's fixed text (BoardOrchestratorThatKeepsDyingWaitsForTheOperator)
+-- and that has no options.
 -- board_state(board), what the operator sees of it (B15): live when
 -- board.is_live; down when wanted_board and not live; resting otherwise.
 
@@ -320,7 +295,7 @@ rule BoardRunsItsBoardOrchestrator {
 
     ensures:
         if board_of(host) = null:
-            BoardOrchestrator.created(
+            core/BoardOrchestrator.created(
                 host: host, name: fresh_agent_name(),
                 tmux_window: null, started_at: null
             )
@@ -352,7 +327,7 @@ rule BoardOrchestratorWindowGone {
     ensures: board.tmux_window = null
     ensures: board.session_died = true
     ensures: board.operator_opened = false
-    ensures: BoardLogEntry.created(
+    ensures: core/BoardLogEntry.created(
         host: board.host, at: now, kind: session,
         item: null, epic: null, text: "session died"
     )
@@ -371,9 +346,10 @@ rule StartBoardOrchestratorSession {
     ensures:
         if board.session_died: board.restarted_once = true
     ensures: board.session_died = false
-    ensures: BoardLogEntry.created(
+    ensures: core/BoardLogEntry.created(
         host: board.host, at: now, kind: session,
-        item: null, epic: null, text: "session started"
+        item: null, epic: null,
+        text: if resumed: "session resumed" else: "session started"
     )
 
     @guidance
@@ -415,6 +391,33 @@ rule BoardOrchestratorTurnClearsTheRestartFlag {
 
     ensures: board.last_turn_at = now
     ensures: board.restarted_once = false
+    ensures:
+        if has_open_down_item(board.host):
+            down_item(board.host).resolved_at = now
+
+    @guidance
+        -- Its Stop hook (agent-health.allium: BoardOrchestratorHooks). B31:
+        -- the session worked, so its down item is done with. A turn
+        -- reported for a row that is not live is refused, as for an epic
+        -- orchestrator (orchestrators.allium:
+        -- OrchestratorTurnClearsTheRestartFlag). down_item(host) is the item
+        -- has_open_down_item finds.
+}
+
+-- B29. The one place the interim gate lives: removed by the build step
+-- that lets the board orchestrator answer and pass on.
+rule BoardSessionStartsOnlyWhenOpened {
+    when: BoardOrchestratorSessionWanted(board)
+
+    requires: not board.operator_opened
+
+    ensures: BoardOrchestratorStartHeld(board)
+
+    @guidance
+        -- HOST-SIDE. The planner wants a session only for an opened row
+        -- while the gate holds: work on the board starts nothing, and a
+        -- session it did not want is not ended by the gate either (one the
+        -- operator opened ends when its window closes).
 }
 
 rule EndBoardOrchestratorSession {
@@ -426,7 +429,7 @@ rule EndBoardOrchestratorSession {
 
     ensures: board.tmux_window = null
     ensures: board.session_died = false
-    ensures: BoardLogEntry.created(
+    ensures: core/BoardLogEntry.created(
         host: board.host, at: now, kind: session,
         item: null, epic: null, text: "session ended"
     )
@@ -466,7 +469,7 @@ rule BoardOrchestratorRaisesItsOwnItem {
         answer_text: null, answered_by: null, answer_rule: null,
         resolved_at: null, notified_at: now
     )
-    ensures: BoardLogEntry.created(
+    ensures: core/BoardLogEntry.created(
         host: host, at: now, kind: raised,
         item: null, epic: null, text: about
     )
@@ -543,7 +546,7 @@ rule BoardOrchestratorAnswersAnItem {
     -- (orchestrators.allium: OperatorAnswersAWaitingItem) and stamps
     -- answered_by and answer_rule.
     ensures: orch/WaitingItemAnswered(item, option, text, board_orchestrator, rule_cited, this_board, board.host)
-    ensures: BoardLogEntry.created(
+    ensures: core/BoardLogEntry.created(
         host: board.host, at: now, kind: answered,
         item: item, epic: item.epic, text: rule_cited
     )
@@ -572,7 +575,7 @@ rule BoardOrchestratorRecordsADialogAnswer {
     requires: not is_own_item(item)
 
     ensures: orch/WaitingItemAnswered(item, option, text, operator_in_board_chat, null, this_board, board.host)
-    ensures: BoardLogEntry.created(
+    ensures: core/BoardLogEntry.created(
         host: board.host, at: now, kind: answered,
         item: item, epic: item.epic, text: "the operator answered in its chat"
     )
@@ -598,7 +601,7 @@ rule BoardOrchestratorPassesOn {
     requires: not passed_on(item)
     requires: reason != ""
 
-    ensures: BoardLogEntry.created(
+    ensures: core/BoardLogEntry.created(
         host: board.host, at: now, kind: passed_on,
         item: item, epic: item.epic, text: reason
     )
@@ -670,7 +673,7 @@ rule BoardOrchestratorSwitchesOn {
     ensures:
         if slots_taken(board.host).count < config.board_max_orchestrators:
             orch/OrchestratorSwitchedOn(epic, board.host, null, null)
-            BoardLogEntry.created(
+            core/BoardLogEntry.created(
                 host: board.host, at: now, kind: switched_on,
                 item: null, epic: epic, text: reason
             )
@@ -733,7 +736,7 @@ rule BoardOrchestratorSwitchesOff {
             )
         else:
             orch/OrchestratorSwitchedOff(epic, board.host)
-            BoardLogEntry.created(
+            core/BoardLogEntry.created(
                 host: board.host, at: now, kind: switched_off,
                 item: null, epic: epic, text: reason
             )
@@ -770,7 +773,7 @@ rule BoardOrchestratorRestartsAnOrchestrator {
     ensures: orchestrator.board_restarted = true
     ensures: orchestrator.restarted_once = false
     ensures: orch/OrchestratorSessionWanted(orchestrator)
-    ensures: BoardLogEntry.created(
+    ensures: core/BoardLogEntry.created(
         host: board.host, at: now, kind: restarted,
         item: null, epic: orchestrator.epic, text: "restarted once more"
     )
@@ -815,12 +818,7 @@ rule BoardOrchestratorResolvesTheDownItem {
 -- Invariants
 ------------------------------------------------------------
 
--- One board orchestrator per host.
-invariant OneBoardOrchestratorPerHost {
-    for a in BoardOrchestrators:
-        for b in BoardOrchestrators:
-            (a != b) implies (a.host != b.host)
-}
+-- One board orchestrator per host: core/OneBoardOrchestratorPerHost.
 
 -- An answer by the board orchestrator cites the rule it used (B4):
 -- core/ABoardAnswerCitesItsRule.

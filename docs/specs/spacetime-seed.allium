@@ -200,6 +200,10 @@ contract IdSequenceCounter {
 -- OrchestratorLogEntry, EpicNote, WaitingItem) are left out as well: they
 -- are the memory of a switch the restore does not carry, and losing them on
 -- a restore is accepted.
+-- `board_orchestrators` and `board_log` (core.allium: BoardOrchestrator,
+-- BoardLogEntry) are left out as well: a row is a machine's running state,
+-- made again at that machine's next tick, and its log is the memory of
+-- that state; losing them on a restore is accepted.
 -- `task_changes` (core.allium: TaskChange) is left out too: a restore
 -- records no change (tasks.allium: TaskWriteRecordsItsChange), and losing
 -- the history of who changed a task on a restore is accepted.
