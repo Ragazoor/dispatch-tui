@@ -108,10 +108,15 @@ impl WaitingItem {
 
     /// The option numbered `number`, counted from 1.
     pub fn option(&self, number: u32) -> Option<&ItemOption> {
-        (number as usize)
-            .checked_sub(1)
-            .and_then(|i| self.options.get(i))
+        option_at(&self.options, number)
     }
+}
+
+/// The option numbered `number` of `options`, counted from 1.
+pub fn option_at(options: &[ItemOption], number: u32) -> Option<&ItemOption> {
+    (number as usize)
+        .checked_sub(1)
+        .and_then(|i| options.get(i))
 }
 
 /// `core.allium: StartRule`: which backlog tasks an orchestrator may start.
@@ -370,7 +375,7 @@ pub fn item_line(i: &WaitingItem) -> String {
         .map(|a| {
             format!(
                 " — answered: {}; waiting for the orchestrator to act on it",
-                answer_words(i, a)
+                answer_words(&i.options, a.option, a.text.as_deref())
             )
         })
         .unwrap_or_default();
@@ -398,15 +403,14 @@ fn options_line(options: &[ItemOption]) -> String {
 
 /// The operator's answer in words: the chosen option with its label, and
 /// the typed text in quotes.
-pub fn answer_words(item: &WaitingItem, answer: &ItemAnswer) -> String {
-    let option = answer.option.map(|n| {
-        let label = item
-            .option(n)
+pub fn answer_words(options: &[ItemOption], option: Option<u32>, text: Option<&str>) -> String {
+    let option = option.map(|n| {
+        let label = option_at(options, n)
             .map(|o| format!(" ({})", o.label))
             .unwrap_or_default();
         format!("option {n}{label}")
     });
-    let text = answer.text.as_ref().map(|t| format!("\"{t}\""));
+    let text = text.map(|t| format!("\"{t}\""));
     [option, text]
         .into_iter()
         .flatten()

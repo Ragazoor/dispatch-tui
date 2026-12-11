@@ -85,7 +85,7 @@ impl DecisionsSection {
     pub fn pick(&mut self, number: u32) -> bool {
         let has = self
             .waiting()
-            .is_some_and(|item| (1..=item.options.len()).contains(&(number as usize)));
+            .is_some_and(|item| crate::models::option_at(&item.options, number).is_some());
         if has {
             self.picked = Some(number);
         }
@@ -102,8 +102,8 @@ impl DecisionsSection {
     }
 
     /// `StopWritingAnAnswer`.
-    pub fn stop_writing(&mut self) -> bool {
-        std::mem::replace(&mut self.writing, false)
+    pub fn stop_writing(&mut self) {
+        self.writing = false;
     }
 
     /// `TypeIntoTheAnswer`.
@@ -205,23 +205,6 @@ fn item_line(item: &EpicPaneItem, width: usize, selected: bool) -> Line<'static>
     ])
 }
 
-fn answer_words(item: &EpicPaneItem, option: Option<u32>, text: Option<&str>) -> String {
-    let chosen = option.map(|n| {
-        let label = (n as usize)
-            .checked_sub(1)
-            .and_then(|i| item.options.get(i))
-            .map(|o| format!(" ({})", o.label))
-            .unwrap_or_default();
-        format!("option {n}{label}")
-    });
-    let typed = text.map(|t| format!("\"{t}\""));
-    [chosen, typed]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 fn detail_lines(section: &DecisionsSection, item: &EpicPaneItem) -> Vec<Line<'static>> {
     let bold = Style::default().add_modifier(Modifier::BOLD);
     let muted = Style::default().fg(MUTED);
@@ -265,7 +248,11 @@ fn answer_lines(
         Some(answer) => vec![
             Line::from(vec![
                 Span::styled("Answered: ", muted),
-                Span::raw(answer_words(item, answer.option, answer.text.as_deref())),
+                Span::raw(crate::models::answer_words(
+                    &item.options,
+                    answer.option,
+                    answer.text.as_deref(),
+                )),
             ]),
             Line::from(Span::styled("waiting for the orchestrator", muted)),
         ],
