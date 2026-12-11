@@ -482,7 +482,7 @@ impl OrchestratorHost {
     }
 
     /// The opens a full tick did not start: `hidden` is the tick's
-    /// hidden-epic closure, and any other unstarted epic has no open work.
+    /// hidden-epic closure, and any other unstarted epic needs no session.
     fn report_not_started(&self, epics: &[Epic], hidden: &HashSet<EpicId>) {
         self.report_unopened(|epic| {
             let title = epics
