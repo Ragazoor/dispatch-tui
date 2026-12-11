@@ -1669,7 +1669,9 @@ surface BoardOrchestratorWakes {
 
     @guarantee TheEvents
         -- An item is raised on this machine. One of its own items is
-        -- answered. An epic orchestrator of this machine goes down. An epic
+        -- answered. An epic orchestrator of this machine goes down for good:
+        -- its one restart is spent (orchestrators.allium:
+        -- OrchestratorThatKeepsDyingWaitsForTheOperator). An epic
         -- of this machine's orchestrators records its closing summary. A
         -- task is marked ready whose epic no switch of this machine covers
         -- and this machine does not hide. A slot freeing under the limit

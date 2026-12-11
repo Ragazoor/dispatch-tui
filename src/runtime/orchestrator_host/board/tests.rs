@@ -240,6 +240,60 @@ async fn ticks_create_the_row_and_an_open_starts_it_and_shows_its_window() {
     assert!(log.iter().any(|e| e.text == "session started"), "{log:?}");
 }
 
+/// B, in the tick that first sees the window gone: the loss is recorded, the
+/// session starts again and the board switches to it.
+#[tokio::test]
+async fn an_open_as_its_window_goes_starts_it_again_and_shows_it() {
+    use crate::process::MockProcessRunner;
+    let db = crate::runtime::tests::test_db().await;
+    db.ensure_board_orchestrator().await.unwrap();
+    db.open_board_orchestrator().await.unwrap();
+    db.start_board_orchestrator_session(false).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let claude_json = crate::dispatch::tests::claude_json_with_dispatch_entry(tmp.path());
+    let runner = Arc::new(MockProcessRunner::new(vec![
+        // The window list without its window, the launch's two window
+        // checks, the new window, its owner tag and hide, and the switch.
+        MockProcessRunner::ok_with_stdout(b"board\n"),
+        MockProcessRunner::ok_with_stdout(b""),
+        MockProcessRunner::ok_with_stdout(b""),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+        MockProcessRunner::ok(),
+    ]));
+    let host = OrchestratorHost::new(
+        db.clone(),
+        runner.clone(),
+        tmp.path().join("data"),
+        claude_json,
+        tmp.path().join("sessions"),
+        tmp.path().join("rules"),
+    );
+
+    db.open_board_orchestrator().await.unwrap();
+    host.opener().open_board_after_start();
+    host.tick().await;
+
+    let row = db.board_orchestrator_here().await.unwrap().unwrap();
+    assert!(row.is_live() && row.operator_opened, "{row:?}");
+    let log: Vec<_> = db
+        .board_log_here()
+        .await
+        .into_iter()
+        .map(|e| e.text)
+        .collect();
+    assert!(
+        log.ends_with(&["session died".to_string(), "session started".to_string()]),
+        "{log:?}"
+    );
+    let calls = runner.flattened_calls();
+    assert!(
+        calls.iter().any(|c| c.contains("select-window")),
+        "{calls:?}"
+    );
+}
+
 /// agent-health.allium: BoardOrchestratorWakes. A session this board did not
 /// start hears that the board restarted; after that, one line per tick with
 /// what changed, ids only.

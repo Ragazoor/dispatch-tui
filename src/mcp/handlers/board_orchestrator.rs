@@ -113,7 +113,7 @@ pub(super) async fn handle_read(
         "Candidates: epics with a task marked ready that no switch of this machine covers, oldest ready first:"
             .to_string(),
     );
-    let candidates = candidates(state, &host, &epics, &tasks).await;
+    let (candidates, notes) = candidates(state, &host, &epics, &tasks).await;
     if candidates.is_empty() {
         out.push("- none".to_string());
     }
@@ -125,16 +125,18 @@ pub(super) async fn handle_read(
             .unwrap_or_default();
         out.push(format!("- epic #{} {title:?}", epic.0));
     }
+    out.extend(notes);
     text(id, out.join("\n"))
 }
 
-/// `board-orchestrator.allium: is_candidate`, read from the store.
+/// `board-orchestrator.allium: is_candidate`, read from the store, with a
+/// line for each read that leaves the list unsure.
 async fn candidates(
     state: &McpState,
     host: &str,
     epics: &[crate::models::Epic],
     tasks: &[crate::models::Task],
-) -> Vec<crate::models::EpicId> {
+) -> (Vec<crate::models::EpicId>, Vec<String>) {
     let (ready, orchestrations, hide_list) = tokio::join!(
         state.db.ready_task_ids(),
         state.db.list_epic_orchestrations(),
@@ -150,15 +152,23 @@ async fn candidates(
         .map(|e| e.id)
         .filter(|e| hide_list.hides_epic(*e).is_some())
         .collect();
+    let mut notes: Vec<String> = hide_list.list_note().into_iter().collect();
     let mut marked = Vec::new();
     for task in tasks.iter().filter(|t| ready.contains(&t.id)) {
-        let (Some(epic), Ok(Some(mark))) = (task.epic_id, state.db.ready_mark(task.id).await)
-        else {
-            continue;
-        };
-        marked.push((epic, mark.marked_at));
+        let Some(epic) = task.epic_id else { continue };
+        match state.db.ready_mark(task.id).await {
+            Ok(Some(mark)) => marked.push((epic, mark.marked_at)),
+            Ok(None) => {}
+            Err(e) => notes.push(format!(
+                "Task #{}'s ready mark cannot be read, so its epic may be missing here: {e:#}",
+                task.id.0
+            )),
+        }
     }
-    crate::models::candidate_epics(&marked, &switched, &hidden, epics)
+    (
+        crate::models::candidate_epics(&marked, &switched, &hidden, epics),
+        notes,
+    )
 }
 
 #[derive(Deserialize)]

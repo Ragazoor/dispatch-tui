@@ -1594,6 +1594,8 @@ fn list_read_kinds(tool_name: &str) -> &'static [&'static str] {
             row_kind::WAITING_ITEM,
             row_kind::EPIC,
             row_kind::TASK,
+            row_kind::EPIC_ORCHESTRATION,
+            row_kind::READY_MARK,
         ],
         "board-orchestrator-log_search" => &[row_kind::BOARD_LOG_ENTRY],
         "learning_search" => &[

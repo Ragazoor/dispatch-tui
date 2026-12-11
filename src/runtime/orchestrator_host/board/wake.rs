@@ -51,7 +51,12 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
                 .map(|e| (*epic, e.id))
         })
         .collect();
-    let switched: HashSet<EpicId> = s.orchestrations.iter().map(|o| o.epic_id).collect();
+    let switched: HashSet<EpicId> = s
+        .orchestrations
+        .iter()
+        .filter(|o| o.host == host)
+        .map(|o| o.epic_id)
+        .collect();
     let ready_uncovered = s
         .tasks
         .iter()
@@ -157,6 +162,36 @@ mod tests {
         assert_eq!(
             board_seen("laptop", &s, &HashSet::new()).down,
             [EpicId(3)].into()
+        );
+    }
+
+    /// Another machine's switch covers nothing here.
+    #[test]
+    fn a_switch_of_another_machine_leaves_the_epic_a_candidate() {
+        let mut task = crate::models::TaskBuilder::new(9).build();
+        task.epic_id = Some(EpicId(4));
+        let s = OrchestratorTickInputs {
+            orchestrations: vec![crate::models::EpicOrchestration {
+                epic_id: EpicId(4),
+                host: "desktop".into(),
+                start_rule: crate::models::StartRule::MarkedOnly,
+                max_parallel: None,
+                switched_on_at: chrono::Utc::now(),
+            }],
+            orchestrators: Vec::new(),
+            epics: vec![crate::models::EpicBuilder::new(4).build()],
+            tasks: vec![task],
+            hidden_epics: None,
+            items: Vec::new(),
+            ready: [crate::models::TaskId(9)].into(),
+            changes: Vec::new(),
+            log: Default::default(),
+            requests: Vec::new(),
+            board_orchestrator: None,
+        };
+        assert_eq!(
+            board_seen("laptop", &s, &HashSet::new()).ready_uncovered,
+            [(EpicId(4), crate::models::TaskId(9))].into()
         );
     }
 
