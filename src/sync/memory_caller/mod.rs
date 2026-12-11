@@ -603,7 +603,9 @@ impl ReducerCaller for MemoryReducerCaller {
         option: i64,
         text: String,
     ) -> Result<ReducerOutcome> {
-        self.apply_answer_waiting_item(id, option, text)
+        self.faulted("answer_waiting_item", || {
+            self.apply_answer_waiting_item(id, option, text)
+        })
     }
 
     async fn resolve_waiting_item(&self, id: i64) -> Result<ReducerOutcome> {

@@ -437,6 +437,8 @@ impl App {
             | N::AgentTreeCommits
             | N::AgentTreeAgents
             | N::AgentTreeEpic
+            | N::AgentTreeDecisions
+            | N::AgentTreeAnswer
             | N::AgentDiff
             | N::TmuxGlobal => vec![],
         }

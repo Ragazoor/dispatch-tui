@@ -279,9 +279,8 @@ fn answered_event(item: &WaitingItem) -> String {
         return format!("waiting item #{} was answered", item.id);
     };
     let option = answer.option.map(|n| {
-        let label = usize::try_from(n)
-            .ok()
-            .and_then(|n| item.options.get(n.wrapping_sub(1)))
+        let label = item
+            .option(n)
             .map(|o| format!(" {}", quoted(&o.label)))
             .unwrap_or_default();
         format!("option {n}{label}")

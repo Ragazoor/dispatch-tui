@@ -47,6 +47,10 @@ pub enum Notice {
     /// still in the window. The session check's own writer: its next answer
     /// clears it (`epic-pane.allium: EpicPaneLeavesWithItsSession`).
     Session(String),
+    /// The board refused an answer to a waiting item, or could not be asked.
+    /// The answer to a keypress, like `Diff`, so no timer clears it
+    /// (`epic-pane.allium: AnswerRefusedIsVisible`).
+    Answer(String),
 }
 
 impl Notice {
@@ -79,6 +83,7 @@ impl Notice {
             | Self::AgentList(text)
             | Self::AgentJump(text)
             | Self::Session(text)
+            | Self::Answer(text)
             | Self::CommitList(text) => text,
         }
     }
@@ -97,6 +102,8 @@ pub enum Focus {
     /// An orchestrator's pane's Epic view (`epic-pane.allium`), its browse
     /// view in place of the tree and commits.
     Epic,
+    /// An orchestrator's pane's Decisions view (`epic-pane.allium`).
+    Decisions,
 }
 
 /// Which change the tree and the diff pane show — the spec's
@@ -185,6 +192,11 @@ pub struct RenderState {
     /// An orchestrator's pane's Epic view, with its own cursor. Empty and
     /// never shown in a task's pane.
     pub epic: EpicSection,
+    /// An orchestrator's pane's Decisions view, as `epic` is.
+    pub decisions: crate::agent_tree::render::decisions::DecisionsSection,
+    /// Whether the view has been chosen, by an orchestrator pane's first
+    /// successful read or by the switch key (`epic-pane.allium`: E9).
+    pub focus_chosen: bool,
     /// Which change the tree and the diff pane show.
     pub source: Source,
     /// The fork point the last working commits read resolved, the whole
@@ -239,6 +251,8 @@ impl RenderState {
             agents: AgentsSection::new(),
             commits: CommitsSection::new(),
             epic: EpicSection::default(),
+            decisions: Default::default(),
+            focus_chosen: false,
             source: Source::Branch,
             fork_point: None,
             usage: Vec::new(),

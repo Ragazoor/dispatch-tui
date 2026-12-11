@@ -105,6 +105,13 @@ impl WaitingItem {
     pub fn waits_for_operator(&self) -> bool {
         self.is_open() && self.answer.is_none()
     }
+
+    /// The option numbered `number`, counted from 1.
+    pub fn option(&self, number: u32) -> Option<&ItemOption> {
+        (number as usize)
+            .checked_sub(1)
+            .and_then(|i| self.options.get(i))
+    }
 }
 
 /// `core.allium: StartRule`: which backlog tasks an orchestrator may start.
@@ -393,9 +400,8 @@ fn options_line(options: &[ItemOption]) -> String {
 /// the typed text in quotes.
 pub fn answer_words(item: &WaitingItem, answer: &ItemAnswer) -> String {
     let option = answer.option.map(|n| {
-        let label = usize::try_from(n)
-            .ok()
-            .and_then(|n| item.options.get(n.wrapping_sub(1)))
+        let label = item
+            .option(n)
             .map(|o| format!(" ({})", o.label))
             .unwrap_or_default();
         format!("option {n}{label}")

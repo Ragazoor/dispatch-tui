@@ -1,8 +1,10 @@
 //! `dispatch epic-pane <epic_id>`'s loop: the side pane in an orchestrator's
-//! window (`docs/specs/epic-pane.allium`). Two views: the Agents view, which is
-//! the agent-tree pane's agents section, and the Epic view, which lists the
-//! epic's open work by stage. Like the agent-tree pane it reads the running
-//! board, never the store, and writes only a resume request.
+//! window (`docs/specs/epic-pane.allium`). Three views: the Agents view, which
+//! is the agent-tree pane's agents section; the Epic view, which lists the
+//! epic's open work by stage; and the Decisions view, which takes the
+//! operator's answers to the epic's waiting items. Like the agent-tree pane it
+//! reads the running board, never the store, and writes only through it: a
+//! resume request and an answer.
 
 use std::path::Path;
 use std::time::Duration;
@@ -17,7 +19,7 @@ use crate::agent_tree::model::build_tree;
 use crate::agent_tree::render::epic::EpicSection;
 use crate::agent_tree::run::{agent_list_from, jump_to_agent, spawn_resume_worker, ResumeRequests};
 use crate::agent_tree::state::{Focus, Notice, RenderState};
-use crate::hooks::wire::EpicPaneView;
+use crate::hooks::wire::{EpicPaneAnswerRequest, EpicPaneView, PaneItemAnswer};
 use crate::models::{EpicId, PaneId, TmuxWindow};
 use crate::process::{ProcessRunner, RealProcessRunner};
 
@@ -54,10 +56,95 @@ pub(crate) fn adopt_epic_read(
     match read {
         Ok(view) => {
             state.epic.adopt(&view);
+            state.decisions.adopt(view.items);
+            if !state.focus_chosen {
+                state.focus_chosen = true;
+                state.focus = if state.decisions.any_waiting() {
+                    Focus::Decisions
+                } else {
+                    Focus::Agents
+                };
+            }
             state.adopt_agent_read(Ok(agent_list_from(view.agents, None)))
         }
         Err(reason) => state.adopt_agent_read(Err(reason)),
     }
+}
+
+/// The board's reply to an answer the pane sent for `item` (`AnswerTaken`,
+/// `AnswerRefusedIsVisible`). A board that could not be asked is a refusal.
+pub(crate) fn adopt_item_answer(
+    state: &mut RenderState,
+    item: i64,
+    answer: Result<PaneItemAnswer, String>,
+) {
+    match answer {
+        Ok(PaneItemAnswer::Accepted) => state.decisions.replied(item, true),
+        Ok(PaneItemAnswer::Refused { reason }) | Err(reason) => {
+            state.decisions.replied(item, false);
+            state.notice = Some(Notice::Answer(reason));
+        }
+    }
+}
+
+/// Answers on their way to the board and the board's replies. Sent beside
+/// the render loop, as resume requests are, so a slow board never delays a
+/// key (`SendAnswer`).
+struct AnswerRequests {
+    requests: tokio::sync::mpsc::UnboundedSender<EpicPaneAnswerRequest>,
+    replies: crate::agent_tree::pane::Feed<(i64, Result<PaneItemAnswer, String>)>,
+}
+
+impl AnswerRequests {
+    fn send(&self, request: EpicPaneAnswerRequest, state: &mut RenderState) {
+        let item = request.item_id;
+        if self.requests.send(request).is_err() {
+            adopt_item_answer(
+                state,
+                item,
+                Err("the answer sender has stopped".to_string()),
+            );
+        }
+    }
+
+    /// Take every reply that has arrived. Whether any did.
+    fn drain(&self, state: &mut RenderState) -> bool {
+        let mut any = false;
+        let stopped = self.replies.drain(|(item, answer)| {
+            adopt_item_answer(state, item, answer);
+            any = true;
+        });
+        if stopped && state.notice.is_none() {
+            state.notice = Some(Notice::Answer("the answer sender has stopped".to_string()));
+            any = true;
+        }
+        any
+    }
+}
+
+fn spawn_answer_sender(port: u16) -> (AnswerRequests, tokio::task::JoinHandle<()>) {
+    let (requests, mut incoming) = tokio::sync::mpsc::unbounded_channel::<EpicPaneAnswerRequest>();
+    let (tx, replies) = std::sync::mpsc::channel();
+    let handle = tokio::spawn(async move {
+        while let Some(request) = incoming.recv().await {
+            let item = request.item_id;
+            let reply = crate::hooks::send_item_answer(port, &request)
+                .await
+                .map_err(|e| {
+                    format!("could not send the answer to the board at 127.0.0.1:{port}: {e:#}")
+                });
+            if tx.send((item, reply)).is_err() {
+                return;
+            }
+        }
+    });
+    (
+        AnswerRequests {
+            requests,
+            replies: crate::agent_tree::pane::Feed::new(replies),
+        },
+        handle,
+    )
 }
 
 /// `EpicPaneLeavesWithItsSession`: whether the orchestrator's own pane has
@@ -136,6 +223,7 @@ fn run_loop<B: Backend>(
     state: &mut RenderState,
     reads: &EpicReads,
     resumes: &ResumeRequests,
+    answers: &AnswerRequests,
     runner: &dyn ProcessRunner,
     usage: &mut crate::agent_tree::pane::PaneUsage,
 ) -> Result<()> {
@@ -150,6 +238,7 @@ fn run_loop<B: Backend>(
     );
     loop {
         dirty |= resumes.drain(state);
+        dirty |= answers.drain(state);
         let read_any = drain_epic_reads(reads, state, runner);
         let now = std::time::Instant::now();
         if session_check.due(now) {
@@ -181,6 +270,7 @@ fn run_loop<B: Backend>(
                         KeyAction::Exit => return Ok(()),
                         KeyAction::JumpTo(window) => jump_to_agent(&window, state, runner),
                         KeyAction::Resume(task) => resumes.request(task, state),
+                        KeyAction::AnswerItem(request) => answers.send(request, state),
                         KeyAction::Continue
                         | KeyAction::DiffSetChanged
                         | KeyAction::SourceChanged
@@ -197,6 +287,7 @@ pub async fn run(data_dir: &Path, board_port: u16, epic: EpicId) -> Result<()> {
     let source = std::sync::Arc::new(crate::agent_tree::pane::BoardPaneSource { port: board_port });
     let (reads, poller) = spawn_epic_view_poller(board_port, epic, REFRESH_INTERVAL);
     let (resumes, resume_worker) = spawn_resume_worker(source);
+    let (answers, answer_sender) = spawn_answer_sender(board_port);
     let mut usage = crate::agent_tree::pane::PaneUsage::new(board_port);
     let key_table = crate::keybindings::load_key_table(
         data_dir,
@@ -210,6 +301,7 @@ pub async fn run(data_dir: &Path, board_port: u16, epic: EpicId) -> Result<()> {
             &mut state,
             &reads,
             &resumes,
+            &answers,
             &RealProcessRunner::default(),
             &mut usage,
         )
@@ -217,6 +309,7 @@ pub async fn run(data_dir: &Path, board_port: u16, epic: EpicId) -> Result<()> {
     usage.flush();
     poller.abort();
     resume_worker.abort();
+    answer_sender.abort();
     result
 }
 
@@ -224,7 +317,10 @@ pub async fn run(data_dir: &Path, board_port: u16, epic: EpicId) -> Result<()> {
 mod tests {
     use super::*;
     use crate::agent_tree::pane::test_key_event;
-    use crate::hooks::wire::{EpicPaneTask, PaneAgent, PaneView};
+    use crate::hooks::wire::{
+        EpicPaneAnswerRequest, EpicPaneItem, EpicPaneItemAnswer, EpicPaneTask, PaneAgent,
+        PaneItemAnswer, PaneView,
+    };
     use crate::keybindings::KEY_BINDINGS;
     use crate::models::{test_tmux_window, EpicPaneStage, TaskId};
 
@@ -251,6 +347,7 @@ mod tests {
                 }],
                 ..PaneView::default()
             },
+            items: vec![],
         }
     }
 
@@ -258,16 +355,257 @@ mod tests {
         handle_key(state, &build_tree(Path::new(""), &[]), test_key_event(key))
     }
 
-    #[test]
-    fn the_pane_opens_on_the_agents_view_and_s_flips_to_the_epic_view() {
+    fn pane_item(id: i64, options: usize, answered: bool) -> EpicPaneItem {
+        EpicPaneItem {
+            id,
+            who: "ada".into(),
+            about: format!("question {id}"),
+            tried: "read it".into(),
+            options: (1..=options)
+                .map(|n| crate::models::ItemOption {
+                    label: format!("choice {n}"),
+                    leads_to: format!("outcome {n}"),
+                    recommended: n == 1,
+                })
+                .collect(),
+            recommendation: if options == 0 {
+                "keep it".into()
+            } else {
+                String::new()
+            },
+            answer: answered.then_some(EpicPaneItemAnswer {
+                option: Some(1),
+                text: None,
+            }),
+        }
+    }
+
+    fn view_with(items: Vec<EpicPaneItem>) -> EpicPaneView {
+        EpicPaneView { items, ..view() }
+    }
+
+    /// A pane on the Decisions view over items 1 (two options) and 2 (none).
+    fn deciding() -> RenderState {
         let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
-        adopt_epic_read(&mut state, Ok(view()));
+        adopt_epic_read(
+            &mut state,
+            Ok(view_with(vec![
+                pane_item(1, 2, false),
+                pane_item(2, 0, false),
+            ])),
+        );
+        assert_eq!(state.focus, Focus::Decisions);
+        state
+    }
+
+    fn typed(state: &mut RenderState, text: &str) {
+        for c in text.chars() {
+            let key = if c == ' ' {
+                "Space".to_string()
+            } else {
+                c.to_string()
+            };
+            press(state, &key);
+        }
+    }
+
+    fn request(item_id: i64, option: Option<u32>, text: Option<&str>) -> KeyAction {
+        KeyAction::AnswerItem(EpicPaneAnswerRequest {
+            item_id,
+            option,
+            text: text.map(str::to_string),
+        })
+    }
+
+    /// E9 and SwitchEpicPaneView: with nothing waiting the pane opens on the
+    /// Agents view, and `s` cycles Agents, Epic, Decisions.
+    #[test]
+    fn the_pane_opens_on_the_agents_view_and_s_cycles_the_three_views() {
+        let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
+        adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, true)])));
         assert_eq!(state.focus, Focus::Agents);
 
         press(&mut state, "s");
         assert_eq!(state.focus, Focus::Epic);
         press(&mut state, "s");
+        assert_eq!(state.focus, Focus::Decisions);
+        press(&mut state, "s");
         assert_eq!(state.focus, Focus::Agents);
+    }
+
+    /// E9: the first read opens the Decisions view when an item waits, and
+    /// no later read moves the pane.
+    #[test]
+    fn the_first_read_opens_the_decisions_view_and_later_reads_leave_it() {
+        let mut state = deciding();
+        press(&mut state, "s");
+        assert_eq!(state.focus, Focus::Agents);
+
+        adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(3, 2, false)])));
+        assert_eq!(state.focus, Focus::Agents);
+    }
+
+    /// E9: `s` before the first read chooses the view.
+    #[test]
+    fn a_view_chosen_before_the_first_read_stays() {
+        let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
+        press(&mut state, "s");
+        adopt_epic_read(&mut state, Err("board gone".into()));
+        adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, false)])));
+        assert_eq!(state.focus, Focus::Epic);
+    }
+
+    /// PickOption, StartWritingAnAnswer, TypeIntoTheAnswer, SendAnswer:
+    /// while writing every typed key is text, and Enter sends the pick and
+    /// the text. Typing records no usage.
+    #[test]
+    fn a_digit_picks_t_types_and_enter_sends_both() {
+        let mut state = deciding();
+        press(&mut state, "2");
+        assert_eq!(state.decisions.picked(), Some(2));
+        press(&mut state, "t");
+        state.usage.clear();
+        typed(&mut state, "qs jk t1");
+        press(&mut state, "Backspace");
+        assert_eq!(state.decisions.draft(), "qs jk t");
+        assert!(state.usage.is_empty(), "{:?}", state.usage);
+        assert_eq!(state.focus, Focus::Decisions);
+
+        assert_eq!(
+            press(&mut state, "Enter"),
+            request(1, Some(2), Some("qs jk t"))
+        );
+        assert!(!state.decisions.writing());
+    }
+
+    /// StopWritingAnAnswer keeps the draft; `t` goes on from it, and the
+    /// draft alone is an answer.
+    #[test]
+    fn esc_stops_writing_and_keeps_the_draft() {
+        let mut state = deciding();
+        press(&mut state, "t");
+        typed(&mut state, "drop");
+        press(&mut state, "Esc");
+        assert!(!state.decisions.writing());
+        press(&mut state, "j");
+        press(&mut state, "k");
+        assert_eq!(state.decisions.draft(), "", "a cursor move drops the draft");
+
+        press(&mut state, "t");
+        typed(&mut state, " it ");
+        press(&mut state, "Esc");
+        press(&mut state, "t");
+        typed(&mut state, "now");
+        assert_eq!(press(&mut state, "Enter"), request(1, None, Some("it now")));
+    }
+
+    /// PickOption: a digit with no option of that number does nothing; an
+    /// item with no options takes only a typed answer. SendAnswer: Enter
+    /// with neither says so.
+    #[test]
+    fn a_missing_option_does_nothing_and_an_empty_answer_says_so() {
+        let mut state = deciding();
+        press(&mut state, "3");
+        assert_eq!(state.decisions.picked(), None);
+        assert!(state.usage.is_empty(), "{:?}", state.usage);
+
+        assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
+        let notice = state.notice.as_ref().map(|n| n.text().to_string());
+        assert!(
+            notice
+                .as_deref()
+                .is_some_and(|n| n.contains("an option or a text")),
+            "{notice:?}"
+        );
+
+        press(&mut state, "j");
+        press(&mut state, "1");
+        assert_eq!(state.decisions.picked(), None);
+    }
+
+    /// An answered item takes no keys but the cursor's.
+    #[test]
+    fn an_answered_item_takes_no_answer() {
+        let mut state = epic_pane_state(KEY_BINDINGS, EpicId(1));
+        adopt_epic_read(
+            &mut state,
+            Ok(view_with(vec![
+                pane_item(1, 2, false),
+                pane_item(2, 2, true),
+            ])),
+        );
+        press(&mut state, "j");
+        press(&mut state, "1");
+        press(&mut state, "t");
+        assert_eq!(state.decisions.picked(), None);
+        assert!(!state.decisions.writing());
+        assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
+    }
+
+    /// RefreshEpicPaneRows: a read that still lists the item unanswered
+    /// keeps the pick, the draft and the writing; a read that shows it
+    /// answered drops them; a read without it moves the cursor and drops
+    /// them.
+    #[test]
+    fn reads_keep_an_answer_in_progress_only_while_its_item_waits() {
+        let mut state = deciding();
+        press(&mut state, "2");
+        press(&mut state, "t");
+        typed(&mut state, "so");
+        let both = || view_with(vec![pane_item(1, 2, false), pane_item(2, 0, false)]);
+
+        adopt_epic_read(&mut state, Ok(both()));
+        assert_eq!(state.decisions.picked(), Some(2));
+        assert_eq!(state.decisions.draft(), "so");
+        assert!(state.decisions.writing());
+
+        adopt_epic_read(
+            &mut state,
+            Ok(view_with(vec![
+                pane_item(2, 0, false),
+                pane_item(1, 2, true),
+            ])),
+        );
+        assert_eq!(state.decisions.selected().map(|i| i.id), Some(1));
+        assert_eq!(state.decisions.picked(), None);
+        assert_eq!(state.decisions.draft(), "");
+        assert!(!state.decisions.writing());
+
+        press(&mut state, "k");
+        press(&mut state, "t");
+        typed(&mut state, "x");
+        adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, false)])));
+        assert_eq!(state.decisions.selected().map(|i| i.id), Some(1));
+        assert_eq!(state.decisions.draft(), "");
+    }
+
+    /// AnswerTaken and AnswerRefusedIsVisible. Enter while the answer is
+    /// on its way does nothing.
+    #[test]
+    fn the_boards_reply_clears_the_answer_or_shows_the_refusal() {
+        let mut state = deciding();
+        press(&mut state, "1");
+        assert_eq!(press(&mut state, "Enter"), request(1, Some(1), None));
+        assert_eq!(press(&mut state, "Enter"), KeyAction::Continue);
+
+        adopt_item_answer(
+            &mut state,
+            1,
+            Ok(PaneItemAnswer::Refused {
+                reason: "waiting item 1 is already resolved".into(),
+            }),
+        );
+        assert_eq!(state.decisions.picked(), Some(1));
+        adopt_epic_read(&mut state, Ok(view_with(vec![pane_item(1, 2, false)])));
+        assert_eq!(
+            state.notice.as_ref().map(|n| n.text()),
+            Some("waiting item 1 is already resolved"),
+            "a read does not take the refusal back"
+        );
+
+        assert_eq!(press(&mut state, "Enter"), request(1, Some(1), None));
+        adopt_item_answer(&mut state, 1, Ok(PaneItemAnswer::Accepted));
+        assert_eq!(state.decisions.picked(), None);
     }
 
     #[test]

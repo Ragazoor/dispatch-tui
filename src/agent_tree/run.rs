@@ -610,6 +610,8 @@ fn run_loop<B: Backend>(
                         }
                         KeyAction::JumpTo(window) => jump_to_agent(&window, &mut state, runner),
                         KeyAction::Resume(task) => workers.resumes.request(task, &mut state),
+                        // A task's pane has no Decisions view.
+                        KeyAction::AnswerItem(_) => {}
                         KeyAction::SourceChanged => {
                             adopt_selected_source(root, &mut tree, &mut state);
                             refresh(root, runner, &mut tree, &mut state);

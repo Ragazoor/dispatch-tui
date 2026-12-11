@@ -1925,6 +1925,12 @@ impl Store {
         self.fail_next_unsent("read_archived_task");
     }
 
+    /// Make the next answer to a waiting item fail as a lost connection would.
+    #[cfg(test)]
+    pub(crate) fn fail_next_item_answer(&self) {
+        self.fail_next_unsent("answer_waiting_item");
+    }
+
     #[cfg(test)]
     fn fail_next_unsent(&self, call: &'static str) {
         self.memory_caller

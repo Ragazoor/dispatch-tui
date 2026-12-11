@@ -1875,3 +1875,87 @@ async fn a_sub_epic_shows_its_own_model_under_its_parents_orchestrator() {
         parent.0
     )));
 }
+
+async fn pane_items(state: &Arc<McpState>, epic: EpicId) -> Vec<crate::hooks::wire::EpicPaneItem> {
+    let axum::Json(view) = crate::mcp::handlers::handle_epic_pane_view(
+        axum::extract::State(state.clone()),
+        axum::Json(crate::hooks::wire::EpicPaneViewRequest { epic_id: epic }),
+    )
+    .await;
+    view.items
+}
+
+async fn pane_answer(
+    state: &Arc<McpState>,
+    item_id: i64,
+    option: Option<u32>,
+    text: Option<&str>,
+) -> crate::hooks::wire::PaneItemAnswer {
+    let axum::Json(answer) = crate::mcp::handlers::handle_epic_pane_answer(
+        axum::extract::State(state.clone()),
+        axum::Json(crate::hooks::wire::EpicPaneAnswerRequest {
+            item_id,
+            option,
+            text: text.map(str::to_string),
+        }),
+    )
+    .await;
+    answer
+}
+
+/// epic-pane.allium: ItemsAreThisMachinesUnresolvedItems and
+/// AnswerIsTheStoresAnswer. The pane lists the epic's items with their
+/// options, and its answer is the store's, refusals in the store's words.
+#[tokio::test]
+async fn the_pane_lists_the_epics_items_and_answers_them() {
+    let state = test_state().await;
+    let e = epic(&state, "Orchestrated", None).await;
+    let name = orchestrator_of(&state, e).await;
+    let task = task_in(&state, e, json!({})).await;
+    let raise = |about: &'static str| {
+        let state = state.clone();
+        let name = name.clone();
+        async move {
+            named_id(&ok_text(
+                &tool_as(
+                    &state,
+                    "waiting-item_create",
+                    json!({ "task_id": task.0, "about": about, "tried": "read it", "options": two_options() }),
+                    as_orchestrator(&name),
+                )
+                .await,
+            ))
+        }
+    };
+    let first = raise("may I drop it?").await;
+    let second = raise("may I keep it?").await;
+
+    let items = pane_items(&state, e).await;
+    let ids: Vec<i64> = items.iter().map(|i| i.id).collect();
+    assert_eq!(ids, vec![first, second]);
+    assert_eq!(items[0].about, "may I drop it?");
+    assert_eq!(items[0].tried, "read it");
+    assert_eq!(items[0].options.len(), 2);
+    assert!(items[0].answer.is_none());
+
+    assert_eq!(
+        pane_answer(&state, first, Some(2), Some(" tell the team ")).await,
+        crate::hooks::wire::PaneItemAnswer::Accepted
+    );
+
+    let items = pane_items(&state, e).await;
+    let ids: Vec<i64> = items.iter().map(|i| i.id).collect();
+    assert_eq!(ids, vec![second, first], "the answered item goes last");
+    let answer = items[1].answer.clone().expect("an answer");
+    assert_eq!(
+        (answer.option, answer.text.as_deref()),
+        (Some(2), Some("tell the team"))
+    );
+
+    let crate::hooks::wire::PaneItemAnswer::Refused { reason } =
+        pane_answer(&state, first, Some(1), None).await
+    else {
+        panic!("took a second answer");
+    };
+    assert!(reason.contains("already answered"), "{reason}");
+}

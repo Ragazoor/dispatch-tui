@@ -161,6 +161,11 @@ pub async fn handle_epic_pane_view(
         state.db.list_epic_orchestrations(),
         state.db.ready_task_ids()
     );
+    let items =
+        crate::models::epic_pane::epic_pane_items(request.epic_id, &state.host_id, &open_items)
+            .into_iter()
+            .map(|item| pane_item(item, &tasks))
+            .collect();
     let board = crate::models::OrchestrationBoard {
         orchestrations,
         open_items,
@@ -196,7 +201,62 @@ pub async fn handle_epic_pane_view(
         epic_title,
         rows,
         agents,
+        items,
     })
+}
+
+/// One item as the Decisions view lists it.
+fn pane_item(
+    item: &crate::models::WaitingItem,
+    tasks: &[Task],
+) -> crate::hooks::wire::EpicPaneItem {
+    let who = match item.task_id {
+        None => "epic".to_string(),
+        Some(id) => tasks
+            .iter()
+            .find(|t| t.id == id)
+            .and_then(|t| t.agent_name.clone())
+            .unwrap_or_else(|| format!("#{}", id.0)),
+    };
+    crate::hooks::wire::EpicPaneItem {
+        id: item.id,
+        who,
+        about: item.about.clone(),
+        tried: item.tried.clone(),
+        options: item.options.clone(),
+        recommendation: item.recommendation.clone(),
+        answer: item
+            .answer
+            .as_ref()
+            .map(|a| crate::hooks::wire::EpicPaneItemAnswer {
+                option: a.option,
+                text: a.text.clone(),
+            }),
+    }
+}
+
+/// `BoardEpicPaneView.answer_item` (`docs/specs/epic-pane.allium`): the
+/// operator's answer from an orchestrator's pane, written as the MCP tool
+/// writes it (`AnswerIsTheStoresAnswer`). A refusal, the store's or a
+/// failed write, is an answer worded for the pane's notice.
+pub async fn handle_epic_pane_answer(
+    State(state): State<Arc<McpState>>,
+    Json(request): Json<crate::hooks::wire::EpicPaneAnswerRequest>,
+) -> Json<crate::hooks::wire::PaneItemAnswer> {
+    use crate::hooks::wire::PaneItemAnswer;
+    match super::orchestrator_memory::answer_item(
+        &state,
+        request.item_id,
+        request.option,
+        request.text.as_deref(),
+    )
+    .await
+    {
+        Ok(()) => Json(PaneItemAnswer::Accepted),
+        Err(e) => Json(PaneItemAnswer::Refused {
+            reason: format!("{e:#}"),
+        }),
+    }
 }
 
 /// Which agents a pane's answer lists.

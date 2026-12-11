@@ -95,6 +95,28 @@ async fn the_pane_resume_names_a_failed_read() {
     assert!(!reason.contains("not on the board"), "{reason}");
 }
 
+/// epic-pane.allium: AnswerIsTheStoresAnswer. A board that cannot write
+/// refuses and says so; it is an answer, not an HTTP error.
+#[tokio::test]
+async fn the_pane_answer_names_a_failed_write() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    db.fail_next_item_answer();
+    let state = unreachable_state(db);
+    let axum::Json(answer) = crate::mcp::handlers::handle_epic_pane_answer(
+        axum::extract::State(state),
+        axum::Json(crate::hooks::wire::EpicPaneAnswerRequest {
+            item_id: 5,
+            option: Some(1),
+            text: None,
+        }),
+    )
+    .await;
+    let crate::hooks::wire::PaneItemAnswer::Refused { reason } = answer else {
+        panic!("accepted an answer it could not write");
+    };
+    assert!(reason.contains("never sent"), "{reason}");
+}
+
 #[tokio::test]
 async fn the_pane_resume_names_an_undecodable_task() {
     let db = Store::open_in_memory().unwrap();

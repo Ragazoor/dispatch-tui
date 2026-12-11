@@ -7,7 +7,7 @@ use crossterm::event::KeyEvent;
 
 use crate::agent_tree::list_cursor::ListCursor;
 use crate::agent_tree::model::{TreeNode, TreeNodeKind};
-use crate::agent_tree::state::{Focus, RenderState};
+use crate::agent_tree::state::{Focus, Notice, RenderState};
 use crate::models::TmuxWindow;
 
 /// What the event loop should do after `handle_key` has processed a key.
@@ -37,6 +37,10 @@ pub enum KeyAction {
     /// `v` on a file: show it in the user's editor in the lower pane
     /// (`OpenAgentTreeFileInEditor`). The path is relative to the worktree.
     OpenInEditor(std::path::PathBuf),
+    /// Enter in an orchestrator's Decisions view: send the operator's answer
+    /// to the board (`epic-pane.allium: SendAnswer`). The loop sends it; the
+    /// board's reply comes back to it.
+    AnswerItem(crate::hooks::wire::EpicPaneAnswerRequest),
 }
 
 /// The node the widget's current selection names, if any. A selection path is
@@ -115,6 +119,8 @@ fn dispatch_key(state: &mut RenderState, root: &TreeNode, key: KeyEvent) -> KeyA
         Focus::Commits => KeyNamespace::AgentTreeCommits,
         Focus::Agents => KeyNamespace::AgentTreeAgents,
         Focus::Epic => KeyNamespace::AgentTreeEpic,
+        Focus::Decisions if state.decisions.writing() => KeyNamespace::AgentTreeAnswer,
+        Focus::Decisions => KeyNamespace::AgentTreeDecisions,
     };
 
     // A chord (`gg`): its first half is pending input, not a lookup, and only
@@ -129,6 +135,12 @@ fn dispatch_key(state: &mut RenderState, root: &TreeNode, key: KeyEvent) -> KeyA
     };
 
     let Some(row) = lookup(table, ns, &name, |c| tree_context_holds(state, root, c)) else {
+        // TypeIntoTheAnswer: typing is not an action, so nothing is recorded.
+        if ns == KeyNamespace::AgentTreeAnswer && !crate::keybindings::key_has_ctrl_or_alt(key) {
+            if let crossterm::event::KeyCode::Char(c) = key.code {
+                state.decisions.type_char(c);
+            }
+        }
         return KeyAction::Continue;
     };
     let action = row.action;
@@ -154,16 +166,23 @@ fn run_tree_action(
     action: &str,
 ) -> Option<KeyAction> {
     let half_page = state.half_page();
+    let item_before = state.decisions.selected().map(|item| item.id);
     let result = match action {
         "exit_pane" => KeyAction::Exit,
         "toggle_focus" => {
-            // SwitchAgentTreeView: `s` flips between the two views.
-            if state.focus == Focus::Agents {
-                state.focus = state.browse_focus;
-            } else {
-                state.browse_focus = state.focus;
-                state.focus = Focus::Agents;
-            }
+            // SwitchAgentTreeView: `s` flips between a task pane's two views.
+            // SwitchEpicPaneView: an orchestrator's pane cycles Agents, Epic,
+            // Decisions.
+            state.focus = match state.focus {
+                Focus::Agents => state.browse_focus,
+                Focus::Epic => Focus::Decisions,
+                Focus::Decisions => Focus::Agents,
+                browse @ (Focus::Tree | Focus::Commits) => {
+                    state.browse_focus = browse;
+                    Focus::Agents
+                }
+            };
+            state.focus_chosen = true;
             KeyAction::Continue
         }
         // SwitchAgentTreeBrowseFocus: Tab and Shift+Tab, tree <-> commits. No
@@ -173,7 +192,7 @@ fn run_tree_action(
             state.focus = match state.focus {
                 Focus::Tree => Focus::Commits,
                 Focus::Commits => Focus::Tree,
-                Focus::Agents | Focus::Epic => return None,
+                Focus::Agents | Focus::Epic | Focus::Decisions => return None,
             };
             state.browse_focus = state.focus;
             KeyAction::Continue
@@ -268,6 +287,40 @@ fn run_tree_action(
         // Space or Enter in the commits section: the row under the cursor
         // becomes the source. The row already selected is a no-op, so it
         // records nothing (SelectAgentTreeSource).
+        "pick_option_1" | "pick_option_2" | "pick_option_3" | "pick_option_4" => {
+            let number = match action {
+                "pick_option_1" => 1,
+                "pick_option_2" => 2,
+                "pick_option_3" => 3,
+                _ => 4,
+            };
+            if !state.decisions.pick(number) {
+                return None;
+            }
+            KeyAction::Continue
+        }
+        "write_answer" => {
+            if !state.decisions.start_writing() {
+                return None;
+            }
+            KeyAction::Continue
+        }
+        "stop_writing" => {
+            state.decisions.stop_writing();
+            KeyAction::Continue
+        }
+        "text_backspace" => {
+            state.decisions.backspace();
+            KeyAction::Continue
+        }
+        "send_answer" => match state.decisions.send() {
+            Ok(Some(request)) => KeyAction::AnswerItem(request),
+            Ok(None) => return None,
+            Err(why) => {
+                state.notice = Some(Notice::Answer(why.to_string()));
+                return None;
+            }
+        },
         "select_source" => {
             let target = state.commits.cursor_source();
             if target == state.source {
@@ -288,6 +341,10 @@ fn run_tree_action(
     ) && action.starts_with("navigate_")
     {
         state.forget_pending_jump_if_moved();
+    }
+    if ns == crate::keybindings::KeyNamespace::AgentTreeDecisions && action.starts_with("navigate_")
+    {
+        state.decisions.moved_from(item_before);
     }
     Some(result)
 }
@@ -315,6 +372,7 @@ fn list_mut(
     match ns {
         KeyNamespace::AgentTreeAgents => Some(&mut state.agents),
         KeyNamespace::AgentTreeEpic => Some(&mut state.epic),
+        KeyNamespace::AgentTreeDecisions => Some(&mut state.decisions),
         KeyNamespace::AgentTreeCommits => Some(&mut state.commits),
         _ => None,
     }

@@ -822,11 +822,11 @@ fn item_answer(row: &bindings::WaitingItem) -> Decoded<Option<crate::models::Ite
     };
     let option = match row.answer_option {
         0 => None,
-        n => Some(u32::try_from(n).map_err(|_| {
+        n => Some(u32::try_from(n).map_err(|e| {
             DecodeError::new(
                 T,
                 row.id,
-                format!("answer_option: {n} is not an option number"),
+                format!("answer_option: {n} is not an option number ({e})"),
             )
         })?),
     };

@@ -4,6 +4,7 @@
 
 pub mod agents;
 pub mod commits;
+pub mod decisions;
 pub mod epic;
 
 use std::collections::{BTreeSet, HashSet};
@@ -301,6 +302,15 @@ pub fn render_epic_pane(frame: &mut Frame, area: Rect, state: &mut RenderState) 
             area,
             table,
             &mut state.epic,
+            alert,
+            notice.as_deref(),
+        );
+    } else if state.focus == Focus::Decisions {
+        crate::agent_tree::render::decisions::render_decisions(
+            frame,
+            area,
+            table,
+            &mut state.decisions,
             alert,
             notice.as_deref(),
         );

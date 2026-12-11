@@ -405,6 +405,17 @@ pub async fn request_pane_resume(port: u16, task_id: TaskId) -> Result<wire::Pan
     .await
 }
 
+/// Send the operator's answer to waiting item `request.item_id` to the
+/// board on `port` (epic-pane.allium: BoardEpicPaneView.answer_item). A
+/// refusal is an answer; only a board that could not be reached or read is
+/// an `Err`.
+pub async fn send_item_answer(
+    port: u16,
+    request: &wire::EpicPaneAnswerRequest,
+) -> Result<wire::PaneItemAnswer> {
+    ask_board(port, wire::EPIC_PANE_ANSWER_PATH, request).await
+}
+
 /// What the PR gate decided. Returned rather than acted on, so the exit code
 /// stays the caller's to choose — see `run_pr_gate`.
 #[derive(Debug, Clone, PartialEq, Eq)]

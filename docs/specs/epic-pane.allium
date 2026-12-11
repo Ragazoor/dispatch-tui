@@ -613,7 +613,8 @@ rule SendAnswer {
 
     @guidance
         -- With neither a pick nor a typed text, Enter does nothing and the
-        -- view says an answer needs an option or a text. The request runs
+        -- view says an answer needs an option or a text. While the board has
+        -- not yet replied to an answer sent for the item, Enter does nothing. The request runs
         -- beside the renderer, as the resume does, so a slow board never
         -- delays a key; its answer arrives as ItemAnswerAnswered.
 }

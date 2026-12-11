@@ -145,6 +145,8 @@ pub(crate) fn test_key_event(key: &str) -> crossterm::event::KeyEvent {
         "Right" => KeyCode::Right,
         "Up" => KeyCode::Up,
         "Down" => KeyCode::Down,
+        "Esc" => KeyCode::Esc,
+        "Backspace" => KeyCode::Backspace,
         k if k.chars().count() == 1 => KeyCode::Char(k.chars().next().unwrap_or(' ')),
         other => panic!("test cannot press {other}"),
     };

@@ -349,32 +349,38 @@ pub(super) async fn handle_item_answer(
         Ok(a) => a,
         Err(resp) => return resp,
     };
-    match state
-        .db
-        .answer_waiting_item(a.waiting_item_id, a.option, a.text.as_deref())
-        .await
-    {
-        Ok(()) => {
-            let epic = state
-                .db
-                .list_waiting_items()
-                .await
-                .into_iter()
-                .find(|i| i.id == a.waiting_item_id)
-                .map(|i| i.epic_id);
-            if let Some(epic) = epic {
-                state.notify_epic_changed(epic);
-            }
-            text(
+    match answer_item(state, a.waiting_item_id, a.option, a.text.as_deref()).await {
+        Ok(()) => text(
                 id,
                 format!(
                     "Answered waiting item #{}. The item stays open: its orchestrator acts on the answer and resolves it.",
                     a.waiting_item_id
                 ),
-            )
-        }
+            ),
         Err(e) => write_err(id, e),
     }
+}
+
+/// `WaitingItemAnswered`, from the MCP tool or from an orchestrator's pane:
+/// the store's write, then a refresh of the item's epic.
+pub(super) async fn answer_item(
+    state: &McpState,
+    item: i64,
+    option: Option<u32>,
+    text: Option<&str>,
+) -> anyhow::Result<()> {
+    state.db.answer_waiting_item(item, option, text).await?;
+    let epic = state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.id == item)
+        .map(|i| i.epic_id);
+    if let Some(epic) = epic {
+        state.notify_epic_changed(epic);
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]

@@ -143,7 +143,8 @@ fn drawn_lines(rows: &[EpicRow]) -> Vec<DrawnLine> {
     lines
 }
 
-/// The view's border title: the epic's title and the key back to the agents.
+/// The view's border title: the epic's title and the key to the Decisions
+/// view.
 fn epic_title(table: &'static [crate::keybindings::KeyBinding], read: &EpicRead) -> String {
     let focus = crate::keybindings::first_key(
         table,
@@ -151,8 +152,8 @@ fn epic_title(table: &'static [crate::keybindings::KeyBinding], read: &EpicRead)
         "toggle_focus",
     );
     match read {
-        EpicRead::Found(title) => format!(" {title} ({focus}: agents) "),
-        EpicRead::NotYet | EpicRead::Missing => format!(" Epic ({focus}: agents) "),
+        EpicRead::Found(title) => format!(" {title} ({focus}: decisions) "),
+        EpicRead::NotYet | EpicRead::Missing => format!(" Epic ({focus}: decisions) "),
     }
 }
 
@@ -315,6 +316,7 @@ mod tests {
             epic_title: Some("Orchestration".into()),
             rows,
             agents: Default::default(),
+            items: vec![],
         }
     }
 
@@ -345,7 +347,7 @@ mod tests {
         assert_eq!(
             screen,
             [
-                "┌ Orchestration (s: agents) ───────────────────┐",
+                "┌ Orchestration (s: decisions) ────────────────┐",
                 "│Running (1)                                   │",
                 "│● ada Task 7  active                          │",
                 "│Review (1)                                    │",

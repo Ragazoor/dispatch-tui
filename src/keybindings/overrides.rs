@@ -133,7 +133,7 @@ pub fn is_typed_key(k: &str) -> bool {
     is_character(k) || k == "Space"
 }
 
-/// The eight namespaces that take typed text (`namespace_takes_text`).
+/// The nine namespaces that take typed text (`namespace_takes_text`).
 pub fn namespace_takes_text(ns: KeyNamespace) -> bool {
     matches!(
         ns,
@@ -145,6 +145,7 @@ pub fn namespace_takes_text(ns: KeyNamespace) -> bool {
             | KeyNamespace::BoardPickerQuickDispatch
             | KeyNamespace::BoardKeyEditorSearch
             | KeyNamespace::BoardKeyCapture
+            | KeyNamespace::AgentTreeAnswer
     )
 }
 
