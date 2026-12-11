@@ -445,7 +445,7 @@ impl DiffState {
         self.offset
     }
 
-    /// How far `Ctrl-D`/`Ctrl-U` move — see [`crate::agent_tree::pane::half_page`].
+    /// How far `Ctrl-D`/`Ctrl-U` move — see [`crate::list_cursor::half_page`].
     fn half_page(&self) -> usize {
         crate::list_cursor::half_page(self.viewport_rows)
     }
