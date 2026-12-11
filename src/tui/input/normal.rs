@@ -357,12 +357,7 @@ impl App {
             }
         }
         let count = self.select.tasks.len() + self.select.epics.len();
-        let doomed: std::collections::HashSet<crate::models::EpicId> = self
-            .select
-            .epics
-            .iter()
-            .flat_map(|id| crate::models::descendant_epic_ids(*id, &self.board.epics))
-            .collect();
+        let doomed = crate::models::epic_subtree_closure(&self.select.epics, &self.board.epics);
         let not_done = self
             .board
             .tasks

@@ -118,8 +118,9 @@ impl App {
         id: EpicId,
     ) -> Vec<Command> {
         self.confirm_dialog(label, yes, "confirm_delete_epic", |s| {
-            if let Some(refusal) = s.epic_delete_refusal(id) {
-                s.status.set(refusal);
+            if s.board.find_epic(id).is_none() {
+                s.status
+                    .set("Cannot delete the epic: it is no longer on the board".to_string());
                 return vec![];
             }
             s.update(Message::Epic(crate::tui::messages::EpicMessage::Delete(id)))

@@ -932,10 +932,16 @@ impl MemoryReducerCaller {
             }
             epic_doomed.push((id, doomed));
         }
-        let in_doomed_epic = |epic_id: i64| epic_doomed.iter().any(|(_, d)| d.contains(&epic_id));
+        // The module's `batch_delete`: a task inside a doomed subtree goes with
+        // its epic, whatever its status, and learnings move past an epic above
+        // that this batch deletes too.
+        let batch_doomed: std::collections::HashSet<i64> = epic_doomed
+            .iter()
+            .flat_map(|(_, doomed)| doomed.iter().copied())
+            .collect();
         for &id in &task_ids {
             if let Some(row) = tables.tasks.get(&id).cloned() {
-                if row.status != DONE && !in_doomed_epic(row.epic_id) {
+                if row.status != DONE && !batch_doomed.contains(&row.epic_id) {
                     return Ok(ReducerOutcome::Refused(format!(
                         "task {id}: cannot delete because it is not done"
                     )));
@@ -943,12 +949,6 @@ impl MemoryReducerCaller {
             }
         }
 
-        // The module's `batch_delete`: learnings move past an epic above that
-        // this batch deletes too.
-        let batch_doomed: std::collections::HashSet<i64> = epic_doomed
-            .iter()
-            .flat_map(|(_, doomed)| doomed.iter().copied())
-            .collect();
         Ok(self.whole_or_nothing(&mut tables, |caller, tables| {
             let mut recalc: std::collections::HashSet<i64> = std::collections::HashSet::new();
             for (id, doomed) in &epic_doomed {

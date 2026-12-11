@@ -182,8 +182,6 @@ pub enum CleanupFollowUp {
 pub enum DeleteGuard {
     /// `DeleteTask`: this one task must be done.
     Task(TaskId),
-    /// `DeleteEpic`: every task in this epic's subtree must be done.
-    Epic(EpicId),
 }
 
 /// One task's live resources, to be torn down by a batch delete.

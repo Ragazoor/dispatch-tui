@@ -379,15 +379,6 @@ impl App {
         cmds
     }
 
-    /// Why epic `id` cannot be deleted now (`epics.allium: ConfirmDeleteEpic`),
-    /// or `None` when it can.
-    pub(in crate::tui) fn epic_delete_refusal(&self, id: EpicId) -> Option<String> {
-        self.board
-            .find_epic(id)
-            .is_none()
-            .then(|| "Cannot delete the epic: it is no longer on the board".to_string())
-    }
-
     pub(in crate::tui) fn handle_confirm_delete_epic(&mut self) -> Vec<Command> {
         if let Some(ColumnItem::Epic(epic) | ColumnItem::Orchestrator(epic)) =
             self.selected_column_item()

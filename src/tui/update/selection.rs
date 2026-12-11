@@ -337,10 +337,7 @@ impl App {
         let task_ids: Vec<TaskId> = self.select.tasks.iter().copied().collect();
         let epic_ids: Vec<EpicId> = self.select.epics.iter().copied().collect();
 
-        let doomed: std::collections::HashSet<EpicId> = epic_ids
-            .iter()
-            .flat_map(|id| crate::models::descendant_epic_ids(*id, &self.board.epics))
-            .collect();
+        let doomed = crate::models::epic_subtree_closure(&epic_ids, &self.board.epics);
         let bad_task = task_ids.iter().copied().find(|id| {
             self.board.find_task(*id).is_some_and(|t| {
                 t.status != TaskStatus::Done && !t.epic_id.is_some_and(|e| doomed.contains(&e))

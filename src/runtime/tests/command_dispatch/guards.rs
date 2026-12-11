@@ -218,23 +218,6 @@ async fn a_guarded_cleanup_runs_no_teardown_when_the_store_says_not_done_but_the
 }
 
 #[tokio::test]
-async fn a_guarded_epic_cleanup_runs_no_teardown_when_the_store_cannot_be_asked() {
-    let mut h = lagging_harness(vec![]).await;
-    let epic = h.db.seed_lagging_epic().await;
-    let id = h.db.seed_lagging_task(Some(epic), "done", "running").await;
-    h.db.fail_next_delete_check();
-
-    h.dispatch(guarded_cleanup(
-        id,
-        crate::tui::commands::DeleteGuard::Epic(epic),
-    ))
-    .await;
-
-    assert!(refused(&h.next_msg().await));
-    assert!(h.mock.recorded_calls().is_empty());
-}
-
-#[tokio::test]
 async fn a_guarded_cleanup_still_tears_down_when_the_store_says_done_but_the_board_says_not() {
     // The board lags the other way: the task was finished elsewhere. The TRUE
     // status governs, so the delete goes ahead.

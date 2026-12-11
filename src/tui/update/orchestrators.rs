@@ -82,7 +82,7 @@ impl App {
 
     /// Whether a task of `epic`'s subtree is not done (`has_open_work`).
     pub(in crate::tui) fn has_open_work(&self, epic: EpicId) -> bool {
-        !self.board.epic_subtree_all_done(epic)
+        self.board.epic_subtree_task_counts(epic).1 > 0
     }
 
     /// The ready key (`ReadyShowsOnTheCard`): set or clear the operator's

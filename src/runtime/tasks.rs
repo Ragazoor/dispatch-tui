@@ -606,28 +606,14 @@ impl TuiRuntime {
         guard: &crate::tui::commands::DeleteGuard,
     ) -> bool {
         use crate::service::ServiceError;
-        use crate::tui::commands::DeleteGuard;
-        let (task_ids, epic_ids) = match guard {
-            DeleteGuard::Task(id) => (vec![*id], vec![]),
-            DeleteGuard::Epic(id) => (vec![], vec![*id]),
-        };
-        for id in task_ids {
-            if let Err(e) = self.task_svc.ensure_deletable(id).await {
-                if !matches!(e, ServiceError::NotFound(_)) {
-                    self.report_delete_refused(Self::db_error("deleting", e));
-                    return false;
-                }
+        let crate::tui::commands::DeleteGuard::Task(id) = guard;
+        match self.task_svc.ensure_deletable(*id).await {
+            Err(e) if !matches!(e, ServiceError::NotFound(_)) => {
+                self.report_delete_refused(Self::db_error("deleting", e));
+                false
             }
+            _ => true,
         }
-        for id in epic_ids {
-            if let Err(e) = self.epic_svc.ensure_deletable(id).await {
-                if !matches!(e, ServiceError::NotFound(_)) {
-                    self.report_delete_refused(Self::db_error("deleting", e));
-                    return false;
-                }
-            }
-        }
-        true
     }
 
     /// A delete did not happen. The board dropped the card(s) optimistically,
