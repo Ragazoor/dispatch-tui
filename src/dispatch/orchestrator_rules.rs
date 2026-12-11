@@ -20,7 +20,7 @@ mod tests;
 /// read at the entry point.
 pub fn orchestrator_rules_folder(env_value: Option<&str>, home: &Path) -> PathBuf {
     match env_value.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(v) => PathBuf::from(v),
+        Some(v) => home.join(v),
         None => home.join(DEFAULT_FOLDER),
     }
 }
@@ -109,6 +109,7 @@ pub fn epic_orchestrator_rules_text(folder: &Path, github_paths: &BTreeSet<Strin
 #[derive(Debug)]
 pub enum RuleWriteError {
     BadGithubPath(String),
+    BlankEdges,
     EmptyLines,
     EmptyReplaces,
     NoMatch { path: String },
@@ -120,6 +121,10 @@ impl std::fmt::Display for RuleWriteError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::BadGithubPath(g) => write!(f, "{g:?} is not a GitHub path of the form owner/repo"),
+            Self::BlankEdges => f.write_str(
+                "lines may not be only spaces, and replaces may not end with a newline: give the \
+                 text exactly as the file holds it",
+            ),
             Self::EmptyLines => f.write_str(
                 "lines is empty: a new rule needs text, and only a change with replaces may remove one",
             ),
@@ -150,10 +155,11 @@ pub fn render_change(
 ) -> Option<String> {
     let path = folder.join(file.relative()?);
     let path = path.display();
+    let removes = lines.is_empty();
     let lines = block(lines);
     Some(match replaces {
         None => format!("In {path}, add:\n{lines}"),
-        Some(old) if lines.trim().is_empty() => format!("In {path}, remove:\n{}", block(old)),
+        Some(old) if removes => format!("In {path}, remove:\n{}", block(old)),
         Some(old) => format!("In {path}, replace:\n{}\nwith:\n{lines}", block(old)),
     })
 }
@@ -174,6 +180,11 @@ pub fn changed_text(
     lines: &str,
     replaces: Option<&str>,
 ) -> Result<(PathBuf, String), RuleWriteError> {
+    if (!lines.is_empty() && lines.trim().is_empty())
+        || replaces.is_some_and(|old| old.ends_with('\n'))
+    {
+        return Err(RuleWriteError::BlankEdges);
+    }
     let rel = file.relative().ok_or_else(|| match file {
         RulesFile::Repo(g) => RuleWriteError::BadGithubPath(g.clone()),
         _ => RuleWriteError::EmptyLines,

@@ -16,6 +16,10 @@ fn the_folder_is_the_variable_else_the_default_under_home() {
         orchestrator_rules_folder(Some("/rules"), home),
         PathBuf::from("/rules")
     );
+    assert_eq!(
+        orchestrator_rules_folder(Some("notes/rules"), home),
+        PathBuf::from("/home/op/notes/rules")
+    );
     for unset in [None, Some(""), Some("  ")] {
         assert_eq!(
             orchestrator_rules_folder(unset, home),
@@ -149,6 +153,8 @@ fn refusals_leave_the_file_as_it_was() {
         (RulesFile::Repo("no-slash".into()), "x", None),
         (RulesFile::Repo("../etc".into()), "x", None),
         (RulesFile::Repo("a/b/c".into()), "x", None),
+        (RulesFile::Epic, "  ", Some("- a\n- a")),
+        (RulesFile::Epic, "x", Some("- a\n")),
     ];
     for (target, lines, replaces) in cases {
         let got = write_rule(dir.path(), &target, lines, replaces);

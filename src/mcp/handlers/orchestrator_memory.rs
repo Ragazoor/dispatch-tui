@@ -1056,6 +1056,13 @@ fn approved(item: &crate::models::WaitingItem, change: &str) -> Result<(), Strin
             item.id
         ));
     };
+    if answer.text.as_deref().is_some_and(|t| !t.trim().is_empty()) {
+        return Err(format!(
+            "the operator typed an answer on waiting item {}: read it, and propose the change \
+             again with orchestrator-rule_propose when it asks for other wording",
+            item.id
+        ));
+    }
     let picked = answer
         .option
         .and_then(|k| item.options.get((k as usize).checked_sub(1)?));

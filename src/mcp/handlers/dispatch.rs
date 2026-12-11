@@ -687,7 +687,8 @@ and only while its epic is done. The summary is the last entry of the epic's log
 
     async read_only "orchestrator-rules_read" => orchestrator_memory::handle_rules_read,
         "Read the operator's rules for orchestrators again, as your prompt showed them when your \
-session started: general.md, epic.md and the repo file of each repository your epic's tasks use, \
+session started: general.md, epic.md and the repo file of each repository the tasks of your epic and the epics \
+below it use, \
 each line with its line number. Only an epic's orchestrator calls it. Call it before each answer \
 or pass-on, so you decide by the files as they are now, not by memory, and cite a rule as \
 <file>:<line> with its text quoted. When the folder holds no rules it says so and names the folder.",

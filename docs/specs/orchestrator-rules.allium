@@ -60,21 +60,11 @@ use "./core.allium" as core
 -- orchestrator; no epic orchestrator writes it.
 enum RulesFile { general | epic | board | repo }
 
--- What the operator said about how an orchestrator handled a question.
-enum CorrectionKind {
-    -- "rule N covers this": it passed on what a rule already answers.
-    rule_covers_it |
-    -- "that should have come to me": it answered what it should have
-    -- passed on.
-    should_have_come_to_me |
-    -- Any other correction that would hold in another epic.
-    other
-}
-
 -- A change to the rules an orchestrator proposed to the operator.
 entity RuleProposal {
     orchestrator: core/Orchestrator
-    correction: CorrectionKind
+    -- What the operator said, in their words.
+    correction: String
     file: RulesFile
     -- The repository's GitHub path when file = repo, else absent.
     github_path: String?
@@ -134,13 +124,15 @@ rule ProposeRuleChange {
     @guidance
         -- A correction reaches the orchestrator as an answer's typed text or
         -- as a message in its session. It proposes the change at once:
-        --   rule_covers_it: clearer or wider wording of the rule cited, so
-        --     the next such question is answered;
-        --   should_have_come_to_me: narrower wording of the rule it
-        --     answered by, or the rule's removal; when it answered by no
-        --     rule but the fixed may-answer text, a new rule that sends such
-        --     questions to the operator;
-        --   other: a new rule or a change, as the correction says.
+        --   "rule N covers this" (it passed on what a rule answers): clearer
+        --     or wider wording of the rule cited, so the next such question
+        --     is answered;
+        --   "that should have come to me" (it answered what it should have
+        --     passed on): narrower wording of the rule it answered by, or the
+        --     rule's removal; when it answered by no rule but the fixed
+        --     may-answer text, a new rule that sends such questions to the
+        --     operator;
+        --   any other correction: a new rule or a change, as it says.
         -- A correction that would not hold in another epic of the same
         -- repositories is a note of this epic (epic-note_create), not a
         -- proposal. The orchestrator proposes with orchestrator-rule_propose,
@@ -152,8 +144,9 @@ rule ProposeRuleChange {
         -- change as the board renders it (the file's absolute path, then the
         -- lines added, the text replaced and its replacement, or the text
         -- removed, each block's lines indented so no text of a block reads
-        -- as a heading), and "Do not". A typed answer that asks for other wording
-        -- is a new proposal, never a write.
+        -- as a heading), and "Do not". A typed answer, beside an option or
+        -- alone, is read and may lead to a new proposal; it never lets a write
+        -- through.
 }
 
 rule OperatorApprovesRule {
@@ -214,7 +207,8 @@ surface OrchestratorRulesLoading {
     @guarantee FolderComesFromTheEnvironment
         -- The folder is $DISPATCH_ORCHESTRATOR_CONTEXT of the board's
         -- process when it is set and not blank, else the default under the
-        -- operator's home. It does not follow --data-dir. A variable that
+        -- operator's home; a relative value is taken under the home too. It
+        -- does not follow --data-dir. A variable that
         -- names a missing folder does not fall back to the default.
 
     @guarantee WhatAnEpicOrchestratorLoads
@@ -223,8 +217,10 @@ surface OrchestratorRulesLoading {
         -- epic's subtree tasks use, ordered by GitHub path. Each is headed by
         -- its path relative to the folder, and each of its lines carries its
         -- line number. board.md never loads for an epic orchestrator. A
-        -- repository with no saved GitHub path has no repo file. The text
-        -- names the folder's absolute path.
+        -- repository with no saved GitHub path has no repo file. A file that
+        -- exists but cannot be read shows as a line naming it and the error,
+        -- and the rest still loads. The text names the folder's absolute
+        -- path.
 
     @guarantee NoFolderIsNormal
         -- A missing folder, or one with none of the files, is not an error:
@@ -315,8 +311,10 @@ surface OrchestratorRulesMcp {
         -- orchestrator-rule_propose raised (waiting_item_id) and passes the
         -- same change. The write is refused, and nothing written, unless that
         -- item is of the caller's epic, still open, the operator picked its
-        -- "Write it" option, and that option's leads_to equals the change
-        -- the board renders from the write's arguments. A write resolves the
+        -- "Write it" option and typed nothing, and that option's leads_to
+        -- equals the change the board renders from the write's arguments. Any
+        -- item of the epic with such an option passes: the check is that the
+        -- operator picked exactly this change, not which tool raised it. A write resolves the
         -- item, so one answer allows one write. A rule proposal is answered on
         -- the board, not in a dialog, since the write reads the answer the
         -- board stores; an epic orchestrator and a task agent cannot answer
@@ -340,6 +338,8 @@ surface OrchestratorRulesMcp {
         -- repository a task of the caller's epic subtree uses. Without
         -- replaces the lines are appended as lines of their own, the folder
         -- and the file created when missing, and empty lines are refused.
+        -- An empty replaces, a replaces ending in a newline, and lines of
+        -- spaces only are refused, so what is shown is what is written.
         -- With replaces the text must occur exactly once in the file and is
         -- replaced by the lines; empty lines remove it, and a line left
         -- blank by the removal goes with it. No match or several are

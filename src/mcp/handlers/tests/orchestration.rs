@@ -2249,6 +2249,15 @@ async fn a_rule_write_without_the_operators_yes_is_refused() {
     answer(&state, approved, 1).await;
     let elsewhere = propose(&state, &other_name, change.clone()).await;
     answer(&state, elsewhere, 1).await;
+    let with_text = propose(&state, &name, change.clone()).await;
+    ok_text(
+        &tool(
+            &state,
+            "waiting-item_answer",
+            json!({"waiting_item_id": with_text, "option": 1, "text": "but say merge, not approve"}),
+        )
+        .await,
+    );
 
     for (item, attempt, why) in [
         (
@@ -2277,6 +2286,7 @@ async fn a_rule_write_without_the_operators_yes_is_refused() {
             "proposed a different change",
         ),
         (elsewhere, change.clone(), "is not an item of epic"),
+        (with_text, change.clone(), "the operator typed an answer"),
     ] {
         let resp = write_rule(&state, &name, item, attempt.clone()).await;
         assert!(is_error(&resp), "{attempt} was not refused");
