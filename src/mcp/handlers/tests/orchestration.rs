@@ -1958,4 +1958,16 @@ async fn the_pane_lists_the_epics_items_and_answers_them() {
         panic!("took a second answer");
     };
     assert!(reason.contains("already answered"), "{reason}");
+
+    let crate::hooks::wire::PaneItemAnswer::Refused { reason } =
+        pane_answer(&state, second, Some(0), Some("go")).await
+    else {
+        panic!("took option 0");
+    };
+    assert!(
+        reason.contains(&format!(
+            "waiting item {second} has 2 options; there is no option 0"
+        )),
+        "{reason}"
+    );
 }

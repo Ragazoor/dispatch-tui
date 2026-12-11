@@ -258,7 +258,10 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
         ));
     }
     for item in reads.items.iter().filter(|i| {
-        i.is_open() && cur.answered_items.contains(&i.id) && !prev.answered_items.contains(&i.id)
+        i.is_open()
+            && i.host == host
+            && cur.answered_items.contains(&i.id)
+            && !prev.answered_items.contains(&i.id)
     }) {
         events.push(answered_event(item));
     }
@@ -852,6 +855,33 @@ mod tests {
                  relay it to the task's agent, record it with orchestrator-answer_record, then resolve the item"
             ]
         );
+    }
+
+    /// epic-pane.allium: ItemsAreThisMachinesUnresolvedItems. Another
+    /// machine's item is its orchestrator's to act on.
+    #[test]
+    fn another_machines_answered_item_does_not_wake_it() {
+        let tasks = [task(10, TaskStatus::Running, SubStatus::Active, Some(HOST))];
+        let open = WaitingItem {
+            host: "host-b".into(),
+            ..item(3, 10, at(0), None)
+        };
+        let answered = WaitingItem {
+            answer: Some(crate::models::ItemAnswer {
+                at: at(1),
+                option: None,
+                text: Some("go".into()),
+            }),
+            ..open.clone()
+        };
+        let (before, after) = ([open], [answered]);
+
+        let events = diff(
+            &reads(&tasks, &before, &[], &[], &[]),
+            &reads(&tasks, &after, &[], &[], &[]),
+        );
+
+        assert_eq!(events, Vec::<String>::new());
     }
 
     #[test]

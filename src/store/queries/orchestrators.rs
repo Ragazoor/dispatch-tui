@@ -208,6 +208,21 @@ impl super::super::OrchestratorStore for Store {
         option: Option<u32>,
         text: Option<&str>,
     ) -> Result<()> {
+        // The reducer reads option 0 as no option, so the store refuses it
+        // here in the module's words.
+        if option == Some(0) {
+            if let Some(item) = self
+                .list_waiting_items()
+                .await
+                .into_iter()
+                .find(|i| i.id == id)
+            {
+                anyhow::bail!(
+                    "waiting item {id} has {} options; there is no option 0",
+                    item.options.len()
+                );
+            }
+        }
         self.caller
             .answer_waiting_item(
                 id,
