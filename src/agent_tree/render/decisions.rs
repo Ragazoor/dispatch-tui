@@ -9,26 +9,12 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 use ratatui::Frame;
 
-use crate::agent_tree::list_cursor::ListCursor;
 use crate::agent_tree::render::agents::border_style;
 pub use crate::decisions::DecisionsSection;
-use crate::decisions::{answer_lines, detail_lines, item_line};
+use crate::decisions::{answer_lines, detail_lines, item_line, keys_line};
+
 use crate::keybindings::{first_key, KeyBinding, KeyNamespace};
 use crate::palette::{MUTED, RED};
-
-impl ListCursor for DecisionsSection {
-    fn cursor_mut(&mut self) -> &mut usize {
-        &mut self.cursor
-    }
-
-    fn last(&self) -> usize {
-        self.items.len().saturating_sub(1)
-    }
-
-    fn viewport_rows(&self) -> usize {
-        self.viewport_rows
-    }
-}
 
 fn key(table: &'static [KeyBinding], ns: KeyNamespace, action: &str) -> &'static str {
     first_key(table, ns, action)
@@ -40,35 +26,6 @@ fn title(table: &'static [KeyBinding]) -> String {
         " Decisions ({}: agents) ",
         key(table, KeyNamespace::AgentTreeDecisions, "toggle_focus")
     )
-}
-
-/// The bottom line: the keys that act on the selected item.
-fn keys_line(table: &'static [KeyBinding], section: &DecisionsSection) -> String {
-    let Some(item) = section.waiting() else {
-        return String::new();
-    };
-    if section.writing {
-        let ns = KeyNamespace::AgentTreeAnswer;
-        return format!(
-            "{} send · {} stop typing",
-            key(table, ns, "send_answer"),
-            key(table, ns, "stop_writing")
-        );
-    }
-    let ns = KeyNamespace::AgentTreeDecisions;
-    let mut parts = Vec::new();
-    if let Some(last) = item.options.len().checked_sub(1) {
-        let first = key(table, ns, "pick_option_1");
-        let last = key(table, ns, &format!("pick_option_{}", last + 1));
-        parts.push(if first == last {
-            format!("{first} pick")
-        } else {
-            format!("{first}-{last} pick")
-        });
-    }
-    parts.push(format!("{} type", key(table, ns, "write_answer")));
-    parts.push(format!("{} send", key(table, ns, "send_answer")));
-    parts.join(" · ")
 }
 
 /// Draw the Decisions view into `area`. `alert` reddens the border and
@@ -165,7 +122,12 @@ pub fn render_decisions(
     frame.render_widget(Paragraph::new(answer), answer_area);
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            keys_line(table, section),
+            keys_line(
+                table,
+                KeyNamespace::AgentTreeDecisions,
+                KeyNamespace::AgentTreeAnswer,
+                section,
+            ),
             Style::default().fg(MUTED),
         ))),
         keys_area,
@@ -177,6 +139,7 @@ mod tests {
     use super::*;
     use crate::agent_tree::pane::buffer_to_string;
     use crate::keybindings::KEY_BINDINGS;
+    use crate::list_cursor::ListCursor;
     use crate::models::{EpicPaneItem, EpicPaneItemAnswer, ItemOption};
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;

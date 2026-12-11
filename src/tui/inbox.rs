@@ -3,6 +3,7 @@
 //! `board-orchestrator.allium: InboxLens`).
 
 use crate::decisions::DecisionsSection;
+use crate::list_cursor::ListCursor;
 use crate::models::EpicId;
 use crate::models::EpicPaneItem;
 
@@ -25,7 +26,7 @@ impl App {
     /// Re-read the inbox from the board's open items. The cursor follows its
     /// item, else keeps its index, clamped.
     pub(in crate::tui) fn refresh_inbox(&mut self) {
-        let host = self.local_host_id.as_deref().unwrap_or_default();
+        let host = self.local_host_id().unwrap_or_default();
         let mut items = Vec::new();
         let mut groups = Vec::new();
         for group in crate::models::inbox_groups(&self.board.orchestration.open_items, host) {

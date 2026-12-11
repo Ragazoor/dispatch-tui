@@ -1797,13 +1797,9 @@ fn read_hints_in(
     (out, rows)
 }
 
-/// The namespaces a key pressed in `ns` is looked up in: board.inbox
-/// falls through to board.normal.
+/// The namespaces a key pressed in `ns` is looked up in.
 fn answered_in(ns: KeyNamespace) -> Vec<KeyNamespace> {
-    match ns {
-        KeyNamespace::BoardInbox => vec![ns, KeyNamespace::BoardNormal],
-        _ => vec![ns],
-    }
+    std::iter::once(ns).chain(ns.falls_through_to()).collect()
 }
 
 /// Every key read is a key of its mode's namespace in `table` (or stands for

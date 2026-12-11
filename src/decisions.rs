@@ -6,6 +6,8 @@
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
+use crate::keybindings::{first_key, KeyBinding, KeyNamespace};
+use crate::list_cursor::ListCursor;
 use crate::models::{EpicPaneAnswerRequest, EpicPaneItem};
 use crate::palette::{FG, GREEN, MUTED, YELLOW};
 
@@ -156,25 +158,19 @@ impl DecisionsSection {
             self.forget_answer();
         }
     }
+}
+
+impl ListCursor for DecisionsSection {
+    fn cursor_mut(&mut self) -> &mut usize {
+        &mut self.cursor
+    }
 
     fn last(&self) -> usize {
         self.items.len().saturating_sub(1)
     }
 
-    pub fn up(&mut self) {
-        self.cursor = self.cursor.saturating_sub(1);
-    }
-
-    pub fn down(&mut self) {
-        self.cursor = (self.cursor + 1).min(self.last());
-    }
-
-    pub fn top(&mut self) {
-        self.cursor = 0;
-    }
-
-    pub fn bottom(&mut self) {
-        self.cursor = self.last();
+    fn viewport_rows(&self) -> usize {
+        self.viewport_rows
     }
 }
 
@@ -264,4 +260,37 @@ pub(crate) fn answer_lines(
             ])]
         }
     }
+}
+
+/// The keys that act on the selected item: `list` is the namespace that
+/// picks and starts typing, `answer` the one typing an answer.
+pub(crate) fn keys_line(
+    table: &'static [KeyBinding],
+    list: KeyNamespace,
+    answer: KeyNamespace,
+    section: &DecisionsSection,
+) -> String {
+    let Some(item) = section.waiting() else {
+        return String::new();
+    };
+    if section.writing {
+        return format!(
+            "{} send · {} stop typing",
+            first_key(table, answer, "send_answer"),
+            first_key(table, answer, "stop_writing")
+        );
+    }
+    let mut parts = Vec::new();
+    if let Some(last) = item.options.len().checked_sub(1) {
+        let first = first_key(table, list, "pick_option_1");
+        let last = first_key(table, list, &format!("pick_option_{}", last + 1));
+        parts.push(if first == last {
+            format!("{first} pick")
+        } else {
+            format!("{first}-{last} pick")
+        });
+    }
+    parts.push(format!("{} type", first_key(table, list, "write_answer")));
+    parts.push(format!("{} send", first_key(table, list, "send_answer")));
+    parts.join(" · ")
 }

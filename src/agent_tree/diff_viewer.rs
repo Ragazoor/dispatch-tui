@@ -447,7 +447,7 @@ impl DiffState {
 
     /// How far `Ctrl-D`/`Ctrl-U` move — see [`crate::agent_tree::pane::half_page`].
     fn half_page(&self) -> usize {
-        crate::agent_tree::pane::half_page(self.viewport_rows)
+        crate::list_cursor::half_page(self.viewport_rows)
     }
 
     /// The furthest the document can scroll: far enough to put its last line on

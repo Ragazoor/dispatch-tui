@@ -54,6 +54,7 @@ const RULES: &[(&str, &[&str])] = &[
     ("epic_header", &["tui", "agent_tree"]),
     ("text", &["tui", "agent_tree"]),
     ("decisions", &["tui", "agent_tree"]),
+    ("list_cursor", &["tui", "agent_tree"]),
     ("store_connection", &["runtime", "cli"]),
     (
         "tui",

@@ -53,15 +53,6 @@ impl<T> Feed<T> {
     }
 }
 
-/// How far `Ctrl-D`/`Ctrl-U` move in a pane showing `viewport_rows` rows: half
-/// of them, floored at one. A pane too short to show two rows would otherwise
-/// halve to zero and turn both motions into no-ops, which reads as a broken key
-/// rather than a small pane. One rule for the tree, its agents section and the
-/// diff pane.
-pub(crate) fn half_page(viewport_rows: usize) -> usize {
-    (viewport_rows / 2).max(1)
-}
-
 /// Sends a pane's keypress usage to the running board, which records it
 /// (`PanesReadThroughTheBoard`: a pane opens no store connection of its own,
 /// so its presses reach the usage store the way its reads do, over the

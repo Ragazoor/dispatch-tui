@@ -256,16 +256,15 @@ impl App {
         let binding = lookup(table, ns, &name, |c| self.context_holds_cached(c, &rung));
         match binding {
             Some(b) => self.run_row(ns, b, &label),
-            // The inbox's own keys first, then the board's.
-            None if ns == KeyNamespace::BoardInbox => {
-                match lookup(table, KeyNamespace::BoardNormal, &name, |c| {
-                    self.context_holds_cached(c, &rung)
-                }) {
-                    Some(b) => self.run_row(KeyNamespace::BoardNormal, b, &label),
-                    None => vec![],
+            None => match ns.falls_through_to() {
+                Some(next) => {
+                    match lookup(table, next, &name, |c| self.context_holds_cached(c, &rung)) {
+                        Some(b) => self.run_row(next, b, &label),
+                        None => vec![],
+                    }
                 }
-            }
-            None => self.unbound_key(ns, key),
+                None => self.unbound_key(ns, key),
+            },
         }
     }
 

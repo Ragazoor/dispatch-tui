@@ -17,9 +17,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
 use ratatui::Frame;
 
-use crate::agent_tree::list_cursor::ListCursor;
 use crate::agent_tree::render::agents::border_style;
 use crate::agent_tree::state::Source;
+use crate::list_cursor::ListCursor;
 use crate::palette::YELLOW;
 
 /// The most rows the section takes from the pane, the two fixed rows

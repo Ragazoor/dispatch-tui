@@ -14,14 +14,14 @@
 //! - [`state`], [`keys`], [`render`], [`run`]: the tree pane's view state, key
 //!   handling, drawing and polling loop.
 //! - [`diff_viewer`]: the diff pane's renderer.
-//! - [`pane`], [`list_cursor`]: the shell and list motion both panes share.
+//! - [`pane`]: the shell both panes share; their list motion is
+//!   [`crate::list_cursor`].
 
 pub mod changes;
 pub mod diff_pane;
 pub mod diff_viewer;
 pub mod epic_pane;
 pub mod keys;
-pub mod list_cursor;
 pub mod model;
 pub mod open_set;
 pub mod pane;

@@ -16,8 +16,8 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 use ratatui::Frame;
 
 use crate::agent_tree::keys::KeyAction;
-use crate::agent_tree::list_cursor::ListCursor;
 use crate::hooks::wire::PaneEpic;
+use crate::list_cursor::ListCursor;
 use crate::models::{EpicId, TaskId, TmuxWindow};
 
 /// What a row is the agent of, and what the cursor follows it by: a task, or

@@ -270,7 +270,7 @@ impl RenderState {
     /// halve to zero and turn both motions into no-ops, which reads as a
     /// broken key rather than a small pane.
     pub(super) fn half_page(&self) -> usize {
-        crate::agent_tree::pane::half_page(self.viewport_rows)
+        crate::list_cursor::half_page(self.viewport_rows)
     }
 
     /// The path whose diff is open, if any — a set of at most one.

@@ -112,7 +112,7 @@ pub fn inbox_groups<'a>(items: &'a [WaitingItem], host: &str) -> Vec<InboxGroup<
             .min()
             .unwrap_or((DateTime::<Utc>::MIN_UTC, 0))
     };
-    groups.sort_by_key(|g| (g.epic.is_some(), oldest(g)));
+    groups.sort_by_cached_key(|g| (g.epic.is_some(), oldest(g)));
     for group in &mut groups {
         group
             .items

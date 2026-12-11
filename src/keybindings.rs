@@ -182,6 +182,15 @@ impl KeyNamespace {
         Self::TmuxGlobal,
     ];
 
+    /// The namespace a press no row of `self` lists is looked up in next
+    /// (keybindings.allium: InboxKeyFallsThrough).
+    pub fn falls_through_to(self) -> Option<KeyNamespace> {
+        match self {
+            Self::BoardInbox => Some(Self::BoardNormal),
+            _ => None,
+        }
+    }
+
     /// The published dotted name.
     pub fn name(self) -> &'static str {
         match self {

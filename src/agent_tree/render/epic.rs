@@ -10,9 +10,9 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 use ratatui::Frame;
 
 use crate::agent_tree::keys::KeyAction;
-use crate::agent_tree::list_cursor::ListCursor;
 use crate::agent_tree::render::agents::border_style;
 use crate::hooks::wire::{EpicPaneTask, EpicPaneView};
+use crate::list_cursor::ListCursor;
 use crate::models::{EpicId, EpicPaneStage, TaskId};
 use crate::palette::{FG, MUTED, RED, YELLOW};
 

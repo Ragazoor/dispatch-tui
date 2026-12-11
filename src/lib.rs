@@ -32,6 +32,7 @@ pub mod hooks;
 pub mod host_file;
 pub mod keep_awake;
 pub mod keybindings;
+pub(crate) mod list_cursor;
 pub mod mcp;
 pub mod models;
 mod notify;

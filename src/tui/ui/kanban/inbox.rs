@@ -7,9 +7,10 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 use ratatui::Frame;
 
-use crate::decisions::{answer_lines, detail_lines, item_line};
-use crate::keybindings::{first_key, KeyNamespace as N};
+use crate::decisions::{answer_lines, detail_lines, item_line, keys_line};
+use crate::keybindings::KeyNamespace as N;
 use crate::palette::{BORDER, MUTED, PURPLE};
+use crate::tui::ui::shared::scroll_offset;
 use crate::tui::App;
 
 pub(super) fn render_inbox(frame: &mut Frame, app: &mut App, area: Rect) {
@@ -26,8 +27,8 @@ fn block(title: String) -> Block<'static> {
         .title(title)
 }
 
-fn render_list(frame: &mut Frame, app: &mut App, area: Rect) {
-    let host = app.local_host_id.as_deref().unwrap_or_default();
+fn render_list(frame: &mut Frame, app: &App, area: Rect) {
+    let host = app.local_host_id().unwrap_or_default();
     let waiting = crate::models::waits_on_operator(&app.board.orchestration.open_items, host).len();
     let block = block(format!(" Inbox · {waiting} waiting "));
     let inner = block.inner(area);
@@ -57,7 +58,7 @@ fn render_list(frame: &mut Frame, app: &mut App, area: Rect) {
         lines.push(item_line(item, width, selected));
     }
     let visible = usize::from(inner.height);
-    let offset = (cursor_line + 1).saturating_sub(visible);
+    let offset = scroll_offset(cursor_line, lines.len(), visible);
     #[expect(
         clippy::disallowed_methods,
         reason = "the offset is below the list's line count, far below u16::MAX"
@@ -100,44 +101,9 @@ fn render_detail(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(answer), answer_area);
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
-            keys_line(app),
+            keys_line(app.key_table, N::BoardInbox, N::BoardInboxAnswer, section),
             Style::default().fg(MUTED),
         ))),
         keys_area,
     );
-}
-
-/// The keys that act on the selected item, from this board's table.
-fn keys_line(app: &App) -> String {
-    let t = app.key_table;
-    let section = &app.inbox.section;
-    let Some(item) = section.selected().filter(|i| i.answer.is_none()) else {
-        return String::new();
-    };
-    if section.writing() {
-        return format!(
-            "{} send · {} stop typing",
-            first_key(t, N::BoardInboxAnswer, "send_answer"),
-            first_key(t, N::BoardInboxAnswer, "stop_writing")
-        );
-    }
-    let mut parts = Vec::new();
-    if let Some(last) = item.options.len().checked_sub(1) {
-        let first = first_key(t, N::BoardInbox, "pick_option_1");
-        let last = first_key(t, N::BoardInbox, &format!("pick_option_{}", last + 1));
-        parts.push(if first == last {
-            format!("{first} pick")
-        } else {
-            format!("{first}-{last} pick")
-        });
-    }
-    parts.push(format!(
-        "{} type",
-        first_key(t, N::BoardInbox, "write_answer")
-    ));
-    parts.push(format!(
-        "{} send",
-        first_key(t, N::BoardInbox, "send_answer")
-    ));
-    parts.join(" · ")
 }

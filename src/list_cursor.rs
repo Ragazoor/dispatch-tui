@@ -1,8 +1,18 @@
-//! Cursor motion shared by the agent tree's list sections.
+//! Cursor motion shared by the agent tree's list sections and the board's
+//! inbox.
 
 /// Up/down/top/bottom/half-page motion over a list whose rows run
 /// `0..=last()`. Implementors supply the cursor, the last row and the
 /// viewport height; the motions are written once here.
+/// How far `Ctrl-D`/`Ctrl-U` move in a pane showing `viewport_rows` rows: half
+/// of them, floored at one. A pane too short to show two rows would otherwise
+/// halve to zero and turn both motions into no-ops, which reads as a broken key
+/// rather than a small pane. One rule for the tree, its agents section and the
+/// diff pane.
+pub(crate) fn half_page(viewport_rows: usize) -> usize {
+    (viewport_rows / 2).max(1)
+}
+
 pub trait ListCursor {
     fn cursor_mut(&mut self) -> &mut usize;
 
@@ -32,16 +42,13 @@ pub trait ListCursor {
     }
 
     fn half_page_down(&mut self) {
-        let (last, step) = (
-            self.last(),
-            crate::agent_tree::pane::half_page(self.viewport_rows()),
-        );
+        let (last, step) = (self.last(), half_page(self.viewport_rows()));
         let cursor = self.cursor_mut();
         *cursor = (*cursor + step).min(last);
     }
 
     fn half_page_up(&mut self) {
-        let step = crate::agent_tree::pane::half_page(self.viewport_rows());
+        let step = half_page(self.viewport_rows());
         let cursor = self.cursor_mut();
         *cursor = cursor.saturating_sub(step);
     }

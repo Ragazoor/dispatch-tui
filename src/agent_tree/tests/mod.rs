@@ -3,7 +3,6 @@
 
 use super::changes::*;
 use super::keys::*;
-use super::list_cursor::ListCursor;
 use super::model::tests::nul_stream;
 use super::model::*;
 use super::pane::buffer_to_string;
@@ -15,6 +14,7 @@ use super::run::*;
 use super::state::*;
 use super::test_repo::TestRepo;
 use crate::keybindings::{default_bindings_in, KeyContext, KeyNamespace, ANY_OTHER_KEY};
+use crate::list_cursor::ListCursor;
 use crate::models::{test_tmux_window, TaskId};
 use crate::palette::{FG, MUTED, RED};
 use crate::process::MockProcessRunner;

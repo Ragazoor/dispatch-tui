@@ -5,9 +5,9 @@
 
 use crossterm::event::KeyEvent;
 
-use crate::agent_tree::list_cursor::ListCursor;
 use crate::agent_tree::model::{TreeNode, TreeNodeKind};
 use crate::agent_tree::state::{Focus, Notice, RenderState};
+use crate::list_cursor::ListCursor;
 use crate::models::TmuxWindow;
 
 /// What the event loop should do after `handle_key` has processed a key.
