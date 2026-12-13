@@ -223,11 +223,12 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
                 ),
                 &changed_to(ChangeField::Status, Some(now.status.as_str())),
             );
-            match open_items_line(reads, *id) {
-                Some(open) if now.status == TaskStatus::Done => {
-                    events.push(format!("{moved}: {open}"));
-                }
-                _ => events.push(moved),
+            let open = (now.status == TaskStatus::Done)
+                .then(|| open_items_line(reads, *id))
+                .flatten();
+            match open {
+                Some(open) => events.push(format!("{moved}: {open}")),
+                None => events.push(moved),
             }
         }
         if was.sub_status != now.sub_status {
@@ -293,26 +294,28 @@ fn answered_event(item: &WaitingItem, cur: &Subtree) -> String {
         .flatten()
         .collect::<Vec<_>>()
         .join(", ");
-    let ended = item.task_id.and_then(|task| match cur.tasks.get(&task) {
+    let Some(task) = item.task_id else {
+        return format!(
+            "waiting item #{} of the epic was answered: {given}: act on it, then resolve the item",
+            item.id
+        );
+    };
+    let ended = match cur.tasks.get(&task) {
         None => Some("gone"),
         Some(t) if t.status == TaskStatus::Done => Some("done"),
         Some(_) => None,
-    });
-    match (item.task_id, ended) {
-        (Some(task), Some(state)) => format!(
+    };
+    match ended {
+        Some(state) => format!(
             "waiting item #{} of task #{}, which is {state}, was answered: {given}: act on it \
              yourself with a follow-up task or a running sibling, record it with \
              orchestrator-answer_record, then resolve the item",
             item.id, task.0
         ),
-        (Some(task), None) => format!(
+        None => format!(
             "waiting item #{} of task #{} was answered: {given}: relay it to the task's agent, \
              record it with orchestrator-answer_record, then resolve the item",
             item.id, task.0
-        ),
-        (None, _) => format!(
-            "waiting item #{} of the epic was answered: {given}: act on it, then resolve the item",
-            item.id
         ),
     }
 }
@@ -320,10 +323,7 @@ fn answered_event(item: &WaitingItem, cur: &Subtree) -> String {
 /// `ATasksEndNamesItsOpenItems`: the open items of `task` and what to do
 /// with them, or `None` when it has none.
 fn open_items_line(reads: &EpicReads, task: TaskId) -> Option<String> {
-    let open: Vec<String> = reads
-        .items
-        .iter()
-        .filter(|i| i.task_id == Some(task) && i.is_open())
+    let open: Vec<String> = open_items_of(reads, task)
         .map(|i| format!("#{}", i.id))
         .collect();
     (!open.is_empty()).then(|| {
@@ -334,11 +334,16 @@ fn open_items_line(reads: &EpicReads, task: TaskId) -> Option<String> {
     })
 }
 
-fn has_open_item(reads: &EpicReads, task: TaskId) -> bool {
+fn open_items_of<'a>(reads: &'a EpicReads, task: TaskId) -> impl Iterator<Item = &'a WaitingItem> {
     reads
         .items
         .iter()
-        .any(|i| i.task_id == Some(task) && i.is_open())
+        .copied()
+        .filter(move |i| i.task_id == Some(task) && i.is_open())
+}
+
+fn has_open_item(reads: &EpicReads, task: TaskId) -> bool {
+    open_items_of(reads, task).next().is_some()
 }
 
 /// The newest entry of `kind` (and `trouble`, when given) per task.
