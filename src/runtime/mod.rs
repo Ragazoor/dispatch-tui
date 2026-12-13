@@ -241,7 +241,7 @@ fn teardown_tmux_for_tui(
     }
     match tmux::panes_with_home_in_window_of(pane, runner) {
         Ok(panes) if panes.iter().all(|(_, home)| home.is_none()) => {
-            if !clear_board_window_mark(session, pane, runner) {
+            if clear_board_window_mark(session, pane, runner) == MarkClear::PaneGone {
                 return;
             }
             let restored =
@@ -256,11 +256,12 @@ fn teardown_tmux_for_tui(
         Err(e) if tmux::is_no_server_error(&e) => {
             tracing::debug!("this window's name and mark went with the tmux server: {e:#}");
         }
-        Err(e) if board_pane_gone(session, pane, runner) => {
+        Err(e) if board_pane_gone(pane, runner) => {
             tracing::debug!("not listing this window's panes: this board's pane is gone: {e:#}");
+            warn_if_a_tui_window_is_left(session, runner);
         }
         Err(e) => {
-            if clear_board_window_mark(session, pane, runner) {
+            if clear_board_window_mark(session, pane, runner) == MarkClear::Tried {
                 tracing::warn!(
                     "leaving this window named TUI without the board's mark: its panes could not be listed: {e:#}"
                 );
@@ -269,40 +270,44 @@ fn teardown_tmux_for_tui(
     }
 }
 
-/// Clear the board's mark from its window before giving the window up.
-/// `false` when this board's pane is gone, leaving nothing to reach the
-/// window through.
-fn clear_board_window_mark(session: &str, pane: &PaneId, runner: &dyn ProcessRunner) -> bool {
-    match tmux::clear_board_window_mark(pane, runner) {
-        Ok(()) => true,
-        Err(e) if tmux::is_no_server_error(&e) => {
-            tracing::debug!("this window's mark went with the tmux server: {e:#}");
-            true
-        }
-        Err(e) if board_pane_gone(session, pane, runner) => {
-            tracing::debug!("not clearing this window's mark: this board's pane is gone: {e:#}");
-            false
-        }
-        Err(e) => {
-            tracing::warn!("could not clear the board's mark from this window: {e:#}");
-            true
-        }
-    }
+#[derive(Debug, PartialEq, Eq)]
+enum MarkClear {
+    /// Cleared, gone with the tmux server, or failed and warned.
+    Tried,
+    /// This board's pane is gone, leaving nothing to reach the window through.
+    PaneGone,
 }
 
-/// Whether tmux no longer lists this board's pane. When it does not, but
-/// `session` still holds a window named TUI, that window may keep the mark
-/// with nothing left to clear it, and that is warned.
-fn board_pane_gone(session: &str, pane: &PaneId, runner: &dyn ProcessRunner) -> bool {
-    if !matches!(tmux::pane_exists(pane, runner), Ok(false)) {
-        return false;
+/// Clear the board's mark from its window before giving the window up.
+fn clear_board_window_mark(session: &str, pane: &PaneId, runner: &dyn ProcessRunner) -> MarkClear {
+    match tmux::clear_board_window_mark(pane, runner) {
+        Ok(()) => {}
+        Err(e) if tmux::is_no_server_error(&e) => {
+            tracing::debug!("this window's mark went with the tmux server: {e:#}");
+        }
+        Err(e) if board_pane_gone(pane, runner) => {
+            tracing::debug!("not clearing this window's mark: this board's pane is gone: {e:#}");
+            warn_if_a_tui_window_is_left(session, runner);
+            return MarkClear::PaneGone;
+        }
+        Err(e) => tracing::warn!("could not clear the board's mark from this window: {e:#}"),
     }
+    MarkClear::Tried
+}
+
+/// Whether tmux answers its pane listing without this board's pane.
+fn board_pane_gone(pane: &PaneId, runner: &dyn ProcessRunner) -> bool {
+    matches!(tmux::pane_exists(pane, runner), Ok(false))
+}
+
+/// With this board's pane gone, a window named TUI still in `session` may
+/// keep the board's mark, and nothing is left to clear it.
+fn warn_if_a_tui_window_is_left(session: &str, runner: &dyn ProcessRunner) {
     if let Ok(Some(left)) = tmux::pane_id_of_window_in_session(session, &TUI_WINDOW_NAME, runner) {
         tracing::warn!(
             "this board's pane is gone, but its session still has a window named TUI: it may keep the board's mark: session {session}, pane {left}"
         );
     }
-    true
 }
 
 /// Put back the name this board's window had before it was renamed to TUI.
@@ -319,7 +324,7 @@ fn restore_window_name(
             tracing::debug!("this window's name {name} went with the tmux server: {e:#}");
             true
         }
-        Err(e) if matches!(tmux::pane_exists(pane, runner), Ok(false)) => {
+        Err(e) if board_pane_gone(pane, runner) => {
             tracing::debug!(
                 "not restoring this window's name {name}: this board's pane is gone: {e:#}"
             );

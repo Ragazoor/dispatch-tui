@@ -712,6 +712,21 @@ async fn a_signal_first_owns_the_exit() {
     assert_eq!(claim.get(), Some(&ExitCause::Signalled));
 }
 
+/// The log of a teardown of the board in pane %7 of session `work`, whose
+/// window was called my-shell.
+async fn teardown_logged(mock: &MockProcessRunner) -> String {
+    crate::test_log::logged_during(|| async {
+        teardown_tmux_for_tui(
+            "work",
+            Some(&test_pane_id("%7")),
+            Some(&test_tmux_window("my-shell")),
+            &all_bound(&PrefixKeys::default()),
+            mock,
+        );
+    })
+    .await
+}
+
 const NO_SERVER: &str = "no server running on /tmp/tmux-1000/default";
 
 // observability.allium: AlreadyDoneTeardownIsNotAFailure — a tmux server that
@@ -724,16 +739,7 @@ async fn teardown_after_the_tmux_server_is_gone_does_not_warn() {
         MockProcessRunner::fail(NO_SERVER), // rename_window: duplicate check
         MockProcessRunner::fail(NO_SERVER), // rename_window
     ]);
-    let log = crate::test_log::logged_during(|| async {
-        teardown_tmux_for_tui(
-            "work",
-            Some(&test_pane_id("%7")),
-            Some(&test_tmux_window("my-shell")),
-            &all_bound(&PrefixKeys::default()),
-            &mock,
-        );
-    })
-    .await;
+    let log = teardown_logged(&mock).await;
     assert!(!log.contains("WARN"), "{log}");
     assert!(log.contains("DEBUG"), "the skip is still noted: {log}");
 }
@@ -752,16 +758,7 @@ async fn teardown_refused_by_a_live_tmux_server_warns() {
         MockProcessRunner::ok_with_stdout(b"%3\n%7\n"), // list-panes: still there
         MockProcessRunner::ok(),                       // set-option -w: automatic-rename
     ]);
-    let log = crate::test_log::logged_during(|| async {
-        teardown_tmux_for_tui(
-            "work",
-            Some(&test_pane_id("%7")),
-            Some(&test_tmux_window("my-shell")),
-            &all_bound(&PrefixKeys::default()),
-            &mock,
-        );
-    })
-    .await;
+    let log = teardown_logged(&mock).await;
     assert!(
         log.contains("WARN") && log.contains("could not unbind a prefix key: Space"),
         "{log}"
@@ -785,16 +782,7 @@ async fn teardown_after_the_boards_pane_is_gone_does_not_warn() {
         MockProcessRunner::fail("can't find pane: %7"),  // rename_window
         MockProcessRunner::ok_with_stdout(b"%3\n%70\n"), // list-panes: %7 absent
     ]);
-    let log = crate::test_log::logged_during(|| async {
-        teardown_tmux_for_tui(
-            "work",
-            Some(&test_pane_id("%7")),
-            Some(&test_tmux_window("my-shell")),
-            &all_bound(&PrefixKeys::default()),
-            &mock,
-        );
-    })
-    .await;
+    let log = teardown_logged(&mock).await;
     assert!(!log.contains("WARN"), "{log}");
     assert!(log.contains("DEBUG"), "the skip is still noted: {log}");
 }
@@ -813,16 +801,7 @@ async fn teardown_whose_pane_listing_fails_still_warns() {
         MockProcessRunner::fail("timed out"),           // list-panes
         MockProcessRunner::ok(),                        // set-option -w: automatic-rename
     ]);
-    let log = crate::test_log::logged_during(|| async {
-        teardown_tmux_for_tui(
-            "work",
-            Some(&test_pane_id("%7")),
-            Some(&test_tmux_window("my-shell")),
-            &all_bound(&PrefixKeys::default()),
-            &mock,
-        );
-    })
-    .await;
+    let log = teardown_logged(&mock).await;
     assert!(
         log.contains("WARN") && log.contains("could not restore this window's name: my-shell"),
         "{log}"
@@ -841,16 +820,7 @@ async fn teardown_after_the_boards_window_closed_does_not_warn() {
         MockProcessRunner::ok_with_stdout(b"%3\n"),            // list-panes -a: %7 absent
         MockProcessRunner::ok_with_stdout(b"1 %3 my-shell\n"), // list-panes -s: no TUI
     ]);
-    let log = crate::test_log::logged_during(|| async {
-        teardown_tmux_for_tui(
-            "work",
-            Some(&test_pane_id("%7")),
-            Some(&test_tmux_window("my-shell")),
-            &all_bound(&PrefixKeys::default()),
-            &mock,
-        );
-    })
-    .await;
+    let log = teardown_logged(&mock).await;
     assert!(!log.contains("WARN"), "{log}");
     assert!(log.contains("DEBUG"), "the skip is still noted: {log}");
     let calls = mock.recorded_calls();
@@ -874,16 +844,7 @@ async fn teardown_whose_mark_clear_finds_the_pane_gone_does_not_warn() {
         MockProcessRunner::ok_with_stdout(b"%3\n"),     // list-panes -a: %7 absent
         MockProcessRunner::ok_with_stdout(b""),         // list-panes -s: no TUI
     ]);
-    let log = crate::test_log::logged_during(|| async {
-        teardown_tmux_for_tui(
-            "work",
-            Some(&test_pane_id("%7")),
-            Some(&test_tmux_window("my-shell")),
-            &all_bound(&PrefixKeys::default()),
-            &mock,
-        );
-    })
-    .await;
+    let log = teardown_logged(&mock).await;
     assert!(!log.contains("WARN"), "{log}");
     let calls = mock.recorded_calls();
     assert_eq!(calls.len(), 6, "no rename after the pane went: {calls:?}");
@@ -900,16 +861,7 @@ async fn teardown_with_its_pane_gone_but_a_tui_window_left_warns() {
         MockProcessRunner::ok_with_stdout(b"%3\n"),       // list-panes -a: %7 absent
         MockProcessRunner::ok_with_stdout(b"1 %3 TUI\n"), // list-panes -s: TUI is there
     ]);
-    let log = crate::test_log::logged_during(|| async {
-        teardown_tmux_for_tui(
-            "work",
-            Some(&test_pane_id("%7")),
-            Some(&test_tmux_window("my-shell")),
-            &all_bound(&PrefixKeys::default()),
-            &mock,
-        );
-    })
-    .await;
+    let log = teardown_logged(&mock).await;
     assert!(
         log.contains("WARN") && log.contains("may keep the board's mark"),
         "{log}"
@@ -933,16 +885,7 @@ async fn teardown_whose_pane_check_fails_still_clears_the_mark_and_warns() {
         MockProcessRunner::fail("timed out"),           // list-panes -a
         MockProcessRunner::ok(),                        // set-option -wu: the board's mark
     ]);
-    let log = crate::test_log::logged_during(|| async {
-        teardown_tmux_for_tui(
-            "work",
-            Some(&test_pane_id("%7")),
-            Some(&test_tmux_window("my-shell")),
-            &all_bound(&PrefixKeys::default()),
-            &mock,
-        );
-    })
-    .await;
+    let log = teardown_logged(&mock).await;
     let calls = mock.recorded_calls();
     assert_eq!(
         calls[4].1,
