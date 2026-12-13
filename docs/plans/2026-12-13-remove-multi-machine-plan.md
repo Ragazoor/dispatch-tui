@@ -39,8 +39,8 @@ host and person column holds one value or `""`.
 ## Decisions (questions for the operator)
 
 The operator answered on 2026-12-13: every recommendation below is taken
-(Q1 machines and users, Q2 (b), Q3 yes, Q4 remove, Q5 remove), and the
-visible changes listed after them are accepted.
+(Q1 machines and users, Q2 (b), Q3 yes, Q4 remove, Q5 remove). The visible
+changes listed after them still wait for the operator's yes.
 
 Q1. **"One user" is in scope.** The acting-for checks (D11) compare a host's
     owner with the caller, which is a person rule. Per-caller views, follows,
