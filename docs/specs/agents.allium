@@ -446,7 +446,7 @@ rule BoardOrchestratorNameIsNoTaskOrEpic {
     requires: exists board
 
     -- observable output; no rule listens
-    ensures: NamesTheBoardOrchestrator(reference: task_ref, host: board.host)
+    ensures: NamesTheBoardOrchestrator(reference: task_ref)
 }
 
 -- Where a tool takes an epic id, an orchestrator's name stands for its epic

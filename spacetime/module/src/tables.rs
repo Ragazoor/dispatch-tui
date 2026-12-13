@@ -1043,8 +1043,8 @@ pub struct WaitingItem {
     pub id: i64,
     #[index(btree)]
     pub epic_id: i64,
-    /// The host of the orchestrator that raised it. Written, never compared, for an epic's orchestration (ADR 0007). The board
-    /// orchestrator's own items (`epic_id` `0`) are still read by host.
+    /// The host of the orchestrator that raised it. Written, never compared
+    /// (ADR 0007).
     pub host: String,
     #[index(btree)]
     pub task_id: i64,

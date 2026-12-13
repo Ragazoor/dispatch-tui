@@ -115,9 +115,7 @@ pub(in crate::runtime::orchestrator_host) fn board_events(
 ) -> Vec<String> {
     let mut events = Vec::new();
     for item in now.open_items.difference(&prev.open_items) {
-        events.push(format!(
-            "item #{item} was raised on this machine (board-orchestrator_read)"
-        ));
+        events.push(format!("item #{item} was raised (board-orchestrator_read)"));
     }
     for item in now.answered_own.difference(&prev.answered_own) {
         events.push(format!(
@@ -138,7 +136,7 @@ pub(in crate::runtime::orchestrator_host) fn board_events(
     }
     for (epic, task) in now.ready_uncovered.difference(&prev.ready_uncovered) {
         events.push(format!(
-            "task #{} was marked ready in epic #{}, which no orchestrator of this machine covers (task_search)",
+            "task #{} was marked ready in epic #{}, which no orchestrator covers (task_search)",
             task.0, epic.0
         ));
     }
@@ -395,11 +393,11 @@ mod tests {
 
         assert_eq!(
             line,
-            "[dispatch] Board: item #5 was raised on this machine (board-orchestrator_read); \
+            "[dispatch] Board: item #5 was raised (board-orchestrator_read); \
              the operator answered your item #6 (board-orchestrator_read); \
              the orchestrator of epic #7 is down (board-orchestrator_read); \
              epic #8 recorded its closing summary (epic_search); \
-             task #40 was marked ready in epic #9, which no orchestrator of this machine covers (task_search)."
+             task #40 was marked ready in epic #9, which no orchestrator covers (task_search)."
         );
     }
 }

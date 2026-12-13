@@ -70,8 +70,8 @@
 -- item's resolve (BoardOrchestratorRestartsAnOrchestrator,
 -- BoardOrchestratorResolvesTheDownItem, core/Orchestrator.board_restarted),
 -- the slot-freed wake (agent-health.allium: BoardOrchestratorWakes), and
--- the limit and candidates in its read and prompt. Not yet:
--- its window's side pane (BoardOrchestratorPane). Every other spec still
+-- the limit and candidates in its read and prompt, and its window's side
+-- pane (epic-pane.allium: BoardPane). Every other spec still
 -- describes the system as it runs. Each build step moves the facts it
 -- implements into the specs that own them (the list is under "What the
 -- build changes elsewhere", at the end) in the same change as its code.
@@ -317,7 +317,8 @@ config {
 -- fixed text (BoardOrchestratorThatKeepsDyingWaitsForTheOperator) and that
 -- has no options. down_item() is that item.
 -- board_state(board), what the operator sees of it (B15): live when
--- board.is_live; down when wanted_board and not live; resting otherwise.
+-- board.is_live; down when board_is_down() (its restart is spent, so
+-- nothing starts it until the operator opens it); resting otherwise.
 
 ------------------------------------------------------------
 -- Rules
@@ -1010,8 +1011,9 @@ surface BoardOrchestratorStatusSegment {
         -- "<name> <state> · N waiting · M down · running/limit" on every
         -- board view. N waiting in yellow bold, M down in red bold; a part
         -- at zero is left out. N is waits_on_operator; running is
-        -- slots_taken, the count the limit reads. Before the row exists it
-        -- reads "board orchestrator resting".
+        -- slots_taken, the count the limit reads. Before the row exists the
+        -- name and state are left out (board-layout.allium: "Status Bar
+        -- Segment").
 }
 
 -- The inbox lens (B15).

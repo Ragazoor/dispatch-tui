@@ -410,7 +410,7 @@ async fn a_live_board_orchestrator_is_woken_with_ids_only() {
     assert_eq!(
         lines,
         vec![format!(
-            "[dispatch] Board: task #{} was marked ready in epic #{}, which no orchestrator of this machine covers (task_search).",
+            "[dispatch] Board: task #{} was marked ready in epic #{}, which no orchestrator covers (task_search).",
             task.0, epic.id.0
         )]
     );

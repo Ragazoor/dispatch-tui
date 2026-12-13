@@ -1,4 +1,4 @@
-//! The board orchestrator manages this machine's epic orchestrators
+//! The board orchestrator manages the epic orchestrators
 //! (`board-orchestrator.allium`: BoardOrchestratorSwitchesOn,
 //! BoardOrchestratorSwitchesOff, BoardOrchestratorRestartsAnOrchestrator,
 //! BoardOrchestratorResolvesTheDownItem).

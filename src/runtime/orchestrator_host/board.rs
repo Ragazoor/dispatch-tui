@@ -11,10 +11,10 @@ use crate::models::BoardOrchestrator;
 
 mod wake;
 
-/// What one tick does for this machine's board orchestrator.
+/// What one tick does for the board orchestrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum BoardAction {
-    /// Create the row: this machine has none yet.
+    /// Create the row: the store has none yet.
     Ensure,
     /// Write the operator's open again: the window it asked for went in the
     /// same tick, and the loss cleared the open.
@@ -103,7 +103,7 @@ pub(super) fn resumes_conversation(b: &BoardOrchestrator, holds: bool) -> bool {
     holds && (!b.session_died || worked)
 }
 
-/// Decide this tick's actions for this machine's board orchestrator.
+/// Decide this tick's actions for the board orchestrator.
 /// `windows` is every tmux window name on this machine, or `None` when tmux
 /// could not be asked or was not asked: then no window counts as lost.
 /// `opened_now`: the operator's open this tick is to be served.

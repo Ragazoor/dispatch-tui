@@ -9,7 +9,7 @@ use crate::define_str_enum;
 
 use super::{Epic, EpicId, TmuxWindow};
 
-/// `core.allium: BoardOrchestrator`: the board orchestrator of one machine.
+/// `core.allium: BoardOrchestrator`: the one board orchestrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoardOrchestrator {
     pub id: i64,
@@ -47,9 +47,8 @@ impl BoardOrchestrator {
 }
 
 /// `board-orchestrator.allium: is_candidate`, given that a task of `epic`
-/// itself is marked ready: no switch of this machine (`switched`) covers
-/// it, and this machine does not hide it (`hidden`, the hide-list's
-/// closure).
+/// itself is marked ready: no switch (`switched`) covers it, and the board
+/// does not hide it (`hidden`, the hide-list's closure).
 pub fn is_candidate(
     epic: EpicId,
     switched: &HashSet<EpicId>,
