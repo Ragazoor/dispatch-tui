@@ -835,6 +835,71 @@ async fn the_board_orchestrator_creates_and_edits_an_epic() {
     assert_eq!(epic.description, "d");
 }
 
+/// epics.allium: ReparentingKeepsOneOrchestratorOnAPath would switch an
+/// orchestrator off; the board orchestrator switches only through
+/// orchestrator-switch_set, so it may not make that move.
+#[tokio::test]
+async fn the_board_orchestrator_makes_no_move_that_switches_an_orchestrator_off() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let mut epic = |title: &'static str| {
+        let state = state.clone();
+        async move {
+            state
+                .db_write()
+                .create_epic(title, "", None)
+                .await
+                .unwrap()
+                .id
+        }
+    };
+    let above = epic("Above").await;
+    let moved = epic("Moved").await;
+    let plain = epic("Plain").await;
+    for e in [above, moved] {
+        let resp = call(
+            &state,
+            "tools/call",
+            Some(
+                json!({"name": "epic_update", "arguments": {"epic_id": e.0, "orchestrator": true}}),
+            ),
+        )
+        .await;
+        assert!(!is_error(&resp), "{}", error_message(&resp));
+    }
+    let me = || CallerIdentity::BoardOrchestrator(name.clone());
+
+    let resp = tool_as(
+        &state,
+        "epic_update",
+        json!({"epic_id": moved.0, "parent_epic_id": above.0}),
+        me(),
+    )
+    .await;
+    assert!(is_error(&resp));
+    let why = error_message(&resp);
+    assert!(why.contains("orchestrator-switch_set"), "{why}");
+    assert!(why.contains(&format!("epic {} (Moved)", moved.0)), "{why}");
+    assert!(state.db.epic_orchestration(moved).await.unwrap().is_some());
+    assert_eq!(
+        state.epic_svc.get_epic(moved).await.unwrap().parent_epic_id,
+        None
+    );
+
+    let resp = tool_as(
+        &state,
+        "epic_update",
+        json!({"epic_id": moved.0, "parent_epic_id": plain.0}),
+        me(),
+    )
+    .await;
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    assert_eq!(
+        state.epic_svc.get_epic(moved).await.unwrap().parent_epic_id,
+        Some(plain)
+    );
+}
+
 #[tokio::test]
 async fn the_board_orchestrator_sets_no_epic_switch_status_or_feed_command() {
     let state = test_state().await;

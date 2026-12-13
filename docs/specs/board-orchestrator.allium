@@ -885,8 +885,8 @@ surface BoardOrchestratorIdentity {
         -- and no task or worktree. It creates and edits epics and tasks,
         -- and starts and resumes tasks, as the operator does (epic_create,
         -- epic_update, task_create, task_update, task_dispatch,
-        -- task_resume). It edits no file, closes no task or epic, sets no
-        -- feed command, switches an epic's orchestrator only through
+        -- task_resume). It edits no file, closes no task, changes no epic's
+        -- status, sets no feed command, switches an epic's orchestrator only through
         -- orchestrator-switch_set, and messages no task agent: it talks to
         -- the epic orchestrators and to the operator. Where each tool draws
         -- the line: mcp-task-tools.allium: BoardOrchestratorToolsOnly.

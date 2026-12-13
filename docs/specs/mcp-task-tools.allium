@@ -979,7 +979,7 @@ rule CreateTaskViaMcp {
     -- the board orchestrator's is refused for every tool.
     -- Within the tools it reaches, it acts as the operator does, its task
     -- writes and ready marks naming it as an agent by its name
-    -- (tasks.allium: ActorOfAClientWrite), except for four arguments, each
+    -- (tasks.allium: ActorOfAClientWrite), except for five arguments, each
     -- refused before anything is written:
     --   task_update status done: "the board orchestrator does not close a
     --     task: the operator or the epic's orchestrator closes it";
@@ -989,7 +989,13 @@ rule CreateTaskViaMcp {
     --     orchestrator switches an epic's orchestrator with
     --     orchestrator-switch_set";
     --   epic_update status or feed_command: "the board orchestrator does
-    --     not set an epic's <field>: the operator does".
+    --     not set an epic's <field>: the operator does";
+    --   epic_update parent_epic_id, when the move would switch an
+    --     orchestrator off (epics.allium:
+    --     ReparentingKeepsOneOrchestratorOnAPath): "the board orchestrator
+    --     makes no move that switches an orchestrator off", naming each
+    --     switch and pointing to orchestrator-switch_set. Every other move
+    --     passes.
     -- Its task_dispatch takes the plain path (DispatchTaskViaMcp), with no
     -- reason and no epic orchestrator limit, as the operator's does.
 

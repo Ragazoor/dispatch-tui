@@ -415,6 +415,21 @@ pub(super) async fn handle_epic_update(
         }
         None => Vec::new(),
     };
+    if !moved.is_empty() && matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+        let switches: Vec<String> = moved
+            .iter()
+            .map(|(_, epic, title)| format!("epic {} ({title})", epic.0))
+            .collect();
+        return service_err_to_response(
+            id,
+            ServiceError::Validation(format!(
+                "the board orchestrator makes no move that switches an orchestrator off: this one \
+                 would switch off the orchestrator of {}; switch it off with \
+                 orchestrator-switch_set first",
+                switches.join(", ")
+            )),
+        );
+    }
 
     let params = epic_fields(&parsed);
     let field_names: Vec<String> = params
@@ -441,16 +456,32 @@ pub(super) async fn handle_epic_update(
 /// What the board orchestrator may not set through epic_update
 /// (`mcp-task-tools.allium: BoardOrchestratorToolsOnly`).
 fn board_orchestrator_refusal(parsed: &UpdateEpicArgs) -> Option<String> {
-    if parsed.orchestrator.is_some() || parsed.start_rule.is_some() || parsed.max_parallel.is_some()
-    {
+    let UpdateEpicArgs {
+        epic_id: _,
+        title: _,
+        description: _,
+        status,
+        plan_path: _,
+        sort_order: _,
+        feed_command,
+        feed_interval_secs: _,
+        group_by_repo: _,
+        feed_append_only: _,
+        parent_epic_id: _,
+        orchestrator_model: _,
+        orchestrator,
+        start_rule,
+        max_parallel,
+    } = parsed;
+    if orchestrator.is_some() || start_rule.is_some() || max_parallel.is_some() {
         return Some(
             "the board orchestrator switches an epic's orchestrator with orchestrator-switch_set"
                 .into(),
         );
     }
-    let field = if parsed.status.is_some() {
+    let field = if status.is_some() {
         "status"
-    } else if parsed.feed_command.is_some() {
+    } else if feed_command.is_some() {
         "feed_command"
     } else {
         return None;

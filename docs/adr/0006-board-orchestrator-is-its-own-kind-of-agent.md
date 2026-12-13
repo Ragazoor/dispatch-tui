@@ -13,7 +13,7 @@ Amended 2026-12-13 by the operator's decision on board orchestrator item
 #199: "You should be allowed to both create epics and tasks as well as
 starting and editing them." The board orchestrator may now create and edit
 epics and tasks, and start and resume tasks. It still edits no file, closes
-no task or epic, sets no feed command, switches orchestrators only through
+no task, changes no epic's status, sets no feed command, switches orchestrators only through
 `orchestrator-switch_set`, and messages no task agent. The first rejected
 alternative and the last consequence below say so;
 `docs/specs/board-orchestrator.allium` (B1, `NoEpicNoTask`) and

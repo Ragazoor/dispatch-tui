@@ -1034,8 +1034,9 @@ rule UpdateEpicViaMcp {
         -- through orchestrator-switch_set, with its limit, hidden and
         -- open-item checks (board-orchestrator.allium:
         -- BoardOrchestratorSwitchesOn). Nor does it set status or
-        -- feed_command (mcp-task-tools.allium: BoardOrchestratorToolsOnly
-        -- refuses all five here).
+        -- feed_command, or make a move that switches an orchestrator off
+        -- (mcp-task-tools.allium: BoardOrchestratorToolsOnly refuses each
+        -- here).
         --
         -- == The reply to a move names the switches it turned off ==
         -- A call that sets parent_epic_id reads, before the move, which

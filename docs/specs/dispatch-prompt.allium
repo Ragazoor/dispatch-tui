@@ -1839,7 +1839,8 @@ surface BoardOrchestratorSessionPrompt {
         --     operator with the questions waiting for them and watches
         --     its epic orchestrators; it may create, edit and start epics
         --     and tasks and resume tasks; it edits no file, has no worktree,
-        --     closes no task or epic, and messages no task agent;
+        --     closes no task, changes no epic's status, sets no feed command, and
+        --     messages no task agent;
         --   the floor (TheFloor), first of the answer line and fixed: it
         --     never answers anything destructive or hard to undo, new
         --     credentials, outside services or spending, or a change to what
