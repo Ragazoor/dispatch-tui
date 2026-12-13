@@ -175,11 +175,11 @@ impl MemoryReducerCaller {
 
     /// Mirrors the module's `delete_orchestrations_of_epic`.
     pub(super) fn delete_orchestrations_of_epic(&self, tables: &mut Tables, epic_id: i64) {
-        let switches = {
+        let switch = {
             use module::StoreReads;
-            tables.orchestrations_of_epic(epic_id)
+            tables.orchestration_of(epic_id)
         };
-        for switch in switches {
+        if let Some(switch) = switch {
             self.delete_orchestration(tables, &switch);
         }
     }

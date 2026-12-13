@@ -73,13 +73,6 @@ impl StoreReads for Tables {
     fn all_session_requests(&self) -> Vec<module::SessionRequest> {
         self.session_requests.values().cloned().collect()
     }
-    fn orchestration_of(&self, epic_id: i64) -> Option<module::HostOrchestration> {
-        self.epic_orchestrations
-            .values()
-            .filter(|o| o.epic_id == epic_id)
-            .min_by_key(|o| o.id)
-            .cloned()
-    }
     fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<module::HostOrchestration> {
         keep(self.epic_orchestrations.values().cloned(), |o| {
             o.epic_id == epic_id

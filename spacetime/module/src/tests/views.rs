@@ -94,13 +94,6 @@ impl StoreReads for Store {
     fn bookmarks_of(&self, who: &str) -> Vec<Bookmark> {
         keep(&self.bookmarks, |b| b.subscriber == who)
     }
-    fn orchestration_of(&self, epic: i64) -> Option<HostOrchestration> {
-        self.orchestrations
-            .iter()
-            .filter(|o| o.epic_id == epic)
-            .min_by_key(|o| o.id)
-            .cloned()
-    }
     fn orchestrations_of_epic(&self, epic: i64) -> Vec<HostOrchestration> {
         keep(&self.orchestrations, |o| o.epic_id == epic)
     }

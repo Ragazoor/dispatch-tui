@@ -575,7 +575,7 @@ pub(super) async fn handle_orchestrator_restart(
             id,
             INVALID_PARAMS,
             format!(
-                "epic {} has no orchestrator on this machine yet; the board makes one once the epic has open work or an open item of this machine",
+                "epic {} has no orchestrator yet; the board makes one once the epic has open work or an open item",
                 covering.id.0
             ),
         );

@@ -129,10 +129,10 @@ fn epics_with_open_work(epics: &[Epic], tasks: &[Task]) -> HashSet<EpicId> {
     open
 }
 
-/// Decide this tick's actions for `host`. `windows` is every tmux window
+/// Decide this tick's actions. `windows` is every tmux window
 /// name on this machine, or `None` when tmux could not be asked: then no
 /// window counts as lost. `seen_here` is the epics of the rows this board
-/// saw on this host at its last tick, so the window of one that has gone is
+/// saw at its last tick, so the window of one that has gone is
 /// closed (`SwitchOrchestratorOff`); a window this board never saw a row for
 /// is not its to close. `hidden` is this machine's hidden-epic closure: an
 /// epic in it has no session wanted here (`wanted`).
@@ -152,19 +152,20 @@ pub(super) fn plan_orchestrators(
 ) -> Vec<OrchestratorAction> {
     let open = epics_with_open_work(epics, tasks);
     let needs = |epic: EpicId| crate::models::needs_session(open.contains(&epic), items, epic);
+    let mut lowest: BTreeMap<EpicId, &Orchestrator> = BTreeMap::new();
+    for o in orchestrators {
+        let kept = lowest.entry(o.epic_id).or_insert(o);
+        if o.id < kept.id {
+            *kept = o;
+        }
+    }
     let mut actions = Vec::new();
     for on in orchestrations {
-        let has_row = orchestrators.iter().any(|o| o.epic_id == on.epic_id);
-        if !has_row && needs(on.epic_id) {
+        if !lowest.contains_key(&on.epic_id) && needs(on.epic_id) {
             actions.push(OrchestratorAction::Ensure(on.epic_id));
         }
     }
-    let lowest = |o: &&Orchestrator| {
-        !orchestrators
-            .iter()
-            .any(|other| other.epic_id == o.epic_id && other.id < o.id)
-    };
-    for o in orchestrators.iter().filter(lowest) {
+    for &o in lowest.values() {
         let lost = match (&o.tmux_window, windows) {
             (Some(w), Some(names)) => !names.contains(w.as_str()),
             _ => false,
@@ -191,8 +192,7 @@ pub(super) fn plan_orchestrators(
         }
     }
     for (epic, window) in seen_here {
-        let still_here = orchestrators.iter().any(|o| o.epic_id == *epic);
-        if !still_here {
+        if !lowest.contains_key(epic) {
             // The window the row recorded: one opened under an older name
             // keeps it.
             let window = window
@@ -217,7 +217,7 @@ pub(super) struct OrchestratorHost {
     /// The operator's rules folder (`orchestrator-rules.allium:
     /// FolderComesFromTheEnvironment`).
     rules_folder: PathBuf,
-    /// The epics of the rows on this host at the last tick
+    /// The epics of the rows at the last tick
     /// (`plan_orchestrators`' `seen_here`).
     seen_here: Arc<std::sync::Mutex<BTreeMap<EpicId, Option<TmuxWindow>>>>,
     wakes: Arc<std::sync::Mutex<std::collections::HashMap<EpicId, WakeState>>>,

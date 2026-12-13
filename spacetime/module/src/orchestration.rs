@@ -456,7 +456,7 @@ pub(crate) fn delete_orchestration(ctx: &ReducerContext, switch: &HostOrchestrat
 
 /// `DeleteEpic`'s switch-off: every switch row of the epic.
 pub(crate) fn delete_orchestrations_of_epic(ctx: &ReducerContext, epic_id: i64) {
-    for switch in ctx.orchestrations_of_epic(epic_id) {
+    if let Some(switch) = ctx.orchestration_of(epic_id) {
         delete_orchestration(ctx, &switch);
     }
 }

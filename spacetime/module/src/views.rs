@@ -55,7 +55,11 @@ pub trait StoreReads {
     fn bookmarks_of(&self, subscriber: &str) -> Vec<Bookmark>;
     /// The epic's switch (`orchestrators.allium: orchestration_of`): the
     /// lowest id when a store holds more than one.
-    fn orchestration_of(&self, epic_id: i64) -> Option<HostOrchestration>;
+    fn orchestration_of(&self, epic_id: i64) -> Option<HostOrchestration> {
+        self.orchestrations_of_epic(epic_id)
+            .into_iter()
+            .min_by_key(|o| o.id)
+    }
     /// Every switch row of the epic.
     fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<HostOrchestration>;
     fn ready_mark_of(&self, task_id: i64) -> Option<ReadyMark>;
@@ -182,13 +186,6 @@ macro_rules! impl_store_reads {
                     .subscriber()
                     .filter(&subscriber.to_string())
                     .collect()
-            }
-            fn orchestration_of(&self, epic_id: i64) -> Option<HostOrchestration> {
-                self.db
-                    .host_orchestrations()
-                    .epic_id()
-                    .filter(epic_id)
-                    .min_by_key(|o| o.id)
             }
             fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<HostOrchestration> {
                 self.db.host_orchestrations().epic_id().filter(epic_id).collect()
