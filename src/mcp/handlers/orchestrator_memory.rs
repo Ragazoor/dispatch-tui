@@ -102,9 +102,8 @@ pub(super) async fn epic_memory_lines(
     let mut out = String::new();
     for o in orchestrators.iter().filter(|o| o.epic_id == epic.id) {
         out.push_str(&format!(
-            "\nOrchestrator {} on {}: {}",
+            "\nOrchestrator {}: {}",
             o.name,
-            o.host,
             orchestrator_state(o, &subtree_tasks, &items, hidden_here)
         ));
     }

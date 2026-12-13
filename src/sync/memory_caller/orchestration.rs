@@ -161,8 +161,14 @@ impl MemoryReducerCaller {
         switch: &module::HostOrchestration,
     ) {
         self.resolve_items_of_epic(tables, switch.epic_id);
-        if tables.epic_orchestrations.remove(&switch.id).is_some() {
-            self.rows.remove_epic_orchestration(switch.id);
+        let rows = {
+            use module::StoreReads;
+            tables.orchestrations_of_epic(switch.epic_id)
+        };
+        for row in rows {
+            if tables.epic_orchestrations.remove(&row.id).is_some() {
+                self.rows.remove_epic_orchestration(row.id);
+            }
         }
         self.delete_orchestrators_of(tables, switch.epic_id);
     }

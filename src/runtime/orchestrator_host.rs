@@ -159,7 +159,12 @@ pub(super) fn plan_orchestrators(
             actions.push(OrchestratorAction::Ensure(on.epic_id));
         }
     }
-    for o in orchestrators {
+    let lowest = |o: &&Orchestrator| {
+        !orchestrators
+            .iter()
+            .any(|other| other.epic_id == o.epic_id && other.id < o.id)
+    };
+    for o in orchestrators.iter().filter(lowest) {
         let lost = match (&o.tmux_window, windows) {
             (Some(w), Some(names)) => !names.contains(w.as_str()),
             _ => false,
@@ -1106,6 +1111,25 @@ mod tests {
             notified_at: None,
             resolved_at: None,
         }
+    }
+
+    /// orchestrators.allium: OneOrchestratorPerEpic, read at the lowest id.
+    #[test]
+    fn two_rows_of_one_epic_start_only_the_lowest_id() {
+        let epics = [EpicBuilder::new(1).build()];
+        let tasks = [task(10, 1, TaskStatus::Running)];
+        let rows = [row(7, 1, "host-b"), row(5, 1, HOST)];
+
+        let actions = plan_full(&epics, &[switch(1)], &tasks, &[], &rows, None, &[]);
+
+        let started: Vec<i64> = actions
+            .iter()
+            .filter_map(|a| match a {
+                OrchestratorAction::Start(o) => Some(o.id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(started, vec![5]);
     }
 
     /// orchestrators.allium: needs_session. An open item of this machine

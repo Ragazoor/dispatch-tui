@@ -444,9 +444,13 @@ pub(crate) fn delete_ready_mark(ctx: &ReducerContext, task_id: i64) {
 
 /// `SwitchOrchestratorOff`: the epic's orchestrator and its open items go
 /// with the switch.
+/// Every switch row of the epic goes, not only `switch`: an older store
+/// can hold more than one.
 pub(crate) fn delete_orchestration(ctx: &ReducerContext, switch: &HostOrchestration) {
     resolve_items_of_epic(ctx, switch.epic_id);
-    ctx.db.host_orchestrations().id().delete(switch.id);
+    for row in ctx.orchestrations_of_epic(switch.epic_id) {
+        ctx.db.host_orchestrations().id().delete(row.id);
+    }
     delete_orchestrators_of(ctx, switch.epic_id);
 }
 

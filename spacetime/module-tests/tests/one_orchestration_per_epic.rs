@@ -198,6 +198,22 @@ fn switching_off_ends_the_orchestrator_and_every_open_item_of_the_epic() {
 }
 
 #[test]
+fn switching_off_removes_every_switch_row_an_older_store_left_on_the_epic() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    on(&store, epic, A).expect("on");
+    let mut second = switches(&store, epic).remove(0);
+    second.id = 0;
+    second.host = B.into();
+    store.db().host_orchestrations().insert(second);
+    assert_eq!(switches(&store, epic).len(), 2);
+
+    off(&store, epic, A).expect("off");
+
+    assert!(switches(&store, epic).is_empty());
+}
+
+#[test]
 fn any_host_starts_ends_and_restarts_the_epics_orchestrator() {
     let store = Store::new();
     let epic = store.create_epic("alice", "E");

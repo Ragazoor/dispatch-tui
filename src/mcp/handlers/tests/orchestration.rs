@@ -646,7 +646,7 @@ async fn the_epics_read_shows_its_memory_whatever_host_the_rows_name() {
         .unwrap();
 
     let read = epic_detail(&state, e).await;
-    let their_line = format!("Orchestrator {theirs} ");
+    let their_line = format!("Orchestrator {theirs}: ");
     for shown in ["their fact", "their question", their_line.as_str()] {
         assert!(read.contains(shown), "{shown}: {read}");
     }
@@ -1238,7 +1238,7 @@ async fn notes_items_and_answers_show_on_the_epics_read() {
     );
 
     let read = epic_detail(&state, e).await;
-    assert!(read.contains(&format!("Orchestrator {name} on ")), "{read}");
+    assert!(read.contains(&format!("Orchestrator {name}: ")), "{read}");
     assert!(read.contains("Waiting for the operator:"), "{read}");
     assert!(
         read.contains(&format!("#{item} task #{}: may I drop it?", task.0)),
@@ -1692,7 +1692,7 @@ async fn a_hidden_epics_orchestrator_is_refused_a_restart_and_reads_hidden() {
         error_message(&refused)
     );
     let detail = ok_text(&tool(&state, "epic_search", json!({ "epic_id": e.0 })).await);
-    assert!(detail.contains(&format!("on {host}: hidden")), "{detail}");
+    assert!(detail.contains(": hidden"), "{detail}");
 }
 
 /// mcp-task-tools.allium: RestartOrchestratorViaMcp, while this machine's
