@@ -1730,7 +1730,7 @@ async fn a_restart_is_refused_while_the_hide_list_is_unreadable() {
 
 /// mcp-task-tools.allium: RestartOrchestratorViaMcp.
 #[tokio::test]
-async fn the_restart_gives_a_down_orchestrator_of_this_machine_a_fresh_restart() {
+async fn the_restart_gives_a_down_orchestrator_a_fresh_restart() {
     let state = test_state().await;
     let e = epic(&state, "E", None).await;
     let sub = epic(&state, "Sub", Some(e)).await;
@@ -1746,7 +1746,7 @@ async fn the_restart_gives_a_down_orchestrator_of_this_machine_a_fresh_restart()
     db.switch_orchestrator_on(e, None, None).await.unwrap();
     let refused = tool(&state, "orchestrator_restart", json!({ "epic_id": e.0 })).await;
     assert!(
-        error_message(&refused).contains("no orchestrator on this machine"),
+        error_message(&refused).contains("has no orchestrator yet"),
         "{}",
         error_message(&refused)
     );
