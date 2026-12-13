@@ -47,9 +47,8 @@ pub struct SessionRequest {
     /// exit_session row the one its token was issued for, and always `done` on a
     /// close row.
     pub action: String,
-    /// The machine holding the task's worktree and window, whose board does the
-    /// host work. Indexed: a board subscribes to its own host's rows, and a
-    /// restarting board fails its own host's running ones.
+    /// The machine holding the task's worktree and window. Written, never
+    /// compared. Indexed: the views read every row through this index.
     #[index(btree)]
     pub host: String,
     /// The identity whose call wrote the request, stamped by the module from

@@ -38,9 +38,8 @@ pub struct DispatchRequest {
     /// exit-session and close requests are rows of `session_request`, not further
     /// values here (D1).
     pub kind: String,
-    /// The machine that provisions this request: always the one that asked
-    /// (D2). Indexed: a board subscribes to its own host's rows, and a
-    /// restarting board fails its own host's provisioning ones.
+    /// The machine that asked for this request (D2). Written, never compared.
+    /// Indexed: the views read every row through this index.
     #[index(btree)]
     pub host: String,
     /// `dispatch`, `research` or `quick` (D3), fixed when the row is written.

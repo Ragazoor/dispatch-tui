@@ -408,7 +408,7 @@ impl MemoryReducerCaller {
     fn fail_interrupted_session_requests_body(&self, host: &str) -> Result<Vec<i64>, String> {
         module::require_named_host(host)?;
         let mut tables = self.lock();
-        let rows: Vec<module::SessionRequest> = tables.session_requests.values().cloned().collect();
+        let rows = module::StoreReads::all_session_requests(&*tables);
         for row in module::interrupted_session_requests(rows) {
             self.fail_session_request(&mut tables, row, module::SESSION_REASON_HOST_RESTARTED);
         }

@@ -41,8 +41,8 @@ pub struct Agent {
     pub name: String,
     /// The machine its session runs on: the requester of the claim that
     /// started it, or the task's host for a backfilled agent. `""` while
-    /// assigned. Indexed: the
-    /// per-caller view serves a person the agents on the hosts they own.
+    /// assigned. Indexed: the views read every row through this index, and
+    /// the slot count reads one host's agents.
     #[index(btree)]
     pub host: String,
     /// [`AGENT_START_MODES`], `""` while assigned.

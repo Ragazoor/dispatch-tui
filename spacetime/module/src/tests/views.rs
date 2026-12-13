@@ -76,9 +76,6 @@ impl StoreReads for Store {
     fn dispatch_requests_of(&self, task: i64) -> Vec<DispatchRequest> {
         keep(&self.dispatch_requests, |d| d.task_id == task)
     }
-    fn session_requests_of(&self, task: i64) -> Vec<SessionRequest> {
-        keep(&self.session_requests, |s| s.task_id == task)
-    }
     fn agents_on_host(&self, host: &str) -> Vec<Agent> {
         keep(&self.agents, |a| a.host == host)
     }
@@ -346,13 +343,6 @@ fn every_link_of_a_held_package_is_served() {
 #[test]
 fn request_and_agent_rows_are_served_whatever_their_host() {
     let mut store = tree();
-    // Task 10 sits in bob's epic 6, which ann neither made nor follows.
-    store.tasks = vec![task(10, 6, "bob", ""), task(11, 6, "carol", "")];
-    store.hosts = vec![Host {
-        id: "ann-laptop".into(),
-        owner: "ann".into(),
-        label: String::new(),
-    }];
     store.dispatch_requests = vec![
         DispatchRequest {
             id: 1,
@@ -392,15 +382,10 @@ fn request_and_agent_rows_are_served_whatever_their_host() {
             ..blank_agent()
         },
     ];
-    for who in ["ann", "bob", "dave"] {
-        assert_eq!(
-            ids(&dispatch_requests_of_held(&store), |d| d.id),
-            [1, 2]
-        );
-        assert_eq!(ids(&session_requests_of_held(&store), |s| s.id), [1]);
-        assert_eq!(ids(&feed_requests_of_owner(&store), |f| f.id), [1]);
-        assert_eq!(ids(&agents_of_held(&store), |a| a.id), [1, 2]);
-    }
+    assert_eq!(ids(&dispatch_requests_of_held(&store), |d| d.id), [1, 2]);
+    assert_eq!(ids(&session_requests_of_held(&store), |s| s.id), [1]);
+    assert_eq!(ids(&feed_requests_of_owner(&store), |f| f.id), [1]);
+    assert_eq!(ids(&agents_of_held(&store), |a| a.id), [1, 2]);
 }
 
 /// M12: a task that has a current agent, or an open request, is held by the

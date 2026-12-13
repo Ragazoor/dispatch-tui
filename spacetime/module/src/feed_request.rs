@@ -35,8 +35,8 @@ pub struct FeedRequest {
     /// writes a teardown row since rules version 101, and a board still
     /// serves an open one.
     pub kind: String,
-    /// The machine that serves the row. Indexed: a board reads its own host's
-    /// rows.
+    /// The machine the row was written for. Written, never compared on the
+    /// read path. Indexed: the views read every row through this index.
     #[index(btree)]
     pub host: String,
     /// On a refresh row: the feed epic to run. `0` on a teardown row.

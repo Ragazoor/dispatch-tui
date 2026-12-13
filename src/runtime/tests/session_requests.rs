@@ -156,16 +156,15 @@ fn kill_calls(runner: &MockProcessRunner) -> usize {
         .count()
 }
 
-/// A `requested` session row naming `host`, written straight into the
-/// subscription as `requested_by` — a rebase wrap-up for task 1, which need not
-/// exist.
-fn seed_row(rows: &SharedRows, id: i64, host: &str, requested_by: &str) {
+/// A `requested` session row, written straight into the subscription as
+/// `requested_by` — a rebase wrap-up for task 1, which need not exist.
+fn seed_row(rows: &SharedRows, id: i64, requested_by: &str) {
     rows.upsert_session_request(&crate::spacetime::bindings::SessionRequest {
         id,
         task_id: 1,
         kind: "wrap_up".into(),
         action: "rebase".into(),
-        host: host.into(),
+        host: crate::store::MEMORY_HOST_ID.into(),
         requested_by: requested_by.into(),
         state: "requested".into(),
         requested_at: "2026-10-12 12:00:00.000".into(),
@@ -240,12 +239,11 @@ async fn a_session_claim_that_could_not_be_sent_is_retried_on_the_next_reload() 
     assert_eq!(r.state(id).await, SessionRequestState::Done);
 }
 
-/// store-split.allium D11: a row naming this host is served whoever requested
-/// it.
+/// store-split.allium D11: a row is served whoever requested it.
 #[tokio::test]
 async fn the_host_serves_a_session_row_another_identity_requested() {
     let r = session_rig(Arc::new(MockProcessRunner::new(vec![]))).await;
-    seed_row(&r.rows, 99, crate::store::MEMORY_HOST_ID, "beef");
+    seed_row(&r.rows, 99, "beef");
 
     assert_eq!(r.rt.serve_session_requests().await.len(), 1);
 }

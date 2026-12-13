@@ -10,9 +10,11 @@
 //! The views narrow by follows and ownership only (`sync.allium`): that is
 //! delivery, what a board receives, not access. One person uses the store.
 //!
-//! Every read is a point read on a btree index, but for `visible_learnings`: a
-//! view handle has no `.iter()`, and a range read counts as a full scan, so it
-//! re-runs the view on every write to that table
+//! Every read is a point read on a btree index, but for the full reads
+//! (`EVERY_KEY`): `visible_learnings`, `visible_agents`, the three request
+//! views, and `own_tasks` through [`hosted_tasks_of`]. A view handle has no
+//! `.iter()`, and a range read counts as a full scan, so it re-runs the view on
+//! every write to that table
 //! (`docs/plans/2026-10-28-per-caller-views-spike.md`).
 //!
 //! The operator (the publisher identity) is not served by views: it reads the
@@ -21,6 +23,13 @@
 use super::*;
 use spacetimedb::ViewContext;
 use std::collections::BTreeMap;
+
+/// A view handle has no `.iter()`; this unbounded range over a live string
+/// index reads every row.
+const EVERY_KEY: (std::ops::Bound<&str>, std::ops::Bound<&str>) = (
+    std::ops::Bound::Unbounded,
+    std::ops::Bound::Unbounded,
+);
 
 /// Indexed reads of the store, as a view or a reducer makes them. One
 /// implementation per context (below) and one for the in-memory store.
@@ -38,7 +47,6 @@ pub trait StoreReads {
     fn links_of_package(&self, package_id: i64) -> Vec<WorkPackageLink>;
     fn agents_of(&self, task_id: i64) -> Vec<Agent>;
     fn dispatch_requests_of(&self, task_id: i64) -> Vec<DispatchRequest>;
-    fn session_requests_of(&self, task_id: i64) -> Vec<SessionRequest>;
     /// The agents on one machine, whatever task they are about.
     fn agents_on_host(&self, host: &str) -> Vec<Agent>;
     fn all_agents(&self) -> Vec<Agent>;
@@ -150,57 +158,20 @@ macro_rules! impl_store_reads {
                     .filter(&task_id)
                     .collect()
             }
-            fn session_requests_of(&self, task_id: i64) -> Vec<SessionRequest> {
-                self.db
-                    .session_requests()
-                    .task_id()
-                    .filter(&task_id)
-                    .collect()
-            }
             fn agents_on_host(&self, host: &str) -> Vec<Agent> {
                 self.db.agents().host().filter(&host.to_string()).collect()
             }
-            // A view handle has no `.iter()`; an unbounded range over a
-            // live index reads every row.
             fn all_agents(&self) -> Vec<Agent> {
-                self.db
-                    .agents()
-                    .host()
-                    .filter((
-                        std::ops::Bound::<&str>::Unbounded,
-                        std::ops::Bound::<&str>::Unbounded,
-                    ))
-                    .collect()
+                self.db.agents().host().filter(EVERY_KEY).collect()
             }
             fn all_dispatch_requests(&self) -> Vec<DispatchRequest> {
-                self.db
-                    .dispatch_requests()
-                    .host()
-                    .filter((
-                        std::ops::Bound::<&str>::Unbounded,
-                        std::ops::Bound::<&str>::Unbounded,
-                    ))
-                    .collect()
+                self.db.dispatch_requests().host().filter(EVERY_KEY).collect()
             }
             fn all_session_requests(&self) -> Vec<SessionRequest> {
-                self.db
-                    .session_requests()
-                    .host()
-                    .filter((
-                        std::ops::Bound::<&str>::Unbounded,
-                        std::ops::Bound::<&str>::Unbounded,
-                    ))
-                    .collect()
+                self.db.session_requests().host().filter(EVERY_KEY).collect()
             }
             fn all_feed_requests(&self) -> Vec<FeedRequest> {
-                self.db
-                    .feed_requests()
-                    .host()
-                    .filter((
-                        std::ops::Bound::<&str>::Unbounded,
-                        std::ops::Bound::<&str>::Unbounded,
-                    ))
-                    .collect()
+                self.db.feed_requests().host().filter(EVERY_KEY).collect()
             }
             fn unseen_of(&self, subscriber: &str) -> Vec<UnseenTask> {
                 self.db
@@ -312,16 +283,7 @@ macro_rules! impl_store_reads {
                 self.db.poll_owners().scope_id().filter(&scope_id).collect()
             }
             fn all_learnings(&self) -> Vec<Learning> {
-                // A view handle has no `.iter()`; an unbounded range over a
-                // live index reads every row.
-                self.db
-                    .learnings()
-                    .author()
-                    .filter((
-                        std::ops::Bound::<&str>::Unbounded,
-                        std::ops::Bound::<&str>::Unbounded,
-                    ))
-                    .collect()
+                self.db.learnings().author().filter(EVERY_KEY).collect()
             }
             fn hosts_owned_by(&self, owner: &str) -> Vec<Host> {
                 self.db.hosts().owner().filter(&owner.to_string()).collect()
