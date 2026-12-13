@@ -242,7 +242,14 @@ rule AlreadyDoneTeardownIsNotAFailure {
     -- the window through, and nothing would retry the rename. Usually the
     -- window went with the pane. Where it survives because an agent is
     -- pinned into it, the next launch's retire gives that window back to the
-    -- agent (startup.allium: RetiringReturnsPinnedAgentsFirst).
+    -- agent (startup.allium: RetiringReturnsPinnedAgentsFirst). Clearing the
+    -- board's mark and listing its window's panes land here on the same
+    -- reading: once the board's own pane is no longer listed, neither is
+    -- tried again and neither warns, provided the session holds no window
+    -- named config.board_window_name any more. When one is still there, the
+    -- board cannot reach it to clear its mark, and the next launch would
+    -- retire it whatever it holds, so that case warns instead
+    -- (BoardPaneGoneWithItsWindowLeftWarns).
     --
     -- Reported at debug rather than warn. The distinction is not cosmetic: a
     -- teardown warning that fires on the normal case trains the reader to skip
@@ -332,6 +339,28 @@ rule ProcessGroupKillFailureIsWarned {
     @guidance
         -- src/process.rs::kill_process_group, through libc killpg; ESRCH is
         -- the group already gone.
+}
+
+rule BoardPaneGoneWithItsWindowLeftWarns {
+    -- The board's exit teardown found its own pane gone, yet its session
+    -- still holds a window named config.board_window_name. The board's pane
+    -- can close alone (a kill-pane) while a shell split beside it keeps the
+    -- window. That window may still carry the board's mark, and the next
+    -- launch retires a marked window with everything in it, the operator's
+    -- shell included (startup.allium: RetiringClosesOnlyAMarkedWindow).
+    -- With no pane left to target, the board cannot clear the mark, so it
+    -- says so at warn.
+    when: BoardTeardownFoundItsPaneGone(session, board_window_still_named)
+
+    requires: board_window_still_named
+
+    ensures: TeardownWarning(target: session, error: "the board's window may keep its mark")
+
+    @guidance
+        -- "Still named" is read from the session's pane listing. A listing
+        -- that fails reads as no such window, as the retire's own lookup
+        -- does: a session or server that cannot answer holds nothing the
+        -- next launch could retire.
 }
 
 rule TeardownFailureIsWarned {

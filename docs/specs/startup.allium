@@ -2812,7 +2812,11 @@ surface BoardLifecycle {
         -- A window whose panes cannot be listed keeps the name but loses the
         -- mark, with a warning: the board cannot tell whether an agent is
         -- pinned there, and a mark left behind would let the next launch close
-        -- the operator's shell.
+        -- the operator's shell. A board whose own pane is gone (its window
+        -- closed, which is also what hangs its terminal up) skips the mark
+        -- and the name: there is nothing left to reach them through
+        -- (observability.allium: AlreadyDoneTeardownIsNotAFailure and
+        -- BoardPaneGoneWithItsWindowLeftWarns).
         -- Once the board has taken its terminal over, the signalled exit also
         -- hands it back as a quit does: it leaves raw mode, stops focus
         -- reporting, leaves the alternate screen and shows the cursor, so the

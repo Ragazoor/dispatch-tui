@@ -465,7 +465,8 @@ async fn a_signalled_board_whose_panes_cannot_be_listed_keeps_the_name_and_drops
         MockProcessRunner::ok(),
         MockProcessRunner::ok(),
         MockProcessRunner::fail("timed out"),
-        MockProcessRunner::ok(), // set-option -wu: the board's mark
+        MockProcessRunner::ok_with_stdout(b"%3\n%7\n"), // list-panes -a: still there
+        MockProcessRunner::ok(),                        // set-option -wu: the board's mark
     ]);
     let wired = wired(Some("my-shell"));
     let log = crate::test_log::logged_during(|| async {
@@ -473,9 +474,9 @@ async fn a_signalled_board_whose_panes_cannot_be_listed_keeps_the_name_and_drops
     })
     .await;
     let calls = mock.recorded_calls();
-    assert_eq!(calls.len(), 4, "no rename: {calls:?}");
+    assert_eq!(calls.len(), 5, "no rename: {calls:?}");
     assert_eq!(
-        calls[3].1,
+        calls[4].1,
         vec!["set-option", "-w", "-u", "-t", "%7", "@dispatch_board"]
     );
     assert!(
@@ -825,6 +826,98 @@ async fn teardown_whose_pane_listing_fails_still_warns() {
     assert!(
         log.contains("WARN") && log.contains("could not restore this window's name: my-shell"),
         "{log}"
+    );
+}
+
+// observability.allium: AlreadyDoneTeardownIsNotAFailure — the board's pane
+// went with its window, so its window's panes cannot be listed and there is
+// no mark left to clear.
+#[tokio::test]
+async fn teardown_after_the_boards_window_closed_does_not_warn() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                               // unbind_key (space)
+        MockProcessRunner::ok(),                               // unbind_key (agent-tree toggle)
+        MockProcessRunner::fail("can't find pane: %7"),        // list-panes: the window's panes
+        MockProcessRunner::ok_with_stdout(b"%3\n"),            // list-panes -a: %7 absent
+        MockProcessRunner::ok_with_stdout(b"1 %3 my-shell\n"), // list-panes -s: no TUI
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_tmux_for_tui(
+            "work",
+            Some(&test_pane_id("%7")),
+            Some(&test_tmux_window("my-shell")),
+            &all_bound(&PrefixKeys::default()),
+            &mock,
+        );
+    })
+    .await;
+    assert!(!log.contains("WARN"), "{log}");
+    assert!(log.contains("DEBUG"), "the skip is still noted: {log}");
+    let calls = mock.recorded_calls();
+    assert!(
+        calls
+            .iter()
+            .all(|(_, args)| args[0] != "set-option" && args[0] != "rename-window"),
+        "nothing is asked of a window that is gone: {calls:?}"
+    );
+}
+
+// observability.allium: AlreadyDoneTeardownIsNotAFailure — the board's pane
+// went between listing its window and clearing the mark.
+#[tokio::test]
+async fn teardown_whose_mark_clear_finds_the_pane_gone_does_not_warn() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                        // unbind_key (space)
+        MockProcessRunner::ok(),                        // unbind_key (agent-tree toggle)
+        MockProcessRunner::ok_with_stdout(b"%7\t\t\n"), // list-panes: nothing pinned
+        MockProcessRunner::fail("no such window: %7"),  // set-option -wu: the board's mark
+        MockProcessRunner::ok_with_stdout(b"%3\n"),     // list-panes -a: %7 absent
+        MockProcessRunner::ok_with_stdout(b""),         // list-panes -s: no TUI
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_tmux_for_tui(
+            "work",
+            Some(&test_pane_id("%7")),
+            Some(&test_tmux_window("my-shell")),
+            &all_bound(&PrefixKeys::default()),
+            &mock,
+        );
+    })
+    .await;
+    assert!(!log.contains("WARN"), "{log}");
+    let calls = mock.recorded_calls();
+    assert_eq!(calls.len(), 6, "no rename after the pane went: {calls:?}");
+}
+
+// observability.allium: BoardPaneGoneWithItsWindowLeftWarns — the board's
+// pane closed alone, and a window named TUI that may keep the mark is left.
+#[tokio::test]
+async fn teardown_with_its_pane_gone_but_a_tui_window_left_warns() {
+    let mock = MockProcessRunner::new(vec![
+        MockProcessRunner::ok(),                          // unbind_key (space)
+        MockProcessRunner::ok(),                          // unbind_key (agent-tree toggle)
+        MockProcessRunner::fail("can't find pane: %7"),   // list-panes: the window's panes
+        MockProcessRunner::ok_with_stdout(b"%3\n"),       // list-panes -a: %7 absent
+        MockProcessRunner::ok_with_stdout(b"1 %3 TUI\n"), // list-panes -s: TUI is there
+    ]);
+    let log = crate::test_log::logged_during(|| async {
+        teardown_tmux_for_tui(
+            "work",
+            Some(&test_pane_id("%7")),
+            Some(&test_tmux_window("my-shell")),
+            &all_bound(&PrefixKeys::default()),
+            &mock,
+        );
+    })
+    .await;
+    assert!(
+        log.contains("WARN") && log.contains("may keep the board's mark"),
+        "{log}"
+    );
+    assert_eq!(
+        mock.recorded_calls().len(),
+        5,
+        "no set-option on a pane that is gone"
     );
 }
 
