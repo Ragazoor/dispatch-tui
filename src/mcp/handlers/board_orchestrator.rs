@@ -9,6 +9,7 @@ use crate::mcp::identity::CallerIdentity;
 use crate::mcp::McpState;
 use crate::models::{orchestrator_state, BoardLogEntry};
 
+use super::orchestrator_memory::write_err;
 use super::types::{
     deserialize_optional_flexible_i64, deserialize_optional_limit, parse_args,
     service_err_to_response, JsonRpcResponse,
@@ -258,10 +259,6 @@ fn board_orchestrator_only(id: Option<Value>, tool: &str) -> JsonRpcResponse {
         super::types::INVALID_PARAMS,
         format!("only the board orchestrator calls {tool}"),
     )
-}
-
-fn write_err(id: Option<Value>, e: anyhow::Error) -> JsonRpcResponse {
-    service_err_to_response(id, e.into())
 }
 
 #[derive(Deserialize)]

@@ -62,18 +62,19 @@ impl crate::store::BoardReads for Store {
                 *n <= crate::models::ORCHESTRATOR_LOG_SHOWN
             })
             .collect();
-        let mut board_log = decoded(
+        let mut pass_ons = decoded(
             self.rows
                 .board_log()
                 .into_iter()
-                .filter(|e| here(&e.host))
+                .filter(|e| {
+                    here(&e.host) && e.kind == crate::models::BoardLogKind::PassedOn.as_str()
+                })
                 .collect(),
             decode::board_log_entry,
         );
-        board_log.sort_by_key(|e| e.id);
-        let passed_on = board_log
+        pass_ons.sort_by_key(|e| e.id);
+        let passed_on = pass_ons
             .into_iter()
-            .filter(|e| e.kind == crate::models::BoardLogKind::PassedOn)
             .filter_map(|e| e.item_id.map(|id| (id, e.text)))
             .collect();
         crate::models::OrchestrationBoard {

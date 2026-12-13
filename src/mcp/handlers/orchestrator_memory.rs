@@ -29,7 +29,7 @@ fn text(id: Option<Value>, text: String) -> JsonRpcResponse {
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
 }
 
-fn write_err(id: Option<Value>, e: anyhow::Error) -> JsonRpcResponse {
+pub(super) fn write_err(id: Option<Value>, e: anyhow::Error) -> JsonRpcResponse {
     service_err_to_response(id, e.into())
 }
 
@@ -390,21 +390,13 @@ pub(super) async fn handle_item_answer(
         Err(why) => return JsonRpcResponse::err(id, INVALID_PARAMS, why),
     };
     let item = a.waiting_item_id;
-    let written = match by {
-        crate::models::AnsweredBy::Operator => {
-            answer_item(state, item, a.option, a.text.as_deref()).await
-        }
-        _ => {
-            let written = state
-                .db
-                .answer_waiting_item_as(item, a.option, a.text.as_deref(), by, rule.as_deref())
-                .await;
-            if written.is_ok() {
-                notify_item_epic(state, item).await;
-            }
-            written
-        }
-    };
+    let written = state
+        .db
+        .answer_waiting_item_as(item, a.option, a.text.as_deref(), by, rule.as_deref())
+        .await;
+    if written.is_ok() {
+        notify_item_epic(state, item).await;
+    }
     let stored_as = match (by, rule) {
         (crate::models::AnsweredBy::BoardOrchestrator, Some(rule)) => {
             format!(" as the board orchestrator's, under {rule}")

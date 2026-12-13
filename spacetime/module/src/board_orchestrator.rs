@@ -198,8 +198,8 @@ pub fn check_board_orchestrator_down_item(
     r: &impl StoreReads,
     host: &str,
 ) -> Result<Option<(WaitingItem, BoardLogEntry)>, String> {
-    let row = board_of(r, host)?;
-    let down = row.tmux_window.is_empty() && row.restarted_once && row.session_died;
+    board_of(r, host)?;
+    let down = board_is_down(r, host);
     let open = r
         .items_of_epic(0)
         .iter()

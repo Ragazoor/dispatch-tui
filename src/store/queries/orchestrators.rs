@@ -327,6 +327,22 @@ impl super::super::OrchestratorStore for Store {
         option: Option<u32>,
         text: Option<&str>,
     ) -> Result<()> {
+        self.answer_waiting_item_as(id, option, text, crate::models::AnsweredBy::Operator, None)
+            .await
+    }
+
+    async fn resolve_waiting_item(&self, id: i64) -> Result<()> {
+        self.caller.resolve_waiting_item(id).await?.applied()
+    }
+
+    async fn answer_waiting_item_as(
+        &self,
+        id: i64,
+        option: Option<u32>,
+        text: Option<&str>,
+        by: crate::models::AnsweredBy,
+        rule: Option<&str>,
+    ) -> Result<()> {
         // The reducer reads option 0 as no option, so the store refuses it
         // here in the module's words.
         if option == Some(0) {
@@ -342,34 +358,10 @@ impl super::super::OrchestratorStore for Store {
                 );
             }
         }
-        self.caller
-            .answer_waiting_item(
-                id,
-                option.map_or(0, i64::from),
-                text.unwrap_or_default().to_string(),
-                crate::models::AnsweredBy::Operator.as_str().to_string(),
-                String::new(),
-                String::new(),
-            )
-            .await?
-            .applied()
-    }
-
-    async fn resolve_waiting_item(&self, id: i64) -> Result<()> {
-        self.caller.resolve_waiting_item(id).await?.applied()
-    }
-
-    async fn answer_waiting_item_as(
-        &self,
-        id: i64,
-        option: Option<u32>,
-        text: Option<&str>,
-        by: crate::models::AnsweredBy,
-        rule: Option<&str>,
-    ) -> Result<()> {
-        if option == Some(0) {
-            anyhow::bail!("waiting item {id} has no option 0: options count from 1");
-        }
+        let host = match by {
+            crate::models::AnsweredBy::Operator => String::new(),
+            _ => self.host.clone(),
+        };
         self.caller
             .answer_waiting_item(
                 id,
@@ -377,7 +369,7 @@ impl super::super::OrchestratorStore for Store {
                 text.unwrap_or_default().to_string(),
                 by.as_str().to_string(),
                 rule.unwrap_or_default().to_string(),
-                self.host.clone(),
+                host,
             )
             .await?
             .applied()

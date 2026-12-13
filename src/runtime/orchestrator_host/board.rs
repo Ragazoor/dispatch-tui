@@ -46,15 +46,15 @@ pub(super) fn board_has_work(
     snapshot: &store::OrchestratorTickInputs,
     hidden: &HashSet<EpicId>,
 ) -> bool {
+    if snapshot.items.iter().any(|i| i.is_open() && i.host == host) {
+        return true;
+    }
     let open: Vec<crate::models::WaitingItem> = snapshot
         .items
         .iter()
         .filter(|i| i.is_open())
         .cloned()
         .collect();
-    if open.iter().any(|i| i.host == host) {
-        return true;
-    }
     let live_or_wanted = snapshot
         .orchestrators
         .iter()
