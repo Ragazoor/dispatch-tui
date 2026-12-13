@@ -11,6 +11,9 @@ use super::{
 /// `board-orchestrator.allium: config.board_max_orchestrators`.
 pub const BOARD_MAX_ORCHESTRATORS: usize = 4;
 
+/// `board-orchestrator.allium: config.board_triage_wait`.
+pub const BOARD_TRIAGE_WAIT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
 /// `board-orchestrator.allium: waits_on_operator(host)`: the open,
 /// unanswered items of `host` that are its own or have notified.
 pub fn waits_on_operator<'a>(items: &'a [WaitingItem], host: &str) -> Vec<&'a WaitingItem> {
