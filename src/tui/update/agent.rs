@@ -477,9 +477,6 @@ impl App {
     /// it holds a worktree for, once per board run. A task that left Done is
     /// forgotten here, so it is cleared again when it returns.
     fn tick_build_output_cleanup(&mut self) -> Vec<Command> {
-        let Some(local) = self.local_host_id.as_deref() else {
-            return vec![];
-        };
         let tasks = &self.board.tasks;
         let done: HashSet<TaskId> = tasks
             .iter()
@@ -492,7 +489,6 @@ impl App {
         let worktrees: Vec<(TaskId, String)> = tasks
             .iter()
             .filter(|t| t.status == TaskStatus::Done)
-            .filter(|t| t.host.as_deref() == Some(local))
             .filter(|t| !self.build_output_cleared.contains(&t.id))
             .filter_map(|t| t.worktree.as_deref().map(|w| (t.id, w.to_string())))
             .collect();

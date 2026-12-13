@@ -84,6 +84,32 @@ async fn tick_serves_a_refresh_another_host_asked_for() {
     assert_eq!(db.feed_requests().await.len(), 1);
 }
 
+/// store-split.allium: RequestFeedRefresh writes a refresh with no poll owner
+/// for the asking host; feeds.allium: ServeFeedRefreshRequest runs it.
+#[tokio::test]
+async fn tick_serves_a_refresh_for_an_epic_nobody_polls() {
+    let db = Arc::new(Store::open_in_memory().unwrap());
+    let epic = db.create_epic("Unowned", "", None).await.unwrap();
+    db.patch_epic(
+        epic.id,
+        &EpicPatch::new().feed_command(Some(
+            r#"echo '[{"external_id":"u1","title":"U","description":"","status":"backlog","tag":"bug"}]'"#,
+        )),
+    )
+    .await
+    .unwrap();
+    db.seed_feed_refresh_request(epic.id, "test-host").await;
+
+    let (mut runner, _rx) = make_runner(db.clone());
+    runner.last_run.insert(epic.id, Instant::now());
+    runner.tick().await;
+    runner.join_spawned_jobs().await;
+
+    assert_eq!(db.list_tasks_for_epic(epic.id).await.len(), 1);
+    let rows = db.feed_requests().await;
+    assert_eq!(rows[0].state, crate::models::FeedRequestState::Done);
+}
+
 #[tokio::test]
 async fn tick_background_task_upserts_tasks() {
     let db = Arc::new(Store::open_in_memory().unwrap());
@@ -304,6 +330,17 @@ async fn tick_degraded_empty_emission_does_not_delete_existing_tasks() {
 /// wiring, and it is gone now that a caller exists.
 #[tokio::test]
 async fn tick_removed_task_tears_down_its_worktree() {
+    tick_tears_down_a_removed_task_dispatched_on(None).await;
+}
+
+/// One machine: the task's `host` naming another machine does not keep this
+/// board from tearing it down.
+#[tokio::test]
+async fn tick_tears_down_a_removed_task_whose_host_names_another_machine() {
+    tick_tears_down_a_removed_task_dispatched_on(Some("other-host")).await;
+}
+
+async fn tick_tears_down_a_removed_task_dispatched_on(host: Option<&str>) {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let epic = db.create_epic("Reviews", "", None).await.unwrap();
 
@@ -336,7 +373,8 @@ async fn tick_removed_task_tears_down_its_worktree() {
         task.id,
         &TaskPatch::new()
             .worktree(Some("/repo/a/.worktrees/7-pr-1"))
-            .tmux_window(Some(&test_tmux_window("dispatch:pr-1"))),
+            .tmux_window(Some(&test_tmux_window("dispatch:pr-1")))
+            .host(host),
         &crate::models::ChangeActor::Operator,
     )
     .await
@@ -1947,7 +1985,6 @@ fn removed_task(
         repo_path: repo.to_string(),
         worktree: worktree.map(str::to_string),
         tmux_window: window.map(test_tmux_window),
-        host: None,
     }
 }
 

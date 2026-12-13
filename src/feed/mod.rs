@@ -427,8 +427,8 @@ impl FeedRunner {
         }
     }
 
-    /// Serve one refresh row: claim it, re-check that this host owns the poll,
-    /// run the one cycle through the shared guard and report.
+    /// Serve one refresh row: claim it, re-check that no other host owns the
+    /// poll, run the one cycle through the shared guard and report.
     /// A cycle already in flight satisfies the request (`Busy` is done).
     fn spawn_refresh_request(&mut self, row: crate::models::FeedRequest) {
         let Some(epic_id) = row.epic_id else {
@@ -457,12 +457,12 @@ impl FeedRunner {
                     return;
                 }
             };
-            // Only the poll owner reconciles: if the poll moved after the
-            // request was written, this host stands down.
+            // If another host took the poll after the request was written,
+            // this host stands down.
             let owner = board_reads
                 .poll_owner(crate::models::PollScopeId::Epic(epic_id))
                 .await;
-            if owner.as_deref() != Some(host_id.as_str()) {
+            if owner.is_some_and(|owner| owner != host_id) {
                 let reported = db
                     .report_feed_request_failed(row.id, "this host no longer owns the poll")
                     .await;

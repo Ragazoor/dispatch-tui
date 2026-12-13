@@ -66,18 +66,15 @@ fn a_task_not_done_is_not_cleared() {
     assert!(cleared_on_tick(&mut app).is_empty());
 }
 
+/// One machine: the task's `host` is not compared.
 #[test]
-fn a_done_task_held_by_another_host_is_not_cleared() {
-    let mut app = app_with(vec![held(1, TaskStatus::Done, "/wt/1", "other-machine")]);
+fn a_done_task_whose_host_names_another_machine_is_cleared() {
+    let mut app = App::new(vec![held(1, TaskStatus::Done, "/wt/1", "other-machine")]);
 
-    assert!(cleared_on_tick(&mut app).is_empty());
-}
-
-#[test]
-fn nothing_is_cleared_before_the_host_id_is_known() {
-    let mut app = App::new(vec![held(1, TaskStatus::Done, "/wt/1", HOST)]);
-
-    assert!(cleared_on_tick(&mut app).is_empty());
+    assert_eq!(
+        cleared_on_tick(&mut app),
+        vec![(TaskId(1), "/wt/1".to_string())]
+    );
 }
 
 #[test]

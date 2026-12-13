@@ -1025,9 +1025,6 @@ rule ClearBuildOutputOfDoneTask {
     when: task: core/Task.status becomes done
 
     requires: task.worktree != null
-    -- HostTracksWorktree (core.allium): the worktree is on task.host's disk,
-    -- so only that host can see it.
-    requires: task.host = core/local_host()
     -- No other task can be working in this worktree (TaskTeardown:
     -- WorktreeIsNeverShared), so nothing else is checked.
 

@@ -3897,7 +3897,7 @@ rule ServeFeedRefreshRequest {
         if not exists epic:
             split/FeedRequestFailed(request: request, reporter: core/local_host(),
                                     reason: "epic no longer exists")
-        else if poll_owner(epic) != core/local_host():
+        else if poll_owner(epic) != null and poll_owner(epic) != core/local_host():
             split/FeedRequestFailed(request: request, reporter: core/local_host(),
                                     reason: "this host no longer owns the poll")
         else:
@@ -3912,7 +3912,8 @@ rule ServeFeedRefreshRequest {
         -- tick whatever the epic's interval. The poll ownership is
         -- RE-CHECKED here, against the store as it is now: a request written for a host that has
         -- since lost the poll (OverrideFeedOwner) is failed,
-        -- not run, so two hosts never reconcile one epic.
+        -- not run, so two hosts never reconcile one epic. A request written
+        -- while nobody holds the poll runs here; the next FeedTick claims it.
         -- As for ManualFeedTrigger, the epic's last_run is NOT updated: the
         -- next automatic poll fires at its normal time.
         -- Implementation: src/feed/mod.rs::FeedRunner::spawn_refresh_request.
