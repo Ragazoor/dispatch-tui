@@ -1323,8 +1323,8 @@ rule FeedTick {
                     -- reassignment costs nothing real.
 
     -- FEED REQUESTS ARE SERVED ON EVERY TICK. Beside the
-    -- interval walk above, each tick picks up the open feed requests on this
-    -- host (store-split.allium: FeedRequest) that this process has not
+    -- interval walk above, each tick picks up the open feed requests, whatever
+    -- host they name (store-split.allium: FeedRequest), that this process has not
     -- already taken up, whatever the epic's interval and last_run say: a
     -- refresh because a person pressed "r" on another of their hosts and is
     -- waiting, a teardown row an older board left open (no rule writes new
@@ -1334,7 +1334,7 @@ rule FeedTick {
     -- while this board was down. See ServeFeedRefreshRequest and
     -- ServeFeedTeardownRequest.
     ensures:
-        for request in split/FeedRequests where host = core/local_host() and is_open:
+        for request in split/FeedRequests where is_open:
             if not served_by_this_process(request):
                 FeedRequestPickedUp(request: request)
 
@@ -3887,7 +3887,6 @@ rule ServeFeedRefreshRequest {
     when: FeedRequestPickedUp(request)
 
     requires: request.kind = refresh
-    requires: request.host = core/local_host()
 
     let epic = request.epic
 
@@ -3942,7 +3941,6 @@ rule ServeFeedTeardownRequest {
     when: FeedRequestPickedUp(request)
 
     requires: request.kind = teardown
-    requires: request.host = core/local_host()
 
     ensures:
         split/FeedRequestDelivered(request: request, host: core/local_host())

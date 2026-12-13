@@ -638,7 +638,7 @@ rule SubscribeToThisHostsSettings {
         -- disconnected board reads none (ADisconnectedBoardDrawsNoSharedRows).
 }
 
-rule SubscribeToThisHostsDispatchRequests {
+rule SubscribeToDispatchRequests {
     when: host/UserIdentitySettled(identity)
 
     let connection = the_board_connection()
@@ -647,29 +647,23 @@ rule SubscribeToThisHostsDispatchRequests {
 
     ensures:
         -- observable output; no rule listens
-        DispatchRequestSubscriptionAsserted(
-            connection: connection,
-            host: core/local_host()
-        )
+        DispatchRequestSubscriptionAsserted(connection: connection)
 
     @guidance
-        -- THE DISPATCH-REQUEST ASK, scoped by machine like the settings ask: every
-        -- store-split.allium DispatchRequest row whose host is this machine,
-        -- in every state. A request's host is always the machine that asked
-        -- for it, so this delivers both the work this host must provision
-        -- (store-split.allium: HostClaimsDispatch picks up requested rows,
-        -- including the initial rows a starting board receives) and the
-        -- outcome of every request this host made, which DispatchingFeedback
-        -- and task_dispatch read. Finished rows are included because a row
+        -- THE DISPATCH-REQUEST ASK: every store-split.allium DispatchRequest
+        -- row, whatever host it names, in every state. One board serves the
+        -- one store (ADR 0007), so the ask names no host: it delivers both
+        -- the work this board must provision (store-split.allium:
+        -- HostClaimsDispatch picks up requested rows, including the initial
+        -- rows a starting board receives) and the outcome of every request,
+        -- which DispatchingFeedback and task_dispatch read. A row's host is
+        -- written, never compared. Finished rows are included because a row
         -- leaving a state-filtered query would arrive as a delete, and the
-        -- outcome would be lost.
-        --
-        -- It does not weaken SubscriptionsCoverOnlyTheOwnBoardAndItsEpics:
-        -- the rows are this machine's own. Re-asserted on every connection,
-        -- like the rest.
+        -- outcome would be lost. Re-asserted on every connection, like the
+        -- rest.
 }
 
-rule SubscribeToThisHostsSessionRequests {
+rule SubscribeToSessionRequests {
     when: host/UserIdentitySettled(identity)
 
     let connection = the_board_connection()
@@ -678,38 +672,31 @@ rule SubscribeToThisHostsSessionRequests {
 
     ensures:
         -- observable output; no rule listens
-        SessionRequestSubscriptionAsserted(
-            connection: connection,
-            host: core/local_host()
-        )
+        SessionRequestSubscriptionAsserted(connection: connection)
 
     @guidance
-        -- THE SESSION-REQUEST ASK, scoped by machine like the dispatch-request
-        -- ask and asserted beside it: every store-split.allium SessionRequest
-        -- row whose host is this machine, in every state. A session request
-        -- names the host holding the task's worktree and window, which is the
-        -- machine whose board the task's agent talks to, so this delivers the
-        -- work this host must do (store-split.allium:
-        -- HostClaimsSessionRequest picks up requested rows, including the
-        -- initial rows a starting board receives), the outcome the session_wrap-up
-        -- MCP tool waits on, and the exit_session rows session_exit's
-        -- no-answer settling reads
+        -- THE SESSION-REQUEST ASK, asserted beside the dispatch-request ask:
+        -- every store-split.allium SessionRequest row, whatever host it
+        -- names, in every state. It delivers the work this board must do
+        -- (store-split.allium: HostClaimsSessionRequest picks up requested
+        -- rows, including the initial rows a starting board receives), the
+        -- outcome the session_wrap-up MCP tool waits on, and the
+        -- exit_session rows session_exit's no-answer settling reads
         -- (mcp-task-tools.allium: WrapUpViaMcp, ExitSessionViaMcp). It also
-        -- delivers the close rows of task_update's
-        -- done path (store-split.allium: RequestCloseTask), which this host
-        -- tears down like an exit_session row. The
-        -- token check itself is the module's, over its own table
-        -- (store-split.allium: RequestExitSession), not over these rows. Finished
-        -- rows are included for the same reason as the dispatch-request ask: a row
+        -- delivers the close rows of task_update's done path
+        -- (store-split.allium: RequestCloseTask), which this board tears
+        -- down like an exit_session row. A row routed to a task's host that
+        -- no board runs under is still delivered and served here, not left
+        -- for the deadline backstop. The token check itself is the
+        -- module's, over its own table (store-split.allium:
+        -- RequestExitSession), not over these rows. Finished rows are
+        -- included for the same reason as the dispatch-request ask: a row
         -- leaving a state-filtered query would arrive as a delete, and the
-        -- outcome would be lost.
-        --
-        -- It does not weaken SubscriptionsCoverOnlyTheOwnBoardAndItsEpics:
-        -- the rows are this machine's own. Re-asserted on every connection,
-        -- like the rest.
+        -- outcome would be lost. Re-asserted on every connection, like the
+        -- rest.
 }
 
-rule SubscribeToThisHostsFeedRequests {
+rule SubscribeToFeedRequests {
     when: host/UserIdentitySettled(identity)
 
     let connection = the_board_connection()
@@ -718,33 +705,20 @@ rule SubscribeToThisHostsFeedRequests {
 
     ensures:
         -- observable output; no rule listens
-        FeedRequestSubscriptionAsserted(
-            connection: connection,
-            host: core/local_host()
-        )
+        FeedRequestSubscriptionAsserted(connection: connection)
 
     @guidance
-        -- THE FEED-REQUEST ASK, scoped by machine like the dispatch- and
-        -- session-request asks and asserted beside them: every store-split.allium
-        -- FeedRequest row whose host is this machine, in every state, read
-        -- through the visible_feed_requests view. The view answers a caller
-        -- with the rows on the hosts its identity owns; the ask narrows that
-        -- to this host, and the board acts only on its own host's rows. A
-        -- refresh row names the epic's poll owner and a teardown row the
-        -- host holding a removed feed task, so this delivers the work this
-        -- host must do (feeds.allium: FeedTick picks the open rows up,
-        -- including those a starting board receives in its initial rows, and
+        -- THE FEED-REQUEST ASK, asserted beside the dispatch- and
+        -- session-request asks: every store-split.allium FeedRequest row,
+        -- whatever host it names, in every state, read through the
+        -- visible_feed_requests view. It delivers the work this board must
+        -- do (feeds.allium: FeedTick picks the open rows up, including those
+        -- a starting board receives in its initial rows, and
         -- ServeFeedRefreshRequest and ServeFeedTeardownRequest serve them).
-        -- Finished rows are included for the same reason as the dispatch-request ask: a
-        -- row leaving a state-filtered query would arrive as a delete.
-        --
-        -- Unlike the dispatch and session asks, a feed request concerns no
-        -- task this person can see (a teardown's task is already deleted), so
-        -- there is no held-task leg: only the owned-hosts one.
-        --
-        -- It does not weaken SubscriptionsCoverOnlyTheOwnBoardAndItsEpics:
-        -- the rows are this machine's own. Re-asserted on every connection,
-        -- like the rest.
+        -- Finished rows are included for the same reason as the
+        -- dispatch-request ask: a row leaving a state-filtered query would
+        -- arrive as a delete. Re-asserted on every connection, like the
+        -- rest.
 }
 
 rule SubscribeToUserProfiles {

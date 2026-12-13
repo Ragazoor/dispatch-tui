@@ -43,9 +43,9 @@
 --           the store's
 --           subscription and connection mechanics, including the asks that
 --           deliver dispatch and session requests to their host (sync.allium:
---           SubscribeToThisHostsDispatchRequests,
---           SubscribeToThisHostsSessionRequests,
---           SubscribeToThisHostsFeedRequests); startup checks
+--           SubscribeToDispatchRequests,
+--           SubscribeToSessionRequests,
+--           SubscribeToFeedRequests); startup checks
 --           (startup.allium); the MCP tools (mcp-task-tools.allium).
 -- Dependencies: sync.allium holds the version gate's rule
 --               (AStoreWithOtherRulesFailsTheAttempt) and the rules version
@@ -464,8 +464,9 @@ entity DispatchRequest {
     task: core/Task
     kind: RequestKind
     -- The machine that provisions this request, which is always the machine
-    -- that asked for it (D2). Its board's subscription delivers the row
-    -- (sync.allium: SubscribeToThisHostsDispatchRequests).
+    -- that asked for it (D2). Written, never compared: the board's
+    -- subscription delivers every row whatever its host (sync.allium:
+    -- SubscribeToDispatchRequests).
     host: core/Host
     -- The identity of the client whose call wrote the request, written by
     -- the module from the call, never by the client. A stamp nothing
@@ -523,8 +524,9 @@ entity SessionRequest {
     -- always done (X1).
     action: core/WrapUpMode
     -- The machine holding the task's worktree and window, whose board does
-    -- the host work. Its board's subscription delivers the row (sync.allium:
-    -- SubscribeToThisHostsSessionRequests). On a close row: the task's host,
+    -- the host work. Written, never compared: the board's subscription
+    -- delivers every row whatever its host (sync.allium:
+    -- SubscribeToSessionRequests). On a close row: the task's host,
     -- or the closing board's own host when the task has none (X1).
     host: core/Host
     -- The identity of the client whose call wrote the request, written by
@@ -617,9 +619,9 @@ entity FeedRequest {
     kind: FeedRequestKind
     -- The machine that serves the row. On a refresh row the epic's poll
     -- owner, or the requester when the epic has none; on a teardown row the
-    -- removed task's host. Its board's
-    -- subscription delivers the row (sync.allium:
-    -- SubscribeToThisHostsFeedRequests).
+    -- removed task's host. Written, never compared: the board's
+    -- subscription delivers every row whatever its host (sync.allium:
+    -- SubscribeToFeedRequests).
     host: core/Host
     -- The feed epic to run. Stored 0 on a teardown row.
     epic: core/Epic when kind = refresh
@@ -1109,7 +1111,7 @@ rule HostRestartFailsInterrupted {
     when: sync/StoreReachedAtStartup(_)
 
 
-    for request in DispatchRequests where host = core/local_host() and state = provisioning:
+    for request in DispatchRequests where state = provisioning:
         ensures: DispatchProvisioningFailed(
             request: request,
             reporter: core/local_host(),
@@ -1117,7 +1119,7 @@ rule HostRestartFailsInterrupted {
         )
 
     @guidance
-        -- D5. A row this host had claimed before the board stopped is not
+        -- D5. A row claimed before the board stopped is not
         -- resumed: the process that was provisioning it is gone, and what it
         -- left on disk is unknown. Reporting it failed releases the claim at
         -- once instead of leaving the task claimed until the timer fires.
@@ -1125,12 +1127,13 @@ rule HostRestartFailsInterrupted {
         -- (sync.allium: FirstConnectionLetsTheBoardDraw), never on a
         -- reconnect, when this board's own provisioning may still be running.
         --
-        -- ASSUMPTION: ONE BOARD PER HOST. Startup restarts the board inside
+        -- ASSUMPTION: ONE BOARD (ADR 0007). Startup restarts the board inside
         -- the single dispatch tmux session rather than starting a second one
-        -- (startup.allium), so the provisioning rows naming this host when a
-        -- board starts belong to a board that is no longer running. A second
-        -- live board on the same host would have its in-flight requests failed
-        -- by this rule; that configuration is not supported.
+        -- (startup.allium), so the provisioning rows when a board starts
+        -- belong to a board that is no longer running, whatever host they
+        -- name. A second live board on the same store would have its
+        -- in-flight requests failed by this rule; that configuration is not
+        -- supported.
 }
 
 rule DeletingATaskFailsItsOpenRequest {
@@ -1509,7 +1512,7 @@ rule HostRestartFailsInterruptedSessionRequests {
     when: sync/StoreReachedAtStartup(_)
 
 
-    for request in SessionRequests where host = core/local_host() and state = running:
+    for request in SessionRequests where state = running:
         ensures: SessionRequestFailed(
             request: request,
             reporter: core/local_host(),

@@ -874,9 +874,8 @@ rule ProvisionDispatch {
     let task = request.task
 
     -- Only the board whose claim of the row was accepted gets here
-    -- (store-split.allium: HostClaimsDispatch), and the row names its own
-    -- host.
-    requires: request.host = core/local_host()
+    -- (store-split.allium: HostClaimsDispatch), whatever host the row
+    -- names.
     -- A task with no repo_path has nothing to make a worktree from
     -- (ProvisioningNeedsARepoPath).
     requires: task.repo_path != ""
@@ -987,7 +986,6 @@ rule StoredWorktreeOutsideItsScopeIsRefused {
     -- ProvisioningNeedsARepoPath, the refusal comes after the claim, on the
     -- host, before anything is provisioned, and the failure report releases
     -- the claim.
-    requires: request.host = core/local_host()
     requires: request.task.repo_path != ""
     requires: request.task.worktree != null
     requires: not is_id_scoped_worktree(request.task.worktree, request.task.repo_path, request.task.id)
@@ -1022,7 +1020,6 @@ rule ProvisioningNeedsARepoPath {
     -- back to backlog (store-split.allium: HostReportsDispatchFailed,
     -- ReleaseClaimOfFailedRequest), and the requesting board shows the reason
     -- (DispatchingFeedback, FailedRequestReported).
-    requires: request.host = core/local_host()
     requires: request.task.repo_path = ""
 
     ensures: split/DispatchProvisioningFailed(
@@ -1042,7 +1039,6 @@ rule ProvisioningNeedsARepoPath {
 rule ProvisioningStopsAtTheDeadline {
     when: request: split/DispatchRequest.deadline <= now
 
-    requires: request.host = core/local_host()
     requires: request.state = provisioning
 
     ensures: split/DispatchProvisioningFailed(
@@ -2376,7 +2372,7 @@ surface DispatchingFeedback {
     --     start-time map), and it lasts one reducer round trip.
     --   - OPEN: this board's subscription holds an open request for the task
     --     (requested or provisioning). Every request this host makes is
-    --     delivered to it (sync.allium: SubscribeToThisHostsDispatchRequests),
+    --     delivered to it (sync.allium: SubscribeToDispatchRequests),
     --     including those MCP task_dispatch makes, and they
     --     survive a board restart.
     -- The surface contract is the visible behaviour of the status bar and

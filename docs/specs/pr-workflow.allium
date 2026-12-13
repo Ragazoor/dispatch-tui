@@ -680,7 +680,6 @@ rule ClosePrOnDone {
     when: split/SessionRequestClaimed(request)
 
     requires: request.kind in {exit_session, close}
-    requires: request.host = core/local_host()
     -- session_exit with action pr lands the task in review, not done. A
     -- close row is always action done.
     requires: request.action != pr
@@ -765,7 +764,6 @@ rule WrapUpRebase {
     -- sub_status.
     requires: request.kind = wrap_up
     requires: request.action = rebase
-    requires: request.host = core/local_host()
 
     let task = request.task
     let branch = task.worktree.branch
@@ -1202,7 +1200,6 @@ rule ExitSessionTeardown {
     -- (store-split.allium: RequestCloseTask, X1), was accepted
     -- (HostClaimsSessionRequest). Both kinds are served alike.
     requires: request.kind in {exit_session, close}
-    requires: request.host = core/local_host()
 
     -- The outcome of killing the window the row names, bounded by the row's
     -- deadline. A window that is already gone counts as torn down: that is
@@ -1254,7 +1251,6 @@ rule KillWindowOfFailedExitSession {
     when: request: split/SessionRequest.state transitions_to failed
 
     requires: request.kind in {exit_session, close}
-    requires: request.host = core/local_host()
     requires: request.tmux_window != null
 
     -- The window the row names is killed, best effort; tmux_window is the
