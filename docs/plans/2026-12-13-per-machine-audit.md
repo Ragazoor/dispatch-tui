@@ -133,6 +133,10 @@ store_owner, dispatch_request_timeouts, session_request_timeouts.
 Dead: todos, task_watchers (its view is unsubscribed), task_shells, filter_presets, workspaces,
 memberships, epic_orchestrations.
 
+## Operator's answers
+
+- 2026-12-13 (item #189): task and epic fields stay overview, and learning retrievals stay shared. No task for either.
+
 ## Candidates for a per-machine move
 
 1. task_changes: show a task's history only on the machine that handles the task.
