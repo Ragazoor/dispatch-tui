@@ -355,23 +355,41 @@ pub fn setting_save<'a>(
     rows: impl IntoIterator<Item = &'a Setting>,
     key: String,
     value: String,
-) -> (Setting, Vec<String>) {
-    let mut of_key: Vec<&Setting> = rows.into_iter().filter(|s| s.key == key).collect();
-    of_key.sort_by(|a, b| a.id.cmp(&b.id));
-    let stale = of_key.iter().skip(1).map(|s| s.id.clone()).collect();
-    let row = match of_key.first() {
-        Some(existing) => Setting {
-            value,
-            ..(*existing).clone()
-        },
-        None => Setting {
-            id: new_setting_id(&key),
-            host: String::new(),
-            key,
-            value,
-        },
+) -> SettingSave {
+    let of_key: Vec<&Setting> = rows.into_iter().filter(|s| s.key == key).collect();
+    let kept = of_key.iter().min_by(|a, b| a.id.cmp(&b.id)).copied();
+    let stale = of_key
+        .iter()
+        .filter(|s| kept.is_some_and(|k| k.id != s.id))
+        .map(|s| s.id.clone())
+        .collect();
+    let (row, exists) = match kept {
+        Some(existing) => (
+            Setting {
+                value,
+                ..existing.clone()
+            },
+            true,
+        ),
+        None => (
+            Setting {
+                id: new_setting_id(&key),
+                host: String::new(),
+                key,
+                value,
+            },
+            false,
+        ),
     };
-    (row, stale)
+    SettingSave { row, exists, stale }
+}
+
+/// What a save of one setting writes: `row`, an update when `exists` and an
+/// insert otherwise, and the ids of the key's other rows, which it deletes.
+pub struct SettingSave {
+    pub row: Setting,
+    pub exists: bool,
+    pub stale: Vec<String>,
 }
 
 /// The ids of every row of `key`: what a clear deletes.
@@ -383,14 +401,14 @@ pub fn setting_ids_of<'a>(rows: impl IntoIterator<Item = &'a Setting>, key: &str
 }
 
 fn write_setting(ctx: &ReducerContext, key: String, value: String) {
-    let (row, stale) = setting_save(&ctx.db.settings().iter().collect::<Vec<_>>(), key, value);
-    for id in stale {
+    let save = setting_save(&ctx.db.settings().iter().collect::<Vec<_>>(), key, value);
+    for id in save.stale {
         ctx.db.settings().id().delete(&id);
     }
-    if ctx.db.settings().id().find(&row.id).is_some() {
-        ctx.db.settings().id().update(row);
+    if save.exists {
+        ctx.db.settings().id().update(save.row);
     } else {
-        ctx.db.settings().insert(row);
+        ctx.db.settings().insert(save.row);
     }
 }
 

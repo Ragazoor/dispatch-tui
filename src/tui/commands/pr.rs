@@ -8,8 +8,7 @@ use crate::models::TaskId;
 /// Wrapped by [`crate::tui::types::Command::Pr`] for runtime dispatch.
 #[derive(Debug, Clone)]
 pub enum PrCommand {
-    /// Poll PR status for a review task whose row still names a host, as rows
-    /// written before the store stopped stamping one do. Polls unconditionally.
+    /// Poll the PR status of a review task (`pr-workflow.allium: PollPrStatus`).
     CheckStatus { id: TaskId, url: String },
     /// The poll gave up on this task's PR: tell the store, which marks the task
     /// `pr_unreachable` (`pr-workflow.allium: ReportPrUnreadable`).

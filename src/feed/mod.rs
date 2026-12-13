@@ -349,14 +349,17 @@ impl FeedRunner {
     /// are served once per process; a row left `running` by a board that died
     /// is served again by the next one.
     async fn serve_feed_requests(&mut self) {
-        let rows = self.db.feed_requests().await;
-        if rows.iter().all(|r| !r.state.is_open()) {
-            return;
-        }
-        let teardowns: Vec<_> = requests::rows_to_serve(rows, &self.served_requests)
+        let rows: Vec<_> = self
+            .db
+            .feed_requests()
+            .await
             .into_iter()
             .filter(|r| r.kind == crate::models::FeedRequestKind::Teardown)
             .collect();
+        if rows.iter().all(|r| !r.state.is_open()) {
+            return;
+        }
+        let teardowns = requests::rows_to_serve(rows, &self.served_requests);
         if !teardowns.is_empty() {
             let db = Arc::clone(&self.db);
             let runner = Arc::clone(&self.runner);

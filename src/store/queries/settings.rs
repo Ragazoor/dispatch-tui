@@ -148,7 +148,10 @@ impl Store {
     /// Returns how many rows it re-saved.
     pub async fn stamp_github_paths(&self) -> usize {
         let mut stamped = 0;
-        for path in self.rows.repo_paths_without_github() {
+        let mut paths = self.rows.repo_paths_without_github();
+        paths.sort();
+        paths.dedup();
+        for path in paths {
             let github_path = match github_path_of(&path, &self.runner).await {
                 Ok(Some(github_path)) => github_path,
                 Ok(None) => continue,

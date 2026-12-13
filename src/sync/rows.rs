@@ -2026,18 +2026,10 @@ impl SharedRows {
                 .values()
                 .filter(|row| row.path == path)
                 .min_by_key(|row| row.id);
-            match (read, unreadable) {
-                (Some(row), Some(raw)) if raw.id < row.id => {
-                    rows.unreadable_error(row_kind::REPO_PATH, raw.id)?;
-                    Ok(None)
-                }
-                (Some(row), _) => Ok(row.verify_command.clone()),
-                (None, Some(raw)) => {
-                    rows.unreadable_error(row_kind::REPO_PATH, raw.id)?;
-                    Ok(None)
-                }
-                (None, None) => Ok(None),
+            if let Some(raw) = unreadable.filter(|raw| read.is_none_or(|row| raw.id < row.id)) {
+                rows.unreadable_error(row_kind::REPO_PATH, raw.id)?;
             }
+            Ok(read.and_then(|row| row.verify_command.clone()))
         })
     }
 

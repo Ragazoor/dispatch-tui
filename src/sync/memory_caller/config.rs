@@ -260,18 +260,21 @@ impl MemoryReducerCaller {
     /// Writes what the module's `setting_save` decides: the key's lowest-id
     /// row, or a new one, and deletes the key's other rows.
     fn write_setting(&self, tables: &mut Tables, key: String, value: String) {
-        let (row, stale) = module::setting_save(tables.settings.values(), key, value);
-        for id in stale {
-            if tables.settings.remove(&id).is_some() {
-                self.rows.remove_setting(id);
-            }
-        }
-        tables.settings.insert(row.id.clone(), row.clone());
-        self.rows.upsert_setting(&row.mirror());
+        let save = module::setting_save(tables.settings.values(), key, value);
+        self.remove_settings(tables, save.stale);
+        tables
+            .settings
+            .insert(save.row.id.clone(), save.row.clone());
+        self.rows.upsert_setting(&save.row.mirror());
     }
 
     fn delete_setting(&self, tables: &mut Tables, key: &str) {
-        for id in module::setting_ids_of(tables.settings.values(), key) {
+        let ids = module::setting_ids_of(tables.settings.values(), key);
+        self.remove_settings(tables, ids);
+    }
+
+    fn remove_settings(&self, tables: &mut Tables, ids: Vec<String>) {
+        for id in ids {
             if tables.settings.remove(&id).is_some() {
                 self.rows.remove_setting(id);
             }

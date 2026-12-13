@@ -368,14 +368,7 @@ async fn a_usage_event_is_stamped_with_its_recorder_and_served_only_to_them() {
 /// Put a `settings` row in the store as an old one stands: id `"{host}/{key}"`,
 /// naming its host, which no reducer writes now.
 fn seed_old_setting(caller: &MemoryReducerCaller, host: &str, key: &str, value: &str) {
-    let row = module::Setting {
-        id: format!("{host}/{key}"),
-        host: host.into(),
-        key: key.into(),
-        value: value.into(),
-    };
-    caller.lock().settings.insert(row.id.clone(), row.clone());
-    caller.rows.upsert_setting(&row.mirror());
+    caller.seed_setting(&format!("{host}/{key}"), host, key, value);
 }
 
 fn setting_rows_of(caller: &MemoryReducerCaller, key: &str) -> Vec<(String, String, String)> {
