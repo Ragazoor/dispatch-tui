@@ -103,7 +103,7 @@ fn claim(store: &Store, scope: &str, scope_id: i64, host: &str) {
 fn mark_unseen(store: &Store, who: &str, task: i64) {
     let subscriber = identity_of(who);
     store.db().unseen_tasks().insert(UnseenTask {
-        id: format!("{subscriber}/{task}"),
+        id: unseen_id(&subscriber, task),
         task_id: task,
         subscriber,
     });
@@ -130,50 +130,34 @@ fn item(store: &Store, epic: i64, host: &str, resolved_at: &str) {
     });
 }
 
+fn sorted<T: Ord>(rows: impl Iterator<Item = T>) -> Vec<T> {
+    let mut rows: Vec<T> = rows.collect();
+    rows.sort();
+    rows
+}
+
 fn identities(names: &[&str]) -> Vec<String> {
-    let mut ids: Vec<String> = names.iter().map(|n| identity_of(n)).collect();
-    ids.sort();
-    ids
+    sorted(names.iter().map(|n| identity_of(n)))
 }
 
 fn host_ids(store: &Store) -> Vec<String> {
-    let mut ids: Vec<String> = store.db().hosts().iter().map(|h| h.id).collect();
-    ids.sort();
-    ids
+    sorted(store.db().hosts().iter().map(|h| h.id))
 }
 
 fn note_hosts(store: &Store) -> Vec<(String, String)> {
-    let mut rows: Vec<(String, String)> = store
-        .db()
-        .epic_notes()
-        .iter()
-        .map(|n| (n.host, n.text))
-        .collect();
-    rows.sort();
-    rows
+    sorted(store.db().epic_notes().iter().map(|n| (n.host, n.text)))
 }
 
 fn profiles(store: &Store) -> Vec<String> {
-    let mut ids: Vec<String> = store.db().user_profiles().iter().map(|p| p.identity).collect();
-    ids.sort();
-    ids
+    sorted(store.db().user_profiles().iter().map(|p| p.identity))
 }
 
 fn unseen_subscribers(store: &Store) -> Vec<String> {
-    let mut ids: Vec<String> = store.db().unseen_tasks().iter().map(|u| u.subscriber).collect();
-    ids.sort();
-    ids
+    sorted(store.db().unseen_tasks().iter().map(|u| u.subscriber))
 }
 
 fn claims(store: &Store) -> Vec<(String, i64, String)> {
-    let mut rows: Vec<(String, i64, String)> = store
-        .db()
-        .poll_owners()
-        .iter()
-        .map(|c| (c.scope, c.scope_id, c.host))
-        .collect();
-    rows.sort();
-    rows
+    sorted(store.db().poll_owners().iter().map(|c| (c.scope, c.scope_id, c.host)))
 }
 
 /// The live store on 2026-12-13: a second machine of a second identity

@@ -2,6 +2,7 @@
 //! second machine left in the store go, once.
 
 use super::*;
+use std::collections::{HashMap, HashSet};
 
 /// Run once by `stamp_rules_version_on_connect`
 /// (`SECOND_MACHINE_CLEANUP_RULES_VERSION`). Deletes only copies and rows
@@ -13,15 +14,14 @@ pub fn remove_second_machines_leftovers(ctx: &ReducerContext) {
     };
     let other = |host: &str| host != kept.id;
 
-    let kept_notes: Vec<EpicNote> = ctx.db.epic_notes().iter().filter(|n| n.host == kept.id).collect();
     let copied_notes: Vec<i64> = ctx
         .db
         .epic_notes()
         .iter()
         .filter(|n| other(&n.host))
         .filter(|n| {
-            kept_notes.iter().any(|k| {
-                k.epic_id == n.epic_id && k.text == n.text && k.done == n.done && k.written_at == n.written_at
+            ctx.notes_of_epic(n.epic_id).iter().any(|k| {
+                k.host == kept.id && k.text == n.text && k.done == n.done && k.written_at == n.written_at
             })
         })
         .map(|n| n.id)
@@ -30,17 +30,14 @@ pub fn remove_second_machines_leftovers(ctx: &ReducerContext) {
         ctx.db.epic_notes().id().delete(id);
     }
 
-    let kept_switches: Vec<HostOrchestration> =
-        ctx.db.host_orchestrations().iter().filter(|s| s.host == kept.id).collect();
     let copied_switches: Vec<i64> = ctx
         .db
         .host_orchestrations()
         .iter()
         .filter(|s| other(&s.host))
         .filter(|s| {
-            kept_switches.iter().any(|k| {
-                k.epic_id == s.epic_id && k.start_rule == s.start_rule && k.max_parallel == s.max_parallel
-            })
+            ctx.orchestration_of(s.epic_id, &kept.id)
+                .is_some_and(|k| k.start_rule == s.start_rule && k.max_parallel == s.max_parallel)
         })
         .map(|s| s.id)
         .collect();
@@ -53,13 +50,7 @@ pub fn remove_second_machines_leftovers(ctx: &ReducerContext) {
         .orchestrators()
         .iter()
         .filter(|o| other(&o.host))
-        .filter(|o| {
-            !ctx.db
-                .host_orchestrations()
-                .epic_id()
-                .filter(o.epic_id)
-                .any(|s| s.host == o.host)
-        })
+        .filter(|o| ctx.orchestration_of(o.epic_id, &o.host).is_none())
         .map(|o| o.id)
         .collect();
     for id in switchless {
@@ -88,11 +79,12 @@ pub fn remove_second_machines_leftovers(ctx: &ReducerContext) {
         ctx.db.poll_owners().id().delete(id);
     }
 
+    let named = named_hosts(ctx);
     let unnamed: Vec<String> = ctx
         .db
         .hosts()
         .iter()
-        .filter(|h| other(&h.id) && !is_named(ctx, &h.id))
+        .filter(|h| other(&h.id) && !named.contains(&h.id))
         .map(|h| h.id)
         .collect();
     for id in unnamed {
@@ -129,11 +121,14 @@ pub fn remove_second_machines_leftovers(ctx: &ReducerContext) {
 /// The host named by the most tasks; on a tie one with an owner, then the
 /// lowest id.
 fn kept_host(ctx: &ReducerContext) -> Option<Host> {
-    let tasks_on = |h: &Host| ctx.db.tasks().iter().filter(|t| t.host == h.id).count();
+    let mut tasks_on: HashMap<String, usize> = HashMap::new();
+    for task in ctx.db.tasks().iter() {
+        *tasks_on.entry(task.host).or_default() += 1;
+    }
     ctx.db
         .hosts()
         .iter()
-        .map(|h| (tasks_on(&h), h))
+        .map(|h| (tasks_on.get(&h.id).copied().unwrap_or(0), h))
         .min_by(|(a_tasks, a), (b_tasks, b)| {
             b_tasks
                 .cmp(a_tasks)
@@ -145,27 +140,31 @@ fn kept_host(ctx: &ReducerContext) -> Option<Host> {
 
 fn scope_exists(ctx: &ReducerContext, claim: &PollOwner) -> bool {
     match claim.scope.as_str() {
-        POLL_SCOPE_TASK => ctx.db.tasks().id().find(claim.scope_id).is_some(),
-        POLL_SCOPE_EPIC => ctx.db.epics().id().find(claim.scope_id).is_some(),
+        POLL_SCOPE_TASK => ctx.task(claim.scope_id).is_some(),
+        POLL_SCOPE_EPIC => ctx.epic(claim.scope_id).is_some(),
         _ => false,
     }
 }
 
-fn is_named(ctx: &ReducerContext, host: &str) -> bool {
+/// Every host a row this rule keeps names (`is_named` in the spec).
+fn named_hosts(ctx: &ReducerContext) -> HashSet<String> {
     let db = &ctx.db;
-    db.tasks().iter().any(|r| r.host == host)
-        || db.agents().iter().any(|r| r.host == host)
-        || db.repo_paths().iter().any(|r| r.host == host)
-        || db.settings().iter().any(|r| r.host == host)
-        || db.poll_owners().iter().any(|r| r.host == host)
-        || db.dispatch_requests().iter().any(|r| r.host == host)
-        || db.session_requests().iter().any(|r| r.host == host)
-        || db.feed_requests().iter().any(|r| r.host == host)
-        || db.host_orchestrations().iter().any(|r| r.host == host)
-        || db.orchestrators().iter().any(|r| r.host == host)
-        || db.orchestrator_log().iter().any(|r| r.host == host)
-        || db.board_orchestrators().iter().any(|r| r.host == host)
-        || db.board_log().iter().any(|r| r.host == host)
-        || db.epic_notes().iter().any(|r| r.host == host)
-        || db.waiting_items().iter().any(|r| r.host == host)
+    db.tasks()
+        .iter()
+        .map(|r| r.host)
+        .chain(db.agents().iter().map(|r| r.host))
+        .chain(db.repo_paths().iter().map(|r| r.host))
+        .chain(db.settings().iter().map(|r| r.host))
+        .chain(db.poll_owners().iter().map(|r| r.host))
+        .chain(db.dispatch_requests().iter().map(|r| r.host))
+        .chain(db.session_requests().iter().map(|r| r.host))
+        .chain(db.feed_requests().iter().map(|r| r.host))
+        .chain(db.host_orchestrations().iter().map(|r| r.host))
+        .chain(db.orchestrators().iter().map(|r| r.host))
+        .chain(db.orchestrator_log().iter().map(|r| r.host))
+        .chain(db.board_orchestrators().iter().map(|r| r.host))
+        .chain(db.board_log().iter().map(|r| r.host))
+        .chain(db.epic_notes().iter().map(|r| r.host))
+        .chain(db.waiting_items().iter().map(|r| r.host))
+        .collect()
 }
