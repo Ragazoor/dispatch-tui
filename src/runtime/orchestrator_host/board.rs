@@ -90,12 +90,14 @@ pub(super) fn triage_due(
     items: &[crate::models::WaitingItem],
     now: chrono::DateTime<chrono::Utc>,
 ) -> Vec<i64> {
-    let wait = chrono::Duration::from_std(crate::models::board_orchestrator::BOARD_TRIAGE_WAIT)
-        .unwrap_or(chrono::Duration::MAX);
     items
         .iter()
         .filter(|i| !i.is_own_item() && i.waits_for_operator() && i.notified_at.is_none())
-        .filter(|i| now - i.raised_at >= wait)
+        .filter(|i| {
+            (now - i.raised_at)
+                .to_std()
+                .is_ok_and(|age| age >= crate::models::board_orchestrator::BOARD_TRIAGE_WAIT)
+        })
         .map(|i| i.id)
         .collect()
 }
