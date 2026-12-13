@@ -8,7 +8,7 @@
 --        makes go.
 -- Includes: the connection's lifecycle and the retry that drives it; the
 --           identity handshake that must complete before anything syncs;
---           subscribing to and unsubscribing from an epic; the rule that stops
+--           the rule that stops
 --           a board whose identity no longer matches; what an operator sees
 --           while the store is unreachable; WHERE THE BOARD READS ITS ROWS
 --           FROM, and what it draws when the answer is unreachable; WHERE A
@@ -516,11 +516,12 @@ rule SubscribeOnceIdentityIsSettled {
         --     multi-user store; "own" no longer narrows;
         --   rows about an epic or a task (orchestrator switches,
         --     orchestrators, their log, notes and items, ready marks, task
-        --     changes, subagents, watchers, learning retrievals and
-        --     verdicts, package links), every agent and every dispatch,
-        --     session and feed request, and the learnings and settings: every
-        --     row. The store's visible_poll_owners view still exists, but no
-        --     board subscribes to it (core.allium: PollOwner).
+        --     changes, learning retrievals, package links), every agent and
+        --     every dispatch, session and feed request, and the learnings and
+        --     settings: every row. The store also serves visible_poll_owners
+        --     (core.allium: PollOwner), visible_task_subagents,
+        --     visible_task_watchers and visible_learning_verdicts, but no board
+        --     subscribes to them: nothing on the board reads those rows.
         --   own_unseen_tasks and own_bookmarks are the one exception: they
         --     serve the caller's own rows. A mark and a bookmark are keyed by
         --     the identity (core.allium: UnseenTask), and the store writes an
@@ -533,7 +534,7 @@ rule SubscribeOnceIdentityIsSettled {
         -- lists) are asked for directly. The hosts table is not asked for:
         -- nothing on the board reads it (core.allium: Host). Nor is the
         -- subscriptions table: follows are gone, and the table is kept
-        -- schema only (core.allium: Subscription).
+        -- schema only.
         --
         -- No ask is narrowed by host: the settings ask takes every row of
         -- the own_settings view (SubscribeToSettings). No ask carries a
@@ -990,7 +991,7 @@ rule CreatesRequireASettledIdentity {
         -- id it was given.
         --
         -- EVERYTHING ELSE NEEDS ONLY A CONNECTION. A mutation that supplies no
-        -- person (a patch, a delete, a claim, an unsubscribe) waits on nothing
+        -- person (a patch, a delete, a claim) waits on nothing
         -- but the connection AWriteWithNoConnectionIsRefused asks for, which
         -- is not up until the initial subscription is applied, and so not
         -- before the identity has settled either.

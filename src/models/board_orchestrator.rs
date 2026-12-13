@@ -30,11 +30,11 @@ fn switch_state(
     board: &OrchestrationBoard,
     epic: EpicId,
     subtree: &[&Task],
-    task_hidden: bool,
+    epic_hidden: bool,
 ) -> Option<&'static str> {
     board
         .orchestrator_of(epic)
-        .map(|o| orchestrator_state(o, subtree, &board.open_items, task_hidden))
+        .map(|o| orchestrator_state(o, subtree, &board.open_items, epic_hidden))
 }
 
 /// `board-orchestrator.allium: slots_taken`: the switches whose
@@ -44,14 +44,14 @@ pub fn slots_taken(
     board: &OrchestrationBoard,
     epics: &[Epic],
     tasks: &[Task],
-    task_hidden: &dyn Fn(EpicId) -> bool,
+    epic_hidden: &dyn Fn(EpicId) -> bool,
 ) -> usize {
     board
         .orchestrations
         .iter()
         .filter(|s| {
             let subtree = subtree_tasks(s.epic_id, epics, tasks);
-            let hidden = task_hidden(s.epic_id);
+            let hidden = epic_hidden(s.epic_id);
             match switch_state(board, s.epic_id, &subtree, hidden) {
                 Some(state) => matches!(state, "working" | "idle" | "down"),
                 None => {
@@ -69,14 +69,14 @@ pub fn down_orchestrators(
     board: &OrchestrationBoard,
     epics: &[Epic],
     tasks: &[Task],
-    task_hidden: &dyn Fn(EpicId) -> bool,
+    epic_hidden: &dyn Fn(EpicId) -> bool,
 ) -> usize {
     board
         .orchestrators
         .iter()
         .filter(|o| {
             let subtree = subtree_tasks(o.epic_id, epics, tasks);
-            orchestrator_state(o, &subtree, &board.open_items, task_hidden(o.epic_id)) == "down"
+            orchestrator_state(o, &subtree, &board.open_items, epic_hidden(o.epic_id)) == "down"
         })
         .count()
 }
@@ -99,7 +99,7 @@ pub fn board_pane_rows<'a>(
     board: &'a OrchestrationBoard,
     epics: &[Epic],
     tasks: &[Task],
-    task_hidden: &dyn Fn(EpicId) -> bool,
+    epic_hidden: &dyn Fn(EpicId) -> bool,
     waiting: &[&WaitingItem],
 ) -> Vec<BoardPaneRow<'a>> {
     let mut rows: Vec<BoardPaneRow<'a>> = board
@@ -108,7 +108,7 @@ pub fn board_pane_rows<'a>(
         .filter_map(|o| {
             let epic = epics.iter().find(|e| e.id == o.epic_id)?;
             let subtree = subtree_tasks(o.epic_id, epics, tasks);
-            let state = orchestrator_state(o, &subtree, &board.open_items, task_hidden(o.epic_id));
+            let state = orchestrator_state(o, &subtree, &board.open_items, epic_hidden(o.epic_id));
             matches!(state, "working" | "idle" | "down").then(|| BoardPaneRow {
                 orchestrator: o,
                 epic_title: epic.title.clone(),

@@ -204,8 +204,7 @@ impl EpicOrchestration {
     }
 }
 
-/// `core.allium: Orchestrator`: an orchestrated epic's orchestrator on one
-/// machine.
+/// `core.allium: Orchestrator`: an orchestrated epic's orchestrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Orchestrator {
     pub id: i64,
@@ -260,17 +259,16 @@ pub struct OrchestrationBoard {
     pub orchestrations: Vec<EpicOrchestration>,
     /// One per orchestrated epic.
     pub orchestrators: Vec<Orchestrator>,
-    /// Every epic's, and this machine's board orchestrator's own, oldest
-    /// first.
+    /// Every epic's, and the board orchestrator's own, oldest first.
     pub open_items: Vec<WaitingItem>,
     /// The newest [`ORCHESTRATOR_LOG_SHOWN`] entries of each
     /// orchestrated epic, newest first.
     pub log: Vec<OrchestratorLogEntry>,
     pub ready_marks: Vec<ReadyMark>,
-    /// This machine's, before the board's first check none.
+    /// None before the board's first check.
     pub board_orchestrator: Option<super::BoardOrchestrator>,
-    /// The reason of each item's newest pass-on, by item id, from this
-    /// machine's board orchestrator log.
+    /// The reason of each item's newest pass-on, by item id, from the board
+    /// orchestrator log.
     pub passed_on: std::collections::BTreeMap<i64, String>,
 }
 
@@ -358,13 +356,13 @@ pub fn needs_session(has_open_work: bool, items: &[WaitingItem], epic: EpicId) -
     has_open_work || items.iter().any(|i| i.epic_id == Some(epic) && i.is_open())
 }
 
-/// `orchestrators.allium: orchestrator_state`. `task_hidden`: the orchestrator's
-/// own machine hides its epic (`wanted`), so a missing session is a pause.
+/// `orchestrators.allium: orchestrator_state`. `epic_hidden`: the board hides
+/// the orchestrator's epic (`wanted`), so a missing session is a pause.
 pub fn orchestrator_state(
     o: &Orchestrator,
     subtree_tasks: &[&super::Task],
     items: &[WaitingItem],
-    task_hidden: bool,
+    epic_hidden: bool,
 ) -> &'static str {
     let open_work = subtree_tasks
         .iter()
@@ -375,7 +373,7 @@ pub fn orchestrator_state(
         (true, _, true) => "working",
         (true, _, false) => "idle",
         (false, false, _) => "resting",
-        (false, true, _) if task_hidden => "hidden",
+        (false, true, _) if epic_hidden => "hidden",
         (false, true, _) => "down",
     }
 }

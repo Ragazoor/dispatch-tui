@@ -98,13 +98,13 @@ pub(super) async fn epic_memory_lines(
                 .is_some_and(|e| e == epic.id || subtree.contains(&e))
         })
         .collect();
-    let task_hidden = hidden.epic_is_hidden(epic.id);
+    let epic_hidden = hidden.epic_is_hidden(epic.id);
     let mut out = String::new();
     for o in orchestrators.iter().filter(|o| o.epic_id == epic.id) {
         out.push_str(&format!(
             "\nOrchestrator {}: {}",
             o.name,
-            orchestrator_state(o, &subtree_tasks, &items, task_hidden)
+            orchestrator_state(o, &subtree_tasks, &items, epic_hidden)
         ));
     }
     let open = open_items(&items, epic.id);

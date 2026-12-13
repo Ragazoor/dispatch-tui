@@ -1,4 +1,4 @@
-//! The Agents view of the board orchestrator's pane: this machine's epic
+//! The Agents view of the board orchestrator's pane: the epic
 //! orchestrators that hold a slot, under the free slots
 //! (`docs/specs/epic-pane.allium`: `BoardAgentsViewLayout`,
 //! `JumpFromBoardPane`).

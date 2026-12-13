@@ -290,7 +290,7 @@
 --     closed -> pr_closed, open -> the review sub_status, unreadable ->
 --     pr_unreachable.
 --   - P3, counters stay on the host. The consecutive-failure counters and the
---     backoff pace this machine's gh calls and are session-scoped on purpose
+--     backoff pace the board's gh calls and are session-scoped on purpose
 --     (pr-workflow.allium: PrPollState). The give-up THRESHOLD is a host
 --     constant; the module decides only what a give-up report does to the
 --     task.
@@ -390,10 +390,11 @@ contract StoreWriteChecks {
         --     OwnerTracksUserBoardTask);
         --   - a recorded learning's author is the caller (core.allium:
         --     Learning.author);
-        --   - mark_task_seen refuses an empty subscriber.
         -- Only the operator (the store's own scheduled calls) may name
         -- another identity; the owner argument stays in the signatures for
-        -- it. Only the store itself or its publisher may call the seed_*
+        -- it. mark_task_seen is the exception: it takes any non-empty
+        -- subscriber, because a mark is keyed by its identity and clearing
+        -- one withholds nothing (sync.allium: SubscribeOnceIdentityIsSettled). Only the store itself or its publisher may call the seed_*
         -- reducers (spacetime-seed.allium: StorePublisher).
         -- So a board never files work on, or credits it to, an identity other
         -- than its own, and every created_by names someone a card can show

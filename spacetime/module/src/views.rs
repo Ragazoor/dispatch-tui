@@ -476,8 +476,8 @@ pub struct UsageSummaryRow {
 }
 
 /// `own_usage_summary`: the events the caller recorded, grouped by
-/// category, action, detail and actor, rarest first. An event names no task,
-/// so the held-task rule cannot apply; the caller sees their own.
+/// category, action, detail and actor, rarest first. The caller sees the
+/// events they recorded.
 ///
 /// Served on demand, never as a view: a view over usage is recomputed whole on
 /// every recorded event (`docs/architecture.md`, "Read enforcement: views").

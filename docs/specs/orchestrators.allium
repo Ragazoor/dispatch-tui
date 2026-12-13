@@ -608,7 +608,7 @@ rule BoardRunsItsOrchestrators {
         -- name an agent or an orchestrator holds
         -- (core/OrchestratorNamesAreUnique). The row stays while its switch
         -- is on: a session that ends for lack of work keeps its name for the
-        -- next one. window_exists reads this machine's tmux; a failed read
+        -- next one. window_exists reads the board's tmux; a failed read
         -- counts as present, as for a task agent's window, and is an error on
         -- the board. An error a tick shows on the board is not shown again
         -- while the ticks after it repeat it; it shows again once a tick

@@ -869,7 +869,7 @@ entity Task {
     worktree: Worktree?
     host: Host?           -- kept column, written by nothing: an older row keeps the id of the machine that held its worktree, a newer one has none. Never compared with a host (ADR 0007)
     owner: UserIdentity?  -- the person whose user board this task sits on; set exactly when the task has no epic — see OwnerTracksUserBoardTask below
-    created_by: UserIdentity?  -- who created this task; stamped once and never rewritten, regardless of epic membership. NOT the same question as `owner`: `owner` tracks which board the task sits on and is blanked the moment the task joins an epic, so it cannot answer "who made this?" for an epic task. `created_by` exists so sync.allium can subscribe a creator to their own creations, epic or not — see sync.allium's own-creations subscription. Null when no creator is recorded, and nothing fills it in later: unlike `owner`, there is no derivation that recovers a missing creator.
+    created_by: UserIdentity?  -- who created this task; stamped once and never rewritten, regardless of epic membership. NOT the same question as `owner`: `owner` tracks which board the task sits on and is blanked the moment the task joins an epic, so it cannot answer "who made this?" for an epic task. It names the creator on a card (people.allium: CreatorIsShownByName); no view narrows by it since one person uses the store (ADR 0007). Null when no creator is recorded, and nothing fills it in later: unlike `owner`, there is no derivation that recovers a missing creator.
     plan_path: String?    -- filesystem path to the implementation plan file
     epic: Epic?
     url: TaskUrl?    -- the single typed URL attached to this task
@@ -1158,7 +1158,7 @@ entity Epic {
     ongoing: Boolean = false   -- an epic for ongoing iteration: it does not go to done when its tasks run out (epics.allium: RecalculateEpicStatus), and its orchestrator asks the operator for the next step instead (orchestrators.allium: OngoingEpicAsksForTheNextStep). Set at creation and by epic_update or the epic editor; it ends when the operator clears it or moves the epic to done by hand
     orchestrator_model: TaskModel?  -- the model this epic's own orchestrator session launches on; null passes no model, so the session runs on Claude Code's own default (orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel). Kept while the switch is off, so it outlives a switch-off and applies at the next switch-on. A sub-epic does not inherit it
     origin: EpicOrigin = manual    -- system-assigned; never settable via MCP
-    created_by: UserIdentity?  -- who created this epic; stamped once and never rewritten. The epic twin of Task.created_by — an epic has no `owner` field to begin with (nobody's user board holds an epic), so this is the only way sync.allium can subscribe a creator to an epic they just made, before anyone (including them) follows it. Null when no creator is recorded: every write but the operator path stamps the caller, a feed host included, and nothing fills it in later.
+    created_by: UserIdentity?  -- who created this epic; stamped once and never rewritten. The epic twin of Task.created_by: it names the creator, and no view narrows by it. Null when no creator is recorded: every write but the operator path stamps the caller, a feed host included, and nothing fills it in later.
     feed_command_set_by: UserIdentity?  -- who last set feed_command: a history stamp nothing compares (feeds.allium: FeedCommandAuthority). Stamped by the store with the caller whenever feed_command is created or changed; null when no setter is recorded, and the command then counts as set by created_by. Never client-named.
     created_at: Timestamp
     updated_at: Timestamp
@@ -2034,7 +2034,7 @@ actor DispatchedAgent {
 }
 
 -- The far side of the board's connection to the shared store, as seen from
--- this machine (sync.allium: StoreBoundary).
+-- this install (sync.allium: StoreBoundary).
 actor SharedStore {
     identified_by: Install where this = local_install()
 }

@@ -54,14 +54,14 @@ pub(super) fn render_status_bar(frame: &mut Frame, app: &App, area: Rect) {
 /// `room`.
 pub(in crate::tui) fn board_segment(app: &App, room: usize) -> Line<'static> {
     let board = &app.board.orchestration;
-    let task_hidden = |epic| {
+    let epic_hidden = |epic| {
         crate::models::hiding_epic(&app.filter.hidden_epics, &app.board.epics, epic).is_some()
     };
     let waiting = crate::models::waits_on_operator(&board.open_items).len();
     let down =
-        crate::models::down_orchestrators(board, &app.board.epics, &app.board.tasks, &task_hidden);
+        crate::models::down_orchestrators(board, &app.board.epics, &app.board.tasks, &epic_hidden);
     let running =
-        crate::models::slots_taken(board, &app.board.epics, &app.board.tasks, &task_hidden);
+        crate::models::slots_taken(board, &app.board.epics, &app.board.tasks, &epic_hidden);
     let mut parts: Vec<Span<'static>> = Vec::new();
     if let Some(b) = &board.board_orchestrator {
         parts.push(Span::styled(
