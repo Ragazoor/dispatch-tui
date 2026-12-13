@@ -80,3 +80,41 @@ fn a_person_who_made_nothing_receives_every_task_but_not_the_tables() {
         }
     }
 }
+
+/// `own_bookmarks` still answers for the caller (`sync.allium:
+/// SubscribeOnceIdentityIsSettled`): bob's bookmark reaches bob, not carol.
+#[test]
+fn a_bookmark_reaches_only_the_person_who_set_it() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+    let instance = published_instance();
+    let me = instance.identity();
+    for who in ["bob", "carol"] {
+        let named = instance.call_as(who, "set_display_name", &[&format!("\"{who}\"")]);
+        assert!(named.status.success(), "{}", describe(&named));
+    }
+    let bob = instance.identity_as("bob");
+    seed_scenario(&instance, &me, &bob);
+    let set = instance.call_as(
+        "bob",
+        "set_bookmark",
+        &[&format!("\"{bob}\""), "11", "true"],
+    );
+    assert!(set.status.success(), "{}", describe(&set));
+
+    let as_bob = instance.sql_as("bob", "SELECT * FROM own_bookmarks");
+    assert!(as_bob.status.success(), "{}", describe(&as_bob));
+    assert!(
+        text(&as_bob).contains(&bob),
+        "bob cannot see their own bookmark: {}",
+        text(&as_bob)
+    );
+    let as_carol = instance.sql_as("carol", "SELECT * FROM own_bookmarks");
+    assert!(as_carol.status.success(), "{}", describe(&as_carol));
+    assert!(
+        !text(&as_carol).contains(&bob),
+        "carol read bob's bookmark: {}",
+        text(&as_carol)
+    );
+}

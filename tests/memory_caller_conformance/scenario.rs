@@ -30,9 +30,6 @@ fn memory_caller_matches_the_real_reducers() {
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
-        // `owner_board` must be non-empty hex (it becomes a SQL literal
-        // matched against `owner`/`created_by`); this scenario never relies on
-        // those two subscriptions, so any valid-looking hex string does.
         connector
             .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await

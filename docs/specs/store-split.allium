@@ -392,9 +392,8 @@ contract StoreWriteChecks {
         --     Learning.author);
         -- Only the operator (the store's own scheduled calls) may name
         -- another identity; the owner argument stays in the signatures for
-        -- it. mark_task_seen is the exception: it takes any non-empty
-        -- subscriber, because a mark is keyed by its identity and clearing
-        -- one withholds nothing (sync.allium: SubscribeOnceIdentityIsSettled). Only the store itself or its publisher may call the seed_*
+        -- it. mark_task_seen does not check this: it takes any non-empty
+        -- subscriber. Only the store itself or its publisher may call the seed_*
         -- reducers (spacetime-seed.allium: StorePublisher).
         -- So a board never files work on, or credits it to, an identity other
         -- than its own, and every created_by names someone a card can show

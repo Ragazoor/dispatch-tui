@@ -416,7 +416,7 @@ fn every_epic_at_any_depth_arrives_live() {
 /// Host A is the `create_learning` reducer call — a different process,
 /// standing in for a teammate's board, the same convention
 /// `a_row_written_elsewhere_arrives_through_the_subscription` uses. Host B is
-/// this test's own `SharedRows`, subscribed with nothing followed. Every
+/// this test's own `SharedRows`. Every
 /// reader sees every learning, so `visible_learnings` serves both to it
 /// (`learnings.allium`, Scope Model).
 #[test]
