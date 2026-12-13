@@ -1,5 +1,7 @@
 # Per-machine audit: what the store shares between machines
 
+> The operator is dropping multi-machine modelling (2026-12-13, waiting item #190): dispatch assumes one database, one user and one machine. This doc lands as the checklist of host-keyed tables and views for that removal work, which deletes it when done. The per-machine tasks below were closed unstarted.
+
 Task: nisha (#99980), epic 69750 "Per-machine detail". Date: 2026-12-13.
 Research only. Nothing here changes behaviour.
 
