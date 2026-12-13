@@ -226,6 +226,7 @@
 
 use "./core.allium" as core
 use "./store-split.allium" as split
+use "./people.allium" as people
 
 ------------------------------------------------------------
 -- Enumerations
@@ -520,6 +521,72 @@ rule SwitchesMoveToTheirMachines {
         -- epic no machine has run yet goes to every machine, so no machine
         -- loses what it was asked to orchestrate. Decided with the operator
         -- on 2026-12-11.
+}
+
+-- == The second machine's leftovers go (ADR 0007) ==
+
+-- Dispatch assumes one database, one user and one machine
+-- (docs/adr/0007-one-database-one-user-one-machine.md). A store that a
+-- second machine once reached still holds that machine's rows. Black boxes
+-- for the store as the upgrade finds it:
+-- kept_host() is the core/Host named by the most core/Tasks' host; on a tie,
+-- one with an owner, then the lowest id. Null when the store has no host.
+-- other_hosts() is every core/Host but kept_host().
+-- is_named(h) holds while a task, an agent, a saved repo path, a setting, a
+-- request row, or a row of h this rule keeps names h.
+-- copies(n) holds when kept_host() keeps a core/EpicNote of n's epic with
+-- n's text, done and written_at, as SwitchesMoveToTheirMachines wrote them.
+-- copies(s) holds when kept_host() has a core/EpicOrchestration of s's epic
+-- with s's start rule and limit.
+-- scope_exists(c) holds when the core/Task or core/Epic that a
+-- core/PollOwner c names exists.
+-- owns_a_host(i) holds when a core/Host that stays has owner i.
+rule SecondMachinesLeftoversGo {
+    when: SecondMachineCleanedUp()
+
+    let kept = kept_host()
+
+    requires: kept != null
+
+    ensures:
+        for n in core/EpicNotes where host in other_hosts() and copies(n):
+            not exists n
+    ensures:
+        for s in core/EpicOrchestrations where host in other_hosts() and copies(s):
+            not exists s
+    ensures:
+        for o in core/Orchestrators where host in other_hosts():
+            (not exists core/EpicOrchestrations where epic = o.epic and host = o.host)
+                implies not exists o
+    ensures:
+        for b in core/BoardOrchestrators where host in other_hosts(): not exists b
+    ensures:
+        for c in core/PollOwners where c.host != kept or not scope_exists(c):
+            not exists c
+    ensures:
+        for h in other_hosts() where not is_named(h): not exists h
+    ensures:
+        if kept.owner != null:
+            for p in people/UserProfiles where not owns_a_host(p.identity):
+                not exists p
+    ensures:
+        if kept.owner != null:
+            for u in core/UnseenTasks where not owns_a_host(u.subscriber):
+                not exists u
+
+    @guidance
+        -- Once, on the first connection after the upgrade, after every
+        -- older migration, in one store write. It deletes only copies and
+        -- rows that hold no work: a note or switch the kept host lacks, an
+        -- orchestrator whose switch stays, the waiting items (open or
+        -- resolved), the orchestrator log and the board log all stay, and
+        -- show once the host filters go. A host row stays while anything
+        -- names it, because a write that names an unregistered host is
+        -- refused until the ownership checks go. With no owned host (a
+        -- fresh store) every identity would own no host, so no profile or
+        -- mark goes. A profile comes back when its identity connects again.
+        -- Decided with the operator on 2026-12-13 (epic 69750, step 2).
+        -- Idempotent: a second run finds nothing left to delete.
 }
 
 -- == The session ==

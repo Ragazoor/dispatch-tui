@@ -542,8 +542,19 @@ use super::*;
 /// A board on an older build lacks the reducers and leaves
 /// `board_restarted` set in its mirror.
 ///
+/// Bumped: the first connection removes a second machine's leftovers once
+/// (`orchestrators.allium: SecondMachinesLeftoversGo`,
+/// `SECOND_MACHINE_CLEANUP_RULES_VERSION`). No reducer changes; the bump is
+/// what runs the cleanup.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 98;
+pub const RULES_VERSION: i64 = 99;
+
+/// The rules version that removes a second machine's leftovers: a store
+/// stamped with anything older has its other hosts' copies and workless rows
+/// removed once, on its first connection (`leftovers.rs:
+/// remove_second_machines_leftovers`). Never moves, like the others here.
+pub const SECOND_MACHINE_CLEANUP_RULES_VERSION: i64 = 99;
 
 /// The rules version that records who answered a waiting item and when it
 /// notified: a store stamped with anything older has its answers marked as

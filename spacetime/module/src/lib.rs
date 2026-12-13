@@ -78,6 +78,7 @@ mod feed_request;
 mod grouping;
 mod identity;
 mod learning;
+mod leftovers;
 mod names;
 mod orchestration;
 mod orchestrator;
@@ -113,6 +114,7 @@ pub use feed_request::*;
 pub use grouping::*;
 pub use identity::*;
 pub use learning::*;
+pub use leftovers::*;
 pub use names::*;
 pub use orchestration::*;
 pub use orchestrator::*;
@@ -378,5 +380,10 @@ pub fn stamp_rules_version_on_connect(ctx: &ReducerContext) {
     // AnswersAndNotificationsBackfilled`).
     if previous < WAITING_ITEM_ANSWERERS_RULES_VERSION {
         backfill_answers_and_notifications(ctx);
+    }
+    // Once, last, so it also sees the copies an older store's moves above
+    // just wrote (`orchestrators.allium: SecondMachinesLeftoversGo`).
+    if previous < SECOND_MACHINE_CLEANUP_RULES_VERSION {
+        remove_second_machines_leftovers(ctx);
     }
 }

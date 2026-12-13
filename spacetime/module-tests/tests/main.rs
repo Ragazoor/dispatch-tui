@@ -28,6 +28,7 @@ mod per_machine_orchestration;
 mod poll_owner;
 mod repo_group_origin;
 mod schedules;
+mod second_machine_leftovers;
 mod seed_authorisation;
 mod seed_normalisation;
 mod session_requests;

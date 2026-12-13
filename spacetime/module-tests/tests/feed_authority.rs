@@ -242,7 +242,9 @@ fn the_upgrade_releases_a_claim_held_by_a_host_that_may_not_run_the_command() {
 }
 
 /// The sweep leaves every claim that is workable: the setter's own, one on an
-/// epic with no command, and a task-scoped one.
+/// epic with no command, and a task-scoped one. All on one host: the same
+/// upgrade removes other hosts' claims (`orchestrators.allium:
+/// SecondMachinesLeftoversGo`).
 #[test]
 fn the_upgrade_keeps_the_claims_that_are_workable() {
     let store = world();
@@ -256,11 +258,11 @@ fn the_upgrade_keeps_the_claims_that_are_workable() {
             ..blank_epic()
         },
     );
-    legacy_claim(&store, plain, "h-carol");
+    legacy_claim(&store, plain, "h-alice");
     let task = store.create("alice", epic_task("t", plain, "backlog"));
-    claim(&store, "carol", "task", task, "h-carol").expect("a task claim");
+    claim(&store, "alice", "task", task, "h-alice").expect("a task claim");
     upgrade_from_before_the_sweep(&store);
-    assert_eq!(claim_hosts(&store), ["h-alice", "h-carol", "h-carol"]);
+    assert_eq!(claim_hosts(&store), ["h-alice", "h-alice", "h-alice"]);
 }
 
 /// Once: a store already on the new rules is not swept again by a later

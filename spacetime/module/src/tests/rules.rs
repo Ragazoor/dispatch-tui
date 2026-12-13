@@ -369,6 +369,7 @@ fn migration_gate_versions_never_move() {
     assert_eq!(REPO_PATH_VERIFY_RULES_VERSION, 43);
     assert_eq!(SUB_STATUS_FIT_RULES_VERSION, 51);
     assert_eq!(TASK_CHANGES_TRIM_RULES_VERSION, 87);
+    assert_eq!(SECOND_MACHINE_CLEANUP_RULES_VERSION, 99);
 }
 
 // -- The removed learning task scope (`learnings.allium: Scope Model`) --------
