@@ -1,5 +1,5 @@
-//! An orchestrated epic's orchestrator on one machine (`core.allium:
-//! Orchestrator`, `OneOrchestratorPerEpicAndHost`,
+//! An orchestrated epic's orchestrator (`core.allium:
+//! Orchestrator`, `OneOrchestratorPerEpic`,
 //! `OrchestratorNamesAreUnique`; `orchestrators.allium:
 //! BoardRunsItsOrchestrators`, `OrchestratorWindowGone`,
 //! `StartOrchestratorSession`, `OrchestratorTurnClearsTheRestartFlag`,
@@ -18,13 +18,9 @@ fn orchestrated(store: &Store) -> i64 {
     store.register_host_for(HOST, "alice");
     store.register_host_for(OTHER, "alice");
     let epic = store.create_epic("alice", "E");
-    for host in [HOST, OTHER] {
-        store
-            .call("alice", |ctx| {
-                switch_orchestrator_on(ctx, epic, host.into(), None, None)
-            })
-            .expect("switch on");
-    }
+    store
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST.into(), None, None))
+        .expect("switch on");
     epic
 }
 
@@ -56,20 +52,19 @@ fn turn(store: &Store, name: &str) -> Result<(), String> {
 }
 
 #[test]
-fn ensuring_creates_one_row_per_epic_and_host() {
+fn ensuring_creates_one_row_per_epic_whatever_host_asks() {
     let store = Store::new();
     let epic = orchestrated(&store);
 
     ensure(&store, epic, HOST).expect("ensure");
     ensure(&store, epic, HOST).expect("ensure again");
-    ensure(&store, epic, OTHER).expect("ensure on another host");
+    ensure(&store, epic, OTHER).expect("ensure from another host");
 
     let all = rows(&store, epic);
-    assert_eq!(all.len(), 2, "{all:?}");
+    assert_eq!(all.len(), 1, "{all:?}");
     let here = row_on(&store, epic, HOST);
     assert!(here.tmux_window.is_empty());
     assert!(!here.restarted_once && !here.session_died);
-    assert_ne!(here.name, row_on(&store, epic, OTHER).name);
 }
 
 #[test]
@@ -80,16 +75,6 @@ fn ensuring_without_a_switch_is_refused() {
 
     let why = ensure(&store, epic, HOST).unwrap_err();
     assert!(why.contains("has no orchestrator"), "{why}");
-    assert!(rows(&store, epic).is_empty());
-}
-
-#[test]
-fn ensuring_for_a_host_the_caller_does_not_act_for_is_refused() {
-    let store = Store::new();
-    let epic = orchestrated(&store);
-    store.register_host_for("host-z", "zed");
-
-    assert!(ensure(&store, epic, "host-z").is_err());
     assert!(rows(&store, epic).is_empty());
 }
 
@@ -136,14 +121,13 @@ fn a_second_start_of_a_live_session_is_refused() {
 }
 
 #[test]
-fn only_the_rows_own_host_starts_it() {
+fn any_host_starts_the_epics_orchestrator() {
     let store = Store::new();
     let epic = orchestrated(&store);
     ensure(&store, epic, OTHER).unwrap();
     let id = row_on(&store, epic, OTHER).id;
 
-    let why = start(&store, id).unwrap_err();
-    assert!(why.contains("cannot start or end it"), "{why}");
+    start(&store, id).expect("a start from another host");
 }
 
 #[test]
@@ -229,7 +213,7 @@ fn the_operators_restart_gives_a_down_orchestrator_a_fresh_restart() {
     let why = store
         .call("alice", |ctx| restart_orchestrator(ctx, id, OTHER.to_string()))
         .unwrap_err();
-    assert!(why.contains("cannot start or end it"), "{why}");
+    assert!(why.contains("already running"), "{why}");
 }
 
 #[test]
@@ -272,19 +256,16 @@ fn ending_a_session_that_is_not_running_is_refused() {
 }
 
 #[test]
-fn switching_off_removes_only_this_hosts_orchestrator() {
+fn switching_off_from_any_host_removes_the_epics_orchestrator() {
     let store = Store::new();
     let epic = orchestrated(&store);
     ensure(&store, epic, HOST).unwrap();
-    ensure(&store, epic, OTHER).unwrap();
 
     store
-        .call("alice", |ctx| switch_orchestrator_off(ctx, epic, HOST.into()))
+        .call("alice", |ctx| switch_orchestrator_off(ctx, epic, OTHER.into()))
         .expect("switch off");
 
-    let left = rows(&store, epic);
-    assert_eq!(left.len(), 1, "{left:?}");
-    assert_eq!(left[0].host, OTHER);
+    assert!(rows(&store, epic).is_empty());
 }
 
 #[test]
@@ -322,10 +303,7 @@ fn a_reparent_under_an_orchestrated_epic_removes_the_moved_epics_orchestrators()
         .expect("reparent");
 
     assert!(rows(&store, epic).is_empty());
-    assert!(
-        switch_on(&store, epic, OTHER),
-        "OTHER orchestrates nothing above, so its switch stays"
-    );
+    assert!(!switch_on(&store, epic, HOST), "top covers it now");
 }
 
 fn switch_on(store: &Store, epic: i64, host: &str) -> bool {

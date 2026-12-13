@@ -124,7 +124,7 @@ impl EpicContext {
         })
     }
 
-    /// This machine's orchestrator of the epic that covers `epic`. A switch
+    /// The orchestrator of the epic that covers `epic`. A switch
     /// this board cannot decode answers `None` with a warning: the agent then
     /// asks the operator, as it would without an orchestrator, and the board
     /// shows the unreadable row. Rows that are not complete name no
@@ -133,7 +133,7 @@ impl EpicContext {
         epic: &crate::models::Epic,
         db: &dyn store::TaskReadStore,
     ) -> Result<Option<String>, store::RowsIncomplete> {
-        match store::covering_orchestrator_on(db, epic.id, db.host_id()).await {
+        match store::covering_orchestrator(db, epic.id).await {
             Ok(found) => Ok(found.map(|o| o.name)),
             Err(e) if store::is_rows_incomplete(&e) => Err(store::RowsIncomplete),
             Err(e) => {

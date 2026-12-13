@@ -226,7 +226,7 @@ impl MemoryReducerCaller {
         let Some(row) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} no longer exists"));
         };
-        module::check_dispatch_request(&*tables, &row, requester, origin, &self.now())?;
+        module::check_dispatch_request(&*tables, &row, origin, &self.now())?;
         let mode = module::choose_dispatch_mode(&row, mode)?;
         let id = self.create_dispatch_request_body(tables, row, requester, mode, origin, actor)?;
         Ok(vec![id])

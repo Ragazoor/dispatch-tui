@@ -875,11 +875,10 @@ pub struct Membership {
 }
 
 /// DEAD TABLE: the one switch per epic a store held before orchestration
-/// became per machine (`orchestrators.allium`, O20). The first connection
-/// after the upgrade moves its rows to [`HostOrchestration`] and empties it
-/// (`orchestration.rs: move_switches_to_machines`); nothing else reads or
-/// writes it. Kept because SpacetimeDB drops a table only while it is empty,
-/// and this one still holds rows when the new module is published.
+/// became per machine. A one-time move, since removed, emptied it into
+/// [`HostOrchestration`]; nothing reads or writes it. Kept because
+/// SpacetimeDB drops a table only while it is empty, and a store may still
+/// hold rows when the new module is published.
 #[spacetimedb::table(accessor = epic_orchestrations)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct EpicOrchestration {
@@ -891,9 +890,8 @@ pub struct EpicOrchestration {
     pub switched_on_at: String,
 }
 
-/// The orchestrator switch on an epic, on one machine (`core.allium:
-/// EpicOrchestration`; `orchestrators.allium`, O20). One row per epic and
-/// host (`OneOrchestrationPerEpicAndHost`). Not in the snapshot
+/// The orchestrator switch on an epic (`core.allium: EpicOrchestration`).
+/// One row per epic (`OneOrchestrationPerEpic`). Not in the snapshot
 /// (`spacetime-seed.allium`).
 #[spacetimedb::table(accessor = host_orchestrations)]
 #[derive(Clone, Debug, PartialEq)]
@@ -903,6 +901,7 @@ pub struct HostOrchestration {
     pub id: i64,
     #[index(btree)]
     pub epic_id: i64,
+    /// The host the switch-on named. Written, never compared, for an epic's orchestration (ADR 0007).
     pub host: String,
     pub start_rule: String,
     /// 0 follows the default limit.
@@ -910,9 +909,10 @@ pub struct HostOrchestration {
     pub switched_on_at: String,
 }
 
-/// An orchestrated epic's orchestrator on one machine (`core.allium:
-/// Orchestrator`). Not in the snapshot (`spacetime-seed.allium`). Every
-/// optional column is `""` for absent, as on [`Agent`].
+/// An orchestrated epic's orchestrator (`core.allium: Orchestrator`), one
+/// per epic (`OneOrchestratorPerEpic`). Not in the snapshot
+/// (`spacetime-seed.allium`). Every optional column is `""` for absent, as
+/// on [`Agent`].
 #[spacetimedb::table(accessor = orchestrators)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Orchestrator {
@@ -921,6 +921,7 @@ pub struct Orchestrator {
     pub id: i64,
     #[index(btree)]
     pub epic_id: i64,
+    /// The host its first ensure named. Written, never compared, for an epic's orchestration (ADR 0007).
     pub host: String,
     /// Unique across this table, and no agent row holds it either
     /// (`OrchestratorNamesAreUnique`).
@@ -949,6 +950,7 @@ pub struct OrchestratorLogEntry {
     pub id: i64,
     #[index(btree)]
     pub epic_id: i64,
+    /// The host of the orchestrator or switch that wrote it. Written, never compared, for an epic's orchestration (ADR 0007).
     pub host: String,
     pub at: String,
     pub kind: String,
@@ -1014,9 +1016,8 @@ pub struct EpicNote {
     pub text: String,
     pub done: bool,
     pub written_at: String,
-    /// The machine whose orchestrator keeps it (O20). `""` only on a row
-    /// written before O20 and not yet moved by
-    /// `orchestration.rs: move_switches_to_machines`.
+    /// The host of the orchestrator that wrote it; `""` on a row older than
+    /// per-machine notes. Written, never compared, for an epic's orchestration (ADR 0007).
     #[default("")]
     pub host: String,
 }
@@ -1033,6 +1034,8 @@ pub struct WaitingItem {
     pub id: i64,
     #[index(btree)]
     pub epic_id: i64,
+    /// The host of the orchestrator that raised it. Written, never compared, for an epic's orchestration (ADR 0007). The board
+    /// orchestrator's own items (`epic_id` `0`) are still read by host.
     pub host: String,
     #[index(btree)]
     pub task_id: i64,

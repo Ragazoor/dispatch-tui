@@ -18,8 +18,6 @@ pub(in crate::tui) struct BoardView<'a> {
     pub(in crate::tui) folds: &'a SectionFoldState,
     pub(in crate::tui) epic_folds: &'a EpicFoldState,
     pub(in crate::tui) layout: &'a LayoutCache,
-    /// This machine's host id, which the orchestrator view's cards are for.
-    pub(in crate::tui) local_host: Option<&'a str>,
 }
 
 impl App {
@@ -32,7 +30,6 @@ impl App {
             folds: &self.folds,
             epic_folds: &self.epic_folds,
             layout: &self.layout,
-            local_host: self.local_host_id.as_deref(),
         }
     }
 }
@@ -94,7 +91,6 @@ impl<'a> BoardView<'a> {
             return vec![];
         }
         let board = &self.board.orchestration;
-        let host = self.local_host.unwrap_or_default();
         let hidden = pass.hidden_epics(self);
         let index = (!self.search.query.is_empty()).then(|| self.epic_search_index());
         let children = crate::models::build_children_map(&self.board.epics);
@@ -119,11 +115,8 @@ impl<'a> BoardView<'a> {
                         .flatten()
                         .copied()
                         .collect();
-                let column = crate::models::orchestrator_column(
-                    board.has_waiting_items(e.id),
-                    &subtree,
-                    host,
-                );
+                let column =
+                    crate::models::orchestrator_column(board.has_waiting_items(e.id), &subtree);
                 (e, column)
             })
             .collect();

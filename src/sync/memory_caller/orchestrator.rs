@@ -33,11 +33,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_start_orchestrator_session(
         &self,
         id: i64,
-        host: String,
+        _host: String,
         resumed: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_start_orchestrator_session(&*tables, id, &host) {
+        match module::check_start_orchestrator_session(&*tables, id) {
             Ok(row) => {
                 self.insert_log_entry(
                     &mut tables,
@@ -57,11 +57,11 @@ impl MemoryReducerCaller {
     pub(super) fn apply_end_orchestrator_session(
         &self,
         id: i64,
-        host: String,
+        _host: String,
         died: bool,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_end_orchestrator_session(&*tables, id, &host, died) {
+        match module::check_end_orchestrator_session(&*tables, id, died) {
             Ok(row) => {
                 self.insert_log_entry(
                     &mut tables,
@@ -95,10 +95,10 @@ impl MemoryReducerCaller {
     pub(super) fn apply_restart_orchestrator(
         &self,
         id: i64,
-        host: String,
+        _host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_restart_orchestrator(&*tables, id, &host) {
+        match module::check_restart_orchestrator(&*tables, id) {
             Ok(row) => {
                 self.write_orchestrator(&mut tables, row);
                 Ok(ReducerOutcome::Applied(vec![]))
@@ -114,11 +114,11 @@ impl MemoryReducerCaller {
 
     /// Mirrors the module's `delete_orchestrators_of`, called with the
     /// switch's delete.
-    pub(super) fn delete_orchestrators_of(&self, tables: &mut Tables, epic_id: i64, host: &str) {
+    pub(super) fn delete_orchestrators_of(&self, tables: &mut Tables, epic_id: i64) {
         let ids: Vec<i64> = tables
             .orchestrators
             .values()
-            .filter(|o| o.epic_id == epic_id && o.host == host)
+            .filter(|o| o.epic_id == epic_id)
             .map(|o| o.id)
             .collect();
         for id in ids {

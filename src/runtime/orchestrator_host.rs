@@ -141,7 +141,6 @@ fn epics_with_open_work(epics: &[Epic], tasks: &[Task]) -> HashSet<EpicId> {
     reason = "a pure planner: every input is one table or set it reads, and a bundle struct would only rename them"
 )]
 pub(super) fn plan_orchestrators(
-    host: &str,
     epics: &[Epic],
     orchestrations: &[EpicOrchestration],
     tasks: &[Task],
@@ -152,18 +151,15 @@ pub(super) fn plan_orchestrators(
     hidden: &HashSet<EpicId>,
 ) -> Vec<OrchestratorAction> {
     let open = epics_with_open_work(epics, tasks);
-    let needs =
-        |epic: EpicId| crate::models::needs_session(open.contains(&epic), items, epic, host);
+    let needs = |epic: EpicId| crate::models::needs_session(open.contains(&epic), items, epic);
     let mut actions = Vec::new();
     for on in orchestrations {
-        let has_row = orchestrators
-            .iter()
-            .any(|o| o.epic_id == on.epic_id && o.host == host);
+        let has_row = orchestrators.iter().any(|o| o.epic_id == on.epic_id);
         if !has_row && needs(on.epic_id) {
             actions.push(OrchestratorAction::Ensure(on.epic_id));
         }
     }
-    for o in orchestrators.iter().filter(|o| o.host == host) {
+    for o in orchestrators {
         let lost = match (&o.tmux_window, windows) {
             (Some(w), Some(names)) => !names.contains(w.as_str()),
             _ => false,
@@ -190,9 +186,7 @@ pub(super) fn plan_orchestrators(
         }
     }
     for (epic, window) in seen_here {
-        let still_here = orchestrators
-            .iter()
-            .any(|o| o.host == host && o.epic_id == *epic);
+        let still_here = orchestrators.iter().any(|o| o.epic_id == *epic);
         if !still_here {
             // The window the row recorded: one opened under an older name
             // keeps it.
@@ -432,13 +426,11 @@ impl OrchestratorHost {
         let hidden = crate::models::hidden_epic_closure(&listed, epics);
         let mine: BTreeMap<EpicId, Option<TmuxWindow>> = orchestrators
             .iter()
-            .filter(|o| o.host == host)
             .map(|o| (o.epic_id, o.tmux_window.clone()))
             .collect();
         let seen_here = std::mem::replace(&mut *self.seen_here.lock_unpoisoned(), mine);
         self.tick_board(&snapshot, &hidden).await;
-        let here = orchestrators.iter().any(|o| o.host == host);
-        if orchestrations.is_empty() && !here && seen_here.is_empty() {
+        if orchestrations.is_empty() && orchestrators.is_empty() && seen_here.is_empty() {
             self.report_not_started(epics, &hidden);
             return;
         }
@@ -453,7 +445,6 @@ impl OrchestratorHost {
             }
         };
         let actions = plan_orchestrators(
-            &host,
             epics,
             orchestrations,
             tasks,
@@ -493,10 +484,10 @@ impl OrchestratorHost {
         }
         let live: Vec<&Orchestrator> = orchestrators
             .iter()
-            .filter(|o| o.host == host && o.is_live() && !acted_on.contains(&o.epic_id))
+            .filter(|o| o.is_live() && !acted_on.contains(&o.epic_id))
             .collect();
         if !live.is_empty() {
-            self.wake_live(&host, &live, &snapshot, now).await;
+            self.wake_live(&live, &snapshot, now).await;
         }
         self.report_not_started(epics, &hidden);
     }
@@ -579,10 +570,9 @@ impl OrchestratorHost {
         }
     }
 
-    /// `WakeTheOrchestrator` for this machine's live orchestrators.
+    /// `WakeTheOrchestrator` for the live orchestrators.
     async fn wake_live(
         &self,
-        host: &str,
         live: &[&Orchestrator],
         snapshot: &store::OrchestratorTickInputs,
         now: chrono::DateTime<chrono::Utc>,
@@ -625,17 +615,17 @@ impl OrchestratorHost {
                 requests,
                 changes: &changes,
             };
-            let current = wake::subtree(host, &reads);
+            let current = wake::subtree(&reads);
             let (events, woken) = {
                 let mut states = self.wake_states();
                 let state = states.entry(o.epic_id).or_default();
                 let mut events = match &state.seen {
-                    Some(prev) => wake::changes(host, prev, &current, &reads),
+                    Some(prev) => wake::changes(prev, &current, &reads),
                     None if state.started_here => Vec::new(),
                     None => vec![wake::restart_event()],
                 };
                 let mut woken = state.woken.clone();
-                events.extend(wake::due(host, &reads, now, &mut woken));
+                events.extend(wake::due(&reads, now, &mut woken));
                 (events, woken)
             };
             let seen = Seen { current, woken };
@@ -795,12 +785,10 @@ impl OrchestratorHost {
             OrchestratorAction::GiveUp(o) => {
                 // The store raises the item once per bout, and again if it was
                 // resolved meanwhile; a tick that already holds it asks nothing.
-                let held = snapshot.items.iter().any(|i| {
-                    i.epic_id == Some(o.epic_id)
-                        && i.host == host
-                        && i.task_id.is_none()
-                        && i.is_open()
-                });
+                let held = snapshot
+                    .items
+                    .iter()
+                    .any(|i| i.epic_id == Some(o.epic_id) && i.task_id.is_none() && i.is_open());
                 if held {
                     return;
                 }
@@ -1092,7 +1080,6 @@ mod tests {
     ) -> Vec<OrchestratorAction> {
         let hidden: HashSet<EpicId> = hidden.iter().map(|&e| EpicId(e)).collect();
         plan_orchestrators(
-            HOST,
             epics,
             switches,
             tasks,
@@ -1174,18 +1161,28 @@ mod tests {
     }
 
     #[test]
-    fn another_hosts_item_or_a_resolved_one_does_not_keep_the_session() {
+    fn another_epics_item_or_a_resolved_one_does_not_keep_the_session() {
         let epics = [EpicBuilder::new(1).build()];
         let tasks = [task(10, 1, TaskStatus::Done)];
         let mut resolved = item(1, HOST, None);
         resolved.resolved_at = Some(chrono::Utc::now());
         let rows = [live(row(5, 1, HOST))];
 
-        for items in [
-            vec![item(1, "host-b", None)],
-            vec![resolved],
-            vec![item(2, HOST, None)],
-        ] {
+        let kept = plan_full(
+            &epics,
+            &[switch(1)],
+            &tasks,
+            &[item(1, "host-b", None)],
+            &rows,
+            Some(&windows(&["o5"])),
+            &[],
+        );
+        assert_eq!(
+            kept,
+            vec![],
+            "an open item keeps it, whatever host it names"
+        );
+        for items in [vec![resolved], vec![item(2, HOST, None)]] {
             let actions = plan_full(
                 &epics,
                 &[switch(1)],
@@ -1327,18 +1324,11 @@ mod tests {
     }
 
     #[test]
-    fn an_orchestrated_epic_with_open_work_gets_a_row_here() {
+    fn an_orchestrated_epic_with_open_work_gets_a_row() {
         let epics = [EpicBuilder::new(1).build()];
         let tasks = [task(10, 1, TaskStatus::Backlog)];
-        let other_host = [row(5, 1, "host-b")];
 
-        let actions = plan(
-            &epics,
-            &[switch(1)],
-            &tasks,
-            &other_host,
-            Some(&windows(&[])),
-        );
+        let actions = plan(&epics, &[switch(1)], &tasks, &[], Some(&windows(&[])));
 
         assert_eq!(actions, vec![Ensure(EpicId(1))]);
     }
@@ -1450,10 +1440,10 @@ mod tests {
     }
 
     #[test]
-    fn another_hosts_rows_are_not_this_boards() {
+    fn a_row_naming_another_host_is_this_boards() {
         let epics = [EpicBuilder::new(1).build()];
         let tasks = [task(10, 1, TaskStatus::Backlog)];
-        let rows = [row(5, 1, HOST), live(row(6, 1, "host-b"))];
+        let rows = [row(6, 1, "host-b")];
 
         let actions = plan(&epics, &[switch(1)], &tasks, &rows, Some(&windows(&[])));
 
@@ -1469,7 +1459,6 @@ mod tests {
         let seen = BTreeMap::from([(EpicId(1), None), (EpicId(7), None)]);
 
         let actions = plan_orchestrators(
-            HOST,
             &epics,
             &[switch(1)],
             &tasks,
@@ -1494,7 +1483,6 @@ mod tests {
         let seen = BTreeMap::from([(EpicId(7), Some(test_tmux_window("orch-7")))]);
 
         let actions = plan_orchestrators(
-            HOST,
             &[],
             &[],
             &[],
@@ -2684,15 +2672,14 @@ mod tests {
     async fn a_review_reminder_that_could_not_be_sent_is_sent_later() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, _, row, host, mut heard) = reviewed_epic_host(tmp.path()).await;
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
         let reads = snapshot(&db).await;
         let later = chrono::Utc::now() + chrono::Duration::hours(25);
 
-        host.wake_live(&host_id, &[&row], &reads, later).await;
+        host.wake_live(&[&row], &reads, later).await;
         assert_eq!(errors(&mut heard).len(), 1);
 
         let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
-        host.wake_live(&host_id, &[&row], &reads, later).await;
+        host.wake_live(&[&row], &reads, later).await;
 
         let woken = received(&orchestrator_inbox);
         assert!(
@@ -3070,31 +3057,20 @@ mod tests {
     async fn a_held_wake_is_sent_again_only_after_the_retry_wait() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, _, row, host, mut heard) = reviewed_epic_host(tmp.path()).await;
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
         let parked = fake::holding_session(&tmp.path().join("sessions"), &row.name);
         let reads = snapshot(&db).await;
         let due = chrono::Utc::now() + chrono::Duration::hours(25);
 
-        host.wake_live(&host_id, &[&row], &reads, due).await;
+        host.wake_live(&[&row], &reads, due).await;
         assert_eq!(received(&parked).len(), 1);
         assert!(errors(&mut heard).iter().any(|e| e.contains("held")));
 
-        host.wake_live(
-            &host_id,
-            &[&row],
-            &reads,
-            due + chrono::Duration::minutes(4),
-        )
-        .await;
+        host.wake_live(&[&row], &reads, due + chrono::Duration::minutes(4))
+            .await;
         assert!(received(&parked).is_empty(), "no copy inside the wait");
 
-        host.wake_live(
-            &host_id,
-            &[&row],
-            &reads,
-            due + chrono::Duration::minutes(5),
-        )
-        .await;
+        host.wake_live(&[&row], &reads, due + chrono::Duration::minutes(5))
+            .await;
         let again = received(&parked);
         assert_eq!(again.len(), 1, "{again:?}");
         assert!(again[0].contains("has waited in review"), "{again:?}");
@@ -3107,27 +3083,21 @@ mod tests {
     async fn a_held_line_whose_resend_fails_keeps_its_wait() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, epic, row, host, _heard) = reviewed_epic_host(tmp.path()).await;
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
         let reads = snapshot(&db).await;
         let due = chrono::Utc::now() + chrono::Duration::hours(25);
         let sessions = tmp.path().join("sessions");
         let parked = fake::holding_session(&sessions, &row.name);
-        host.wake_live(&host_id, &[&row], &reads, due).await;
+        host.wake_live(&[&row], &reads, due).await;
         assert_eq!(received(&parked).len(), 1);
         std::fs::remove_dir_all(&sessions).unwrap();
 
         let retry = due + chrono::Duration::minutes(5);
-        host.wake_live(&host_id, &[&row], &reads, retry).await;
+        host.wake_live(&[&row], &reads, retry).await;
 
         assert!(host.wake_states()[&epic].held.is_some());
         let parked = fake::holding_session(&sessions, &row.name);
-        host.wake_live(
-            &host_id,
-            &[&row],
-            &reads,
-            retry + chrono::Duration::minutes(1),
-        )
-        .await;
+        host.wake_live(&[&row], &reads, retry + chrono::Duration::minutes(1))
+            .await;
         assert!(
             received(&parked).is_empty(),
             "the failed resend started the wait again"
@@ -3140,14 +3110,11 @@ mod tests {
     async fn a_held_wake_with_new_events_is_sent_at_once() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, epic, row, host, _heard) = reviewed_epic_host(tmp.path()).await;
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
         let parked = fake::holding_session(&tmp.path().join("sessions"), &row.name);
         let now = chrono::Utc::now();
-        host.wake_live(&host_id, &[&row], &snapshot(&db).await, now)
-            .await;
+        host.wake_live(&[&row], &snapshot(&db).await, now).await;
         let due = now + chrono::Duration::hours(25);
-        host.wake_live(&host_id, &[&row], &snapshot(&db).await, due)
-            .await;
+        host.wake_live(&[&row], &snapshot(&db).await, due).await;
         assert_eq!(received(&parked).len(), 1);
 
         let added = db
@@ -3161,7 +3128,6 @@ mod tests {
             .await
             .unwrap();
         host.wake_live(
-            &host_id,
             &[&row],
             &snapshot(&db).await,
             due + chrono::Duration::minutes(1),
@@ -3180,7 +3146,6 @@ mod tests {
     async fn a_connection_lost_mid_tick_sends_no_false_wake() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, epic, row, host, _heard) = reviewed_epic_host(tmp.path()).await;
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
         let marked = db
             .create_task(
                 crate::models::CreateTaskRequest {
@@ -3197,10 +3162,10 @@ mod tests {
         let orchestrator_inbox = inbox(&tmp.path().join("sessions"), &row.name);
         let reads = snapshot(&db).await;
         let now = chrono::Utc::now();
-        host.wake_live(&host_id, &[&row], &reads, now).await;
+        host.wake_live(&[&row], &reads, now).await;
 
         db.lose_the_connection();
-        host.wake_live(&host_id, &[&row], &reads, now).await;
+        host.wake_live(&[&row], &reads, now).await;
 
         assert!(received(&orchestrator_inbox).is_empty());
     }
@@ -3313,32 +3278,21 @@ mod tests {
     async fn an_unanswered_wake_is_sent_again_after_the_retry_wait() {
         let tmp = tempfile::tempdir().unwrap();
         let (db, epic, row, host, mut heard) = reviewed_epic_host(tmp.path()).await;
-        let host_id = crate::store::HostStore::host_id(&*db).to_string();
         let silent = fake::silent_session(&tmp.path().join("sessions"), &row.name);
         let reads = snapshot(&db).await;
         let due = chrono::Utc::now() + chrono::Duration::hours(25);
 
-        host.wake_live(&host_id, &[&row], &reads, due).await;
+        host.wake_live(&[&row], &reads, due).await;
         assert_eq!(received(&silent).len(), 1);
         assert!(errors(&mut heard).iter().any(|e| e.contains("no answer")));
         assert!(host.wake_states()[&epic].held.is_some());
 
-        host.wake_live(
-            &host_id,
-            &[&row],
-            &reads,
-            due + chrono::Duration::minutes(4),
-        )
-        .await;
+        host.wake_live(&[&row], &reads, due + chrono::Duration::minutes(4))
+            .await;
         assert!(received(&silent).is_empty(), "no copy inside the wait");
 
-        host.wake_live(
-            &host_id,
-            &[&row],
-            &reads,
-            due + chrono::Duration::minutes(5),
-        )
-        .await;
+        host.wake_live(&[&row], &reads, due + chrono::Duration::minutes(5))
+            .await;
         let again = received(&silent);
         assert_eq!(again.len(), 1, "{again:?}");
         assert!(again[0].contains("has waited in review"), "{again:?}");

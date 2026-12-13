@@ -165,7 +165,7 @@ pub fn check_board_switch_off(
     reason: &str,
 ) -> Result<BoardSwitchWrite, String> {
     let reason = reason_of(reason)?;
-    let switch = check_switch_orchestrator_off(r, epic_id, host)?;
+    let switch = check_switch_orchestrator_off(r, epic_id)?;
     let epic = r
         .epic(epic_id)
         .ok_or_else(|| format!("epic {epic_id} does not exist"))?;
@@ -224,7 +224,7 @@ pub fn check_board_restart_orchestrator(
     id: i64,
     host: &str,
 ) -> Result<(Orchestrator, BoardLogEntry), String> {
-    let row = own_orchestrator(r, id, host)?;
+    let row = own_orchestrator(r, id)?;
     if !row.tmux_window.is_empty() {
         return Err(format!(
             "the orchestrator of epic {} is running",
@@ -261,7 +261,6 @@ pub fn check_board_restart_orchestrator(
 pub fn check_board_resolve_down_item(
     r: &impl StoreReads,
     id: i64,
-    host: &str,
 ) -> Result<(WaitingItem, Orchestrator), String> {
     let item = check_resolve_waiting_item(r, id)?;
     if item.epic_id == 0 || item.task_id != 0 || item.about != DOWN_ABOUT {
@@ -272,9 +271,8 @@ pub fn check_board_resolve_down_item(
     let o = r
         .orchestrators_of_epic(item.epic_id)
         .into_iter()
-        .find(|o| o.host == item.host)
+        .min_by_key(|o| o.id)
         .ok_or_else(|| format!("epic {} has no orchestrator for item {id}", item.epic_id))?;
-    let o = own_orchestrator(r, o.id, host)?;
     if !o.board_restarted {
         return Err(format!(
             "you did not restart the orchestrator of epic {}: its orchestrator or the operator resolves item {id}",
@@ -365,7 +363,8 @@ pub fn board_restart_orchestrator(ctx: &ReducerContext, id: i64, host: String) -
 
 #[spacetimedb::reducer]
 pub fn board_resolve_down_item(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    let (item, row) = check_board_resolve_down_item(ctx, id, &host)?;
+    let _ = host;
+    let (item, row) = check_board_resolve_down_item(ctx, id)?;
     ctx.db.waiting_items().id().update(WaitingItem {
         resolved_at: now(ctx),
         ..item

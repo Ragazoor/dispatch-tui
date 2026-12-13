@@ -4,7 +4,7 @@ use super::*;
 const HOST: &str = "host-a";
 
 fn switched(rows: &SharedRows, epic: EpicId) -> bool {
-    rows.epic_orchestration(epic, HOST).is_some()
+    rows.epic_orchestration(epic).is_some()
 }
 
 fn log_of(rows: &SharedRows) -> Vec<(String, i64, String)> {

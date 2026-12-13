@@ -337,13 +337,12 @@ impl App {
             .filter(|t| crate::models::task_hidden_by_epics(&newly, t) && t.tmux_window.is_some())
             .map(|t| t.id)
             .collect();
-        let local = self.local_host_id();
         let paused = self
             .board
             .orchestration
             .orchestrators
             .iter()
-            .filter(|o| Some(o.host.as_str()) == local && o.is_live() && newly.contains(&o.epic_id))
+            .filter(|o| o.is_live() && newly.contains(&o.epic_id))
             .count();
         let orchestrators = |n: usize| format!("{n} orchestrator{}", if n == 1 { "" } else { "s" });
         if detachable.is_empty() {

@@ -19,16 +19,15 @@ pub(super) struct OrchestratorSummary<'a> {
     pub(super) state: &'static str,
     /// The epic's subtree tasks.
     pub(super) subtree: Vec<&'a Task>,
-    /// The subtree tasks that hold one of this machine's slots.
+    /// The subtree tasks that hold one of the epic's slots.
     pub(super) running: usize,
     /// The open items that wait for the operator.
     pub(super) waiting: usize,
 }
 
 pub(super) fn orchestrator_summary(app: &App, epic: EpicId) -> OrchestratorSummary<'_> {
-    let host = app.local_host_id.as_deref().unwrap_or_default();
     let subtree = crate::models::subtree_tasks(epic, &app.board.epics, &app.board.tasks);
-    let orchestrator = app.board.orchestration.orchestrator_on(epic, host);
+    let orchestrator = app.board.orchestration.orchestrator_of(epic);
     let hidden =
         crate::models::hiding_epic(&app.filter.hidden_epics, &app.board.epics, epic).is_some();
     let state = orchestrator.map_or("resting", |o| {
@@ -36,7 +35,7 @@ pub(super) fn orchestrator_summary(app: &App, epic: EpicId) -> OrchestratorSumma
     });
     let running = subtree
         .iter()
-        .filter(|t| crate::models::runs_here(t, host))
+        .filter(|t| crate::models::runs_here(t))
         .count();
     OrchestratorSummary {
         orchestrator,

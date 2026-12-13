@@ -15,7 +15,7 @@ pub(in crate::tui) const OPEN_ORCHESTRATOR_NOWHERE: &str =
 
 impl App {
     /// The board reload's orchestrators. An item that opened since the last
-    /// reload notifies on its own machine's board, once (`EachOnItsOwnMachine`);
+    /// reload notifies on the board, once (`EachItemNotifiesOnce`);
     /// the first reload's open items are the baseline.
     pub(in crate::tui) fn handle_orchestration_refreshed(
         &mut self,
@@ -38,7 +38,6 @@ impl App {
                     .open_items
                     .iter()
                     .filter(|i| i.notified_at.is_some() && seen.insert(i.id))
-                    .filter(|i| Some(&i.host) == self.local_host_id.as_ref())
                     .cloned()
                     .collect();
                 if self.notifications_enabled {
@@ -219,16 +218,9 @@ impl App {
             },
         };
         let title = self.board.epic_label(target);
-        let Some(host) = self.local_host_id.clone() else {
-            self.status.set(format!(
-                "Cannot open the orchestrator of {title}: this machine's host id is not known yet"
-            ));
-            return vec![];
-        };
-        let Some(o) = self.board.orchestration.orchestrator_on(target, &host) else {
-            self.status.set(format!(
-                "The orchestrator of {title} has not started on this machine yet"
-            ));
+        let Some(o) = self.board.orchestration.orchestrator_of(target) else {
+            self.status
+                .set(format!("The orchestrator of {title} has not started yet"));
             return vec![];
         };
         if let Some(window) = o.tmux_window.clone() {
@@ -238,10 +230,9 @@ impl App {
             self.has_open_work(target),
             &self.board.orchestration.open_items,
             target,
-            &host,
         ) {
             self.status.set(format!(
-                "{title} has no open work and no open item of this machine, so its orchestrator rests"
+                "{title} has no open work and no open item, so its orchestrator rests"
             ));
             return vec![];
         }

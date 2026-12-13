@@ -248,18 +248,11 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn orchestrator_log_of_epic(&self, epic: EpicId) -> Vec<OrchestratorLogEntry> {
-        self.log_where(|e| e.epic_id == epic.0 && e.host == self.host)
-    }
-
-    async fn orchestrator_log_of_epic_on_every_machine(
-        &self,
-        epic: EpicId,
-    ) -> Vec<OrchestratorLogEntry> {
         self.log_where(|e| e.epic_id == epic.0)
     }
 
     async fn orchestrator_log_of_task(&self, task: TaskId) -> Vec<OrchestratorLogEntry> {
-        self.log_where(|e| e.task_id == task.0 && e.host == self.host)
+        self.log_where(|e| e.task_id == task.0)
     }
 
     async fn task_changes_of(&self, tasks: &[TaskId]) -> Vec<crate::models::TaskChange> {
@@ -271,23 +264,11 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn list_epic_notes(&self) -> Vec<EpicNote> {
-        let mine = self
-            .rows
-            .epic_notes()
-            .into_iter()
-            .filter(|n| n.host == self.host)
-            .collect();
-        decoded(mine, crate::sync::decode::epic_note)
+        decoded(self.rows.epic_notes(), crate::sync::decode::epic_note)
     }
 
     async fn list_waiting_items(&self) -> Vec<WaitingItem> {
-        let mine = self
-            .rows
-            .waiting_items()
-            .into_iter()
-            .filter(|i| i.host == self.host)
-            .collect();
-        decoded(mine, crate::sync::decode::waiting_item)
+        decoded(self.rows.waiting_items(), crate::sync::decode::waiting_item)
     }
 
     async fn record_orchestrator_answer(

@@ -363,19 +363,13 @@ pub fn stamp_rules_version_on_connect(ctx: &ReducerContext) {
     if previous < TASK_CHANGES_TRIM_RULES_VERSION {
         trim_every_tasks_changes(ctx);
     }
-    // Once, for the switches and notes shared by every machine before
-    // orchestration became per machine (`orchestrators.allium:
-    // SwitchesMoveToTheirMachines`).
-    if previous < PER_MACHINE_SWITCH_RULES_VERSION {
-        move_switches_to_machines(ctx);
-    }
     // Once, for the items answered and raised before an item said who
     // answered it and when it notified (`orchestrators.allium:
     // AnswersAndNotificationsBackfilled`).
     if previous < WAITING_ITEM_ANSWERERS_RULES_VERSION {
         backfill_answers_and_notifications(ctx);
     }
-    // Once, last, so it also sees the copies an older store's moves above
+    // Once, last, so it also sees what an older store's backfills above
     // just wrote (`orchestrators.allium: SecondMachinesLeftoversGo`).
     if previous < SECOND_MACHINE_CLEANUP_RULES_VERSION {
         remove_second_machines_leftovers(ctx);

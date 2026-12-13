@@ -139,9 +139,7 @@ pins_view_updates!(
         max_parallel: 0,
         switched_on_at: "2026-01-01 00:00:00.000".into(),
     },
-    |rows: &SharedRows| rows
-        .epic_orchestration(EpicId(3), "host-a")
-        .map(|o| o.start_rule)
+    |rows: &SharedRows| rows.epic_orchestration(EpicId(3)).map(|o| o.start_rule)
 );
 
 pins_view_updates!(

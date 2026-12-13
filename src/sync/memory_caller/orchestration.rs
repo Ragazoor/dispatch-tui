@@ -51,7 +51,6 @@ impl MemoryReducerCaller {
         let row = match module::check_change_orchestrator_settings(
             &*tables,
             epic.0,
-            &host,
             start_rule.as_deref(),
             max_parallel,
         ) {
@@ -71,7 +70,7 @@ impl MemoryReducerCaller {
         if let Err(why) = module::check_host(&host) {
             return Ok(ReducerOutcome::Refused(why));
         }
-        let row = match module::check_switch_orchestrator_off(&*tables, epic.0, &host) {
+        let row = match module::check_switch_orchestrator_off(&*tables, epic.0) {
             Ok(row) => row,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
@@ -161,11 +160,11 @@ impl MemoryReducerCaller {
         tables: &mut Tables,
         switch: &module::HostOrchestration,
     ) {
-        self.resolve_items_of_epic_on(tables, switch.epic_id, &switch.host);
+        self.resolve_items_of_epic(tables, switch.epic_id);
         if tables.epic_orchestrations.remove(&switch.id).is_some() {
             self.rows.remove_epic_orchestration(switch.id);
         }
-        self.delete_orchestrators_of(tables, switch.epic_id, &switch.host);
+        self.delete_orchestrators_of(tables, switch.epic_id);
     }
 
     /// Mirrors the module's `delete_orchestrations_of_epic`.

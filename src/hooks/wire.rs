@@ -227,8 +227,8 @@ pub struct PaneView {
     /// agent under either agents filter.
     #[serde(default)]
     pub hidden_detached_agents: usize,
-    /// This machine's live orchestrators the epic hide-list admits
-    /// (`OrchestratorsAreThisMachinesLiveOnes`). Empty from a board that
+    /// The live orchestrators the epic hide-list admits
+    /// (`OrchestratorsAreTheLiveOnes`). Empty from a board that
     /// predates them, and ignored by a pane that does.
     #[serde(default)]
     pub orchestrators: Vec<PaneOrchestrator>,

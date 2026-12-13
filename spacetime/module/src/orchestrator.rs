@@ -1,10 +1,10 @@
-//! An orchestrated epic's orchestrator on one machine (`core.allium:
+//! An orchestrated epic's orchestrator (`core.allium:
 //! Orchestrator`; `orchestrators.allium: BoardRunsItsOrchestrators`,
 //! `OrchestratorWindowGone`, `StartOrchestratorSession`,
 //! `OrchestratorTurnClearsTheRestartFlag`, `EndOrchestratorSession`).
 //!
-//! The store keeps the row and decides every change to it; the board on the
-//! row's host opens and closes the window. The checks are pure over
+//! The store keeps the row and decides every change to it; the board opens
+//! and closes the window. The checks are pure over
 //! [`StoreReads`], so `MemoryReducerCaller` calls the same functions.
 
 use super::*;
@@ -23,20 +23,21 @@ pub fn name_taken(r: &impl StoreReads, name: &str) -> bool {
         || r.board_orchestrator_named(name).is_some()
 }
 
-/// `BoardRunsItsOrchestrators`'s create: the row to insert for `epic_id` on
-/// `host`, its name picked from `seed`, or `None` when the pair has one
-/// (`OneOrchestratorPerEpicAndHost`). Its id is left for the store.
+/// `BoardRunsItsOrchestrators`'s create: the row to insert for `epic_id`,
+/// its name picked from `seed`, or `None` when the epic has one
+/// (`OneOrchestratorPerEpic`). Its id is left for the store; `host` is only
+/// written to its host column.
 pub fn check_ensure_orchestrator(
     r: &impl StoreReads,
     epic_id: i64,
     host: &str,
     seed: u64,
 ) -> Result<Option<Orchestrator>, String> {
-    if r.orchestration_of(epic_id, host).is_none() {
+    if r.orchestration_of(epic_id).is_none() {
         return Err(format!("epic {epic_id} has no orchestrator"));
     }
     check_host(host)?;
-    if r.orchestrators_of_epic(epic_id).iter().any(|o| o.host == host) {
+    if !r.orchestrators_of_epic(epic_id).is_empty() {
         return Ok(None);
     }
     Ok(Some(Orchestrator {
@@ -53,17 +54,9 @@ pub fn check_ensure_orchestrator(
     }))
 }
 
-pub(crate) fn own_orchestrator(r: &impl StoreReads, id: i64, host: &str) -> Result<Orchestrator, String> {
-    let row = r
-        .orchestrator(id)
-        .ok_or_else(|| format!("orchestrator {id} does not exist"))?;
-    if row.host != host {
-        return Err(format!(
-            "the orchestrator of epic {} runs on {}, so {host} cannot start or end it",
-            row.epic_id, row.host
-        ));
-    }
-    Ok(row)
+pub(crate) fn own_orchestrator(r: &impl StoreReads, id: i64) -> Result<Orchestrator, String> {
+    r.orchestrator(id)
+        .ok_or_else(|| format!("orchestrator {id} does not exist"))
 }
 
 /// `StartOrchestratorSession`: the row once its session has started in
@@ -71,9 +64,8 @@ pub(crate) fn own_orchestrator(r: &impl StoreReads, id: i64, host: &str) -> Resu
 pub fn check_start_orchestrator_session(
     r: &impl StoreReads,
     id: i64,
-    host: &str,
 ) -> Result<Orchestrator, String> {
-    let row = own_orchestrator(r, id, host)?;
+    let row = own_orchestrator(r, id)?;
     if !row.tmux_window.is_empty() {
         return Err(format!("the orchestrator of epic {} is already running", row.epic_id));
     }
@@ -114,10 +106,9 @@ pub fn end_entry_text(died: bool) -> &'static str {
 pub fn check_end_orchestrator_session(
     r: &impl StoreReads,
     id: i64,
-    host: &str,
     died: bool,
 ) -> Result<Orchestrator, String> {
-    let row = own_orchestrator(r, id, host)?;
+    let row = own_orchestrator(r, id)?;
     if row.tmux_window.is_empty() {
         return Err(format!("the orchestrator of epic {} is not running", row.epic_id));
     }
@@ -128,7 +119,7 @@ pub fn check_end_orchestrator_session(
     })
 }
 
-/// The orchestrator a turn is reported for, before the caller's host check.
+/// The orchestrator a turn is reported for.
 pub fn orchestrator_of_turn(r: &impl StoreReads, name: &str) -> Result<Orchestrator, String> {
     r.orchestrator_named(name)
         .ok_or_else(|| format!("no orchestrator is named {name}"))
@@ -152,9 +143,8 @@ pub fn check_orchestrator_turn(row: Orchestrator) -> Result<Orchestrator, String
 pub fn check_restart_orchestrator(
     r: &impl StoreReads,
     id: i64,
-    host: &str,
 ) -> Result<Orchestrator, String> {
-    let row = own_orchestrator(r, id, host)?;
+    let row = own_orchestrator(r, id)?;
     if !row.tmux_window.is_empty() {
         return Err(format!("the orchestrator of epic {} is already running", row.epic_id));
     }
@@ -165,16 +155,11 @@ pub fn check_restart_orchestrator(
     })
 }
 
-/// The orchestrators of the epics `who` holds, which include every one on
-/// a host they own.
+/// The orchestrators of the epics `who` holds.
 pub fn orchestrators_of_held(r: &impl StoreReads, who: &str) -> Vec<Orchestrator> {
-    orchestrations_of_held(r, who)
+    held_epics_of(r, who)
         .into_iter()
-        .flat_map(|o| {
-            r.orchestrators_of_epic(o.epic_id)
-                .into_iter()
-                .filter(move |row| row.host == o.host)
-        })
+        .flat_map(|e| r.orchestrators_of_epic(e.id))
         .collect()
 }
 
@@ -196,7 +181,8 @@ pub fn start_orchestrator_session(
     host: String,
     resumed: bool,
 ) -> Result<(), String> {
-    let row = check_start_orchestrator_session(ctx, id, &host)?;
+    let _ = host;
+    let row = check_start_orchestrator_session(ctx, id)?;
     insert_log_entry(ctx, session_entry(&row, start_entry_text(resumed)));
     ctx.db.orchestrators().id().update(Orchestrator {
         started_at: now(ctx),
@@ -212,7 +198,8 @@ pub fn end_orchestrator_session(
     host: String,
     died: bool,
 ) -> Result<(), String> {
-    let row = check_end_orchestrator_session(ctx, id, &host, died)?;
+    let _ = host;
+    let row = check_end_orchestrator_session(ctx, id, died)?;
     insert_log_entry(ctx, session_entry(&row, end_entry_text(died)));
     ctx.db.orchestrators().id().update(row);
     Ok(())
@@ -231,16 +218,15 @@ pub fn orchestrator_turn_completed(ctx: &ReducerContext, name: String) -> Result
 
 #[spacetimedb::reducer]
 pub fn restart_orchestrator(ctx: &ReducerContext, id: i64, host: String) -> Result<(), String> {
-    let row = check_restart_orchestrator(ctx, id, &host)?;
+    let _ = host;
+    let row = check_restart_orchestrator(ctx, id)?;
     ctx.db.orchestrators().id().update(row);
     Ok(())
 }
 
 /// Called with the switch's delete (`SwitchOrchestratorOff`).
-pub(crate) fn delete_orchestrators_of(ctx: &ReducerContext, epic_id: i64, host: &str) {
+pub(crate) fn delete_orchestrators_of(ctx: &ReducerContext, epic_id: i64) {
     for row in ctx.orchestrators_of_epic(epic_id) {
-        if row.host == host {
-            ctx.db.orchestrators().id().delete(row.id);
-        }
+        ctx.db.orchestrators().id().delete(row.id);
     }
 }

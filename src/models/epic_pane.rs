@@ -78,17 +78,13 @@ pub fn epic_pane_rows<'a>(
     rows
 }
 
-/// The Decisions view's items: `epic`'s unresolved items raised on `host`,
-/// those that wait for the operator first, then the answered ones, each part
-/// by when it was raised, then by id (`ItemsAreThisMachinesUnresolvedItems`).
-pub fn epic_pane_items<'a>(
-    epic: EpicId,
-    host: &str,
-    items: &'a [super::WaitingItem],
-) -> Vec<&'a super::WaitingItem> {
+/// The Decisions view's items: `epic`'s unresolved items, those that wait
+/// for the operator first, then the answered ones, each part by when it was
+/// raised, then by id (`ItemsAreTheEpicsUnresolvedItems`).
+pub fn epic_pane_items(epic: EpicId, items: &[super::WaitingItem]) -> Vec<&super::WaitingItem> {
     let mut listed: Vec<&super::WaitingItem> = items
         .iter()
-        .filter(|i| i.epic_id == Some(epic) && i.host == host && i.resolved_at.is_none())
+        .filter(|i| i.epic_id == Some(epic) && i.resolved_at.is_none())
         .collect();
     listed.sort_by_key(|i| (!i.waits_for_operator(), i.raised_at, i.id));
     listed
@@ -228,10 +224,11 @@ mod tests {
         }
     }
 
-    /// ItemsAreThisMachinesUnresolvedItems: this host's open items of the
-    /// epic, those that wait for the operator first, each part oldest first.
+    /// ItemsAreTheEpicsUnresolvedItems: the epic's open items, whatever host
+    /// they name, those that wait for the operator first, each part oldest
+    /// first.
     #[test]
-    fn the_decisions_list_is_this_hosts_open_items_waiting_first() {
+    fn the_decisions_list_is_the_epics_open_items_waiting_first() {
         let at = |secs| chrono::DateTime::from_timestamp(secs, 0).expect("a time");
         let mine = |id: i64, secs: i64| WaitingItem {
             id,
@@ -262,12 +259,12 @@ mod tests {
             },
         ];
 
-        let ids: Vec<i64> = epic_pane_items(EpicId(1), "here", &items)
+        let ids: Vec<i64> = epic_pane_items(EpicId(1), &items)
             .iter()
             .map(|i| i.id)
             .collect();
 
-        assert_eq!(ids, vec![3, 4, 2, 8, 1]);
+        assert_eq!(ids, vec![3, 4, 2, 7, 8, 1]);
     }
 
     fn listed(rows: &[EpicPaneRow<'_>]) -> Vec<(i64, EpicPaneStage)> {

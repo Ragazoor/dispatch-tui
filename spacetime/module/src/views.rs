@@ -47,17 +47,16 @@ pub trait StoreReads {
     fn links_of_package(&self, package_id: i64) -> Vec<WorkPackageLink>;
     fn agents_of(&self, task_id: i64) -> Vec<Agent>;
     fn dispatch_requests_of(&self, task_id: i64) -> Vec<DispatchRequest>;
-    /// The agents on one machine, whatever task they are about.
-    fn agents_on_host(&self, host: &str) -> Vec<Agent>;
     fn all_agents(&self) -> Vec<Agent>;
     fn all_dispatch_requests(&self) -> Vec<DispatchRequest>;
     fn all_session_requests(&self) -> Vec<SessionRequest>;
     fn all_feed_requests(&self) -> Vec<FeedRequest>;
     fn unseen_of(&self, subscriber: &str) -> Vec<UnseenTask>;
     fn bookmarks_of(&self, subscriber: &str) -> Vec<Bookmark>;
-    /// `host`'s switch of the epic (`orchestrators.allium: orchestration_of`).
-    fn orchestration_of(&self, epic_id: i64, host: &str) -> Option<HostOrchestration>;
-    /// Every machine's switch of the epic.
+    /// The epic's switch (`orchestrators.allium: orchestration_of`): the
+    /// lowest id when a store holds more than one.
+    fn orchestration_of(&self, epic_id: i64) -> Option<HostOrchestration>;
+    /// Every switch row of the epic.
     fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<HostOrchestration>;
     fn ready_mark_of(&self, task_id: i64) -> Option<ReadyMark>;
     fn changes_of_task(&self, task_id: i64) -> Vec<TaskChange>;
@@ -158,9 +157,6 @@ macro_rules! impl_store_reads {
                     .filter(&task_id)
                     .collect()
             }
-            fn agents_on_host(&self, host: &str) -> Vec<Agent> {
-                self.db.agents().host().filter(&host.to_string()).collect()
-            }
             fn all_agents(&self) -> Vec<Agent> {
                 self.db.agents().host().filter(EVERY_KEY).collect()
             }
@@ -187,12 +183,12 @@ macro_rules! impl_store_reads {
                     .filter(&subscriber.to_string())
                     .collect()
             }
-            fn orchestration_of(&self, epic_id: i64, host: &str) -> Option<HostOrchestration> {
+            fn orchestration_of(&self, epic_id: i64) -> Option<HostOrchestration> {
                 self.db
                     .host_orchestrations()
                     .epic_id()
                     .filter(epic_id)
-                    .find(|o| o.host == host)
+                    .min_by_key(|o| o.id)
             }
             fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<HostOrchestration> {
                 self.db.host_orchestrations().epic_id().filter(epic_id).collect()

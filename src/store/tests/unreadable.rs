@@ -48,7 +48,7 @@ async fn an_orchestrator_this_board_cannot_decode_is_an_error_not_absent() {
 async fn a_switch_this_board_cannot_decode_is_an_error_not_switched_off() {
     let db = in_memory_db().await;
     let (epic, _) = orchestrated(&db).await;
-    let mut row = db.rows.epic_orchestration(epic, db.host_id()).unwrap();
+    let mut row = db.rows.epic_orchestration(epic).unwrap();
     row.start_rule = "teleported".into();
     db.rows.upsert_epic_orchestration(&row);
 

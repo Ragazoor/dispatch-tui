@@ -56,7 +56,7 @@ pub struct OrchestratorLogEntry {
 pub struct EpicNote {
     pub id: i64,
     pub epic_id: EpicId,
-    /// The machine whose orchestrator keeps it (`orchestrators.allium`, O20).
+    /// Written, never compared (ADR 0007).
     pub host: String,
     pub text: String,
     pub done: bool,
@@ -190,7 +190,7 @@ pub const DEFAULT_ORCHESTRATOR_LIMIT: i64 = 3;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EpicOrchestration {
     pub epic_id: EpicId,
-    /// The machine whose switch this is (`orchestrators.allium`, O20).
+    /// Written, never compared (ADR 0007).
     pub host: String,
     pub start_rule: StartRule,
     /// `None` follows [`DEFAULT_ORCHESTRATOR_LIMIT`].
@@ -256,9 +256,9 @@ impl ReadyMark {
 /// of the board (`orchestrators.allium: OrchestratorInEpicView`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OrchestrationBoard {
-    /// This machine's (`orchestrators.allium`, O20).
+    /// One per orchestrated epic (`core.allium: OneOrchestrationPerEpic`).
     pub orchestrations: Vec<EpicOrchestration>,
-    /// Every machine's.
+    /// One per orchestrated epic.
     pub orchestrators: Vec<Orchestrator>,
     /// This machine's, oldest first.
     pub open_items: Vec<WaitingItem>,
@@ -290,11 +290,13 @@ impl OrchestrationBoard {
             .find_map(|id| self.orchestration_of(*id))
     }
 
-    /// `host`'s orchestrator of `epic`.
-    pub fn orchestrator_on(&self, epic: EpicId, host: &str) -> Option<&Orchestrator> {
+    /// The orchestrator of `epic`: the lowest id when the rows hold more
+    /// than one.
+    pub fn orchestrator_of(&self, epic: EpicId) -> Option<&Orchestrator> {
         self.orchestrators
             .iter()
-            .find(|o| o.epic_id == epic && o.host == host)
+            .filter(|o| o.epic_id == epic)
+            .min_by_key(|o| o.id)
     }
 
     pub fn ready_mark(&self, task: TaskId) -> Option<&ReadyMark> {
@@ -322,13 +324,11 @@ impl OrchestrationBoard {
     }
 }
 
-/// Whether `task` holds one of `host`'s slots: running there with an agent
+/// Whether `task` holds one of its epic's slots: running with an agent
 /// that is not detached (`orchestrators.allium: running_here`, as far as
 /// the board's rows show it).
-pub fn runs_here(task: &super::Task, host: &str) -> bool {
-    task.status == super::TaskStatus::Running
-        && task.host.as_deref() == Some(host)
-        && !task.is_detached()
+pub fn runs_here(task: &super::Task) -> bool {
+    task.status == super::TaskStatus::Running && !task.is_detached()
 }
 
 /// `orchestrators.allium: EpicCardInOrchestratorView`: the column of an
@@ -336,12 +336,11 @@ pub fn runs_here(task: &super::Task, host: &str) -> bool {
 pub fn orchestrator_column(
     has_open_item: bool,
     subtree_tasks: &[&super::Task],
-    host: &str,
 ) -> super::TaskStatus {
     use super::TaskStatus;
     if has_open_item {
         TaskStatus::Review
-    } else if subtree_tasks.iter().any(|t| runs_here(t, host)) {
+    } else if subtree_tasks.iter().any(|t| runs_here(t)) {
         TaskStatus::Running
     } else if !subtree_tasks.is_empty()
         && subtree_tasks.iter().all(|t| t.status == TaskStatus::Done)
@@ -353,12 +352,9 @@ pub fn orchestrator_column(
 }
 
 /// `orchestrators.allium: needs_session`: `epic` has open work, or an open
-/// item of it raised on `host`.
-pub fn needs_session(has_open_work: bool, items: &[WaitingItem], epic: EpicId, host: &str) -> bool {
-    has_open_work
-        || items
-            .iter()
-            .any(|i| i.epic_id == Some(epic) && i.host == host && i.is_open())
+/// item.
+pub fn needs_session(has_open_work: bool, items: &[WaitingItem], epic: EpicId) -> bool {
+    has_open_work || items.iter().any(|i| i.epic_id == Some(epic) && i.is_open())
 }
 
 /// `orchestrators.allium: orchestrator_state`. `hidden_here`: the orchestrator's
@@ -372,8 +368,8 @@ pub fn orchestrator_state(
     let open_work = subtree_tasks
         .iter()
         .any(|t| t.status != super::TaskStatus::Done);
-    let open = needs_session(open_work, items, o.epic_id, &o.host);
-    let running_here = subtree_tasks.iter().any(|t| runs_here(t, &o.host));
+    let open = needs_session(open_work, items, o.epic_id);
+    let running_here = subtree_tasks.iter().any(|t| runs_here(t));
     match (o.is_live(), open, running_here) {
         (true, _, true) => "working",
         (true, _, false) => "idle",

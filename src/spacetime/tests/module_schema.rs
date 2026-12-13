@@ -130,7 +130,7 @@ fn parse_field(accessor: &str, line: &str) -> Column {
 /// `host_orchestrations` and `ready_marks` (`core.allium: EpicOrchestration`,
 /// `ReadyMark`) are excluded too: a restore must not switch an orchestrator
 /// on by itself (`spacetime-seed.allium`). `epic_orchestrations` is the
-/// switch's table from before O20 (`orchestrators.allium`), kept empty. `orchestrators` (`core.allium:
+/// switch's table from before per-machine switches, kept empty. `orchestrators` (`core.allium:
 /// Orchestrator`) goes with them, and so do `orchestrator_log`, `epic_notes`
 /// and `waiting_items` (`OrchestratorLogEntry`, `EpicNote`, `WaitingItem`),
 /// and so do `board_orchestrators` and `board_log` (`BoardOrchestrator`,

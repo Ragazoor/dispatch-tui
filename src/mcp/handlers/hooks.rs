@@ -171,16 +171,12 @@ pub async fn handle_epic_pane_view(
         state.db.list_epic_orchestrations(),
         state.db.ready_task_ids()
     );
-    let items =
-        crate::models::epic_pane::epic_pane_items(request.epic_id, &state.host_id, &open_items)
-            .into_iter()
-            .map(|item| crate::hooks::wire::EpicPaneItem::from_waiting_item(item, &tasks))
-            .collect();
+    let items = crate::models::epic_pane::epic_pane_items(request.epic_id, &open_items)
+        .into_iter()
+        .map(|item| crate::hooks::wire::EpicPaneItem::from_waiting_item(item, &tasks))
+        .collect();
     let board = crate::models::OrchestrationBoard {
-        orchestrations: orchestrations
-            .into_iter()
-            .filter(|o| o.host == state.host_id)
-            .collect(),
+        orchestrations,
         open_items,
         ..Default::default()
     };
@@ -340,8 +336,7 @@ async fn agents_view(state: &McpState, scope: AgentsScope) -> PaneView {
             detached_tasks.retain(|t| filter.admits(t, &hidden));
             let hidden_detached_agents = detached_before - detached_tasks.len();
             let hidden_agents = live_before - live_tasks.len() + hidden_detached_agents;
-            let orchestrators =
-                listed_orchestrators(orchestrators, &state.host_id, |e| !hidden.contains(&e));
+            let orchestrators = listed_orchestrators(orchestrators, |e| !hidden.contains(&e));
             (
                 hidden_agents,
                 hidden_detached_agents,
@@ -354,8 +349,7 @@ async fn agents_view(state: &McpState, scope: AgentsScope) -> PaneView {
             let in_subtree = |t: &Task| t.epic_id.is_some_and(|e| subtree.contains(&e));
             live_tasks.retain(in_subtree);
             detached_tasks.retain(in_subtree);
-            let orchestrators =
-                listed_orchestrators(orchestrators, &state.host_id, |e| subtree.contains(&e));
+            let orchestrators = listed_orchestrators(orchestrators, |e| subtree.contains(&e));
             (0, 0, false, orchestrators)
         }
     };
@@ -424,17 +418,16 @@ async fn agents_view(state: &McpState, scope: AgentsScope) -> PaneView {
     }
 }
 
-/// `OrchestratorsAreThisMachinesLiveOnes` (`docs/specs/agent-tree.allium`):
-/// the orchestrators on `host` with a window, each with it, whose epic
-/// `admits` lets through. An orchestrator has no repo for the repo filter to
+/// `OrchestratorsAreTheLiveOnes` (`docs/specs/agent-tree.allium`): the
+/// orchestrators with a window, each with it, whose epic `admits` lets
+/// through. An orchestrator has no repo for the repo filter to
 /// judge.
 pub(super) fn listed_orchestrators(
     all: Vec<crate::models::Orchestrator>,
-    host: &str,
     admits: impl Fn(EpicId) -> bool,
 ) -> Vec<(crate::models::TmuxWindow, crate::models::Orchestrator)> {
     all.into_iter()
-        .filter(|o| o.host == host && admits(o.epic_id))
+        .filter(|o| admits(o.epic_id))
         .filter_map(|o| Some((o.tmux_window.clone()?, o)))
         .collect()
 }

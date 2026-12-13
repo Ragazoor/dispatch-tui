@@ -518,9 +518,9 @@ use super::*;
 /// Bumped: an epic's orchestrator switch, its settings, its notes and
 /// O4's one orchestrator on a path are per machine (`orchestrators.allium`,
 /// O20); the switch reducers take the host, switching off resolves only that
-/// host's items, and the first connection moves the shared switches to their
-/// machines (`PER_MACHINE_SWITCH_RULES_VERSION`). A board on an older build
-/// calls the switch reducers without a host.
+/// host's items, and the first connection moved the shared switches to their
+/// machines once (removed with the next bump of the switch rules). A board on
+/// an older build calls the switch reducers without a host.
 ///
 /// Bumped: a waiting item records who answered it, the rule a board
 /// orchestrator's answer cites and when it notified, and may have no epic
@@ -570,8 +570,17 @@ use super::*;
 /// (`store-split.allium: HostRestartFailsInterrupted`). A board on the old
 /// rules still asks for and serves only its own host's requests.
 ///
+/// Bumped: an epic has one orchestrator switch and one orchestrator, whatever
+/// host a call or a row names (`orchestrators.allium`, O20 reversed;
+/// `docs/adr/0007-one-database-one-user-one-machine.md`): the switch facts,
+/// the start limit, switching off, the orchestrator checks, the retry rule,
+/// the review entry and the note and down-item checks compare no host, and
+/// the one-time move of the shared switches to their machines is gone. The
+/// reducers still take a host and write it. A board on the old rules shows
+/// and runs only its own host's switches and orchestrators.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 102;
+pub const RULES_VERSION: i64 = 103;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows
@@ -585,13 +594,6 @@ pub const SECOND_MACHINE_CLEANUP_RULES_VERSION: i64 = 99;
 /// first connection (`orchestrator_memory.rs:
 /// backfill_answers_and_notifications`). Never moves, like the others here.
 pub const WAITING_ITEM_ANSWERERS_RULES_VERSION: i64 = 95;
-
-/// The rules version that made orchestration per machine: a store stamped
-/// with anything older has its shared switches and notes moved to their
-/// machines once, on its first connection
-/// (`orchestration.rs: move_switches_to_machines`). Never moves, like the
-/// others here.
-pub const PER_MACHINE_SWITCH_RULES_VERSION: i64 = 94;
 
 /// The rules version that trims the task changes a store kept from before
 /// `TaskChangesKeepTheNewest` held: a store stamped with anything older has

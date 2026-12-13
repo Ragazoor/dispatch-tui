@@ -8,14 +8,10 @@ use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 
 fn switch_on(store: &Store, epic: i64, max: Option<i64>) {
-    for host in [HOST_A, HOST_B] {
-        store.ensure_host_for(host, "alice");
-        store
-            .call("alice", |ctx| {
-                switch_orchestrator_on(ctx, epic, host.into(), None, max)
-            })
-            .expect("switch on");
-    }
+    store.ensure_host_for(HOST_A, "alice");
+    store
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, HOST_A.into(), None, max))
+        .expect("switch on");
 }
 
 fn request_on(store: &Store, task: i64, host: &str, origin: &str) -> Result<(), String> {
@@ -204,15 +200,20 @@ fn a_sub_epic_task_counts_toward_the_switch_above() {
 }
 
 #[test]
-fn another_machines_tasks_do_not_count() {
+fn tasks_on_any_host_count() {
     let store = Store::new();
     let (epic, ids) = epic_with(&store, 2);
     store.register_host_for(HOST_B, "alice");
     switch_on(&store, epic, Some(1));
-
     request_on(&store, ids[0], HOST_B, "user").expect("on host b");
+    let req = open_request_id(&store, ids[0]);
+    store
+        .call("alice", |ctx| claim_dispatch_request(ctx, req, HOST_B.into()))
+        .expect("claim on host b");
 
-    request(&store, ids[1]).expect("host a has a free slot");
+    let why = request(&store, ids[1]).unwrap_err();
+
+    assert_eq!(why, format!("epic {epic} already runs 1 of 1 tasks"));
 }
 
 #[test]

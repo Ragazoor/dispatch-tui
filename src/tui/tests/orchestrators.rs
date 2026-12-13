@@ -281,7 +281,7 @@ fn an_item_notifies_when_it_is_first_marked_notified() {
 }
 
 #[test]
-fn an_item_notifies_once_on_its_own_machine_and_the_first_reload_is_the_baseline() {
+fn an_item_notifies_once_whatever_host_it_names_and_the_first_reload_is_the_baseline() {
     let mut board = on_ten(false);
     board.open_items = vec![notified(item(1, 10, HERE, None))];
     let mut app = covered_app(board.clone());
@@ -296,9 +296,10 @@ fn an_item_notifies_once_on_its_own_machine_and_the_first_reload_is_the_baseline
         EpicMessage::OrchestrationRefreshed(Box::new(board.clone())),
     );
     let sent = notifications(&cmds);
-    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent.len(), 2, "{sent:?}");
     assert!(sent[0].0.contains("Payments"), "{sent:?}");
     assert!(sent[0].1.contains("question 2"), "{sent:?}");
+    assert!(sent[1].1.contains("question 3"), "{sent:?}");
 
     let cmds = press(
         &mut app,
@@ -418,26 +419,6 @@ fn in_an_epic_nothing_orchestrates_it_asks_and_y_switches_one_on() {
 }
 
 #[test]
-fn the_orchestrator_key_before_the_host_id_is_known_says_so() {
-    let mut app = covered_app(on_ten(true));
-    app.local_host_id = None;
-    enter(&mut app, 10);
-
-    let cmds = press(&mut app, EpicMessage::OpenOrchestrator);
-
-    assert!(cmds.is_empty(), "{cmds:?}");
-    assert!(
-        app.status
-            .message
-            .as_deref()
-            .unwrap_or_default()
-            .contains("host id is not known"),
-        "{:?}",
-        app.status.message
-    );
-}
-
-#[test]
 fn a_live_orchestrator_opens_its_window() {
     let mut app = covered_app(on_ten(true));
     enter(&mut app, 10);
@@ -503,7 +484,7 @@ fn an_orchestrator_with_an_open_item_here_and_no_open_work_is_restarted() {
 }
 
 #[test]
-fn an_open_item_of_another_machine_lets_the_orchestrator_rest() {
+fn an_open_item_of_any_host_starts_the_orchestrator() {
     let mut board = on_ten(false);
     board.open_items = vec![item(1, 10, "elsewhere", None)];
     let mut app = covered_app(board);
@@ -514,7 +495,7 @@ fn an_open_item_of_another_machine_lets_the_orchestrator_rest() {
 
     let cmds = press(&mut app, EpicMessage::OpenOrchestrator);
 
-    assert!(cmds.is_empty(), "{cmds:?}");
+    assert_eq!(cmds.len(), 1, "{cmds:?}");
 }
 
 #[test]

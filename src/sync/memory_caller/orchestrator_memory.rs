@@ -143,10 +143,10 @@ impl MemoryReducerCaller {
     pub(super) fn apply_raise_orchestrator_down_item(
         &self,
         id: i64,
-        host: String,
+        _host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_orchestrator_down_item(&*tables, id, &host) {
+        match module::check_orchestrator_down_item(&*tables, id) {
             Ok(Some(raised)) => {
                 self.insert_raised(&mut tables, raised);
                 Ok(ReducerOutcome::Applied(vec![]))
@@ -335,9 +335,9 @@ impl MemoryReducerCaller {
         self.resolve_all(tables, open);
     }
 
-    /// Mirrors the module's `resolve_items_of_epic_on`.
-    pub(super) fn resolve_items_of_epic_on(&self, tables: &mut Tables, epic_id: i64, host: &str) {
-        let open = module::open_items_of_epic_on(&*tables, epic_id, host);
+    /// Mirrors the module's `resolve_items_of_epic`.
+    pub(super) fn resolve_items_of_epic(&self, tables: &mut Tables, epic_id: i64) {
+        let open = module::open_items_of_epic(&*tables, epic_id);
         self.resolve_all(tables, open);
     }
 

@@ -61,9 +61,6 @@ impl StoreReads for Tables {
             d.task_id == task_id
         })
     }
-    fn agents_on_host(&self, host: &str) -> Vec<module::Agent> {
-        keep(self.agents.values().cloned(), |a| a.host == host)
-    }
     fn all_agents(&self) -> Vec<module::Agent> {
         self.agents.values().cloned().collect()
     }
@@ -76,10 +73,11 @@ impl StoreReads for Tables {
     fn all_session_requests(&self) -> Vec<module::SessionRequest> {
         self.session_requests.values().cloned().collect()
     }
-    fn orchestration_of(&self, epic_id: i64, host: &str) -> Option<module::HostOrchestration> {
+    fn orchestration_of(&self, epic_id: i64) -> Option<module::HostOrchestration> {
         self.epic_orchestrations
             .values()
-            .find(|o| o.epic_id == epic_id && o.host == host)
+            .filter(|o| o.epic_id == epic_id)
+            .min_by_key(|o| o.id)
             .cloned()
     }
     fn orchestrations_of_epic(&self, epic_id: i64) -> Vec<module::HostOrchestration> {

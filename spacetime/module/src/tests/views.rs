@@ -76,9 +76,6 @@ impl StoreReads for Store {
     fn dispatch_requests_of(&self, task: i64) -> Vec<DispatchRequest> {
         keep(&self.dispatch_requests, |d| d.task_id == task)
     }
-    fn agents_on_host(&self, host: &str) -> Vec<Agent> {
-        keep(&self.agents, |a| a.host == host)
-    }
     fn all_agents(&self) -> Vec<Agent> {
         self.agents.clone()
     }
@@ -97,10 +94,11 @@ impl StoreReads for Store {
     fn bookmarks_of(&self, who: &str) -> Vec<Bookmark> {
         keep(&self.bookmarks, |b| b.subscriber == who)
     }
-    fn orchestration_of(&self, epic: i64, host: &str) -> Option<HostOrchestration> {
+    fn orchestration_of(&self, epic: i64) -> Option<HostOrchestration> {
         self.orchestrations
             .iter()
-            .find(|o| o.epic_id == epic && o.host == host)
+            .filter(|o| o.epic_id == epic)
+            .min_by_key(|o| o.id)
             .cloned()
     }
     fn orchestrations_of_epic(&self, epic: i64) -> Vec<HostOrchestration> {
@@ -685,12 +683,12 @@ fn an_orchestrators_name_skips_one_another_orchestrator_holds() {
     .unwrap()
     .unwrap();
     let store = Store {
-        orchestrations: vec![switched_on(1, "h1"), switched_on(1, "h2")],
+        orchestrations: vec![switched_on(1, "h1"), switched_on(2, "h1")],
         orchestrators: vec![held.clone()],
         ..Store::default()
     };
 
-    let row = check_ensure_orchestrator(&store, 1, "h2", 0).unwrap().unwrap();
+    let row = check_ensure_orchestrator(&store, 2, "h1", 0).unwrap().unwrap();
 
     assert_eq!(held.name, AGENT_NAMES[0]);
     assert_eq!(row.name, AGENT_NAMES[1]);
@@ -708,9 +706,9 @@ fn broken_chain() -> Store {
 #[test]
 fn a_chain_naming_a_missing_epic_is_refused_not_read_as_uncovered() {
     let store = broken_chain();
-    let why = covering_orchestration(&store, 2, "h1").unwrap_err();
+    let why = covering_orchestration(&store, 2).unwrap_err();
     assert!(why.contains("epic 9"), "{why}");
-    assert!(check_start_limit(&store, &store.tasks[0], "h1").is_err());
+    assert!(check_start_limit(&store, &store.tasks[0]).is_err());
 }
 
 #[test]
@@ -719,7 +717,7 @@ fn a_chain_that_loops_is_refused() {
         epics: vec![epic(1, 2, "alice"), epic(2, 1, "alice")],
         ..Store::default()
     };
-    let why = covering_orchestration(&store, 1, "h1").unwrap_err();
+    let why = covering_orchestration(&store, 1).unwrap_err();
     assert!(why.contains("deeper than"), "{why}");
 }
 
@@ -738,7 +736,7 @@ fn a_whole_chain_with_no_switch_is_uncovered() {
         epics: vec![epic(1, 0, "alice"), epic(2, 1, "alice")],
         ..Store::default()
     };
-    assert_eq!(covering_orchestration(&store, 2, "h1"), Ok(None));
+    assert_eq!(covering_orchestration(&store, 2), Ok(None));
 }
 
 

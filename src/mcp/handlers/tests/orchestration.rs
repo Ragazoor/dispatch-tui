@@ -532,10 +532,10 @@ async fn a_move_under_an_orchestrated_epic_names_the_switch_it_turned_off() {
     assert!(state.db.epic_orchestration(moved).await.unwrap().is_none());
 }
 
-// -- one switch per machine (orchestrators.allium, O20) -------------------------
+// -- one switch per epic, whatever host its row names (orchestrators.allium, O3)
 
-/// A state over an in-memory store the test keeps, to seed another
-/// machine's switch.
+/// A state over an in-memory store the test keeps, to seed a switch whose
+/// row names another host.
 fn state_with_store() -> (Arc<McpState>, Arc<Store>) {
     let store = Arc::new(Store::open_in_memory().unwrap());
     let runner: Arc<dyn ProcessRunner> =
@@ -544,49 +544,28 @@ fn state_with_store() -> (Arc<McpState>, Arc<Store>) {
     (state, store)
 }
 
-async fn switches(state: &Arc<McpState>) -> Vec<(EpicId, String)> {
+async fn switched(state: &Arc<McpState>) -> Vec<EpicId> {
     let mut all: Vec<_> = state
         .db
         .list_epic_orchestrations()
         .await
         .into_iter()
-        .map(|o| (o.epic_id, o.host))
+        .map(|o| o.epic_id)
         .collect();
     all.sort();
     all
 }
 
 #[tokio::test]
-async fn another_machines_switch_is_neither_shown_nor_turned_here() {
+async fn a_switch_whose_row_names_another_host_is_shown_and_turned_here() {
     let (state, store) = state_with_store();
     let e = epic(&state, "E", None).await;
     store.seed_foreign_switch(e, "host-b").await;
 
-    assert!(state.db.epic_orchestration(e).await.unwrap().is_none());
-    assert!(!epic_detail(&state, e).await.contains("Orchestrator:"));
+    assert!(state.db.epic_orchestration(e).await.unwrap().is_some());
+    assert!(epic_detail(&state, e).await.contains("Orchestrator:"));
     let board = crate::store::BoardReads::orchestration_board(&*store).await;
-    assert!(board.orchestrations.is_empty(), "{board:?}");
-    let off = tool(
-        &state,
-        "epic_update",
-        json!({ "epic_id": e.0, "orchestrator": false }),
-    )
-    .await;
-    assert!(is_error(&off));
-
-    ok_text(
-        &tool(
-            &state,
-            "epic_update",
-            json!({ "epic_id": e.0, "orchestrator": true, "start_rule": "everything" }),
-        )
-        .await,
-    );
-    let here = state.db.host_id().to_string();
-    assert_eq!(
-        switches(&state).await,
-        vec![(e, "host-b".to_string()), (e, here.clone())]
-    );
+    assert_eq!(board.orchestrations.len(), 1, "{board:?}");
     ok_text(
         &tool(
             &state,
@@ -595,56 +574,22 @@ async fn another_machines_switch_is_neither_shown_nor_turned_here() {
         )
         .await,
     );
-    assert_eq!(switches(&state).await, vec![(e, "host-b".to_string())]);
+    assert!(switched(&state).await.is_empty());
 }
 
 #[tokio::test]
-async fn a_move_turns_off_only_the_switches_of_machines_orchestrating_above() {
-    let (state, store) = state_with_store();
-    let here = state.db.host_id().to_string();
-    let above = epic(&state, "Above", None).await;
-    let mine = epic(&state, "Mine", None).await;
-    let theirs = epic(&state, "Theirs", Some(mine)).await;
-    for e in [above, mine] {
-        ok_text(
-            &tool(
-                &state,
-                "epic_update",
-                json!({ "epic_id": e.0, "orchestrator": true }),
-            )
-            .await,
-        );
-    }
-    store.seed_foreign_switch(theirs, "host-b").await;
-
-    let reply = ok_text(
-        &tool(
-            &state,
-            "epic_update",
-            json!({ "epic_id": mine.0, "parent_epic_id": above.0 }),
-        )
-        .await,
-    );
-    assert!(
-        reply.contains(&format!(
-            "Switched off the orchestrator of epic {} (Mine): epic {} above it has one.",
-            mine.0, above.0
-        )),
-        "{reply}"
-    );
-    assert!(!reply.contains("Theirs"), "{reply}");
-    assert_eq!(
-        switches(&state).await,
-        vec![(above, here), (theirs, "host-b".to_string())]
-    );
-}
-
-#[tokio::test]
-async fn a_move_names_another_machines_switch_it_turned_off() {
+async fn a_move_turns_off_a_switch_whatever_host_its_row_names() {
     let (state, store) = state_with_store();
     let above = epic(&state, "Above", None).await;
     let moved = epic(&state, "Moved", None).await;
-    store.seed_foreign_switch(above, "host-b").await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": above.0, "orchestrator": true }),
+        )
+        .await,
+    );
     store.seed_foreign_switch(moved, "host-b").await;
 
     let reply = ok_text(
@@ -662,14 +607,13 @@ async fn a_move_names_another_machines_switch_it_turned_off() {
         )),
         "{reply}"
     );
-    assert_eq!(switches(&state).await, vec![(above, "host-b".to_string())]);
+    assert_eq!(switched(&state).await, vec![above]);
 }
 
 #[tokio::test]
-async fn the_epics_read_shows_only_this_machines_orchestrator_and_notes() {
+async fn the_epics_read_shows_its_memory_whatever_host_the_rows_name() {
     let (state, store) = state_with_store();
     let e = epic(&state, "E", None).await;
-    let ours = orchestrator_of(&state, e).await;
     store.seed_foreign_switch(e, "host-b").await;
     let db = state.db_write();
     db.ensure_orchestrator(e, "host-b").await.unwrap();
@@ -678,11 +622,10 @@ async fn the_epics_read_shows_only_this_machines_orchestrator_and_notes() {
         .list_orchestrators()
         .await
         .into_iter()
-        .find(|o| o.host == "host-b")
+        .find(|o| o.epic_id == e)
         .unwrap()
         .name;
     db.write_epic_note(&theirs, "their fact").await.unwrap();
-    db.write_epic_note(&ours, "our fact").await.unwrap();
     let task = task_in(&state, e, json!({})).await;
     let option = |label: &str, recommended| crate::models::ItemOption {
         label: label.into(),
@@ -703,25 +646,14 @@ async fn the_epics_read_shows_only_this_machines_orchestrator_and_notes() {
         .unwrap();
 
     let read = epic_detail(&state, e).await;
-    assert!(read.contains("our fact"), "{read}");
-    assert!(read.contains(&ours), "{read}");
     let their_line = format!("Orchestrator {theirs} ");
-    for theirs_only in [
-        "their fact",
-        "their question",
-        "their answer",
-        their_line.as_str(),
-    ] {
-        assert!(!read.contains(theirs_only), "{theirs_only}: {read}");
+    for shown in ["their fact", "their question", their_line.as_str()] {
+        assert!(read.contains(shown), "{shown}: {read}");
     }
     let log = ok_text(&tool(&state, "orchestrator-log_search", json!({ "epic_id": e.0 })).await);
-    assert!(!log.contains("their answer"), "{log}");
-    let task_read = detail(&state, task).await;
-    assert!(!task_read.contains("their answer"), "{task_read}");
+    assert!(log.contains("their answer"), "{log}");
     let board = crate::store::BoardReads::orchestration_board(&*store).await;
-    assert!(board.open_items.is_empty(), "{board:?}");
-    let here = state.db.host_id().to_string();
-    assert!(board.log.iter().all(|l| l.host == here), "{board:?}");
+    assert_eq!(board.open_items.len(), 1, "{board:?}");
 }
 
 // -- refusals the handler owns -------------------------------------------------
@@ -2418,60 +2350,6 @@ async fn an_orchestrator_writes_an_approved_repo_rule_and_reads_it_back() {
     assert!(
         read.contains("repos/acme__api.md\n1: - Answer wrap-up with rebase\n"),
         "{read}"
-    );
-}
-
-/// O20: an item another machine's orchestrator raised is not this one's to
-/// write a rule from.
-#[tokio::test]
-async fn a_rule_write_on_another_machines_item_is_refused() {
-    let (mut state, store) = state_with_store();
-    let rules = tempfile::tempdir().unwrap();
-    Arc::get_mut(&mut state)
-        .expect("the fixture's state is not shared yet")
-        .orchestrator_rules = rules.path().join("rules");
-    let e = epic(&state, "E", None).await;
-    let ours = orchestrator_of(&state, e).await;
-    store.seed_foreign_switch(e, "host-b").await;
-    let db = state.db_write();
-    db.ensure_orchestrator(e, "host-b").await.unwrap();
-    let theirs = state
-        .db
-        .list_orchestrators()
-        .await
-        .into_iter()
-        .find(|o| o.host == "host-b")
-        .unwrap()
-        .name;
-    let option = |label: &str, recommended| crate::models::ItemOption {
-        label: label.into(),
-        leads_to: "x".into(),
-        recommended,
-    };
-    let item = db
-        .raise_waiting_item(
-            &theirs,
-            None,
-            "a rule",
-            "nothing",
-            &[option("Write it", true), option("No", false)],
-        )
-        .await
-        .unwrap();
-    answer(&state, item, 1).await;
-
-    let resp = write_rule(
-        &state,
-        &ours,
-        item,
-        json!({"file": "general", "lines": "- x"}),
-    )
-    .await;
-    assert!(is_error(&resp));
-    assert!(
-        error_message(&resp).contains(&format!("is not an item of epic {} on", e.0)),
-        "{}",
-        error_message(&resp)
     );
 }
 

@@ -688,12 +688,11 @@ pub fn is_rows_incomplete(error: &anyhow::Error) -> bool {
     error.downcast_ref::<RowsIncomplete>().is_some()
 }
 
-/// This host's orchestrator of the epic whose switch covers `epic`. None
-/// only from complete rows; a switch this board cannot decode is an error.
-pub async fn covering_orchestrator_on(
+/// The orchestrator of the epic whose switch covers `epic`. None only from
+/// complete rows; a switch this board cannot decode is an error.
+pub async fn covering_orchestrator(
     db: &dyn TaskReadStore,
     epic: EpicId,
-    host: &str,
 ) -> Result<Option<crate::models::Orchestrator>> {
     let Some((covering, _)) = covering(db, Some(epic)).await? else {
         return Ok(None);
@@ -701,7 +700,8 @@ pub async fn covering_orchestrator_on(
     let (orchestrators, complete) = read_whole(db, db.list_orchestrators()).await;
     match orchestrators
         .into_iter()
-        .find(|o| o.epic_id == covering.id && o.host == host)
+        .filter(|o| o.epic_id == covering.id)
+        .min_by_key(|o| o.id)
     {
         Some(o) => Ok(Some(o)),
         None if complete => Ok(None),
@@ -753,13 +753,13 @@ async fn covering_walk(
     Ok(None)
 }
 
-/// A switch an epic move turns off: the epic above with its machine's
-/// switch, and the switched-off epic with its title.
+/// A switch an epic move turns off: the orchestrated epic above, and the
+/// switched-off epic with its title.
 pub type SwitchedOff = (EpicId, EpicId, String);
 
 /// `epics.allium: ReparentingKeepsOneOrchestratorOnAPath`, read before the
-/// move: every machine's switch in the moved subtree (`epic` included) whose
-/// machine also has one on `new_parent` or above it. Finding none says so
+/// move: every switch in the moved subtree (`epic` included) when
+/// `new_parent` or an epic above it has one. Finding none says so
 /// only from complete rows; otherwise it is a [`RowsIncomplete`] error.
 pub async fn switches_a_move_turns_off(
     db: &dyn TaskReadStore,
@@ -773,10 +773,7 @@ pub async fn switches_a_move_turns_off(
         tokio::join!(db.list_epics(), db.list_epic_orchestrations())
     })
     .await;
-    let on: std::collections::HashSet<(EpicId, &str)> = switches
-        .iter()
-        .map(|s| (s.epic_id, s.host.as_str()))
-        .collect();
+    let on: std::collections::HashSet<EpicId> = switches.iter().map(|s| s.epic_id).collect();
     let chain = crate::models::epic_path(new_parent, &epics);
     let titles: std::collections::HashMap<EpicId, &str> =
         epics.iter().map(|e| (e.id, e.title.as_str())).collect();
@@ -785,10 +782,7 @@ pub async fn switches_a_move_turns_off(
         .iter()
         .filter(|s| subtree.contains(&s.epic_id))
         .filter_map(|s| {
-            let above = chain
-                .iter()
-                .rev()
-                .find(|a| on.contains(&(**a, s.host.as_str())))?;
+            let above = chain.iter().rev().find(|a| on.contains(*a))?;
             let title = titles.get(&s.epic_id).copied().unwrap_or_default();
             Some((*above, s.epic_id, title.to_string()))
         })
@@ -914,20 +908,12 @@ pub trait OrchestratorStore: Send + Sync {
     async fn board_restart_orchestrator(&self, id: i64) -> Result<()>;
     /// `BoardOrchestratorResolvesTheDownItem`.
     async fn board_resolve_down_item(&self, id: i64) -> Result<()>;
-    /// This machine's log of `epic`, oldest first (`core.allium:
-    /// OrchestratorLogEntry`; `orchestrators.allium`, O20).
+    /// The log of `epic`, oldest first (`core.allium: OrchestratorLogEntry`).
     async fn orchestrator_log_of_epic(
         &self,
         epic: EpicId,
     ) -> Vec<crate::models::OrchestratorLogEntry>;
-    /// Every machine's log of `epic` this board holds, oldest first: for
-    /// the curation hold, which any machine's summary ends
-    /// (`learnings.allium`, Curation).
-    async fn orchestrator_log_of_epic_on_every_machine(
-        &self,
-        epic: EpicId,
-    ) -> Vec<crate::models::OrchestratorLogEntry>;
-    /// This machine's log entries that name `task`, oldest first.
+    /// The log entries that name `task`, oldest first.
     async fn orchestrator_log_of_task(
         &self,
         task: TaskId,
@@ -935,10 +921,9 @@ pub trait OrchestratorStore: Send + Sync {
     /// The changes this board holds of `tasks`, oldest first (`core.allium:
     /// TaskChange`).
     async fn task_changes_of(&self, tasks: &[TaskId]) -> Vec<crate::models::TaskChange>;
-    /// This machine's epic notes (`core.allium: EpicNote`; O20).
+    /// The epic notes (`core.allium: EpicNote`).
     async fn list_epic_notes(&self) -> Vec<crate::models::EpicNote>;
-    /// This machine's waiting items, open or resolved (`core.allium:
-    /// WaitingItem`; O20).
+    /// The waiting items, open or resolved (`core.allium: WaitingItem`).
     async fn list_waiting_items(&self) -> Vec<crate::models::WaitingItem>;
     /// `OrchestratorAnswersAnAgent`, for orchestrator `name`.
     async fn record_orchestrator_answer(
@@ -1050,8 +1035,8 @@ pub trait EpicRead: Send + Sync {
     /// Fetch all tasks that have a non-null epic_id in a single query.
     /// Use instead of looping over epics and calling list_tasks_for_epic() per epic.
     async fn list_all_tasks_with_epic_id(&self) -> Vec<Task>;
-    /// `core.allium: EpicOrchestration`: this machine's orchestrator switch
-    /// on `id` itself, if it is on (`orchestrators.allium`, O20). A row that
+    /// `core.allium: EpicOrchestration`: the orchestrator switch on `id`
+    /// itself, if it is on. A row that
     /// does not decode is an error.
     async fn epic_orchestration(
         &self,
@@ -2180,10 +2165,9 @@ impl Store {
             .expect("the refresh request");
     }
 
-    /// Switch `epic`'s orchestrator on for `host`, another machine of this
-    /// handle's owner, with the default settings: for a test about a switch
-    /// this machine does not own (`orchestrators.allium`, O20). Only an
-    /// in-memory handle has one.
+    /// Switch `epic`'s orchestrator on with a row that names `host`, another
+    /// host, with the default settings: for a test that no read compares the
+    /// host (`orchestrators.allium`, O3). Only an in-memory handle has one.
     #[cfg(any(test, feature = "test-support"))]
     #[expect(
         clippy::expect_used,

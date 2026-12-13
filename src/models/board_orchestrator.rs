@@ -24,17 +24,16 @@ pub fn waits_on_operator<'a>(items: &'a [WaitingItem], host: &str) -> Vec<&'a Wa
         .collect()
 }
 
-/// The state of `host`'s switch of `epic`: its orchestrator's
-/// `orchestrator_state`, or `None` before it has a row there.
+/// The state of the switch of `epic`: its orchestrator's
+/// `orchestrator_state`, or `None` before it has a row.
 fn switch_state(
     board: &OrchestrationBoard,
     epic: EpicId,
     subtree: &[&Task],
-    host: &str,
     hidden_here: bool,
 ) -> Option<&'static str> {
     board
-        .orchestrator_on(epic, host)
+        .orchestrator_of(epic)
         .map(|o| orchestrator_state(o, subtree, &board.open_items, hidden_here))
 }
 
@@ -55,11 +54,11 @@ pub fn slots_taken(
         .filter(|s| {
             let subtree = subtree_tasks(s.epic_id, epics, tasks);
             let hidden = hidden_here(s.epic_id);
-            match switch_state(board, s.epic_id, &subtree, host, hidden) {
+            match switch_state(board, s.epic_id, &subtree, hidden) {
                 Some(state) => matches!(state, "working" | "idle" | "down"),
                 None => {
                     let open_work = subtree.iter().any(|t| t.status != TaskStatus::Done);
-                    !hidden && needs_session(open_work, &board.open_items, s.epic_id, host)
+                    !hidden && needs_session(open_work, &board.open_items, s.epic_id)
                 }
             }
         })

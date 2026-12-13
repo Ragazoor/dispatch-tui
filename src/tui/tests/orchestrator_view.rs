@@ -347,11 +347,11 @@ fn a_task_running_here_puts_the_card_in_running() {
 }
 
 #[test]
-fn a_task_running_on_another_machine_does_not() {
+fn a_task_running_on_any_host_does_too() {
     let mut elsewhere = running_here(1, 10);
     elsewhere.host = Some("other".to_string());
     let app = orchestrator_app(vec![elsewhere], vec![make_epic(10)], on_ten());
-    assert_eq!(cards(&app), vec![vec![10], vec![], vec![], vec![]]);
+    assert_eq!(cards(&app), vec![vec![], vec![10], vec![], vec![]]);
 }
 
 #[test]
@@ -572,7 +572,7 @@ fn the_orchestrator_key_opens_its_window() {
 }
 
 #[test]
-fn space_and_the_orchestrator_key_open_nothing_with_no_row_here() {
+fn space_and_the_orchestrator_key_open_nothing_with_no_row() {
     let board = OrchestrationBoard {
         orchestrations: vec![switch(10)],
         ..OrchestrationBoard::default()
@@ -588,10 +588,7 @@ fn space_and_the_orchestrator_key_open_nothing_with_no_row_here() {
         let cmds = key(&mut app, code);
         assert!(cmds.is_empty(), "{code:?}: {cmds:?}");
         let msg = app.status.message.clone().unwrap_or_default();
-        assert!(
-            msg.contains("has not started on this machine yet"),
-            "{code:?}: {msg}"
-        );
+        assert!(msg.contains("has not started yet"), "{code:?}: {msg}");
     }
 }
 

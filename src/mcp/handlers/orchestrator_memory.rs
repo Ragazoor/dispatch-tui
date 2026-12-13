@@ -90,7 +90,6 @@ pub(super) async fn epic_memory_lines(
         state.db.list_epics(),
         state.db.list_all_tasks_with_epic_id()
     );
-    let here = state.host_id.as_str();
     let subtree = crate::models::epics::descendant_epic_ids(epic.id, &epics);
     let subtree_tasks: Vec<&Task> = tasks
         .iter()
@@ -101,10 +100,7 @@ pub(super) async fn epic_memory_lines(
         .collect();
     let hidden_here = hidden.epic_is_hidden(epic.id);
     let mut out = String::new();
-    for o in orchestrators
-        .iter()
-        .filter(|o| o.epic_id == epic.id && o.host == here)
-    {
+    for o in orchestrators.iter().filter(|o| o.epic_id == epic.id) {
         out.push_str(&format!(
             "\nOrchestrator {} on {}: {}",
             o.name,
@@ -566,12 +562,12 @@ pub(super) async fn handle_orchestrator_restart(
             format!("no orchestrator covers epic {}", a.epic_id),
         );
     };
-    let host = crate::store::HostStore::host_id(&*state.db).to_string();
     let (orchestrators, complete) =
         crate::store::read_whole(&*state.db, state.db.list_orchestrators()).await;
     let Some(o) = orchestrators
         .into_iter()
-        .find(|o| o.epic_id == covering.id && o.host == host)
+        .filter(|o| o.epic_id == covering.id)
+        .min_by_key(|o| o.id)
     else {
         if !complete {
             return service_err_to_response(id, ServiceError::RowsIncomplete);
@@ -625,6 +621,7 @@ pub(super) async fn handle_orchestrator_restart(
             Err(e) => write_err(id, e),
         };
     }
+    let host = crate::store::HostStore::host_id(&*state.db).to_string();
     match state.db.restart_orchestrator(o.id, &host).await {
         Ok(()) => {
             state.notify_epic_changed(covering.id);
@@ -849,8 +846,9 @@ mod tests {
         );
         assert_eq!(
             orchestrator_state(&row(true), &[&running_there], &[], false),
-            "idle"
+            "working"
         );
+        assert_eq!(orchestrator_state(&row(true), &[&done], &[], false), "idle");
         assert_eq!(
             orchestrator_state(&row(false), &[&done], &[], false),
             "resting"
@@ -878,10 +876,10 @@ mod tests {
         }
     }
 
-    /// orchestrators.allium: orchestrator_state. An open item of the row's
-    /// own machine keeps a session wanted after the work is done.
+    /// orchestrators.allium: orchestrator_state. An open item of the epic,
+    /// whatever host it names, keeps a session wanted after the work is done.
     #[test]
-    fn an_open_item_of_the_rows_machine_makes_a_missing_session_down() {
+    fn an_open_item_makes_a_missing_session_down_whatever_host_it_names() {
         let done = task(TaskStatus::Done, None);
 
         assert_eq!(
@@ -890,6 +888,10 @@ mod tests {
         );
         assert_eq!(
             orchestrator_state(&row(false), &[&done], &[open_item("host-b")], false),
+            "down"
+        );
+        assert_eq!(
+            orchestrator_state(&row(false), &[&done], &[], false),
             "resting"
         );
         assert_eq!(
@@ -1193,15 +1195,15 @@ pub(super) async fn handle_rule_write(
     let item = items.iter().find(|i| {
         i.id == a.waiting_item_id
             && match &o {
-                Some(o) => i.epic_id == Some(o.epic_id) && i.host == o.host,
+                Some(o) => i.epic_id == Some(o.epic_id),
                 None => i.is_own_item(),
             }
     });
     if let Err(why) = item
         .ok_or_else(|| match &o {
             Some(o) => format!(
-                "waiting item {} is not an item of epic {} on {}: name the item orchestrator-rule_propose raised",
-                a.waiting_item_id, o.epic_id.0, o.host
+                "waiting item {} is not an item of epic {}: name the item orchestrator-rule_propose raised",
+                a.waiting_item_id, o.epic_id.0
             ),
             None => format!(
                 "waiting item {} is not your own item: name the item orchestrator-rule_propose raised",

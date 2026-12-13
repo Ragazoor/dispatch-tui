@@ -898,21 +898,19 @@ impl SharedRows {
         });
     }
 
-    /// Every machine's orchestrator switches this subscription holds.
+    /// The orchestrator switches this subscription holds.
     pub fn epic_orchestrations(&self) -> Vec<bindings::HostOrchestration> {
         self.read(|rows| rows.epic_orchestrations.values().cloned().collect())
     }
 
-    /// `host`'s orchestrator switch on `epic` (`core.allium: EpicOrchestration`).
-    pub fn epic_orchestration(
-        &self,
-        epic: EpicId,
-        host: &str,
-    ) -> Option<bindings::HostOrchestration> {
+    /// The orchestrator switch on `epic` (`core.allium: EpicOrchestration`):
+    /// the lowest id when the rows hold more than one.
+    pub fn epic_orchestration(&self, epic: EpicId) -> Option<bindings::HostOrchestration> {
         self.read(|rows| {
             rows.epic_orchestrations
                 .values()
-                .find(|o| o.epic_id == epic.0 && o.host == host)
+                .filter(|o| o.epic_id == epic.0)
+                .min_by_key(|o| o.id)
                 .cloned()
         })
     }
@@ -1728,16 +1726,10 @@ impl SharedRows {
             if !rows.seeded {
                 return None;
             }
-            let orchestrations: Vec<_> = rows
-                .epic_orchestrations
-                .values()
-                .filter(|o| o.host == host)
-                .cloned()
-                .collect();
+            let orchestrations: Vec<_> = rows.epic_orchestrations.values().cloned().collect();
             let board_here = rows.board_orchestrators.values().any(|b| b.host == host);
-            let orchestrated = !orchestrations.is_empty()
-                || rows.orchestrators.values().any(|o| o.host == host)
-                || board_here;
+            let orchestrated =
+                !orchestrations.is_empty() || !rows.orchestrators.is_empty() || board_here;
             let mut tick = OrchestratorTickRows {
                 unreadable: rows.unreadable_rows_of(|k| kinds.contains(&k)),
                 orchestrations,
@@ -1758,12 +1750,7 @@ impl SharedRows {
                 tick.task_changes = rows.task_changes_of(&ids);
                 tick.waiting_items = rows.waiting_items.values().cloned().collect();
                 tick.ready_task_ids = rows.ready_task_ids();
-                tick.orchestrator_log = rows
-                    .orchestrator_log
-                    .values()
-                    .filter(|e| e.host == host)
-                    .cloned()
-                    .collect();
+                tick.orchestrator_log = rows.orchestrator_log.values().cloned().collect();
                 tick.dispatch_requests = rows.dispatch_requests.values().cloned().collect();
             }
             Some(tick)

@@ -61,10 +61,10 @@ impl MemoryReducerCaller {
     pub(super) fn apply_board_resolve_down_item(
         &self,
         id: i64,
-        host: String,
+        _host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        match module::check_board_resolve_down_item(&*tables, id, &host) {
+        match module::check_board_resolve_down_item(&*tables, id) {
             Ok((item, row)) => {
                 let resolved_at = self.now();
                 self.write_waiting_item(

@@ -449,7 +449,7 @@ pub(super) async fn task_detail_text(state: &McpState, task: &Task) -> String {
         .map(|(epic, _)| {
             orchestrators
                 .into_iter()
-                .filter(|o| o.epic_id == epic.id && o.host == state.host_id)
+                .filter(|o| o.epic_id == epic.id)
                 .collect()
         })
         .unwrap_or_default();

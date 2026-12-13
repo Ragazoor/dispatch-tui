@@ -151,13 +151,12 @@ pub fn has_open_dispatch_request(r: &impl StoreReads, task_id: i64) -> bool {
 pub fn check_dispatch_request(
     r: &impl StoreReads,
     task: &Task,
-    requester: &str,
     origin: &str,
     now: &str,
 ) -> Result<(), String> {
     let has_open = has_open_dispatch_request(r, task.id);
     validate_dispatch_request(task, origin, has_open, now)?;
-    check_start_limit(r, task, requester)
+    check_start_limit(r, task)
 }
 
 /// `DispatchRequest.deadline`, in the store's timestamp spelling. An
@@ -643,7 +642,7 @@ pub fn request_dispatch(
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));
     };
-    check_dispatch_request(ctx, &task, &requester, &origin, &now(ctx))?;
+    check_dispatch_request(ctx, &task, &origin, &now(ctx))?;
     let mode = choose_dispatch_mode(&task, &mode)?;
     create_dispatch_request(ctx, task, &requester, mode, &origin, &actor)
 }

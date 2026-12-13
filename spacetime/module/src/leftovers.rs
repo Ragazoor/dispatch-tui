@@ -36,7 +36,9 @@ pub fn remove_second_machines_leftovers(ctx: &ReducerContext) {
         .iter()
         .filter(|s| other(&s.host))
         .filter(|s| {
-            ctx.orchestration_of(s.epic_id, &kept.id)
+            ctx.orchestrations_of_epic(s.epic_id)
+                .into_iter()
+                .find(|k| k.host == kept.id)
                 .is_some_and(|k| k.start_rule == s.start_rule && k.max_parallel == s.max_parallel)
         })
         .map(|s| s.id)
@@ -50,7 +52,11 @@ pub fn remove_second_machines_leftovers(ctx: &ReducerContext) {
         .orchestrators()
         .iter()
         .filter(|o| other(&o.host))
-        .filter(|o| ctx.orchestration_of(o.epic_id, &o.host).is_none())
+        .filter(|o| {
+            !ctx.orchestrations_of_epic(o.epic_id)
+                .iter()
+                .any(|s| s.host == o.host)
+        })
         .map(|o| o.id)
         .collect();
     for id in switchless {

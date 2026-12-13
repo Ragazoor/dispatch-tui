@@ -148,7 +148,7 @@ async fn the_asking_panes_own_hidden_agent_is_left_out_but_its_task_is_answered(
     assert!(view.task.is_some());
 }
 
-// -- agent-tree.allium: OrchestratorsAreThisMachinesLiveOnes ------------------
+// -- agent-tree.allium: OrchestratorsAreTheLiveOnes ----------------------------
 
 /// An orchestrator of a fresh epic on this machine, its session started when
 /// `live`.
@@ -255,7 +255,7 @@ async fn the_repo_filter_leaves_an_orchestrator_listed() {
 }
 
 #[test]
-fn another_machines_orchestrator_is_not_listed() {
+fn an_orchestrator_is_listed_whatever_host_its_row_names() {
     let orchestrator = |host: &str, epic: i64| crate::models::Orchestrator {
         id: epic,
         epic_id: crate::models::EpicId(epic),
@@ -271,11 +271,10 @@ fn another_machines_orchestrator_is_not_listed() {
     };
     let listed = crate::mcp::handlers::hooks::listed_orchestrators(
         vec![orchestrator("here", 1), orchestrator("there", 2)],
-        "here",
         |_| true,
     );
     let epics: Vec<_> = listed.iter().map(|(_, o)| o.epic_id.0).collect();
-    assert_eq!(epics, vec![1]);
+    assert_eq!(epics, vec![1, 2]);
 }
 
 /// A saved hide-list the board cannot read hides no epic's agents, and the

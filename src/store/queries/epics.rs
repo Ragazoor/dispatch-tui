@@ -31,7 +31,7 @@ impl super::super::EpicRead for Store {
         &self,
         id: EpicId,
     ) -> Result<Option<crate::models::EpicOrchestration>> {
-        let Some(row) = self.rows.epic_orchestration(id, &self.host) else {
+        let Some(row) = self.rows.epic_orchestration(id) else {
             return Ok(None);
         };
         crate::sync::decode::epic_orchestration(&row)

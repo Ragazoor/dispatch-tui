@@ -48,7 +48,7 @@ pub struct BoardState {
     pub(in crate::tui) orchestration: crate::models::OrchestrationBoard,
     /// The open waiting items this board has seen notified, so each notifies
     /// once, when its `notified_at` is first set (`orchestrators.allium:
-    /// EachOnItsOwnMachine`). `None` until the first reload, whose notified
+    /// EachItemNotifiesOnce`). `None` until the first reload, whose notified
     /// open items are the baseline.
     pub(in crate::tui) items_seen: Option<HashSet<i64>>,
 }

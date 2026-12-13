@@ -6,7 +6,7 @@ const HOST: &str = "host-a";
 /// The switch and the ready mark, as the module and the twin keep them: the
 /// part of a row that is not a clock stamp.
 fn switch_of(rows: &SharedRows, epic: EpicId) -> Option<(String, i64)> {
-    rows.epic_orchestration(epic, HOST)
+    rows.epic_orchestration(epic)
         .map(|o| (o.start_rule, o.max_parallel))
 }
 
@@ -688,17 +688,17 @@ fn memory_caller_holds_starts_to_the_limit_like_the_real_module() {
         ))
         .is_err());
 
-        // Each machine has its own switch (O20): host b switches the same
-        // epic on, and switching it off leaves host a's.
+        // An epic has one switch (OneOrchestrationPerEpic), whatever host
+        // asks for a second one, on both sides, in the same words.
         let none_max: Option<i64> = None;
-        both!(switch_orchestrator_on(epic, host_b, none_rule, none_max)).expect("host b's switch");
-        wait_for!(rows_real.epic_orchestration(epic, "host-b").is_some());
-        assert!(rows_mem.epic_orchestration(epic, "host-b").is_some());
-        both!(switch_orchestrator_off(epic, host_b)).expect("host b's switch off");
-        both!(switch_orchestrator_off(epic, host_b)).expect_err("host b has none left");
-        wait_for!(rows_real.epic_orchestration(epic, "host-b").is_none());
-        assert!(rows_mem.epic_orchestration(epic, "host-a").is_some());
-        assert!(rows_real.epic_orchestration(epic, "host-a").is_some());
+        let again = both!(switch_orchestrator_on(epic, host_b, none_rule, none_max))
+            .expect_err("the epic already has a switch");
+        assert_eq!(
+            again,
+            format!("epic {} already has an orchestrator", epic.0)
+        );
+        assert!(rows_mem.epic_orchestration(epic).is_some());
+        assert!(rows_real.epic_orchestration(epic).is_some());
 
         // A failed request gives the slot back.
         let (r_req, m_req) = (DispatchRequestId(r_ids[0]), DispatchRequestId(m_ids[0]));

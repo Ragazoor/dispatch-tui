@@ -182,7 +182,7 @@ pub trait ReducerCaller: Send + Sync {
     ) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: SwitchOrchestratorOn`. `None` takes the default
     /// start rule, or the default limit.
-    /// `host` is the machine whose switch it is (O20).
+    /// `host` is written to the switch's host column and compared with nothing.
     async fn switch_orchestrator_on(
         &self,
         epic: EpicId,

@@ -51,7 +51,6 @@ pub(super) struct EpicReads<'a> {
 struct SeenTask {
     status: TaskStatus,
     sub_status: SubStatus,
-    host: Option<String>,
     ready: bool,
 }
 
@@ -71,11 +70,6 @@ pub(super) struct Subtree {
 #[derive(Debug, Clone, Default)]
 pub(super) struct Woken(BTreeSet<i64>);
 
-/// This machine's task, or one no machine holds (`live_orchestrator_for`).
-fn is_mine(host: &str, task_host: Option<&str>) -> bool {
-    task_host.is_none_or(|h| h.is_empty() || h == host)
-}
-
 /// `started_by_orchestrator(request)`: a `started_task` entry for the task
 /// written in the request's own transaction.
 fn started_by_orchestrator(request: &DispatchRequest, log: &[OrchestratorLogEntry]) -> bool {
@@ -86,7 +80,7 @@ fn started_by_orchestrator(request: &DispatchRequest, log: &[OrchestratorLogEntr
     })
 }
 
-pub(super) fn subtree(host: &str, reads: &EpicReads) -> Subtree {
+pub(super) fn subtree(reads: &EpicReads) -> Subtree {
     let tasks: BTreeMap<TaskId, SeenTask> = reads
         .tasks
         .iter()
@@ -96,7 +90,6 @@ pub(super) fn subtree(host: &str, reads: &EpicReads) -> Subtree {
                 SeenTask {
                     status: t.status,
                     sub_status: t.sub_status,
-                    host: t.host.clone(),
                     ready: reads.ready.contains(&t.id),
                 },
             )
@@ -107,7 +100,6 @@ pub(super) fn subtree(host: &str, reads: &EpicReads) -> Subtree {
         .iter()
         .filter(|r| {
             r.state == DispatchRequestState::Failed
-                && r.host == host
                 && tasks.contains_key(&r.task_id)
                 && started_by_orchestrator(r, reads.log)
         })
@@ -201,7 +193,7 @@ fn changed_to(field: ChangeField, to: Option<&str>) -> impl Fn(&TaskChange) -> b
 
 /// What changed between two ticks' subtrees, in the scope
 /// `WokenByItsSubtreeOnly` gives.
-pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<String> {
+pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<String> {
     let mut events = Vec::new();
     for (id, now) in &cur.tasks {
         let by = |event: String, matches: &dyn Fn(&TaskChange) -> bool| {
@@ -220,10 +212,6 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
                 (format!("task #{} is no longer marked ready", id.0), None)
             };
             events.push(by(event, &changed_to(ChangeField::Ready, to)));
-        }
-        let mine = is_mine(host, now.host.as_deref()) || is_mine(host, was.host.as_deref());
-        if !mine {
-            continue;
         }
         if was.status != now.status {
             events.push(by(
@@ -258,10 +246,7 @@ pub(super) fn changes(host: &str, prev: &Subtree, cur: &Subtree, reads: &EpicRea
         ));
     }
     for item in reads.items.iter().filter(|i| {
-        i.is_open()
-            && i.host == host
-            && cur.answered_items.contains(&i.id)
-            && !prev.answered_items.contains(&i.id)
+        i.is_open() && cur.answered_items.contains(&i.id) && !prev.answered_items.contains(&i.id)
     }) {
         events.push(answered_event(item));
     }
@@ -340,12 +325,7 @@ fn newest_per_task<'a>(
 
 /// The pings and review reminders that came due at `now` and were not woken
 /// for yet (`AgentPingExpired`, `ReviewReminderDue`).
-pub(super) fn due(
-    host: &str,
-    reads: &EpicReads,
-    now: DateTime<Utc>,
-    woken: &mut Woken,
-) -> Vec<String> {
+pub(super) fn due(reads: &EpicReads, now: DateTime<Utc>, woken: &mut Woken) -> Vec<String> {
     let mut events = Vec::new();
     let task = |id: TaskId| reads.tasks.iter().find(|t| t.id == id);
     for (id, entry) in newest_per_task(
@@ -355,7 +335,6 @@ pub(super) fn due(
     ) {
         let Some(t) = task(id) else { continue };
         if t.sub_status != SubStatus::Stale
-            || !is_mine(host, t.host.as_deref())
             || entry.at + ping_wait() > now
             || has_open_item(reads, id)
             || !woken.0.insert(entry.id)
@@ -374,7 +353,6 @@ pub(super) fn due(
             .iter()
             .any(|i| i.task_id == Some(id) && i.raised_at > entry.at);
         if t.status != TaskStatus::Review
-            || !is_mine(host, t.host.as_deref())
             || entry.at + review_reminder_after() > now
             || raised_since
             || has_open_item(reads, id)
@@ -563,7 +541,7 @@ mod tests {
     }
 
     fn diff(before: &EpicReads, after: &EpicReads) -> Vec<String> {
-        changes(HOST, &subtree(HOST, before), &subtree(HOST, after), after)
+        changes(&subtree(before), &subtree(after), after)
     }
 
     fn change(
@@ -752,7 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn status_and_trouble_wake_it_for_this_machines_tasks_only() {
+    fn status_and_trouble_wake_it_whatever_host_a_task_names() {
         let before = [
             task(10, TaskStatus::Running, SubStatus::Active, Some(HOST)),
             task(11, TaskStatus::Running, SubStatus::Active, Some("host-b")),
@@ -777,7 +755,7 @@ mod tests {
             &reads(&before, &[], &[], &[], &[]),
             &reads(&after, &[], &[], &[], &[]),
         );
-        assert_eq!(events.len(), 2, "{events:?}");
+        assert_eq!(events.len(), 3, "{events:?}");
         assert!(
             events[0].starts_with("task #10's agent crashed"),
             "{events:?}"
@@ -786,7 +764,8 @@ mod tests {
             events[0].contains("orchestrator-trouble_record"),
             "{events:?}"
         );
-        assert_eq!(events[1], "task #12 moved from running to review");
+        assert_eq!(events[1], "task #11 moved from running to review");
+        assert_eq!(events[2], "task #12 moved from running to review");
     }
 
     #[test]
@@ -860,10 +839,10 @@ mod tests {
         );
     }
 
-    /// epic-pane.allium: ItemsAreThisMachinesUnresolvedItems. Another
-    /// machine's item is its orchestrator's to act on.
+    /// epic-pane.allium: ItemsAreTheEpicsUnresolvedItems. An answered item
+    /// wakes the epic's orchestrator, whatever host it names.
     #[test]
-    fn another_machines_answered_item_does_not_wake_it() {
+    fn an_answered_item_wakes_it_whatever_host_it_names() {
         let tasks = [task(10, TaskStatus::Running, SubStatus::Active, Some(HOST))];
         let open = WaitingItem {
             host: "host-b".into(),
@@ -886,7 +865,7 @@ mod tests {
             &reads(&tasks, &after, &[], &[], &[]),
         );
 
-        assert_eq!(events, Vec::<String>::new());
+        assert_eq!(events.len(), 1, "{events:?}");
     }
 
     #[test]
@@ -914,14 +893,11 @@ mod tests {
         let r = reads(&tasks, &[], &log, &[], &[]);
         let mut woken = Woken::default();
 
-        assert!(due(HOST, &r, at(9), &mut woken).is_empty());
-        let events = due(HOST, &r, at(10), &mut woken);
+        assert!(due(&r, at(9), &mut woken).is_empty());
+        let events = due(&r, at(10), &mut woken);
         assert_eq!(events.len(), 1, "{events:?}");
         assert!(events[0].contains("did not answer your status ping"));
-        assert!(
-            due(HOST, &r, at(11), &mut woken).is_empty(),
-            "once per entry"
-        );
+        assert!(due(&r, at(11), &mut woken).is_empty(), "once per entry");
     }
 
     #[test]
@@ -938,14 +914,12 @@ mod tests {
         let open = [item(3, 10, at(1), None)];
 
         assert!(due(
-            HOST,
             &reads(&stale, &open, &log, &[], &[]),
             at(20),
             &mut Woken::default()
         )
         .is_empty());
         assert!(due(
-            HOST,
             &reads(&working, &[], &log, &[], &[]),
             at(20),
             &mut Woken::default()
@@ -965,8 +939,8 @@ mod tests {
         let day = 24 * 60;
 
         let r = reads(&tasks, &[], &log, &[], &[]);
-        assert!(due(HOST, &r, at(day - 1), &mut Woken::default()).is_empty());
-        let events = due(HOST, &r, at(day), &mut Woken::default());
+        assert!(due(&r, at(day - 1), &mut Woken::default()).is_empty());
+        let events = due(&r, at(day), &mut Woken::default());
         assert_eq!(events.len(), 1, "{events:?}");
         assert!(
             events[0].contains("has waited in review for 24 hours (sub-status awaiting_review)"),
@@ -977,7 +951,7 @@ mod tests {
         // stay's reminder: a restarted board does not remind again.
         let raised = [item(3, 10, at(day), Some(at(day + 5)))];
         let r = reads(&tasks, &raised, &log, &[], &[]);
-        assert!(due(HOST, &r, at(2 * day), &mut Woken::default()).is_empty());
+        assert!(due(&r, at(2 * day), &mut Woken::default()).is_empty());
     }
 
     #[test]
