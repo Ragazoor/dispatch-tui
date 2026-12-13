@@ -108,6 +108,18 @@ fn no_data_dir() -> std::path::PathBuf {
         .join("missing")
 }
 
+/// The board orchestrator's name, its row created.
+async fn board_orchestrator(state: &Arc<McpState>) -> String {
+    state.db.ensure_board_orchestrator().await.unwrap();
+    state
+        .db
+        .board_orchestrator()
+        .await
+        .unwrap()
+        .expect("the row")
+        .name
+}
+
 async fn test_state() -> Arc<McpState> {
     test_state_with_db().await.0
 }

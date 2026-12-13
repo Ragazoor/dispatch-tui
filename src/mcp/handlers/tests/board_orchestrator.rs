@@ -19,18 +19,6 @@ async fn tool_as(
     .await
 }
 
-/// This machine's board orchestrator's name, its row created.
-async fn board_orchestrator(state: &Arc<McpState>) -> String {
-    state.db.ensure_board_orchestrator().await.unwrap();
-    state
-        .db
-        .board_orchestrator()
-        .await
-        .unwrap()
-        .expect("the row")
-        .name
-}
-
 #[tokio::test]
 async fn the_board_orchestrator_reads() {
     let state = test_state().await;

@@ -93,6 +93,13 @@ pub(super) struct UpdateEpicArgs {
     pub(super) max_parallel: Option<i64>,
 }
 
+impl UpdateEpicArgs {
+    /// Whether the call carries an orchestrator argument (`UpdateEpicViaMcp`).
+    fn sets_orchestration(&self) -> bool {
+        self.orchestrator.is_some() || self.start_rule.is_some() || self.max_parallel.is_some()
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Epic tool handlers (thin wrappers over EpicService)
 // ---------------------------------------------------------------------------
@@ -388,14 +395,14 @@ pub(super) async fn handle_epic_update(
         Err(resp) => return resp,
     };
     tracing::info!(epic_id = parsed.epic_id.0, "MCP epic_update");
-    if matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+    let board_orchestrator = matches!(identity, CallerIdentity::BoardOrchestrator(_));
+    if board_orchestrator {
         if let Some(why) = board_orchestrator_refusal(&parsed) {
             return service_err_to_response(id, ServiceError::Validation(why));
         }
     }
 
-    if parsed.orchestrator.is_some() || parsed.start_rule.is_some() || parsed.max_parallel.is_some()
-    {
+    if parsed.sets_orchestration() {
         return update_orchestration(state, id, parsed).await;
     }
     let moved = match parsed.parent_epic_id {
@@ -415,7 +422,7 @@ pub(super) async fn handle_epic_update(
         }
         None => Vec::new(),
     };
-    if !moved.is_empty() && matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+    if board_orchestrator && !moved.is_empty() {
         let switches: Vec<String> = moved
             .iter()
             .map(|(_, epic, title)| format!("epic {} ({title})", epic.0))
@@ -456,39 +463,20 @@ pub(super) async fn handle_epic_update(
 /// What the board orchestrator may not set through epic_update
 /// (`mcp-task-tools.allium: BoardOrchestratorToolsOnly`).
 fn board_orchestrator_refusal(parsed: &UpdateEpicArgs) -> Option<String> {
-    let UpdateEpicArgs {
-        epic_id: _,
-        title: _,
-        description: _,
-        status,
-        plan_path: _,
-        sort_order: _,
-        feed_command,
-        feed_interval_secs: _,
-        group_by_repo: _,
-        feed_append_only: _,
-        parent_epic_id: _,
-        orchestrator_model: _,
-        orchestrator,
-        start_rule,
-        max_parallel,
-    } = parsed;
-    if orchestrator.is_some() || start_rule.is_some() || max_parallel.is_some() {
+    if parsed.sets_orchestration() {
         return Some(
             "the board orchestrator switches an epic's orchestrator with orchestrator-switch_set"
                 .into(),
         );
     }
-    let field = if status.is_some() {
-        "status"
-    } else if feed_command.is_some() {
-        "feed_command"
-    } else {
-        return None;
-    };
-    Some(format!(
-        "the board orchestrator does not set an epic's {field}: the operator does"
-    ))
+    let fields = epic_fields(parsed);
+    let set = fields.updated_field_names();
+    ["status", "feed_command"]
+        .into_iter()
+        .find(|field| set.contains(field))
+        .map(|field| {
+            format!("the board orchestrator does not set an epic's {field}: the operator does")
+        })
 }
 
 /// The epic fields `parsed` sets, without the orchestrator arguments.

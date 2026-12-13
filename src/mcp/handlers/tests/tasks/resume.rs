@@ -351,14 +351,7 @@ async fn a_pane_resume_of_an_attached_task_is_refused() {
 #[tokio::test]
 async fn the_board_orchestrator_resumes_a_task_without_a_message() {
     let (state, mut rx) = test_state_with_notify().await;
-    state.db.ensure_board_orchestrator().await.unwrap();
-    let name = state
-        .db
-        .board_orchestrator()
-        .await
-        .unwrap()
-        .expect("the row")
-        .name;
+    let name = board_orchestrator(&state).await;
     let (id, _dir) = create_detached_task(&state).await;
     let as_board = |args: Value| {
         call_as(
