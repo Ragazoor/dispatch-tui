@@ -84,9 +84,9 @@
 --     not a core/Orchestrator, which belongs to an epic's switch. It has no
 --     epic, so O4 (core/OneOrchestratorOnAPath) does not
 --     count it. It talks only to epic orchestrators, never to task agents,
---     and does no task's work (O2 applies to it). Amended 2026-12-13 (board
---     orchestrator item #199): it may create, edit and start epics and
---     tasks (NoEpicNoTask says what it still does not do).
+--     and does no task's work (O2 applies to it). It may create, edit and
+--     start epics and tasks, as the operator does (amended 2026-12-13 by
+--     the operator; NoEpicNoTask says what it still does not do).
 --   - B2, the inbox. Every open WaitingItem, of every epic, and its own
 --     items.
 --   - B3, its own items. A rule proposal, "limit full" and anything else
