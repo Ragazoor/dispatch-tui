@@ -114,10 +114,10 @@ rule EditEpic {
     -- Three more sections: ORCHESTRATOR (on | off), START_RULE
     -- (marked_only | everything) and MAX_PARALLEL (an integer of at least
     -- 1; empty is the default limit). A fourth, ORCHESTRATOR_MODEL, is
-    -- not part of the switch: see "The orchestrator's model" below. They open with this machine's switch
-    -- of the epic as it stands (orchestrators.allium, O20): off with the
+    -- not part of the switch: see "The orchestrator's model" below. They open with the epic's switch
+    -- as it stands (orchestrators.allium, O3): off with the
     -- default rule and an empty limit when the epic has no orchestrator of
-    -- its own here. A save that changes them changes the
+    -- its own. A save that changes them changes the
     -- switch in the same one store call, after the fields and the grouping:
     -- on from off is
     -- orchestrators.allium's OrchestratorSwitchedOn, off from on its
@@ -434,8 +434,8 @@ rule DeleteEpic {
     -- A feed epic among them is being reset, not pruned.
     let doomed_epics = epic.subtree_epics + {epic}
 
-    -- Every doomed epic's orchestrator switch goes off with it, on every
-    -- machine (core/EpicOrchestration), in the same transaction.
+    -- Every doomed epic's orchestrator switch goes off with it
+    -- (core/EpicOrchestration), in the same transaction.
     ensures:
         for e in doomed_epics:
             for o in core/EpicOrchestrations where epic = e:
@@ -695,12 +695,12 @@ rule GetEpicViaMcp {
         -- agents lines and before the Orchestrator line, naming the epic on
         -- the list. The mark is this machine's, as
         -- task_search's (mcp-task-tools.allium: ListTasksViaMcp, "Hidden
-        -- work is marked"). Its orchestrator on this machine then reads
-        -- hidden (orchestrators.allium: orchestrator_state).
+        -- work is marked"). Its orchestrator then reads hidden
+        -- (orchestrators.allium: orchestrator_state).
         --
         -- The orchestrator (orchestrators.allium: EpicReadsShowTheOrchestrator)
-        -- renders after the Subtasks line, from what the store holds of this
-        -- machine's switch (O20); another machine's switch shows nothing. An
+        -- renders after the Subtasks line, from what the store holds of the
+        -- epic's switch. An
         -- epic whose own switch is on reads "Orchestrator: on,
         -- start rule <rule>, limit <n>, model <model>", with " (default)"
         -- after a limit the epic does not set, and <model> the epic's
@@ -710,9 +710,9 @@ rule GetEpicViaMcp {
         -- its own, which waits for its own switch. An epic no orchestrator
         -- covers reads "Orchestrator: off, model <model>" when it sets a
         -- model, and has no such line when it sets none. On an epic whose own switch is on, the lines that follow
-        -- are this machine's orchestrator ("Orchestrator <name> on <host>:
+        -- are its orchestrator ("Orchestrator <name> on <host>:
         -- <state>", state as orchestrators.allium's orchestrator_state), and
-        -- this machine's open items ("Waiting for the operator:", one line each with its
+        -- its open items ("Waiting for the operator:", one line each with its
         -- id, its task when it has one, what it is about, what was tried,
         -- and its options numbered from 1 with the recommended one marked,
         -- or its recommendation text when it has no options; an answered
@@ -864,8 +864,8 @@ rule UpdateEpicViaMcp {
     -- orchestrator = false switches off; settings without orchestrator
     -- change them. Each refusal is the store's own (an epic already on, one
     -- above or below that has one, an epic that is off, a limit below 1).
-    -- Each acts on the switch of the machine whose board serves the call
-    -- (orchestrators.allium, O20).
+    -- Each acts on the epic's one switch (orchestrators.allium, O3); the
+    -- host it passes is only written into the row.
     ensures:
         if orchestrator = true:
             orch/OrchestratorSwitchedOn(epic: epic, host: core/local_host(),
@@ -1038,9 +1038,9 @@ rule UpdateEpicViaMcp {
         --
         -- == The reply to a move names the switches it turned off ==
         -- A call that sets parent_epic_id reads, before the move, which
-        -- switches of the moved subtree are on and, per machine, which epic
-        -- covers the new parent. Each switch whose machine has one above
-        -- went off (ReparentingKeepsOneOrchestratorOnAPath), and each is
+        -- switches of the moved subtree are on and which epic covers the new
+        -- parent. When one does, each of those switches went off
+        -- (ReparentingKeepsOneOrchestratorOnAPath), and each is
         -- named in the reply: "Switched off the orchestrator of epic <id>
         -- (<title>): epic <id> above it has one."
         -- feed_command and feed_interval_secs use triple-state JSON
@@ -1254,23 +1254,21 @@ rule ReparentEpicFromTui {
 rule ReparentingKeepsOneOrchestratorOnAPath {
     when: EpicReparented(epic, new_parent)
 
-    -- The moved epic lands under an epic a machine orchestrates: that
-    -- machine's orchestrator above takes its subtree over, and every switch
-    -- of that machine inside it goes off (core: OneOrchestratorOnAPath, per
-    -- machine). Another machine's switches inside it stay unless that
-    -- machine also orchestrates an epic above (orchestrators.allium, O20).
+    -- The moved epic lands under an orchestrated epic: the orchestrator
+    -- above takes its subtree over, and every switch inside it goes off
+    -- (core: OneOrchestratorOnAPath).
     ensures:
-        if new_parent != null:
+        if new_parent != null
+           and ({new_parent} + ancestor_chain(new_parent)).any(a => exists core/EpicOrchestration{epic: a}):
             for o in core/EpicOrchestrations
-                where epic in epic.subtree_epics + {epic}
-                  and ({new_parent} + ancestor_chain(new_parent)).any(a => exists core/EpicOrchestration{epic: a, host: o.host}):
+                where epic in epic.subtree_epics + {epic}:
                 orch/OrchestratorSwitchedOff(o.epic, o.host)
 
     @guidance
         -- In the same write as the move. The reply to the move says which
-        -- orchestrators were switched off, on any machine. A move to the
-        -- root, or under an epic no machine orchestrates above, switches
-        -- nothing off.
+        -- orchestrators were switched off. A move to the root, or under an
+        -- epic nothing above orchestrates, switches nothing off. The host
+        -- the switch-off passes is only written (ADR 0007).
 }
 
 rule GroupByRepoFromEditor {
@@ -1356,8 +1354,8 @@ rule EditEpicIsOneTransaction {
     -- The epic editor's save (EditEpic) is ONE reducer, edit_epic: the
     -- fields, then the grouping, then the orchestrator switch, in one
     -- transaction, so a refused part leaves nothing applied. switch is one of
-    -- on (with a start rule and limit), off, or new settings, for this
-    -- machine's switch (orchestrators.allium, O20).
+    -- on (with a start rule and limit), off, or new settings, for the
+    -- epic's switch (orchestrators.allium, O3).
     requires: exists epic
 
     let host = core/local_host()
@@ -2120,11 +2118,11 @@ surface OrchestratorHeader {
 
     @guarantee FirstRowSaysWhoAndHow
         -- "orchestrator <name> · <state> · <start rule> · <running>/<limit>"
-        -- for this machine's orchestrator of the covering epic, then
+        -- for the orchestrator of the covering epic, then
         -- "· <n> waiting" when items wait for the operator. The state is working, idle,
         -- resting, hidden or down (orchestrators.allium: card_state), as
         -- epic_search says it; down is drawn as an alarm, like crashed.
-        -- With no row on this machine yet "orchestrator: resting" stands in
+        -- With no row yet "orchestrator: resting" stands in
         -- for the name and the state, and the rest of the row follows as
         -- with one. In a sub-epic's view it names the epic
         -- the orchestrator covers from.

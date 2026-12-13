@@ -758,15 +758,15 @@ use "./work-packages.allium" as wp
 -- card is ("Epic cards": the PURPLE stripe, the bold title, the cursor
 -- frame), since it is one epic seen through its orchestrator. Its lines:
 --   - the title line: the epic's title, then " · " in MUTED and the name of
---     this machine's orchestrator in PURPLE, not bold. The title is cut
+--     the epic's orchestrator in PURPLE, not bold. The title is cut
 --     first, so the name stays whole; a column too narrow for the name
 --     alone clips the line at the frame, as it clips any card line. With
---     no orchestrator row on this machine yet the line holds the title
+--     no orchestrator row yet the line holds the title
 --     alone: no placeholder;
 --   - the state line: the orchestrator's state (orchestrators.allium:
---     card_state: working, idle, resting, down; resting with no row here
+--     card_state: working, idle, resting, down; resting with no row
 --     yet), then "N waiting" for the items that wait for the operator,
---     absent at zero, then the agents running here out of the limit as
+--     absent at zero, then the agents running out of the limit as
 --     "2/3";
 --   - the counts line: backlog, ready, running, review and done task counts
 --     of the epic's subtree (ready counts the backlog tasks with a ready

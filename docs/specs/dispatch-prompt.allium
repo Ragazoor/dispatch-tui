@@ -627,8 +627,7 @@ surface AgentPrompt {
         --                                    MCP tool; see
         --                                    ThePromptNamesNoToolMerelyToSayItExists)
         --   {orchestrator section}         (only when an orchestrator covers
-        --                                    the task and this machine has its
-        --                                    row; see
+        --                                    the task and has its row; see
         --                                    CoveredTaskAsksItsOrchestrator)
         --   <blank>
         --   {name_tasks_by_agent}          (always, every mode; see
@@ -755,8 +754,8 @@ surface AgentPrompt {
 
     @guarantee CoveredTaskAsksItsOrchestrator
         -- orchestrators.allium: TaskAgentUnderAnOrchestrator. When
-        -- covering(task, this machine) is set and this machine has an orchestrator row for
-        -- that epic, the prompt names it and says: send it your questions,
+        -- covering(task) is set and an orchestrator row exists for that
+        -- epic, the prompt names it and says: send it your questions,
         -- plan confirmations included, instead of asking the user or the
         -- operator, also where this prompt or a skill says to ask the user;
         -- write each as what you plan, the question, the options, the one you
@@ -765,7 +764,7 @@ surface AgentPrompt {
         -- outcome report when the task finishes; and when it is missing from
         -- the agent list or a message to it comes back undelivered, ask the
         -- operator as without one. It names no MCP tool. Without a covering
-        -- orchestrator row on this machine the part is absent and nothing
+        -- orchestrator row the part is absent and nothing
         -- else in the prompt mentions an orchestrator. A switch or epic on the
         -- covering path that this board cannot decode counts as no covering
         -- orchestrator, with a warning: the agent asks the operator, the

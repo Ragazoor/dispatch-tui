@@ -167,7 +167,7 @@ contract BoardEpicPaneView {
         -- hold exactly the tasks LiveIsTheBoardsOwnDefinition and
         -- DetachedIsTheBoardsOwnDefinition would list whose epic is the
         -- epic or any epic below it; orchestrators holds exactly those
-        -- OrchestratorsAreThisMachinesLiveOnes would list, the hide-list
+        -- OrchestratorsAreTheLiveOnes would list, the hide-list
         -- aside, whose epic is in the subtree. The repo filter and epic
         -- hide-list leave nothing out, so hidden_agents and
         -- hidden_detached_agents are zero and hide_list_unreadable is false.
@@ -179,13 +179,11 @@ contract BoardEpicPaneView {
         -- for the operator (waits_for_operator) names the row's task, on any
         -- host. An answered item no longer marks its row.
 
-    @invariant ItemsAreThisMachinesUnresolvedItems
-        -- items holds exactly the core/WaitingItems of the epic raised on
-        -- the host of the pane's orchestrator that are open (is_open),
-        -- answered or not: those that wait for the operator first, then the
-        -- answered ones, each part oldest first (raised_at, then id). Another
-        -- machine's items are its orchestrator's to act on, so they are not
-        -- listed. A resolved item is never listed.
+    @invariant ItemsAreTheEpicsUnresolvedItems
+        -- items holds exactly the core/WaitingItems of the epic that are
+        -- open (is_open), answered or not, whatever host they name: those
+        -- that wait for the operator first, then the answered ones, each part
+        -- oldest first (raised_at, then id). A resolved item is never listed.
 
     -- Send the operator's answer to an item. A write, like resume_agent; it
     -- is not covered by AskingChangesNothing.

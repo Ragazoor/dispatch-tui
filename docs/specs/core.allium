@@ -600,18 +600,17 @@ entity Bookmark {
     }
 }
 
--- EpicOrchestration is the orchestrator switch on an epic, on one machine
--- (orchestrators.allium, O3, O20): an epic is orchestrated on a machine while
--- it has one there. Off by default, allowed on any epic at any depth, feed
--- epics included. Each machine has its own, with its own start rule and
--- limit. It is switched on, changed and off by orchestrators.allium's
--- SwitchOrchestratorOn, ChangeOrchestratorSettings and
--- SwitchOrchestratorOff, and switched off by a re-parent under an epic its
--- machine orchestrates and by the epic's delete (epics.allium:
--- ReparentingKeepsOneOrchestratorOnAPath, DeleteEpic).
+-- EpicOrchestration is the orchestrator switch on an epic
+-- (orchestrators.allium, O3): an epic is orchestrated while it has one. Off
+-- by default, allowed on any epic at any depth, feed epics included. An epic
+-- has at most one (OneOrchestrationPerEpic). It is switched on, changed and
+-- off by orchestrators.allium's SwitchOrchestratorOn,
+-- ChangeOrchestratorSettings and SwitchOrchestratorOff, and switched off by
+-- a re-parent under an orchestrated epic and by the epic's delete
+-- (epics.allium: ReparentingKeepsOneOrchestratorOnAPath, DeleteEpic).
 entity EpicOrchestration {
     epic: Epic
-    host: Host
+    host: Host          -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
     start_rule: StartRule
     max_parallel: Integer?   -- null follows config.orchestrator_max_parallel
     switched_on_at: Timestamp
@@ -687,8 +686,8 @@ entity TaskChange {
     actor: ChangeActor
 }
 
--- Orchestrator: an orchestrated epic's orchestrator on one machine
--- (orchestrators.allium, O11). A row of its own, not a task's agent: it has
+-- Orchestrator: an orchestrated epic's orchestrator (orchestrators.allium,
+-- O11), one per epic (OneOrchestratorPerEpic). A row of its own, not a task's agent: it has
 -- no task and no worktree. The row keeps the name and what the board needs to
 -- run and restart its session; the session is live while it holds a window.
 -- Created by orchestrators.allium's BoardRunsItsOrchestrators, its session
@@ -699,6 +698,9 @@ entity TaskChange {
 -- snapshot does not carry it (spacetime-seed.allium).
 entity Orchestrator {
     orchestration: EpicOrchestration
+    -- Written, and never compared by an epic's rules (ADR 0007; epic 69750
+    -- step 8 writes ""). The board orchestrator's reads still filter it by
+    -- host until step 7 (board-orchestrator.allium, B1).
     host: Host
     name: String             -- picked by the store from the pool agent names come from; never changes
     tmux_window: TmuxWindow?
@@ -708,13 +710,9 @@ entity Orchestrator {
     last_turn_at: Timestamp? -- when its session last completed a turn (its Stop hook)
     board_restarted: Boolean = false -- the board orchestrator restarted it once more after its one restart (board-orchestrator.allium, B10)
 
+    -- It runs its epic's switch: its epic is its switch's epic.
     epic: orchestration.epic
     is_live: tmux_window != null
-
-    -- It runs the switch of its own machine (O20).
-    invariant RunsItsOwnMachinesSwitch {
-        orchestration.host = host
-    }
 }
 
 -- OrchestratorLogEntry: one line of an orchestrated epic's log
@@ -726,7 +724,7 @@ entity Orchestrator {
 -- A snapshot does not carry it (spacetime-seed.allium).
 entity OrchestratorLogEntry {
     epic: Epic
-    host: Host          -- the machine whose orchestrator wrote it
+    host: Host          -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
     at: Timestamp
     kind: LogEntryKind
     task: Task?         -- the task it is about; an answer always names one
@@ -786,15 +784,14 @@ entity BoardLogEntry {
     text: String         -- one line: what it did and why
 }
 
--- EpicNote: something an epic's orchestrator on one machine keeps for the
--- epic across its sessions: a decision that binds later tasks, a fact about
--- the epic's work (orchestrators.allium, O13, O17, O20). Written, changed and
--- removed by that machine's orchestrator only (WriteEpicNote, ChangeEpicNote,
--- RemoveEpicNote); it stays when the switch goes off and goes with the epic.
+-- EpicNote: something an epic's orchestrator keeps for the epic across its
+-- sessions: a decision that binds later tasks, a fact about the epic's work
+-- (orchestrators.allium, O13, O17). Written, changed and removed by its
+-- orchestrator only (WriteEpicNote, ChangeEpicNote, RemoveEpicNote); it stays when the switch goes off and goes with the epic.
 -- A snapshot does not carry it.
 entity EpicNote {
     epic: Epic
-    host: Host
+    host: Host          -- written, never compared (ADR 0007; epic 69750 step 8 writes "")
     text: String
     done: Boolean = false    -- a to-do that is finished; a plain fact never is
     written_at: Timestamp
@@ -812,6 +809,9 @@ entity EpicNote {
 -- the machines its person owns, which have no epic to hold them.
 entity WaitingItem {
     epic: Epic?         -- null on the board orchestrator's own item
+    -- Written, and never compared by an epic's rules (ADR 0007; epic 69750
+    -- step 8 writes ""). The board orchestrator's reads still filter it by
+    -- host until step 7 (board-orchestrator.allium, B1).
     host: Host
     task: Task?         -- null when it is about the epic as a whole
     about: String            -- the question or the problem, in one plain line
@@ -1964,26 +1964,26 @@ invariant UnseenTaskIsUniquePerSubscriberAndTask {
             a != b implies (a.subscriber != b.subscriber or a.task != b.task)
 }
 
--- One switch per epic and machine (orchestrators.allium, O20).
-invariant OneOrchestrationPerEpicAndHost {
+-- One switch per epic (orchestrators.allium, O3).
+invariant OneOrchestrationPerEpic {
     for a in EpicOrchestrations:
         for b in EpicOrchestrations:
-            (a.epic = b.epic and a.host = b.host) implies a = b
+            a.epic = b.epic implies a = b
 }
 
--- One orchestrator on any path from a root epic to a leaf, on each machine
--- (orchestrators.allium, O4, O20).
+-- One orchestrator on any path from a root epic to a leaf
+-- (orchestrators.allium, O4).
 invariant OneOrchestratorOnAPath {
     for a in EpicOrchestrations:
         for b in EpicOrchestrations:
-            (a != b and a.host = b.host) implies (a.epic not in b.epic.subtree_epics)
+            a != b implies (a.epic not in b.epic.subtree_epics)
 }
 
--- One orchestrator per epic and machine (orchestrators.allium, O11).
-invariant OneOrchestratorPerEpicAndHost {
+-- One orchestrator per epic (orchestrators.allium, O11).
+invariant OneOrchestratorPerEpic {
     for a in Orchestrators:
         for b in Orchestrators:
-            (a.orchestration = b.orchestration and a.host = b.host) implies a = b
+            a.orchestration = b.orchestration implies a = b
 }
 
 -- An orchestrator's name is no agent's name, no other orchestrator's and no

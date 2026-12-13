@@ -755,13 +755,13 @@ rule RequestDispatch {
     -- whose clock runs ahead of the store's, and a board acting on a view
     -- older than a ClearSchedule.
     requires: origin != schedule or (task.next_due != null and task.next_due <= now)
-    -- orchestrators.allium O7: in an orchestrated epic, every start on a
-    -- machine is held to the epic's one limit, whatever its origin, the
-    -- operator's own key included. A task no orchestrator covers has none.
-    -- The switch and its limit are the requesting machine's (O20).
-    requires: orchestrators/covering(task, requester) = null
-        or orchestrators/running_here(orchestrators/covering(task, requester).epic, requester).count
-           < orchestrators/covering(task, requester).limit
+    -- orchestrators.allium O7: in an orchestrated epic, every start is held
+    -- to the epic's one limit, whatever its origin, the operator's own key
+    -- included. A task no orchestrator covers has none. The switch and its
+    -- limit are the epic's (O3).
+    requires: orchestrators/covering(task) = null
+        or orchestrators/running_here(orchestrators/covering(task).epic).count
+           < orchestrators/covering(task).limit
 
     -- D3: the caller's mode when it names one, else the derivation.
     let chosen_mode = if mode != null: mode else: task.default_dispatch_mode

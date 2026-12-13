@@ -1634,7 +1634,7 @@ surface BoardOrchestratorWakes {
         -- its one restart is spent (orchestrators.allium:
         -- OrchestratorThatKeepsDyingWaitsForTheOperator). An epic
         -- of this machine's orchestrators records its closing summary. A
-        -- task is marked ready whose epic no switch of this machine covers
+        -- task is marked ready whose epic no switch covers
         -- and this machine does not hide. A slot frees under the limit:
         -- board-orchestrator.allium's slots_taken drops from the limit or
         -- above to below it between two ticks, while some epic is a
@@ -1666,11 +1666,11 @@ surface OrchestratorWakeEvents {
 
     @guarantee WokenByItsSubtreeOnly
         -- A task appears in, or moves into, the subtree. A task is marked
-        -- ready or its mark is cleared. A task of this machine changes status
+        -- ready or its mark is cleared. A task of the subtree changes status
         -- or enters needs input, stale, crashed or conflict. A start the
         -- orchestrator asked for fails. A ping or a review reminder comes
         -- due. A task agent or the operator writes to it. A WaitingItem of
-        -- the epic raised on this machine is answered (orchestrators.allium:
+        -- the epic is answered (orchestrators.allium:
         -- OperatorAnswersAWaitingItem; the wake names the item, its task and
         -- the answer), or a WaitingItem of the epic is resolved. The epic
         -- finishes (the summary ask,
@@ -1687,10 +1687,9 @@ surface OrchestratorWakeEvents {
         -- answer is in the log either way, and the agent's next prompt points
         -- it there.
 
-    @guarantee OnlyThisMachinesAgents
-        -- O11. It sees every task of the subtree, and acts on the agents of
-        -- its own machine. A task another machine runs is that machine's
-        -- orchestrator's.
+    @guarantee EveryTaskOfItsSubtree
+        -- O11. It sees every task of the subtree and acts on every one of
+        -- their agents, whatever host the task names.
 }
 
 -- How the events reach it. A task agent's or the operator's message is
@@ -1699,7 +1698,7 @@ rule WakeTheOrchestrator {
     when: core/Tick()
 
     ensures:
-        for o in core/Orchestrators where host = core/local_host() and is_live:
+        for o in core/Orchestrators where is_live:
             if wake_events(o) != []:
                 OrchestratorWoken(o, wake_events(o))
 
@@ -1778,8 +1777,6 @@ rule WakeTheOrchestrator {
 -- as it is.
 rule WakeGoesToTheInbox {
     when: OrchestratorWoken(orchestrator, events)
-
-    requires: orchestrator.host = core/local_host()
 
     ensures: WakeSent(orchestrator)
 

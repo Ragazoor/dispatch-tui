@@ -927,8 +927,8 @@ given {
 -- one card per epic, without the operator opening each epic.
 --
 -- Which cards (BoardView.orchestrator_cards):
---   - One per orchestrated epic, at any depth (O3), for this machine's
---     orchestrator of it, and nothing else: no task cards, no other epic
+--   - One per orchestrated epic, at any depth (O3), for its orchestrator,
+--     and nothing else: no task cards, no other epic
 --     cards, no package cards, no section headers and no epic headers.
 --   - The board filter applies to the epic card as to any epic card: a
 --     hidden epic, or one under a hidden ancestor, draws none, and so does
@@ -936,15 +936,15 @@ given {
 --   - The search narrows the cards by the epic's own title or id
 --     (own_match), and nothing else: a task's match does not keep a card.
 --   - The card stands for the epic's switch, not for an orchestrator row: an
---     orchestrated epic whose orchestrator has no row on this machine yet
---     has its card all the same, and it reads resting
+--     orchestrated epic whose orchestrator has no row yet has its card all
+--     the same, and it reads resting
 --     (orchestrators.allium: card_state).
 --   - Within a column the cards follow the epics' card order: sort_order,
 --     else id. The columns have no sections.
 --
 -- Keys on a card (orchestrators.allium: KeysOnTheCard; keybindings.allium,
 -- on_orchestrator_card): Enter opens the epic view, which this lens
--- reads flat; Space and O open this machine's orchestrator's window, as
+-- reads flat; Space and O open the epic's orchestrator's window, as
 -- Space on a task card goes to its agent; e opens the epic's edit form,
 -- where the orchestrator's switch, start rule and limit live; x deletes the
 -- epic as x deletes an epic card (epics.allium: ConfirmDeleteEpic, under its
@@ -1747,9 +1747,8 @@ entity BoardView {
         -- match applied to any text.
         -- latest_completion(tasks): the greatest completed_at among the
         -- tasks, null when none has one.
-        -- is_orchestrated(epic): the epic has a core/EpicOrchestration on
-        -- this machine (orchestrators.allium:
-        -- orchestration_of(epic, core/local_host()) != null, O20).
+        -- is_orchestrated(epic): the epic has a core/EpicOrchestration
+        -- (orchestrators.allium: orchestration_of(epic) != null).
         -- epics_of(tasks): the epics the tasks name directly, a task with
         -- no epic adding none.
 }
@@ -1990,7 +1989,7 @@ rule AskToDetachNewlyHiddenAgents {
     @guidance
         -- The same filter as split-pane.allium: BatchDetachTmux, applied to
         -- the work this visit hid. The prompt says how many agents it
-        -- detaches and how many of this machine's live orchestrators the
+        -- detaches and how many live orchestrators the
         -- hide pauses, e.g. "Hiding detaches 3 agents and pauses 1
         -- orchestrator. [y/n]"; the orchestrator part is left out at zero.
         -- It uses the detach prompt's own keys (keybindings.allium:

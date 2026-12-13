@@ -19,19 +19,15 @@
 --           RulesAreCitedByFileAndLine, EachDecisionChecksTheRulesFresh,
 --           APassOnSaysWhyNoRuleAnswered, ProposeTheChange,
 --           WriteNeedsTheOperatorsAnswer); the answer pane's keys and drawing
---           (epic-pane.allium: the Decisions view); the per-machine switch
---           itself (orchestrators.allium: O20).
+--           (epic-pane.allium: the Decisions view); the switch itself
+--           (orchestrators.allium: SwitchOrchestratorOn).
 -- Dependencies: Host, Epic, Task, TmuxWindow, Orchestrator, WaitingItem,
 --               ReadyMark and core/local_host() from core.allium; the switch,
 --               the answer and the restart events from orchestrators.allium.
---               orchestrator-rules.allium is cited in comments. O20
---               (orchestrators.allium, the per-machine switch) is built:
---               each machine has its own switch of an epic,
---               with its own start rule and limit; O4 holds per machine; the
---               log, the notes and the waiting items are per machine; the
---               ready mark is shared; a switch, a switch-off and a settings
---               change act on the machine that serves the call; a board
---               shows only its own machine's switches.
+--               orchestrator-rules.allium is cited in comments. An epic
+--               has one switch, with its start rule and limit, and one
+--               orchestrator, whose log, notes and waiting items are the
+--               epic's (orchestrators.allium, O11; ADR 0007 reversed O20).
 --
 -- STATUS: SPECIFIED AHEAD OF ITS CODE. Built: the store's waiting item
 -- fields (core.allium: WaitingItem.epic optional, is_own_item, answered_by,
@@ -120,8 +116,8 @@
 --     wording or removal. No daily summary. Its answers show in the inbox's
 --     "Answered by <name>" group and in its log until the epic orchestrator
 --     resolves them, so the operator can correct them.
---   - B8, managing orchestrators. It switches this machine's switch of an
---     epic on and off itself (O20), within O4 as it holds on this machine. This overrides SwitchOrchestratorOn's guidance
+--   - B8, managing orchestrators. It switches an epic's switch on and off
+--     itself, within O4. This overrides SwitchOrchestratorOn's guidance
 --     that an acting agent never approves a switch-on for the operator.
 --     Candidates: an epic with a ready task that is not hidden on this
 --     machine; any epic the operator asks for in words; what an approved
@@ -131,10 +127,9 @@
 --   - B9, switch-off. A finished epic, once its orchestrator has recorded its
 --     closing summary; or an unfinished epic as part of a restructuring
 --     move, where a switch-on on the same path follows (the parent's in
---     place of the child's, or two sub-epics' in place of their parent's;
---     O4 holds per machine). Never while the epic has an open item of this
---     machine: switching off resolves this machine's open items unanswered
---     (O20), which is the operator's alone, so it raises its own item
+--     place of the child's, or two sub-epics' in place of their parent's).
+--     Never while the epic has an open item: switching off resolves the
+--     epic's open items unanswered, which is the operator's alone, so it raises its own item
 --     asking the operator instead.
 --   - B10, restarts. The board restarts a dying epic orchestrator once. The
 --     keeps-dying item goes to the board orchestrator, which may restart it
@@ -266,8 +261,8 @@ config {
 -- answered_by_board(host): the items of inbox(host) with answered_by =
 -- board_orchestrator: open, so not yet resolved by their epic orchestrator.
 -- live_here(host): the core/Orchestrators of host that are live.
--- slots_taken(host) (B18): this machine's switches (core/EpicOrchestration
--- with host = host, O20) whose orchestrator is live or orch/wanted, with a
+-- slots_taken(host) (B18): the switches (core/EpicOrchestration) whose
+-- orchestrator is live or orch/wanted, with a
 -- switch that has no orchestrator row yet counted while its epic needs a
 -- session here (orch/needs_session) and is not hidden here. The limit counts these, so a switch-on takes its slot at
 -- once.
@@ -276,15 +271,13 @@ config {
 -- hidden_epic_here(epic, host): epic or an ancestor is on host's saved epic
 -- hide-list (board-layout.allium: "Hiding stops the hidden work on this
 -- machine").
--- is_candidate(epic, host) (B8, B19): no switch of this machine covers
--- epic (orch/covering(epic, host), O20), not hidden_epic_here(epic, host), and a task whose own
+-- is_candidate(epic, host) (B8, B19): no switch covers epic
+-- (orch/covering(epic)), not hidden_epic_here(epic, host), and a task whose own
 -- epic is epic has a core/ReadyMark: a ready task in a sub-epic makes the
 -- sub-epic the candidate, not an epic above it. An epic the operator named in words, or an approved rule
 -- covers, is the board orchestrator's judgement, not the store's.
 -- oldest_ready(epic): the earliest core/ReadyMark.marked_at among epic's
 -- tasks. Among candidates it takes the epic with the earliest one first.
--- has_open_item_here(epic, host): some core/WaitingItem of epic raised on
--- host is open (B9, O20).
 -- epic_label(epic): "epic #<id> (<title>)". An own item has no epic, so its
 -- about text names the epic it is about.
 -- limit_full_about(epic): "limit full: no slot to switch on the
@@ -730,9 +723,8 @@ rule BoardOrchestratorSwitchesOn {
         -- two switch-ons race for the last slot. The operator's own switch-ons
         -- count in slots_taken and are never refused by the limit (B18), so
         -- after the operator goes over, this rule raises its limit-full item
-        -- until a slot frees. The switch is this machine's
-        -- (O20). O4 is orch's SwitchOrchestratorOn's to refuse, as for the
-        -- operator: an epic above or below that has one on this machine. This overrides that
+        -- until a slot frees. O4 is orch's SwitchOrchestratorOn's to refuse,
+        -- as for the operator: an epic above or below that has one. This overrides that
         -- rule's guidance for the board orchestrator alone: it may approve a
         -- switch-on without the operator. The epic's start rule and limit
         -- are the defaults. Which candidate is its judgement within B8:
@@ -753,7 +745,7 @@ rule BoardOrchestratorSwitchesOff {
     when: BoardOrchestratorSwitchOff(board, epic, restructure, reason)
 
     requires: board.host = core/local_host()
-    requires: orchestration_of(epic, board.host) != null
+    requires: orch/orchestration_of(epic) != null
     -- A finished epic, or a restructuring move (B9).
     requires: epic.status = done or restructure = true
     -- For a finished epic: the summary is recorded, or none can come, as no
@@ -762,7 +754,7 @@ rule BoardOrchestratorSwitchesOff {
     requires: reason != ""
 
     ensures:
-        if has_open_item_here(epic, board.host):
+        if orch/has_open_item(epic):
             if not has_open_own_item(board.host, open_items_about(epic)):
                 BoardItemRaised(
                     host: board.host,
@@ -786,10 +778,8 @@ rule BoardOrchestratorSwitchesOff {
             )
 
     @guidance
-        -- B9, O20. The switch-off is this machine's: it ends this machine's
-        -- orchestrator of the epic and resolves this machine's open items,
-        -- which is why has_open_item_here counts those. Another machine's
-        -- switch of the epic is that machine's board orchestrator's. Only
+        -- B9. The switch-off ends the epic's orchestrator and resolves the
+        -- epic's open items, which is why orch/has_open_item counts those. Only
         -- the operator switches off over open items, on the epic's edit
         -- form. A restructuring switch-off (restructure = true) may take an
         -- unfinished epic: the board orchestrator then switches on the
@@ -1003,7 +993,7 @@ surface BoardOrchestratorWakeEvents {
         -- a correction of one of its answers among them. An epic
         -- orchestrator of this machine goes down, or its keeps-dying item
         -- is raised. An epic's closing summary is recorded. A task is marked
-        -- ready in an epic no switch of this machine covers (O20). A slot frees under the
+        -- ready in an epic no switch covers. A slot frees under the
         -- limit. Nothing else: task status, task trouble and agent messages
         -- are the epic orchestrators'.
 

@@ -8,7 +8,7 @@
 --        epic that is no longer wanted.
 -- Includes: The switch on an epic and where it may be on; the ready mark on a
 --           backlog task and the epic's start rule; the orchestrator's
---           session on each machine and when it runs; which tasks it may
+--           session and when it runs; which tasks it may
 --           start and how many at once; what it may answer for the operator
 --           and what it must pass on; what it does about a task agent in
 --           trouble; the epic's log, its notes and the items that wait for
@@ -88,10 +88,8 @@
 -- the operator. The epic_chain origin stays on old request rows only
 -- (store-split.allium: DispatchRequestOrigin); and the close's event that
 -- only the chain consumed is gone from pr-workflow.allium.
--- Two known gaps stand: already_retried is built narrower than its intent
--- (see its definition); and with several machines a task no machine holds
--- is woken for and reminded of by each machine's orchestrator, with only
--- the open-item guard against a second item (LongWaitInReview).
+-- One known gap stands: already_retried is built narrower than its intent
+-- (see its definition).
 -- Built (step 9): the board's part beside the lenses. The surfaces
 -- OrchestratorInEpicView and OrchestratorNotifications below are built:
 -- the header is epics.allium's (OrchestratorHeader), the edit form's
@@ -114,8 +112,12 @@
 -- (OrchestratorSessionPrompt).
 -- The curation skill the orchestrator runs is learnings.allium's
 -- CurationSkill, which its prompt names as dispatch:curate-knowledge.
--- Built: O20. Each switch, note, log entry and waiting item is one
--- machine's, and SwitchesMoveToTheirMachines moved the shared switches.
+-- Built (epic 69750, step 6): O20 is reversed. An epic has one switch and
+-- one orchestrator, and its log, notes and waiting items are the epic's,
+-- whatever machine wrote them (ADR 0007). No migration merges switches:
+-- the live store held one switch and one orchestrator per epic, all on one
+-- host, on 2026-12-13, and a read that still meets two rows of one epic
+-- takes the lowest id.
 -- Everything else here is decided and not yet built, and every other spec
 -- still describes the system as it runs, except where a spec says it is
 -- specified ahead of its code. Each build step moves the facts it
@@ -135,13 +137,10 @@
 --     approves or merges its PR as it does without an orchestrator. How
 --     automatic an epic is follows from how its tasks are set up.
 --   - O3, a switch per epic, off by default, allowed on any epic at any
---     depth, feed epics included (the Bot PRs epic is the first use). Each
---     machine has its own switch of the epic (O20).
+--     depth, feed epics included (the Bot PRs epic is the first use).
 --   - O4, one orchestrator on any path from a root epic to a leaf. It covers
 --     its epic's whole subtree. Switching on is refused while an epic above
---     or below has one. Nested orchestrators may be allowed later. It holds
---     per machine (O20): machine A may orchestrate an epic while machine B
---     orchestrates its parent.
+--     or below has one. Nested orchestrators may be allowed later.
 --   - O5, the ready mark. The orchestrator starts only what is wanted. A
 --     backlog task is ready or not, and a new task is not. The operator sets
 --     the mark on the board; an agent sets it through MCP, at creation or
@@ -160,16 +159,13 @@
 --     one way tasks start by themselves.
 --   - O9, the answer line. See OrchestratorAnswerLine.
 --   - O10, one retry, then the operator. See the trouble rules.
---   - O11, one user. Each machine that runs the board runs its own
---     orchestrator for the epic and handles only the tasks on that machine.
---     Nothing picks one machine. Since O20, a machine runs one only when its
---     own switch of the epic is on.
+--   - O11, one user, one orchestrator per epic. It handles every task of its
+--     epic's subtree. The board runs it while the epic's switch is on.
 --   - O12, it runs while there is open work, or an open item of the epic that
---     waits for the operator on this machine, and the board runs. It ends
+--     waits for the operator, and the board runs. It ends
 --     when the epic has neither and comes back when work or an item does.
 --   - O13, its memory is in the store: the epic's log, the epic's notes and
 --     the items that wait for the operator. It must work from a fresh start.
---     Each machine's orchestrator has a memory of its own (O20).
 --   - O17, notes and learnings. An epic note is the orchestrator's working
 --     memory: a to-do or a fact about this epic's work now, with a done tick.
 --     What stays true and useful after the epic is done is lasting
@@ -200,7 +196,7 @@
 --     offers to start an orchestrator when the epic has none.
 --   - O16, notifications are for an item that waits for the operator and for
 --     a finished epic, and nothing else. An item of an epic notifies at its
---     raise only while this machine's board orchestrator is down; otherwise
+--     raise only while the board orchestrator is down; otherwise
 --     when the board orchestrator passes it on or its triage wait runs out
 --     (board-orchestrator.allium, B22, B28). An item the board orchestrator
 --     answers notifies no one.
@@ -211,18 +207,12 @@
 --     AgentWindowIsNamedAfterItsAgent), and it gets the side pane a task window has,
 --     with its epic's open work in place of the file tree
 --     (epic-pane.allium).
---   - O20, everything about orchestration is per machine. Decided with the
---     operator on 2026-12-11, for the board orchestrator
---     (one per machine), which switches epic orchestrators on and off as
---     its daily work. The board's overview is shared between machines:
---     the epics, the tasks, their agents and their status, and the ready
---     mark (O5). The rest belongs to one machine: the switch with its start
---     rule and limit, O4's one orchestrator on a path, the log, the notes
---     and the waiting items. Switching on or off, or changing the settings,
---     acts on this machine only, and switching off resolves only this
---     machine's open items. A board shows only its own machine's switches.
---     Deleting an epic switches it off on every machine, since the epic is
---     gone. See docs/adr/ for the decision record.
+--   - O20, orchestration per machine, decided on 2026-12-11, was reversed on
+--     2026-12-13 (docs/adr/0007-one-database-one-user-one-machine.md).
+--     Dispatch assumes one database, one user and one machine, so an epic
+--     has one switch, one orchestrator, one log, one set of notes and one
+--     set of waiting items. The host columns stay, written and never
+--     compared.
 
 use "./core.allium" as core
 use "./store-split.allium" as split
@@ -257,7 +247,7 @@ config {
 -- The switch (O3) is core/EpicOrchestration and the ready mark (O5) is
 -- core/ReadyMark.
 
--- An epic's orchestrator on one machine (O11) is core/Orchestrator.
+-- An epic's orchestrator (O11) is core/Orchestrator.
 
 -- The epic's log, its notes and the items that wait for the operator (O13)
 -- are core/OrchestratorLogEntry, core/EpicNote and core/WaitingItem.
@@ -266,27 +256,25 @@ config {
 -- Derived facts
 ------------------------------------------------------------
 
--- Every switch-derived fact below is for one machine (O20).
--- orchestration_of(epic, host) is the core/EpicOrchestration of epic on host,
--- or null. covering(epic, host) is host's orchestration of epic or of its
--- nearest ancestor that has one there, or null. covering(task, host) is
--- covering(task.epic, host), null for a task with no epic. By
+-- orchestration_of(epic) is the epic's core/EpicOrchestration, or null.
+-- covering(epic) is the orchestration of epic or of its nearest ancestor
+-- that has one, or null. covering(task) is covering(task.epic), null for a
+-- task with no epic. By
 -- OneOrchestratorOnAPath there is never a choice. A parent
 -- chain that names a missing epic, or runs deeper than
 -- core/config.max_epic_depth, has no answer: every rule that reads covering
 -- on it is refused, never read as null.
 --
 -- has_open_work(epic): some task in the epic's subtree is not done.
--- has_open_item_here(epic, host): some core/WaitingItem of the epic, raised
--- on host, is open, answered or not: an answered item still needs the
+-- has_open_item(epic): some core/WaitingItem of the epic is open, answered
+-- or not: an answered item still needs the
 -- session that relays the answer and resolves it. FinishedTaskResolvesItsItems closes a task's items when
 -- the task is done, so once no work is open only epic-wide items (task null)
 -- can still be open, the orchestrator-down item among them.
--- needs_session(epic, host): has_open_work(epic) or
--- has_open_item_here(epic, host). The session stays for an open item so the
+-- needs_session(epic): has_open_work(epic) or has_open_item(epic). The session stays for an open item so the
 -- operator can answer it in the orchestrator's window.
--- running_here(epic, host): the tasks in the epic's subtree with status =
--- running whose current agent is on this host and either is live (has a
+-- running_here(epic): the tasks in the epic's subtree with status = running
+-- whose current agent, whatever host it names, either is live (has a
 -- window) or is still being started (the task holds an open
 -- split/DispatchRequest: requested or provisioning). A task in review, a
 -- running task whose agent is detached (no window and no open request), and
@@ -294,20 +282,17 @@ config {
 -- still being provisioned counts so that a burst of starts stops at the
 -- limit: the claim makes the task running at once, but its window is
 -- reported seconds later.
--- counts_as_ready(task, host): the task has a core/ReadyMark, or
--- covering(task, host) has start_rule = everything. The mark is shared, the
--- start rule is the machine's.
--- wanted(orchestrator): needs_session(orchestrator.epic, orchestrator.host),
--- and this machine's board
--- does not hide it: neither the epic nor an ancestor is on the saved epic
--- hide-list of orchestrator.host (board-layout.allium: "Hiding stops the
--- hidden work on this machine"). The hide-list is a per-host setting, so a
--- hide pauses this machine's orchestrator only.
--- hidden_here(task): the task's epic, or an ancestor, is on this machine's
+-- counts_as_ready(task): the task has a core/ReadyMark, or covering(task)
+-- has start_rule = everything.
+-- wanted(orchestrator): needs_session(orchestrator.epic), and the board
+-- does not hide it: neither the epic nor an ancestor is on the board's saved
+-- epic hide-list (board-layout.allium: "Hiding stops the hidden work on this
+-- machine"). A hide pauses the orchestrator.
+-- hidden_here(task): the task's epic, or an ancestor, is on the board's
 -- saved epic hide-list (board-layout.allium: BoardHides.task_is_hidden).
--- already_retried(task, trouble, host): host's log entries hold an
--- acted_on_trouble entry for this task and this trouble that is newer than
--- every resolved WaitingItem of the task raised on host, and since which the trouble has not ended by itself (the agent
+-- already_retried(task, trouble): the epic's log holds an acted_on_trouble
+-- entry for this task and this trouble that is newer than every resolved
+-- WaitingItem of the task, and since which the trouble has not ended by itself (the agent
 -- worked again, the start went through, the wrap-up landed). So one retry is
 -- spent per bout of trouble. It comes back when the retry worked, and when
 -- the operator has dealt with the item a second failure raised (O10).
@@ -318,10 +303,8 @@ config {
 --   start_failed only a resolved item ends the bout. A trouble that ended by
 --   itself and comes back later therefore goes to the operator, not to a
 --   second retry: it fails toward the operator and never loops.
--- live_orchestrator_for(task): this machine's core/Orchestrator of
--- covering(task, this host) when its session is live and the task is this machine's
--- (task.host is this host, or the task has no host), else null (O11). A
--- task with no host is therefore each machine's (see the STATUS note).
+-- live_orchestrator_for(task): the core/Orchestrator of covering(task) when
+-- its session is live, else null (O11), whatever host the task names.
 -- started_by_orchestrator(request): the log holds a started_task entry for
 -- request.task written at request.requested_at, in the request's own
 -- transaction (OrchestratorStartsATask).
@@ -331,26 +314,26 @@ config {
 -- operator has given their verdict (core.allium, "Derived review sections":
 -- changes requested by me, approved by me).
 -- orchestrator_state(orchestrator), what the operator sees of it:
---   working: its session is live and a task of the epic runs here, as
+--   working: its session is live and a task of the epic runs, as
 --            running_here counts it: a detached agent does not count.
 --   idle:    its session is live and none does.
---   resting: the epic has no open work and no open item of this machine,
---            so no session is wanted.
---   hidden:  the epic needs a session, but this machine's board hides it, so
+--   resting: the epic has no open work and no open item, so no session is
+--            wanted.
+--   hidden:  the epic needs a session, but the board hides it, so
 --            no session is wanted: the orchestrator is paused. Not an alarm:
 --            showing the epic again makes it wanted. Not "paused", which
 --            already names a detached task agent's state.
 --   down:    a session is wanted and none is live.
--- card_state(orchestration, host), what the operator sees on host of an
--- orchestrated epic's orchestrator, on its card (OrchestratorView) and in its
--- epic view's header (epics.allium: OrchestratorHeader):
--- orchestrator_state of the core/Orchestrator of orchestration on host, or
--- resting while that machine has no such row, whatever the epic's work. The
+-- card_state(orchestration), what the operator sees of an orchestrated
+-- epic's orchestrator, on its card (OrchestratorView) and in its epic
+-- view's header (epics.allium: OrchestratorHeader): orchestrator_state of
+-- the core/Orchestrator of orchestration, or resting while it has no such
+-- row, whatever the epic's work. The
 -- row comes with the first tick that finds the epic needs a session
 -- (BoardRunsItsOrchestrators), so until then the epic reads resting.
--- orchestrator_column(epic, host): the column of the epic's orchestrator
--- card on host (OrchestratorView: EpicCardInOrchestratorView). It reads the
--- epic and the machine, never the row, so a card with no row here has one.
+-- orchestrator_column(epic): the column of the epic's orchestrator card
+-- (OrchestratorView: EpicCardInOrchestratorView). It reads the epic, never
+-- the row, so a card with no row has one.
 
 ------------------------------------------------------------
 -- Rules
@@ -358,15 +341,15 @@ config {
 
 -- == The switch ==
 
--- Each switch rule acts on one machine (O20): host is the machine whose board
--- serves the switch, the operator's key or an MCP call alike.
+-- The host on each switch trigger is only written into the row's host
+-- column (ADR 0007); no switch rule compares it.
 rule SwitchOrchestratorOn {
     when: OrchestratorSwitchedOn(epic, host, start_rule?, max_parallel?)
 
-    requires: orchestration_of(epic, host) = null
-    -- O4, on this machine. The refusal names the epic that already has one.
-    requires: not epic.subtree_epics.any(e => orchestration_of(e, host) != null)
-    requires: covering(epic, host) = null
+    requires: orchestration_of(epic) = null
+    -- O4. The refusal names the epic that already has one.
+    requires: not epic.subtree_epics.any(e => orchestration_of(e) != null)
+    requires: covering(epic) = null
     requires: max_parallel = null or max_parallel >= 1
 
     ensures: core/EpicOrchestration.created(
@@ -387,17 +370,15 @@ rule SwitchOrchestratorOn {
         -- The board orchestrator is the one agent that does, within its
         -- limit and its candidates (board-orchestrator.allium:
         -- BoardOrchestratorSwitchesOn, B8).
-        -- Another machine's switch of the epic, or of an epic above or below
-        -- it, refuses nothing here (O20).
 }
 
 rule ChangeOrchestratorSettings {
     when: OrchestratorSettingsChanged(epic, host, start_rule?, max_parallel?)
 
-    requires: orchestration_of(epic, host) != null
+    requires: orchestration_of(epic) != null
     requires: max_parallel = null or max_parallel >= 0
 
-    let orchestration = orchestration_of(epic, host)
+    let orchestration = orchestration_of(epic)
 
     ensures:
         if start_rule != null: orchestration.start_rule = start_rule
@@ -411,32 +392,30 @@ rule ChangeOrchestratorSettings {
         -- A lower limit stops no task that already runs; it only holds back
         -- the next start. A limit of 0 sets the epic's limit back to the
         -- default (core/config.orchestrator_max_parallel), so the edit
-        -- form's empty limit can undo a limit it set. Another machine's
-        -- settings of the epic do not change (O20).
+        -- form's empty limit can undo a limit it set.
 }
 
 rule SwitchOrchestratorOff {
     when: OrchestratorSwitchedOff(epic, host)
 
-    requires: orchestration_of(epic, host) != null
+    requires: orchestration_of(epic) != null
 
-    let orchestration = orchestration_of(epic, host)
+    let orchestration = orchestration_of(epic)
 
-    -- This machine's session ends. The task agents run on and ask the
-    -- operator again. Another machine's switch, session and items stay (O20).
+    -- The session ends. The task agents run on and ask the operator again.
     ensures:
         for o in core/Orchestrators where orchestration = orchestration:
             not exists o
     ensures: not exists orchestration
     ensures:
-        for item in core/WaitingItems where epic = epic and host = host and is_open:
+        for item in core/WaitingItems where epic = epic and is_open:
             item.resolved_at = now
 
     @guidance
-        -- This machine's log and notes stay with the epic, so a later
-        -- switch-on here starts with them. A re-parent that turns the switch
-        -- off (epics.allium: ReparentingKeepsOneOrchestratorOnAPath) resolves
-        -- that machine's open items the same way. Ready marks stay too. The
+        -- The log and notes stay with the epic, so a later switch-on starts
+        -- with them. A re-parent that turns the switch off (epics.allium:
+        -- ReparentingKeepsOneOrchestratorOnAPath) resolves the epic's open
+        -- items the same way. Ready marks stay too. The
         -- board closes the window of the orchestrator it ran when a complete
         -- tick sees the row go (BoardRunsItsOrchestrators).
 }
@@ -458,14 +437,8 @@ rule DeletingAnEpicRemovesItsOrchestratorMemory {
 -- The ready mark's rules are tasks.allium's (MarkTaskReady, ClearReadyMark,
 -- LeavingBacklogDropsTheReadyMark).
 
--- == The move to per-machine switches (O20) ==
+-- == Who answered and when an item notified ==
 
--- Black boxes for the store as it was before O20:
--- shared_switches() is the one switch per epic it held, each with its epic,
--- start rule, limit and switched_on_at. shared_notes() is the notes it held,
--- which named no machine.
--- machines_of(epic) is the machines that hold a core/Orchestrator of the
--- epic; when none does, every core/Host.
 -- Once, on the first connection after the upgrade that brought who answered
 -- and when an item notified (board-orchestrator.allium, B4, B22, B23).
 rule AnswersAndNotificationsBackfilled {
@@ -485,40 +458,6 @@ rule AnswersAndNotificationsBackfilled {
         -- to fill.
 }
 
-rule SwitchesMoveToTheirMachines {
-    when: PerMachineSwitchesMigrated()
-
-    ensures:
-        for s in shared_switches():
-            for h in machines_of(s.epic):
-                core/EpicOrchestration.created(
-                    epic: s.epic,
-                    host: h,
-                    start_rule: s.start_rule,
-                    max_parallel: s.max_parallel,
-                    switched_on_at: s.switched_on_at
-                )
-    ensures:
-        for n in shared_notes():
-            for h in machines_of(n.epic):
-                core/EpicNote.created(
-                    epic: n.epic, host: h, text: n.text, done: n.done,
-                    written_at: n.written_at
-                )
-    ensures:
-        for s in shared_switches(): not exists s
-    ensures:
-        for n in shared_notes(): not exists n
-
-    @guidance
-        -- Once, on the first connection after the upgrade that brought O20,
-        -- in one store write. The orchestrator rows, the log and the waiting
-        -- items already name their machine and do not move. A switch whose
-        -- epic no machine has run yet goes to every machine, so no machine
-        -- loses what it was asked to orchestrate. Decided with the operator
-        -- on 2026-12-11.
-}
-
 -- == The second machine's leftovers go (ADR 0007) ==
 
 -- Dispatch assumes one database, one user and one machine
@@ -532,7 +471,8 @@ rule SwitchesMoveToTheirMachines {
 -- request row, or a row of h this rule keeps names h. A dead table, which
 -- nothing reads (filter presets), does not count.
 -- copies(n) holds when kept_host() keeps a core/EpicNote of n's epic with
--- n's text, done and written_at, as SwitchesMoveToTheirMachines wrote them.
+-- n's text, done and written_at, as the one-time move to per-machine
+-- switches wrote them.
 -- copies(s) holds when kept_host() has a core/EpicOrchestration of s's epic
 -- with s's start rule and limit.
 -- scope_exists(c) holds when the core/Task or core/Epic that a
@@ -611,17 +551,17 @@ rule BoardRunsItsOrchestrators {
     requires: board_rows_complete()
 
     -- board-layout.allium: "Hiding stops the hidden work on this machine".
-    -- hide_list_readable() is a black box: this machine's saved epic
+    -- hide_list_readable() is a black box: the board's saved epic
     -- hide-list is absent or parses. Without it no orchestrator can be
     -- judged wanted, so the tick plans nothing.
     requires: hide_list_readable()
 
-    -- Each running board, on its tick, for every epic its machine
-    -- orchestrates.
+    -- The board, on its tick, for every orchestrated epic. host is only
+    -- written into a new row.
     ensures:
-        for orchestration in core/EpicOrchestrations where host = host:
-            if needs_session(orchestration.epic, host)
-               and not exists core/Orchestrator{orchestration: orchestration, host: host}:
+        for orchestration in core/EpicOrchestrations:
+            if needs_session(orchestration.epic)
+               and not exists core/Orchestrator{orchestration: orchestration}:
                 core/Orchestrator.created(
                     orchestration: orchestration,
                     host: host,
@@ -630,7 +570,7 @@ rule BoardRunsItsOrchestrators {
                     started_at: null
                 )
     ensures:
-        for o in core/Orchestrators where host = host:
+        for o in core/Orchestrators:
             if o.is_live and not window_exists(o.tmux_window):
                 OrchestratorWindowLost(o)
             if wanted(o) and not o.is_live:
@@ -651,9 +591,9 @@ rule BoardRunsItsOrchestrators {
         -- not run starts none. A window that went while no board ran counts
         -- as died at the next board's first tick (OrchestratorWindowGone).
         --
-        -- The row is created by the store, once per epic and machine
-        -- (core/OneOrchestratorPerEpicAndHost): a second board tick, or a
-        -- second board, asking for the same pair gets the row that is there.
+        -- The row is created by the store, once per epic
+        -- (core/OneOrchestratorPerEpic): a second board tick asking for the
+        -- same epic gets the row that is there.
         -- fresh_agent_name() is agents.allium's picker, which skips every
         -- name an agent or an orchestrator holds
         -- (core/OrchestratorNamesAreUnique). The row stays while its switch
@@ -667,8 +607,8 @@ rule BoardRunsItsOrchestrators {
         -- side pane kept the window open (epic-pane.allium:
         -- EpicPaneLeavesWithItsSession).
         --
-        -- A board closes the window of a row it saw on its own machine and
-        -- then sees go (SwitchOrchestratorOff), and no other: a window it
+        -- A board closes the window of a row it saw and then sees go
+        -- (SwitchOrchestratorOff), and no other: a window it
         -- never saw a row for may be another board's on the same tmux
         -- server, or one whose row has not arrived yet.
         --
@@ -676,8 +616,8 @@ rule BoardRunsItsOrchestrators {
         -- orchestrator row would look gone and its live window would be
         -- closed; a task left out would make its epic look done and end the
         -- session. So a tick that meets an unreadable row of a kind it reads
-        -- plans nothing, and still remembers the rows it saw on its machine
-        -- at its last full tick, so a later real switch-off still closes the
+        -- plans nothing, and still remembers the rows it saw at its last full
+        -- tick, so a later real switch-off still closes the
         -- window.
         --
         -- Rows that are not complete have not gone either (sync.allium:
@@ -704,7 +644,7 @@ rule BoardRunsItsOrchestrators {
         -- are not complete, or that the hide-list cannot be read); it is
         -- never silently dropped. A full tick that does not start it says
         -- why too: its epic is hidden on this board, or it has no open work
-        -- and no open item of this machine.
+        -- and no open item.
         --
         -- A saved hide-list that cannot be read holds the tick like an
         -- unreadable row: no session starts, none ends, and the windows it
@@ -717,7 +657,6 @@ rule BoardRunsItsOrchestrators {
 rule OrchestratorWindowGone {
     when: OrchestratorWindowLost(orchestrator)
 
-    requires: orchestrator.host = core/local_host()
     requires: orchestrator.is_live
 
     ensures: orchestrator.tmux_window = null
@@ -740,7 +679,6 @@ rule OrchestratorWindowGone {
 rule StartOrchestratorSession {
     when: OrchestratorSessionWanted(orchestrator)
 
-    requires: orchestrator.host = core/local_host()
     requires: not orchestrator.is_live
     -- O10 applied to itself: one restart without a completed turn between.
     requires: not orchestrator.restarted_once or not orchestrator.session_died
@@ -804,7 +742,7 @@ rule StartOrchestratorSession {
         -- as is a start the store refuses and a start that finds no epic or
         -- no switch row to start from.
         --
-        -- It resumes the conversation this machine last held for the epic
+        -- It resumes the conversation last held for the epic
         -- when Claude Code keeps one for that directory, and starts fresh
         -- otherwise, and always after a session that died: the death may
         -- have been the conversation's. Either way it gets the prompt (OrchestratorPrompt), so
@@ -824,10 +762,9 @@ rule StartOrchestratorSession {
 rule OrchestratorThatKeepsDyingWaitsForTheOperator {
     when: OrchestratorSessionWanted(orchestrator)
 
-    requires: orchestrator.host = core/local_host()
     requires: not orchestrator.is_live
     requires: orchestrator.restarted_once and session_died(orchestrator)
-    requires: not exists core/WaitingItem{epic: orchestrator.epic, host: orchestrator.host, task: null, resolved_at: null}
+    requires: not exists core/WaitingItem{epic: orchestrator.epic, task: null, resolved_at: null}
 
     ensures: WaitingItemRaised(
         epic: orchestrator.epic, host: orchestrator.host, task: null,
@@ -841,13 +778,13 @@ rule OrchestratorThatKeepsDyingWaitsForTheOperator {
         -- It then shows as down. The operator starts it again with the
         -- orchestrator key (OrchestratorKey), which clears restarted_once.
         -- The board asks the store on every tick that finds it down, and the
-        -- store raises the item only when no open epic-wide item of this
-        -- machine is there, in the same write, so the item is raised once per
+        -- store raises the item only when no open epic-wide item of the epic
+        -- is there, in the same write, so the item is raised once per
         -- bout however many ticks or boards ask. An item resolved while the
         -- orchestrator is still down is raised again at the next tick, while
         -- the epic still needs a session.
         --
-        -- The item is an open item of this machine, so it keeps the session
+        -- The item is an open item of the epic, so it keeps the session
         -- wanted (needs_session) after the epic's last task is done. That
         -- starts nothing: StartOrchestratorSession refuses a row that died
         -- after its one restart, so the orchestrator shows as down until the
@@ -865,7 +802,6 @@ rule OrchestratorThatKeepsDyingWaitsForTheOperator {
 rule OperatorRestartsADownOrchestrator {
     when: OrchestratorRestartAsked(orchestrator)
 
-    requires: orchestrator.host = core/local_host()
     requires: not orchestrator.is_live
 
     -- The orchestrator key on a down orchestrator (OrchestratorKey). The
@@ -883,7 +819,7 @@ rule NotifyEpicFinished {
             DesktopNotification(epic: epic, task: null, about: epic_finished)
 
     @guidance
-        -- O16. Once per finish: a machine whose orchestrator ended on a done
+        -- O16. Once per finish: the board whose orchestrator ended on a done
         -- epic raises it, and an epic that leaves done and finishes again
         -- notifies again.
 }
@@ -909,7 +845,6 @@ rule OrchestratorTurnClearsTheRestartFlag {
 rule EndOrchestratorSession {
     when: OrchestratorSessionUnwanted(orchestrator)
 
-    requires: orchestrator.host = core/local_host()
     requires: orchestrator.is_live
 
     ensures: orchestrator.tmux_window = null
@@ -926,15 +861,15 @@ rule EndOrchestratorSession {
 
     @guidance
         -- Two conditions make a session unwanted: no open work and no open
-        -- item of this machine (O12), a finished epic and an epic that is not
+        -- item (O12), a finished epic and an epic that is not
         -- done but has nothing open, such as a feed with nothing to handle;
         -- and a hide of the epic on
-        -- this machine's board (wanted), which pauses it. A paused session
+        -- the board (wanted), which pauses it. A paused session
         -- ends as any other: "session ended", and not a death, so showing the
         -- epic again starts it with its restart budget whole. The board closes the window. A task that
         -- reopens or arrives makes the session wanted again on the next
         -- check. On an epic with no open work, the session ends when the
-        -- last open item of this machine is resolved, so the summary ask and
+        -- last open item is resolved, so the summary ask and
         -- the finished notification wait for the operator's answers.
         -- The board ends the session only once the window is closed
         -- or gone: a close that fails, or a window check that cannot tell
@@ -951,7 +886,6 @@ rule EndOrchestratorSession {
 rule BoardWaitsForTheSummary {
     when: OrchestratorAskedForItsSummary(orchestrator)
 
-    requires: orchestrator.host = core/local_host()
     requires: orchestrator.is_live
 
     ensures: SummaryAskSent(orchestrator)
@@ -1006,7 +940,7 @@ rule OrchestratorCuratesItsLearnings {
     -- Three inputs: the notes worth keeping, the entries scoped to an epic of
     -- the subtree, and the entries the subtree's tasks recorded
     -- (learnings.allium: curation_set).
-    let notes = core/EpicNotes where epic = orchestrator.epic and host = orchestrator.host
+    let notes = core/EpicNotes where epic = orchestrator.epic
     let entries = curation_set(orchestrator.epic)
 
     ensures: CurationRun(curator: orchestrator, notes: notes, entries: entries)
@@ -1054,9 +988,9 @@ rule OrchestratorStartsATask {
     -- only, and leaves hidden work alone (OrchestratorPrompt:
     -- HiddenWorkIsLeftAlone). The mark is a signal to it and a condition on
     -- nobody else (O5). So is the hide: the store never checks it.
-    requires: covering(task, orchestrator.host) = orchestration
+    requires: covering(task) = orchestration
     requires: task.status = backlog
-    requires: counts_as_ready(task, orchestrator.host)
+    requires: counts_as_ready(task)
     requires: reason != ""
 
     ensures: split/DispatchRequested(
@@ -1073,8 +1007,8 @@ rule OrchestratorStartsATask {
     @guidance
         -- The start is an ordinary dispatch request, so every refusal of
         -- RequestDispatch applies as it stands: a task with an open request,
-        -- an epic at its limit. Two machines'
-        -- orchestrators that pick the same task race on that request and the
+        -- an epic at its limit. Two starts of the same task (the
+        -- orchestrator's and the operator's, say) race on that request and the
         -- store accepts one: the request is one transaction, and the first
         -- claim moves the task out of backlog and leaves an open request, so
         -- the second is refused.
@@ -1109,7 +1043,7 @@ rule OrchestratorStartsATask {
         -- free. A task that is not ready is never started; the orchestrator
         -- may tell the operator that one looks unblocked.
         --
-        -- A start of hidden work (hidden_here(task) on this machine) is taken
+        -- A start of hidden work (hidden_here(task)) is taken
         -- like any other, and its answer carries a warning line saying the
         -- task sits in an epic the operator hid on this board
         -- (mcp-task-tools.allium: DispatchTaskViaMcp). The orchestrator can
@@ -1130,7 +1064,7 @@ rule OrchestratorClosesATask {
     when: OrchestratorClosesTask(orchestrator, task, reason)
 
     -- O19. Only a task of its own epic, and only with a reason.
-    requires: covering(task, orchestrator.host) = orchestrator.orchestration
+    requires: covering(task) = orchestrator.orchestration
     requires: reason != ""
     -- D6. Nothing the close would tear down: no live agent window and no PR
     -- the close would close (store-split.allium: RequestCloseTask's
@@ -1181,7 +1115,7 @@ rule OrchestratorClosesATask {
 rule OrchestratorAnswersAnAgent {
     when: OrchestratorAnswered(orchestrator, task, question, answer, reason)
 
-    requires: covering(task, orchestrator.host) = orchestrator.orchestration
+    requires: covering(task) = orchestrator.orchestration
 
     ensures: core/OrchestratorLogEntry.created(
         epic: orchestrator.epic, host: orchestrator.host, at: now,
@@ -1198,12 +1132,12 @@ rule OrchestratorAnswersAnAgent {
 rule OrchestratorRecordsATroubleAction {
     when: OrchestratorActedOnTrouble(orchestrator, task, trouble, text)
 
-    requires: covering(task, orchestrator.host) = orchestrator.orchestration
+    requires: covering(task) = orchestrator.orchestration
     requires: text != ""
     -- O10: one retry per bout. The refusal tells the orchestrator to pass
     -- the trouble on instead ("task <id> already had its one retry for
     -- <trouble>: raise a waiting item with waiting-item_create").
-    requires: not already_retried(task, trouble, orchestrator.host)
+    requires: not already_retried(task, trouble)
 
     ensures: core/OrchestratorLogEntry.created(
         epic: orchestrator.epic, host: orchestrator.host, at: now,
@@ -1431,12 +1365,9 @@ rule RemoveEpicNote {
 rule TaskEnteringReviewIsLogged {
     when: task: core/Task.status transitions_to review
 
-    -- One entry in the log of each machine whose switch covers the task and
-    -- that may handle it: the machine that holds it, or every covering
-    -- machine for a task no machine holds (O20).
+    -- One entry in the log of the switch that covers the task.
     ensures:
-        for o in core/EpicOrchestrations
-            where covering(task, o.host) = o and (task.host = null or task.host = o.host):
+        for o in core/EpicOrchestrations where covering(task) = o:
             core/OrchestratorLogEntry.created(
                 epic: o.epic, host: o.host, at: now,
                 kind: review, task: task, question: null, trouble: null,
@@ -1526,7 +1457,7 @@ rule AgentCrashed {
     let orchestrator = live_orchestrator_for(task)
 
     ensures:
-        if not already_retried(task, crashed, orchestrator.host):
+        if not already_retried(task, crashed):
             TaskResumeRequested(task)
             core/OrchestratorLogEntry.created(
                 epic: orchestrator.epic, host: orchestrator.host, at: now,
@@ -1552,7 +1483,7 @@ rule StartFailed {
     let orchestrator = live_orchestrator_for(request.task)
 
     ensures:
-        if not already_retried(request.task, start_failed, orchestrator.host):
+        if not already_retried(request.task, start_failed):
             core/OrchestratorLogEntry.created(
                 epic: orchestrator.epic, host: orchestrator.host, at: now,
                 kind: acted_on_trouble, task: request.task, question: null,
@@ -1584,7 +1515,7 @@ rule WrapUpConflict {
     let orchestrator = live_orchestrator_for(task)
 
     ensures:
-        if not already_retried(task, conflict, orchestrator.host):
+        if not already_retried(task, conflict):
             AgentToldToResolveConflict(orchestrator, task)
             core/OrchestratorLogEntry.created(
                 epic: orchestrator.epic, host: orchestrator.host, at: now,
@@ -1632,9 +1563,7 @@ rule LongWaitInReview {
         -- check waits_on_someone_else: the reminder's wake names the task's
         -- review sub-status, and the orchestrator judges from it whether the
         -- operator has given their review and the task waits on the other
-        -- author. With several machines, a task no machine holds (a review
-        -- of another author's PR) is handled by each machine's orchestrator,
-        -- and only the open-item requires stops a second item.
+        -- author.
 }
 
 ------------------------------------------------------------
@@ -1644,9 +1573,8 @@ rule LongWaitInReview {
 -- O4 and the one switch per epic are core.allium's invariants
 -- (OneOrchestratorOnAPath, OneOrchestrationPerEpic).
 
--- O11's one orchestrator per epic and machine, and the unique names, are
--- core.allium's invariants (OneOrchestratorPerEpicAndHost,
--- OrchestratorNamesAreUnique).
+-- O11's one orchestrator per epic, and the unique names, are core.allium's
+-- invariants (OneOrchestratorPerEpic, OrchestratorNamesAreUnique).
 
 ------------------------------------------------------------
 -- Surfaces
@@ -1671,7 +1599,7 @@ surface OrchestratorIdentity {
 
     @guarantee ItsOwnCallerIdentity
         -- Its MCP calls carry a third caller identity beside a task's agent
-        -- and a plain session: the orchestrator of an epic on a host. Its
+        -- and a plain session: the orchestrator of an epic. Its
         -- log entries, its items and its ready marks are stamped from it,
         -- never from an argument.
 
@@ -1837,9 +1765,9 @@ surface OrchestratorPrompt {
         orchestrator.orchestration.start_rule
         orchestrator.orchestration.limit
         orchestrator.epic.subtree_tasks
-        core/EpicNotes where epic = orchestrator.epic and host = orchestrator.host
-        core/WaitingItems where epic = orchestrator.epic and host = orchestrator.host and is_open
-        core/OrchestratorLogEntries where epic = orchestrator.epic and host = orchestrator.host
+        core/EpicNotes where epic = orchestrator.epic
+        core/WaitingItems where epic = orchestrator.epic and is_open
+        core/OrchestratorLogEntries where epic = orchestrator.epic
 
     @guarantee SaysWhatItIs
         -- That it orchestrates this epic and does none of its work (O1, O2),
@@ -1868,7 +1796,7 @@ surface OrchestratorPrompt {
 
     @guarantee HiddenWorkIsLeftAlone
         -- The prompt says that work marked hidden sits under an epic the
-        -- operator hid on this machine's board, and that the orchestrator
+        -- operator hid on the board, and that the orchestrator
         -- starts and resumes none of it unless the operator asks. The task
         -- list in the prompt marks each hidden task, and task_search marks it
         -- in every later read (mcp-task-tools.allium: "Hidden work is
@@ -1891,8 +1819,8 @@ surface TaskAgentUnderAnOrchestrator {
         -- operator; tell it what you learn that later tasks of the epic
         -- need. A prompt for a task no orchestrator covers says none of
         -- this.
-        -- The orchestrator named is this machine's orchestrator of
-        -- covering(task, this host), read when the prompt is composed. The board keeps
+        -- The orchestrator named is the orchestrator of covering(task), read
+        -- when the prompt is composed. The board keeps
         -- that row while the epic needs a session, so it is nearly always
         -- there; when it is not, the prompt has no orchestrator part and the
         -- agent asks the operator. The skills an agent runs say "ask the
@@ -1908,8 +1836,8 @@ surface TaskAgentUnderAnOrchestrator {
         -- a short outcome report when the task finishes.
 
     @guarantee FallsBackToTheOperator
-        -- When no orchestrator is live for the task on this machine, the
-        -- agent asks the operator, as an agent without one does.
+        -- When no orchestrator is live for the task, the agent asks the
+        -- operator, as an agent without one does.
         -- The prompt is fixed when the session starts, so the agent checks
         -- when it asks: an orchestrator missing from the agent list, or a
         -- message that comes back undelivered, is not live.
@@ -1949,7 +1877,7 @@ surface OrchestratorMcpTools {
         -- an epic orchestrator or a task agent.
         WaitingItemAnswered(item, option?, text?, operator, null, writer, null)
         WaitingItemResolved(item)
-        -- orchestrator_restart: this machine's orchestrator of the epic,
+        -- orchestrator_restart: the epic's orchestrator,
         -- when it is down (OperatorRestartsADownOrchestrator).
         OrchestratorRestartAsked(orchestrator)
         EpicNoteWritten(epic, host, text)
@@ -1957,16 +1885,14 @@ surface OrchestratorMcpTools {
         EpicNoteRemoved(note)
 
     @guarantee EpicReadsShowTheOrchestrator
-        -- epic_search for one epic says whether it is orchestrated on this
-        -- machine, its start rule, limit and model, this machine's
-        -- orchestrator by name and state, and this machine's open items,
-        -- notes and newest log entries (O20). A further read returns this
-        -- machine's whole log, oldest entries by page.
+        -- epic_search for one epic says whether it is orchestrated, its start
+        -- rule, limit and model, its orchestrator by name and state, and its
+        -- open items, notes and newest log entries. A further read returns
+        -- the whole log, oldest entries by page.
 
     @guarantee TaskReadsShowTheMark
-        -- A task read says ready or not, who marked it, this machine's
-        -- orchestrator that covers it by name, and this machine's log
-        -- entries that name the task (O20).
+        -- A task read says ready or not, who marked it, the orchestrator that
+        -- covers it by name, and the log entries that name the task.
 
     @guarantee OnlyTheOrchestratorWritesItsLog
         -- A start, an answer, a trouble action, an item raised and a summary
@@ -1981,18 +1907,16 @@ surface OrchestratorMcpTools {
 surface OrchestratorView {
     facing user: core/Operator
 
-    -- One card per switch of this machine (O20), with or without this
-    -- machine's row of it. Another machine's switches show no card here.
-    context orchestration: core/EpicOrchestration where host = core/local_host()
+    -- One card per switch, with or without its orchestrator's row.
+    context orchestration: core/EpicOrchestration
 
     let epic = orchestration.epic
-    let host = core/local_host()
-    let orchestrator = core/Orchestrator{orchestration: orchestration, host: host}
+    let orchestrator = core/Orchestrator{orchestration: orchestration}
     -- Items the operator still owes an answer; an answered item waits for
     -- the orchestrator, not for the operator.
-    let open_items = core/WaitingItems where epic = epic and host = host and waits_for_operator
-    let state = card_state(orchestration, host)
-    let column = orchestrator_column(epic, host)
+    let open_items = core/WaitingItems where epic = epic and waits_for_operator
+    let state = card_state(orchestration)
+    let column = orchestrator_column(epic)
 
     exposes:
         epic.title
@@ -2000,7 +1924,7 @@ surface OrchestratorView {
         state
         column
         open_items.count
-        running_here(epic, host).count
+        running_here(epic).count
         orchestration.limit
 
     @guarantee LensOrder
@@ -2016,10 +1940,10 @@ surface OrchestratorView {
 
     @guarantee OneCardPerOrchestratedEpic
         -- The view holds one card for each orchestrated epic (each switch)
-        -- the board filter admits, standing for this machine's orchestrator
-        -- of it, and nothing else:
+        -- the board filter admits, standing for its orchestrator, and nothing
+        -- else:
         -- no task cards and no other epics. An orchestrated epic whose
-        -- orchestrator has no row here yet has its card all the same, and
+        -- orchestrator has no row yet has its card all the same, and
         -- its state reads resting (card_state). The search
         -- narrows the cards by the epic's own title or id, nothing else
         -- (board-layout.allium: BoardView.orchestrator_cards). Within a
@@ -2028,7 +1952,7 @@ surface OrchestratorView {
     @guarantee EpicCardInOrchestratorView
         -- The card's column, first match:
         --   review   an item of the epic waits for the operator
-        --   running  a task of the epic runs on this machine
+        --   running  a task of the epic runs
         --   done     the epic has tasks and none is open
         --   backlog  otherwise: on, and nothing is started
         -- This is how the card is drawn. It is not the epic's stored status,
@@ -2036,7 +1960,7 @@ surface OrchestratorView {
 
     @guarantee CardAnswersDoINeedToLook
         -- Title, and beside it the orchestrator's agent name, so the operator
-        -- knows which session the card stands for; with no row here yet
+        -- knows which session the card stands for; with no row yet
         -- there is no name and the title stands alone. State (card_state:
         -- working, idle, resting, down; a hidden epic draws no card); the
         -- count of items
@@ -2049,9 +1973,8 @@ surface OrchestratorView {
         -- Enter opens the epic view, flattened, with the epic's tasks.
         -- Space opens the orchestrator's window, as Space on a task card
         -- goes to the task's agent; the orchestrator key does the same,
-        -- as OrchestratorKey does in the epic view. With no row here yet
-        -- both open nothing and say the orchestrator has not started on
-        -- this machine. The edit key opens the
+        -- as OrchestratorKey does in the epic view. With no row yet both
+        -- open nothing and say the orchestrator has not started. The edit key opens the
         -- epic's edit form, where the switch, the start rule and the limit
         -- live. The delete key deletes the epic as on an epic card
         -- (epics.allium: ConfirmDeleteEpic, DeleteEpic), which switches its
@@ -2087,17 +2010,15 @@ surface OrchestratorInEpicView {
 
     @guarantee OrchestratorKey
         -- One key, O, in the epic view and on any task card of a covered
-        -- epic. With an orchestrator: it opens this machine's orchestrator's
-        -- window, starting its session first when it is down
+        -- epic. With an orchestrator: it opens the orchestrator's window, starting its session first when it is down
         -- (OrchestratorRestartAsked, then the session starts at once, not
         -- at the board's next check). Without one: it asks "Start an
         -- orchestrator for this epic? [y/n]" and y switches it on. Where an
         -- epic above already has one it opens that one instead of asking.
-        -- Below: on a task card it opens covering(task, this host)'s; otherwise
+        -- Below: on a task card it opens covering(task)'s; otherwise
         -- exactly one orchestrator below opens, and several give a status
         -- line naming them and open nothing. Elsewhere the key changes
-        -- nothing and says where it works. Before the board knows this
-        -- machine's host id it opens nothing and says so.
+        -- nothing and says where it works.
 
     @guarantee ResolvingIsNotAKey
         -- No key in the epic view resolves an item: every item needs an
@@ -2142,9 +2063,8 @@ surface OrchestratorNotifications {
         -- notifies, and nothing the board orchestrator answers
         -- (board-orchestrator.allium, B17).
 
-    @guarantee EachOnItsOwnMachine
-        -- An item notifies on the board of the item's host only, once per
-        -- item, when its notified_at is first set: at the raise, the pass-on
+    @guarantee EachItemNotifiesOnce
+        -- An item notifies once, when its notified_at is first set: at the raise, the pass-on
         -- or the triage wait (OrchestratorPassesOnToTheOperator,
         -- board-orchestrator.allium: BoardOrchestratorPassesOn,
         -- TriageWaitRunsOut, BoardOrchestratorRaisesItsOwnItem). The open
@@ -2165,8 +2085,6 @@ surface OrchestratorNotifications {
 ------------------------------------------------------------
 -- Open Questions
 ------------------------------------------------------------
-
-open question "The limit counts running tasks per machine, since each machine has its own orchestrator. Two machines can then run twice the limit for one epic. Is that wanted, or should the limit hold across machines?"
 
 open question "Should a managed epic (Bot PRs) come with its orchestrator switched on when it is provisioned, or does the operator switch it on once by hand?"
 

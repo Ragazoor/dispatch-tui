@@ -241,8 +241,8 @@ value PaneView {
     -- predates it: the pane then counts every hidden agent under either
     -- agents filter (AgentListNamesHiddenAgents).
     hidden_detached_agents: Integer
-    -- This machine's live orchestrators whose epic the board's epic hide-list
-    -- admits (OrchestratorsAreThisMachinesLiveOnes). Empty from a board that
+    -- The live orchestrators whose epic the board's epic hide-list admits
+    -- (OrchestratorsAreTheLiveOnes). Empty from a board that
     -- predates them: the pane then lists task agents alone.
     orchestrators: [core/Orchestrator]
     -- The board's saved epic hide-list cannot be read, so the lists are
@@ -321,17 +321,15 @@ contract BoardPaneView {
         -- board's rows — the Running or Review column with a tmux window
         -- recorded — and no others. The pane does not re-derive it.
 
-    @invariant OrchestratorsAreThisMachinesLiveOnes
+    @invariant OrchestratorsAreTheLiveOnes
         -- orchestrators holds exactly the orchestrators in the board's rows
-        -- that run on this machine (core/Orchestrator.host is this host) and
-        -- are live (core/Orchestrator.is_live), whose epic the board holds and
+        -- that are live (core/Orchestrator.is_live), whatever host they name, whose epic the board holds and
         -- whose epic, or an ancestor of it, is not on the epic hide-list
         -- (board-layout.allium: BoardHides). An orchestrator has no repo, so
         -- the repo filter never leaves one out. One left out by the
         -- hide-list is not counted in hidden_agents, which counts task
         -- agents only. An orchestrator with no window is not listed: there
-        -- is nothing to jump to. Another machine's orchestrator is not
-        -- listed either: its window is in that machine's tmux.
+        -- is nothing to jump to.
 
     @invariant ListsFollowTheBoardFilter
         -- live_agents and detached_agents hold only the tasks the board's
@@ -2828,7 +2826,7 @@ rule RefreshAgentTreeAgentList {
         -- board_hidden_agents() is the same answer's hidden_agents,
         -- board_hidden_detached_agents() its hidden_detached_agents, and
         -- board_orchestrators() its orchestrators
-        -- (OrchestratorsAreThisMachinesLiveOnes).
+        -- (OrchestratorsAreTheLiveOnes).
         --
         -- == Read-only ==
         -- board_tasks() is BoardPaneView's pane_view(pane.task.id).live_agents
@@ -3797,7 +3795,7 @@ surface AgentTreeCompanionPane {
 
     @guarantee OrchestratorLeadsItsEpicGroup
         -- An orchestrator listed by the board
-        -- (OrchestratorsAreThisMachinesLiveOnes) is the first row of its
+        -- (OrchestratorsAreTheLiveOnes) is the first row of its
         -- epic's group: the group of the orchestrated epic itself, never an
         -- ancestor's, above that epic's task agents. When the epic has no
         -- listed task agent the group still appears, with its header and the

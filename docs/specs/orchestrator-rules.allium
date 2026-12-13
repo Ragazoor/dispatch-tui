@@ -364,8 +364,7 @@ surface OrchestratorRulesMcp {
         -- orchestrator-rule_write names the waiting item that
         -- orchestrator-rule_propose raised (waiting_item_id) and passes the
         -- same change. The write is refused, and nothing written, unless that
-        -- item is of the caller's epic and the caller's machine
-        -- (orchestrators.allium, O20), or, for the board orchestrator, its
+        -- item is of the caller's epic (orchestrators.allium, O13), or, for the board orchestrator, its
         -- own item (no epic), still open, answered by the
         -- operator (answered_by = operator, never operator_in_board_chat),
         -- the operator picked its

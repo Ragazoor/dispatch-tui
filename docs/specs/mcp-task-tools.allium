@@ -907,7 +907,7 @@ rule CreateTaskViaMcp {
     -- caller_identity is supplied by the dispatch HTTP transport, not by
     -- the tool arguments. It is one of:
     --   Task(task_id)   — a dispatched agent
-    --   Orchestrator(name) — an epic's orchestrator on this machine
+    --   Orchestrator(name) — an epic's orchestrator
     --                     (core/Orchestrator)
     --   BoardOrchestrator(name) — this machine's board orchestrator
     --                     (core/BoardOrchestrator)
@@ -1255,7 +1255,7 @@ rule GetTaskViaMcp {
         -- "Ready: no mark; epic <id> starts every backlog task".
         -- [Orchestrated by] renders when an epic on the task's epic chain has
         -- its orchestrator switched on: "Orchestrated by: epic <id> (<title>)",
-        -- followed by ", orchestrator <name> on <host>" for each machine's
+        -- followed by ", orchestrator <name> on <host>" when it has an
         -- orchestrator row.
         -- [Orchestrator log] renders when log entries name the task: the
         -- newest config.orchestrator_log_shown of them, newest first, one
@@ -1733,7 +1733,7 @@ rule DispatchTaskViaMcp {
         -- reported as the same "not in backlog" error a task that was already
         -- running would produce, naming the status the task actually holds
         -- now; a task that still has an open request, or whose orchestrated
-        -- epic already runs its limit on this machine, is refused with that
+        -- epic already runs its limit, is refused with that
         -- reason instead. A refused
         -- request whose task the board cannot read again from complete rows
         -- is refused with the module's reason, never "not found". An
@@ -1970,8 +1970,8 @@ rule ResolveWaitingItemViaMcp {
 rule RestartOrchestratorViaMcp {
     when: McpOrchestratorRestart(epic)
 
-    -- orchestrator_here(epic) is a black box: this machine's
-    -- core/Orchestrator of orchestrators.allium's covering(epic, this machine), or null.
+    -- orchestrator_here(epic) is a black box: the core/Orchestrator of
+    -- orchestrators.allium's covering(epic), or null.
     let orchestrator = orchestrator_here(epic)
 
     requires: orchestrator != null
@@ -1982,12 +1982,12 @@ rule RestartOrchestratorViaMcp {
     @guidance
         -- orchestrator_restart(epic_id), from any caller: the agent twin of
         -- the board's orchestrator key on a down orchestrator. epic_id is the
-        -- orchestrated epic or any epic it covers. It gives this machine's
-        -- orchestrator a fresh restart (orchestrators.allium:
+        -- orchestrated epic or any epic it covers. It gives the orchestrator a
+        -- fresh restart (orchestrators.allium:
         -- OperatorRestartsADownOrchestrator), and the board starts the
         -- session at its next check. A live orchestrator, an epic no
-        -- orchestrator covers, and one with no orchestrator on this machine
-        -- are refused, each in plain words. The reply names the epic and
+        -- orchestrator covers, and one with no orchestrator row yet are
+        -- refused, each in plain words. The reply names the epic and
         -- the orchestrator. An orchestrator whose state is hidden
         -- (orchestrators.allium: orchestrator_state) is refused too: its epic
         -- is hidden on this machine's board, so no session is wanted, and the
@@ -2016,8 +2016,7 @@ rule SetOrchestratorSwitchViaMcp {
 
     @guidance
         -- orchestrator-switch_set(epic_id, on, reason, restructure?) is the
-        -- board orchestrator's switch of this machine's orchestrator of an
-        -- epic (board-orchestrator.allium: BoardOrchestratorSwitchesOn,
+        -- board orchestrator's switch of an epic's orchestrator (board-orchestrator.allium: BoardOrchestratorSwitchesOn,
         -- BoardOrchestratorSwitchesOff); any other caller is refused, "only
         -- the board orchestrator calls orchestrator-switch_set; the operator
         -- switches on the epic's edit form or with epic_update". reason is
@@ -2035,9 +2034,9 @@ rule ReadOrchestratorLogViaMcp {
     ensures: OrchestratorLogRead(epic)
 
     @guidance
-        -- orchestrator-log_search(epic_id, task_id?, before?, limit?): this
-        -- machine's whole log of an orchestrated epic (orchestrators.allium,
-        -- O20), newest first, read-only, from any caller. task_id keeps the entries that name that task. before
+        -- orchestrator-log_search(epic_id, task_id?, before?, limit?): the
+        -- whole log of an orchestrated epic (orchestrators.allium, O13),
+        -- newest first, read-only, from any caller. task_id keeps the entries that name that task. before
         -- is an entry id: only older entries are listed, which is how the
         -- next page is read. limit defaults to 50. One line per entry: id,
         -- time, host, kind, the task when it names one, the question when it
