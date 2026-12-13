@@ -1452,6 +1452,12 @@ pub(super) const BOARD_ORCHESTRATOR_WRITES: &[&str] = &[
     "orchestrator-rule_write",
     "orchestrator-switch_set",
     "orchestrator_restart",
+    "epic_create",
+    "epic_update",
+    "task_create",
+    "task_update",
+    "task_dispatch",
+    "task_resume",
 ];
 
 /// Whether a board orchestrator caller may call `tool_name`.
@@ -1473,7 +1479,7 @@ async fn board_orchestrator_gate(
     }
     if !board_orchestrator_may_call(tool_name) {
         return Err(format!(
-            "the board orchestrator does not call {tool_name}: it edits no task, epic or file"
+            "the board orchestrator does not call {tool_name}: it edits no file and does no task's work"
         ));
     }
     Ok(())

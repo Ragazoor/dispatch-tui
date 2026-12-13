@@ -410,6 +410,16 @@ async fn handle_mark_task_done(
         );
     }
 
+    if matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+        return service_err_to_response(
+            id,
+            ServiceError::Validation(
+                "the board orchestrator does not close a task: the operator or the epic's orchestrator closes it"
+                    .into(),
+            ),
+        );
+    }
+
     // orchestrators.allium: OrchestratorClosesATask.
     let orchestrated = match super::super::orchestration::orchestrator_reason(
         identity,

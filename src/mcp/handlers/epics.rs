@@ -380,7 +380,7 @@ fn format_epic_list_line(
 pub(super) async fn handle_epic_update(
     state: &McpState,
     id: Option<Value>,
-    _identity: &CallerIdentity,
+    identity: &CallerIdentity,
     args: Value,
 ) -> JsonRpcResponse {
     let parsed = match parse_args::<UpdateEpicArgs>(&id, args) {
@@ -388,6 +388,11 @@ pub(super) async fn handle_epic_update(
         Err(resp) => return resp,
     };
     tracing::info!(epic_id = parsed.epic_id.0, "MCP epic_update");
+    if matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+        if let Some(why) = board_orchestrator_refusal(&parsed) {
+            return service_err_to_response(id, ServiceError::Validation(why));
+        }
+    }
 
     if parsed.orchestrator.is_some() || parsed.start_rule.is_some() || parsed.max_parallel.is_some()
     {
@@ -431,6 +436,28 @@ pub(super) async fn handle_epic_update(
         text.push_str(&line);
     }
     JsonRpcResponse::ok(id, json!({"content": [{"type": "text", "text": text}]}))
+}
+
+/// What the board orchestrator may not set through epic_update
+/// (`mcp-task-tools.allium: BoardOrchestratorToolsOnly`).
+fn board_orchestrator_refusal(parsed: &UpdateEpicArgs) -> Option<String> {
+    if parsed.orchestrator.is_some() || parsed.start_rule.is_some() || parsed.max_parallel.is_some()
+    {
+        return Some(
+            "the board orchestrator switches an epic's orchestrator with orchestrator-switch_set"
+                .into(),
+        );
+    }
+    let field = if parsed.status.is_some() {
+        "status"
+    } else if parsed.feed_command.is_some() {
+        "feed_command"
+    } else {
+        return None;
+    };
+    Some(format!(
+        "the board orchestrator does not set an epic's {field}: the operator does"
+    ))
 }
 
 /// The epic fields `parsed` sets, without the orchestrator arguments.

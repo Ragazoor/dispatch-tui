@@ -345,3 +345,51 @@ async fn a_pane_resume_of_an_attached_task_is_refused() {
     }
     assert!(rx.try_recv().is_err(), "a refusal sends nothing");
 }
+
+/// mcp-task-tools.allium: BoardOrchestratorToolsOnly. The board orchestrator
+/// resumes a task, named as an agent, but sends its agent no message.
+#[tokio::test]
+async fn the_board_orchestrator_resumes_a_task_without_a_message() {
+    let (state, mut rx) = test_state_with_notify().await;
+    state.db.ensure_board_orchestrator().await.unwrap();
+    let name = state
+        .db
+        .board_orchestrator()
+        .await
+        .unwrap()
+        .expect("the row")
+        .name;
+    let (id, _dir) = create_detached_task(&state).await;
+    let as_board = |args: Value| {
+        call_as(
+            &state,
+            "tools/call",
+            Some(json!({ "name": "task_resume", "arguments": args })),
+            CallerIdentity::BoardOrchestrator(name.clone()),
+        )
+    };
+
+    let resp = as_board(json!({ "task_id": id.0, "message": "go on" })).await;
+    assert!(is_error(&resp));
+    assert!(
+        error_message(&resp).contains("the board orchestrator messages no task agent"),
+        "{}",
+        error_message(&resp)
+    );
+    assert!(rx.try_recv().is_err(), "a refused resume reaches the board");
+
+    let resp = as_board(json!({ "task_id": id.0 })).await;
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    match rx.try_recv().expect("expected a board event") {
+        BoardEvent::ResumeTask {
+            id: got,
+            message,
+            actor,
+        } => {
+            assert_eq!(got, id);
+            assert_eq!(message, None);
+            assert_eq!(actor, crate::models::ChangeActor::Agent(name.clone()));
+        }
+        other => panic!("expected ResumeTask, got {other:?}"),
+    }
+}

@@ -28,6 +28,13 @@ pub(crate) async fn handle_resume_task(
         Err(resp) => return resp,
     };
     let task_id = parsed.task_id;
+    if parsed.message.is_some() && matches!(identity, CallerIdentity::BoardOrchestrator(_)) {
+        return JsonRpcResponse::err(
+            id,
+            INVALID_PARAMS,
+            "the board orchestrator messages no task agent: resume without message",
+        );
+    }
     if let Some(refused) = super::archived::archived_refusal(state, &id, task_id, "resumed").await {
         return refused;
     }

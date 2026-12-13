@@ -1982,7 +1982,8 @@ rule ActorOfAClientWrite {
         -- task caller is an agent named by its task's display agent
         -- (core.allium: display_name), so an ended agent's session is still
         -- named; a task with no agent at all is the agent kind with no name. An
-        -- orchestrator caller is the orchestrator by its name. A plain
+        -- orchestrator caller is the orchestrator by its name. The board
+        -- orchestrator is an agent by its name, its ready mark too. A plain
         -- session is a session, except on a ready mark: MarkTaskReady
         -- records a plain session's mark as the operator's, and the change
         -- names its marker. The tick's sub-status reclassification is

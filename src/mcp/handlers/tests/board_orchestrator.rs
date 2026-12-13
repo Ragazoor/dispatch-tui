@@ -806,3 +806,181 @@ async fn the_board_orchestrator_does_not_answer_its_own_item() {
     }
     assert!(item(&state, own).await.answer.is_none());
 }
+
+// ---------------------------------------------------------------------------
+// board-orchestrator.allium: NoEpicNoTask; mcp-task-tools.allium:
+// BoardOrchestratorToolsOnly, the writes it shares with the operator.
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_board_orchestrator_creates_and_edits_an_epic() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let me = || CallerIdentity::BoardOrchestrator(name.clone());
+
+    let resp = tool_as(&state, "epic_create", json!({"title": "Asked for"}), me()).await;
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    let epic = state.db.list_epics().await[0].id;
+
+    let resp = tool_as(
+        &state,
+        "epic_update",
+        json!({"epic_id": epic.0, "title": "Renamed", "description": "d"}),
+        me(),
+    )
+    .await;
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    let epic = state.epic_svc.get_epic(epic).await.unwrap();
+    assert_eq!(epic.title, "Renamed");
+    assert_eq!(epic.description, "d");
+}
+
+#[tokio::test]
+async fn the_board_orchestrator_sets_no_epic_switch_status_or_feed_command() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let epic = state
+        .db_write()
+        .create_epic("E", "", None)
+        .await
+        .unwrap()
+        .id;
+
+    let refusals = [
+        (json!({"orchestrator": true}), "orchestrator-switch_set"),
+        (
+            json!({"start_rule": "everything"}),
+            "orchestrator-switch_set",
+        ),
+        (json!({"max_parallel": 2}), "orchestrator-switch_set"),
+        (json!({"status": "done"}), "does not set an epic's status"),
+        (
+            json!({"feed_command": "echo"}),
+            "does not set an epic's feed_command",
+        ),
+        (
+            json!({"feed_command": null}),
+            "does not set an epic's feed_command",
+        ),
+    ];
+    for (mut args, refusal) in refusals {
+        args["epic_id"] = json!(epic.0);
+        let resp = tool_as(
+            &state,
+            "epic_update",
+            args.clone(),
+            CallerIdentity::BoardOrchestrator(name.clone()),
+        )
+        .await;
+        assert!(is_error(&resp), "{args} let the board orchestrator through");
+        assert!(
+            error_message(&resp).contains(refusal),
+            "{args}: {}",
+            error_message(&resp)
+        );
+    }
+    let epic = state.epic_svc.get_epic(epic).await.unwrap();
+    assert_eq!(epic.status, crate::models::TaskStatus::Backlog);
+    assert_eq!(epic.feed_command, None);
+    assert!(state
+        .db
+        .epic_orchestration(epic.id)
+        .await
+        .unwrap()
+        .is_none());
+}
+
+/// tasks.allium: ActorOfAClientWrite, the board orchestrator's task writes
+/// and ready mark name it as an agent.
+#[tokio::test]
+async fn the_board_orchestrator_creates_and_edits_a_task_as_an_agent() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let me = || CallerIdentity::BoardOrchestrator(name.clone());
+
+    let resp = tool_as(
+        &state,
+        "task_create",
+        json!({"title": "t", "repo_path": "/my/repo", "epic_id": null, "ready": true}),
+        me(),
+    )
+    .await;
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    let task = state.db.list_all().await[0].id;
+
+    let resp = tool_as(
+        &state,
+        "task_update",
+        json!({"task_ids": [task.0], "title": "edited"}),
+        me(),
+    )
+    .await;
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    assert_eq!(state.task_svc.get_task(task).await.unwrap().title, "edited");
+
+    let changes = state.db.task_changes_of(&[task]).await;
+    let as_me = crate::models::ChangeActor::Agent(name.clone());
+    for field in [
+        crate::models::ChangeField::Created,
+        crate::models::ChangeField::Ready,
+    ] {
+        let change = changes
+            .iter()
+            .find(|c| c.field == field)
+            .unwrap_or_else(|| panic!("no {field:?} change in {changes:?}"));
+        assert_eq!(change.actor, as_me, "{field:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_board_orchestrator_closes_no_task() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let task = create_task_fixture(&state).await;
+
+    let resp = tool_as(
+        &state,
+        "task_update",
+        json!({"task_ids": [task.0], "status": "done"}),
+        CallerIdentity::BoardOrchestrator(name),
+    )
+    .await;
+
+    assert!(is_error(&resp));
+    assert!(
+        error_message(&resp).contains("the board orchestrator does not close a task"),
+        "{}",
+        error_message(&resp)
+    );
+    assert_ne!(
+        state.task_svc.get_task(task).await.unwrap().status,
+        crate::models::TaskStatus::Done
+    );
+}
+
+#[tokio::test]
+async fn the_board_orchestrator_starts_a_task_on_the_plain_path() {
+    let mut state = test_state().await;
+    Arc::get_mut(&mut state)
+        .expect("the fixture's state is not shared yet")
+        .dispatch_task_wait_cap = std::time::Duration::ZERO;
+    let name = board_orchestrator(&state).await;
+    let task = create_task_fixture(&state).await;
+
+    let resp = tool_as(
+        &state,
+        "task_dispatch",
+        json!({"task_id": task.0}),
+        CallerIdentity::BoardOrchestrator(name),
+    )
+    .await;
+
+    assert!(!is_error(&resp), "{}", error_message(&resp));
+    let row = state
+        .db
+        .latest_dispatch_request_for_task(task)
+        .await
+        .unwrap()
+        .expect("task_dispatch writes a request");
+    assert_eq!(row.origin, crate::models::DispatchOrigin::Mcp);
+}

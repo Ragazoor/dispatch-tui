@@ -5,7 +5,8 @@
 --        epic orchestrators. It sees every open item, answers what the
 --        operator's rules cover, passes the rest on, and switches epic
 --        orchestrators on and off within a limit. It talks only to epic
---        orchestrators and does no task's work.
+--        orchestrators and the operator, and does no task's own work: it
+--        creates, edits and starts tasks and epics, and edits no file.
 -- Includes: What it is and where it runs; its inbox and its own items; how
 --           it answers an item and what it must pass on; how it learns new
 --           rules; which epics it switches on and off, and the limit; the
@@ -83,7 +84,9 @@
 --     not a core/Orchestrator, which belongs to an epic's switch. It has no
 --     epic, so O4 (core/OneOrchestratorOnAPath) does not
 --     count it. It talks only to epic orchestrators, never to task agents,
---     and does no task's work (O2 applies to it).
+--     and does no task's work (O2 applies to it). Amended 2026-12-13 (board
+--     orchestrator item #199): it may create, edit and start epics and
+--     tasks (NoEpicNoTask says what it still does not do).
 --   - B2, the inbox. Every open WaitingItem, of every epic, and its own
 --     items.
 --   - B3, its own items. A rule proposal, "limit full" and anything else
@@ -874,13 +877,19 @@ surface BoardOrchestratorIdentity {
         -- ListAgents shows it and epic orchestrators reach it by name. Its
         -- MCP calls carry a fourth caller identity, the board orchestrator;
         -- its answers, switches, restarts and own items are
-        -- stamped from it.
+        -- stamped from it. Its task writes name it as an agent, by its name
+        -- (tasks.allium: ActorOfAClientWrite).
 
     @guarantee NoEpicNoTask
         -- It has no epic, so core/OneOrchestratorOnAPath does not count it,
-        -- and no task or worktree. It edits no file, starts, resumes and
-        -- closes no task, and messages no task agent: it talks to the epic
-        -- orchestrators and to the operator.
+        -- and no task or worktree. It creates and edits epics and tasks,
+        -- and starts and resumes tasks, as the operator does (epic_create,
+        -- epic_update, task_create, task_update, task_dispatch,
+        -- task_resume). It edits no file, closes no task or epic, sets no
+        -- feed command, switches an epic's orchestrator only through
+        -- orchestrator-switch_set, and messages no task agent: it talks to
+        -- the epic orchestrators and to the operator. Where each tool draws
+        -- the line: mcp-task-tools.allium: BoardOrchestratorToolsOnly.
 }
 
 -- How it decides on an item. This is the text of its prompt as much as a

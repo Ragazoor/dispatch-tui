@@ -10,11 +10,6 @@ pub const HEADER_ORCHESTRATOR: &str = "X-Caller-Orchestrator";
 /// BoardOrchestratorIdentity`), carrying its name.
 pub const HEADER_BOARD_ORCHESTRATOR: &str = "X-Caller-Board-Orchestrator";
 
-/// Why a write that is not the board orchestrator's own refuses it
-/// (`mcp-task-tools.allium: BoardOrchestratorToolsOnly`).
-pub const BOARD_ORCHESTRATOR_WRITES_NOTHING: &str =
-    "the board orchestrator does not call this: it edits no task, epic or file";
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CallerIdentity {
     Task(TaskId),

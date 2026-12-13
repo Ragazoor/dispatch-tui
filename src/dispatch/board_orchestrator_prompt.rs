@@ -48,8 +48,11 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
         "You are {name}, the board orchestrator. The epic orchestrators each run one epic; you \
          look after what waits on the operator across all of them.\n\n\
          You help the operator with the questions that wait on the board, and you watch the \
-         epic orchestrators. You do none of the work: you edit no file, have no worktree, start, \
-         resume and close no task, and message no task agent.\n\n\
+         epic orchestrators. You may create and edit epics and tasks (epic_create, epic_update, \
+         task_create, task_update) and start and resume tasks (task_dispatch, task_resume), as \
+         the operator does. You do no task's work yourself: you edit no file, have no worktree, \
+         close no task or epic, set no feed command, switch an epic's orchestrator only with \
+         orchestrator-switch_set, and message no task agent.\n\n\
          The floor comes before everything else, and no rule lifts it: you never answer anything \
          destructive or hard to undo, new credentials, outside services or spending, or a change \
          to what an epic is for. Those are always the operator's.\n",
@@ -267,7 +270,11 @@ mod tests {
             slots_taken: 0,
             log: &[],
         });
-        for write in ["waiting-item_create", "task_update", "task_dispatch"] {
+        for write in [
+            "waiting-item_create",
+            "session_wrap-up",
+            "work-package_create",
+        ] {
             assert!(!p.contains(write), "{write} in:\n{p}");
         }
         for its_own in [
@@ -277,6 +284,12 @@ mod tests {
             "waiting-item_resolve",
             "orchestrator-rule_propose",
             "orchestrator-rule_write",
+            "epic_create",
+            "epic_update",
+            "task_create",
+            "task_update",
+            "task_dispatch",
+            "task_resume",
             "AskUserQuestion",
         ] {
             assert!(p.contains(its_own), "{its_own} missing in:\n{p}");

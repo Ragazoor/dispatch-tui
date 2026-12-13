@@ -966,16 +966,32 @@ rule CreateTaskViaMcp {
     -- its repository's defaults as the operator may.
 
     -- BoardOrchestratorToolsOnly (board-orchestrator.allium:
-    -- BoardOrchestratorIdentity, OwnWritesAreItsOwn). A board orchestrator
-    -- caller reaches a tool that only reads, and the writes named in
-    -- board_orchestrator_writes: board-orchestrator_open,
+    -- BoardOrchestratorIdentity, NoEpicNoTask, OwnWritesAreItsOwn). A board
+    -- orchestrator caller reaches a tool that only reads, and the writes
+    -- named in board_orchestrator_writes: board-orchestrator_open,
     -- waiting-item_answer, waiting-item_pass, board-orchestrator-item_create,
     -- waiting-item_resolve, orchestrator-rule_propose,
-    -- orchestrator-rule_write, orchestrator-switch_set and
-    -- orchestrator_restart. Any other tool refuses it before it runs: "the
-    -- board orchestrator does not call <tool>: it edits no task, epic or
-    -- file". A caller whose name is not the board orchestrator's is
-    -- refused for every tool.
+    -- orchestrator-rule_write, orchestrator-switch_set,
+    -- orchestrator_restart, epic_create, epic_update, task_create,
+    -- task_update, task_dispatch and task_resume. Any other tool refuses it
+    -- before it runs: "the board orchestrator does not call <tool>: it
+    -- edits no file and does no task's work". A caller whose name is not
+    -- the board orchestrator's is refused for every tool.
+    -- Within the tools it reaches, it acts as the operator does, its task
+    -- writes and ready marks naming it as an agent by its name
+    -- (tasks.allium: ActorOfAClientWrite), except for four arguments, each
+    -- refused before anything is written:
+    --   task_update status done: "the board orchestrator does not close a
+    --     task: the operator or the epic's orchestrator closes it";
+    --   task_resume message: "the board orchestrator messages no task
+    --     agent: resume without message";
+    --   epic_update orchestrator, start_rule or max_parallel: "the board
+    --     orchestrator switches an epic's orchestrator with
+    --     orchestrator-switch_set";
+    --   epic_update status or feed_command: "the board orchestrator does
+    --     not set an epic's <field>: the operator does".
+    -- Its task_dispatch takes the plain path (DispatchTaskViaMcp), with no
+    -- reason and no epic orchestrator limit, as the operator's does.
 
     -- BoardOrchestratorReadsViaMcp (board-orchestrator.allium:
     -- BoardOrchestratorMcpTools). board-orchestrator_read takes no argument

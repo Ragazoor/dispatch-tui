@@ -37,8 +37,8 @@ pub(super) async fn covering(
 }
 
 /// Who a ready mark set by `identity` names (`UpdateTaskViaMcp`, "Who marked
-/// it"): the operator for a session, an orchestrator by its own name, else
-/// the agent of the caller's task.
+/// it"): the operator for a session, an orchestrator or the board
+/// orchestrator by its own name, else the agent of the caller's task.
 pub(super) async fn ready_marker(
     state: &McpState,
     identity: &CallerIdentity,
@@ -51,9 +51,7 @@ pub(super) async fn ready_marker(
                 "no orchestrator is named {name}; an orchestrator's ready mark names it"
             ))),
         },
-        CallerIdentity::BoardOrchestrator(_) => Err(ServiceError::Validation(
-            crate::mcp::identity::BOARD_ORCHESTRATOR_WRITES_NOTHING.into(),
-        )),
+        CallerIdentity::BoardOrchestrator(name) => Ok((ReadyMarker::Agent, Some(name.clone()))),
         CallerIdentity::Task(task) => match task_agent_name(state, *task).await? {
             Some(name) => Ok((ReadyMarker::Agent, Some(name))),
             None => Err(ServiceError::Validation(format!(
@@ -95,9 +93,7 @@ pub(crate) async fn change_actor(
     match identity {
         CallerIdentity::Session => Ok(ChangeActor::Session),
         CallerIdentity::Orchestrator(name) => Ok(ChangeActor::Orchestrator(name.clone())),
-        CallerIdentity::BoardOrchestrator(_) => Err(ServiceError::Validation(
-            crate::mcp::identity::BOARD_ORCHESTRATOR_WRITES_NOTHING.into(),
-        )),
+        CallerIdentity::BoardOrchestrator(name) => Ok(ChangeActor::Agent(name.clone())),
         CallerIdentity::Task(task) => Ok(ChangeActor::Agent(
             task_agent_name(state, *task).await?.unwrap_or_default(),
         )),
