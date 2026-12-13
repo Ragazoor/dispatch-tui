@@ -40,7 +40,7 @@ fn an_open_in_the_tick_its_window_went_starts_it_again() {
         ..live()
     };
     assert_eq!(
-        plan_board_orchestrator(Some(&b), Some(&windows(&["board"])), true),
+        plan_board_orchestrator(Some(&b), Some(&windows(&["board"])), true, false),
         vec![
             BoardAction::WindowLost(b.clone()),
             BoardAction::Open,
@@ -57,7 +57,7 @@ fn an_open_in_the_tick_its_window_went_starts_it_again() {
 #[test]
 fn an_open_of_a_resting_one_starts_it() {
     assert_eq!(
-        plan_board_orchestrator(Some(&board()), None, true),
+        plan_board_orchestrator(Some(&board()), None, true, false),
         vec![BoardAction::Start(BoardOrchestrator {
             operator_opened: true,
             ..board()
@@ -87,28 +87,35 @@ fn a_reopen_resumes_only_a_conversation_that_completed_a_turn() {
         operator_opened: false,
         ..worked
     };
-    assert!(!resumes_conversation(&restarted, true));
+    assert!(resumes_conversation(&restarted, true));
     assert!(resumes_conversation(&board(), true));
 }
 
 #[test]
 fn a_machine_without_a_row_gets_one() {
     assert_eq!(
-        plan_board_orchestrator(None, None, false),
+        plan_board_orchestrator(None, None, false, false),
         vec![BoardAction::Ensure]
     );
 }
 
-/// B29: work on the board starts nothing; only the operator's open does.
+/// `wanted_board`: work on the board starts it, and so does an open.
 #[test]
-fn a_resting_row_starts_only_when_opened() {
-    assert_eq!(plan_board_orchestrator(Some(&board()), None, false), vec![]);
+fn a_resting_row_starts_for_work_or_an_open() {
+    assert_eq!(
+        plan_board_orchestrator(Some(&board()), None, false, false),
+        vec![]
+    );
+    assert_eq!(
+        plan_board_orchestrator(Some(&board()), None, false, true),
+        vec![BoardAction::Start(board())]
+    );
     let opened = BoardOrchestrator {
         operator_opened: true,
         ..board()
     };
     assert_eq!(
-        plan_board_orchestrator(Some(&opened), None, false),
+        plan_board_orchestrator(Some(&opened), None, false, false),
         vec![BoardAction::Start(opened.clone())]
     );
 }
@@ -117,25 +124,87 @@ fn a_resting_row_starts_only_when_opened() {
 fn a_live_session_with_its_window_is_left_alone() {
     let b = live();
     assert_eq!(
-        plan_board_orchestrator(Some(&b), Some(&windows(&["ines"])), false),
+        plan_board_orchestrator(Some(&b), Some(&windows(&["ines"])), false, false),
         vec![]
     );
 }
 
-/// B29: the loss ends the operator's open, so a death under the gate is not
-/// restarted in the tick that sees it, or any later one.
+/// The loss ends the operator's open, so a death with no work left starts
+/// nothing; with work it restarts once, then gives up.
 #[test]
-fn a_lost_window_is_a_death_and_starts_nothing_under_the_gate() {
+fn a_lost_window_restarts_only_for_work() {
     let b = live();
     assert_eq!(
-        plan_board_orchestrator(Some(&b), Some(&windows(&["board"])), false),
+        plan_board_orchestrator(Some(&b), Some(&windows(&["board"])), false, false),
         vec![BoardAction::WindowLost(b.clone())]
     );
+    assert_eq!(
+        plan_board_orchestrator(Some(&b), Some(&windows(&["board"])), false, true),
+        vec![
+            BoardAction::WindowLost(b.clone()),
+            BoardAction::Start(BoardOrchestrator {
+                session_died: true,
+                operator_opened: false,
+                ..b.clone()
+            }),
+        ]
+    );
+    let spent = BoardOrchestrator {
+        restarted_once: true,
+        ..b
+    };
+    assert_eq!(
+        plan_board_orchestrator(Some(&spent), Some(&windows(&["board"])), false, true),
+        vec![
+            BoardAction::WindowLost(spent.clone()),
+            BoardAction::GiveUp(spent),
+        ]
+    );
+}
+
+/// `TriageWaitRunsOut`: due once the wait has passed, for an untriaged item
+/// of an epic only.
+#[test]
+fn the_triage_wait_is_due_for_untriaged_items_of_epics() {
+    let at = |s: &str| s.parse::<chrono::DateTime<chrono::Utc>>().unwrap();
+    let item = |id: i64, epic: Option<i64>, raised: &str| crate::models::WaitingItem {
+        id,
+        epic_id: epic.map(EpicId),
+        host: "laptop".into(),
+        task_id: None,
+        about: "a".into(),
+        tried: String::new(),
+        options: Vec::new(),
+        recommendation: String::new(),
+        raised_at: at(raised),
+        answer: None,
+        notified_at: None,
+        resolved_at: None,
+    };
+    let notified = crate::models::WaitingItem {
+        notified_at: Some(at("2026-12-11T10:01:00Z")),
+        ..item(3, Some(7), "2026-12-11T10:00:00Z")
+    };
+    let items = [
+        item(1, Some(7), "2026-12-11T10:00:00Z"),
+        item(2, Some(7), "2026-12-11T10:05:00Z"),
+        notified,
+        item(4, None, "2026-12-11T10:00:00Z"),
+    ];
+
+    assert_eq!(
+        triage_due(&items, at("2026-12-11T10:09:59Z")),
+        Vec::<i64>::new()
+    );
+    assert_eq!(triage_due(&items, at("2026-12-11T10:10:00Z")), vec![1]);
 }
 
 #[test]
 fn an_unlisted_tmux_loses_no_window() {
-    assert_eq!(plan_board_orchestrator(Some(&live()), None, false), vec![]);
+    assert_eq!(
+        plan_board_orchestrator(Some(&live()), None, false, false),
+        vec![]
+    );
 }
 
 /// B10: one restart after a death, then the item for the operator.
@@ -147,7 +216,7 @@ fn a_wanted_row_restarts_once_after_a_death_then_gives_up() {
         ..board()
     };
     assert_eq!(
-        plan_board_orchestrator(Some(&died), None, false),
+        plan_board_orchestrator(Some(&died), None, false, false),
         vec![BoardAction::Start(died.clone())]
     );
     let again = BoardOrchestrator {
@@ -155,7 +224,7 @@ fn a_wanted_row_restarts_once_after_a_death_then_gives_up() {
         ..died
     };
     assert_eq!(
-        plan_board_orchestrator(Some(&again), None, false),
+        plan_board_orchestrator(Some(&again), None, false, false),
         vec![BoardAction::GiveUp(again.clone())]
     );
 }
@@ -169,7 +238,7 @@ fn only_an_unopened_unwanted_session_ends() {
         ..live()
     };
     assert_eq!(
-        plan_board_orchestrator(Some(&unopened), Some(&windows(&["ines"])), false),
+        plan_board_orchestrator(Some(&unopened), Some(&windows(&["ines"])), false, false),
         vec![BoardAction::End(unopened.clone())]
     );
 }

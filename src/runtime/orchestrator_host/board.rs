@@ -2,7 +2,7 @@
 //! BoardRunsItsBoardOrchestrator`, `BoardOrchestratorWindowGone`,
 //! `StartBoardOrchestratorSession`,
 //! `BoardOrchestratorThatKeepsDyingWaitsForTheOperator`,
-//! `EndBoardOrchestratorSession`, `BoardSessionStartsOnlyWhenOpened`).
+//! `EndBoardOrchestratorSession`, `TriageWaitRunsOut`).
 
 use std::collections::HashSet;
 
@@ -39,33 +39,88 @@ pub(super) struct BoardWakeState {
     started_here: bool,
 }
 
-/// `wanted_board` while B29's gate holds (`BoardSessionStartsOnlyWhenOpened`):
-/// only an open by the operator wants a session.
-pub(super) fn wanted_board(board: &BoardOrchestrator) -> bool {
-    board.operator_opened
+/// `wanted_board`'s work on `host`: an open item, an epic orchestrator
+/// that is live or wanted, or a candidate epic.
+pub(super) fn board_has_work(
+    host: &str,
+    snapshot: &store::OrchestratorTickInputs,
+    hidden: &HashSet<EpicId>,
+) -> bool {
+    let open: Vec<crate::models::WaitingItem> = snapshot
+        .items
+        .iter()
+        .filter(|i| i.is_open())
+        .cloned()
+        .collect();
+    if open.iter().any(|i| i.host == host) {
+        return true;
+    }
+    let live_or_wanted = snapshot
+        .orchestrators
+        .iter()
+        .filter(|o| o.host == host)
+        .any(|o| {
+            let subtree =
+                crate::models::epics::subtree_tasks(o.epic_id, &snapshot.epics, &snapshot.tasks);
+            let state =
+                crate::models::orchestrator_state(o, &subtree, &open, hidden.contains(&o.epic_id));
+            matches!(state, "working" | "idle" | "down")
+        });
+    if live_or_wanted {
+        return true;
+    }
+    let switched: HashSet<EpicId> = snapshot
+        .orchestrations
+        .iter()
+        .filter(|s| s.host == host)
+        .map(|s| s.epic_id)
+        .collect();
+    snapshot
+        .tasks
+        .iter()
+        .filter(|t| snapshot.ready.contains(&t.id))
+        .filter_map(|t| t.epic_id)
+        .any(|epic| crate::models::is_candidate(epic, &switched, hidden, &snapshot.epics))
+}
+
+/// `TriageWaitRunsOut`: the items of an epic that wait for the operator,
+/// have not notified, and were raised `config.board_triage_wait` or more
+/// before `now`.
+pub(super) fn triage_due(
+    items: &[crate::models::WaitingItem],
+    now: chrono::DateTime<chrono::Utc>,
+) -> Vec<i64> {
+    let wait = chrono::Duration::from_std(crate::models::board_orchestrator::BOARD_TRIAGE_WAIT)
+        .unwrap_or(chrono::Duration::MAX);
+    items
+        .iter()
+        .filter(|i| !i.is_own_item() && i.waits_for_operator() && i.notified_at.is_none())
+        .filter(|i| now - i.raised_at >= wait)
+        .map(|i| i.id)
+        .collect()
 }
 
 /// B30: whether a start resumes the conversation the board orchestrator
-/// last held, `holds` saying Claude Code keeps one. After a death it starts
-/// fresh, unless the operator opened it since and the session that died had
-/// completed a turn: a conversation that ends its session before its first
-/// turn is not resumed again.
+/// last held, `holds` saying Claude Code keeps one. After a death it
+/// resumes only when the session that died had completed a turn.
 pub(super) fn resumes_conversation(b: &BoardOrchestrator, holds: bool) -> bool {
     let worked = b
         .last_turn_at
         .zip(b.started_at)
         .is_some_and(|(turn, start)| turn >= start);
-    holds && (!b.session_died || (b.operator_opened && worked))
+    holds && (!b.session_died || worked)
 }
 
 /// Decide this tick's actions for this machine's board orchestrator.
 /// `windows` is every tmux window name on this machine, or `None` when tmux
 /// could not be asked or was not asked: then no window counts as lost.
 /// `opened_now`: the operator's open this tick is to be served.
+/// `has_work`: [`board_has_work`].
 pub(super) fn plan_board_orchestrator(
     board: Option<&BoardOrchestrator>,
     windows: Option<&HashSet<String>>,
     opened_now: bool,
+    has_work: bool,
 ) -> Vec<BoardAction> {
     let Some(board) = board else {
         return vec![BoardAction::Ensure];
@@ -79,7 +134,7 @@ pub(super) fn plan_board_orchestrator(
     // The loss ends the operator's open (`BoardOrchestratorWindowGone`), which
     // this tick's row does not show yet.
     let opened = (board.operator_opened && !lost) || opened_now;
-    let wanted = (wanted_board(board) && !lost) || opened_now;
+    let wanted = has_work || opened;
     let mut actions = Vec::new();
     if lost {
         actions.push(BoardAction::WindowLost(board.clone()));
@@ -130,13 +185,21 @@ impl OrchestratorHost {
             None => None,
         };
         let opened_now = self.opener.board_taken();
+        let has_work = board.is_some_and(|b| board_has_work(&b.host, snapshot, hidden));
         let mut started = false;
         let mut acted = false;
         let mut lost = false;
-        for action in plan_board_orchestrator(board, windows.as_ref(), opened_now) {
+        for action in plan_board_orchestrator(board, windows.as_ref(), opened_now, has_work) {
             lost |= matches!(action, BoardAction::WindowLost(_));
             acted = true;
             started |= self.apply_board(action, snapshot, hidden).await;
+        }
+        for item in triage_due(&snapshot.items, chrono::Utc::now()) {
+            if let Err(e) = self.database.triage_wait_ran_out(item).await {
+                self.failed(format!(
+                    "Could not notify the operator of waiting item {item}, which no one triaged: {e:#}"
+                ));
+            }
         }
         match board {
             Some(b) if b.is_live() && !acted => self.wake_board(b, snapshot, hidden).await,

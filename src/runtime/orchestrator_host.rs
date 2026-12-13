@@ -992,6 +992,16 @@ mod tests {
     use crate::models::{EpicBuilder, StartRule, TaskBuilder};
     use OrchestratorAction::*;
 
+    /// This machine's board orchestrator down, its restart spent, so a test of
+    /// epic orchestrators scripts no tmux call for it.
+    async fn board_orchestrator_down(db: &crate::store::Store) {
+        db.ensure_board_orchestrator().await.unwrap();
+        for _ in 0..2 {
+            db.start_board_orchestrator_session(false).await.unwrap();
+            db.end_board_orchestrator_session(true).await.unwrap();
+        }
+    }
+
     const HOST: &str = "host-a";
 
     fn switch(epic: i64) -> EpicOrchestration {
@@ -1543,6 +1553,7 @@ mod tests {
     #[tokio::test]
     async fn ticks_create_the_row_start_the_session_and_end_it_when_the_work_is_done() {
         let db = crate::runtime::tests::test_db().await;
+        board_orchestrator_down(&db).await;
         let epic = db.create_epic("E", "", None).await.unwrap();
         db.switch_orchestrator_on(epic.id, None, None)
             .await
@@ -1689,6 +1700,7 @@ mod tests {
     #[tokio::test]
     async fn an_open_item_holds_a_finished_epics_session_and_its_summary_ask() {
         let db = crate::runtime::tests::test_db().await;
+        board_orchestrator_down(&db).await;
         let epic = db.create_epic("E", "", None).await.unwrap();
         db.switch_orchestrator_on(epic.id, None, None)
             .await
@@ -1961,6 +1973,7 @@ mod tests {
     async fn a_saved_hide_pauses_the_session_and_showing_the_epic_starts_it_again() {
         use crate::store::SettingsStore;
         let db = crate::runtime::tests::test_db().await;
+        board_orchestrator_down(&db).await;
         let epic = db.create_epic("E", "", None).await.unwrap();
         db.switch_orchestrator_on(epic.id, None, None)
             .await
@@ -2293,6 +2306,7 @@ mod tests {
     #[tokio::test]
     async fn an_end_that_cannot_tell_whether_the_window_is_there_ends_nothing() {
         let db = crate::runtime::tests::test_db().await;
+        board_orchestrator_down(&db).await;
         let epic = db.create_epic("E", "", None).await.unwrap();
         db.switch_orchestrator_on(epic.id, None, None)
             .await
@@ -2516,6 +2530,7 @@ mod tests {
     #[tokio::test]
     async fn a_wake_that_failed_is_sent_at_the_next_tick() {
         let db = crate::runtime::tests::test_db().await;
+        board_orchestrator_down(&db).await;
         let epic = db.create_epic("E", "", None).await.unwrap();
         db.switch_orchestrator_on(epic.id, None, None)
             .await
@@ -2610,6 +2625,7 @@ mod tests {
     #[tokio::test]
     async fn a_failed_window_listing_is_an_error_on_the_board() {
         let db = crate::runtime::tests::test_db().await;
+        board_orchestrator_down(&db).await;
         let epic = db.create_epic("E", "", None).await.unwrap();
         db.switch_orchestrator_on(epic.id, None, None)
             .await
