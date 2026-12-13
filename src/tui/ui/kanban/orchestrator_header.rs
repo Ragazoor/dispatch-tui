@@ -10,10 +10,10 @@ use crate::text::truncate;
 use crate::tui::App;
 
 /// What the epic view's header and the orchestrator view's card both say
-/// about an orchestrated epic's orchestrator on this machine, from one
+/// about an orchestrated epic's orchestrator, from one
 /// place so the two cannot disagree.
 pub(super) struct OrchestratorSummary<'a> {
-    /// This machine's orchestrator, `None` before it has a row here.
+    /// The epic's orchestrator, `None` before it has a row.
     pub(super) orchestrator: Option<&'a Orchestrator>,
     /// `orchestrators.allium: card_state`.
     pub(super) state: &'static str,

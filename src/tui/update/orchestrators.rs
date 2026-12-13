@@ -74,7 +74,7 @@ impl App {
         cmds
     }
 
-    /// `NotifyEpicFinished`: this machine's orchestrator ended on a done epic.
+    /// `NotifyEpicFinished`: an epic's orchestrator ended on a done epic.
     pub(in crate::tui) fn handle_epic_finished(&mut self, epic: EpicId) -> Vec<Command> {
         if !self.notifications_enabled {
             return vec![];

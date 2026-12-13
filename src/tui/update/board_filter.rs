@@ -319,7 +319,7 @@ impl App {
     }
 
     /// `board-layout.allium: AskToDetachNewlyHiddenAgents`. The hide pauses
-    /// this machine's orchestrators under it whatever the answer, so the
+    /// the orchestrators under it whatever the answer, so the
     /// prompt only names them; with no agent to detach the status line does.
     fn ask_to_detach_newly_hidden_agents(&mut self) {
         let epics = &self.board.epics;

@@ -18,7 +18,7 @@ pub const BOARD_ORCHESTRATOR_WRITES_NOTHING: &str =
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CallerIdentity {
     Task(TaskId),
-    /// An epic's orchestrator on this machine, by its name.
+    /// An epic's orchestrator, by its name.
     Orchestrator(String),
     /// This machine's board orchestrator, by its name.
     BoardOrchestrator(String),

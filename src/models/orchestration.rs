@@ -260,9 +260,10 @@ pub struct OrchestrationBoard {
     pub orchestrations: Vec<EpicOrchestration>,
     /// One per orchestrated epic.
     pub orchestrators: Vec<Orchestrator>,
-    /// This machine's, oldest first.
+    /// Every epic's, and this machine's board orchestrator's own, oldest
+    /// first.
     pub open_items: Vec<WaitingItem>,
-    /// This machine's newest [`ORCHESTRATOR_LOG_SHOWN`] entries of each
+    /// The newest [`ORCHESTRATOR_LOG_SHOWN`] entries of each
     /// orchestrated epic, newest first.
     pub log: Vec<OrchestratorLogEntry>,
     pub ready_marks: Vec<ReadyMark>,

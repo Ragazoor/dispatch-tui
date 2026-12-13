@@ -36,7 +36,7 @@ pub enum EpicMessage {
     /// The board orchestrator key (`board-orchestrator.allium:
     /// OperatorOpensTheBoardOrchestrator`).
     OpenBoardOrchestrator,
-    /// This machine's orchestrator ended on a done epic (`NotifyEpicFinished`).
+    /// An epic's orchestrator ended on a done epic (`NotifyEpicFinished`).
     EpicFinished(EpicId),
     /// Splice a single fresh epic into `app.board.epics`.
     Updated(Box<Epic>),
