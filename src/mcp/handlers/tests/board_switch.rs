@@ -254,6 +254,75 @@ async fn the_board_orchestrator_resolves_the_keeps_dying_item_after_a_turn() {
         .any(|i| i.id == item && i.is_open()));
 }
 
+/// After a second death the restart is refused and the keeps-dying item
+/// goes on to the operator, notified at the pass-on.
+#[tokio::test]
+async fn after_a_second_death_the_board_orchestrator_passes_the_item_on() {
+    let state = test_state().await;
+    let who = board(&state).await;
+    let epic = epic_with_work(&state, "E").await;
+    text_of(&switch(&state, &who, epic, true, false).await);
+    let host = crate::store::HostStore::host_id(&*state.db).to_string();
+    let db = state.db_write();
+    db.ensure_orchestrator(epic, &host).await.unwrap();
+    let id = state.db.list_orchestrators().await[0].id;
+    let die_twice = || async {
+        for _ in 0..2 {
+            db.start_orchestrator_session(id, &host, false)
+                .await
+                .unwrap();
+            db.end_orchestrator_session(id, &host, true).await.unwrap();
+        }
+    };
+    die_twice().await;
+    db.raise_orchestrator_down_item(id, &host).await.unwrap();
+    let item = state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.is_keeps_dying_item())
+        .expect("the keeps-dying item");
+    assert!(item.notified_at.is_none(), "the board orchestrator is up");
+    let restart = || {
+        tool_as(
+            &state,
+            "orchestrator_restart",
+            json!({ "epic_id": epic.0 }),
+            who.clone(),
+        )
+    };
+    text_of(&restart().await);
+    db.start_orchestrator_session(id, &host, false)
+        .await
+        .unwrap();
+    db.end_orchestrator_session(id, &host, true).await.unwrap();
+
+    let refused = restart().await;
+    assert!(
+        error_message(&refused).contains("once already"),
+        "{}",
+        error_message(&refused)
+    );
+    text_of(
+        &tool_as(
+            &state,
+            "waiting-item_pass",
+            json!({ "waiting_item_id": item.id, "reason": "it died again after my restart" }),
+            who,
+        )
+        .await,
+    );
+    let passed = state
+        .db
+        .list_waiting_items()
+        .await
+        .into_iter()
+        .find(|i| i.id == item.id)
+        .expect("the item");
+    assert!(passed.notified_at.is_some(), "{passed:?}");
+}
+
 #[test]
 fn the_keeps_dying_about_is_the_stores() {
     assert_eq!(

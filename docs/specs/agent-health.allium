@@ -1678,6 +1678,10 @@ surface BoardOrchestratorWakes {
         -- board-orchestrator.allium's slots_taken drops from the limit or
         -- above to below it between two ticks, while some epic is a
         -- candidate here (is_candidate); with no candidate it wakes no one.
+        -- An epic orchestrator of this machine whose keeps-dying item is
+        -- open completes a turn in its current session, so the board
+        -- orchestrator resolves that item after its restart once more
+        -- (board-orchestrator.allium: BoardOrchestratorResolvesTheDownItem).
 
     @guarantee IdsOnly
         -- The line starts "[dispatch] Board: " and names each event by its

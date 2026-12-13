@@ -16,6 +16,9 @@ pub(in crate::runtime::orchestrator_host) struct BoardSeen {
     ready_uncovered: BTreeSet<(EpicId, TaskId)>,
     /// `slots_taken` is at the limit or above.
     full: bool,
+    /// Epics whose keeps-dying item is open while their orchestrator's
+    /// current session has completed a turn.
+    working_again: BTreeSet<EpicId>,
 }
 
 pub(in crate::runtime::orchestrator_host) fn board_seen(
@@ -82,6 +85,20 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
     };
     let slots =
         crate::models::slots_taken(&board, &s.epics, &s.tasks, host, &|e| hidden.contains(&e));
+    let working_again = s
+        .items
+        .iter()
+        .filter(|i| i.host == host && i.is_open() && i.is_keeps_dying_item())
+        .filter_map(|i| i.epic_id)
+        .filter(|epic| {
+            s.orchestrators.iter().any(|o| {
+                o.host == host
+                    && o.epic_id == *epic
+                    && o.is_live()
+                    && matches!((o.started_at, o.last_turn_at), (Some(start), Some(turn)) if turn >= start)
+            })
+        })
+        .collect();
     BoardSeen {
         open_items,
         answered_own,
@@ -89,6 +106,7 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
         summaries,
         ready_uncovered,
         full: slots >= crate::models::BOARD_MAX_ORCHESTRATORS,
+        working_again,
     }
 }
 
@@ -124,6 +142,12 @@ pub(in crate::runtime::orchestrator_host) fn board_events(
         events.push(format!(
             "task #{} was marked ready in epic #{}, which no orchestrator of this machine covers (task_search)",
             task.0, epic.0
+        ));
+    }
+    for epic in now.working_again.difference(&prev.working_again) {
+        events.push(format!(
+            "the orchestrator of epic {} completed a turn while its keeps-dying item is open (board-orchestrator_read)",
+            epic.0
         ));
     }
     if prev.full && !now.full && !now.ready_uncovered.is_empty() {
@@ -245,6 +269,75 @@ mod tests {
         assert!(board_events(&freed, &freed).is_empty());
     }
 
+    /// agent-health.allium: BoardOrchestratorWakes, a restarted
+    /// orchestrator working again while its keeps-dying item is open.
+    #[test]
+    fn a_turn_after_the_restart_wakes_once() {
+        let open = BoardSeen::default();
+        let working = BoardSeen {
+            working_again: [EpicId(7)].into(),
+            ..BoardSeen::default()
+        };
+
+        assert_eq!(
+            board_events(&open, &working),
+            ["the orchestrator of epic 7 completed a turn while its keeps-dying item is open (board-orchestrator_read)"]
+        );
+        assert!(board_events(&working, &working).is_empty());
+    }
+
+    /// The keeps-dying item's epic counts once its live orchestrator has
+    /// completed a turn in its current session.
+    #[test]
+    fn working_again_needs_a_turn_in_the_current_session() {
+        let at = |secs| chrono::DateTime::from_timestamp(secs, 0).expect("a time");
+        let orchestrator = |turn: Option<i64>| Orchestrator {
+            id: 1,
+            epic_id: EpicId(7),
+            host: "laptop".into(),
+            name: "o".into(),
+            tmux_window: Some(crate::models::test_tmux_window("dispatch:@3")),
+            started_at: Some(at(100)),
+            restarted_once: false,
+            session_died: false,
+            last_turn_at: turn.map(at),
+        };
+        let item = crate::models::WaitingItem {
+            id: 3,
+            epic_id: Some(EpicId(7)),
+            host: "laptop".into(),
+            task_id: None,
+            about: crate::models::KEEPS_DYING_ABOUT.into(),
+            tried: String::new(),
+            recommendation: String::new(),
+            options: vec![],
+            answer: None,
+            raised_at: at(50),
+            notified_at: None,
+            resolved_at: None,
+        };
+        let seen = |turn| {
+            let s = OrchestratorTickInputs {
+                orchestrations: Vec::new(),
+                orchestrators: vec![orchestrator(turn)],
+                epics: Vec::new(),
+                tasks: Vec::new(),
+                hidden_epics: None,
+                items: vec![item.clone()],
+                ready: HashSet::new(),
+                changes: Vec::new(),
+                log: Default::default(),
+                requests: Vec::new(),
+                board_orchestrator: None,
+            };
+            board_seen("laptop", &s, &HashSet::new()).working_again
+        };
+
+        assert!(seen(None).is_empty());
+        assert!(seen(Some(90)).is_empty(), "a turn of the dead session");
+        assert_eq!(seen(Some(120)), [EpicId(7)].into());
+    }
+
     /// The limit counts the switches here that need a session.
     #[test]
     fn four_switches_with_open_work_fill_the_limit() {
@@ -300,6 +393,7 @@ mod tests {
             summaries: [(EpicId(8), 30)].into(),
             ready_uncovered: [(EpicId(9), TaskId(40))].into(),
             full: false,
+            working_again: BTreeSet::new(),
         };
 
         let line = board_wake_line(&board_events(&BoardSeen::default(), &now));

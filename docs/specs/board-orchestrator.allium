@@ -819,6 +819,8 @@ rule BoardOrchestratorSwitchesOff {
 rule BoardOrchestratorRestartsAnOrchestrator {
     when: BoardOrchestratorRestartAsked(board, orchestrator)
 
+    -- The owner check the operator's restart makes too.
+    requires: orchestrator.host = board.host
     requires: not orchestrator.is_live
     -- The keeps-dying state (orch's OrchestratorThatKeepsDyingWaitsForTheOperator).
     requires: orchestrator.restarted_once and orchestrator.session_died
@@ -861,6 +863,8 @@ rule BoardOrchestratorResolvesTheDownItem {
     requires: orchestrator.board_restarted
     -- The restarted session worked: a turn completed after the restart.
     requires: worked_since_board_restart(orchestrator)
+    requires: orchestrator.host = board.host
+    requires: item.host = orchestrator.host
     requires: item.epic = orchestrator.epic
     requires: item.task = null
     requires: item.is_open
@@ -1152,6 +1156,7 @@ surface BoardOrchestratorMcpTools {
 
 -- Each of these is true once its build step lands, and moves to its owner
 -- then:
+--   - mcp-task-tools.allium: waiting-item_search takes a machine scope.
 --   - epic-pane.allium: the board orchestrator's pane, Agents and Decisions
 --     views only; the Decisions view shows answered_by and answer_rule,
 --     and its count is waits_on_operator.

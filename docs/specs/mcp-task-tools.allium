@@ -1947,7 +1947,10 @@ rule ResolveWaitingItemViaMcp {
 
     ensures:
         if caller = board_orchestrator_session:
-            bo/BoardOrchestratorResolved(board_of_caller(caller), item)
+            if item.epic != null:
+                bo/BoardOrchestratorResolvedDownItem(board_of_caller(caller), orchestrator_here(item.epic), item)
+            else:
+                bo/BoardOrchestratorResolved(board_of_caller(caller), item)
         else:
             WaitingItemResolved(item)
 
