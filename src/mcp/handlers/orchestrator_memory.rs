@@ -4,7 +4,6 @@
 //! a resolve is the calling orchestrator's own: its epic and host come from
 //! its row, never from an argument.
 
-use dispatch_spacetime_module::WRITE_IT;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -1032,6 +1031,10 @@ async fn rule_change(
     let change = crate::dispatch::render_change(&state.orchestrator_rules, &file, lines, replaces);
     Ok((file, change))
 }
+
+/// The label of a rule proposal's write option, as the store's
+/// `WRITE_IT` reads it.
+const WRITE_IT: &str = "Write it";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

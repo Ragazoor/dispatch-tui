@@ -882,7 +882,7 @@ async fn the_board_orchestrator_does_not_record_a_dialog_answer_to_a_rule_propos
     let name = board_orchestrator(&state).await;
     let options = vec![
         crate::models::ItemOption {
-            label: dispatch_spacetime_module::WRITE_IT.into(),
+            label: "Write it".into(),
             leads_to: "the rule is written".into(),
             recommended: true,
         },
