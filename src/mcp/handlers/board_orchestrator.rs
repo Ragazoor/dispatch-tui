@@ -145,21 +145,15 @@ async fn slots_here(
     tasks: &[crate::models::Task],
     hide_list: &super::hidden::HiddenHere,
 ) -> usize {
-    let (orchestrations, orchestrators, items) = tokio::join!(
+    let (orchestrations, orchestrators, open_items) = tokio::join!(
         state.db.list_epic_orchestrations(),
         state.db.list_orchestrators(),
         state.db.list_waiting_items()
     );
     let board = crate::models::OrchestrationBoard {
-        orchestrations: orchestrations
-            .into_iter()
-            .filter(|o| o.host == host)
-            .collect(),
+        orchestrations,
         orchestrators,
-        open_items: items
-            .into_iter()
-            .filter(|i| i.host == host && i.is_open())
-            .collect(),
+        open_items,
         ..Default::default()
     };
     crate::models::slots_taken(&board, epics, tasks, host, &|e| hide_list.epic_is_hidden(e))

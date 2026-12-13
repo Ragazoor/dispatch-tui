@@ -21,6 +21,23 @@ pub(in crate::runtime::orchestrator_host) struct BoardSeen {
     working_again: BTreeSet<EpicId>,
 }
 
+/// `board-orchestrator.allium: slots_taken(host)` over a tick's rows, with
+/// `items` for its open items.
+pub(in crate::runtime::orchestrator_host) fn slots_in(
+    host: &str,
+    s: &OrchestratorTickInputs,
+    items: &[crate::models::WaitingItem],
+    hidden: &HashSet<EpicId>,
+) -> usize {
+    let board = crate::models::OrchestrationBoard {
+        orchestrations: s.orchestrations.clone(),
+        orchestrators: s.orchestrators.clone(),
+        open_items: items.to_vec(),
+        ..Default::default()
+    };
+    crate::models::slots_taken(&board, &s.epics, &s.tasks, host, &|e| hidden.contains(&e))
+}
+
 pub(in crate::runtime::orchestrator_host) fn board_seen(
     host: &str,
     s: &OrchestratorTickInputs,

@@ -438,21 +438,7 @@ impl OrchestratorHost {
             .collect();
         let rules = crate::dispatch::board_orchestrator_rules_text(&self.rules_folder);
         let candidates = self.board_candidates(b, snapshot, hidden).await;
-        let board = crate::models::OrchestrationBoard {
-            orchestrations: snapshot
-                .orchestrations
-                .iter()
-                .filter(|o| o.host == b.host)
-                .cloned()
-                .collect(),
-            orchestrators: snapshot.orchestrators.clone(),
-            open_items: items.clone(),
-            ..Default::default()
-        };
-        let slots_taken =
-            crate::models::slots_taken(&board, &snapshot.epics, &snapshot.tasks, &b.host, &|e| {
-                hidden.contains(&e)
-            });
+        let slots_taken = wake::slots_in(&b.host, snapshot, &items, hidden);
         crate::dispatch::build_board_orchestrator_prompt(&crate::dispatch::BoardPromptInputs {
             name: &b.name,
             host: &b.host,
