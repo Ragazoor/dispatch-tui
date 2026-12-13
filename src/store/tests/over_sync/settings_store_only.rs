@@ -1,7 +1,7 @@
 //! settings.allium: SettingsAreStoredPerHost — "A host with no rows in the
 //! store starts from the defaults; a leftover local database is never read",
 //! and settings are read "from these rows and from nowhere else" (sync.allium:
-//! SubscribeToThisHostsSettings).
+//! SubscribeToSettings).
 
 use crate::store::{SettingsStore, Store};
 

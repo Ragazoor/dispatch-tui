@@ -863,6 +863,65 @@ fn memory_caller_matches_the_real_reducers() {
         mem.clear_setting("theme".into()).await.unwrap();
         assert!(rows_mem.setting("theme").is_none());
 
+        // `settings.allium: SettingsAreStoredByKey`: rows saved under old
+        // "{host}/{key}" ids, two of one key from an old dump. A save keeps
+        // the lowest id and deletes the other; a clear removes every row.
+        let seeded = instance.call(
+            "seed_settings",
+            &[&serde_json::json!([
+                {"id": "host-a/font", "host": "host-a", "key": "font", "value": "mono"},
+                {"id": "host-b/font", "host": "host-b", "key": "font", "value": "serif"}
+            ])
+            .to_string()],
+        );
+        assert!(seeded.status.success(), "{}", describe(&seeded));
+        mem.seed_setting("host-a/font", "host-a", "font", "mono");
+        mem.seed_setting("host-b/font", "host-b", "font", "serif");
+        wait_for!(rows_real.setting("font").as_deref() == Some("mono"));
+        assert_eq!(rows_mem.setting("font").as_deref(), Some("mono"));
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            caller
+                .save_setting("font".into(), "sans".into())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        wait_for!(rows_real.setting("font").as_deref() == Some("sans"));
+        assert_eq!(rows_mem.setting("font").as_deref(), Some("sans"));
+        assert_eq!(
+            column(&instance, "SELECT id FROM settings WHERE key = 'font'"),
+            "host-a/font",
+            "the save keeps the lowest-id row and deletes the other"
+        );
+        mem.seed_setting("host-b/font", "host-b", "font", "serif");
+        let reseeded = instance.call(
+            "seed_settings",
+            &[&serde_json::json!([
+                {"id": "host-b/font", "host": "host-b", "key": "font", "value": "serif"}
+            ])
+            .to_string()],
+        );
+        assert!(reseeded.status.success(), "{}", describe(&reseeded));
+        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
+            caller
+                .clear_setting("font".into())
+                .await
+                .unwrap()
+                .applied()
+                .unwrap();
+        }
+        wait_for!(rows_real.setting("font").is_none());
+        assert!(rows_mem.setting("font").is_none());
+        assert_eq!(
+            column(
+                &instance,
+                "SELECT COUNT(*) AS n FROM settings WHERE key = 'font'"
+            ),
+            "0",
+            "a clear removes every row of its key"
+        );
+
         // Reused below and by the final delete section: task #4971's
         // `delete_task`/`batch_delete` `requires: task.status = done` guard
         // means every task this scenario deletes must be marked done first.

@@ -2072,7 +2072,7 @@ impl SharedRows {
         })
     }
 
-    /// This host's setting `key`.
+    /// Setting `key`: its lowest-id row, as the module reads it.
     pub fn setting(&self, key: &str) -> Option<String> {
         self.read(|rows| rows.setting(key))
     }

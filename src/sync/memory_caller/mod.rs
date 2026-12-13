@@ -391,6 +391,20 @@ impl MemoryReducerCaller {
         stamp(self.clock.now())
     }
 
+    /// Put a `settings` row in the store as it would stand: a fixture's way
+    /// to give the store a row saved under an old `"{host}/{key}"` id, which
+    /// no reducer writes now.
+    pub fn seed_setting(&self, id: &str, host: &str, key: &str, value: &str) {
+        let row = module::Setting {
+            id: id.to_string(),
+            host: host.to_string(),
+            key: key.to_string(),
+            value: value.to_string(),
+        };
+        self.lock().settings.insert(row.id.clone(), row.clone());
+        self.rows.upsert_setting(&row.mirror());
+    }
+
     /// A task's raw `owner` column, bypassing `SharedRows`/`crate::models::Task`
     /// (which does not carry this field at all). The one way the conformance
     /// suite can compare `owner` — the field `set_task_epic` mutates natively

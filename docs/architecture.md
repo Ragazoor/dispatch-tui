@@ -107,7 +107,7 @@ Four facts about views shape the build (proven on a throwaway module, `docs/plan
 
 **The views.** One per question the board asks, each answering for `ctx.sender()` and each a thin shell over a function in `spacetime/module/src/views.rs` that the in-memory store runs too (the module and its double run one function over two sets of tables). Rows are the table's own row type, so a card needs no second lookup.
 
-- `own_epics`, `own_tasks`, `own_packages`: what the caller created, plus the epic-less tasks they own. `own_tasks` also serves a task run on a host the caller owns (one with a current agent, or an open dispatch or session request, on such a host), so unfollowing the epic of a task one dispatched does not lose the task its agent and requests name.
+- `own_epics`, `own_tasks`, `own_packages`: what the caller created, plus the epic-less tasks they own. `own_tasks` also serves every task with a current agent or an open dispatch or session request, so unfollowing the epic of a task one dispatched does not lose the task its agent and requests name.
 - `covered_epics`: the epics the caller follows and every descendant, walked by the server at any depth. `covered_tasks`: the tasks of the covered epics.
 - Rows about a task (`agents`, `dispatch_requests`, `session_requests`, `task_subagents`, `learning_retrievals`, `learning_verdicts`): one view each, serving the rows of the tasks the board holds (own tasks and covered tasks). `unseen_tasks` and `bookmarks` are the caller's own. `task_watchers` has no writer, so its view follows the held-task rule like the rest.
 - `visible_poll_owners` still serves old poll claims by their scope, but no board subscribes to it: nothing claims a poll since rules version 107.

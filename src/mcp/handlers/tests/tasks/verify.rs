@@ -159,7 +159,7 @@ async fn default_wrap_up_mode_set_refuses_an_unknown_mode() {
     assert_error(&resp, "merge");
 }
 
-/// A path this host has not saved is refused with the store's reason.
+/// An unsaved path is refused with the store's reason.
 #[tokio::test]
 async fn default_wrap_up_mode_set_refuses_an_unsaved_path() {
     let state = test_state().await;
