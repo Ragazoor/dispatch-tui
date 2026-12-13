@@ -213,7 +213,7 @@ rule EditEpic {
         -- edit that left it untouched), and only when a core/PollOwner row
         -- already names a host other than this one. The row is read after
         -- the store accepts the write, so the board already holds that write's
-        -- rows (sync.allium: AnAcceptanceArrivesAfterItsRows),. See @guidance for the
+        -- rows (sync.allium: AnAcceptanceArrivesAfterItsRows). See @guidance for the
         -- prompt this sits behind and feeds.allium: OverrideFeedOwner for
         -- what accepting it does.
         -- GROUP_BY_REPO: only a parsed on or off that differs from the opened

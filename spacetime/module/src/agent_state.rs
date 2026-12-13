@@ -332,7 +332,7 @@ pub fn subagent_start(
     started_at: String,
 ) -> Result<(), String> {
     // A missing task writes nothing.
-    if hook_task(ctx, task_id)?.is_none() {
+    if ctx.db.tasks().id().find(task_id).is_none() {
         return Ok(());
     }
     // A hook for a task with no current agent writes no agent fact (A15).
@@ -364,7 +364,7 @@ pub fn subagent_stop(
     session_id: String,
 ) -> Result<(), String> {
     // A missing task writes nothing.
-    if hook_task(ctx, task_id)?.is_none() {
+    if ctx.db.tasks().id().find(task_id).is_none() {
         return Ok(());
     }
     fence_subagent_session(ctx, task_id, &session_id);
@@ -388,7 +388,7 @@ pub fn subagent_stop(
 #[spacetimedb::reducer]
 pub fn subagent_clear(ctx: &ReducerContext, task_id: i64) -> Result<(), String> {
     // A missing task writes nothing.
-    if hook_task(ctx, task_id)?.is_none() {
+    if ctx.db.tasks().id().find(task_id).is_none() {
         return Ok(());
     }
     delete_all_subagents(ctx, task_id);
@@ -412,7 +412,7 @@ pub fn subagent_clear_and_void_pending_stop(
     task_id: i64,
 ) -> Result<(), String> {
     // A missing task writes nothing.
-    if hook_task(ctx, task_id)?.is_none() {
+    if ctx.db.tasks().id().find(task_id).is_none() {
         return Ok(());
     }
     delete_all_subagents(ctx, task_id);
@@ -467,11 +467,6 @@ pub fn try_record_stop(
     Ok(())
 }
 
-/// A hook's task: the row, `None` for a missing task.
-fn hook_task(ctx: &ReducerContext, id: i64) -> Result<Option<Task>, String> {
-    Ok(ctx.db.tasks().id().find(id))
-}
-
 /// `agent-health.allium: config.background_wait_cap`: how long a Stop deferred
 /// for background work may hold a task running. The module owns it, and the
 /// clock it counts it on (`ctx.timestamp`), so a board can shorten the wait
@@ -497,7 +492,7 @@ pub fn background_wait_cutoff(now: &str) -> Result<String, String> {
 #[spacetimedb::reducer]
 pub fn expire_background_wait(ctx: &ReducerContext, id: i64) -> Result<(), String> {
     let cutoff = background_wait_cutoff(&crate::support::now(ctx))?;
-    let Some(row) = hook_task(ctx, id)? else {
+    let Some(row) = ctx.db.tasks().id().find(id) else {
         return Ok(());
     };
     let Some(agent) = current_agent(&AgentTables(ctx), id) else {
@@ -642,7 +637,7 @@ pub fn record_pre_tool_use(
     sub_status: String,
     at: String,
 ) -> Result<(), String> {
-    let Some(row) = hook_task(ctx, id)? else {
+    let Some(row) = ctx.db.tasks().id().find(id) else {
         return Ok(());
     };
     if row.status != RUNNING {
@@ -675,7 +670,7 @@ pub fn record_notification(
     if mode == "ignore" {
         return Ok(());
     }
-    let Some(row) = hook_task(ctx, id)? else {
+    let Some(row) = ctx.db.tasks().id().find(id) else {
         return Ok(());
     };
     if row.status != RUNNING {
@@ -735,7 +730,7 @@ pub fn record_notification(
 /// writes nothing, like `record_pre_tool_use`.
 #[spacetimedb::reducer]
 pub fn record_session_state(ctx: &ReducerContext, id: i64, busy: bool) -> Result<(), String> {
-    let Some(row) = hook_task(ctx, id)? else {
+    let Some(row) = ctx.db.tasks().id().find(id) else {
         return Ok(());
     };
     if row.status != RUNNING {
@@ -768,7 +763,7 @@ pub fn record_user_prompt_submit(
     activity_at: String,
     prompt_at: String,
 ) -> Result<(), String> {
-    let Some(row) = hook_task(ctx, id)? else {
+    let Some(row) = ctx.db.tasks().id().find(id) else {
         return Err(format!("task {id} not found"));
     };
     if row.status != RUNNING && row.status != REVIEW {

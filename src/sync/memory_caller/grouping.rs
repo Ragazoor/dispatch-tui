@@ -291,7 +291,7 @@ impl MemoryReducerCaller {
             None => None,
             Some(change) => {
                 let tables = self.lock();
-                if let Err(why) = self.require_switch_host(&change.host) {
+                if let Err(why) = module::check_host(&change.host) {
                     return Ok(ReducerOutcome::Refused(why));
                 }
                 match module::check_switch_change(&*tables, id.0, &change.mirror()) {

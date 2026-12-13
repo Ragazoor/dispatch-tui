@@ -885,7 +885,6 @@ rule HookSessionState {
 rule ClearSubagentsOnSessionStart {
     when: SessionStart(task)
 
-
     ensures:
         SubagentsVoided(task: task)
         if exists current_agent(task):
