@@ -184,7 +184,11 @@ pub(crate) fn item_line(item: &EpicPaneItem, width: usize, selected: bool) -> Li
         ("✓", Style::default().fg(GREEN))
     };
     let who = format!("{} ", item.who);
-    let about = crate::text::truncate(&item.about, width.saturating_sub(2 + who.chars().count()));
+    let about = match item.answer.as_ref().and_then(|a| a.by_board.as_deref()) {
+        Some(rule) => format!("{} · {rule}", item.about),
+        None => item.about.clone(),
+    };
+    let about = crate::text::truncate(&about, width.saturating_sub(2 + who.chars().count()));
     let mut base = Style::default();
     if selected {
         base = base.add_modifier(Modifier::REVERSED);
@@ -200,13 +204,17 @@ pub(crate) fn item_line(item: &EpicPaneItem, width: usize, selected: bool) -> Li
 pub(crate) fn detail_lines(section: &DecisionsSection, item: &EpicPaneItem) -> Vec<Line<'static>> {
     let bold = Style::default().add_modifier(Modifier::BOLD);
     let muted = Style::default().fg(MUTED);
-    let mut lines = vec![
-        Line::from(Span::styled(item.about.clone(), bold)),
-        Line::from(vec![
-            Span::styled("Why: ", muted),
-            Span::raw(item.tried.clone()),
-        ]),
-    ];
+    let mut lines = vec![Line::from(Span::styled(item.about.clone(), bold))];
+    if let Some(reason) = &item.passed_on {
+        lines.push(Line::from(vec![
+            Span::styled("Passed on: ", muted),
+            Span::raw(reason.clone()),
+        ]));
+    }
+    lines.push(Line::from(vec![
+        Span::styled("Why: ", muted),
+        Span::raw(item.tried.clone()),
+    ]));
     if item.options.is_empty() {
         lines.push(Line::from(vec![
             Span::styled("Recommendation: ", muted),
@@ -239,7 +247,13 @@ pub(crate) fn answer_lines(
     match &item.answer {
         Some(answer) => vec![
             Line::from(vec![
-                Span::styled("Answered: ", muted),
+                Span::styled(
+                    match &answer.by_board {
+                        Some(rule) => format!("Answered by the board orchestrator under {rule}: "),
+                        None => "Answered: ".to_string(),
+                    },
+                    muted,
+                ),
                 Span::raw(crate::models::answer_words(
                     &item.options,
                     answer.option,

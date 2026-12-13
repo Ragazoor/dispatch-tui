@@ -86,24 +86,44 @@ pub fn down_here(
         .count()
 }
 
-/// One part of the inbox: the own items (`epic` is `None`) or one epic's.
+/// Which part of the inbox a group is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum InboxGroupKind {
+    /// The board orchestrator's own items.
+    Own,
+    Epic(EpicId),
+    /// The items the board orchestrator answered by a rule.
+    AnsweredByBoard,
+}
+
+/// One part of the inbox.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InboxGroup<'a> {
-    pub epic: Option<EpicId>,
+    pub kind: InboxGroupKind,
     pub items: Vec<&'a WaitingItem>,
 }
 
 /// `board-layout.allium`, "Inbox": `host`'s open items, the own items
-/// first, then one group per epic ordered by its oldest item; inside each,
-/// the items that wait for the operator first, then the answered ones, each
-/// by when it was raised, then by id.
+/// first, then one group per epic ordered by its oldest item, then the items
+/// the board orchestrator answered by a rule; inside each, the items that
+/// wait for the operator first, then the answered ones, each by when it was
+/// raised, then by id.
 pub fn inbox_groups<'a>(items: &'a [WaitingItem], host: &str) -> Vec<InboxGroup<'a>> {
     let mut groups: Vec<InboxGroup<'a>> = Vec::new();
     for item in items.iter().filter(|i| i.host == host && i.is_open()) {
-        match groups.iter_mut().find(|g| g.epic == item.epic_id) {
+        let by_board = item
+            .answer
+            .as_ref()
+            .is_some_and(|a| a.by == super::AnsweredBy::BoardOrchestrator);
+        let kind = match item.epic_id {
+            _ if by_board => InboxGroupKind::AnsweredByBoard,
+            None => InboxGroupKind::Own,
+            Some(epic) => InboxGroupKind::Epic(epic),
+        };
+        match groups.iter_mut().find(|g| g.kind == kind) {
             Some(group) => group.items.push(item),
             None => groups.push(InboxGroup {
-                epic: item.epic_id,
+                kind,
                 items: vec![item],
             }),
         }
@@ -115,7 +135,14 @@ pub fn inbox_groups<'a>(items: &'a [WaitingItem], host: &str) -> Vec<InboxGroup<
             .min()
             .unwrap_or((DateTime::<Utc>::MIN_UTC, 0))
     };
-    groups.sort_by_cached_key(|g| (g.epic.is_some(), oldest(g)));
+    groups.sort_by_cached_key(|g| {
+        let rank = match g.kind {
+            InboxGroupKind::Own => 0,
+            InboxGroupKind::Epic(_) => 1,
+            InboxGroupKind::AnsweredByBoard => 2,
+        };
+        (rank, oldest(g))
+    });
     for group in &mut groups {
         group
             .items
@@ -166,11 +193,53 @@ mod tests {
         i
     }
 
-    fn ids(groups: &[InboxGroup<'_>]) -> Vec<(Option<i64>, Vec<i64>)> {
+    fn ids(groups: &[InboxGroup<'_>]) -> Vec<(InboxGroupKind, Vec<i64>)> {
         groups
             .iter()
-            .map(|g| (g.epic.map(|e| e.0), g.items.iter().map(|i| i.id).collect()))
+            .map(|g| (g.kind, g.items.iter().map(|i| i.id).collect()))
             .collect()
+    }
+
+    fn answered_as(
+        mut i: WaitingItem,
+        by: crate::models::AnsweredBy,
+        rule: Option<&str>,
+    ) -> WaitingItem {
+        i = answered(i);
+        if let Some(a) = i.answer.as_mut() {
+            a.by = by;
+            a.rule = rule.map(str::to_string);
+        }
+        i
+    }
+
+    /// "Inbox": the items the board orchestrator answered by a rule come
+    /// last, in their own group; one recorded from its chat stays in its
+    /// epic's group.
+    #[test]
+    fn the_board_orchestrators_answers_are_the_last_group() {
+        use crate::models::AnsweredBy;
+        let items = vec![
+            answered_as(
+                item(1, Some(10), 3),
+                AnsweredBy::BoardOrchestrator,
+                Some("board.md:1"),
+            ),
+            answered_as(item(2, Some(10), 4), AnsweredBy::OperatorInBoardChat, None),
+            item(3, Some(10), 5),
+            answered_as(
+                item(4, Some(20), 1),
+                AnsweredBy::BoardOrchestrator,
+                Some("general.md:2"),
+            ),
+        ];
+        assert_eq!(
+            ids(&inbox_groups(&items, HERE)),
+            vec![
+                (InboxGroupKind::Epic(EpicId(10)), vec![3, 2]),
+                (InboxGroupKind::AnsweredByBoard, vec![4, 1]),
+            ]
+        );
     }
 
     /// "Inbox": own items first, epics by their oldest item, waiting items
@@ -194,9 +263,9 @@ mod tests {
         assert_eq!(
             ids(&inbox_groups(&items, HERE)),
             vec![
-                (None, vec![4]),
-                (Some(10), vec![3, 2]),
-                (Some(20), vec![5, 1]),
+                (InboxGroupKind::Own, vec![4]),
+                (InboxGroupKind::Epic(EpicId(10)), vec![3, 2]),
+                (InboxGroupKind::Epic(EpicId(20)), vec![5, 1]),
             ]
         );
     }

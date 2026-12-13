@@ -4,8 +4,8 @@
 
 use crate::decisions::DecisionsSection;
 use crate::list_cursor::ListCursor;
-use crate::models::EpicId;
 use crate::models::EpicPaneItem;
+use crate::models::InboxGroupKind;
 
 use super::commands::EpicCommand;
 use super::input::key_event;
@@ -17,9 +17,8 @@ use super::App;
 #[derive(Debug, Default)]
 pub(in crate::tui) struct InboxState {
     pub(in crate::tui) section: DecisionsSection,
-    /// For each listed item, in order, the epic whose group holds it;
-    /// `None` for the board orchestrator's own items.
-    pub(in crate::tui) groups: Vec<Option<EpicId>>,
+    /// For each listed item, in order, the group that holds it.
+    pub(in crate::tui) groups: Vec<InboxGroupKind>,
 }
 
 impl App {
@@ -31,8 +30,11 @@ impl App {
         let mut groups = Vec::new();
         for group in crate::models::inbox_groups(&self.board.orchestration.open_items, host) {
             for item in group.items {
-                items.push(EpicPaneItem::from_waiting_item(item, &self.board.tasks));
-                groups.push(group.epic);
+                items.push(EpicPaneItem {
+                    passed_on: self.board.orchestration.passed_on.get(&item.id).cloned(),
+                    ..EpicPaneItem::from_waiting_item(item, &self.board.tasks)
+                });
+                groups.push(group.kind);
             }
         }
         self.inbox.groups = groups;

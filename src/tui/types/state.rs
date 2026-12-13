@@ -46,9 +46,10 @@ pub struct BoardState {
     /// The orchestrators and what they keep, as the latest board reload read
     /// them (`orchestrators.allium: OrchestratorInEpicView`).
     pub(in crate::tui) orchestration: crate::models::OrchestrationBoard,
-    /// The waiting items this board has seen open, so each notifies once
-    /// (`orchestrators.allium: EachOnItsOwnMachine`). `None` until the
-    /// first reload, whose open items are the baseline.
+    /// The open waiting items this board has seen notified, so each notifies
+    /// once, when its `notified_at` is first set (`orchestrators.allium:
+    /// EachOnItsOwnMachine`). `None` until the first reload, whose notified
+    /// open items are the baseline.
     pub(in crate::tui) items_seen: Option<HashSet<i64>>,
 }
 

@@ -164,6 +164,7 @@ mod tests {
                 String::new()
             },
             answer: None,
+            passed_on: None,
         }
     }
 
@@ -229,6 +230,7 @@ mod tests {
         answered.answer = Some(EpicPaneItemAnswer {
             option: Some(2),
             text: Some("after lunch".into()),
+            by_board: None,
         });
         section.adopt(vec![item(2, "epic", &[]), answered]);
 

@@ -469,3 +469,93 @@ fn the_inbox_follows_a_reload_that_names_the_agent() {
     );
     assert_eq!(app.inbox.section.items()[0].who, "ada");
 }
+
+fn answered_by_board(mut i: WaitingItem, rule: &str) -> WaitingItem {
+    i = answered(i);
+    if let Some(a) = i.answer.as_mut() {
+        a.by = crate::models::AnsweredBy::BoardOrchestrator;
+        a.rule = Some(rule.to_string());
+    }
+    i
+}
+
+/// "Inbox": the board orchestrator's answers come last under "Answered by
+/// <name>", each with its rule; its detail says who answered under which
+/// rule.
+#[test]
+fn the_board_orchestrators_answers_are_listed_last_with_their_rule() {
+    let mut app = App::new(vec![]);
+    app.board.epics = vec![make_epic_with_title(10, "Payments")];
+    app.set_local_host_id(HERE.to_string());
+    refresh(
+        &mut app,
+        OrchestrationBoard {
+            open_items: vec![
+                answered_by_board(item(1, Some(10), 1), "board.md:3 \"rebase\""),
+                item(2, Some(10), 5),
+            ],
+            board_orchestrator: Some(crate::models::BoardOrchestrator {
+                id: 1,
+                host: HERE.into(),
+                name: "ines".into(),
+                tmux_window: None,
+                started_at: None,
+                restarted_once: false,
+                session_died: false,
+                last_turn_at: None,
+                operator_opened: false,
+            }),
+            ..OrchestrationBoard::default()
+        },
+    );
+    key(&mut app, KeyCode::Char('I'));
+
+    assert_eq!(listed(&app), vec![2, 1]);
+    key(&mut app, KeyCode::Char('j'));
+    let s = screen(&mut app, 140, 18);
+    let answered_at = s.find("Answered by ines").expect(&s);
+    assert!(s.find("Payments").expect(&s) < answered_at, "{s}");
+    assert!(s.contains("question 1 · board.md:3"), "{s}");
+    assert!(
+        s.contains("Answered by the board orchestrator under board.md:3"),
+        "{s}"
+    );
+}
+
+/// "Inbox": before the board orchestrator's row exists the header names it
+/// by its role.
+#[test]
+fn the_answered_group_has_a_header_before_the_row_exists() {
+    let mut app = inbox_app(vec![answered_by_board(
+        item(1, Some(10), 1),
+        "general.md:1",
+    )]);
+
+    let s = screen(&mut app, 120, 14);
+
+    assert!(s.contains("Answered by the board orchestrator"), "{s}");
+}
+
+/// "Inbox": a passed-on item shows the reason of its pass-on.
+#[test]
+fn a_passed_on_item_shows_its_reason() {
+    let mut app = App::new(vec![]);
+    app.board.epics = vec![make_epic_with_title(10, "Payments")];
+    app.set_local_host_id(HERE.to_string());
+    refresh(
+        &mut app,
+        OrchestrationBoard {
+            open_items: vec![item(1, Some(10), 1)],
+            passed_on: [(1, "no rule covers dropping a column".to_string())].into(),
+            ..OrchestrationBoard::default()
+        },
+    );
+    key(&mut app, KeyCode::Char('I'));
+
+    let s = screen(&mut app, 140, 18);
+
+    assert!(
+        s.contains("Passed on: no rule covers dropping a column"),
+        "{s}"
+    );
+}

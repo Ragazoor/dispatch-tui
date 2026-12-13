@@ -24,13 +24,20 @@ impl App {
         let mut cmds = Vec::new();
         match &mut self.board.items_seen {
             None => {
-                self.board.items_seen = Some(board.open_items.iter().map(|i| i.id).collect());
+                self.board.items_seen = Some(
+                    board
+                        .open_items
+                        .iter()
+                        .filter(|i| i.notified_at.is_some())
+                        .map(|i| i.id)
+                        .collect(),
+                );
             }
             Some(seen) => {
                 let new: Vec<_> = board
                     .open_items
                     .iter()
-                    .filter(|i| seen.insert(i.id))
+                    .filter(|i| i.notified_at.is_some() && seen.insert(i.id))
                     .filter(|i| Some(&i.host) == self.local_host_id.as_ref())
                     .cloned()
                     .collect();

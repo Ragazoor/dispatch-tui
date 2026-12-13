@@ -376,7 +376,9 @@ mod tests {
             answer: answered.then_some(EpicPaneItemAnswer {
                 option: Some(1),
                 text: None,
+                by_board: None,
             }),
+            passed_on: None,
         }
     }
 

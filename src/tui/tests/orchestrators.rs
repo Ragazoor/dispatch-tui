@@ -246,15 +246,51 @@ fn notifications(cmds: &[Command]) -> Vec<(String, String)> {
         .collect()
 }
 
+fn notified(item: WaitingItem) -> WaitingItem {
+    WaitingItem {
+        notified_at: Some(item.raised_at),
+        ..item
+    }
+}
+
+/// `orchestrators.allium: OrchestratorNotifications`: an item notifies when
+/// its `notified_at` is first set, at its pass-on or when the triage wait
+/// runs out, not when it is raised.
+#[test]
+fn an_item_notifies_when_it_is_first_marked_notified() {
+    let mut board = on_ten(false);
+    let mut app = covered_app(board.clone());
+    app.set_notifications_enabled(true);
+    board.open_items.push(item(2, 10, HERE, None));
+
+    let raised = press(
+        &mut app,
+        EpicMessage::OrchestrationRefreshed(Box::new(board.clone())),
+    );
+    assert!(
+        notifications(&raised).is_empty(),
+        "the board orchestrator triages it first"
+    );
+    board.open_items[0] = notified(board.open_items[0].clone());
+    let passed_on = press(
+        &mut app,
+        EpicMessage::OrchestrationRefreshed(Box::new(board)),
+    );
+
+    assert_eq!(notifications(&passed_on).len(), 1);
+}
+
 #[test]
 fn an_item_notifies_once_on_its_own_machine_and_the_first_reload_is_the_baseline() {
     let mut board = on_ten(false);
-    board.open_items = vec![item(1, 10, HERE, None)];
+    board.open_items = vec![notified(item(1, 10, HERE, None))];
     let mut app = covered_app(board.clone());
     app.set_notifications_enabled(true);
 
-    board.open_items.push(item(2, 10, HERE, Some(1)));
-    board.open_items.push(item(3, 10, "elsewhere", None));
+    board.open_items.push(notified(item(2, 10, HERE, Some(1))));
+    board
+        .open_items
+        .push(notified(item(3, 10, "elsewhere", None)));
     let cmds = press(
         &mut app,
         EpicMessage::OrchestrationRefreshed(Box::new(board.clone())),
@@ -279,10 +315,10 @@ fn the_board_orchestrators_own_item_notifies_without_an_epic() {
     let mut app = covered_app(board.clone());
     app.set_notifications_enabled(true);
 
-    board.open_items.push(WaitingItem {
+    board.open_items.push(notified(WaitingItem {
         epic_id: None,
         ..item(4, 10, HERE, None)
-    });
+    }));
     let cmds = press(
         &mut app,
         EpicMessage::OrchestrationRefreshed(Box::new(board)),

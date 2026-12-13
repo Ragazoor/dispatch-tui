@@ -121,6 +121,9 @@ pub struct EpicPaneItem {
     /// Empty on an item with options.
     pub recommendation: String,
     pub answer: Option<EpicPaneItemAnswer>,
+    /// The reason the board orchestrator gave when it passed the item on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passed_on: Option<String>,
 }
 
 impl EpicPaneItem {
@@ -146,7 +149,10 @@ impl EpicPaneItem {
             answer: item.answer.as_ref().map(|a| EpicPaneItemAnswer {
                 option: a.option,
                 text: a.text.clone(),
+                by_board: (a.by == super::AnsweredBy::BoardOrchestrator)
+                    .then(|| a.rule.clone().unwrap_or_default()),
             }),
+            passed_on: None,
         }
     }
 }
@@ -157,6 +163,9 @@ impl EpicPaneItem {
 pub struct EpicPaneItemAnswer {
     pub option: Option<u32>,
     pub text: Option<String>,
+    /// The rule cited, when the board orchestrator gave the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_board: Option<String>,
 }
 
 /// The operator's answer to an item, from the Decisions view or the inbox.

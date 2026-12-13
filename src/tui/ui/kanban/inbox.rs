@@ -9,6 +9,7 @@ use ratatui::Frame;
 
 use crate::decisions::{answer_lines, detail_lines, item_line, keys_line};
 use crate::keybindings::KeyNamespace as N;
+use crate::models::InboxGroupKind;
 use crate::palette::{BORDER, MUTED, PURPLE};
 use crate::tui::ui::shared::scroll_offset;
 use crate::tui::App;
@@ -38,19 +39,31 @@ fn render_list(frame: &mut Frame, app: &App, area: Rect) {
     let mut lines = Vec::new();
     let mut cursor_line = 0;
     let mut group = None;
-    for (index, (item, epic)) in section.items().iter().zip(&app.inbox.groups).enumerate() {
-        if let Some(epic) = epic.filter(|e| group != Some(Some(*e))) {
+    for (index, (item, kind)) in section.items().iter().zip(&app.inbox.groups).enumerate() {
+        let header = match kind {
+            _ if group == Some(*kind) => None,
+            InboxGroupKind::Own => None,
+            InboxGroupKind::Epic(epic) => Some(
+                app.board
+                    .epic_title(*epic)
+                    .map_or_else(|| format!("epic #{}", epic.0), str::to_string),
+            ),
+            InboxGroupKind::AnsweredByBoard => Some(format!(
+                "Answered by {}",
+                app.board
+                    .orchestration
+                    .board_orchestrator
+                    .as_ref()
+                    .map_or("the board orchestrator", |b| b.name.as_str())
+            )),
+        };
+        if let Some(header) = header {
             lines.push(Line::from(Span::styled(
-                crate::text::truncate(
-                    &app.board
-                        .epic_title(epic)
-                        .map_or_else(|| format!("epic #{}", epic.0), str::to_string),
-                    width,
-                ),
+                crate::text::truncate(&header, width),
                 Style::default().fg(PURPLE).add_modifier(Modifier::BOLD),
             )));
         }
-        group = Some(*epic);
+        group = Some(*kind);
         let selected = index == section.cursor();
         if selected {
             cursor_line = lines.len();

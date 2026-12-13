@@ -259,6 +259,9 @@ pub struct OrchestrationBoard {
     pub ready_marks: Vec<ReadyMark>,
     /// This machine's, before the board's first check none.
     pub board_orchestrator: Option<super::BoardOrchestrator>,
+    /// The reason of each item's newest pass-on, by item id, from this
+    /// machine's board orchestrator log.
+    pub passed_on: std::collections::BTreeMap<i64, String>,
 }
 
 impl OrchestrationBoard {

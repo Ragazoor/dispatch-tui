@@ -73,7 +73,8 @@ pub mod orchestration;
 pub use orchestration::*;
 pub mod board_orchestrator;
 pub use board_orchestrator::{
-    down_here, inbox_groups, slots_taken, waits_on_operator, InboxGroup, BOARD_MAX_ORCHESTRATORS,
+    down_here, inbox_groups, slots_taken, waits_on_operator, InboxGroup, InboxGroupKind,
+    BOARD_MAX_ORCHESTRATORS,
 };
 
 mod board_agent;
