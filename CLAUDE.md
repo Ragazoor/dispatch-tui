@@ -25,7 +25,7 @@ cargo run -- tui
 
 Everything else about tests — the per-target command list, snapshot workflow, where a new test belongs, the no-wall-clock-sleep rule, timings, coverage (always `--engine llvm`, plus CI's exclusions) — is in [docs/testing.md](docs/testing.md).
 
-**`main` moves while you work.** Before wrapping up, run `git log --oneline main..HEAD` **and** `git log --oneline HEAD..main`. If the second is non-empty, merge `main` when you need its changes or to resolve a conflict; do not re-run the suite only because `main` moved. Compare against local `main`, never `origin/main`, and skim new commits' content, not just their files. Why, and the traps: [docs/conventions.md](docs/conventions.md) ("`main` moves while you work").
+**`main` moves while you work.** Before wrapping up, run `git log --oneline main..HEAD` **and** `git log --oneline HEAD..main`. If the second is non-empty and you need its changes or must resolve a conflict, bring `main` in: on the rebase path with the branch unpushed (every task in this repo), `git rebase main`, never `git merge main`, because the wrap-up rebase drops merge commits and the work resolved in them; otherwise merge it. Do not re-run the suite only because `main` moved. Compare against local `main`, never `origin/main`, and skim new commits' content, not just their files. Why, and the traps: [docs/conventions.md](docs/conventions.md) ("`main` moves while you work").
 
 ### First-time setup
 
