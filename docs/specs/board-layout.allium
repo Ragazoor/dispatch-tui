@@ -1036,9 +1036,11 @@ given {
 -- is cut from its left; where the line shows key hints, the hints are cut
 -- first.
 --
--- The board orchestrator's name and state ("<name> <state> · " at the
--- segment's start) come with its row (board-orchestrator.allium:
--- BoardOrchestrator); until that row is built they are absent.
+-- The board orchestrator's name and state ("<name> <state> · ", state being
+-- live, down or resting) open the segment once this machine has its row
+-- (board-orchestrator.allium: BoardOrchestrator); before the board's first
+-- check creates it they are absent. On a narrow line they are the first part
+-- cut.
 
 -- == Hidden Epics and Work Packages ==
 

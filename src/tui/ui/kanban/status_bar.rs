@@ -74,6 +74,12 @@ pub(in crate::tui) fn board_segment(app: &App, room: usize) -> Line<'static> {
         &hidden_here,
     );
     let mut parts: Vec<Span<'static>> = Vec::new();
+    if let Some(b) = &board.board_orchestrator {
+        parts.push(Span::styled(
+            format!("{} {}", b.name, b.state()),
+            Style::default().fg(MUTED),
+        ));
+    }
     if waiting > 0 {
         parts.push(Span::styled(
             format!("{waiting} waiting"),

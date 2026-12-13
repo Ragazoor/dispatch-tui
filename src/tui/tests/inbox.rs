@@ -357,6 +357,39 @@ fn the_segment_counts_waiting_down_and_slots() {
     assert_eq!(buf[(x, y)].fg, crate::palette::RED);
 }
 
+/// "Status Bar Segment": the board orchestrator's name and state open the
+/// segment, muted.
+#[test]
+fn the_segment_opens_with_the_board_orchestrators_name_and_state() {
+    let mut app = App::new(vec![]);
+    app.set_local_host_id(HERE.to_string());
+    refresh(
+        &mut app,
+        OrchestrationBoard {
+            board_orchestrator: Some(crate::models::BoardOrchestrator {
+                id: 1,
+                host: HERE.to_string(),
+                name: "ines".into(),
+                tmux_window: None,
+                started_at: None,
+                restarted_once: false,
+                session_died: false,
+                last_turn_at: None,
+                operator_opened: false,
+            }),
+            ..OrchestrationBoard::default()
+        },
+    );
+    let row = status_row(&mut app, 120);
+    assert!(row.ends_with("ines resting · 0/4"), "{row}");
+    let buf = render_to_buffer(&mut app, 120, 12);
+    let y = buf.area.bottom() - 1;
+    let x = (0..120)
+        .find(|x| buf[(*x, y)].symbol() == "i" && buf[(*x + 1, y)].symbol() == "n")
+        .unwrap();
+    assert_eq!(buf[(x, y)].fg, crate::palette::MUTED);
+}
+
 /// A part at zero is left out; running/limit always shows.
 #[test]
 fn the_segment_leaves_out_parts_at_zero() {

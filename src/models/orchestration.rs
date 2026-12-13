@@ -257,6 +257,8 @@ pub struct OrchestrationBoard {
     /// orchestrated epic, newest first.
     pub log: Vec<OrchestratorLogEntry>,
     pub ready_marks: Vec<ReadyMark>,
+    /// This machine's, before the board's first check none.
+    pub board_orchestrator: Option<super::BoardOrchestrator>,
 }
 
 impl OrchestrationBoard {
