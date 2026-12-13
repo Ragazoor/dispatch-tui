@@ -277,7 +277,8 @@ fn the_prompt_names_only_tools_the_board_orchestrator_may_call() {
         })
         .collect();
     assert!(!named.is_empty());
-    for tool in named {
+    let parameters = ["rule_cited", "in_dialog"];
+    for tool in named.into_iter().filter(|w| !parameters.contains(w)) {
         assert!(TOOL_NAMES.contains(&tool), "{tool} is no tool");
         assert!(board_orchestrator_may_call(tool), "{tool} refuses it");
     }
