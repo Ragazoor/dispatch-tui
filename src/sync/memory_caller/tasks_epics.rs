@@ -186,6 +186,9 @@ impl MemoryReducerCaller {
         let Some(epic) = tables.epics.get(&id).cloned() else {
             return;
         };
+        if !epic.ongoing && epic.next_step_item_id == 0 {
+            return;
+        }
         let children = Self::child_statuses(tables, id);
         let latch = match module::settle_next_step(&*tables, &epic, &children) {
             module::NextStep::Nothing => return,
@@ -814,7 +817,9 @@ impl MemoryReducerCaller {
         // The parent chain, and the epic itself only when its `ongoing`
         // moved (the module's `patch_epic_row`).
         self.recalculate_epic_chain(&mut tables, if ongoing_changed { id } else { child_of });
-        self.settle_next_step_of(&mut tables, id);
+        if !ongoing_changed {
+            self.settle_next_step_of(&mut tables, id);
+        }
         if was_child_of != child_of {
             self.recalculate_epic_chain(&mut tables, was_child_of);
         }

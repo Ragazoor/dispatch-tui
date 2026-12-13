@@ -45,6 +45,12 @@ fn open_items(store: &Store, epic: i64) -> Vec<WaitingItem> {
 }
 
 /// An ongoing epic whose switch is on, with one running task.
+fn resolve(store: &Store, item: i64) {
+    store
+        .call("alice", |ctx| resolve_waiting_item(ctx, item))
+        .expect("resolve");
+}
+
 fn orchestrated_ongoing(store: &Store) -> (i64, i64) {
     let epic = store.create_epic("alice", "Hexed");
     patch(store, epic, ongoing_patch(true));
@@ -115,9 +121,7 @@ fn a_resolved_ask_comes_back_when_the_tasks_run_out_again() {
     let (epic, task) = orchestrated_ongoing(&store);
     finish(&store, task);
     let first = open_items(&store, epic)[0].id;
-    store
-        .call("alice", |ctx| resolve_waiting_item(ctx, first))
-        .expect("resolve");
+    resolve(&store, first);
     assert!(open_items(&store, epic).is_empty());
 
     let next = store.create("alice", epic_task("next", epic, "running"));
@@ -181,9 +185,7 @@ fn setting_the_flag_it_already_has_changes_nothing() {
     let (epic, task) = orchestrated_ongoing(&store);
     finish(&store, task);
     let first = open_items(&store, epic)[0].id;
-    store
-        .call("alice", |ctx| resolve_waiting_item(ctx, first))
-        .expect("resolve");
+    resolve(&store, first);
 
     patch(&store, epic, ongoing_patch(true));
 
@@ -204,12 +206,6 @@ fn a_hand_close_of_an_ongoing_epic_stands() {
 
     assert_eq!(store.epic(epic).status, "done");
     assert!(store.epic(epic).ongoing, "the flag is kept");
-}
-
-fn resolve(store: &Store, item: i64) {
-    store
-        .call("alice", |ctx| resolve_waiting_item(ctx, item))
-        .expect("resolve");
 }
 
 #[test]

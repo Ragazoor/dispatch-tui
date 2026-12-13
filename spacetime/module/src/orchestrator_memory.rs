@@ -342,7 +342,7 @@ pub fn check_raise_waiting_item(
         .find(|o| o.recommended)
         .map(|o| o.label.clone())
         .unwrap_or_default();
-    Ok(raised(&o, task_id, &about, &tried, Some(options), "", &pick))
+    Ok(raised(o.epic_id, task_id, &about, &tried, Some(options), "", &pick))
 }
 
 /// `core.allium: WaitingItemOptionsAreAChoice`: the options, trimmed.
@@ -374,7 +374,7 @@ pub(crate) fn checked_options(options: &[WaitingItemOption]) -> Result<Vec<Waiti
 }
 
 fn raised(
-    o: &Orchestrator,
+    epic_id: i64,
     task_id: i64,
     about: &str,
     tried: &str,
@@ -384,7 +384,7 @@ fn raised(
 ) -> (WaitingItem, OrchestratorLogEntry) {
     let item = WaitingItem {
         id: 0,
-        epic_id: o.epic_id,
+        epic_id,
         host: String::new(),
         task_id,
         about: about.to_string(),
@@ -402,7 +402,7 @@ fn raised(
     };
     let entry = OrchestratorLogEntry {
         question: about.to_string(),
-        ..log_entry(o, LOG_PASSED_ON, task_id, log_text)
+        ..entry_of(epic_id, LOG_PASSED_ON, task_id, log_text)
     };
     (item, entry)
 }
@@ -426,7 +426,7 @@ pub fn check_orchestrator_down_item(
         return Ok(None);
     }
     Ok(Some(raised(
-        &o,
+        o.epic_id,
         0,
         DOWN_ABOUT,
         DOWN_TRIED,
@@ -447,30 +447,24 @@ pub enum NextStep {
 }
 
 fn next_step_options() -> Vec<WaitingItemOption> {
-    [
-        (
-            "Name the next tasks",
+    use crate::board_switch::option;
+    vec![
+        option(
+            NEXT_STEP_RECOMMENDED,
             "the orchestrator creates the tasks your answer names in this epic, and starts them when you say so; the epic's purpose is ongoing work",
             true,
         ),
-        (
+        option(
             "Nothing for now",
             "the epic stays open and its orchestrator rests until a task is added",
             false,
         ),
-        (
+        option(
             "Finish the epic",
             "clear ongoing in the epic's edit form; the epic then finishes and its orchestrator curates it and records its summary",
             false,
         ),
     ]
-    .into_iter()
-    .map(|(label, leads_to, recommended)| WaitingItemOption {
-        label: label.to_string(),
-        leads_to: leads_to.to_string(),
-        recommended,
-    })
-    .collect()
 }
 
 /// The label of the next-step item's recommended option.
@@ -495,32 +489,24 @@ pub fn settle_next_step(r: &impl StoreReads, epic: &Epic, children: &[String]) -
     if epic.next_step_item_id != 0 {
         return NextStep::Nothing;
     }
-    let Ok(Some(covering)) = crate::orchestration::covering_orchestration(r, epic.id) else {
-        return NextStep::Nothing;
+    let covering = match crate::orchestration::covering_orchestration(r, epic.id) {
+        Ok(Some(covering)) => covering,
+        Ok(None) => return NextStep::Nothing,
+        Err(e) => {
+            spacetimedb::log::warn!("epic {}: no next-step ask, its parent chain is unreadable: {e}", epic.id);
+            return NextStep::Nothing;
+        }
     };
     let about = next_step_about(epic);
-    let item = WaitingItem {
-        id: 0,
-        epic_id: covering.epic_id,
-        host: String::new(),
-        task_id: 0,
-        about: about.clone(),
-        tried: NEXT_STEP_TRIED.to_string(),
-        recommendation: String::new(),
-        raised_at: String::new(),
-        resolved_at: String::new(),
-        options: Some(next_step_options()),
-        answered_at: String::new(),
-        answer_option: 0,
-        answer_text: String::new(),
-        answered_by: String::new(),
-        answer_rule: String::new(),
-        notified_at: String::new(),
-    };
-    let entry = OrchestratorLogEntry {
-        question: about,
-        ..entry_of(covering.epic_id, LOG_PASSED_ON, 0, NEXT_STEP_RECOMMENDED)
-    };
+    let (item, entry) = raised(
+        covering.epic_id,
+        0,
+        &about,
+        NEXT_STEP_TRIED,
+        Some(next_step_options()),
+        "",
+        NEXT_STEP_RECOMMENDED,
+    );
     NextStep::Raise(item, entry)
 }
 
@@ -723,6 +709,9 @@ pub(crate) fn settle_next_step_of(ctx: &ReducerContext, id: i64) {
     let Some(epic) = ctx.db.epics().id().find(id) else {
         return;
     };
+    if !epic.ongoing && epic.next_step_item_id == 0 {
+        return;
+    }
     let children = crate::tasks_epics::child_statuses(ctx, id);
     let latch = match settle_next_step(ctx, &epic, &children) {
         NextStep::Nothing => return,

@@ -920,14 +920,12 @@ pub(super) fn render_epic_item(
             Span::styled("no subtasks", Style::default().fg(MUTED)),
         ])
     };
-    let line2 = if epic.ongoing {
-        let mut line = line2;
-        line.spans
-            .push(Span::styled(" ongoing", Style::default().fg(MUTED)));
-        line
-    } else {
+    let mut line2 = line2;
+    if epic.ongoing {
         line2
-    };
+            .spans
+            .push(Span::styled(" ongoing", Style::default().fg(MUTED)));
+    }
 
     // The cursor white applies to epic cards too, so "white frame" means cursor
     // everywhere rather than on task cards only. An epic's own PURPLE identity

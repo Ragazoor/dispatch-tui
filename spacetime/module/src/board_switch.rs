@@ -43,7 +43,7 @@ pub fn no_summary_about(r: &impl StoreReads, epic_id: i64) -> String {
     )
 }
 
-fn option(label: &str, leads_to: &str, recommended: bool) -> WaitingItemOption {
+pub(crate) fn option(label: &str, leads_to: &str, recommended: bool) -> WaitingItemOption {
     WaitingItemOption {
         label: label.to_string(),
         leads_to: leads_to.to_string(),

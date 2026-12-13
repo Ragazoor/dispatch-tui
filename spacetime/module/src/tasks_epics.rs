@@ -1082,7 +1082,9 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     // hand stands (`epics.allium: RecalculateEpicStatus`, `MoveEpicForward`,
     // `UpdateEpicViaMcp`).
     recalculate_epic_chain(ctx, if ongoing_changed { id } else { child_of });
-    crate::orchestrator_memory::settle_next_step_of(ctx, id);
+    if !ongoing_changed {
+        crate::orchestrator_memory::settle_next_step_of(ctx, id);
+    }
     if was_child_of != child_of {
         recalculate_epic_chain(ctx, was_child_of);
     }
