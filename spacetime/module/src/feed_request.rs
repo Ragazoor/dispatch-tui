@@ -31,10 +31,12 @@ pub struct FeedRequest {
     #[primary_key]
     #[auto_inc]
     pub id: i64,
-    /// `refresh` or `teardown`.
+    /// `refresh`, or `teardown` on a row an older module wrote: no reducer
+    /// writes a teardown row since rules version 101, and a board still
+    /// serves an open one.
     pub kind: String,
     /// The machine that serves the row. Indexed: a board reads its own host's
-    /// rows, and a refresh request asks "does this owner hold an open one?".
+    /// rows.
     #[index(btree)]
     pub host: String,
     /// On a refresh row: the feed epic to run. `0` on a teardown row.
@@ -43,6 +45,7 @@ pub struct FeedRequest {
     /// `0` on a refresh row.
     pub task_id: i64,
     /// Teardown snapshots, taken from the task row before it was deleted.
+    /// Written on no new row (`kind`).
     pub repo_path: String,
     pub worktree: String,
     pub tmux_window: String,
