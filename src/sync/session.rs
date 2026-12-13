@@ -83,20 +83,16 @@ pub trait IdentityCredentialStore: Send + Sync {
 }
 
 // ---------------------------------------------------------------------------
-// SyncStore — the three together
+// SyncStore — the two together
 // ---------------------------------------------------------------------------
 
-/// The store surface a sync session needs: who this install is, what proves it,
-/// and what it follows.
+/// The store surface a sync session needs: who this install is and what
+/// proves it. The identity and its credential are this install's own and
+/// never reach the shared store.
 ///
 /// Narrower than the whole database on purpose — a session has no business
 /// reading tasks — and assembled from existing traits rather than declared
 /// afresh, so there is one definition of "store the identity" and not two.
-///
-/// It mixes what is routed with what is not, and that is the honest shape
-/// rather than an oversight: the subscriptions are shared rows, while the
-/// identity and the credential that proves it are this install's own and must
-/// never reach a store other people can read.
 pub trait SyncStore: HostStore + IdentityCredentialStore {}
 
 impl<T: HostStore + IdentityCredentialStore> SyncStore for T {}

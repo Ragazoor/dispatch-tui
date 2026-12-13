@@ -193,84 +193,39 @@ impl MemoryReducerCaller {
     pub fn view_keys(&self, view: &str) -> Option<Vec<String>> {
         let who = self.sender.as_str();
         let t = &*self.lock();
-        let ids = |v: Vec<i64>| v.into_iter().map(|i| i.to_string()).collect::<Vec<_>>();
+        fn keys<T, K: ToString>(rows: Vec<T>, key: impl Fn(&T) -> K) -> Vec<String> {
+            rows.iter().map(|r| key(r).to_string()).collect()
+        }
         let mut keys = match view {
-            "own_epics" => ids(module::epics_served(t).iter().map(|e| e.id).collect()),
-            "own_tasks" => ids(module::tasks_served(t).iter().map(|e| e.id).collect()),
-            "own_packages" => ids(module::packages_served(t).iter().map(|e| e.id).collect()),
-            "visible_agents" => ids(module::agents_served(t).iter().map(|e| e.id).collect()),
-            "visible_dispatch_requests" => ids(module::dispatch_requests_served(t)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "visible_session_requests" => ids(module::session_requests_served(t)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "own_unseen_tasks" => module::own_unseen_of(t, who)
-                .into_iter()
-                .map(|u| u.id)
-                .collect(),
-            "visible_host_orchestrations" => ids(module::orchestrations_served(t)
-                .iter()
-                .map(|o| o.id)
-                .collect()),
-            "visible_ready_marks" => ids(module::ready_marks_served(t)
-                .iter()
-                .map(|m| m.task_id)
-                .collect()),
-            "visible_orchestrators" => ids(module::orchestrators_served(t)
-                .iter()
-                .map(|o| o.id)
-                .collect()),
-            "visible_orchestrator_log" => ids(module::orchestrator_log_served(t)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "visible_board_orchestrators" => ids(module::visible_board_orchestrators_of(t)
-                .iter()
-                .map(|b| b.id)
-                .collect()),
-            "visible_board_log" => ids(t.board_log_entries().iter().map(|e| e.id).collect()),
-            "visible_task_changes" => ids(module::task_changes_served(t)
-                .iter()
-                .map(|c| c.id)
-                .collect()),
-            "visible_epic_notes" => {
-                ids(module::epic_notes_served(t).iter().map(|n| n.id).collect())
+            "own_epics" => keys(module::epics_served(t), |e| e.id),
+            "own_tasks" => keys(module::tasks_served(t), |e| e.id),
+            "own_packages" => keys(module::packages_served(t), |e| e.id),
+            "visible_agents" => keys(module::agents_served(t), |e| e.id),
+            "visible_dispatch_requests" => keys(module::dispatch_requests_served(t), |e| e.id),
+            "visible_session_requests" => keys(module::session_requests_served(t), |e| e.id),
+            "own_unseen_tasks" => keys(module::own_unseen_of(t, who), |u| u.id.clone()),
+            "visible_host_orchestrations" => keys(module::orchestrations_served(t), |o| o.id),
+            "visible_ready_marks" => keys(module::ready_marks_served(t), |m| m.task_id),
+            "visible_orchestrators" => keys(module::orchestrators_served(t), |o| o.id),
+            "visible_orchestrator_log" => keys(module::orchestrator_log_served(t), |e| e.id),
+            "visible_board_orchestrators" => {
+                keys(module::visible_board_orchestrators_of(t), |b| b.id)
             }
-            "visible_waiting_items" => ids(module::waiting_items_served(t)
-                .iter()
-                .map(|i| i.id)
-                .collect()),
-            "own_bookmarks" => module::own_bookmarks_of(t, who)
-                .into_iter()
-                .map(|b| b.id)
-                .collect(),
-            "visible_task_subagents" => module::subagents_served(t)
-                .into_iter()
-                .map(|s| format!("{}/{}/{}", s.task_id, s.agent_id, s.session_id))
-                .collect(),
-            "visible_task_watchers" => {
-                ids(module::watchers_served(t).iter().map(|e| e.id).collect())
-            }
-            "visible_learning_retrievals" => {
-                ids(module::retrievals_served(t).iter().map(|e| e.id).collect())
-            }
-            "visible_learning_verdicts" => {
-                ids(module::verdicts_served(t).iter().map(|e| e.id).collect())
-            }
-            "visible_poll_owners" => {
-                ids(module::poll_owners_served(t).iter().map(|e| e.id).collect())
-            }
-            "visible_work_package_links" => {
-                module::links_served(t).into_iter().map(|l| l.id).collect()
-            }
-            "visible_learnings" => ids(module::learnings_served(t).iter().map(|e| e.id).collect()),
-            "own_settings" => module::settings_served(t)
-                .into_iter()
-                .map(|s| s.id)
-                .collect(),
+            "visible_board_log" => keys(t.board_log_entries(), |e| e.id),
+            "visible_task_changes" => keys(module::task_changes_served(t), |c| c.id),
+            "visible_epic_notes" => keys(module::epic_notes_served(t), |n| n.id),
+            "visible_waiting_items" => keys(module::waiting_items_served(t), |i| i.id),
+            "own_bookmarks" => keys(module::own_bookmarks_of(t, who), |b| b.id.clone()),
+            "visible_task_subagents" => keys(module::subagents_served(t), |s| {
+                format!("{}/{}/{}", s.task_id, s.agent_id, s.session_id)
+            }),
+            "visible_task_watchers" => keys(module::watchers_served(t), |e| e.id),
+            "visible_learning_retrievals" => keys(module::retrievals_served(t), |e| e.id),
+            "visible_learning_verdicts" => keys(module::verdicts_served(t), |e| e.id),
+            "visible_poll_owners" => keys(module::poll_owners_served(t), |e| e.id),
+            "visible_work_package_links" => keys(module::links_served(t), |l| l.id.clone()),
+            "visible_learnings" => keys(module::learnings_served(t), |e| e.id),
+            "own_settings" => keys(module::settings_served(t), |s| s.id.clone()),
             _ => return None,
         };
         keys.sort();

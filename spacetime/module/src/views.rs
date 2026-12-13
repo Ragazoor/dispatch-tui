@@ -314,17 +314,23 @@ fn dedup_by<T, K: Ord>(rows: impl IntoIterator<Item = T>, key: impl Fn(&T) -> K)
 
 /// `own_epics`: every epic.
 pub fn epics_served(r: &impl StoreReads) -> Vec<Epic> {
-    dedup_by(r.all_epics(), |e| e.id)
+    let mut rows = r.all_epics();
+    rows.sort_by_key(|e| e.id);
+    rows
 }
 
 /// `own_tasks`: every task.
 pub fn tasks_served(r: &impl StoreReads) -> Vec<Task> {
-    dedup_by(r.all_tasks(), |t| t.id)
+    let mut rows = r.all_tasks();
+    rows.sort_by_key(|t| t.id);
+    rows
 }
 
 /// `own_packages`: every work package.
 pub fn packages_served(r: &impl StoreReads) -> Vec<WorkPackage> {
-    dedup_by(r.all_packages(), |p| p.id)
+    let mut rows = r.all_packages();
+    rows.sort_by_key(|p| p.id);
+    rows
 }
 
 /// Rows about a task, one read per task, ordered by `key`.

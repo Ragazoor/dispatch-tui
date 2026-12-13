@@ -45,7 +45,7 @@ pub(in crate::sync) fn subscription_queries(
         // name describe the work rather than the person.
         "SELECT * FROM repo_paths".to_string(),
         "SELECT * FROM repo_base_branches".to_string(),
-        // The views. Every task and epic (own_creations).
+        // The views. Every task and epic.
         "SELECT * FROM own_tasks".to_string(),
         "SELECT * FROM own_epics".to_string(),
         // Every work package and every link.
