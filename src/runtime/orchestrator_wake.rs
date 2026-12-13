@@ -214,7 +214,7 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
             events.push(by(event, &changed_to(ChangeField::Ready, to)));
         }
         if was.status != now.status {
-            events.push(by(
+            let moved = by(
                 format!(
                     "task #{} moved from {} to {}",
                     id.0,
@@ -222,7 +222,13 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
                     now.status.as_str()
                 ),
                 &changed_to(ChangeField::Status, Some(now.status.as_str())),
-            ));
+            );
+            match open_items_line(reads, *id) {
+                Some(open) if now.status == TaskStatus::Done => {
+                    events.push(format!("{moved}: {open}"));
+                }
+                _ => events.push(moved),
+            }
         }
         if was.sub_status != now.sub_status {
             if let Some((what, advice)) = trouble_event(*id, now.sub_status) {
@@ -232,6 +238,11 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
                 );
                 events.push(format!("{what}: {advice}"));
             }
+        }
+    }
+    for id in prev.tasks.keys().filter(|id| !cur.tasks.contains_key(id)) {
+        if let Some(open) = open_items_line(reads, *id) {
+            events.push(format!("task #{} left the epic: {open}", id.0));
         }
     }
     for request in reads
@@ -248,7 +259,7 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
     for item in reads.items.iter().filter(|i| {
         i.is_open() && cur.answered_items.contains(&i.id) && !prev.answered_items.contains(&i.id)
     }) {
-        events.push(answered_event(item));
+        events.push(answered_event(item, cur));
     }
     for item in reads
         .items
@@ -262,7 +273,7 @@ pub(super) fn changes(prev: &Subtree, cur: &Subtree, reads: &EpicReads) -> Vec<S
 
 /// `orchestrators.allium: ActsOnTheOperatorsAnswer`: the answer, and what to
 /// do with it.
-fn answered_event(item: &WaitingItem) -> String {
+fn answered_event(item: &WaitingItem, cur: &Subtree) -> String {
     let Some(answer) = &item.answer else {
         return format!("waiting item #{} was answered", item.id);
     };
@@ -282,17 +293,45 @@ fn answered_event(item: &WaitingItem) -> String {
         .flatten()
         .collect::<Vec<_>>()
         .join(", ");
-    match item.task_id {
-        Some(task) => format!(
+    let ended = item.task_id.and_then(|task| match cur.tasks.get(&task) {
+        None => Some("gone"),
+        Some(t) if t.status == TaskStatus::Done => Some("done"),
+        Some(_) => None,
+    });
+    match (item.task_id, ended) {
+        (Some(task), Some(state)) => format!(
+            "waiting item #{} of task #{}, which is {state}, was answered: {given}: act on it \
+             yourself with a follow-up task or a running sibling, record it with \
+             orchestrator-answer_record, then resolve the item",
+            item.id, task.0
+        ),
+        (Some(task), None) => format!(
             "waiting item #{} of task #{} was answered: {given}: relay it to the task's agent, \
              record it with orchestrator-answer_record, then resolve the item",
             item.id, task.0
         ),
-        None => format!(
+        (None, _) => format!(
             "waiting item #{} of the epic was answered: {given}: act on it, then resolve the item",
             item.id
         ),
     }
+}
+
+/// `ATasksEndNamesItsOpenItems`: the open items of `task` and what to do
+/// with them, or `None` when it has none.
+fn open_items_line(reads: &EpicReads, task: TaskId) -> Option<String> {
+    let open: Vec<String> = reads
+        .items
+        .iter()
+        .filter(|i| i.task_id == Some(task) && i.is_open())
+        .map(|i| format!("#{}", i.id))
+        .collect();
+    (!open.is_empty()).then(|| {
+        format!(
+            "its open items {}: resolve those that no longer apply and keep its questions open",
+            open.join(", ")
+        )
+    })
 }
 
 fn has_open_item(reads: &EpicReads, task: TaskId) -> bool {
@@ -835,6 +874,72 @@ mod tests {
             vec![
                 "waiting item #3 of task #10 was answered: option 1 \"keep it\", text \"tell the team\": \
                  relay it to the task's agent, record it with orchestrator-answer_record, then resolve the item"
+            ]
+        );
+    }
+
+    /// agent-health.allium: ATasksEndNamesItsOpenItems. An answer to an item
+    /// of a task that is done, or gone from the subtree, says to act on it
+    /// itself: there is no agent to relay it to.
+    #[test]
+    fn an_answer_to_an_item_of_a_finished_task_says_to_act_on_it() {
+        let open = item(3, 10, at(0), None);
+        let mut answered = open.clone();
+        answered.answer = Some(crate::models::ItemAnswer {
+            at: at(1),
+            option: None,
+            text: Some("hex grid".into()),
+            by: crate::models::AnsweredBy::Operator,
+            rule: None,
+        });
+        let (before, after) = ([open], [answered]);
+        let done = [task(10, TaskStatus::Done, SubStatus::None, None)];
+
+        for (tasks, state) in [(&done[..], "done"), (&[][..], "gone")] {
+            let events = diff(
+                &reads(tasks, &before, &[], &[], &[]),
+                &reads(tasks, &after, &[], &[], &[]),
+            );
+            assert_eq!(
+                events,
+                vec![format!(
+                    "waiting item #3 of task #10, which is {state}, was answered: text \"hex grid\": \
+                     act on it yourself with a follow-up task or a running sibling, record it with \
+                     orchestrator-answer_record, then resolve the item"
+                )]
+            );
+        }
+    }
+
+    /// agent-health.allium: ATasksEndNamesItsOpenItems. A task that finishes
+    /// or leaves the subtree with open items names them; one with none wakes
+    /// as before, or not at all.
+    #[test]
+    fn a_task_that_ends_with_open_items_names_them() {
+        let running = [
+            task(10, TaskStatus::Running, SubStatus::Active, None),
+            task(11, TaskStatus::Running, SubStatus::Active, None),
+            task(12, TaskStatus::Done, SubStatus::None, None),
+        ];
+        let after = [task(10, TaskStatus::Done, SubStatus::None, None)];
+        let items = [
+            item(3, 10, at(0), None),
+            item(4, 10, at(0), Some(at(1))),
+            item(5, 11, at(0), None),
+            item(6, 10, at(0), None),
+        ];
+
+        let events = diff(
+            &reads(&running, &items, &[], &[], &[]),
+            &reads(&after, &items, &[], &[], &[]),
+        );
+
+        let keep = "resolve those that no longer apply and keep its questions open";
+        assert_eq!(
+            events,
+            vec![
+                format!("task #10 moved from running to done: its open items #3, #6: {keep}"),
+                format!("task #11 left the epic: its open items #5: {keep}"),
             ]
         );
     }

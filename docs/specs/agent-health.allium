@@ -1673,7 +1673,23 @@ surface OrchestratorWakeEvents {
         -- OperatorAnswersAWaitingItem; the wake names the item, its task and
         -- the answer), or a WaitingItem of the epic is resolved. The epic
         -- finishes (the summary ask,
-        -- orchestrators.allium: BoardWaitsForTheSummary).
+        -- orchestrators.allium: BoardWaitsForTheSummary). A task with an
+        -- open item of the epic leaves the subtree (its row is deleted or it
+        -- moves to another epic).
+
+    @guarantee ATasksEndNamesItsOpenItems
+        -- A task's end resolves none of its items (orchestrators.allium:
+        -- TaskEndLeavesItsItemsOpen), so the wake says what is left. A task
+        -- that moves to done, or leaves the subtree, while items of the epic
+        -- that name it are open: the event names those items and says to
+        -- resolve the ones that no longer apply and keep its questions open.
+        -- A task that leaves with no open item wakes nothing. The answer to
+        -- an item whose task is done or no longer in the subtree says the
+        -- task is done or gone and to act on it itself, with a follow-up
+        -- task or a running sibling, record it with
+        -- orchestrator-answer_record and then resolve the item
+        -- (orchestrators.allium: ActsOnTheOperatorsAnswer), not to relay it
+        -- to the task's agent.
 
     @guarantee QuietOtherwise
         -- Between events it does nothing and costs nothing. It does not poll

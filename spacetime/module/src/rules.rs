@@ -626,7 +626,8 @@ use super::*;
 /// (`orchestrators.allium: TaskEndLeavesItsItemsOpen`,
 /// `DeletedTaskLeavesItsItemsOpen`): a task write that moves it to done and
 /// every delete of a task row leave its open items open. A board on the old
-/// rules resolves them in its in-memory twin and disagrees with the store.
+/// rules tells its orchestrators neither to resolve the items a task's end
+/// made moot nor how to act on an answer to a finished task's item.
 ///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
 pub const RULES_VERSION: i64 = 109;

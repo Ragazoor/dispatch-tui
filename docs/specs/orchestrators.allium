@@ -1400,8 +1400,7 @@ rule WaitingItemResolved {
 -- orchestrator's inbox and in its pass-on and notification
 -- (board-orchestrator.allium: BoardOrchestratorPassesOn, TriageWaitRunsOut),
 -- none of which reads the task's status. Decided with the operator, through
--- the epic's orchestrator, after an item closed unanswered when its task
--- finished and the question had to be raised again.
+-- the epic's orchestrator.
 rule TaskEndLeavesItsItemsOpen {
     when: task: core/Task.status transitions_to done
 
