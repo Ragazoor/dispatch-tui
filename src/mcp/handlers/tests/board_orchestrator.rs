@@ -842,7 +842,7 @@ async fn the_board_orchestrator_creates_and_edits_an_epic() {
 async fn the_board_orchestrator_makes_no_move_that_switches_an_orchestrator_off() {
     let state = test_state().await;
     let name = board_orchestrator(&state).await;
-    let mut epic = |title: &'static str| {
+    let epic = |title: &'static str| {
         let state = state.clone();
         async move {
             state
