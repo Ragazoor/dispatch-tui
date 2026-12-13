@@ -548,20 +548,19 @@ rule SubscribeOnceIdentityIsSettled {
         -- access reasons.
         --   own_tasks, own_epics, own_packages: what this person created,
         --     and the epic-less tasks they own (own_creations); own_tasks
-        --     also the tasks run on a host this person owns (a current
-        --     agent, or an open dispatch or session request, there): the
-        --     host's reactor acts on the task a request row names, so the
-        --     task must arrive with the row, and its subagent rows with it;
+        --     also every task that runs (a current agent, or an open
+        --     dispatch or session request, on any host): the board's
+        --     reactor acts on the task a request row names, so the task
+        --     must arrive with the row, and its subagent rows with it;
         --   covered_epics, covered_tasks: the epics this person follows and
         --     every descendant, at any depth, and their tasks;
         --   rows about a held task (learning retrievals and verdicts, unseen
         --     marks, bookmarks),
-        --     agents and dispatch and session requests (a held task's, plus
-        --     every row on a host this person owns, so a request outlives
-        --     the follow that delivered its task: unfollowing the epic of a
-        --     task one dispatched must not lose the wrap-up row or its
-        --     serving); feed requests (store-split.allium: FeedRequest),
-        --     which concern no held task, only on the hosts this person owns;
+        --     every agent and every dispatch, session and feed request,
+        --     whatever host it names (ADR 0007: one board serves the store),
+        --     so a request outlives the follow that delivered its task:
+        --     unfollowing the epic of a task one dispatched must not lose
+        --     the wrap-up row or its serving;
         --     and the links, poll claims, learnings and settings the views
         --     serve the caller.
         -- Usage is not a view: the board asks the store on demand
@@ -576,11 +575,10 @@ rule SubscribeOnceIdentityIsSettled {
         -- follow, an unfollow, a new sub-epic and a reparent change what the
         -- board receives live, with no widening and no reassert.
         --
-        -- Four asks stay narrowed by host, because a view serves every host
-        -- this person owns and a request or setting is one machine's:
-        -- own_settings, visible_dispatch_requests, visible_session_requests
-        -- and visible_feed_requests carry WHERE host = this host, in every
-        -- state, so a row never leaves a state-filtered query as a delete.
+        -- One ask stays narrowed by host, because a setting is still one
+        -- machine's: own_settings carries WHERE host = this host
+        -- (SubscribeToThisHostsSettings). The request asks carry no WHERE
+        -- at all, so a row never leaves a filtered query as a delete.
         --
         -- WHY own_creations EXISTS, AND WHY IT IS UNCONDITIONAL. A reducer
         -- cannot return a value (see EveryMutationIsAtomicAndAnswered's
@@ -753,11 +751,10 @@ rule SubscribeToAgents {
     @guidance
         -- THE AGENTS ASK (agents.allium, A1): the Agent rows the
         -- visible_agents view serves this identity — every agent, ended ones
-        -- too, of a task the caller holds, and every agent on a host the
-        -- caller owns. The board needs ended agents as well as current ones,
-        -- because A2 resolves a name to its task on any task the board can
-        -- see. The owned-hosts leg keeps an agent this host runs on its board
-        -- after its task has left the board's follows. The retired name ledger
+        -- too, whatever host it names. The board needs ended agents as well
+        -- as current ones, because A2 resolves a name to its task on any
+        -- task the board can see, and an agent stays on the board after its
+        -- task has left the board's follows. The retired name ledger
         -- is NOT asked for: nothing reads it (agents.allium: A4).
         -- Re-asserted on every connection, like the rest.
         --

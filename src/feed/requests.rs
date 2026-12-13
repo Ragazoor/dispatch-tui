@@ -1,12 +1,12 @@
-//! Serving feed requests: the work another host asked this one to do.
+//! Serving feed requests, whatever host they name.
 //!
 //! Spec: `docs/specs/store-split.allium` (`FeedRequest`,
 //! `HostClaimsFeedRequest`, `StaleDeleteRequestsTeardownOnTheHoldingHost`) and
 //! `docs/specs/feeds.allium` (`SerialisedFeedCycle`, scope across hosts).
 //!
-//! A `refresh` row asks this host, the epic's poll owner, to run one feed
-//! cycle. A `teardown` row asks it, the host that dispatched a feed task the
-//! stale delete removed, to release the task's worktree and window. Both are
+//! A `refresh` row asks the board to run one feed cycle. A `teardown` row,
+//! which only an older module wrote, asks it to release a removed feed task's
+//! worktree and window. Both are
 //! served from the feed runner's tick, so a refresh needs no interval to
 //! elapse and the one runner owns the per-process cycle guard.
 

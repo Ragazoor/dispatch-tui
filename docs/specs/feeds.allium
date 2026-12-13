@@ -1326,8 +1326,7 @@ rule FeedTick {
     -- interval walk above, each tick picks up the open feed requests, whatever
     -- host they name (store-split.allium: FeedRequest), that this process has not
     -- already taken up, whatever the epic's interval and last_run say: a
-    -- refresh because a person pressed "r" on another of their hosts and is
-    -- waiting, a teardown row an older board left open (no rule writes new
+    -- refresh because a person pressed "r" and is waiting, a teardown row an older board left open (no rule writes new
     -- ones).
     -- An open row includes a running one a board that died mid-serve left
     -- behind, so the first ticks after a start catch up everything left open

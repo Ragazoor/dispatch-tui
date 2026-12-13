@@ -550,7 +550,6 @@ impl ReducerCaller for SdkReducerCaller {
         reason: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let connection = self.connection()?;
-        let host = requester.clone();
         awaiting_answer("the orchestrator's dispatch request", move |tx| {
             connection.reducers.orchestrator_request_dispatch_then(
                 task.0,
@@ -564,9 +563,7 @@ impl ReducerCaller for SdkReducerCaller {
                             ctx.db
                                 .visible_dispatch_requests()
                                 .iter()
-                                .filter(|r| {
-                                    r.task_id == task.0 && r.host == host && r.state == "requested"
-                                })
+                                .filter(|r| r.task_id == task.0 && r.state == "requested")
                                 .map(|r| r.id)
                                 .max()
                                 .into_iter()
@@ -1678,7 +1675,7 @@ impl ReducerCaller for SdkReducerCaller {
     }
 
     /// The request's id is read back off the transaction: the open row this
-    /// call just wrote for `task` on `requester`'s host. At most one can be
+    /// call just wrote for `task`. At most one can be
     /// open per task (`OneOpenDispatchRequestPerTask`), so the match is
     /// exact; the subscription delivers every request
     /// (`sync.allium: SubscribeToDispatchRequests`).
@@ -1691,7 +1688,6 @@ impl ReducerCaller for SdkReducerCaller {
         actor: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let connection = self.connection()?;
-        let host = requester.clone();
         awaiting_answer("the dispatch request", move |tx| {
             connection.reducers.request_dispatch_then(
                 task.0,
@@ -1706,9 +1702,7 @@ impl ReducerCaller for SdkReducerCaller {
                             ctx.db
                                 .visible_dispatch_requests()
                                 .iter()
-                                .filter(|r| {
-                                    r.task_id == task.0 && r.host == host && r.state == "requested"
-                                })
+                                .filter(|r| r.task_id == task.0 && r.state == "requested")
                                 .map(|r| r.id)
                                 .max()
                                 .into_iter()
@@ -1791,7 +1785,6 @@ impl ReducerCaller for SdkReducerCaller {
         action: String,
     ) -> anyhow::Result<ReducerOutcome> {
         let connection = self.connection()?;
-        let for_host = host.clone();
         awaiting_answer("the wrap-up request", move |tx| {
             connection
                 .reducers
@@ -1802,9 +1795,7 @@ impl ReducerCaller for SdkReducerCaller {
                             ctx.db
                                 .visible_session_requests()
                                 .iter()
-                                .filter(|r| {
-                                    r.task_id == task.0 && r.host == for_host && r.kind == "wrap_up"
-                                })
+                                .filter(|r| r.task_id == task.0 && r.kind == "wrap_up")
                                 .map(|r| r.id)
                                 .max()
                                 .into_iter()

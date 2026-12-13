@@ -484,11 +484,13 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
         let waiting = create(mine("")).await;
         wait_for!(rows_real.task(waiting).is_some());
         let mut pairs = Vec::new();
-        for task in [interrupted, waiting] {
+        // The waiting row names another host: the subscription delivers it
+        // all the same (sync.allium: SubscribeToDispatchRequests).
+        for (task, host) in [(interrupted, "host-a"), (waiting, "host-b")] {
             let r = applied_id(
                 real.request_dispatch(
                     task,
-                    "host-a".into(),
+                    host.into(),
                     "user".into(),
                     "dispatch".into(),
                     "operator".to_string(),
@@ -499,7 +501,7 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             let m = applied_id(
                 mem.request_dispatch(
                     task,
-                    "host-a".into(),
+                    host.into(),
                     "user".into(),
                     "dispatch".into(),
                     "operator".to_string(),

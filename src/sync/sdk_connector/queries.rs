@@ -131,7 +131,7 @@ pub(in crate::sync) fn subscription_queries(
         "SELECT * FROM visible_dispatch_requests".to_string(),
         "SELECT * FROM visible_session_requests".to_string(),
         "SELECT * FROM visible_feed_requests".to_string(),
-        // Agents (agents A1): the rows of the tasks the caller holds.
+        // Agents (agents A1): every agent, whatever host it names.
         "SELECT * FROM visible_agents".to_string(),
     ])
 }

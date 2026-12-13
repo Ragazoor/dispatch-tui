@@ -111,10 +111,7 @@ impl TaskService {
     /// from the refused report, torn down here and reported failed, so no
     /// agent keeps running for a task that is back in backlog or gone.
     ///
-    /// Never `Err`: every outcome is a [`ServedDispatch`]. Only this host's
-    /// rows reach here: [`dispatch::DispatchRequestObserver`] hands out no
-    /// other (`HostClaimsDispatch`'s `requires: request.host = local_host()`),
-    /// and the module refuses a claim from any other host.
+    /// Never `Err`: every outcome is a [`ServedDispatch`].
     pub async fn serve_dispatch_request(&self, request: DispatchRequest) -> ServedDispatch {
         let id = request.id;
         match self.db.claim_dispatch_request(id).await {

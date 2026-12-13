@@ -183,24 +183,30 @@ fn seed_row(rows: &SharedRows, id: i64, host: &str, requested_by: &str) {
 // -- The reactor serves every row ------------------------------------------------
 
 /// A rebase row is claimed, rebased and reported done by the reactor — once,
-/// however often the pump redelivers the set — and a row naming another host
-/// is claimed too (`sync.allium: SubscribeToSessionRequests`).
+/// however often the pump redelivers the set.
 #[tokio::test]
-async fn the_host_serves_wrap_up_rows_once_whatever_their_host() {
+async fn the_host_serves_wrap_up_rows_once() {
     let runner = DispatchScript::finish().no_remote().shared_runner();
     let r = session_rig(runner.clone()).await;
     let task = r.running_task().await;
     let mine = r.wrap_up(task, WrapUpMode::Rebase).await;
+
     join_all(r.rt.serve_session_requests().await).await;
     let again = r.rt.serve_session_requests().await;
 
     assert_eq!(r.state(mine).await, SessionRequestState::Done);
     assert!(again.is_empty(), "a row is handed out once");
+}
 
-    let other = r.running_task().await;
+/// A row naming another host is served like any other
+/// (`sync.allium: SubscribeToSessionRequests`): one board serves the store.
+#[tokio::test]
+async fn a_wrap_up_row_naming_another_host_is_served() {
+    let r = session_rig(DispatchScript::finish().no_remote().shared_runner()).await;
+    let task = r.running_task().await;
     let crate::sync::ReducerOutcome::Applied(ids) = crate::sync::ReducerCaller::request_wrap_up(
         &*r.caller,
-        other,
+        task,
         "other-host".into(),
         "rebase".into(),
     )
@@ -208,12 +214,12 @@ async fn the_host_serves_wrap_up_rows_once_whatever_their_host() {
     .unwrap() else {
         panic!("a wrap-up asked as another host must apply");
     };
-    let theirs = SessionRequestId(ids[0]);
+
     join_all(r.rt.serve_session_requests().await).await;
-    assert_ne!(
-        r.state(theirs).await,
-        SessionRequestState::Requested,
-        "a row naming another host is this board's to claim"
+
+    assert_eq!(
+        r.state(SessionRequestId(ids[0])).await,
+        SessionRequestState::Done
     );
 }
 

@@ -839,8 +839,8 @@ rule HostClaimsDispatch {
     ensures: DispatchProvisioningClaimed(request: request)
 
     @guidance
-        -- DispatchRequestDelivered is the subscription delivering a row that
-        -- names this host: a live insert, or one of the initial rows when the
+        -- DispatchRequestDelivered is the subscription delivering a row,
+        -- whatever host it names: a live insert, or one of the initial rows when the
         -- board starts (D5). On the initial rows it runs only after
         -- HostRestartFailsInterrupted has failed the rows that were already
         -- provisioning, so a board never fails its own fresh claim.
@@ -1310,8 +1310,8 @@ rule HostClaimsSessionRequest {
     ensures: SessionRequestClaimed(request: request)
 
     @guidance
-        -- SessionRequestDelivered is the subscription delivering a row that
-        -- names this host and is requested: a live insert, or one of the
+        -- SessionRequestDelivered is the subscription delivering a requested
+        -- row, whatever host it names: a live insert, or one of the
         -- initial rows when the board starts (W8). On the initial rows it
         -- runs only after HostRestartFailsInterruptedSessionRequests has
         -- failed the rows that were already running. A wrap_up row written
@@ -1524,7 +1524,7 @@ rule HostRestartFailsInterruptedSessionRequests {
         -- W8, as D5 and HostRestartFailsInterrupted: the
         -- fail_interrupted_session_requests reducer, on the first connection
         -- after the board starts, never on a reconnect, and on the same
-        -- one-board-per-host assumption. A rebase that was running is not
+        -- one-board assumption (ADR 0007). A rebase that was running is not
         -- resumed: the process running it is gone, and the worktree may be
         -- mid-rebase. The agent's session_wrap-up call died with the board, and it
         -- calls session_wrap-up again. A teardown that was running (an exit_session
@@ -1753,7 +1753,7 @@ rule HostClaimsFeedRequest {
 
     @guidance
         -- claim_feed_request(id, host). FeedRequestDelivered is the
-        -- subscription delivering a row on this host: a live insert, or one
+        -- subscription delivering a row, whatever host it names: a live insert, or one
         -- of the initial rows a starting board receives, which is how rows
         -- left open while the board was down are caught up at startup.
         --
@@ -2231,8 +2231,6 @@ surface StoreWriteReducers {
 open question "Teardown window left alive by a task delete: DeletingATaskDeletesItsRequestRows removes an exit_session or close row in the same transaction that fails it, so a host whose teardown had not yet run sees the row vanish rather than fail, KillWindowOfFailedExitSession never fires, and the delete's own teardown has no window to kill (the close already cleared it from the task). Should a host also kill the window of a teardown row it saw open and then sees removed, should the delete keep an open teardown row until its host has acted on it, or is a surviving window acceptable in this narrow case (a task deleted within the teardown's budget of its close)?"
 
 open question "Window left alive (W5, W7, W8): an exit_session or close row the backstop fails because its board was closed or hung, or one the restart sweep fails, may leave the agent's tmux window alive on a task that is already Done or Review. The starting board kills the window of a row its own sweep failed (a row failed by deletion is removed with it, a separate open question above). Should a starting board also kill the windows of teardown rows that failed 'timed out' while it was not running (W8 otherwise treats them as history, as D12 does), or is a surviving window acceptable?"
-
-open question "Seeing other machines' requests: a board's subscription delivers only request rows naming its own host. Another host's board that shows the same task cannot see the request, so its UnprovisionedIndicator falls back to the claim stamp. Should boards also receive the open requests of every task they show?"
 
 open question "Feed request prune emitters: FeedRequestRowsArePruned runs only from request_feed_refresh, not from request_dispatch or request_wrap_up. A person who never asks for a refresh therefore never prunes finished feed rows. Should every request write sweep all three tables, or is the sweep at the one feed writer acceptable?"
 
