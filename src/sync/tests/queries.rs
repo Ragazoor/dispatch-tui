@@ -1,10 +1,7 @@
 //! What the board actually asks the store for.
 //!
-//! `docs/specs/sync.allium`:
-//! `SubscriptionsCoverOnlyTheOwnBoardAndItsEpics`. The invariant is about the
-//! ASK, because that is the half this system controls — a store that honours
-//! the request sends nothing else, and asking for too much is the failure that
-//! would be ours.
+//! `docs/specs/sync.allium`: `TheBoardAsksOnlyForTheListedViews`. The
+//! invariant is about the ASK, because that is the half this system controls.
 
 use crate::sync::sdk_connector::subscription_queries;
 use crate::sync::SubscriptionRequest;
@@ -17,7 +14,7 @@ fn queries() -> Vec<String> {
     subscription_queries(&SubscriptionRequest::new(ID)).unwrap()
 }
 
-/// The private tables a per-caller view serves. A board that asked for one
+/// The private tables a view serves. A board that asked for one
 /// directly would be refused by the store. They are private as schema left
 /// from the multi-user store: one person uses it now, but the board still
 /// reads them through the views.
@@ -86,8 +83,6 @@ fn every_source_the_board_reads_is_asked_for() {
         "repo_base_branches",
         "own_tasks",
         "own_epics",
-        "covered_tasks",
-        "covered_epics",
         "own_packages",
         "visible_work_package_links",
         "own_unseen_tasks",
@@ -98,7 +93,6 @@ fn every_source_the_board_reads_is_asked_for() {
         "visible_orchestrator_log",
         "visible_epic_notes",
         "visible_waiting_items",
-        "own_subscriptions",
         "own_settings",
         "visible_learnings",
         "visible_learning_retrievals",
@@ -113,8 +107,8 @@ fn every_source_the_board_reads_is_asked_for() {
     }
 }
 
-/// **The board no longer walks the epic tree.** `covered_epics` is walked by
-/// the store, at any depth, so no ask names an epic by id or by parent.
+/// **No ask names an epic.** The views serve every epic, so no ask names one
+/// by id or by parent.
 #[test]
 fn no_ask_names_an_epic_by_id() {
     for query in queries() {
@@ -122,14 +116,13 @@ fn no_ask_names_an_epic_by_id() {
             !query.contains("epic_id =")
                 && !query.contains("parent_epic_id")
                 && !query.contains("id = "),
-            "the store walks the tree; an ask by epic would be the old walk: {query}"
+            "every epic is served; an ask by epic would narrow it: {query}"
         );
     }
 }
 
-/// The containment claim. Nothing in the ask can bring another person's user
-/// board: the views answer for the connection's own identity, and no
-/// ask names a person at all.
+/// No ask names a person: the store narrows the unseen marks and bookmarks
+/// to the connection's own identity itself.
 #[test]
 fn nothing_asked_for_can_reach_another_persons_user_board() {
     let queries = queries();

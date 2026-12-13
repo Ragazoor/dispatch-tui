@@ -1,6 +1,6 @@
-//! The per-caller views' bodies (`views.rs`) over a plain in-test store, the
-//! same functions the module runs over a `ViewContext` and the in-memory store
-//! runs over its own rows. Spec: `docs/architecture.md`, "Read enforcement: per-caller views".
+//! The views' bodies (`views.rs`) over a plain in-test store, the same
+//! functions the module runs over a `ViewContext` and the in-memory store runs
+//! over its own rows. Spec: `sync.allium: SubscribeOnceIdentityIsSettled`.
 
 use super::*;
 
@@ -9,7 +9,6 @@ struct Store {
     epics: Vec<Epic>,
     tasks: Vec<Task>,
     packages: Vec<WorkPackage>,
-    subscriptions: Vec<Subscription>,
     links: Vec<WorkPackageLink>,
     agents: Vec<Agent>,
     dispatch_requests: Vec<DispatchRequest>,
@@ -45,26 +44,20 @@ impl StoreReads for Store {
     fn package(&self, id: i64) -> Option<WorkPackage> {
         self.packages.iter().find(|p| p.id == id).cloned()
     }
-    fn subscriptions_of(&self, who: &str) -> Vec<Subscription> {
-        keep(&self.subscriptions, |s| s.subscriber == who)
-    }
     fn epics_under(&self, parent: i64) -> Vec<Epic> {
         keep(&self.epics, |e| e.parent_epic_id == parent)
     }
-    fn epics_created_by(&self, who: &str) -> Vec<Epic> {
-        keep(&self.epics, |e| e.created_by == who)
+    fn all_epics(&self) -> Vec<Epic> {
+        self.epics.clone()
     }
     fn tasks_in_epic(&self, epic: i64) -> Vec<Task> {
         keep(&self.tasks, |t| t.epic_id == epic)
     }
-    fn tasks_owned_by(&self, who: &str) -> Vec<Task> {
-        keep(&self.tasks, |t| t.owner == who)
+    fn all_tasks(&self) -> Vec<Task> {
+        self.tasks.clone()
     }
-    fn tasks_created_by(&self, who: &str) -> Vec<Task> {
-        keep(&self.tasks, |t| t.created_by == who)
-    }
-    fn packages_created_by(&self, who: &str) -> Vec<WorkPackage> {
-        keep(&self.packages, |p| p.created_by == who)
+    fn all_packages(&self) -> Vec<WorkPackage> {
+        self.packages.clone()
     }
     fn links_of_package(&self, id: i64) -> Vec<WorkPackageLink> {
         keep(&self.links, |l| l.work_package_id == id)
@@ -192,21 +185,12 @@ fn task(id: i64, epic_id: i64, creator: &str, owner: &str) -> Task {
     }
 }
 
-fn follow(who: &str, epic_id: i64) -> Subscription {
-    Subscription {
-        id: format!("{who}/{epic_id}"),
-        epic_id,
-        subscriber: who.to_string(),
-    }
-}
-
 fn ids<T>(rows: &[T], id: impl Fn(&T) -> i64) -> Vec<i64> {
     rows.iter().map(id).collect()
 }
 
-/// Ann follows epic 1. Epic 2 is under it, epic 3 under 2 (bob made it),
-/// epic 4 under 3, and epic 5 under 2. Epic 6 is a root bob made that nobody
-/// follows.
+/// Epic 2 is under epic 1, epic 3 under 2 (bob made it), epic 4 under 3,
+/// and epic 5 under 2. Epic 6 is a root bob made.
 fn tree() -> Store {
     Store {
         epics: vec![
@@ -217,62 +201,42 @@ fn tree() -> Store {
             epic(5, 2, "ann"),
             epic(6, 0, "bob"),
         ],
-        subscriptions: vec![follow("ann", 1)],
         ..Store::default()
     }
 }
 
+/// One person uses the store, so every epic, task and package is served,
+/// whoever made it and wherever it sits (`sync.allium:
+/// SubscribeOnceIdentityIsSettled`).
 #[test]
-fn covered_epics_walks_down_at_any_depth_whoever_made_each_epic() {
-    let store = tree();
-    assert_eq!(
-        ids(&covered_epics_of(&store, "ann"), |e| e.id),
-        [1, 2, 3, 4, 5]
-    );
-    // Bob follows nothing: delivery narrows by follows, not by who made it.
-    assert!(covered_epics_of(&store, "bob").is_empty());
-}
-
-#[test]
-fn covered_tasks_follow_the_covered_epics() {
+fn every_epic_task_and_package_is_served_whoever_made_it() {
     let mut store = tree();
     store.tasks = vec![
         task(10, 2, "bob", ""),
-        task(11, 3, "bob", ""),
-        task(12, 6, "bob", ""),
+        task(11, 0, "bob", "bob"),
+        task(12, 6, "", ""),
     ];
-    assert_eq!(ids(&covered_tasks_of(&store, "ann"), |t| t.id), [10, 11]);
-    assert!(covered_tasks_of(&store, "bob").is_empty());
+    store.packages = vec![
+        WorkPackage {
+            id: 1,
+            created_by: "bob".into(),
+            ..blank_work_package()
+        },
+        WorkPackage {
+            id: 2,
+            created_by: String::new(),
+            ..blank_work_package()
+        },
+    ];
+    assert_eq!(ids(&epics_served(&store), |e| e.id), [1, 2, 3, 4, 5, 6]);
+    assert_eq!(ids(&tasks_served(&store), |t| t.id), [10, 11, 12]);
+    assert_eq!(ids(&packages_served(&store), |p| p.id), [1, 2]);
 }
 
 #[test]
-fn own_creations_are_what_the_caller_made_or_owns() {
+fn every_link_of_every_package_is_served() {
     let mut store = tree();
-    store.tasks = vec![task(10, 6, "ann", ""), task(11, 0, "ann", "ann")];
-    assert_eq!(ids(&own_tasks_of(&store, "ann"), |t| t.id), [10, 11]);
-    assert_eq!(ids(&own_epics_of(&store, "ann"), |e| e.id), [1, 2, 5]);
-    assert_eq!(ids(&own_epics_of(&store, "bob"), |e| e.id), [3, 4, 6]);
-}
-
-#[test]
-fn an_epic_less_task_belongs_to_its_owner_alone() {
-    let mut store = tree();
-    store.tasks = vec![task(11, 0, "bob", "bob")];
-    assert!(held_tasks_of(&store, "ann").is_empty());
-    assert_eq!(ids(&held_tasks_of(&store, "bob"), |t| t.id), [11]);
-}
-
-#[test]
-fn held_epics_are_the_ones_the_caller_made_or_covers() {
-    let store = tree();
-    assert_eq!(ids(&held_epics_of(&store, "ann"), |e| e.id), [1, 2, 3, 4, 5]);
-    assert_eq!(ids(&held_epics_of(&store, "bob"), |e| e.id), [3, 4, 6]);
-    assert!(held_epics_of(&store, "carol").is_empty());
-}
-
-#[test]
-fn packages_are_served_to_their_creator() {
-    let mut store = tree();
+    store.tasks = vec![task(10, 2, "bob", ""), task(11, 3, "bob", "")];
     store.packages = vec![
         WorkPackage {
             id: 1,
@@ -285,42 +249,23 @@ fn packages_are_served_to_their_creator() {
             ..blank_work_package()
         },
     ];
-    assert_eq!(ids(&own_packages_of(&store, "ann"), |p| p.id), [2]);
-    assert_eq!(ids(&own_packages_of(&store, "bob"), |p| p.id), [1]);
-}
-
-#[test]
-fn every_link_of_a_held_package_is_served() {
-    let mut store = tree();
-    store.tasks = vec![task(10, 2, "bob", ""), task(11, 3, "bob", "")];
-    store.packages = vec![WorkPackage {
-        id: 1,
-        created_by: "bob".into(),
-        ..blank_work_package()
-    }];
-    let link = |item, kind: &str| WorkPackageLink {
-        id: work_package_link_id(1, kind, item),
-        work_package_id: 1,
+    let link = |package, item, kind: &str| WorkPackageLink {
+        id: work_package_link_id(package, kind, item),
+        work_package_id: package,
         kind: kind.to_string(),
         item_id: item,
         created_at: String::new(),
     };
     store.links = vec![
-        link(10, WORK_PACKAGE_ITEM_TASK),
-        link(11, WORK_PACKAGE_ITEM_TASK),
-        link(3, WORK_PACKAGE_ITEM_EPIC),
-        link(2, WORK_PACKAGE_ITEM_EPIC),
+        link(1, 10, WORK_PACKAGE_ITEM_TASK),
+        link(1, 3, WORK_PACKAGE_ITEM_EPIC),
+        link(2, 11, WORK_PACKAGE_ITEM_TASK),
+        // Package 9 is gone: its link is not served.
+        link(9, 2, WORK_PACKAGE_ITEM_EPIC),
     ];
-    let seen = |who| {
-        links_visible_to(&store, who)
-            .into_iter()
-            .map(|l| l.item_id)
-            .collect::<Vec<_>>()
-    };
-    assert!(seen("ann").is_empty());
-    let mut bob = seen("bob");
-    bob.sort();
-    assert_eq!(bob, [2, 3, 10, 11]);
+    let mut items: Vec<i64> = links_served(&store).into_iter().map(|l| l.item_id).collect();
+    items.sort();
+    assert_eq!(items, [3, 10, 11]);
 }
 
 /// ADR 0007: one board serves the store, so every agent and every request row
@@ -369,56 +314,10 @@ fn request_and_agent_rows_are_served_whatever_their_host() {
             ..blank_agent()
         },
     ];
-    assert_eq!(ids(&dispatch_requests_of_held(&store), |d| d.id), [1, 2]);
-    assert_eq!(ids(&session_requests_of_held(&store), |s| s.id), [1]);
-    assert_eq!(ids(&feed_requests_of_owner(&store), |f| f.id), [1]);
-    assert_eq!(ids(&agents_of_held(&store), |a| a.id), [1, 2]);
-}
-
-/// M12: a task that has a current agent, or an open request, is held by the
-/// caller, though no follow covers it and whatever host the row names.
-/// Otherwise the reactor gets a wrap-up request for a task `get_task` cannot
-/// answer, and the task's subagent rows vanish from the agent tree.
-#[test]
-fn a_running_task_is_held_without_a_follow_whatever_its_host() {
-    let mut store = tree();
-    store.subscriptions.retain(|s| s.subscriber != "ann");
-    // Task 10 is in an epic ann no longer follows.
-    store.tasks = vec![task(10, 2, "bob", ""), task(11, 2, "bob", "")];
-    assert!(held_tasks_of(&store, "ann").is_empty());
-
-    store.agents = vec![Agent {
-        id: 1,
-        task_id: 10,
-        host: "gone-laptop".into(),
-        state: AGENT_CURRENT.into(),
-        ..blank_agent()
-    }];
-    assert_eq!(ids(&held_tasks_of(&store, "ann"), |t| t.id), [10]);
-    store.agents[0].host = String::new();
-    assert_eq!(ids(&held_tasks_of(&store, "ann"), |t| t.id), [10]);
-
-    // An ended agent holds nothing; an open request does; a finished one not.
-    store.agents[0].state = AGENT_ENDED.into();
-    assert!(held_tasks_of(&store, "ann").is_empty());
-    store.dispatch_requests = vec![DispatchRequest {
-        id: 1,
-        task_id: 10,
-        host: "gone-laptop".into(),
-        state: DISPATCH_PROVISIONING.into(),
-        ..blank_dispatch_request()
-    }];
-    assert_eq!(ids(&held_tasks_of(&store, "ann"), |t| t.id), [10]);
-    store.dispatch_requests[0].state = DISPATCH_FAILED.into();
-    assert!(held_tasks_of(&store, "ann").is_empty());
-    store.session_requests = vec![SessionRequest {
-        id: 1,
-        task_id: 11,
-        host: "gone-laptop".into(),
-        state: SESSION_RUNNING.into(),
-        ..blank_session_request()
-    }];
-    assert_eq!(ids(&held_tasks_of(&store, "ann"), |t| t.id), [11]);
+    assert_eq!(ids(&dispatch_requests_served(&store), |d| d.id), [1, 2]);
+    assert_eq!(ids(&session_requests_served(&store), |s| s.id), [1]);
+    assert_eq!(ids(&feed_requests_served(&store), |f| f.id), [1]);
+    assert_eq!(ids(&agents_served(&store), |a| a.id), [1, 2]);
 }
 
 #[test]
@@ -451,9 +350,9 @@ fn bookmarks_are_the_callers_own_on_tasks_that_exist() {
 }
 
 #[test]
-fn a_poll_owner_follows_its_epic_or_its_task() {
+fn every_poll_owner_whose_scope_exists_is_served() {
     let mut store = tree();
-    store.tasks = vec![task(6, 6, "carol", "")];
+    store.tasks = vec![task(7, 6, "carol", "")];
     let owner = |id, scope: &str, scope_id| PollOwner {
         id,
         scope: scope.to_string(),
@@ -463,13 +362,12 @@ fn a_poll_owner_follows_its_epic_or_its_task() {
     store.poll_owners = vec![
         owner(1, POLL_SCOPE_EPIC, 2),
         owner(2, POLL_SCOPE_EPIC, 6),
-        // Task 6 is in epic 6; the id collides with epic 6 on purpose.
-        owner(3, POLL_SCOPE_TASK, 6),
+        owner(3, POLL_SCOPE_TASK, 7),
+        // Epic 7 and task 6 do not exist.
+        owner(4, POLL_SCOPE_EPIC, 7),
+        owner(5, POLL_SCOPE_TASK, 6),
     ];
-    // Ann holds epic 2 (covered); bob holds epic 6 (made); carol task 6.
-    assert_eq!(ids(&poll_owners_visible_to(&store, "ann"), |p| p.id), [1]);
-    assert_eq!(ids(&poll_owners_visible_to(&store, "bob"), |p| p.id), [2]);
-    assert_eq!(ids(&poll_owners_visible_to(&store, "carol"), |p| p.id), [3]);
+    assert_eq!(ids(&poll_owners_served(&store), |p| p.id), [1, 2, 3]);
 }
 
 #[test]
@@ -486,7 +384,7 @@ fn every_learning_is_served_to_everyone() {
         learning(2, "user", "bob"),
         learning(3, "epic", ""),
     ];
-    assert_eq!(ids(&learnings_visible_to(&store), |l| l.id), [1, 2, 3]);
+    assert_eq!(ids(&learnings_served(&store), |l| l.id), [1, 2, 3]);
 }
 
 #[test]
@@ -499,7 +397,7 @@ fn every_setting_is_served_whatever_host_it_names() {
         value: "v".into(),
     };
     store.settings = vec![setting("h1/k", "h1"), setting("h2/j", "h2"), setting("/m", "")];
-    let seen: Vec<String> = settings_visible_to(&store).into_iter().map(|s| s.id).collect();
+    let seen: Vec<String> = settings_served(&store).into_iter().map(|s| s.id).collect();
     assert_eq!(seen, ["h1/k", "h2/j", "/m"]);
 }
 
@@ -732,7 +630,7 @@ fn every_own_item_reaches_the_board_whatever_its_host() {
         items: vec![own_item(1, "old-id"), own_item(2, "")],
         ..Store::default()
     };
-    let ids: Vec<i64> = waiting_items_of_held(&store, "ann")
+    let ids: Vec<i64> = waiting_items_served(&store)
         .into_iter()
         .map(|i| i.id)
         .collect();

@@ -450,17 +450,6 @@ pub trait ReducerCaller: Send + Sync {
         last_used: DateTime<Utc>,
     ) -> Result<ReducerOutcome>;
 
-    async fn subscribe_to_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> Result<ReducerOutcome>;
-    async fn unsubscribe_from_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> Result<ReducerOutcome>;
-
     // -- Settings (Phase 9) ---------------------------------------------------
     //
     // Found by key (`settings.allium: SettingsAreStoredByKey`).
@@ -512,7 +501,7 @@ pub trait ReducerCaller: Send + Sync {
     ///
     /// A read, not a write, and not a reducer: usage is served on demand
     /// because a view over it would re-run on every recorded event
-    /// (`docs/architecture.md`, "Read enforcement: per-caller views"). It sits here because this is
+    /// (`docs/architecture.md`, "Read enforcement: views"). It sits here because this is
     /// the one seam both the live connection and the in-memory store stand
     /// behind. `since` is in the store's `recorded_at` text.
     async fn own_usage_summary(

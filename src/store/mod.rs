@@ -15,7 +15,7 @@ pub use crate::models::{
     CreateLearningRow, CreateTaskRequest, EpicPatch, LearningFilter, LearningPatch, TaskPatch,
     UsageQuery,
 };
-pub use crate::sync::{HostStore, IdentityCredentialStore, RowsIncomplete, SubscriptionStore};
+pub use crate::sync::{HostStore, IdentityCredentialStore, RowsIncomplete};
 pub use board_reads::{read_whole, BoardReads, RowsComplete};
 
 #[cfg(test)]
@@ -1406,7 +1406,6 @@ pub trait UsageStore: Send + Sync {
 /// | `tasks`, `task_subagents` | [`TaskCrud`] / [`TaskRead`] |
 /// | `epics` | [`EpicCrud`] / [`EpicRead`] |
 /// | `repo_paths`, `repo_base_branches` | [`RepoConfigStore`] |
-/// | `subscriptions` | [`SubscriptionStore`] |
 /// | `settings` | [`SettingsStore`] |
 /// | `learnings` | [`LearningStore`] |
 /// | `learning_retrievals` | [`LearningRetrievalStore`] |
@@ -1457,7 +1456,6 @@ pub trait TaskStore:
     + PeopleStore
     + RepoConfigStore
     + HostStore
-    + SubscriptionStore
     + SettingsStore
     + IdentityCredentialStore
     + LearningStore
@@ -1477,7 +1475,6 @@ impl<
             + PeopleStore
             + RepoConfigStore
             + HostStore
-            + SubscriptionStore
             + SettingsStore
             + IdentityCredentialStore
             + LearningStore

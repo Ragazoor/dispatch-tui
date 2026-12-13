@@ -5,8 +5,7 @@
 use super::*;
 
 /// The derived key of a link row. `pub` so `MemoryReducerCaller` calls this
-/// directly instead of carrying a second copy, the reuse `subscription_id`
-/// already gets.
+/// directly instead of carrying a second copy.
 pub fn work_package_link_id(work_package_id: i64, kind: &str, item_id: i64) -> String {
     format!("{work_package_id}/{kind}/{item_id}")
 }

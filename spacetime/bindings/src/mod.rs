@@ -35,8 +35,6 @@ pub mod claim_store_owner_reducer;
 pub mod clear_ready_mark_reducer;
 pub mod clear_setting_reducer;
 pub mod close_task_reducer;
-pub mod covered_epics_table;
-pub mod covered_tasks_table;
 pub mod create_epic_reducer;
 pub mod create_learning_reducer;
 pub mod create_task_reducer;
@@ -99,7 +97,6 @@ pub mod own_bookmarks_table;
 pub mod own_epics_table;
 pub mod own_packages_table;
 pub mod own_settings_table;
-pub mod own_subscriptions_table;
 pub mod own_tasks_table;
 pub mod own_unseen_tasks_table;
 pub mod own_usage_summary_procedure;
@@ -197,7 +194,6 @@ pub mod subagent_clear_and_void_pending_stop_reducer;
 pub mod subagent_clear_reducer;
 pub mod subagent_start_reducer;
 pub mod subagent_stop_reducer;
-pub mod subscribe_to_epic_reducer;
 pub mod subscription_type;
 pub mod switch_change_type;
 pub mod switch_orchestrator_off_reducer;
@@ -213,7 +209,6 @@ pub mod triage_wait_ran_out_reducer;
 pub mod try_record_stop_reducer;
 pub mod unlink_work_package_item_reducer;
 pub mod unseen_task_type;
-pub mod unsubscribe_from_epic_reducer;
 pub mod update_epic_reducer;
 pub mod update_task_reducer;
 pub mod update_work_package_with_links_reducer;
@@ -279,8 +274,6 @@ pub use claim_store_owner_reducer::claim_store_owner;
 pub use clear_ready_mark_reducer::clear_ready_mark;
 pub use clear_setting_reducer::clear_setting;
 pub use close_task_reducer::close_task;
-pub use covered_epics_table::*;
-pub use covered_tasks_table::*;
 pub use create_epic_reducer::create_epic;
 pub use create_learning_reducer::create_learning;
 pub use create_task_reducer::create_task;
@@ -343,7 +336,6 @@ pub use own_bookmarks_table::*;
 pub use own_epics_table::*;
 pub use own_packages_table::*;
 pub use own_settings_table::*;
-pub use own_subscriptions_table::*;
 pub use own_tasks_table::*;
 pub use own_unseen_tasks_table::*;
 pub use own_usage_summary_procedure::own_usage_summary;
@@ -441,7 +433,6 @@ pub use subagent_clear_and_void_pending_stop_reducer::subagent_clear_and_void_pe
 pub use subagent_clear_reducer::subagent_clear;
 pub use subagent_start_reducer::subagent_start;
 pub use subagent_stop_reducer::subagent_stop;
-pub use subscribe_to_epic_reducer::subscribe_to_epic;
 pub use subscription_type::Subscription;
 pub use switch_change_type::SwitchChange;
 pub use switch_orchestrator_off_reducer::switch_orchestrator_off;
@@ -457,7 +448,6 @@ pub use triage_wait_ran_out_reducer::triage_wait_ran_out;
 pub use try_record_stop_reducer::try_record_stop;
 pub use unlink_work_package_item_reducer::unlink_work_package_item;
 pub use unseen_task_type::UnseenTask;
-pub use unsubscribe_from_epic_reducer::unsubscribe_from_epic;
 pub use update_epic_reducer::update_epic;
 pub use update_task_reducer::update_task;
 pub use update_work_package_with_links_reducer::update_work_package_with_links;
@@ -991,10 +981,6 @@ pub enum Reducer {
         agent_id: String,
         session_id: String,
     },
-    SubscribeToEpic {
-        subscriber: String,
-        epic_id: i64,
-    },
     SwitchOrchestratorOff {
         epic_id: i64,
     },
@@ -1015,10 +1001,6 @@ pub enum Reducer {
         work_package_id: i64,
         kind: String,
         item_id: i64,
-    },
-    UnsubscribeFromEpic {
-        subscriber: String,
-        epic_id: i64,
     },
     UpdateEpic {
         id: i64,
@@ -1184,13 +1166,11 @@ impl __sdk::Reducer for Reducer {
             }
             Reducer::SubagentStart { .. } => "subagent_start",
             Reducer::SubagentStop { .. } => "subagent_stop",
-            Reducer::SubscribeToEpic { .. } => "subscribe_to_epic",
             Reducer::SwitchOrchestratorOff { .. } => "switch_orchestrator_off",
             Reducer::SwitchOrchestratorOn { .. } => "switch_orchestrator_on",
             Reducer::TriageWaitRanOut { .. } => "triage_wait_ran_out",
             Reducer::TryRecordStop { .. } => "try_record_stop",
             Reducer::UnlinkWorkPackageItem { .. } => "unlink_work_package_item",
-            Reducer::UnsubscribeFromEpic { .. } => "unsubscribe_from_epic",
             Reducer::UpdateEpic { .. } => "update_epic",
             Reducer::UpdateTask { .. } => "update_task",
             Reducer::UpdateWorkPackageWithLinks { .. } => "update_work_package_with_links",
@@ -2057,13 +2037,6 @@ Reducer::RaiseBoardOrchestratorItem{
                 agent_id: agent_id.clone(),
                 session_id: session_id.clone(),
 }),
-            Reducer::SubscribeToEpic{
-                subscriber,
-                epic_id,
-}             => __sats::bsatn::to_vec(&subscribe_to_epic_reducer::SubscribeToEpicArgs {
-                subscriber: subscriber.clone(),
-                epic_id: epic_id.clone(),
-}),
             Reducer::SwitchOrchestratorOff{
                 epic_id,
 }             => __sats::bsatn::to_vec(&switch_orchestrator_off_reducer::SwitchOrchestratorOffArgs {
@@ -2100,13 +2073,6 @@ Reducer::RaiseBoardOrchestratorItem{
                 work_package_id: work_package_id.clone(),
                 kind: kind.clone(),
                 item_id: item_id.clone(),
-}),
-            Reducer::UnsubscribeFromEpic{
-                subscriber,
-                epic_id,
-}             => __sats::bsatn::to_vec(&unsubscribe_from_epic_reducer::UnsubscribeFromEpicArgs {
-                subscriber: subscriber.clone(),
-                epic_id: epic_id.clone(),
 }),
             Reducer::UpdateEpic{
                 id,
@@ -2159,15 +2125,12 @@ Reducer::RaiseBoardOrchestratorItem{
 #[allow(non_snake_case)]
 #[doc(hidden)]
 pub struct DbUpdate {
-    covered_epics: __sdk::TableUpdate<Epic>,
-    covered_tasks: __sdk::TableUpdate<Task>,
     handed_out_agent_names: __sdk::TableUpdate<HandedOutAgentName>,
     hosts: __sdk::TableUpdate<Host>,
     own_bookmarks: __sdk::TableUpdate<Bookmark>,
     own_epics: __sdk::TableUpdate<Epic>,
     own_packages: __sdk::TableUpdate<WorkPackage>,
     own_settings: __sdk::TableUpdate<Setting>,
-    own_subscriptions: __sdk::TableUpdate<Subscription>,
     own_tasks: __sdk::TableUpdate<Task>,
     own_unseen_tasks: __sdk::TableUpdate<UnseenTask>,
     repo_base_branches: __sdk::TableUpdate<RepoBaseBranch>,
@@ -2203,12 +2166,6 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_update in __sdk::transaction_update_iter_table_updates(raw) {
             match &table_update.table_name[..] {
-                "covered_epics" => db_update
-                    .covered_epics
-                    .append(covered_epics_table::parse_table_update(table_update)?),
-                "covered_tasks" => db_update
-                    .covered_tasks
-                    .append(covered_tasks_table::parse_table_update(table_update)?),
                 "handed_out_agent_names" => db_update.handed_out_agent_names.append(
                     handed_out_agent_names_table::parse_table_update(table_update)?,
                 ),
@@ -2227,9 +2184,6 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "own_settings" => db_update
                     .own_settings
                     .append(own_settings_table::parse_table_update(table_update)?),
-                "own_subscriptions" => db_update
-                    .own_subscriptions
-                    .append(own_subscriptions_table::parse_table_update(table_update)?),
                 "own_tasks" => db_update
                     .own_tasks
                     .append(own_tasks_table::parse_table_update(table_update)?),
@@ -2361,10 +2315,6 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.user_profiles = cache
             .apply_diff_to_table::<UserProfile>("user_profiles", &self.user_profiles)
             .with_updates_by_pk(|row| &row.identity);
-        diff.covered_epics =
-            cache.apply_diff_to_table::<Epic>("covered_epics", &self.covered_epics);
-        diff.covered_tasks =
-            cache.apply_diff_to_table::<Task>("covered_tasks", &self.covered_tasks);
         diff.own_bookmarks =
             cache.apply_diff_to_table::<Bookmark>("own_bookmarks", &self.own_bookmarks);
         diff.own_epics = cache.apply_diff_to_table::<Epic>("own_epics", &self.own_epics);
@@ -2372,8 +2322,6 @@ impl __sdk::DbUpdate for DbUpdate {
             cache.apply_diff_to_table::<WorkPackage>("own_packages", &self.own_packages);
         diff.own_settings =
             cache.apply_diff_to_table::<Setting>("own_settings", &self.own_settings);
-        diff.own_subscriptions =
-            cache.apply_diff_to_table::<Subscription>("own_subscriptions", &self.own_subscriptions);
         diff.own_tasks = cache.apply_diff_to_table::<Task>("own_tasks", &self.own_tasks);
         diff.own_unseen_tasks =
             cache.apply_diff_to_table::<UnseenTask>("own_unseen_tasks", &self.own_unseen_tasks);
@@ -2450,12 +2398,6 @@ impl __sdk::DbUpdate for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_rows in raw.tables {
             match &table_rows.table[..] {
-                "covered_epics" => db_update
-                    .covered_epics
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "covered_tasks" => db_update
-                    .covered_tasks
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "handed_out_agent_names" => db_update
                     .handed_out_agent_names
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -2473,9 +2415,6 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "own_settings" => db_update
                     .own_settings
-                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
-                "own_subscriptions" => db_update
-                    .own_subscriptions
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "own_tasks" => db_update
                     .own_tasks
@@ -2571,12 +2510,6 @@ impl __sdk::DbUpdate for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_rows in raw.tables {
             match &table_rows.table[..] {
-                "covered_epics" => db_update
-                    .covered_epics
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "covered_tasks" => db_update
-                    .covered_tasks
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "handed_out_agent_names" => db_update
                     .handed_out_agent_names
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -2594,9 +2527,6 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "own_settings" => db_update
                     .own_settings
-                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
-                "own_subscriptions" => db_update
-                    .own_subscriptions
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "own_tasks" => db_update
                     .own_tasks
@@ -2694,15 +2624,12 @@ impl __sdk::DbUpdate for DbUpdate {
 #[allow(non_snake_case)]
 #[doc(hidden)]
 pub struct AppliedDiff<'r> {
-    covered_epics: __sdk::TableAppliedDiff<'r, Epic>,
-    covered_tasks: __sdk::TableAppliedDiff<'r, Task>,
     handed_out_agent_names: __sdk::TableAppliedDiff<'r, HandedOutAgentName>,
     hosts: __sdk::TableAppliedDiff<'r, Host>,
     own_bookmarks: __sdk::TableAppliedDiff<'r, Bookmark>,
     own_epics: __sdk::TableAppliedDiff<'r, Epic>,
     own_packages: __sdk::TableAppliedDiff<'r, WorkPackage>,
     own_settings: __sdk::TableAppliedDiff<'r, Setting>,
-    own_subscriptions: __sdk::TableAppliedDiff<'r, Subscription>,
     own_tasks: __sdk::TableAppliedDiff<'r, Task>,
     own_unseen_tasks: __sdk::TableAppliedDiff<'r, UnseenTask>,
     repo_base_branches: __sdk::TableAppliedDiff<'r, RepoBaseBranch>,
@@ -2743,8 +2670,6 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         event: &EventContext,
         callbacks: &mut __sdk::DbCallbacks<RemoteModule>,
     ) {
-        callbacks.invoke_table_row_callbacks::<Epic>("covered_epics", &self.covered_epics, event);
-        callbacks.invoke_table_row_callbacks::<Task>("covered_tasks", &self.covered_tasks, event);
         callbacks.invoke_table_row_callbacks::<HandedOutAgentName>(
             "handed_out_agent_names",
             &self.handed_out_agent_names,
@@ -2763,11 +2688,6 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<Setting>("own_settings", &self.own_settings, event);
-        callbacks.invoke_table_row_callbacks::<Subscription>(
-            "own_subscriptions",
-            &self.own_subscriptions,
-            event,
-        );
         callbacks.invoke_table_row_callbacks::<Task>("own_tasks", &self.own_tasks, event);
         callbacks.invoke_table_row_callbacks::<UnseenTask>(
             "own_unseen_tasks",
@@ -3555,15 +3475,12 @@ impl __sdk::SpacetimeModule for RemoteModule {
     type QueryBuilder = __sdk::QueryBuilder;
 
     fn register_tables(client_cache: &mut __sdk::ClientCache<Self>) {
-        covered_epics_table::register_table(client_cache);
-        covered_tasks_table::register_table(client_cache);
         handed_out_agent_names_table::register_table(client_cache);
         hosts_table::register_table(client_cache);
         own_bookmarks_table::register_table(client_cache);
         own_epics_table::register_table(client_cache);
         own_packages_table::register_table(client_cache);
         own_settings_table::register_table(client_cache);
-        own_subscriptions_table::register_table(client_cache);
         own_tasks_table::register_table(client_cache);
         own_unseen_tasks_table::register_table(client_cache);
         repo_base_branches_table::register_table(client_cache);
@@ -3593,15 +3510,12 @@ impl __sdk::SpacetimeModule for RemoteModule {
         visible_work_package_links_table::register_table(client_cache);
     }
     const ALL_TABLE_NAMES: &'static [&'static str] = &[
-        "covered_epics",
-        "covered_tasks",
         "handed_out_agent_names",
         "hosts",
         "own_bookmarks",
         "own_epics",
         "own_packages",
         "own_settings",
-        "own_subscriptions",
         "own_tasks",
         "own_unseen_tasks",
         "repo_base_branches",

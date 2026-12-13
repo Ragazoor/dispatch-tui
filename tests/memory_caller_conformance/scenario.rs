@@ -490,37 +490,7 @@ fn memory_caller_matches_the_real_reducers() {
         }
         assert!(rows_mem.repo_paths().is_empty());
 
-        // -- subscriptions ----------------------------------------------------------
-        // The connection's OWN identity, not an arbitrary hex string: this
-        // connection's subscription asks for `subscriptions WHERE subscriber =
-        // '{accepted.identity}'` (`subscription_queries`), so a row filed
-        // under any other subscriber would never arrive here to compare.
         let subscriber = accepted.identity.as_str();
-        real.subscribe_to_epic(subscriber.into(), EpicId(epic_id_real))
-            .await
-            .unwrap();
-        wait_for!(rows_real.subscribed_epics(subscriber) == vec![EpicId(epic_id_real)]);
-        mem.subscribe_to_epic(subscriber.into(), EpicId(epic_id_mem))
-            .await
-            .unwrap();
-        assert_eq!(
-            rows_real.subscribed_epics(subscriber),
-            rows_mem.subscribed_epics(subscriber),
-            "subscribed_epics after subscribe"
-        );
-
-        real.unsubscribe_from_epic(subscriber.into(), EpicId(epic_id_real))
-            .await
-            .unwrap();
-        wait_for!(rows_real.subscribed_epics(subscriber).is_empty());
-        mem.unsubscribe_from_epic(subscriber.into(), EpicId(epic_id_mem))
-            .await
-            .unwrap();
-        assert_eq!(
-            rows_real.subscribed_epics(subscriber),
-            rows_mem.subscribed_epics(subscriber),
-            "subscribed_epics after unsubscribe"
-        );
 
         // -- people and display names -----------------------------------------------
         // The real module registers a profile when the connection opens
@@ -718,14 +688,6 @@ fn memory_caller_matches_the_real_reducers() {
             wait_for!(rows_real.task(real_id).is_none());
             mem.delete_task(mem_id).await.unwrap().applied().unwrap();
         }
-
-        real.unsubscribe_from_epic(subscriber.into(), EpicId(epic2_id_real))
-            .await
-            .unwrap();
-        wait_for!(rows_real.subscribed_epics(subscriber).is_empty());
-        mem.unsubscribe_from_epic(subscriber.into(), EpicId(epic2_id_mem))
-            .await
-            .unwrap();
 
         // -- settings ---------------------------------------------------------------
         // Found by key (`settings.allium: SettingsAreStoredByKey`); the board

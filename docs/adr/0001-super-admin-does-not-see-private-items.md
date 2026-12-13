@@ -34,7 +34,7 @@ title and not its contents.
 - A person who leaves takes their private items out of everyone's sight. The
   escape hatch stays: `SuperAdminDeletesUnseenItem` and the unseen-item
   listing (`docs/specs/admin-surfaces.allium`), which shows no titles.
-- The per-caller views (`docs/architecture.md`, "Read enforcement: per-caller
+- The per-caller views (`docs/architecture.md`, "Read enforcement:
   views") and the write rules (`WritesRequireSight`, `SetEpicVisibility`,
   `MoveEpicToWorkspace`) are unchanged. A super-admin's extra powers stay
   limited to the admin actions that D1 and the hatch name.

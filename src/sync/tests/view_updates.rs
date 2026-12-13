@@ -810,21 +810,6 @@ const IGNORED_COLUMN_CASES: &[(&str, fn())] = &[
             |r| r.bookmarked_task_ids() == vec![TaskId(7)],
         );
     }),
-    ("subscription", || {
-        let row = |epic_id: i64| bindings::Subscription {
-            id: "me:3".into(),
-            epic_id,
-            subscriber: "me".into(),
-        };
-        survives_in_either_order(
-            "subscription",
-            row(3),
-            row(4),
-            |r, x| r.upsert_subscription(x),
-            |r, x| r.retire_subscription(x),
-            |r| r.subscribed_epics("me").len() == 1,
-        );
-    }),
 ];
 
 /// Tables whose decoder reads every column, or that have no decoder: there is

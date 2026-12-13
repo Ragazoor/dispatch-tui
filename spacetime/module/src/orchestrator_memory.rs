@@ -896,28 +896,20 @@ pub fn remove_epic_note(ctx: &ReducerContext, name: String, id: i64) -> Result<(
     Ok(())
 }
 
-pub fn orchestrator_log_of_held(r: &impl StoreReads, who: &str) -> Vec<OrchestratorLogEntry> {
-    held_epics_of(r, who)
-        .into_iter()
-        .flat_map(|e| r.log_of_epic(e.id))
-        .collect()
+pub fn orchestrator_log_served(r: &impl StoreReads) -> Vec<OrchestratorLogEntry> {
+    rows_about_every_epic(r, |e| r.log_of_epic(e), |l| l.id)
 }
 
-pub fn epic_notes_of_held(r: &impl StoreReads, who: &str) -> Vec<EpicNote> {
-    held_epics_of(r, who)
-        .into_iter()
-        .flat_map(|e| r.notes_of_epic(e.id))
-        .collect()
+pub fn epic_notes_served(r: &impl StoreReads) -> Vec<EpicNote> {
+    rows_about_every_epic(r, |e| r.notes_of_epic(e), |n| n.id)
 }
 
-/// The items of the held epics, and the board orchestrator's own items (no
+/// The items of every epic, and the board orchestrator's own items (no
 /// epic).
-pub fn waiting_items_of_held(r: &impl StoreReads, who: &str) -> Vec<WaitingItem> {
-    held_epics_of(r, who)
-        .into_iter()
-        .flat_map(|e| r.items_of_epic(e.id))
-        .chain(r.items_of_epic(0))
-        .collect()
+pub fn waiting_items_served(r: &impl StoreReads) -> Vec<WaitingItem> {
+    let mut items = rows_about_every_epic(r, |e| r.items_of_epic(e), |i| i.id);
+    items.extend(r.items_of_epic(0));
+    items
 }
 
 /// `orchestrators.allium: AnswersAndNotificationsBackfilled`, once on the

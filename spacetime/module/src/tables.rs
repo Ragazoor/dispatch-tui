@@ -649,14 +649,10 @@ pub(crate) const POLL_SCOPE_TASK: &str = "task";
 
 pub(crate) const POLL_SCOPE_EPIC: &str = "epic";
 
-/// One person's standing interest in one epic (`core.allium: Subscription`).
-///
-/// Still empty until Phase 4 gives it a writer; present from the start so a
-/// snapshot taken today is complete by the same definition as one taken then.
-///
-/// Subscribing to your own user board is deliberately not a row here. You can
-/// only ever subscribe to your own, so the row would exist for everyone always
-/// and carry nothing; `Task.owner` resolves it instead.
+/// A follow of an epic, from the multi-user store. Dead schema: an
+/// automigration cannot drop a table, and `seed_subscriptions` still restores
+/// it from an old dump. Nothing else reads or writes it (`core.allium`, the
+/// note where `Subscription` was).
 #[spacetimedb::table(accessor = subscriptions)]
 #[derive(Clone, Debug)]
 pub struct Subscription {

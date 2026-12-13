@@ -469,13 +469,14 @@ async fn build_previous_store(out: &Path) {
         assert!(expected.tasks.contains(&task.0), "user cannot see {task:?}");
     }
     assert!(expected.epics.contains(&epic.id.0));
+    // The views serve every row (`sync.allium: SubscribeOnceIdentityIsSettled`).
     assert!(
-        !expected.tasks.contains(&other_task.0),
-        "other's task leaked to user"
+        expected.tasks.contains(&other_task.0),
+        "user cannot see other's task"
     );
     assert!(
-        !expected.epics.contains(&other_epic.id.0),
-        "other's epic leaked to user"
+        expected.epics.contains(&other_epic.id.0),
+        "user cannot see other's epic"
     );
     drop(ob);
     drop(ub);
@@ -498,7 +499,8 @@ async fn build_previous_store(out: &Path) {
 
 /// The agreed bar: after an upgrade from the module `main` ran where this
 /// branch left it (or `main`'s current one, once merged), the same
-/// user sees exactly the same tasks and epics as before it.
+/// user still sees every task and epic they saw before it. They may see more:
+/// a store saved before rules version 111 narrowed the views by creator.
 ///
 /// Startup always publishes here, as the store's owner. On a branch that
 /// changes the module that is a migration; on one that does not, it
@@ -573,7 +575,28 @@ async fn an_upgrade_from_the_previous_store_keeps_every_task_and_epic() {
     );
 
     let seen = visible_rows(&b).await;
-    assert_eq!(seen, expected, "upgrade smoke: the user's rows changed");
+    let lost = ExpectedRows {
+        tasks: expected
+            .tasks
+            .iter()
+            .copied()
+            .filter(|t| !seen.tasks.contains(t))
+            .collect(),
+        epics: expected
+            .epics
+            .iter()
+            .copied()
+            .filter(|e| !seen.epics.contains(e))
+            .collect(),
+    };
+    assert_eq!(
+        lost,
+        ExpectedRows {
+            tasks: vec![],
+            epics: vec![]
+        },
+        "upgrade smoke: the user lost rows; saw {seen:?}"
+    );
 }
 
 /// `AbortWhenTheCliDoesNotOwnTheManagedDatabase` against a real store: the

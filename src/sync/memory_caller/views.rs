@@ -1,5 +1,5 @@
-//! The per-caller views, served from this store's rows. Mirrors the module's
-//! `views.rs` (`docs/architecture.md`: "Read enforcement: per-caller views"): the module's own
+//! The views, served from this store's rows. Mirrors the module's
+//! `views.rs` (`docs/architecture.md`: "Read enforcement: views"): the module's own
 //! view bodies run here over [`Tables`], so the double and the module cannot
 //! disagree about what each caller receives. `tests/memory_caller_conformance.rs` compares
 //! the two against a live store.
@@ -23,30 +23,20 @@ impl StoreReads for Tables {
     fn package(&self, id: i64) -> Option<module::WorkPackage> {
         self.work_packages.get(&id).cloned()
     }
-    fn subscriptions_of(&self, subscriber: &str) -> Vec<module::Subscription> {
-        keep(self.subscriptions.values().cloned(), |s| {
-            s.subscriber == subscriber
-        })
-    }
     fn epics_under(&self, parent: i64) -> Vec<module::Epic> {
         keep(self.epics.values().cloned(), |e| e.parent_epic_id == parent)
     }
-    fn epics_created_by(&self, who: &str) -> Vec<module::Epic> {
-        keep(self.epics.values().cloned(), |e| e.created_by == who)
+    fn all_epics(&self) -> Vec<module::Epic> {
+        self.epics.values().cloned().collect()
     }
     fn tasks_in_epic(&self, epic_id: i64) -> Vec<module::Task> {
         keep(self.tasks.values().cloned(), |t| t.epic_id == epic_id)
     }
-    fn tasks_owned_by(&self, who: &str) -> Vec<module::Task> {
-        keep(self.tasks.values().cloned(), |t| t.owner == who)
+    fn all_tasks(&self) -> Vec<module::Task> {
+        self.tasks.values().cloned().collect()
     }
-    fn tasks_created_by(&self, who: &str) -> Vec<module::Task> {
-        keep(self.tasks.values().cloned(), |t| t.created_by == who)
-    }
-    fn packages_created_by(&self, who: &str) -> Vec<module::WorkPackage> {
-        keep(self.work_packages.values().cloned(), |p| {
-            p.created_by == who
-        })
+    fn all_packages(&self) -> Vec<module::WorkPackage> {
+        self.work_packages.values().cloned().collect()
     }
     fn links_of_package(&self, package_id: i64) -> Vec<module::WorkPackageLink> {
         keep(self.work_package_links.values().cloned(), |l| {
@@ -205,26 +195,15 @@ impl MemoryReducerCaller {
         let t = &*self.lock();
         let ids = |v: Vec<i64>| v.into_iter().map(|i| i.to_string()).collect::<Vec<_>>();
         let mut keys = match view {
-            "own_epics" => ids(module::own_epics_of(t, who).iter().map(|e| e.id).collect()),
-            "own_tasks" => ids(module::own_tasks_of(t, who).iter().map(|e| e.id).collect()),
-            "own_packages" => ids(module::own_packages_of(t, who)
+            "own_epics" => ids(module::epics_served(t).iter().map(|e| e.id).collect()),
+            "own_tasks" => ids(module::tasks_served(t).iter().map(|e| e.id).collect()),
+            "own_packages" => ids(module::packages_served(t).iter().map(|e| e.id).collect()),
+            "visible_agents" => ids(module::agents_served(t).iter().map(|e| e.id).collect()),
+            "visible_dispatch_requests" => ids(module::dispatch_requests_served(t)
                 .iter()
                 .map(|e| e.id)
                 .collect()),
-            "covered_epics" => ids(module::covered_epics_of(t, who)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "covered_tasks" => ids(module::covered_tasks_of(t, who)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "visible_agents" => ids(module::agents_of_held(t).iter().map(|e| e.id).collect()),
-            "visible_dispatch_requests" => ids(module::dispatch_requests_of_held(t)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "visible_session_requests" => ids(module::session_requests_of_held(t)
+            "visible_session_requests" => ids(module::session_requests_served(t)
                 .iter()
                 .map(|e| e.id)
                 .collect()),
@@ -232,19 +211,19 @@ impl MemoryReducerCaller {
                 .into_iter()
                 .map(|u| u.id)
                 .collect(),
-            "visible_host_orchestrations" => ids(module::orchestrations_of_held(t, who)
+            "visible_host_orchestrations" => ids(module::orchestrations_served(t)
                 .iter()
                 .map(|o| o.id)
                 .collect()),
-            "visible_ready_marks" => ids(module::ready_marks_of_held(t, who)
+            "visible_ready_marks" => ids(module::ready_marks_served(t)
                 .iter()
                 .map(|m| m.task_id)
                 .collect()),
-            "visible_orchestrators" => ids(module::orchestrators_of_held(t, who)
+            "visible_orchestrators" => ids(module::orchestrators_served(t)
                 .iter()
                 .map(|o| o.id)
                 .collect()),
-            "visible_orchestrator_log" => ids(module::orchestrator_log_of_held(t, who)
+            "visible_orchestrator_log" => ids(module::orchestrator_log_served(t)
                 .iter()
                 .map(|e| e.id)
                 .collect()),
@@ -253,15 +232,14 @@ impl MemoryReducerCaller {
                 .map(|b| b.id)
                 .collect()),
             "visible_board_log" => ids(t.board_log_entries().iter().map(|e| e.id).collect()),
-            "visible_task_changes" => ids(module::task_changes_of_held(t, who)
+            "visible_task_changes" => ids(module::task_changes_served(t)
                 .iter()
                 .map(|c| c.id)
                 .collect()),
-            "visible_epic_notes" => ids(module::epic_notes_of_held(t, who)
-                .iter()
-                .map(|n| n.id)
-                .collect()),
-            "visible_waiting_items" => ids(module::waiting_items_of_held(t, who)
+            "visible_epic_notes" => {
+                ids(module::epic_notes_served(t).iter().map(|n| n.id).collect())
+            }
+            "visible_waiting_items" => ids(module::waiting_items_served(t)
                 .iter()
                 .map(|i| i.id)
                 .collect()),
@@ -269,39 +247,27 @@ impl MemoryReducerCaller {
                 .into_iter()
                 .map(|b| b.id)
                 .collect(),
-            "visible_task_subagents" => module::subagents_of_held(t, who)
+            "visible_task_subagents" => module::subagents_served(t)
                 .into_iter()
                 .map(|s| format!("{}/{}/{}", s.task_id, s.agent_id, s.session_id))
                 .collect(),
-            "visible_task_watchers" => ids(module::watchers_of_held(t, who)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "visible_learning_retrievals" => ids(module::retrievals_of_held(t, who)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "visible_learning_verdicts" => ids(module::verdicts_of_held(t, who)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "visible_poll_owners" => ids(module::poll_owners_visible_to(t, who)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "visible_work_package_links" => module::links_visible_to(t, who)
-                .into_iter()
-                .map(|l| l.id)
-                .collect(),
-            "visible_learnings" => ids(module::learnings_visible_to(t)
-                .iter()
-                .map(|e| e.id)
-                .collect()),
-            "own_subscriptions" => module::own_subscriptions_of(t, who)
-                .into_iter()
-                .map(|s| s.id)
-                .collect(),
-            "own_settings" => module::settings_visible_to(t)
+            "visible_task_watchers" => {
+                ids(module::watchers_served(t).iter().map(|e| e.id).collect())
+            }
+            "visible_learning_retrievals" => {
+                ids(module::retrievals_served(t).iter().map(|e| e.id).collect())
+            }
+            "visible_learning_verdicts" => {
+                ids(module::verdicts_served(t).iter().map(|e| e.id).collect())
+            }
+            "visible_poll_owners" => {
+                ids(module::poll_owners_served(t).iter().map(|e| e.id).collect())
+            }
+            "visible_work_package_links" => {
+                module::links_served(t).into_iter().map(|l| l.id).collect()
+            }
+            "visible_learnings" => ids(module::learnings_served(t).iter().map(|e| e.id).collect()),
+            "own_settings" => module::settings_served(t)
                 .into_iter()
                 .map(|s| s.id)
                 .collect(),

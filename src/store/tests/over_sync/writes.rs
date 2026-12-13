@@ -19,7 +19,7 @@ use crate::models::{
 use crate::spacetime::bindings;
 use crate::store::{
     CreateTaskRequest, EpicCrud, LearningRetrievalStore, LearningStore, RepoConfigStore,
-    SettingsStore, Store, SubscriptionStore, TaskCrud, TaskPatch, UsageStore, WorkPackageCrud,
+    SettingsStore, Store, TaskCrud, TaskPatch, UsageStore, WorkPackageCrud,
 };
 
 use crate::sync::encode;
@@ -84,8 +84,6 @@ enum Sent {
     SetVerifyCommand(String, String),
     SetDefaultWrapUpMode(String, String),
     RecordBaseBranch(String, String, String),
-    Subscribe(String, i64),
-    Unsubscribe(String, i64),
     SubagentStart(i64, String, String, String),
     SubagentStop(i64, String, String),
     SubagentClear(i64),
@@ -713,24 +711,6 @@ impl ReducerCaller for RecordingCaller {
     ) -> anyhow::Result<ReducerOutcome> {
         let last_used = encode::stamp(last_used);
         self.answer(Sent::RecordBaseBranch(repo_path, branch, last_used))
-    }
-
-    async fn subscribe_to_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> anyhow::Result<ReducerOutcome> {
-        let epic_id = epic_id.0;
-        self.answer(Sent::Subscribe(subscriber, epic_id))
-    }
-
-    async fn unsubscribe_from_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> anyhow::Result<ReducerOutcome> {
-        let epic_id = epic_id.0;
-        self.answer(Sent::Unsubscribe(subscriber, epic_id))
     }
 
     async fn save_setting(&self, key: String, value: String) -> anyhow::Result<ReducerOutcome> {

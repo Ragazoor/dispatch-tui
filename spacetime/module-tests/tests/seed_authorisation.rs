@@ -132,15 +132,6 @@ fn init_records_the_first_publisher_only() {
 // ---- V7: the module stamps who a write is for; it does not take the client's word.
 
 #[test]
-fn the_store_itself_may_subscribe_anyone() {
-    let store = Store::new();
-    let epic = store.create_epic("alice", "E");
-    store
-        .call_as_scheduler(|ctx| subscribe_to_epic(ctx, identity_of("bob"), epic))
-        .expect("operator");
-}
-
-#[test]
 fn a_created_epic_is_attributed_to_its_caller_whatever_the_row_says() {
     let store = Store::new();
     store.enrol("alice");

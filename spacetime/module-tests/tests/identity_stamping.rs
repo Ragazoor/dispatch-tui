@@ -2,24 +2,12 @@
 //! `store-split.allium: IdentitiesAreTheCallers`).
 //!
 //! A task that lands on a user board takes the CALLER as owner, and a created
-//! task is stamped `created_by = caller`; `unsubscribe_from_epic` refuses a
-//! subscriber that is not the caller and answers a missing epic as missing;
+//! task is stamped `created_by = caller`;
 //! `claim_store_owner` records a publisher only while none is recorded.
 
 use crate::common::*;
 use dispatch_spacetime_module::*;
 use spacetimedb::Table;
-
-fn subscribe(store: &Store, who: &str, epic: i64) {
-    store
-        .call(who, |ctx| subscribe_to_epic(ctx, identity_of(who), epic))
-        .expect("subscribe");
-}
-
-fn follows(store: &Store, who: &str, epic: i64) -> bool {
-    let id = subscription_id(&identity_of(who), epic);
-    store.db().subscriptions().id().find(&id).is_some()
-}
 
 #[test]
 fn an_epic_less_create_takes_the_caller_as_owner() {
@@ -125,31 +113,6 @@ fn the_store_itself_may_name_the_owner_of_a_detached_task() {
         })
         .expect("detach");
     assert_eq!(store.task(id).owner, identity_of("bob"));
-}
-
-#[test]
-fn unsubscribe_removes_the_callers_own_follow() {
-    let store = Store::new();
-    let epic = store.create_epic("alice", "E");
-    subscribe(&store, "bob", epic);
-    store
-        .call("bob", |ctx| {
-            unsubscribe_from_epic(ctx, identity_of("bob"), epic)
-        })
-        .expect("unsubscribe");
-    assert!(!follows(&store, "bob", epic));
-}
-
-#[test]
-fn unsubscribe_answers_a_missing_epic_as_missing() {
-    let store = Store::new();
-    let epic = store.create_epic("alice", "E");
-    let err = store
-        .call("carol", |ctx| {
-            unsubscribe_from_epic(ctx, identity_of("carol"), epic + 100)
-        })
-        .expect_err("no such epic");
-    assert!(err.contains("no epic"), "{err}");
 }
 
 #[test]

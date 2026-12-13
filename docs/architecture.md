@@ -91,35 +91,37 @@ Quick dispatch is the same code path as normal dispatch — a request row, provi
 
 **Command-level shortcut:** `Command::QuickDispatch` skips the `TaskMessage::Dispatch` → `Command::DispatchAgent` hop: `exec_quick_dispatch()` creates the task and writes its request in one step. The outcome comes back like every dispatch's — `TaskMessage::Dispatched` from the reactor, or the failed request row.
 
-## Read enforcement: per-caller views
+## Read enforcement: views
 
-One person uses the store (`docs/plans/2026-11-23-remove-workspaces.md`), so no row is withheld from anyone for access reasons. The views below are DELIVERY: they decide what a board receives, by follows and ownership (`sync.allium: SubscribeOnceIdentityIsSettled`). The tables behind them stay private only because changing that is a schema change.
+One person uses the store (ADR 0007), so no row is withheld for access reasons, and the views serve every row (`sync.allium: SubscribeOnceIdentityIsSettled`). The tables behind them stay private only because changing that is a schema change.
 
 <!-- allow-phantom-symbol: SpacetimeDB's own attribute, which this module deliberately does not use -->
-**Views, not row filters.** SpacetimeDB 2.12 ships row-level filters (`client_visibility_filter`) behind an unstable flag, and its own source says they are not yet enforced. So every table that holds task, epic, package, learning or setting data is private, and clients read it through per-caller views. The store's publisher identity can still read private tables with one-off SQL. The operator is the store's own identity (the database identity: scheduled calls); it reads the tables directly and is served by no view. The publisher is recognised separately, and only for the `seed_*` restore reducers (`spacetime-seed.allium: actor Operator`).
+**Views, not row filters.** SpacetimeDB 2.12 ships row-level filters (`client_visibility_filter`) behind an unstable flag, and its own source says they are not yet enforced. So every table that holds task, epic, package, learning or setting data is private, and clients read it through views. The store's publisher identity can still read private tables with one-off SQL. The operator is the store's own identity (the database identity: scheduled calls); it reads the tables directly and is served by no view. The publisher is recognised separately, and only for the `seed_*` restore reducers (`spacetime-seed.allium: actor Operator`).
 
 Four facts about views shape the build (proven on a throwaway module, `docs/plans/2026-10-28-per-caller-views-spike.md`):
 
-1. A view reads only through indexes, so every column it filters on needs a btree index, and a range read re-runs the view on every write to that table. So every read in a view is a point read, and a write to an unrelated row never re-runs it.
+1. A view reads only through indexes, and a range read re-runs the view on every write to that table. A full read is a range read over a non-unique string index.
 2. A client cannot join a view with a private table, so each board ask is its own view.
 3. A view's rows have no primary key in the generated bindings, so an update arrives as INSERT(new) then DELETE(old) with no `on_update`, and the board's apply path must not let the delete erase the updated row (`sync.allium: AViewUpdateNeverErasesTheRow`).
-4. One write re-runs every follower's view, so cost is followers × covered-view size.
+4. Removing a view migrates in place but disconnects every client, which then reconnects.
 
-**The views.** One per question the board asks, each answering for `ctx.sender()` and each a thin shell over a function in `spacetime/module/src/views.rs` that the in-memory store runs too (the module and its double run one function over two sets of tables). Rows are the table's own row type, so a card needs no second lookup.
+**The views.** One per question the board asks, each a thin shell over a function in `spacetime/module/src/views.rs` that the in-memory store runs too (the module and its double run one function over two sets of tables). Rows are the table's own row type, so a card needs no second lookup. The `own_` and `visible_` names are kept from the multi-user store.
 
-- `own_epics`, `own_tasks`, `own_packages`: what the caller created, plus the epic-less tasks they own. `own_tasks` also serves every task with a current agent or an open dispatch or session request, so unfollowing the epic of a task one dispatched does not lose the task its agent and requests name.
-- `covered_epics`: the epics the caller follows and every descendant, walked by the server at any depth. `covered_tasks`: the tasks of the covered epics.
-- Rows about a task (`agents`, `dispatch_requests`, `session_requests`, `task_subagents`, `learning_retrievals`, `learning_verdicts`): one view each, serving the rows of the tasks the board holds (own tasks and covered tasks). `unseen_tasks` and `bookmarks` are the caller's own. `task_watchers` has no writer, so its view follows the held-task rule like the rest.
+- `own_epics`, `own_tasks`, `own_packages`: every epic, task and work package, a full read of each table.
+- Rows about an epic (orchestrator switches, orchestrators, their log, notes and items) and rows about a task (`task_subagents`, `task_watchers`, `learning_retrievals`, `learning_verdicts`, `ready_marks`, `task_changes`): one view each, serving the rows of every epic or task. Agents and the dispatch, session and feed requests are full reads.
+- `own_unseen_tasks` and `own_bookmarks` serve the caller's own rows. A mark is keyed by its identity, and the store writes an unseen mark for every profile, the spacetime CLI's included.
 - `visible_poll_owners` still serves old poll claims by their scope, but no board subscribes to it: nothing claims a poll since rules version 107.
-- `work_package_links`: the links of the packages the board holds.
+- `visible_work_package_links`: the links of every package.
 - `visible_learnings`: every learning.
 - `own_settings`: every setting; a setting is found by its key (`settings.allium: SettingsAreStoredByKey`). Host rows stay readable by all; they carry no task content.
+
+The `subscriptions` table (follows) is private and served by no view: follows are gone, and a restore of an old dump still writes it.
 
 The dead `workspaces` and `memberships` tables (`spacetime-seed.allium: SharedTable`) are private and served by no view.
 
 **Private tables with no view.** `todos`, `task_shells`, `retired_feed_items` and `filter_presets` are private and served by no view: no client reads them. `dispatch_request_timeouts` and `session_request_timeouts` are private. `handed_out_agent_names` stays public: names carry no task content and every board needs the whole set. `todos` and `task_shells` have no writer; a publish that drops a table with rows is refused, so dropping them waits for a check that every live store holds none.
 
-**Usage events.** `usage_events` carries an indexed `recorded_by` column, stamped with the caller by `record_usage_event`. An event names no task, so the held-task rule cannot apply to it: an event is its recorder's alone, and a row recorded before the column existed is nobody's. Usage is served on demand, not through a view. A view is recomputed whole when its read set changes, and `record_usage_event` fires on every keybinding, hook and dispatch, so a view would re-run over a person's whole history (up to the 100,000-row cap) on every event. The `own_usage_summary` procedure runs when `usage_read` asks: it reads the caller's rows through the `recorded_by` index, applies the filters and returns grouped counts. The board holds no usage rows.
+**Usage events.** `usage_events` carries an indexed `recorded_by` column, stamped with the caller by `record_usage_event`. An event names no task: an event is its recorder's alone, and a row recorded before the column existed is nobody's. Usage is served on demand, not through a view. A view is recomputed whole when its read set changes, and `record_usage_event` fires on every keybinding, hook and dispatch, so a view would re-run over a person's whole history (up to the 100,000-row cap) on every event. The `own_usage_summary` procedure runs when `usage_read` asks: it reads the caller's rows through the `recorded_by` index, applies the filters and returns grouped counts. The board holds no usage rows.
 
 **Delete pre-check.** The one other on-demand read is `check_deletable`, a read-only procedure that runs the delete reducers' own validation (every task done, a subtree no deeper than the limit) over one snapshot. The board calls it before any teardown, because its own rows are a subscription replica and a task reopened on another board may not have reached it yet. A failed call refuses the delete.
 

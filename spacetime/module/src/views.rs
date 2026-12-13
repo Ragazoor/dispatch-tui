@@ -1,23 +1,24 @@
-//! The per-caller views (`docs/architecture.md`: "Read enforcement: per-caller views").
+//! The views (`docs/architecture.md`: "Read enforcement: views").
 //!
-//! Each view answers one question the board asks, for `ctx.sender()`, and is a
+//! Each view answers one question the board asks, and is a
 //! thin shell over a function here that is generic over [`StoreReads`]. The
 //! module runs it over a [`ViewContext`], the reducers run the predicates it is
 //! built from over a [`ReducerContext`], and the in-memory store runs the same
 //! function over its own rows (`src/sync/memory_caller/views.rs`), so the
 //! module and its double cannot disagree about who sees what.
 //!
-//! The views narrow by follows and ownership only (`sync.allium`): that is
-//! delivery, what a board receives, not access. One person uses the store.
+//! One person uses the store (ADR 0007), so every view serves every row but
+//! `own_unseen_tasks` and `own_bookmarks`, which serve the caller's own
+//! (`sync.allium: SubscribeOnceIdentityIsSettled`). The `own_` and
+//! `visible_` names are kept from the multi-user store.
 //!
-//! Every read is a point read on a btree index, but for the full reads
-//! (`EVERY_KEY`): `visible_learnings`, `visible_agents`, the three request
-//! views, the two board orchestrator views, `own_settings`, and `own_tasks` through
-//! [`hosted_tasks_of`]. A view handle has no `.iter()`, and a range read counts
-//! as a full scan, so it re-runs the view on every write to that table
-//! (`docs/plans/2026-10-28-per-caller-views-spike.md`). A full read needs a
-//! non-unique string btree index: a unique column offers `find` only, and
-//! SpacetimeDB makes an explicit index on a unique column unique too.
+//! The tasks, epics, packages, agents, requests, learnings, settings and board
+//! orchestrator rows are full reads (`EVERY_KEY`); the rows about an epic or
+//! a task are point reads per epic or task. A view handle has no `.iter()`,
+//! and a range read counts as a full scan, so it re-runs the view on every
+//! write to that table. A full read needs a non-unique string btree index: a
+//! unique column offers `find` only, and SpacetimeDB makes an explicit index
+//! on a unique column unique too.
 //!
 //! The operator (the publisher identity) is not served by views: it reads the
 //! tables directly.
@@ -39,13 +40,11 @@ pub trait StoreReads {
     fn epic(&self, id: i64) -> Option<Epic>;
     fn task(&self, id: i64) -> Option<Task>;
     fn package(&self, id: i64) -> Option<WorkPackage>;
-    fn subscriptions_of(&self, subscriber: &str) -> Vec<Subscription>;
     fn epics_under(&self, parent: i64) -> Vec<Epic>;
-    fn epics_created_by(&self, who: &str) -> Vec<Epic>;
+    fn all_epics(&self) -> Vec<Epic>;
     fn tasks_in_epic(&self, epic_id: i64) -> Vec<Task>;
-    fn tasks_owned_by(&self, who: &str) -> Vec<Task>;
-    fn tasks_created_by(&self, who: &str) -> Vec<Task>;
-    fn packages_created_by(&self, who: &str) -> Vec<WorkPackage>;
+    fn all_tasks(&self) -> Vec<Task>;
+    fn all_packages(&self) -> Vec<WorkPackage>;
     fn links_of_package(&self, package_id: i64) -> Vec<WorkPackageLink>;
     fn agents_of(&self, task_id: i64) -> Vec<Agent>;
     fn dispatch_requests_of(&self, task_id: i64) -> Vec<DispatchRequest>;
@@ -111,41 +110,23 @@ macro_rules! impl_store_reads {
             fn package(&self, id: i64) -> Option<WorkPackage> {
                 self.db.work_packages().id().find(id)
             }
-            fn subscriptions_of(&self, subscriber: &str) -> Vec<Subscription> {
-                self.db
-                    .subscriptions()
-                    .subscriber()
-                    .filter(&subscriber.to_string())
-                    .collect()
-            }
             fn epics_under(&self, parent: i64) -> Vec<Epic> {
                 self.db.epics().parent_epic_id().filter(&parent).collect()
             }
-            fn epics_created_by(&self, who: &str) -> Vec<Epic> {
-                self.db
-                    .epics()
-                    .created_by()
-                    .filter(&who.to_string())
-                    .collect()
+            fn all_epics(&self) -> Vec<Epic> {
+                self.db.epics().created_by().filter(EVERY_KEY).collect()
             }
             fn tasks_in_epic(&self, epic_id: i64) -> Vec<Task> {
                 self.db.tasks().epic_id().filter(&epic_id).collect()
             }
-            fn tasks_owned_by(&self, who: &str) -> Vec<Task> {
-                self.db.tasks().owner().filter(&who.to_string()).collect()
+            fn all_tasks(&self) -> Vec<Task> {
+                self.db.tasks().created_by().filter(EVERY_KEY).collect()
             }
-            fn tasks_created_by(&self, who: &str) -> Vec<Task> {
-                self.db
-                    .tasks()
-                    .created_by()
-                    .filter(&who.to_string())
-                    .collect()
-            }
-            fn packages_created_by(&self, who: &str) -> Vec<WorkPackage> {
+            fn all_packages(&self) -> Vec<WorkPackage> {
                 self.db
                     .work_packages()
                     .created_by()
-                    .filter(&who.to_string())
+                    .filter(EVERY_KEY)
                     .collect()
             }
             fn links_of_package(&self, package_id: i64) -> Vec<WorkPackageLink> {
@@ -331,174 +312,86 @@ fn dedup_by<T, K: Ord>(rows: impl IntoIterator<Item = T>, key: impl Fn(&T) -> K)
         .collect()
 }
 
-/// `own_epics`: what the caller created.
-pub fn own_epics_of(r: &impl StoreReads, who: &str) -> Vec<Epic> {
-    r.epics_created_by(who)
+/// `own_epics`: every epic.
+pub fn epics_served(r: &impl StoreReads) -> Vec<Epic> {
+    dedup_by(r.all_epics(), |e| e.id)
 }
 
-/// `own_tasks`: what the caller created, the epic-less tasks they own, and
-/// the tasks that run ([`hosted_tasks_of`]).
-pub fn own_tasks_of(r: &impl StoreReads, who: &str) -> Vec<Task> {
-    dedup_by(
-        r.tasks_created_by(who)
-            .into_iter()
-            .chain(r.tasks_owned_by(who))
-            .chain(hosted_tasks_of(r)),
-        |t| t.id,
-    )
+/// `own_tasks`: every task.
+pub fn tasks_served(r: &impl StoreReads) -> Vec<Task> {
+    dedup_by(r.all_tasks(), |t| t.id)
 }
 
-/// `own_packages`: what the caller created.
-pub fn own_packages_of(r: &impl StoreReads, who: &str) -> Vec<WorkPackage> {
-    r.packages_created_by(who)
+/// `own_packages`: every work package.
+pub fn packages_served(r: &impl StoreReads) -> Vec<WorkPackage> {
+    dedup_by(r.all_packages(), |p| p.id)
 }
 
-/// `own_subscriptions`: the caller's own follows of epics that still exist.
-pub fn own_subscriptions_of(r: &impl StoreReads, who: &str) -> Vec<Subscription> {
-    r.subscriptions_of(who)
-        .into_iter()
-        .filter(|s| r.epic(s.epic_id).is_some())
-        .collect()
-}
-
-/// `covered_epics`: the epics the caller follows and every descendant, at any
-/// depth.
-pub fn covered_epics_of(r: &impl StoreReads, who: &str) -> Vec<Epic> {
-    let mut covered: BTreeMap<i64, Epic> = BTreeMap::new();
-    let mut pending: Vec<Epic> = r
-        .subscriptions_of(who)
-        .iter()
-        .filter_map(|s| r.epic(s.epic_id))
-        .collect();
-    while let Some(epic) = pending.pop() {
-        let id = epic.id;
-        if covered.insert(id, epic).is_some() {
-            continue;
-        }
-        pending.extend(
-            r.epics_under(id)
-                .into_iter()
-                .filter(|child| !covered.contains_key(&child.id)),
-        );
-    }
-    covered.into_values().collect()
-}
-
-/// `covered_tasks`: the tasks of the covered epics.
-pub fn covered_tasks_of(r: &impl StoreReads, who: &str) -> Vec<Task> {
-    dedup_by(
-        covered_epics_of(r, who)
-            .iter()
-            .flat_map(|e| r.tasks_in_epic(e.id)),
-        |t| t.id,
-    )
-}
-
-/// The epics the board holds: the caller's own and the covered ones. One
-/// person uses the store, so this narrows by delivery, not by access.
-pub fn held_epics_of(r: &impl StoreReads, who: &str) -> Vec<Epic> {
-    dedup_by(
-        own_epics_of(r, who)
-            .into_iter()
-            .chain(covered_epics_of(r, who)),
-        |e| e.id,
-    )
-}
-
-/// The tasks the board holds: the caller's own and the covered ones (and, by
-/// [`own_tasks_of`], the ones run on their hosts). The rows about a task are
-/// served for these, never for a wider set.
-pub fn held_tasks_of(r: &impl StoreReads, who: &str) -> Vec<Task> {
-    dedup_by(
-        own_tasks_of(r, who)
-            .into_iter()
-            .chain(covered_tasks_of(r, who)),
-        |t| t.id,
-    )
-}
-
-/// The tasks with a current agent, or an open dispatch or session request,
-/// whatever host the row names.
-///
-/// The board serves the requests and agents of every task, and acts on the
-/// task they name. A task in an epic nobody follows still needs `get_task` to
-/// answer while its agent runs: otherwise the wrap-up's rebase fails as "task
-/// deleted" and the agent's subagent rows leave the tree.
-pub fn hosted_tasks_of(r: &impl StoreReads) -> Vec<Task> {
-    let task_ids: Vec<i64> = r
-        .all_agents()
-        .into_iter()
-        .filter(|a| a.state == AGENT_CURRENT)
-        .map(|a| a.task_id)
-        .chain(
-            r.all_dispatch_requests()
-                .into_iter()
-                .filter(|d| dispatch_request_is_open(&d.state))
-                .map(|d| d.task_id),
-        )
-        .chain(
-            r.all_session_requests()
-                .into_iter()
-                .filter(|s| session_request_is_open(&s.state))
-                .map(|s| s.task_id),
-        )
-        .collect();
-    dedup_by(task_ids.into_iter().filter_map(|id| r.task(id)), |t| t.id)
-}
-
-/// Rows about a task, one read per held task, ordered by `key`.
-fn rows_about_held_tasks<T, K: Ord>(
+/// Rows about a task, one read per task, ordered by `key`.
+fn rows_about_every_task<T, K: Ord>(
     r: &impl StoreReads,
-    who: &str,
     rows_of: impl Fn(i64) -> Vec<T>,
     key: impl Fn(&T) -> K,
 ) -> Vec<T> {
-    dedup_by(
-        held_tasks_of(r, who).iter().flat_map(|t| rows_of(t.id)),
-        key,
-    )
+    dedup_by(r.all_tasks().iter().flat_map(|t| rows_of(t.id)), key)
 }
 
-/// Every agent: one board serves the store, so none is withheld by host.
-pub fn agents_of_held(r: &impl StoreReads) -> Vec<Agent> {
+/// Rows about an epic, one read per epic, ordered by `key`.
+pub(crate) fn rows_about_every_epic<T, K: Ord>(
+    r: &impl StoreReads,
+    rows_of: impl Fn(i64) -> Vec<T>,
+    key: impl Fn(&T) -> K,
+) -> Vec<T> {
+    dedup_by(r.all_epics().iter().flat_map(|e| rows_of(e.id)), key)
+}
+
+/// Every agent, whatever host it names.
+pub fn agents_served(r: &impl StoreReads) -> Vec<Agent> {
     r.all_agents()
 }
 
 /// Every dispatch request, whatever host it names.
-pub fn dispatch_requests_of_held(r: &impl StoreReads) -> Vec<DispatchRequest> {
+pub fn dispatch_requests_served(r: &impl StoreReads) -> Vec<DispatchRequest> {
     r.all_dispatch_requests()
 }
 
 /// Every session request, whatever host it names.
-pub fn session_requests_of_held(r: &impl StoreReads) -> Vec<SessionRequest> {
+pub fn session_requests_served(r: &impl StoreReads) -> Vec<SessionRequest> {
     r.all_session_requests()
 }
 
 /// Every feed request, whatever host it names.
-pub fn feed_requests_of_owner(r: &impl StoreReads) -> Vec<FeedRequest> {
+pub fn feed_requests_served(r: &impl StoreReads) -> Vec<FeedRequest> {
     r.all_feed_requests()
 }
 
-pub fn subagents_of_held(r: &impl StoreReads, who: &str) -> Vec<TaskSubagent> {
+pub fn subagents_served(r: &impl StoreReads) -> Vec<TaskSubagent> {
     // No primary key: a row is the (task, agent, session) it names.
-    rows_about_held_tasks(
+    rows_about_every_task(
         r,
-        who,
         |t| r.subagents_of(t),
         |s| (s.task_id, s.agent_id.clone(), s.session_id.clone()),
     )
 }
 
-pub fn watchers_of_held(r: &impl StoreReads, who: &str) -> Vec<TaskWatcher> {
-    rows_about_held_tasks(r, who, |t| r.watchers_of(t), |w| w.id)
+pub fn watchers_served(r: &impl StoreReads) -> Vec<TaskWatcher> {
+    rows_about_every_task(r, |t| r.watchers_of(t), |w| w.id)
 }
 
-pub fn retrievals_of_held(r: &impl StoreReads, who: &str) -> Vec<LearningRetrieval> {
-    rows_about_held_tasks(r, who, |t| r.retrievals_of(t), |l| l.id)
+pub fn retrievals_served(r: &impl StoreReads) -> Vec<LearningRetrieval> {
+    rows_about_every_task(r, |t| r.retrievals_of(t), |l| l.id)
 }
 
-pub fn verdicts_of_held(r: &impl StoreReads, who: &str) -> Vec<LearningVerdict> {
-    rows_about_held_tasks(r, who, |t| r.verdicts_of(t), |l| l.id)
+pub fn verdicts_served(r: &impl StoreReads) -> Vec<LearningVerdict> {
+    rows_about_every_task(r, |t| r.verdicts_of(t), |l| l.id)
+}
+
+pub fn task_changes_served(r: &impl StoreReads) -> Vec<TaskChange> {
+    rows_about_every_task(r, |t| r.changes_of_task(t), |c| c.id)
+}
+
+pub fn ready_marks_served(r: &impl StoreReads) -> Vec<ReadyMark> {
+    rows_about_every_task(r, |t| r.ready_mark_of(t).into_iter().collect(), |m| m.task_id)
 }
 
 /// `own_bookmarks`: the caller's own bookmarks, on tasks that still exist
@@ -513,6 +406,8 @@ pub fn own_bookmarks_of(r: &impl StoreReads, who: &str) -> Vec<Bookmark> {
 }
 
 /// `own_unseen_tasks`: the caller's own marks, on tasks that still exist.
+/// A mark is keyed by its identity, and the store writes one for every
+/// profile, the spacetime CLI's included.
 pub fn own_unseen_of(r: &impl StoreReads, who: &str) -> Vec<UnseenTask> {
     dedup_by(
         r.unseen_of(who)
@@ -522,40 +417,39 @@ pub fn own_unseen_of(r: &impl StoreReads, who: &str) -> Vec<UnseenTask> {
     )
 }
 
-/// `visible_poll_owners`: a claim follows its scope. An epic-scoped row is
-/// served while the caller holds the epic, a task-scoped one the task.
-pub fn poll_owners_visible_to(r: &impl StoreReads, who: &str) -> Vec<PollOwner> {
-    let epic_rows = held_epics_of(r, who)
+/// `visible_poll_owners`: every claim whose scope still exists, an
+/// epic-scoped row by its epic and a task-scoped one by its task.
+pub fn poll_owners_served(r: &impl StoreReads) -> Vec<PollOwner> {
+    let epic_rows = r
+        .all_epics()
         .into_iter()
         .flat_map(|e| r.poll_owners_of(e.id))
         .filter(|p| p.scope == POLL_SCOPE_EPIC);
-    let task_rows = held_tasks_of(r, who)
+    let task_rows = r
+        .all_tasks()
         .into_iter()
         .flat_map(|t| r.poll_owners_of(t.id))
         .filter(|p| p.scope == POLL_SCOPE_TASK);
     dedup_by(epic_rows.chain(task_rows), |p| p.id)
 }
 
-/// `visible_work_package_links`: the links of the packages the caller holds,
-/// which are the ones they created.
-pub fn links_visible_to(r: &impl StoreReads, who: &str) -> Vec<WorkPackageLink> {
+/// `visible_work_package_links`: the links of every package.
+pub fn links_served(r: &impl StoreReads) -> Vec<WorkPackageLink> {
     dedup_by(
-        own_packages_of(r, who)
+        r.all_packages()
             .iter()
             .flat_map(|p| r.links_of_package(p.id)),
         |l| l.id.clone(),
     )
 }
 
-/// `visible_learnings`: every learning. One person uses the store, so none is
-/// withheld; a full read is the accepted cost.
-pub fn learnings_visible_to(r: &impl StoreReads) -> Vec<Learning> {
+/// `visible_learnings`: every learning.
+pub fn learnings_served(r: &impl StoreReads) -> Vec<Learning> {
     r.all_learnings()
 }
 
 /// `own_settings`: every setting (`settings.allium: SettingsAreStoredByKey`).
-/// The table is a handful of rows, so a full read is the accepted cost.
-pub fn settings_visible_to(r: &impl StoreReads) -> Vec<Setting> {
+pub fn settings_served(r: &impl StoreReads) -> Vec<Setting> {
     r.all_settings()
 }
 
@@ -586,7 +480,7 @@ pub struct UsageSummaryRow {
 /// so the held-task rule cannot apply; the caller sees their own.
 ///
 /// Served on demand, never as a view: a view over usage is recomputed whole on
-/// every recorded event (`docs/architecture.md`, "Read enforcement: per-caller views").
+/// every recorded event (`docs/architecture.md`, "Read enforcement: views").
 pub fn usage_summary_for(
     r: &impl StoreReads,
     who: &str,
@@ -712,42 +606,32 @@ fn sender(ctx: &ViewContext) -> String {
 
 #[spacetimedb::view(accessor = own_epics, public)]
 fn own_epics(ctx: &ViewContext) -> Vec<Epic> {
-    own_epics_of(ctx, &sender(ctx))
+    epics_served(ctx)
 }
 
 #[spacetimedb::view(accessor = own_tasks, public)]
 fn own_tasks(ctx: &ViewContext) -> Vec<Task> {
-    own_tasks_of(ctx, &sender(ctx))
+    tasks_served(ctx)
 }
 
 #[spacetimedb::view(accessor = own_packages, public)]
 fn own_packages(ctx: &ViewContext) -> Vec<WorkPackage> {
-    own_packages_of(ctx, &sender(ctx))
-}
-
-#[spacetimedb::view(accessor = covered_epics, public)]
-fn covered_epics(ctx: &ViewContext) -> Vec<Epic> {
-    covered_epics_of(ctx, &sender(ctx))
-}
-
-#[spacetimedb::view(accessor = covered_tasks, public)]
-fn covered_tasks(ctx: &ViewContext) -> Vec<Task> {
-    covered_tasks_of(ctx, &sender(ctx))
+    packages_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_host_orchestrations, public)]
 fn visible_host_orchestrations(ctx: &ViewContext) -> Vec<HostOrchestration> {
-    orchestrations_of_held(ctx, &sender(ctx))
+    orchestrations_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_orchestrators, public)]
 fn visible_orchestrators(ctx: &ViewContext) -> Vec<Orchestrator> {
-    orchestrators_of_held(ctx, &sender(ctx))
+    orchestrators_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_orchestrator_log, public)]
 fn visible_orchestrator_log(ctx: &ViewContext) -> Vec<OrchestratorLogEntry> {
-    orchestrator_log_of_held(ctx, &sender(ctx))
+    orchestrator_log_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_board_orchestrators, public)]
@@ -762,47 +646,42 @@ fn visible_board_log(ctx: &ViewContext) -> Vec<BoardLogEntry> {
 
 #[spacetimedb::view(accessor = visible_epic_notes, public)]
 fn visible_epic_notes(ctx: &ViewContext) -> Vec<EpicNote> {
-    epic_notes_of_held(ctx, &sender(ctx))
+    epic_notes_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_waiting_items, public)]
 fn visible_waiting_items(ctx: &ViewContext) -> Vec<WaitingItem> {
-    waiting_items_of_held(ctx, &sender(ctx))
+    waiting_items_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_ready_marks, public)]
 fn visible_ready_marks(ctx: &ViewContext) -> Vec<ReadyMark> {
-    ready_marks_of_held(ctx, &sender(ctx))
+    ready_marks_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_task_changes, public)]
 fn visible_task_changes(ctx: &ViewContext) -> Vec<TaskChange> {
-    task_changes_of_held(ctx, &sender(ctx))
+    task_changes_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_agents, public)]
 fn visible_agents(ctx: &ViewContext) -> Vec<Agent> {
-    agents_of_held(ctx)
+    agents_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_dispatch_requests, public)]
 fn visible_dispatch_requests(ctx: &ViewContext) -> Vec<DispatchRequest> {
-    dispatch_requests_of_held(ctx)
+    dispatch_requests_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_session_requests, public)]
 fn visible_session_requests(ctx: &ViewContext) -> Vec<SessionRequest> {
-    session_requests_of_held(ctx)
+    session_requests_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_feed_requests, public)]
 fn visible_feed_requests(ctx: &ViewContext) -> Vec<FeedRequest> {
-    feed_requests_of_owner(ctx)
-}
-
-#[spacetimedb::view(accessor = own_subscriptions, public)]
-fn own_subscriptions(ctx: &ViewContext) -> Vec<Subscription> {
-    own_subscriptions_of(ctx, &sender(ctx))
+    feed_requests_served(ctx)
 }
 
 #[spacetimedb::view(accessor = own_unseen_tasks, public)]
@@ -817,40 +696,40 @@ fn own_bookmarks(ctx: &ViewContext) -> Vec<Bookmark> {
 
 #[spacetimedb::view(accessor = visible_task_subagents, public)]
 fn visible_task_subagents(ctx: &ViewContext) -> Vec<TaskSubagent> {
-    subagents_of_held(ctx, &sender(ctx))
+    subagents_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_task_watchers, public)]
 fn visible_task_watchers(ctx: &ViewContext) -> Vec<TaskWatcher> {
-    watchers_of_held(ctx, &sender(ctx))
+    watchers_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_learning_retrievals, public)]
 fn visible_learning_retrievals(ctx: &ViewContext) -> Vec<LearningRetrieval> {
-    retrievals_of_held(ctx, &sender(ctx))
+    retrievals_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_learning_verdicts, public)]
 fn visible_learning_verdicts(ctx: &ViewContext) -> Vec<LearningVerdict> {
-    verdicts_of_held(ctx, &sender(ctx))
+    verdicts_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_poll_owners, public)]
 fn visible_poll_owners(ctx: &ViewContext) -> Vec<PollOwner> {
-    poll_owners_visible_to(ctx, &sender(ctx))
+    poll_owners_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_work_package_links, public)]
 fn visible_work_package_links(ctx: &ViewContext) -> Vec<WorkPackageLink> {
-    links_visible_to(ctx, &sender(ctx))
+    links_served(ctx)
 }
 
 #[spacetimedb::view(accessor = visible_learnings, public)]
 fn visible_learnings(ctx: &ViewContext) -> Vec<Learning> {
-    learnings_visible_to(ctx)
+    learnings_served(ctx)
 }
 
 #[spacetimedb::view(accessor = own_settings, public)]
 fn own_settings(ctx: &ViewContext) -> Vec<Setting> {
-    settings_visible_to(ctx)
+    settings_served(ctx)
 }

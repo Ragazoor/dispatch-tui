@@ -1,4 +1,4 @@
-//! Agent session state: subagents, hooks, poll ownership and subscriptions.
+//! Agent session state: subagents, hooks and poll ownership.
 
 use super::*;
 
@@ -23,8 +23,7 @@ pub(crate) fn delete_agent_state_for(ctx: &ReducerContext, task_id: i64) {
     ctx.db.task_subagents().task_id().delete(&task_id);
 }
 
-// -- Subscriptions ----------------------------------------------------------
-
+// -- Subagents ---------------------------------------------------------------
 //
 // The denormalised counters (`live_subagents`, `stop_pending`) and the
 // `task_subagents` table that backs them. See `docs/specs/

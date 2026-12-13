@@ -82,7 +82,5 @@ pub use rows::{
     ROWS_NOT_COMPLETE,
 };
 pub use sdk_connector::{SdkReducerCaller, SpacetimeSdkConnector};
-pub use session::{
-    HostStore, IdentityCredentialStore, StepOutcome, SubscriptionStore, SyncSession, SyncStore,
-};
+pub use session::{HostStore, IdentityCredentialStore, StepOutcome, SyncSession, SyncStore};
 pub use writes::{NotConnected, ReducerCaller, ReducerOutcome, SettledIdentity, WriterIdentity};

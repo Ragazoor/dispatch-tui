@@ -14,7 +14,6 @@
 //! reading a clock: a twenty-minute outage is then something a test states
 //! rather than something it waits out.
 
-use crate::models::EpicId;
 use anyhow::Result;
 use std::sync::Arc;
 use std::time::Instant;
@@ -84,37 +83,6 @@ pub trait IdentityCredentialStore: Send + Sync {
 }
 
 // ---------------------------------------------------------------------------
-// SubscriptionStore — the `subscriptions` shared table
-// ---------------------------------------------------------------------------
-
-/// Which epics a person follows (`SharedTable::Subscriptions`) — see
-/// `store::TaskStore`.
-///
-/// A subscription belongs to the PERSON, not the machine, which is why every
-/// method here takes a subscriber rather than reading the local host: following
-/// an epic on the desktop is already true on the laptop.
-///
-/// There is deliberately no method for subscribing to a user board. Your own
-/// needs no row — the identity implies it — and somebody else's is theirs. The
-/// absence is the enforcement: an operation that could be called and refused
-/// would be an operation whose refusal could be got wrong. See
-/// `docs/specs/sync.allium` (SubscribeToEpic) and `core/Subscription`.
-#[async_trait::async_trait]
-pub trait SubscriptionStore: Send + Sync {
-    /// The epic ids `subscriber` follows, ascending.
-    async fn subscribed_epics(&self, subscriber: &str) -> Result<Vec<EpicId>>;
-
-    /// Follow `epic_id`. Idempotent: subscribing twice is subscribing.
-    async fn subscribe_to_epic(&self, subscriber: &str, epic_id: EpicId) -> Result<()>;
-
-    /// Stop following `epic_id`. Returns whether a subscription was actually
-    /// removed, so a caller can refuse an unsubscribe from something
-    /// unfollowed — the asymmetry with `subscribe_to_epic` is deliberate and
-    /// `sync.allium: UnsubscribeFromEpic` says why.
-    async fn unsubscribe_from_epic(&self, subscriber: &str, epic_id: EpicId) -> Result<bool>;
-}
-
-// ---------------------------------------------------------------------------
 // SyncStore — the three together
 // ---------------------------------------------------------------------------
 
@@ -129,9 +97,9 @@ pub trait SubscriptionStore: Send + Sync {
 /// rather than an oversight: the subscriptions are shared rows, while the
 /// identity and the credential that proves it are this install's own and must
 /// never reach a store other people can read.
-pub trait SyncStore: HostStore + SubscriptionStore + IdentityCredentialStore {}
+pub trait SyncStore: HostStore + IdentityCredentialStore {}
 
-impl<T: HostStore + SubscriptionStore + IdentityCredentialStore> SyncStore for T {}
+impl<T: HostStore + IdentityCredentialStore> SyncStore for T {}
 
 /// What one [`SyncSession::step`] did, for a caller that wants to log or
 /// render it.

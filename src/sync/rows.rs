@@ -157,16 +157,8 @@ struct Rows {
     learning_retrievals: BTreeMap<i64, LearningRetrieval>,
     /// The raw rows behind `learning_retrievals`, for `retire_learning_retrieval`.
     raw_learning_retrievals: BTreeMap<i64, bindings::LearningRetrieval>,
-    /// The tables the store's task, subscription and settings reads need
-    /// beyond the ones above (task #4916). None carries a sentinel, an enum or a timestamp a reader
-    /// interprets, so they are held as the store sends them.
-    ///
-    /// `settings` arrives already scoped to this host by the subscription's
-    /// `WHERE host = …`, so nothing here filters by host.
-    subscriptions: BTreeMap<String, bindings::Subscription>,
-    /// `core.allium: UnseenTask`. Arrive scoped to this person by the
-    /// subscription's `WHERE subscriber = …`, so nothing here filters by
-    /// subscriber.
+    /// `core.allium: UnseenTask`. The `own_unseen_tasks` view serves this
+    /// person's own, so nothing here filters by subscriber.
     unseen_tasks: BTreeMap<String, bindings::UnseenTask>,
     /// `core.allium: Bookmark`. Arrive scoped to this person by the
     /// `own_bookmarks` view, so nothing here filters by subscriber.
@@ -441,7 +433,6 @@ impl Rows {
             && self.raw_learnings.is_empty()
             && self.learning_retrievals.is_empty()
             && self.raw_learning_retrievals.is_empty()
-            && self.subscriptions.is_empty()
             && self.unseen_tasks.is_empty()
             && self.bookmarks.is_empty()
             && self.epic_orchestrations.is_empty()
@@ -620,7 +611,7 @@ impl SharedRows {
         });
     }
 
-    /// A task row left a per-caller view: remove it, unless the row held now is
+    /// A task row left a view: remove it, unless the row held now is
     /// no longer the one that left.
     ///
     /// A view's rows have no primary key in the bindings, so an update arrives
@@ -641,7 +632,7 @@ impl SharedRows {
         self.write(|rows| retire_raw(&mut rows.raw_tasks, &mut rows.tasks, &old.id, old));
     }
 
-    /// An epic row left a per-caller view. As [`Self::retire_task`].
+    /// An epic row left a view. As [`Self::retire_task`].
     pub fn retire_epic(&self, old: &bindings::Epic) {
         if decode::epic(old).is_err() {
             self.write(|rows| rows.retire_unreadable(row_kind::EPIC, old.id, old));
@@ -774,21 +765,6 @@ impl SharedRows {
             rows.raw_learning_retrievals.remove(&id);
             rows.learning_retrievals.remove(&id).is_some() || unmarked
         });
-    }
-
-    pub fn upsert_subscription(&self, row: &bindings::Subscription) {
-        self.write(|rows| {
-            rows.subscriptions.insert(row.id.clone(), row.clone());
-            true
-        });
-    }
-
-    pub fn remove_subscription(&self, id: String) {
-        self.write(|rows| rows.subscriptions.remove(&id).is_some());
-    }
-
-    pub fn retire_subscription(&self, old: &bindings::Subscription) {
-        self.write(|rows| remove_if_held(&mut rows.subscriptions, &old.id, old));
     }
 
     pub fn upsert_unseen_task(&self, row: &bindings::UnseenTask) {
@@ -1350,7 +1326,7 @@ impl SharedRows {
         });
     }
 
-    // -- Rows that left a per-caller view ---------------------------------
+    // -- Rows that left a view -------------------------------------------
     //
     // A view's rows have no primary key in the bindings, so an update arrives
     // as INSERT(new) then DELETE(old) with the same id, in an order that is not
@@ -1964,20 +1940,6 @@ impl SharedRows {
                 }
             }
             pairs
-        })
-    }
-
-    /// `subscriber`'s followed epic ids, ascending — `ORDER BY epic_id`.
-    pub fn subscribed_epics(&self, subscriber: &str) -> Vec<EpicId> {
-        self.read(|rows| {
-            let mut ids: Vec<EpicId> = rows
-                .subscriptions
-                .values()
-                .filter(|s| s.subscriber == subscriber)
-                .map(|s| EpicId(s.epic_id))
-                .collect();
-            ids.sort_unstable();
-            ids
         })
     }
 

@@ -240,7 +240,7 @@ const COLD_START_CEILING: Duration = Duration::from_secs(10);
 /// and the wake-up but not that the SDK ever calls it. This one closes that
 /// gap: the row is written through the CLI — a different process, standing in
 /// for a teammate's board — and the only thing connecting the two is the
-/// subscription. The board follows the epic, so `covered_epics` serves it (`docs/architecture.md`, "Read enforcement: per-caller views").
+/// subscription. `own_epics` serves every epic (`docs/architecture.md`, "Read enforcement: views").
 #[test]
 fn a_row_written_elsewhere_arrives_through_the_subscription() {
     if !spacetime_available_or_skip() {
@@ -261,7 +261,6 @@ fn a_row_written_elsewhere_arrives_through_the_subscription() {
             .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
-        follow(&instance, &accepted.identity, 1);
 
         assert!(
             rows.epics().is_empty(),
@@ -308,11 +307,10 @@ fn subscribe_returns_with_every_initial_row_in_shared_rows() {
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
-        follow(&instance, &accepted.identity, 1);
         call_ok(
             &instance,
             "seed_epics",
-            serde_json::json!([shared_epic(1, "Followed", 0)]),
+            serde_json::json!([shared_epic(1, "Seeded", 0)]),
         );
         let ids: Vec<i64> = (1..=TASKS).collect();
         for chunk in ids.chunks(100) {
@@ -328,7 +326,7 @@ fn subscribe_returns_with_every_initial_row_in_shared_rows() {
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 
-        assert_eq!(rows.epics().len(), 1, "the followed epic, read at once");
+        assert_eq!(rows.epics().len(), 1, "the epic, read at once");
         assert_eq!(
             rows.tasks().len(),
             TASKS as usize,
@@ -337,17 +335,14 @@ fn subscribe_returns_with_every_initial_row_in_shared_rows() {
     });
 }
 
-/// **Task #4927**: following an epic brings its whole sub-epic tree, at any
-/// depth, and keeps bringing it as the tree grows.
-///
-/// The store walks the tree (`covered_epics`, `docs/architecture.md` "Read
-/// enforcement: per-caller views"); the board only follows 1. Two sub-epic
-/// levels exist before the board subscribes, which proves the walk on a cold
-/// start; a third
-/// level and a task inside it are written by another process once the board is
-/// up, which proves it live.
+/// Every epic arrives, at any depth and whoever wrote it, and keeps arriving
+/// as the tree grows (`own_epics` serves every epic, `sync.allium:
+/// SubscribeOnceIdentityIsSettled`). Two sub-epic levels and a second root
+/// exist before the board subscribes, which proves the cold start; a third
+/// level and a task inside it are written by another process once the board
+/// is up, which proves it live.
 #[test]
-fn a_followed_epics_whole_sub_epic_tree_arrives_live() {
+fn every_epic_at_any_depth_arrives_live() {
     if !spacetime_available_or_skip() {
         return;
     }
@@ -362,15 +357,14 @@ fn a_followed_epics_whole_sub_epic_tree_arrives_live() {
             .connect(&instance.host(), None)
             .await
             .unwrap_or_else(|e| panic!("connect: {e}"));
-        follow(&instance, &accepted.identity, 1);
         call_ok(
             &instance,
             "seed_epics",
             serde_json::json!([
-                shared_epic(1, "Followed", 0),
+                shared_epic(1, "Root", 0),
                 shared_epic(2, "Child", 1),
                 shared_epic(3, "Grandchild", 2),
-                shared_epic(9, "Unfollowed", 0),
+                shared_epic(9, "Another root", 0),
             ]),
         );
 
@@ -379,12 +373,12 @@ fn a_followed_epics_whole_sub_epic_tree_arrives_live() {
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
 
-        wait_for(&rows, |rows| rows.epics().len() == 3)
+        wait_for(&rows, |rows| rows.epics().len() == 4)
             .await
             .unwrap_or_else(|_| {
-                panic!("cold start: the tree never arrived: {:?}", epic_ids(&rows))
+                panic!("cold start: the epics never arrived: {:?}", epic_ids(&rows))
             });
-        assert_eq!(epic_ids(&rows), vec![1, 2, 3], "epic 9 is not followed");
+        assert_eq!(epic_ids(&rows), vec![1, 2, 3, 9]);
 
         call_ok(
             &instance,
@@ -398,7 +392,7 @@ fn a_followed_epics_whole_sub_epic_tree_arrives_live() {
         );
 
         wait_for(&rows, |rows| {
-            rows.epics().len() == 4 && rows.tasks().len() == 1
+            rows.epics().len() == 5 && rows.tasks().len() == 1
         })
         .await
         .unwrap_or_else(|_| {
@@ -408,111 +402,8 @@ fn a_followed_epics_whole_sub_epic_tree_arrives_live() {
                 rows.tasks().len()
             )
         });
-        assert_eq!(epic_ids(&rows), vec![1, 2, 3, 4]);
+        assert_eq!(epic_ids(&rows), vec![1, 2, 3, 4, 9]);
         assert_eq!(rows.tasks()[0].title, "deep inside");
-    });
-}
-
-/// Unfollowing one epic takes its tree off the board and leaves another
-/// followed epic's deeper rows where they are, with no resubscribe: the
-/// `subscriptions` row the unfollow deletes is what `covered_epics` reads.
-/// Epic 1 holds a grandchild (3) with a task; epic 9 and its task leave.
-///
-/// Task 3 in epic 9 is this board's own, so it is in `own_tasks` and
-/// `covered_tasks` both: leaving one view must not take it off the board
-/// (`sync.allium: AViewUpdateNeverErasesTheRow`).
-#[test]
-fn unfollowing_one_epic_keeps_the_deep_rows_of_another() {
-    if !spacetime_available_or_skip() {
-        return;
-    }
-    use dispatch_tui::models::EpicId;
-    use dispatch_tui::sync::{ReducerCaller, SdkReducerCaller, SettledIdentity};
-
-    let instance = published_instance();
-
-    let rows = Arc::new(SharedRows::new());
-    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
-
-    runtime.block_on(async {
-        let connector = Arc::new(SpacetimeSdkConnector::new(
-            instance.database(),
-            rows.clone(),
-        ));
-        let accepted = connector
-            .connect(&instance.host(), None)
-            .await
-            .unwrap_or_else(|e| panic!("connect: {e}"));
-        let me = accepted.identity.clone();
-        follow(&instance, &me, 1);
-        follow(&instance, &me, 9);
-        call_ok(
-            &instance,
-            "seed_epics",
-            serde_json::json!([
-                shared_epic(1, "Followed", 0),
-                shared_epic(2, "Child", 1),
-                shared_epic(3, "Grandchild", 2),
-                shared_epic(9, "Unfollowed", 0),
-            ]),
-        );
-        let mut mine = task_json(3, "mine in the unfollowed", "backlog", 9, "host-a");
-        mine["created_by"] = serde_json::json!(me);
-        call_ok(
-            &instance,
-            "seed_tasks",
-            serde_json::json!([
-                task_json(1, "deep inside", "backlog", 3, "host-b"),
-                task_json(2, "in the unfollowed", "backlog", 9, "host-b"),
-                mine,
-            ]),
-        );
-
-        connector
-            .subscribe(&SubscriptionRequest::new(me.clone()))
-            .await
-            .unwrap_or_else(|e| panic!("subscribe: {e}"));
-        wait_for(&rows, |rows| {
-            rows.epics().len() == 4 && rows.tasks().len() == 3
-        })
-        .await
-        .expect("cold start: both trees should arrive");
-
-        let caller = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
-        caller
-            .unsubscribe_from_epic(me.clone(), EpicId(9))
-            .await
-            .unwrap_or_else(|e| panic!("unsubscribe: {e}"))
-            .applied()
-            .unwrap_or_else(|why| panic!("unsubscribe refused: {why}"));
-
-        wait_for(&rows, |rows| {
-            rows.epics().iter().all(|e| e.id.0 != 9)
-                && rows.epics().len() == 3
-                && rows.tasks().len() == 2
-        })
-        .await
-        .unwrap_or_else(|_| {
-            panic!(
-                "after the unfollow: epics {:?}, tasks {:?}",
-                epic_ids(&rows),
-                rows.tasks()
-                    .iter()
-                    .map(|t| t.title.clone())
-                    .collect::<Vec<_>>()
-            )
-        });
-        let mut titles: Vec<String> = rows.tasks().iter().map(|t| t.title.clone()).collect();
-        titles.sort();
-        assert_eq!(
-            titles,
-            vec![
-                "deep inside".to_string(),
-                "mine in the unfollowed".to_string()
-            ],
-            "a still-followed epic's depth-2 task, and my own task, must survive an unfollow"
-        );
-        assert_eq!(epic_ids(&rows), vec![1, 2, 3]);
     });
 }
 
@@ -628,18 +519,6 @@ fn a_learning_recorded_elsewhere_is_retrievable_and_rag_ranked_from_here() {
         );
         assert_eq!(ranked[1].summary, "Low similarity");
     });
-}
-
-/// `who` follows `epic`. Seeded, because `subscribe_to_epic` refuses a
-/// subscriber that is not the caller and the CLI is not this board.
-fn follow(instance: &Instance, who: &str, epic: i64) {
-    call_ok(
-        instance,
-        "seed_subscriptions",
-        serde_json::json!([{
-            "id": format!("{who}/{epic}"), "epic_id": epic, "subscriber": who,
-        }]),
-    );
 }
 
 /// An epic with nothing but a title and a parent.

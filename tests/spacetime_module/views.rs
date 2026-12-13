@@ -1,9 +1,9 @@
-//! The per-caller views against a live store (`docs/architecture.md`: "Read
-//! enforcement: per-caller views"). The scenario and its expected rows are the
-//! ones `src/sync/memory_caller/tests/views.rs` runs over the in-memory store,
-//! so the module and its double are held to one answer. The views narrow by
-//! follows and ownership only: delivery, not access
-//! (`docs/plans/2026-11-23-remove-workspaces.md`, R4).
+//! The views against a live store (`docs/architecture.md`: "Read enforcement:
+//! views"). The scenario and its expected rows are the ones
+//! `src/sync/memory_caller/tests/views.rs` runs over the in-memory store, so
+//! the module and its double are held to one answer. Every view serves every
+//! row but the unseen marks and bookmarks (`sync.allium:
+//! SubscribeOnceIdentityIsSettled`).
 //!
 //! Run as the publisher identity: views do not exempt the operator.
 
@@ -20,9 +20,8 @@ fn ids(instance: &Instance, view: &str) -> Vec<String> {
     column_values(instance, &format!("SELECT id FROM {view}"))
 }
 
-/// I follow epic 1, which is mine; epic 2 under it is `bob`'s, epic 3 under
-/// that is `bob`'s too, epic 4 is `bob`'s child of 1, and epic 5 is a root of
-/// `bob`'s that nobody follows. Task 10 ("visible") is mine in epic 1, task 11
+/// Epic 1 is mine; epic 2 under it is `bob`'s, epic 3 under that is `bob`'s
+/// too, epic 4 is `bob`'s child of 1, and epic 5 is a root of `bob`'s. Task 10 ("visible") is mine in epic 1, task 11
 /// ("hidden") `bob`'s in epic 2, task 12 ("elsewhere") `bob`'s in epic 5.
 pub(super) fn seed_scenario(instance: &Instance, me: &str, bob: &str) {
     call_ok(
@@ -47,15 +46,10 @@ pub(super) fn seed_scenario(instance: &Instance, me: &str, bob: &str) {
         "seed_tasks",
         serde_json::json!([visible, hidden, elsewhere]),
     );
-    call_ok(
-        instance,
-        "seed_subscriptions",
-        serde_json::json!([{"id": format!("{me}/1"), "epic_id": 1, "subscriber": me}]),
-    );
 }
 
 #[test]
-fn the_views_serve_each_caller_what_they_follow_or_made() {
+fn the_views_serve_every_epic_and_task_whoever_made_it() {
     if !spacetime_available_or_skip() {
         return;
     }
@@ -67,10 +61,6 @@ fn the_views_serve_each_caller_what_they_follow_or_made() {
     let bob = instance.identity_as("bob");
     seed_scenario(&instance, &me, &bob);
 
-    // covered_epics walks down from epic 1 at any depth, whoever made them.
-    assert_eq!(ids(&instance, "covered_epics"), ["1", "2", "3", "4"]);
-    assert_eq!(ids(&instance, "covered_tasks"), ["10", "11"]);
-    // What I created.
-    assert_eq!(ids(&instance, "own_epics"), ["1"]);
-    assert_eq!(ids(&instance, "own_tasks"), ["10"]);
+    assert_eq!(ids(&instance, "own_epics"), ["1", "2", "3", "4", "5"]);
+    assert_eq!(ids(&instance, "own_tasks"), ["10", "11", "12"]);
 }

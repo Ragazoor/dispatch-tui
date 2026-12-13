@@ -6,14 +6,10 @@ use anyhow::anyhow;
 /// The SQL this board asks the store for.
 ///
 /// Spec: `sync.allium`'s `SubscribeOnceIdentityIsSettled`. Every table that
-/// carries a person's work is private (`docs/architecture.md`: "Read
-/// enforcement: per-caller views"), so the board subscribes to the per-caller
-/// views over them, which answer for the connection's own identity. A view ask
-/// needs no `WHERE` on
-/// the identity: the store applies it. What the store walks for the board, the
-/// board no longer asks for epic by epic: `covered_epics` is the followed
-/// epics and every descendant at any depth, and a follow or an unfollow
-/// changes it live.
+/// carries work is private (`docs/architecture.md`: "Read enforcement:
+/// views"), so the board subscribes to the views over them. Every view serves
+/// every row but `own_unseen_tasks` and `own_bookmarks`, which the store
+/// narrows to the connection's own identity. No ask carries a `WHERE`.
 ///
 /// Beside the views sit the tables that stay public because they carry
 /// nothing a card draws from: the directory of people and the shared repo
@@ -49,25 +45,10 @@ pub(in crate::sync) fn subscription_queries(
         // name describe the work rather than the person.
         "SELECT * FROM repo_paths".to_string(),
         "SELECT * FROM repo_base_branches".to_string(),
-        // The per-caller views.
-        //
-        // This person's own follows of epics they can still see, so a change
-        // made on another of their machines arrives here. `covered_epics`
-        // reads the same rows on the store's side, so a follow widens what the
-        // views deliver.
-        "SELECT * FROM own_subscriptions".to_string(),
-        //
-        // What the caller created, and the epic-less tasks they own
-        // (own_creations), and the epics they follow with every descendant
-        // (covered_epics) and those epics' tasks. The two asks overlap on
-        // purpose: a row in both is held until it has left both
-        // (`AViewUpdateNeverErasesTheRow`).
+        // The views. Every task and epic (own_creations).
         "SELECT * FROM own_tasks".to_string(),
         "SELECT * FROM own_epics".to_string(),
-        "SELECT * FROM covered_tasks".to_string(),
-        "SELECT * FROM covered_epics".to_string(),
-        // Work packages are one person's grouping of their own work, and
-        // the links of every package the caller holds are served.
+        // Every work package and every link.
         "SELECT * FROM own_packages".to_string(),
         "SELECT * FROM visible_work_package_links".to_string(),
         // This person's own unseen marks (sync.allium: own_unseen). Never
@@ -76,29 +57,27 @@ pub(in crate::sync) fn subscription_queries(
         // This person's own bookmarks (core.allium: Bookmark). Never another
         // person's.
         "SELECT * FROM own_bookmarks".to_string(),
-        // The orchestrator switches of the epics the caller holds and the
-        // ready marks of the tasks they hold (core.allium:
+        // The orchestrator switches and the ready marks (core.allium:
         // EpicOrchestration, ReadyMark).
         "SELECT * FROM visible_host_orchestrations".to_string(),
         "SELECT * FROM visible_ready_marks".to_string(),
-        // The orchestrators of those epics, every machine's
-        // (core.allium: Orchestrator).
+        // The orchestrators (core.allium: Orchestrator).
         "SELECT * FROM visible_orchestrators".to_string(),
         // Their memory (core.allium: OrchestratorLogEntry, EpicNote,
         // WaitingItem).
         "SELECT * FROM visible_orchestrator_log".to_string(),
-        // The board orchestrators of the machines the caller owns, and
-        // their logs (core.allium: BoardOrchestrator, BoardLogEntry).
+        // The board orchestrator and its log (core.allium:
+        // BoardOrchestrator, BoardLogEntry).
         "SELECT * FROM visible_board_orchestrators".to_string(),
         "SELECT * FROM visible_board_log".to_string(),
-        // Who changed the tasks the caller holds (core.allium: TaskChange).
+        // Who changed each task (core.allium: TaskChange).
         "SELECT * FROM visible_task_changes".to_string(),
         "SELECT * FROM visible_epic_notes".to_string(),
         "SELECT * FROM visible_waiting_items".to_string(),
         // Settings (`docs/specs/settings.allium`), every row.
         "SELECT * FROM own_settings".to_string(),
-        // The knowledge base (`docs/specs/learnings.allium`): the learnings
-        // the caller may see, and the retrievals of the tasks they hold.
+        // The knowledge base (`docs/specs/learnings.allium`): every learning
+        // and every retrieval.
         "SELECT * FROM visible_learnings".to_string(),
         "SELECT * FROM visible_learning_retrievals".to_string(),
         // Usage telemetry is NOT subscribed: a view over it would re-run on

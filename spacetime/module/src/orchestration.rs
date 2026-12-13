@@ -460,25 +460,6 @@ pub(crate) fn switch_off_on_reparent(
     Ok(())
 }
 
-pub fn orchestrations_of_held(r: &impl StoreReads, who: &str) -> Vec<HostOrchestration> {
-    held_epics_of(r, who)
-        .into_iter()
-        .flat_map(|e| r.orchestrations_of_epic(e.id))
-        .collect()
-}
-
-/// `sync.allium`: the changes of the tasks the caller holds
-/// (`core.allium: TaskChange`).
-pub fn task_changes_of_held(r: &impl StoreReads, who: &str) -> Vec<TaskChange> {
-    held_tasks_of(r, who)
-        .into_iter()
-        .flat_map(|t| r.changes_of_task(t.id))
-        .collect()
-}
-
-pub fn ready_marks_of_held(r: &impl StoreReads, who: &str) -> Vec<ReadyMark> {
-    held_tasks_of(r, who)
-        .into_iter()
-        .filter_map(|t| r.ready_mark_of(t.id))
-        .collect()
+pub fn orchestrations_served(r: &impl StoreReads) -> Vec<HostOrchestration> {
+    rows_about_every_epic(r, |e| r.orchestrations_of_epic(e), |o| o.id)
 }

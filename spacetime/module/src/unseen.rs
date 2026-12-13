@@ -3,7 +3,7 @@
 use super::*;
 
 /// The derived key of an unseen row. `pub` so `MemoryReducerCaller` calls it
-/// instead of carrying a second copy, as it does `subscription_id`.
+/// instead of carrying a second copy.
 pub fn unseen_id(subscriber: &str, task_id: i64) -> String {
     format!("{subscriber}/{task_id}")
 }

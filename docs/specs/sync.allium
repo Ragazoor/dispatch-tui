@@ -716,8 +716,8 @@ rule SubscribeToAgents {
         -- reads as having no session until it does.
 }
 
--- A row served through a per-caller view has no primary key in the generated
--- bindings (docs/architecture.md, "Read enforcement: per-caller views"). The
+-- A row served through a view has no primary key in the generated
+-- bindings (docs/architecture.md, "Read enforcement: views"). The
 -- store's update of such a row reaches the board as an insert of the new row
 -- and a delete of the old
 -- one, with the same id, in either order.
@@ -1511,7 +1511,7 @@ surface StoreBoundary {
         -- FirstConnectionLetsTheBoardDraw and AnAppliedSubscriptionEndsTheOutage.
         InitialSubscriptionApplied(connection)
             when connection.status = connected
-        -- An update of a row served through a per-caller view, which reaches
+        -- An update of a row served through a view, which reaches
         -- the board as an insert and a delete of the same id, in either
         -- order. For AViewUpdateNeverErasesTheRow.
         ViewRowUpdated(connection, row_old, row_new)

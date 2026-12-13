@@ -274,61 +274,6 @@ async fn record_base_branch_prunes_the_paths_history_to_the_cap() {
         .contains(&("/other".to_string(), "keep".to_string())));
 }
 
-// -- Subscriptions ------------------------------------------------------------
-
-#[tokio::test]
-async fn subscribe_to_epic_requires_an_identity_and_an_existing_epic() {
-    let (caller, _rows) = caller();
-    let no_identity = caller
-        .subscribe_to_epic(String::new(), EpicId(1))
-        .await
-        .unwrap();
-    assert!(matches!(no_identity, ReducerOutcome::Refused(_)));
-
-    let no_epic = caller
-        .subscribe_to_epic("alice".into(), EpicId(999))
-        .await
-        .unwrap();
-    assert!(matches!(no_epic, ReducerOutcome::Refused(_)));
-}
-
-#[tokio::test]
-async fn subscribe_to_epic_is_idempotent() {
-    let (caller, rows) = caller();
-    let epic_id = caller.create_epic(blank_epic()).await.unwrap();
-    caller
-        .subscribe_to_epic("alice".into(), epic_id)
-        .await
-        .unwrap();
-    caller
-        .subscribe_to_epic("alice".into(), epic_id)
-        .await
-        .unwrap();
-    assert_eq!(rows.subscribed_epics("alice"), vec![epic_id]);
-}
-
-#[tokio::test]
-async fn unsubscribe_from_epic_refuses_when_not_subscribed() {
-    let (caller, rows) = caller();
-    let epic_id = caller.create_epic(blank_epic()).await.unwrap();
-    let outcome = caller
-        .unsubscribe_from_epic("alice".into(), epic_id)
-        .await
-        .unwrap();
-    assert!(matches!(outcome, ReducerOutcome::Refused(_)));
-
-    caller
-        .subscribe_to_epic("alice".into(), epic_id)
-        .await
-        .unwrap();
-    let outcome = caller
-        .unsubscribe_from_epic("alice".into(), epic_id)
-        .await
-        .unwrap();
-    assert!(outcome.won());
-    assert!(rows.subscribed_epics("alice").is_empty());
-}
-
 // -- Usage events -----------------------------------------------------------
 
 fn usage_event() -> bindings::UsageEvent {

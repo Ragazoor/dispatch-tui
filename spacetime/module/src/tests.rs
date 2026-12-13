@@ -53,7 +53,7 @@ mod agents;
 #[cfg(test)]
 mod schedules;
 
-/// `docs/architecture.md`, "Read enforcement: per-caller views", as the functions the views run
+/// `docs/architecture.md`, "Read enforcement: views", as the functions the views run
 /// (`views.rs`), over a plain in-test store.
 #[cfg(test)]
 mod views;

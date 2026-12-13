@@ -297,19 +297,6 @@ async fn a_refused_patch_is_an_error() {
     assert!(refused.is_err(), "a declined patch must not report success");
 }
 
-/// The same asymmetry on unsubscribing, where the spec asks for it explicitly:
-/// unfollowing something unfollowed is a refusal at the store and `Ok(false)`
-/// here (`sync.allium: UnsubscribeFromEpic`).
-#[tokio::test]
-async fn unsubscribing_from_something_unfollowed_is_false_not_an_error() {
-    let (writer, _) = writer_with(RecordingCaller::rejecting());
-
-    assert!(!writer
-        .unsubscribe_from_epic("user-me", EpicId(3))
-        .await
-        .unwrap());
-}
-
 // -- The rest of the routed surface -----------------------------------------
 
 /// Moving a task out of its epic gives it an owner; moving it in takes the

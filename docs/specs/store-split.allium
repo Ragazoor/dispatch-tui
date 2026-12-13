@@ -390,8 +390,7 @@ contract StoreWriteChecks {
         --     OwnerTracksUserBoardTask);
         --   - a recorded learning's author is the caller (core.allium:
         --     Learning.author);
-        --   - subscribe_to_epic, unsubscribe_from_epic and mark_task_seen
-        --     refuse a subscriber that is not the caller.
+        --   - mark_task_seen refuses an empty subscriber.
         -- Only the operator (the store's own scheduled calls) may name
         -- another identity; the owner argument stays in the signatures for
         -- it. Only the store itself or its publisher may call the seed_*

@@ -152,12 +152,8 @@ pub fn check_restart_orchestrator(
     })
 }
 
-/// The orchestrators of the epics `who` holds.
-pub fn orchestrators_of_held(r: &impl StoreReads, who: &str) -> Vec<Orchestrator> {
-    held_epics_of(r, who)
-        .into_iter()
-        .flat_map(|e| r.orchestrators_of_epic(e.id))
-        .collect()
+pub fn orchestrators_served(r: &impl StoreReads) -> Vec<Orchestrator> {
+    rows_about_every_epic(r, |e| r.orchestrators_of_epic(e), |o| o.id)
 }
 
 #[spacetimedb::reducer]

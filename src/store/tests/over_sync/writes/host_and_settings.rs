@@ -238,26 +238,6 @@ async fn settings_route_with_no_identity_settled() {
 
 // -- Coverage gaps closed by task #16686 --------------------------------------
 
-/// A subscribe sends the subscriber and the epic as given; a refusal is an
-/// error, because following an epic that did not take effect is not a success.
-#[tokio::test]
-async fn subscribing_to_an_epic_sends_it_and_a_refusal_is_an_error() {
-    let (writer, caller) = writer_with(RecordingCaller::default());
-
-    writer
-        .subscribe_to_epic("user-me", EpicId(7))
-        .await
-        .unwrap();
-
-    assert_eq!(caller.sent(), [Sent::Subscribe("user-me".to_string(), 7)]);
-
-    let (refusing, _) = writer_with(RecordingCaller::rejecting());
-    assert!(refusing
-        .subscribe_to_epic("user-me", EpicId(7))
-        .await
-        .is_err());
-}
-
 /// The production identity starts unsettled and answers with the name the
 /// store gave once the connection settles.
 #[tokio::test]
@@ -370,11 +350,6 @@ async fn every_store_mutation_reaches_the_transport() {
         .unwrap();
     db.record_base_branch("/repo", "main").await.unwrap();
     db.delete_repo_path("/repo").await.unwrap();
-
-    db.subscribe_to_epic("user-me", EpicId(1)).await.unwrap();
-    db.unsubscribe_from_epic("user-me", EpicId(1))
-        .await
-        .unwrap();
 
     db.set_setting_bool("notifications", true).await.unwrap();
     db.set_setting_string("theme", "dark").await.unwrap();
@@ -526,8 +501,6 @@ async fn every_store_mutation_reaches_the_transport() {
             "SetDefaultWrapUpMode",
             "RecordBaseBranch",
             "DeleteRepoPath",
-            "Subscribe",
-            "Unsubscribe",
             "SaveSetting",
             "SaveSetting",
             "SetManagedFeedSettings",

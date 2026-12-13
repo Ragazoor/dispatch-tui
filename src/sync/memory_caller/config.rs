@@ -1,4 +1,4 @@
-//! Repo configuration, subscriptions, settings and usage events.
+//! Repo configuration, settings and usage events.
 
 use super::convert::Mirror;
 use anyhow::Result;
@@ -6,7 +6,6 @@ use chrono::{DateTime, Utc};
 
 use dispatch_spacetime_module as module;
 
-use crate::models::EpicId;
 use crate::spacetime::bindings;
 
 use super::super::encode;
@@ -201,59 +200,6 @@ impl MemoryReducerCaller {
             tables.repo_base_branches.remove(&id);
             self.rows.remove_repo_base_branch(id);
         }
-        Ok(ReducerOutcome::Applied(vec![]))
-    }
-
-    pub(super) fn apply_subscribe_to_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> Result<ReducerOutcome> {
-        let epic_id = epic_id.0;
-        if subscriber.trim().is_empty() {
-            return Ok(ReducerOutcome::Refused(
-                "cannot subscribe without an identity".into(),
-            ));
-        }
-        let mut tables = self.lock();
-        if !tables.epics.contains_key(&epic_id) {
-            return Ok(ReducerOutcome::Refused(format!("no epic {epic_id}")));
-        }
-        let id = module::subscription_id(&subscriber, epic_id);
-        // DO NOTHING on a repeat, not an update — mirrors the module's own
-        // `subscribe_to_epic`: every column of this row is part of its own
-        // key, so there is nothing a second subscribe could refresh.
-        if let std::collections::btree_map::Entry::Vacant(entry) = tables.subscriptions.entry(id) {
-            let row = module::Subscription {
-                id: entry.key().clone(),
-                subscriber,
-                epic_id,
-            };
-            entry.insert(row.clone());
-            self.rows.upsert_subscription(&row.mirror());
-        }
-        Ok(ReducerOutcome::Applied(vec![]))
-    }
-
-    pub(super) fn apply_unsubscribe_from_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> Result<ReducerOutcome> {
-        let epic_id = epic_id.0;
-        let mut tables = self.lock();
-        let id = module::subscription_id(&subscriber, epic_id);
-        if !tables.subscriptions.contains_key(&id) {
-            // No row: a missing epic is named as missing.
-            if !tables.epics.contains_key(&epic_id) {
-                return Ok(ReducerOutcome::Refused(format!("no epic {epic_id}")));
-            }
-            return Ok(ReducerOutcome::Refused(format!(
-                "not subscribed to epic {epic_id}"
-            )));
-        }
-        tables.subscriptions.remove(&id);
-        self.rows.remove_subscription(id);
         Ok(ReducerOutcome::Applied(vec![]))
     }
 

@@ -2,15 +2,10 @@ use super::*;
 
 /// `store-split.allium: IdentitiesAreTheCallers` (task #98755): the real
 /// reducers and the twin stamp the caller as owner of a task that is created
-/// with no epic or detached from its epic, whatever owner the argument names,
-/// and `unsubscribe_from_epic` refuses another person's subscriber. A new
-/// learning's author is the caller too, whatever the row names.
-///
-/// The board never reads `owner` back, but the per-caller views deliver a user
-/// board task only to its owner. So a task the real store delivers back was
-/// stamped with the caller, and the twin must hold the same task.
+/// with no epic or detached from its epic, whatever owner the argument names.
+/// A new learning's author is the caller too, whatever the row names.
 #[test]
-fn memory_caller_stamps_the_caller_and_guards_unsubscribe() {
+fn memory_caller_stamps_the_caller() {
     let instance = Instance::published("memory-caller-identity-stamping");
 
     let rows_real = Arc::new(SharedRows::new());
@@ -146,48 +141,6 @@ fn memory_caller_stamps_the_caller_and_guards_unsubscribe() {
                 .unwrap(),
         );
         assert!(why.contains("owner"), "{why}");
-
-        // -- unsubscribe: a subscriber with no row is refused alike ------------
-        let why = refused(
-            real.unsubscribe_from_epic("someone-else".into(), EpicId(e))
-                .await
-                .unwrap(),
-            mem.unsubscribe_from_epic("someone-else".into(), EpicId(e))
-                .await
-                .unwrap(),
-        );
-        assert!(why.contains("not subscribed"), "{why}");
-
-        // -- unsubscribe: an epic that does not exist reads as missing ----------
-        let why = refused(
-            real.unsubscribe_from_epic(identity.clone(), EpicId(999_999))
-                .await
-                .unwrap(),
-            mem.unsubscribe_from_epic(identity.clone(), EpicId(999_999))
-                .await
-                .unwrap(),
-        );
-        assert!(why.contains("no epic"), "{why}");
-
-        // -- subscribe: another person's subscriber is written (D11) -----------
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            assert!(caller
-                .subscribe_to_epic("someone-else".into(), EpicId(e))
-                .await
-                .unwrap()
-                .won());
-        }
-
-        // -- subscribe: an epic that does not exist reads as missing ------------
-        let why = refused(
-            real.subscribe_to_epic(identity.clone(), EpicId(999_999))
-                .await
-                .unwrap(),
-            mem.subscribe_to_epic(identity.clone(), EpicId(999_999))
-                .await
-                .unwrap(),
-        );
-        assert!(why.contains("no epic"), "{why}");
 
         // -- a learning's author is the caller, whatever the row names --------
         // (`store-split.allium: IdentitiesAreTheCallers`.) One row per scope,

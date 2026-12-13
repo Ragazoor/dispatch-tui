@@ -4,8 +4,7 @@
 //! The SpacetimeDB Rust SDK has no auto-reconnect. Everything asserted here is
 //! behaviour this repo writes by hand, which is why it is asserted at all.
 
-use crate::models::EpicId;
-use crate::store::{EpicCrud, HostStore, IdentityCredentialStore, Store, SubscriptionStore};
+use crate::store::{EpicCrud, HostStore, IdentityCredentialStore, Store};
 use crate::sync::tests::{accepted, refused, RefusingSubscriber, ScriptedConnector};
 use crate::sync::{ConnectionStatus, StepOutcome, SyncSession, RECONNECT_BACKOFF_BASE};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -215,7 +214,6 @@ async fn a_conflicted_connection_never_subscribes() {
     db.adopt_user_identity_with_credential("user-a", "token-a")
         .await
         .unwrap();
-    db.subscribe_to_epic("user-a", EpicId(7)).await.unwrap();
     let connector = ScriptedConnector::new(vec![accepted("user-b", "token-b")]);
     let mut session = SyncSession::open("store.example", connector.clone());
 
@@ -402,23 +400,6 @@ impl IdentityCredentialStore for FlakyAdopt {
         self.inner
             .adopt_user_identity_with_credential(identity, credential)
             .await
-    }
-}
-
-#[async_trait::async_trait]
-impl SubscriptionStore for FlakyAdopt {
-    async fn subscribed_epics(&self, subscriber: &str) -> anyhow::Result<Vec<EpicId>> {
-        self.inner.subscribed_epics(subscriber).await
-    }
-    async fn subscribe_to_epic(&self, subscriber: &str, epic_id: EpicId) -> anyhow::Result<()> {
-        self.inner.subscribe_to_epic(subscriber, epic_id).await
-    }
-    async fn unsubscribe_from_epic(
-        &self,
-        subscriber: &str,
-        epic_id: EpicId,
-    ) -> anyhow::Result<bool> {
-        self.inner.unsubscribe_from_epic(subscriber, epic_id).await
     }
 }
 

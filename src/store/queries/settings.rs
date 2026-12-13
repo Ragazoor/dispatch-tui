@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 
 use crate::process::ProcessRunner;
 
-use super::super::{EpicId, Store};
+use super::super::Store;
 
 #[async_trait::async_trait]
 impl super::super::SettingsStore for Store {
@@ -343,41 +343,5 @@ fn parse_setting_i64(key: &str, raw: Option<String>) -> Result<Option<i64>> {
             .map(Some)
             .with_context(|| format!("setting {key:?} is not a valid integer: {s:?}")),
         None => Ok(None),
-    }
-}
-
-// ---------------------------------------------------------------------------
-// SubscriptionStore — the `subscriptions` shared table
-// ---------------------------------------------------------------------------
-
-#[async_trait::async_trait]
-impl super::super::SubscriptionStore for Store {
-    async fn subscribed_epics(&self, subscriber: &str) -> Result<Vec<EpicId>> {
-        Ok(self.rows.subscribed_epics(subscriber))
-    }
-
-    async fn subscribe_to_epic(&self, subscriber: &str, epic_id: EpicId) -> Result<()> {
-        if subscriber.trim().is_empty() {
-            // `sync.allium: SubscribeToEpic` requires an identity. An install
-            // that has never connected has none, and a subscription with an
-            // empty subscriber is a row that belongs to nobody — which would
-            // then be sent to everybody by a store that matches on it.
-            anyhow::bail!("cannot subscribe without a user identity");
-        }
-        self.caller
-            .subscribe_to_epic(subscriber.to_string(), epic_id)
-            .await?
-            .applied()
-    }
-
-    async fn unsubscribe_from_epic(&self, subscriber: &str, epic_id: EpicId) -> Result<bool> {
-        // `sync.allium: UnsubscribeFromEpic` makes an epic that was not
-        // followed a refusal rather than a no-op, and the store says so; it is
-        // reported as `false` rather than as an error.
-        Ok(self
-            .caller
-            .unsubscribe_from_epic(subscriber.to_string(), epic_id)
-            .await?
-            .won())
     }
 }

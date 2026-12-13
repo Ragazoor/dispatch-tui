@@ -7,9 +7,8 @@ use std::sync::Arc;
 use super::SpacetimeSdkConnector;
 use crate::spacetime::bindings;
 use crate::spacetime::bindings::{
-    CoveredEpicsTableAccess as _, CoveredTasksTableAccess as _, DbConnection,
-    OwnBookmarksTableAccess as _, OwnEpicsTableAccess as _, OwnPackagesTableAccess as _,
-    OwnSettingsTableAccess as _, OwnSubscriptionsTableAccess as _, OwnTasksTableAccess as _,
+    DbConnection, OwnBookmarksTableAccess as _, OwnEpicsTableAccess as _,
+    OwnPackagesTableAccess as _, OwnSettingsTableAccess as _, OwnTasksTableAccess as _,
     OwnUnseenTasksTableAccess as _, RepoBaseBranchesTableAccess as _, RepoPathsTableAccess as _,
     UserProfilesTableAccess as _, VisibleAgentsTableAccess as _, VisibleBoardLogTableAccess as _,
     VisibleBoardOrchestratorsTableAccess as _, VisibleDispatchRequestsTableAccess as _,
@@ -59,32 +58,6 @@ macro_rules! wire_view {
                 $db.$table().on_insert(move |_, row| rows.$upsert(row));
                 let rows = $rows.clone();
                 $db.$table().on_delete(move |_, row| rows.$retire(row));
-            }
-        }
-    }};
-}
-
-// Two views that can both serve one row (own and covered tasks, or epics):
-// [`wire_view!`] for each, except that a delete from one retires the row only
-// when the other view's cache no longer holds its id, so a row stays on the
-// board until it has left both (`AViewUpdateNeverErasesTheRow`).
-macro_rules! wire_paired_views {
-    ($mode:expr, $rows:expr, $db:expr, $a:ident, $b:ident, $upsert:ident, $retire:ident) => {{
-        wire_paired_views!(@one $mode, $rows, $db, $a, $b, $upsert, $retire);
-        wire_paired_views!(@one $mode, $rows, $db, $b, $a, $upsert, $retire);
-    }};
-    (@one $mode:expr, $rows:expr, $db:expr, $this:ident, $other:ident, $upsert:ident, $retire:ident) => {{
-        match $mode {
-            Mode::Seed => $db.$this().iter().for_each(|row| $rows.$upsert(&row)),
-            Mode::Wire => {
-                let rows = $rows.clone();
-                $db.$this().on_insert(move |_, row| rows.$upsert(row));
-                let rows = $rows.clone();
-                $db.$this().on_delete(move |ctx, row| {
-                    if !ctx.db.$other().iter().any(|held| held.id == row.id) {
-                        rows.$retire(row);
-                    }
-                });
             }
         }
     }};
@@ -168,28 +141,10 @@ fn public_tables(mode: Mode, rows: &Arc<SharedRows>, db: &bindings::RemoteTables
     );
 }
 
-/// The views the board itself shows. A task or epic comes through two views,
-/// what the caller created and what they follow, so a row leaving one is kept
-/// while the other still serves it.
+/// The views the board itself shows.
 fn board_views(mode: Mode, rows: &Arc<SharedRows>, db: &bindings::RemoteTables) {
-    wire_paired_views!(
-        mode,
-        rows,
-        db,
-        own_tasks,
-        covered_tasks,
-        upsert_task,
-        retire_task
-    );
-    wire_paired_views!(
-        mode,
-        rows,
-        db,
-        own_epics,
-        covered_epics,
-        upsert_epic,
-        retire_epic
-    );
+    wire_view!(mode, rows, db, own_tasks, upsert_task, retire_task);
+    wire_view!(mode, rows, db, own_epics, upsert_epic, retire_epic);
     wire_view!(
         mode,
         rows,
@@ -314,14 +269,6 @@ fn shared_views(mode: Mode, rows: &Arc<SharedRows>, db: &bindings::RemoteTables)
         visible_waiting_items,
         upsert_waiting_item,
         retire_waiting_item
-    );
-    wire_view!(
-        mode,
-        rows,
-        db,
-        own_subscriptions,
-        upsert_subscription,
-        retire_subscription
     );
     wire_view!(mode, rows, db, own_settings, upsert_setting, retire_setting);
     wire_view!(

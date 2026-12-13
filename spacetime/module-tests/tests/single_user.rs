@@ -1,5 +1,5 @@
-//! The store serves one person, possibly on several hosts
-//! (`docs/plans/2026-11-23-remove-workspaces.md`, R1-R7): no workspace,
+//! The store serves one person (ADR 0007;
+//! `docs/plans/2026-11-23-remove-workspaces.md`, R1-R7): no workspace,
 //! membership, role or private item stands between two identities. Every test
 //! runs on a bare store, with no workspace at all.
 
@@ -80,23 +80,17 @@ fn a_signalled_task_marks_every_known_person() {
 }
 
 #[test]
-fn a_follower_receives_an_epic_someone_else_created() {
+fn every_identity_receives_an_epic_someone_else_created() {
     let store = world();
     let epic = alices_epic(&store);
-    store
-        .call("bob", |ctx| {
-            subscribe_to_epic(ctx, identity_of("bob"), epic)
-        })
-        .expect("R2: bob may follow it");
-    let ctx = store.call("bob", |ctx| Ok(covered_epics_of(ctx, &identity_of("bob"))))
-        .expect("read");
-    assert!(ctx.iter().any(|e| e.id == epic), "R4: the view narrows by follows only");
+    let served = store.call("bob", |ctx| Ok(epics_served(ctx))).expect("read");
+    assert!(served.iter().any(|e| e.id == epic), "the view serves every epic");
 }
 
 /// Rows an older store left behind, planted straight into the tables: alice's
 /// private epic in workspace 7, another epic in workspace 9, and a private
 /// work package. The dead columns stand in nobody's way (R2, R8, R11): bob
-/// follows and receives the private epic, moves a task between the two epics,
+/// receives the private epic, moves a task between the two epics,
 /// re-parents the private epic under the other and links the task to the
 /// private package.
 #[test]
@@ -136,17 +130,10 @@ fn old_private_and_workspace_rows_stand_in_nobodys_way() {
         .id;
     let task = store.create("alice", epic_task("t", private, "backlog"));
 
-    store
-        .call("bob", |ctx| {
-            subscribe_to_epic(ctx, identity_of("bob"), private)
-        })
-        .expect("bob may follow a private epic");
-    let covered = store
-        .call("bob", |ctx| Ok(covered_epics_of(ctx, &identity_of("bob"))))
-        .expect("read");
+    let served = store.call("bob", |ctx| Ok(epics_served(ctx))).expect("read");
     assert!(
-        covered.iter().any(|e| e.id == private),
-        "the view serves bob the private epic he follows"
+        served.iter().any(|e| e.id == private),
+        "the view serves bob the private epic"
     );
 
     store

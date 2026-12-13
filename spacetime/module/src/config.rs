@@ -1,4 +1,4 @@
-//! Repo configuration, settings, subscriptions and usage events.
+//! Repo configuration, settings and usage events.
 
 use super::*;
 
@@ -490,70 +490,6 @@ pub fn set_managed_feed_settings(ctx: &ReducerContext, writes: Vec<SettingWrite>
     }
     Ok(())
 }
-
-/// Follow an epic. Idempotent, by `sync.allium: SubscribeToEpic`.
-#[spacetimedb::reducer]
-pub fn subscribe_to_epic(
-    ctx: &ReducerContext,
-    subscriber: String,
-    epic_id: i64,
-) -> Result<(), String> {
-    if subscriber.trim().is_empty() {
-        return Err("cannot subscribe without an identity".into());
-    }
-    if ctx.db.epics().id().find(epic_id).is_none() {
-        return Err(format!("no epic {epic_id}"));
-    }
-    let id = subscription_id(&subscriber, epic_id);
-    // DO NOTHING on a repeat, not an update: every column of this row is part
-    // of its own key, so there is nothing a second subscribe could refresh.
-    if ctx.db.subscriptions().id().find(&id).is_none() {
-        ctx.db.subscriptions().insert(Subscription {
-            id,
-            subscriber,
-            epic_id,
-        });
-    }
-    Ok(())
-}
-
-/// The derived key of a subscription row.
-///
-/// Must agree character for character with the SQLite side's
-/// `db::queries::settings::subscription_id`, or the same person subscribing on
-/// two backings produces two rows that are the same subscription. `pub` so
-/// `MemoryReducerCaller` (src/sync/memory_caller.rs) calls this directly
-/// instead of carrying a third copy — the same reuse `derive_epic_status` and
-/// friends already get.
-pub fn subscription_id(subscriber: &str, epic_id: i64) -> String {
-    format!("{subscriber}/{epic_id}")
-}
-
-/// Stop following an epic.
-///
-/// Unfollowing something unfollowed is a refusal rather than a no-op, the
-/// asymmetry `sync.allium: UnsubscribeFromEpic` argues for: subscribing twice
-/// expresses what the caller wanted, unsubscribing from nothing means they were
-/// wrong about the state they were in.
-#[spacetimedb::reducer]
-pub fn unsubscribe_from_epic(
-    ctx: &ReducerContext,
-    subscriber: String,
-    epic_id: i64,
-) -> Result<(), String> {
-    let id = subscription_id(&subscriber, epic_id);
-    if ctx.db.subscriptions().id().find(&id).is_none() {
-        // A caller with no row is told when the epic itself is missing
-        // (`sync.allium: UnsubscribeFromEpic`).
-        if ctx.db.epics().id().find(epic_id).is_none() {
-            return Err(format!("no epic {epic_id}"));
-        }
-        return Err(format!("not subscribed to epic {epic_id}"));
-    }
-    ctx.db.subscriptions().id().delete(&id);
-    Ok(())
-}
-
 
 // -- Usage events (Phase 11, task #4915) -------------------------------------
 

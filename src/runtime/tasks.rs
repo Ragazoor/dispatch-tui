@@ -1699,30 +1699,6 @@ mod step_shared_store_tests {
         }
     }
 
-    #[async_trait::async_trait]
-    impl crate::sync::SubscriptionStore for IdentityReadsOnce {
-        async fn subscribed_epics(
-            &self,
-            subscriber: &str,
-        ) -> anyhow::Result<Vec<crate::models::EpicId>> {
-            self.inner.subscribed_epics(subscriber).await
-        }
-        async fn subscribe_to_epic(
-            &self,
-            subscriber: &str,
-            epic_id: crate::models::EpicId,
-        ) -> anyhow::Result<()> {
-            self.inner.subscribe_to_epic(subscriber, epic_id).await
-        }
-        async fn unsubscribe_from_epic(
-            &self,
-            subscriber: &str,
-            epic_id: crate::models::EpicId,
-        ) -> anyhow::Result<bool> {
-            self.inner.unsubscribe_from_epic(subscriber, epic_id).await
-        }
-    }
-
     /// A connection whose identity cannot be published is shown to the
     /// operator once, not on every tick of the connection.
     #[tokio::test]

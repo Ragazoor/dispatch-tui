@@ -97,7 +97,7 @@ fn every_learning_is_served_to_everyone_through_the_view_body() {
     let l = record(&store, "alice", row("user", None, None)).expect("record");
     let seen = store
         .call("bob", |ctx| {
-            Ok(learnings_visible_to(ctx))
+            Ok(learnings_served(ctx))
         })
         .expect("read");
     assert!(seen.iter().any(|s| s.id == l.id), "R2: no learning is withheld");

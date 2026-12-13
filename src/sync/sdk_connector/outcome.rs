@@ -5,9 +5,7 @@ use anyhow::anyhow;
 
 use crate::models::TaskStatus;
 use crate::spacetime::bindings;
-use crate::spacetime::bindings::{
-    CoveredTasksTableAccess as _, OwnTasksTableAccess as _, VisibleAgentsTableAccess as _,
-};
+use crate::spacetime::bindings::{OwnTasksTableAccess as _, VisibleAgentsTableAccess as _};
 use crate::sync::writes::{DrainReadBack, ReducerOutcome, StoreRefusal};
 use spacetimedb_sdk::Table as _;
 
@@ -21,14 +19,10 @@ pub(super) fn current_live_subagents(ctx: &bindings::ReducerEventContext, task_i
         .map_or(0, |a| a.live_subagents)
 }
 
-/// The task `id`, if the board holds it: one of the caller's own or one it
-/// covers. The views have no primary key in the bindings, so this is a scan of
-/// the two caches.
+/// The task `id`, if the board holds it. The view has no primary key in the
+/// bindings, so this is a scan of its cache.
 pub(super) fn held_task(db: &bindings::RemoteTables, id: i64) -> Option<bindings::Task> {
-    db.own_tasks()
-        .iter()
-        .chain(db.covered_tasks().iter())
-        .find(|t| t.id == id)
+    db.own_tasks().iter().find(|t| t.id == id)
 }
 
 /// `[live, task_is_now_in_review]` off the task the drain acted on, shared by

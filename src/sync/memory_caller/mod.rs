@@ -14,8 +14,8 @@
 //!
 //! The module's pure, ctx-free helpers — [`module::derive_epic_status`],
 //! [`module::stamps_completion`], [`module::apply_task_patch`],
-//! [`module::apply_epic_patch`], [`module::validate_task_ownership`],
-//! [`module::subscription_id`] — are called directly
+//! [`module::apply_epic_patch`], [`module::validate_task_ownership`] — are
+//! called directly
 //! rather than re-derived here, per `ReducerConformance`'s `@guidance`.
 //! Everything else a reducer does — row storage, lookup, delete
 //! cascades, id generation, orchestration order — has no such shared source
@@ -120,7 +120,6 @@ struct Tables {
     epics: BTreeMap<i64, module::Epic>,
     repo_paths: BTreeMap<i64, module::RepoPath>,
     repo_base_branches: BTreeMap<i64, module::RepoBaseBranch>,
-    subscriptions: BTreeMap<String, module::Subscription>,
     unseen_tasks: BTreeMap<String, module::UnseenTask>,
     bookmarks: BTreeMap<String, module::Bookmark>,
     /// Keyed by row id.
@@ -835,22 +834,6 @@ impl ReducerCaller for MemoryReducerCaller {
         last_used: DateTime<Utc>,
     ) -> Result<ReducerOutcome> {
         self.apply_record_base_branch(repo_path, branch, last_used)
-    }
-
-    async fn subscribe_to_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> Result<ReducerOutcome> {
-        self.apply_subscribe_to_epic(subscriber, epic_id)
-    }
-
-    async fn unsubscribe_from_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> Result<ReducerOutcome> {
-        self.apply_unsubscribe_from_epic(subscriber, epic_id)
     }
 
     async fn save_setting(&self, key: String, value: String) -> Result<ReducerOutcome> {

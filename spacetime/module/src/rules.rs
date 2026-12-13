@@ -635,8 +635,17 @@ use super::*;
 /// table. A board on the old rules registers its host on every connect and is
 /// refused.
 ///
+/// Bumped: one user's views (`sync.allium: SubscribeOnceIdentityIsSettled`).
+/// `own_tasks`, `own_epics`, `own_packages` and every view of rows about
+/// an epic or a task serve every row; `own_unseen_tasks` and
+/// `own_bookmarks` still serve the caller's own. The `covered_epics`,
+/// `covered_tasks` and `own_subscriptions` views and the
+/// `subscribe_to_epic` and `unsubscribe_from_epic` reducers are gone. A
+/// board on the old rules subscribes to views that no longer exist and is
+/// refused.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 110;
+pub const RULES_VERSION: i64 = 111;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

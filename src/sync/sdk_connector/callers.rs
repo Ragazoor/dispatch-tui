@@ -54,9 +54,8 @@ use crate::spacetime::bindings::{
     set_managed_feed_settings as _, set_task_epic as _, set_verify_command as _,
     start_board_orchestrator_session as _, start_orchestrator_session as _, subagent_clear as _,
     subagent_clear_and_void_pending_stop as _, subagent_start as _, subagent_stop as _,
-    subscribe_to_epic as _, switch_orchestrator_off as _, switch_orchestrator_on as _,
-    triage_wait_ran_out as _, try_record_stop as _, unlink_work_package_item as _,
-    unsubscribe_from_epic as _, update_epic as _, update_task as _,
+    switch_orchestrator_off as _, switch_orchestrator_on as _, triage_wait_ran_out as _,
+    try_record_stop as _, unlink_work_package_item as _, update_epic as _, update_task as _,
     update_work_package_with_links as _, write_epic_note as _, DbConnection,
     OwnEpicsTableAccess as _, OwnPackagesTableAccess as _, OwnTasksTableAccess as _,
     VisibleDispatchRequestsTableAccess as _, VisibleEpicNotesTableAccess as _,
@@ -901,30 +900,6 @@ impl ReducerCaller for SdkReducerCaller {
             self,
             "the base branch",
             record_base_branch_then(repo_path, branch, encode::stamp(last_used))
-        )
-    }
-
-    async fn subscribe_to_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(
-            self,
-            "the subscription",
-            subscribe_to_epic_then(subscriber, epic_id.0)
-        )
-    }
-
-    async fn unsubscribe_from_epic(
-        &self,
-        subscriber: String,
-        epic_id: EpicId,
-    ) -> anyhow::Result<ReducerOutcome> {
-        answered_call!(
-            self,
-            "the unsubscribe",
-            unsubscribe_from_epic_then(subscriber, epic_id.0)
         )
     }
 
