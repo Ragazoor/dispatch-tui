@@ -181,62 +181,6 @@ mod default_tests {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Task::is_locally_owned (task #4812 distributed-dispatch foundations)
-// ---------------------------------------------------------------------------
-//
-// Mirrors core/Task::is_locally_owned in docs/specs/core.allium: true when
-// `host` is null (nothing to conflict over) or names this machine, false
-// only when it names a different one.
-mod is_locally_owned_tests {
-    use super::*;
-
-    #[test]
-    fn no_host_is_locally_owned() {
-        let task = Task {
-            host: None,
-            ..Task::default()
-        };
-        assert!(task.is_locally_owned(Some("this-machine")));
-    }
-
-    #[test]
-    fn host_matching_local_id_is_locally_owned() {
-        let task = Task {
-            host: Some("this-machine".to_string()),
-            ..Task::default()
-        };
-        assert!(task.is_locally_owned(Some("this-machine")));
-    }
-
-    #[test]
-    fn host_naming_another_machine_is_not_locally_owned() {
-        let task = Task {
-            host: Some("other-machine".to_string()),
-            ..Task::default()
-        };
-        assert!(!task.is_locally_owned(Some("this-machine")));
-    }
-
-    #[test]
-    fn a_held_task_is_not_locally_owned_when_this_install_has_no_id_yet() {
-        let task = Task {
-            host: Some("some-machine".to_string()),
-            ..Task::default()
-        };
-        assert!(!task.is_locally_owned(None));
-    }
-
-    #[test]
-    fn an_unheld_task_is_locally_owned_even_when_this_install_has_no_id_yet() {
-        let task = Task {
-            host: None,
-            ..Task::default()
-        };
-        assert!(task.is_locally_owned(None));
-    }
-}
-
 mod wrap_up_mode_tests {
     use super::*;
 

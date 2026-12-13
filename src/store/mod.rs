@@ -430,8 +430,8 @@ pub trait TaskCrud: TaskRead {
 /// What [`DispatchRequestStore::request_dispatch`] answered. A refusal is an
 /// ORDINARY answer, not an error (`store-split.allium: RequestDispatch`): it
 /// is how a caller learns another entry point claimed the task first, that
-/// its worktree is on another machine, that an open request already
-/// exists, or that the task's orchestrated epic runs its limit, and it wrote
+/// an open request already exists, or that the task's orchestrated epic
+/// runs its limit, and it wrote
 /// nothing. A store that could not be reached is the
 /// `Err` of the enclosing `Result` instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -470,9 +470,8 @@ pub trait DispatchRequestRead: Send + Sync {
 }
 
 /// The dispatch request reducers (`store-split.allium`: `RequestDispatch` and
-/// the host rules after it). Every call names THIS host — the requester and
-/// the reporter are always the machine the handle was built for — so a
-/// caller cannot ask on another machine's behalf.
+/// the host rules after it). Every call names THIS host: the requester and
+/// the reporter are always the machine the handle was built for.
 ///
 /// A request claims its task, so this is a task mutation: reachable from the
 /// service layer, not from a read-only handle.
@@ -562,9 +561,8 @@ pub trait SessionRequestRead: Send + Sync {
 
 /// The session request reducers (`store-split.allium`: `RequestWrapUp` and the
 /// host rules after it). Every call but `request_exit_session` names THIS
-/// host, so a caller cannot ask or report on another machine's behalf;
-/// `request_exit_session` names none, because the module judges it by the
-/// session's token.
+/// host; `request_exit_session` names none, because the module judges it by
+/// the session's token.
 ///
 /// A close rewrites its task, so this is a task mutation: reachable from the
 /// service layer, not from a read-only handle.
@@ -632,9 +630,8 @@ pub enum FeedRefreshAnswer {
 }
 
 /// The feed request reducers (`store-split.allium: FeedRequest`). Every call
-/// names THIS host, so a caller cannot ask or report on another machine's
-/// behalf. The reads are the rows this host's subscription holds, in every
-/// state.
+/// names THIS host. The reads are the rows this host's subscription holds,
+/// in every state.
 #[async_trait::async_trait]
 pub trait FeedRequestStore: Send + Sync {
     /// Every feed request row on this host, oldest first.
@@ -1693,8 +1690,7 @@ pub struct Store {
     /// Unlike the user identity this is known before any connection — it is
     /// minted locally on first run and immutable afterwards
     /// (`host.allium: MintHostIdentity`) — so it is a value rather than a cell.
-    /// The claim needs it (a task whose worktree is on another machine is one
-    /// this board must not take), and settings are scoped by it
+    /// Requests and dispatches name it, and settings are scoped by it
     /// (`settings.allium`).
     host: String,
     /// The data directory whose `host.json` holds this install's identity

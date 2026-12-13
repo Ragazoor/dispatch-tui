@@ -160,7 +160,7 @@ impl IngestStore for ReducerStore<'_> {
         delete_stale_feed_tasks_in_epic(self.0, epic_id, keep, held, &self.1)
     }
     fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {
-        delete_all_feed_tasks_in_epic(self.0, epic_id, &self.1)
+        delete_all_feed_tasks_in_epic(self.0, epic_id)
     }
     fn recalculate_epic_chain(&mut self, epic_id: i64) {
         recalculate_epic_chain(self.0, epic_id)

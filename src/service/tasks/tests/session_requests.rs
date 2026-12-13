@@ -736,44 +736,6 @@ async fn serve_tells_an_unsent_claim_from_a_refused_one() {
     assert!(runner.recorded_calls().is_empty());
 }
 
-/// A row naming another host is refused by the module at the claim: only the
-/// row's own host claims it.
-#[tokio::test]
-async fn serve_ignores_a_row_for_another_host() {
-    let fx = fx();
-    let task = fx.running_task().await;
-    // The worktree is on the other machine, so the module accepts a wrap-up
-    // requested as that host (its owner is this test's user).
-    fx.db
-        .patch_task(
-            task,
-            &store::TaskPatch::new().host(Some("another-host")),
-            &crate::models::ChangeActor::Operator,
-        )
-        .await
-        .unwrap();
-    let id = match fx
-        .caller
-        .request_wrap_up(task, "another-host".into(), "rebase".into())
-        .await
-        .unwrap()
-    {
-        crate::sync::ReducerOutcome::Applied(ids) => SessionRequestId(ids[0]),
-        other => panic!("seeding the other host's request must apply: {other:?}"),
-    };
-    let runner = Arc::new(MockProcessRunner::new(vec![]));
-    let svc = fx.svc(runner.clone());
-
-    let served = svc.serve_session_request(fx.row(id).await).await;
-
-    assert!(
-        matches!(served.outcome, SessionOutcome::ClaimRefused(_)),
-        "{served:?}"
-    );
-    assert!(runner.recorded_calls().is_empty());
-    assert_eq!(fx.row(id).await.state, SessionRequestState::Requested);
-}
-
 // ===========================================================================
 // The row's deadline: WrapUpRebase, W7
 // ===========================================================================

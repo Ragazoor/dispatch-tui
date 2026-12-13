@@ -241,16 +241,6 @@ async fn a_refused_wrap_up_request_writes_nothing() {
         "the refusal names the way out: {why}"
     );
 
-    // The worktree is on another machine.
-    let foreign = dispatched_task(&caller).await;
-    let why = refusal(
-        caller
-            .request_wrap_up(foreign, OTHER_HOST.into(), "rebase".into())
-            .await
-            .unwrap(),
-    );
-    assert!(why.contains(HOST), "{why}");
-
     // An action nobody knows, and no host at all.
     let task = dispatched_task(&caller).await;
     refusal(wrap_up(&caller, task, "squash").await);
@@ -295,20 +285,15 @@ async fn a_second_wrap_up_while_one_is_open_is_refused() {
 
 // -- HostClaimsSessionRequest ----------------------------------------------------
 
-/// Only the row's own host claims it, and only once.
+/// Any host claims a row, and only once.
 #[tokio::test]
-async fn claim_session_request_is_the_hosts_and_happens_once() {
+async fn claim_session_request_happens_once_whichever_host_claims() {
     let (caller, rows) = caller();
     let task = dispatched_task(&caller).await;
     let id = applied_id(wrap_up(&caller, task, "rebase").await);
 
-    assert!(!caller
-        .claim_session_request(id, OTHER_HOST.into())
-        .await
-        .unwrap()
-        .won());
     assert!(caller
-        .claim_session_request(id, HOST.into())
+        .claim_session_request(id, OTHER_HOST.into())
         .await
         .unwrap()
         .won());
@@ -397,13 +382,8 @@ async fn a_done_report_finishes_the_row() {
     assert!(!unclaimed.won(), "a requested row has not been claimed yet");
 
     caller.claim_session_request(id, HOST.into()).await.unwrap();
-    assert!(!caller
-        .report_session_request_done(id, OTHER_HOST.into())
-        .await
-        .unwrap()
-        .won());
     assert!(caller
-        .report_session_request_done(id, HOST.into())
+        .report_session_request_done(id, OTHER_HOST.into())
         .await
         .unwrap()
         .won());
@@ -540,10 +520,23 @@ async fn a_conflict_report_sets_the_conflict_sub_status() {
     assert_eq!(rows.task(moved).unwrap().sub_status, SubStatus::None);
 }
 
-/// Only a rebase can conflict, and only the row's host, on a running row,
-/// reports.
+/// One machine: a wrap-up asked as another host is written.
 #[tokio::test]
-async fn a_conflict_cannot_be_reported_on_an_exit_session_or_by_another_host() {
+async fn a_wrap_up_asked_as_another_host_is_written() {
+    let (caller, rows) = caller();
+    let task = dispatched_task(&caller).await;
+    applied_id(
+        caller
+            .request_wrap_up(task, OTHER_HOST.into(), "rebase".into())
+            .await
+            .unwrap(),
+    );
+    assert_eq!(rows.session_requests().len(), 1);
+}
+
+/// Only a rebase can conflict.
+#[tokio::test]
+async fn a_conflict_cannot_be_reported_on_an_exit_session() {
     let (caller, rows) = caller();
     let task = dispatched_task(&caller).await;
     let token = token_for(&caller, task, "done").await;
@@ -554,12 +547,7 @@ async fn a_conflict_cannot_be_reported_on_an_exit_session_or_by_another_host() {
         .unwrap();
 
     assert!(!caller
-        .report_session_request_failed(close, HOST.into(), "x".into(), true)
-        .await
-        .unwrap()
-        .won());
-    assert!(!caller
-        .report_session_request_failed(close, OTHER_HOST.into(), "x".into(), false)
+        .report_session_request_failed(close, OTHER_HOST.into(), "x".into(), true)
         .await
         .unwrap()
         .won());

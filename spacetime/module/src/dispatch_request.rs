@@ -157,7 +157,7 @@ pub fn check_dispatch_request(
     now: &str,
 ) -> Result<(), String> {
     let has_open = has_open_dispatch_request(r, task.id);
-    validate_dispatch_request(task, requester, origin, has_open, now)?;
+    validate_dispatch_request(task, origin, has_open, now)?;
     check_start_limit(r, task, requester)
 }
 
@@ -223,12 +223,11 @@ pub fn validate_dispatch_origin(origin: &str) -> Result<(), String> {
 /// schedule-origin request is for a task that is due.
 pub fn validate_dispatch_request(
     task: &Task,
-    requester: &str,
     origin: &str,
     has_open_request: bool,
     now: &str,
 ) -> Result<(), String> {
-    validate_claim_acceptance(task, requester)?;
+    validate_claim_acceptance(task)?;
     if has_open_request {
         return Err(format!(
             "task {} already holds an open dispatch request",
@@ -305,15 +304,18 @@ pub fn validate_host_registration(
     Ok(())
 }
 
-/// `HostClaimsDispatch`'s `requires`.
-pub fn validate_dispatch_request_claim(row: &DispatchRequest, host: &str) -> Result<(), String> {
-    let id = row.id;
-    if row.host != host {
-        return Err(format!(
-            "dispatch request {id} is for {}, so {host} cannot claim it",
-            row.host
-        ));
+/// A claim or a report names the board that sends it. No rule reads the name
+/// any more; it goes with the host arguments (`store-split.allium`).
+pub fn require_named_host(host: &str) -> Result<(), String> {
+    if host.trim().is_empty() {
+        return Err("a claim or a report must name its host".into());
     }
+    Ok(())
+}
+
+/// `HostClaimsDispatch`'s `requires`.
+pub fn validate_dispatch_request_claim(row: &DispatchRequest) -> Result<(), String> {
+    let id = row.id;
     if row.state != DISPATCH_REQUESTED {
         return Err(format!(
             "dispatch request {id} is {} rather than requested, so it is already claimed",
@@ -332,16 +334,10 @@ pub fn claim_dispatch_request_row(row: DispatchRequest, now: &str) -> DispatchRe
     }
 }
 
-/// The `requires` both host reports share: the row's own host, on a row it is
-/// provisioning. A late report, after the row failed, is refused here.
-pub fn validate_dispatch_report(row: &DispatchRequest, reporter: &str) -> Result<(), String> {
+/// The `requires` both host reports share: a row that is provisioning. A late
+/// report, after the row failed, is refused here.
+pub fn validate_dispatch_report(row: &DispatchRequest) -> Result<(), String> {
     let id = row.id;
-    if row.host != reporter {
-        return Err(format!(
-            "dispatch request {id} is for {}, so {reporter} cannot report on it",
-            row.host
-        ));
-    }
     if row.state != DISPATCH_PROVISIONING {
         return Err(format!(
             "dispatch request {id} is {} rather than provisioning, so the report is refused",
@@ -366,16 +362,10 @@ pub fn validate_dispatched_report_in_time(row: &DispatchRequest, now: &str) -> R
 }
 
 /// `HostRepeatsDispatchedReport`: whether a dispatched report repeats the one
-/// the row already records — its own host, on a row dispatched with the same
-/// worktree and window. Such a report is accepted and changes nothing.
-pub fn dispatch_report_is_repeat(
-    row: &DispatchRequest,
-    reporter: &str,
-    worktree: &str,
-    tmux_window: &str,
-) -> bool {
+/// the row already records: a row dispatched with the same worktree and
+/// window. Such a report is accepted and changes nothing.
+pub fn dispatch_report_is_repeat(row: &DispatchRequest, worktree: &str, tmux_window: &str) -> bool {
     row.state == DISPATCH_DISPATCHED
-        && row.host == reporter
         && row.worktree == worktree
         && row.tmux_window == tmux_window
 }
@@ -712,8 +702,9 @@ pub fn claim_dispatch_request(
     request_id: i64,
     host: String,
 ) -> Result<(), String> {
+    require_named_host(&host)?;
     let row = find_request(ctx, request_id)?;
-    validate_dispatch_request_claim(&row, &host)?;
+    validate_dispatch_request_claim(&row)?;
     ctx.db
         .dispatch_requests()
         .id()
@@ -736,11 +727,12 @@ pub fn report_dispatch_provisioned(
     tmux_window: String,
     reused_worktree: bool,
 ) -> Result<(), String> {
+    require_named_host(&reporter)?;
     let row = find_request(ctx, request_id)?;
-    if dispatch_report_is_repeat(&row, &reporter, &worktree, &tmux_window) {
+    if dispatch_report_is_repeat(&row, &worktree, &tmux_window) {
         return Ok(());
     }
-    validate_dispatch_report(&row, &reporter)?;
+    validate_dispatch_report(&row)?;
     let stamp = now(ctx);
     validate_dispatched_report_in_time(&row, &stamp)?;
     if worktree.is_empty() {
@@ -779,8 +771,9 @@ pub fn report_dispatch_failed(
     reporter: String,
     reason: String,
 ) -> Result<(), String> {
+    require_named_host(&reporter)?;
     let row = find_request(ctx, request_id)?;
-    validate_dispatch_report(&row, &reporter)?;
+    validate_dispatch_report(&row)?;
     fail_dispatch_request(ctx, row, &reason)
 }
 

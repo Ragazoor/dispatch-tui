@@ -1,14 +1,8 @@
 //! Test 3 of the phase plan: a user subscribes to their own user board and any
 //! number of epics, and cannot subscribe to another user's board.
-//!
-//! Also the other half of test 2: one user with two host ids owns both, and
-//! worktree gating still keys on host.
 
 use crate::models::EpicId;
-use crate::store::{
-    CreateTaskRequest, EpicCrud, HostStore, IdentityCredentialStore, Store, SubscriptionStore,
-    TaskCrud,
-};
+use crate::store::{EpicCrud, HostStore, IdentityCredentialStore, Store, SubscriptionStore};
 use crate::sync::tests::{accepted, ScriptedConnector};
 use crate::sync::{StepOutcome, SubscriptionRequest, SyncSession};
 use std::sync::Arc;
@@ -210,69 +204,6 @@ async fn a_subscription_follows_the_person_across_their_machines() {
     );
 }
 
-/// Test 2's second half. One person owning two machines must not make a
-/// worktree on the other reachable from here.
-///
-/// Asserted against the REAL gate rather than a synthetic comparison: the
-/// dispatch request's claim checks `is_locally_owned` in the module
-/// (`docs/specs/store-split.allium`: RequestDispatch), so this is the check a
-/// dispatch actually passes through. It compares MACHINE against machine, and
-/// adding an owner to the machine changes nothing about it — no amount of
-/// shared ownership moves a directory.
-#[tokio::test]
-async fn shared_ownership_does_not_make_another_machines_worktree_dispatchable() {
-    use crate::models::TaskPatch;
-
-    let db = store().await;
-    let (this_host, _) = db.ensure_host_identity().await.unwrap();
-    // Both machines are this one person's, and both say so.
-    db.adopt_user_identity_with_credential("user-a", "token-a")
-        .await
-        .unwrap();
-
-    let epic = db.create_epic("E", "", None).await.unwrap();
-    let mine = new_backlog_task(&db, epic.id, "mine").await;
-    let theirs = new_backlog_task(&db, epic.id, "theirs").await;
-    db.patch_task(
-        mine,
-        &TaskPatch::new().host(Some(&this_host)),
-        &crate::models::ChangeActor::Operator,
-    )
-    .await
-    .unwrap();
-    db.patch_task(
-        theirs,
-        &TaskPatch::new().host(Some("the-other-machine")),
-        &crate::models::ChangeActor::Operator,
-    )
-    .await
-    .unwrap();
-
-    use crate::store::{DispatchRequestStore, RequestDispatchAnswer};
-    let request = |id| {
-        db.request_dispatch(
-            id,
-            crate::models::DispatchOrigin::User,
-            None,
-            &crate::models::ChangeActor::Operator,
-        )
-    };
-    assert!(
-        matches!(
-            request(mine).await.unwrap(),
-            RequestDispatchAnswer::Requested(_)
-        ),
-        "a task whose worktree is on THIS disk stays dispatchable"
-    );
-    assert!(
-        matches!(
-            request(theirs).await.unwrap(),
-            RequestDispatchAnswer::Refused(_)
-        ),
-        "the other machine's task must stay the other machine's, however the two are owned"
-    );
-}
-
 /// `sync.allium: SubscribeOnceIdentityIsSettled`. A follow or an unfollow
 /// while connected changes what the store's `covered_epics` view delivers, so
 /// the board neither widens nor reasserts its own ask: it asks once per
@@ -296,21 +227,4 @@ async fn a_follow_or_an_unfollow_while_connected_does_not_resubscribe() {
         "the store re-evaluates the view; the board has nothing to resend"
     );
     assert_eq!(connector.disconnects(), 0, "a follow is not a reconnect");
-}
-
-async fn new_backlog_task(
-    db: &Store,
-    epic: crate::models::EpicId,
-    title: &str,
-) -> crate::models::TaskId {
-    db.create_task(
-        CreateTaskRequest {
-            epic_id: Some(epic),
-            sort_order: Some(1),
-            ..CreateTaskRequest::fixture(title, "/repo")
-        },
-        &crate::models::ChangeActor::Operator,
-    )
-    .await
-    .unwrap()
 }

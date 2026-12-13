@@ -328,25 +328,22 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
         }
         let host_a = "host-a".to_string();
         let host_b = "host-b".to_string();
-        // No poll owner yet: refused on both.
-        assert!(!both!(request_feed_refresh(root_id, host_b)));
         let a = PollScopeId::Epic(root_id);
         assert!(both!(claim_poll_owner(a, host_a)));
-        // The owner may not ask itself; the other host may.
-        assert!(!both!(request_feed_refresh(root_id, host_a)));
-        assert!(both!(request_feed_refresh(root_id, host_b)));
-        // Coalesced into the open request.
+        // The owner may ask itself, and a second ask coalesces into the open
+        // request.
+        assert!(both!(request_feed_refresh(root_id, host_a)));
         assert!(both!(request_feed_refresh(root_id, host_b)));
         wait_for!(rows_real.feed_requests().len() == 1);
         assert_eq!(rows_mem.feed_requests().len(), 1);
+        assert_eq!(rows_mem.feed_requests()[0].host, "host-a");
         let real_id = rows_real.feed_requests()[0].id;
         let mem_id = rows_mem.feed_requests()[0].id;
-        // Only the row's own host claims it; a report needs a running row.
-        assert!(!both_req!(claim_feed_request(real_id, mem_id, host_b)));
+        // A report needs a running row; any host claims.
         assert!(!both_req!(report_feed_request_done(
             real_id, mem_id, host_a
         )));
-        assert!(both_req!(claim_feed_request(real_id, mem_id, host_a)));
+        assert!(both_req!(claim_feed_request(real_id, mem_id, host_b)));
         assert!(both_req!(report_feed_request_done(real_id, mem_id, host_a)));
         assert!(!both_req!(report_feed_request_done(
             real_id, mem_id, host_a
@@ -400,7 +397,7 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
             other => panic!("both sides must refuse a host without the claim, got {other:?}"),
         }
 
-        // -- review Q1: a teardown row names the agent's window --------------------
+        // -- a stale delete writes no teardown row, whoever holds the task ---------
         let (r, m) = ingest(vec![ingest_item("pr-9", &pr(9), &["team-request"])], false).await;
         r.applied().unwrap();
         m.applied().unwrap();
@@ -457,29 +454,21 @@ fn memory_caller_ingests_a_feed_like_the_real_module() {
                 .applied()
                 .unwrap();
         }
-        // The item leaves the feed on host-a's ingest: host-b owes a teardown.
         let (r, m) = ingest(vec![], false).await;
         r.applied().unwrap();
         m.applied().unwrap();
-        // The row is for host-b, so host-a's subscription does not deliver it:
-        // the real side is read with SQL, the twin from its rows.
-        let t_mem = rows_mem
+        // The real side is read with SQL: a row for host-b would not reach
+        // host-a's subscription.
+        assert!(!rows_mem
             .feed_requests()
             .into_iter()
-            .find(|r| r.kind == dispatch_tui::models::FeedRequestKind::Teardown)
-            .expect("the twin writes a teardown row");
-        assert_eq!(t_mem.host, "host-b");
-        assert_eq!(t_mem.worktree.as_deref(), Some("/repo/.worktrees/9-pr"));
-        assert_eq!(
-            t_mem.tmux_window.as_ref().map(|w| w.as_str()),
-            Some("task-9")
-        );
+            .any(|r| r.kind == dispatch_tui::models::FeedRequestKind::Teardown));
         let t_real = instance
             .sql("SELECT host, worktree, tmux_window FROM feed_requests WHERE kind = 'teardown'");
-        for expected in ["host-b", "/repo/.worktrees/9-pr", "task-9"] {
+        for absent in ["host-b", "/repo/.worktrees/9-pr", "task-9"] {
             assert!(
-                t_real.contains(expected),
-                "the real module's teardown row must name {expected}: {t_real}"
+                !t_real.contains(absent),
+                "the real module wrote a teardown row: {t_real}"
             );
         }
     });

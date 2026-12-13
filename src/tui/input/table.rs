@@ -74,7 +74,6 @@ impl App {
             InputMode::ConfirmDone => N::BoardConfirmDone,
             InputMode::ConfirmRetry(_) => N::BoardConfirmRetry,
             InputMode::ConfirmDetachTmux { .. } => N::BoardConfirmDetachTmux,
-            InputMode::ConfirmOverrideFeedOwner { .. } => N::BoardConfirmOverrideFeedOwner,
             InputMode::ConfirmMoveTaskToEpic { .. } => N::BoardConfirmMoveToEpic,
             InputMode::ConfirmReparentEpic { .. } => N::BoardConfirmReparentEpic,
             InputMode::ConfirmDeleteRepoPath(_) => N::BoardConfirmDeleteRepoPath,
@@ -94,10 +93,6 @@ impl App {
         let Some(ColumnItem::Task(task)) = self.selected_column_item() else {
             return None;
         };
-        let local_host_id = self.local_host_id();
-        if !task.is_locally_owned(local_host_id) {
-            return Some(C::TaskOnOtherMachine);
-        }
         let split = &self.board.split;
         if split.active && split.pinned_task_id == Some(task.id) && split.right_pane_id.is_some() {
             return Some(C::TaskPinnedInSplit);
@@ -183,8 +178,7 @@ impl App {
             C::OffEpicCard => self.selected_epic_id().is_none(),
             // Agent-tree pane contexts: the board has no file tree.
             C::OnDirectory | C::OnFile => false,
-            C::TaskOnOtherMachine
-            | C::TaskPinnedInSplit
+            C::TaskPinnedInSplit
             | C::TaskWindowSplitOpen
             | C::TaskWithWindow
             | C::BacklogTask
@@ -453,7 +447,6 @@ impl App {
             | N::BoardConfirmDeleteEpic
             | N::BoardConfirmDone
             | N::BoardConfirmDetachTmux
-            | N::BoardConfirmOverrideFeedOwner
             | N::BoardConfirmDeleteRepoPath
             | N::BoardConfirmTrustRepo
             | N::BoardConfirmTrustRepoQuickDispatch
@@ -658,9 +651,6 @@ impl App {
             InputMode::ConfirmDeleteEpic(id) => self.handle_key_confirm_delete_epic(label, yes, id),
             InputMode::ConfirmDone => self.handle_key_confirm_done(label, yes),
             InputMode::ConfirmDetachTmux { .. } => self.handle_key_confirm_detach_tmux(label, yes),
-            InputMode::ConfirmOverrideFeedOwner { .. } => {
-                self.handle_key_confirm_override_feed_owner(label, yes)
-            }
             InputMode::ConfirmDeleteRepoPath(path) => {
                 self.handle_key_confirm_delete_repo_path(label, yes, path)
             }

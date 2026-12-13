@@ -36,7 +36,6 @@ impl App {
         self.input.mode = InputMode::Normal;
         self.status.clear();
         self.clear_agent_tracking(id);
-        let local_host_id = self.local_host_id().map(str::to_string);
 
         if let Some(task) = self.find_task_mut(id) {
             if task.status != TaskStatus::Running {
@@ -45,15 +44,6 @@ impl App {
             if task.worktree.is_none() {
                 self.status
                     .set("Cannot resume: task has no worktree".to_string());
-                return vec![];
-            }
-            // RetryResume's `requires: task.is_locally_owned`
-            // (docs/specs/dispatch.allium): the worktree this is about to
-            // reattach a tmux window to lives on ONE machine's disk, and a
-            // foreign `host` names a machine that is not this one.
-            if !task.is_locally_owned(local_host_id.as_deref()) {
-                self.status
-                    .set(crate::tui::foreign_worktree_refusal(Some("resume")));
                 return vec![];
             }
             task.sub_status = SubStatus::Active;
@@ -92,22 +82,9 @@ impl App {
         self.input.mode = InputMode::Normal;
         self.status.clear();
         self.clear_agent_tracking(id);
-        let local_host_id = self.local_host_id().map(str::to_string);
 
         if let Some(task) = self.find_task_mut(id) {
             if task.status != TaskStatus::Running {
-                return vec![];
-            }
-            // RetryFresh's `requires: task.is_locally_owned`
-            // (docs/specs/dispatch.allium): the worktree this is about to
-            // tear down and the host this is about to clear both name
-            // whichever machine holds them, and it must be this one — a
-            // foreign task's worktree is not on this disk to remove, and
-            // wiping its `host` here would transfer ownership of work that
-            // machine may still be running, with no signal to either side.
-            if !task.is_locally_owned(local_host_id.as_deref()) {
-                self.status
-                    .set(crate::tui::foreign_worktree_refusal(Some("retry")));
                 return vec![];
             }
             // RetryFresh is exempt from the pointer gate (see

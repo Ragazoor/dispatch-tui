@@ -132,8 +132,8 @@ pub struct McpState {
     pub(crate) usage_limit_snapshot: std::path::PathBuf,
     /// From [`McpDeps::orchestrator_rules`].
     pub(crate) orchestrator_rules: std::path::PathBuf,
-    /// This install's host id (`HostStore::host_id`): what `task_resume`
-    /// compares a task's `host` against (`Task::is_locally_owned`).
+    /// This install's host id (`HostStore::host_id`): what the per-machine
+    /// orchestrator reads compare a row's `host` against (`orchestrators.allium`, O20).
     pub(crate) host_id: String,
     /// How long `task_dispatch` waits on its request — [`DISPATCH_TASK_WAIT_CAP`]
     /// outside tests, which shorten it to drive the pending answer.

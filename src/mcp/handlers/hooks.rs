@@ -456,7 +456,7 @@ pub async fn handle_pane_resume(
         Err(ServiceError::Undecodable(reason)) => return refused(reason),
         Err(e) => return refused(format!("the board could not read that task: {e}")),
     };
-    if let Some(why) = super::tasks::unresumable(&task, &state.host_id).await {
+    if let Some(why) = super::tasks::unresumable(&task).await {
         return refused(super::tasks::pane_refusal_text(&task.label(), &why));
     }
     match super::tasks::hand_resume_to_board(
@@ -649,7 +649,7 @@ async fn undelivered_hint(
     let by_window_name = parse_peer_message_target_name(to).is_some();
     let to = peer_message_target_name(to);
     let not_running = format!("{to} is not running, so your message was not delivered.");
-    let reason = match super::tasks::unresumable(&task, &state.host_id).await {
+    let reason = match super::tasks::unresumable(&task).await {
         None => {
             let agent = state
                 .db
@@ -696,9 +696,6 @@ async fn undelivered_hint(
         }
         Some(Unresumable::NoWorktree) => {
             "it has no worktree, so there is no conversation to continue".to_string()
-        }
-        Some(Unresumable::OtherMachine) => {
-            "its worktree is on another machine, and only that machine can resume it".to_string()
         }
         Some(Unresumable::WorktreeGone(worktree)) => {
             format!("its worktree {worktree} is no longer on disk")

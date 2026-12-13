@@ -540,7 +540,7 @@ impl TuiRuntime {
             params.orchestrator_model = Some(applied.orchestrator_model);
             edit.orchestrator_model = Some(applied.orchestrator_model);
         }
-        // A change TO a non-empty command, for the take-over prompt below.
+        // A change TO a non-empty command, for the take-over below.
         let feed_command_changed = matches!(edit.feed_command, Some(Some(_)));
         let fields_sent = !params.updated_field_names().is_empty();
         if !fields_sent && grouping.is_none() && orchestration.is_none() {
@@ -568,7 +568,7 @@ impl TuiRuntime {
             // The same transaction may have moved tasks between epics.
             self.exec_refresh_epics_from_db(app).await;
         }
-        let mut cmds = if fields_sent {
+        let cmds = if fields_sent {
             app.update(Message::Epic(crate::tui::messages::EpicMessage::Edited(
                 edit,
             )))
@@ -579,28 +579,17 @@ impl TuiRuntime {
             drop(self.spawn_refresh_from_db());
         }
 
-        // Take-over prompt (epics.allium: EditEpic, feeds.allium:
-        // OverrideFeedOwner): only when this edit actually CHANGES
-        // feed_command to a non-empty value, and only when a different host
-        // already owns this epic's feed. No prompt for a brand-new feed epic
-        // (no PollOwner row yet — the next FeedTick claims it normally), an
-        // edit that leaves feed_command untouched or clears it, or an epic
-        // this host already owns.
+        // epics.allium: EditEpic, feeds.allium: OverrideFeedOwner. Only an
+        // edit that changes feed_command to a non-empty value, on an epic
+        // whose claim another host holds. A brand-new feed epic has no claim
+        // yet; the next FeedTick claims it.
         if feed_command_changed {
-            match self
+            let owner = self
                 .board_reads
                 .poll_owner(crate::models::PollScopeId::Epic(epic_id))
-                .await
-            {
-                Some(other_host) if other_host != self.host_id => {
-                    cmds.extend(app.update(Message::Epic(
-                        crate::tui::messages::EpicMessage::FeedOwnerTakeoverOffered {
-                            epic_id,
-                            other_host,
-                        },
-                    )));
-                }
-                _ => {}
+                .await;
+            if owner.is_some_and(|owner| owner != self.host_id) {
+                self.exec_override_feed_owner(app, epic_id).await;
             }
         }
         cmds

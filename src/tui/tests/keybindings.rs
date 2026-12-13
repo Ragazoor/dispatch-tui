@@ -263,11 +263,6 @@ fn app_for(binding: &KeyBinding) -> App {
             }),
             _ => on_running_card(make_app()),
         },
-        Some(C::TaskOnOtherMachine) => {
-            let mut app = app_with_running_task(|t| t.host = Some("other-machine".to_string()));
-            app.set_local_host_id("this-machine".to_string());
-            app
-        }
         Some(C::TaskPinnedInSplit) => {
             let mut app = app_with_running_task(|_| {});
             app.board.split.active = true;
@@ -552,14 +547,6 @@ fn apps_in(binding: &KeyBinding) -> Vec<App> {
             ids: vec![TaskId(3)],
             spends_selection: true,
         })),
-        N::BoardConfirmOverrideFeedOwner => {
-            let mut app = draft_app(InputMode::ConfirmOverrideFeedOwner {
-                epic_id: EpicId(10),
-                other_host: "other-machine".to_string(),
-            });
-            app.board.epics = vec![make_epic(10)];
-            one(app)
-        }
         N::BoardConfirmMoveToEpic => {
             let mut app = with_move_task_picker();
             app.input.mode = InputMode::ConfirmMoveTaskToEpic {
@@ -1405,8 +1392,7 @@ fn holding(app: &App, among: &[C]) -> Vec<C> {
         .collect()
 }
 
-const LADDER: [C; 9] = [
-    C::TaskOnOtherMachine,
+const LADDER: [C; 8] = [
     C::TaskPinnedInSplit,
     C::TaskWindowSplitOpen,
     C::TaskWithWindow,

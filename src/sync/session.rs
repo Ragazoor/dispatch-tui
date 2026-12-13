@@ -44,8 +44,7 @@ pub trait HostStore: Send + Sync {
     /// This install's `Host` id, as the handle was built with it. Resolved
     /// once per process before the handle exists (`host.allium:
     /// MintHostIdentity` at a board's launch, the host file for a one-shot
-    /// command), so it cannot fail here. The claim's `is_locally_owned` reads
-    /// the same value, so the claim and the dispatch's host stamp agree
+    /// command), so it cannot fail here. The dispatch stamps it on the task
     /// (`dispatch.allium: DispatchTask`).
     fn host_id(&self) -> &str;
 

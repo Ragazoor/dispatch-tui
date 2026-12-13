@@ -282,22 +282,14 @@ fn memory_caller_serves_dispatch_requests_like_the_real_module() {
             .unwrap(),
         );
 
-        // -- HostClaimsDispatch --------------------------------------------------
-        both_refuse(
-            real.claim_dispatch_request(r_req, "host-b".into())
-                .await
-                .unwrap(),
-            mem.claim_dispatch_request(m_req, "host-b".into())
-                .await
-                .unwrap(),
-        );
+        // -- HostClaimsDispatch: any host claims, once ---------------------------
         assert!(real
-            .claim_dispatch_request(r_req, "host-a".into())
+            .claim_dispatch_request(r_req, "host-b".into())
             .await
             .unwrap()
             .won());
         assert!(mem
-            .claim_dispatch_request(m_req, "host-a".into())
+            .claim_dispatch_request(m_req, "host-b".into())
             .await
             .unwrap()
             .won());

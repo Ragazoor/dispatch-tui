@@ -192,15 +192,13 @@ impl PrReporter {
                 _ => PrMessage::ReviewState(id),
             },
             // A refusal: a state or review decision the module does not
-            // know, or a caller that does not own the host it names. Neither
-            // changes however often it is retried. The reply does not say
-            // which, so the message names both.
+            // know. It does not change however often it is retried.
             Ok(false) => PrMessage::CheckFailed {
                 id,
                 permanent: true,
                 error: format!(
                     "the store refused the PR status report (state {:?} / review decision {:?}): \
-                     an unknown state or decision, or this board does not own the task's host",
+                     an unknown state or decision",
                     status.state, status.review_decision
                 ),
             },

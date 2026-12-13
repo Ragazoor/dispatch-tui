@@ -48,8 +48,8 @@ impl TuiRuntime {
         }
     }
 
-    /// `feeds.allium: OverrideFeedOwner`, fired after `ConfirmOverrideFeedOwner`
-    /// accepts. Not an epic field mutation, so this goes straight through
+    /// `feeds.allium: OverrideFeedOwner`, run by an epic edit that changes the
+    /// feed command while another host holds the claim. Not an epic field mutation, so this goes straight through
     /// `database` (`PollOwnershipStore`) rather than `epic_svc` — there is no
     /// epic recalculation obligation to own.
     pub(super) async fn exec_override_feed_owner(&self, app: &mut App, id: models::EpicId) {

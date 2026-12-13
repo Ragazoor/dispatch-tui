@@ -15,7 +15,7 @@
 //! The module's pure, ctx-free helpers — [`module::derive_epic_status`],
 //! [`module::stamps_completion`], [`module::apply_task_patch`],
 //! [`module::apply_epic_patch`], [`module::validate_task_ownership`],
-//! [`module::subscription_id`], [`module::claimable_by`] — are called directly
+//! [`module::subscription_id`] — are called directly
 //! rather than re-derived here, per `ReducerConformance`'s `@guidance`.
 //! Everything else a reducer does — row storage, lookup, delete
 //! cascades, id generation, orchestration order — has no such shared source
@@ -706,10 +706,10 @@ impl ReducerCaller for MemoryReducerCaller {
         text: String,
         answered_by: String,
         answer_rule: String,
-        host: String,
+        _host: String,
     ) -> Result<ReducerOutcome> {
         self.faulted("answer_waiting_item", || {
-            self.apply_answer_waiting_item(id, option, text, answered_by, answer_rule, host)
+            self.apply_answer_waiting_item(id, option, text, answered_by, answer_rule)
         })
     }
 

@@ -1,35 +1,10 @@
-//! Epic creation, take-over prompt and reparent flow, as free functions over
+//! Epic creation and reparent flow, as free functions over
 //! the fields each step touches. The `EpicMessage` route passes the fields
 //! in, so none of these is an `App` method.
 
 use super::super::types::*;
 use super::super::{truncate_title, InteractionState, TITLE_DISPLAY_LENGTH};
 use crate::models::{Epic, EpicId};
-
-/// `epics.allium: EditEpic`'s take-over prompt. Shows a y/n confirmation
-/// naming the conflicting owner; the `feed_command` edit that triggered
-/// this has already applied by the time this fires — see
-/// `TuiRuntime::finalize_epic_edit`, which is the only emitter.
-pub(in crate::tui) fn feed_owner_takeover_offered(
-    input: &mut InputState,
-    status: &mut StatusState,
-    epic_id: EpicId,
-    other_host: String,
-    table: &'static [crate::keybindings::KeyBinding],
-) -> Vec<Command> {
-    let keys = crate::keybindings::yes_no_hint(
-        table,
-        crate::keybindings::KeyNamespace::BoardConfirmOverrideFeedOwner,
-    );
-    status.set(format!(
-        "This feed is currently owned by host {other_host} — take over polling? {keys}"
-    ));
-    input.mode = InputMode::ConfirmOverrideFeedOwner {
-        epic_id,
-        other_host,
-    };
-    vec![]
-}
 
 pub(in crate::tui) fn start_new_epic(
     input: &mut InputState,

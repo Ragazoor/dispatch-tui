@@ -233,12 +233,6 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
     // ---- board.normal: Space on a task card (activation ladder) ----
     normal(
         &["Space"],
-        Some(C::TaskOnOtherMachine),
-        "activate_unavailable",
-        "Report that another machine holds this task's worktree",
-    ),
-    normal(
-        &["Space"],
         Some(C::TaskPinnedInSplit),
         "jump_to_tmux",
         "Focus the split pane the task is pinned in",
@@ -1290,19 +1284,6 @@ pub static KEY_BINDINGS: &[KeyBinding] = &[
         &[ANY_OTHER_KEY],
         "confirm_detach_tmux_no",
         "Keep the tmux panel",
-    ),
-    // ---- BoardConfirmOverrideFeedOwner ----
-    r(
-        N::BoardConfirmOverrideFeedOwner,
-        &["y", "Y"],
-        "confirm_override_feed_owner_yes",
-        "Take over polling of the feed from the other machine",
-    ),
-    r(
-        N::BoardConfirmOverrideFeedOwner,
-        &[ANY_OTHER_KEY],
-        "confirm_override_feed_owner_no",
-        "Leave the other machine polling the feed",
     ),
     // ---- BoardConfirmMoveToEpic ----
     r(

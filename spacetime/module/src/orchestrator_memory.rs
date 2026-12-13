@@ -117,70 +117,52 @@ fn covered_task(r: &impl StoreReads, o: &Orchestrator, task_id: i64) -> Result<T
 fn check_orchestrator_task_act(
     r: &impl StoreReads,
     name: &str,
-    host: &str,
     task_id: i64,
     reason: &str,
-    verb: &str,
     kind: &str,
 ) -> Result<(OrchestratorLogEntry, Task), String> {
     let o = orchestrator_writing(r, name)?;
-    if o.host != host {
-        return Err(format!(
-            "{name} runs on {}, so it cannot {verb} a task on {host}",
-            o.host
-        ));
-    }
     let task = covered_task(r, &o, task_id)?;
     let reason = required("the reason", reason)?;
     Ok((log_entry(&o, kind, task_id, &reason), task))
 }
 
 /// `OrchestratorStartsATask`'s entry: a start of `task_id` asked for by
-/// `name` on `requester`, with its reason.
+/// `name`, with its reason.
 pub fn check_orchestrator_start(
     r: &impl StoreReads,
     name: &str,
-    requester: &str,
     task_id: i64,
     reason: &str,
 ) -> Result<OrchestratorLogEntry, String> {
-    check_orchestrator_task_act(r, name, requester, task_id, reason, "start", LOG_STARTED_TASK)
-        .map(|(entry, _)| entry)
+    check_orchestrator_task_act(r, name, task_id, reason, LOG_STARTED_TASK).map(|(entry, _)| entry)
 }
 
 /// `OrchestratorClosesATask`'s entry: a close of `task_id` asked for by
-/// `name` on `host`, with its reason.
+/// `name`, with its reason.
 pub fn check_orchestrator_close(
     r: &impl StoreReads,
     name: &str,
-    host: &str,
     task_id: i64,
     reason: &str,
 ) -> Result<OrchestratorLogEntry, String> {
-    let (entry, task) =
-        check_orchestrator_task_act(r, name, host, task_id, reason, "close", LOG_CLOSED_TASK)?;
+    let (entry, task) = check_orchestrator_task_act(r, name, task_id, reason, LOG_CLOSED_TASK)?;
     let instead = "raise a waiting item for the operator instead of closing it";
-    check_live_agent(r, &task, &entry.host, instead)?;
+    check_live_agent(r, &task, instead)?;
     if has_pr_to_close(&task) {
         return Err(format!("task {task_id} has a PR ({}): {instead}", task.url));
     }
     Ok(entry)
 }
 
-/// D6's checks on an orchestrator on `host` acting on `task`: no live agent
-/// window, and no task on another machine. `instead` says what to do.
-fn check_live_agent(r: &impl StoreReads, task: &Task, host: &str, instead: &str) -> Result<(), String> {
+/// D6's check on an orchestrator acting on `task`: no live agent window.
+/// `instead` says what to do.
+fn check_live_agent(r: &impl StoreReads, task: &Task, instead: &str) -> Result<(), String> {
     let window = current_window(r, task.id);
     if !window.is_empty() {
         return Err(format!(
             "task {} has a live agent in window {window}: {instead}",
             task.id
-        ));
-    }
-    if !task.host.is_empty() && task.host != host {
-        return Err(format!(
-            "task {} runs on {}, not on {host}: {instead}",
-            task.id, task.host
         ));
     }
     Ok(())
@@ -201,11 +183,10 @@ pub fn check_orchestrator_move(
     let Some(to) = status.filter(|to| launch_given_up_by(&task.status, to).is_some()) else {
         return Ok(());
     };
-    let o = orchestrator_writing(r, name)?;
+    orchestrator_writing(r, name)?;
     check_live_agent(
         r,
         task,
-        &o.host,
         &format!("raise a waiting item for the operator instead of moving it to {to}"),
     )
 }
@@ -479,9 +460,7 @@ pub fn check_resolve_waiting_item(r: &impl StoreReads, id: i64) -> Result<Waitin
 
 /// `OperatorAnswersAWaitingItem`: the item with its answer, `answered_at`
 /// left for the caller. `option` counts from 1; `0` is none. `by` is one
-/// of [`ANSWERERS`]. `host` is the answering machine: an answer by anyone
-/// but the operator is taken only for an item of that machine
-/// ([`answer_needs_host_check`]); the operator's answer leaves it blank.
+/// of [`ANSWERERS`].
 pub fn check_answer_waiting_item(
     r: &impl StoreReads,
     id: i64,
@@ -489,7 +468,6 @@ pub fn check_answer_waiting_item(
     text: &str,
     by: &str,
     rule: &str,
-    host: &str,
 ) -> Result<WaitingItem, String> {
     let item = check_resolve_waiting_item(r, id)?;
     if !item.answered_at.is_empty() {
@@ -521,13 +499,10 @@ pub fn check_answer_waiting_item(
     } else if !rule.is_empty() {
         return Err("only the board orchestrator's answer cites a rule".into());
     }
-    if answer_needs_host_check(by) && item.epic_id == 0 {
+    if by != ANSWERED_BY_OPERATOR && item.epic_id == 0 {
         return Err(format!(
             "waiting item {id} is the board orchestrator's own: the operator answers it"
         ));
-    }
-    if answer_needs_host_check(by) && item.host != host {
-        return Err(format!("waiting item {id} is of another machine"));
     }
     Ok(WaitingItem {
         answer_option: option,
@@ -536,12 +511,6 @@ pub fn check_answer_waiting_item(
         answer_rule: rule.to_string(),
         ..item
     })
-}
-
-/// Whether an answer by `by` is taken only for an item of the answering
-/// machine: every answer but the operator's.
-pub fn answer_needs_host_check(by: &str) -> bool {
-    by != ANSWERED_BY_OPERATOR
 }
 
 /// `cites_a_rule`: `<file>:<line> "<text>"`, the file a rules file, the
@@ -719,7 +688,7 @@ pub fn orchestrator_request_dispatch(
     name: String,
     reason: String,
 ) -> Result<(), String> {
-    let entry = check_orchestrator_start(ctx, &name, &requester, task_id, &reason)?;
+    let entry = check_orchestrator_start(ctx, &name, task_id, &reason)?;
     let actor = orchestrator_actor(&name);
     request_dispatch(
         ctx,
@@ -743,7 +712,7 @@ pub fn orchestrator_close_task(
     name: String,
     reason: String,
 ) -> Result<(), String> {
-    let entry = check_orchestrator_close(ctx, &name, &host, task_id, &reason)?;
+    let entry = check_orchestrator_close(ctx, &name, task_id, &reason)?;
     close_task(ctx, task_id, host, orchestrator_actor(&name))?;
     insert_log_entry(ctx, entry);
     Ok(())
@@ -822,8 +791,9 @@ pub fn answer_waiting_item(
     answer_rule: String,
     host: String,
 ) -> Result<(), String> {
-    let item =
-        check_answer_waiting_item(ctx, id, option, &text, &answered_by, &answer_rule, &host)?;
+    // The bindings name this argument; it goes with the host arguments.
+    let _ = host;
+    let item = check_answer_waiting_item(ctx, id, option, &text, &answered_by, &answer_rule)?;
     if let Some(entry) = board_answer_entry(&item) {
         insert_board_log(ctx, entry);
     }

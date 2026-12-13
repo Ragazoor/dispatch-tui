@@ -370,41 +370,6 @@ async fn serve_launches_the_quick_agent_for_a_quick_row() {
     );
 }
 
-/// `requires: request.host = local_host()` — another machine's row is not
-/// this board's to claim or provision. The observer hands out no such row;
-/// one that reaches the service anyway is refused at the module's claim.
-#[tokio::test]
-async fn serve_ignores_a_row_for_another_host() {
-    let fx = fx();
-    let (task, _repo) = fx.backlog_task(None).await;
-    let applied = fx
-        .caller
-        .request_dispatch(
-            task.id,
-            "another-host".into(),
-            "user".into(),
-            "dispatch".into(),
-            "operator".to_string(),
-        )
-        .await
-        .unwrap();
-    let crate::sync::ReducerOutcome::Applied(ids) = applied else {
-        panic!("seeding the other host's request must apply: {applied:?}");
-    };
-    let id = DispatchRequestId(ids[0]);
-    let runner = Arc::new(MockProcessRunner::new(vec![]));
-    let svc = fx.svc(runner.clone());
-
-    let outcome = svc.serve_dispatch_request(fx.row(id).await).await;
-
-    assert!(
-        matches!(outcome, ServedDispatch::ClaimRefused(_)),
-        "expected ClaimRefused, got {outcome:?}"
-    );
-    assert_eq!(fx.row(id).await.state, DispatchRequestState::Requested);
-    assert!(runner.recorded_calls().is_empty());
-}
-
 /// `OnlyTheClaimedRequestProvisions`: a row another board (or an earlier
 /// delivery) already claimed is refused at the claim, and nothing runs.
 #[tokio::test]

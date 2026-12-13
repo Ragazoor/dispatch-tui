@@ -570,37 +570,6 @@ impl Task {
             && matches!(self.status, TaskStatus::Running | TaskStatus::Review)
     }
 
-    /// May THIS install act on the task's worktree and tmux window? True when
-    /// no machine holds a worktree for it (`host` is `None` — nothing to
-    /// conflict over) and true when the machine holding it is this one.
-    ///
-    /// `local_host_id` is `None` when this install's own id is not known yet —
-    /// before `TuiRuntime::bootstrap` reads it. A caller in that state cannot
-    /// claim any host-held task as its own, so only the unheld arm answers
-    /// true.
-    ///
-    /// Mirrors `core/Task::is_locally_owned` in `docs/specs/core.allium`. On a
-    /// single-machine install `host` is always `None` or `local_host_id`, so
-    /// every gate built on this is a no-op — see `DispatchTask`, `ResumeTask`,
-    /// `RetryResume` and `RetryFresh` in `docs/specs/dispatch.allium`.
-    ///
-    /// The store's claim reducers apply the same rule on their side
-    /// (`validate_task_ownership` in `spacetime/module/`), so a third arm
-    /// added here is owed there too.
-    pub fn is_locally_owned(&self, local_host_id: Option<&str>) -> bool {
-        match (&self.host, local_host_id) {
-            (None, _) => true,
-            (Some(host), Some(local)) => host == local,
-            (Some(_), None) => false,
-        }
-    }
-
-    /// Whether this board may detach the task's agent window
-    /// (`split-pane.allium: DetachTmux`).
-    pub fn detachable_here(&self, local_host_id: Option<&str>) -> bool {
-        self.tmux_window.is_some() && self.is_locally_owned(local_host_id)
-    }
-
     /// Whether this task is a phoenix whose respawn did not land.
     ///
     /// `PhoenixRespawn` clears `phoenix` exactly when the successor row was

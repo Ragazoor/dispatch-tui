@@ -127,12 +127,10 @@ mod dispatch_seam {
         assert_eq!(stored.host.as_deref(), Some(crate::store::MEMORY_HOST_ID));
     }
 
-    /// `DispatchTask`'s `requires: task.is_locally_owned`, held by the module
-    /// (`store-split.allium: RequestDispatch`): a task whose `host` names
-    /// another machine is refused, nothing is written, and its owner's
-    /// worktree record is left exactly as it was.
+    /// One machine (`store-split.allium: RequestDispatch`): a task whose
+    /// `host` names another machine is requested like any other.
     #[tokio::test]
-    async fn a_foreign_owned_task_is_refused_and_left_alone() {
+    async fn a_task_naming_another_machine_is_requested() {
         let db = test_db().await;
         let runner = Arc::new(MockProcessRunner::new(vec![]));
         let (svc, task, _dir) = fixture(&db, runner.clone()).await;
@@ -157,18 +155,10 @@ mod dispatch_seam {
             .unwrap();
 
         assert!(
-            matches!(answer, RequestDispatchAnswer::Refused(_)),
-            "expected a refusal, got {answer:?}"
+            matches!(answer, RequestDispatchAnswer::Requested(_)),
+            "{answer:?}"
         );
-        assert!(db
-            .latest_dispatch_request_for_task(task.id)
-            .await
-            .unwrap()
-            .is_none());
         assert!(runner.recorded_calls().is_empty());
-        let stored = svc.get_task(task.id).await.unwrap();
-        assert_eq!(stored.status, TaskStatus::Backlog, "left exactly as it was");
-        assert_eq!(stored.host.as_deref(), Some("some-other-machine"));
     }
 
     /// `DispatchClaimExclusive` under real concurrency: two callers ask for the

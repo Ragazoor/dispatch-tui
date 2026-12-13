@@ -207,11 +207,7 @@ pub fn is_review_tag(tag: &str) -> bool {
 /// them, with the wording the tool gave before the rule moved here.
 /// `has_open_request` is whether the task already holds an open session request
 /// (`OneOpenSessionRequestPerTask`).
-pub fn validate_wrap_up_request(
-    task: &Task,
-    host: &str,
-    has_open_request: bool,
-) -> Result<(), String> {
+pub fn validate_wrap_up_request(task: &Task, has_open_request: bool) -> Result<(), String> {
     let id = task.id;
     if (task.status != RUNNING && task.status != REVIEW) || task.worktree.is_empty() {
         return Err(format!(
@@ -226,12 +222,6 @@ pub fn validate_wrap_up_request(
              hand it back to the user. If it became real code work, retag it \
              (update_tasks(task_id={id}, tag=\"chore\")) and call wrap_up again.",
             task.tag
-        ));
-    }
-    if task.host != host {
-        return Err(format!(
-            "task {id}'s worktree is on {}, so {host} cannot wrap it up",
-            task.host
         ));
     }
     validate_no_open_session_request(id, has_open_request)
@@ -284,18 +274,8 @@ pub fn new_wrap_up_request(
 
 /// `HostClaimsSessionRequest`'s `requires`. The host enforces the deadline
 /// (W7), so a row at or past it is not started; the backstop fails it.
-pub fn validate_session_request_claim(
-    row: &SessionRequest,
-    host: &str,
-    now: &str,
-) -> Result<(), String> {
+pub fn validate_session_request_claim(row: &SessionRequest, now: &str) -> Result<(), String> {
     let id = row.id;
-    if row.host != host {
-        return Err(format!(
-            "session request {id} is for {}, so {host} cannot claim it",
-            row.host
-        ));
-    }
     if row.state != SESSION_REQUESTED {
         return Err(format!(
             "session request {id} is {} rather than requested, so it is already claimed",
@@ -331,16 +311,10 @@ pub fn clear_conflict_on_claim(kind: &str, task: Task, now: &str) -> Option<Task
     })
 }
 
-/// The `requires` both host reports share: the row's own host, on a row it is
-/// running. A late report, after the row failed, is refused here.
-pub fn validate_session_report(row: &SessionRequest, reporter: &str) -> Result<(), String> {
+/// The `requires` both host reports share: a row that is running. A late
+/// report, after the row failed, is refused here.
+pub fn validate_session_report(row: &SessionRequest) -> Result<(), String> {
     let id = row.id;
-    if row.host != reporter {
-        return Err(format!(
-            "session request {id} is for {}, so {reporter} cannot report on it",
-            row.host
-        ));
-    }
     if row.state != SESSION_RUNNING {
         return Err(format!(
             "session request {id} is {} rather than running, so the report is refused",
@@ -365,10 +339,10 @@ pub fn validate_session_done_in_time(row: &SessionRequest, now: &str) -> Result<
 }
 
 /// `HostRepeatsSessionRequestDone`: whether a done report repeats one the row
-/// already records — its own host, on a row it claimed and finished. A wrap_up
-/// row written done had no report to repeat.
-pub fn session_report_is_repeat(row: &SessionRequest, reporter: &str) -> bool {
-    row.state == SESSION_DONE && row.host == reporter && !row.claimed_at.is_empty()
+/// already records: a row claimed and finished. A wrap_up row written done had
+/// no report to repeat.
+pub fn session_report_is_repeat(row: &SessionRequest) -> bool {
+    row.state == SESSION_DONE && !row.claimed_at.is_empty()
 }
 
 /// `HostReportsSessionRequestDone`'s writes to the row.
@@ -796,7 +770,7 @@ pub fn request_wrap_up(
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));
     };
-    validate_wrap_up_request(&task, &host, task_has_open_session_request(ctx, task_id))?;
+    validate_wrap_up_request(&task, task_has_open_session_request(ctx, task_id))?;
 
     prune_terminal_requests(ctx)?;
     let row = ctx.db.session_requests().insert(SessionRequest {
@@ -818,9 +792,10 @@ pub fn claim_session_request(
     request_id: i64,
     host: String,
 ) -> Result<(), String> {
+    require_named_host(&host)?;
     let row = find_session_request(ctx, request_id)?;
     let stamp = now(ctx);
-    validate_session_request_claim(&row, &host, &stamp)?;
+    validate_session_request_claim(&row, &stamp)?;
     if let Some(task) = ctx.db.tasks().id().find(row.task_id) {
         if let Some(cleared) = clear_conflict_on_claim(&row.kind, task, &stamp) {
             write_task(ctx, cleared, &system_actor(SYSTEM_REACTOR))?;
@@ -843,11 +818,12 @@ pub fn report_session_request_done(
     request_id: i64,
     reporter: String,
 ) -> Result<(), String> {
+    require_named_host(&reporter)?;
     let row = find_session_request(ctx, request_id)?;
-    if session_report_is_repeat(&row, &reporter) {
+    if session_report_is_repeat(&row) {
         return Ok(());
     }
-    validate_session_report(&row, &reporter)?;
+    validate_session_report(&row)?;
     validate_session_done_in_time(&row, &now(ctx))?;
     cancel_session_request_timer(ctx, row.id);
     ctx.db
@@ -868,8 +844,9 @@ pub fn report_session_request_failed(
     reason: String,
     conflict: bool,
 ) -> Result<(), String> {
+    require_named_host(&reporter)?;
     let row = find_session_request(ctx, request_id)?;
-    validate_session_report(&row, &reporter)?;
+    validate_session_report(&row)?;
     validate_session_failure_report(&row, conflict)?;
     let task_id = row.task_id;
     fail_session_request(ctx, row, &reason);

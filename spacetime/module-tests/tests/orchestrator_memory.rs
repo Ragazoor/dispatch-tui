@@ -331,10 +331,9 @@ fn an_orchestrator_cannot_close_a_task_with_a_pr() {
     assert!(log(&store, epic).is_empty());
 }
 
-/// D6: a task on another machine is not this orchestrator's to close; its
-/// board would never tear the agent down.
+/// One machine: a task whose row names another host is closed like any other.
 #[test]
-fn an_orchestrator_cannot_close_a_task_on_another_host() {
+fn an_orchestrator_closes_a_task_naming_another_host() {
     let store = Store::new();
     let (epic, task, o) = setup(&store);
     let row = store.task(task);
@@ -343,15 +342,10 @@ fn an_orchestrator_cannot_close_a_task_on_another_host() {
         ..row
     });
 
-    let why = close(&store, task, &o.name, "obsolete").unwrap_err();
+    close(&store, task, &o.name, "obsolete").expect("close");
 
-    assert!(
-        why.contains(&format!("task {task} runs on host-b, not on {HOST}")),
-        "{why}"
-    );
-    assert!(why.contains("raise a waiting item"), "{why}");
-    assert_eq!(store.task(task).status, "backlog");
-    assert!(log(&store, epic).is_empty());
+    assert_eq!(store.task(task).status, "done");
+    assert_eq!(log(&store, epic).len(), 1);
 }
 
 /// A status write by `name` through the board's `update_task`, as
@@ -400,10 +394,10 @@ fn an_orchestrators_move_to_backlog_cannot_kill_a_live_agent() {
         .all(|r| r.task_id != task));
 }
 
-/// Y2: a task on another machine is not this orchestrator's to move back; its
-/// agent there would keep working on a task that reads backlog.
+/// One machine: a task whose row names another host, with no live window, is
+/// moved back like any other.
 #[test]
-fn an_orchestrators_move_to_backlog_of_a_task_on_another_host_is_refused() {
+fn an_orchestrators_move_to_backlog_of_a_task_naming_another_host_lands() {
     let store = Store::new();
     let (_, task, o) = setup(&store);
     let row = store.task(task);
@@ -413,13 +407,9 @@ fn an_orchestrators_move_to_backlog_of_a_task_on_another_host_is_refused() {
         ..row
     });
 
-    let why = orchestrator_update(&store, task, &o.name, status_patch("backlog")).unwrap_err();
+    orchestrator_update(&store, task, &o.name, status_patch("backlog")).expect("move");
 
-    assert!(
-        why.contains(&format!("task {task} runs on host-b, not on {HOST}")),
-        "{why}"
-    );
-    assert_eq!(store.task(task).status, "running");
+    assert_eq!(store.task(task).status, "backlog");
 }
 
 /// Only a move that gives up the launch is held back: an orchestrator may
@@ -1166,26 +1156,18 @@ fn the_board_orchestrators_own_item_is_the_operators_to_answer() {
     assert_eq!(item.answered_by, ANSWERED_BY_OPERATOR);
 }
 
-/// B2: the board orchestrator answers only its own machine's items, though
-/// the person who owns this machine owns the other one too.
+/// One machine: an answer naming another host than the item's lands.
 #[test]
-fn a_board_orchestrators_answer_is_refused_for_another_machines_item() {
+fn a_board_orchestrators_answer_naming_another_host_lands() {
     let store = Store::new();
     let (epic, task, o) = setup(&store);
     raise(&store, &o.name, task).expect("raise");
     let id = items(&store, epic)[0].id;
     store.register_host_for("host-b", "alice");
 
-    for (by, rule) in [
-        (ANSWERED_BY_BOARD_ORCHESTRATOR, RULE),
-        (ANSWERED_BY_OPERATOR_IN_BOARD_CHAT, ""),
-    ] {
-        assert_eq!(
-            answer_on(&store, "alice", id, 1, "", by, rule, "host-b").unwrap_err(),
-            format!("waiting item {id} is of another machine")
-        );
-    }
-    assert!(items(&store, epic)[0].answered_at.is_empty());
+    answer_on(&store, "alice", id, 1, "", ANSWERED_BY_BOARD_ORCHESTRATOR, RULE, "host-b")
+        .expect("answer");
+    assert!(!items(&store, epic)[0].answered_at.is_empty());
 }
 
 /// `OrchestratorPassesOnToTheOperator`: an item notifies when raised

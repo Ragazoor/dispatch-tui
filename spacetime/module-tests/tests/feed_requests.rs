@@ -1,6 +1,7 @@
 //! Feed requests (`store-split.allium: FeedRequest`), run against the in-memory
-//! store: the refresh a non-owner host asks of the poll owner, and the teardown
-//! a stale delete asks of the host that holds a removed task's worktree.
+//! store: the refresh a board asks for, and the old teardown rows a board still
+//! serves. A stale delete writes no teardown row: the ingesting board tears
+//! every removed task down itself.
 
 use crate::common::*;
 use dispatch_spacetime_module::*;
@@ -107,41 +108,22 @@ fn refresh(store: &Store, who: &str, epic: i64, host: &str) -> Result<(), String
 
 // -- Teardown rows ------------------------------------------------------------
 
+/// One machine: a stale delete of a task another host holds writes no
+/// teardown row; the ingesting board tears it down.
 #[test]
-fn a_stale_delete_asks_the_holding_host_to_tear_a_foreign_task_down() {
+fn a_stale_delete_writes_no_row_for_a_task_another_host_holds() {
     let (store, epic) = world();
-    ingest(&store, epic, vec![item("a")], HOST_A);
-    let task = hold(&store, "a", HOST_B, "/wt/a", "win-a");
+    ingest(&store, epic, vec![item("a"), item("b"), item("c")], HOST_A);
+    let a = hold(&store, "a", HOST_B, "/wt/a", "win-a");
+    let b = hold(&store, "b", HOST_B, "", "win-b");
+    let c = hold(&store, "c", "host-bob", "/wt/c", "win-c");
 
     ingest(&store, epic, vec![], HOST_A);
 
-    assert!(store.db().tasks().id().find(task).is_none());
-    let rows = feed_rows(&store);
-    assert_eq!(rows.len(), 1);
-    let row = &rows[0];
-    assert_eq!(row.kind, FEED_REQUEST_TEARDOWN);
-    assert_eq!(row.host, HOST_B);
-    assert_eq!(row.task_id, task);
-    assert_eq!(row.repo_path, "/repo");
-    assert_eq!(row.worktree, "/wt/a");
-    assert_eq!(row.tmux_window, "win-a");
-    assert_eq!(row.state, FEED_REQUESTED);
-    assert_eq!(row.requested_by, identity_of("alice"));
-}
-
-#[test]
-fn a_stale_delete_names_the_window_of_a_task_that_holds_no_worktree() {
-    let (store, epic) = world();
-    ingest(&store, epic, vec![item("a")], HOST_A);
-    let task = hold(&store, "a", HOST_B, "", "win-a");
-
-    ingest(&store, epic, vec![], HOST_A);
-
-    let rows = feed_rows(&store);
-    assert_eq!(rows.len(), 1, "a window alone owes a teardown");
-    assert_eq!(rows[0].task_id, task);
-    assert_eq!(rows[0].worktree, "");
-    assert_eq!(rows[0].tmux_window, "win-a");
+    for task in [a, b, c] {
+        assert!(store.db().tasks().id().find(task).is_none(), "{task}");
+    }
+    assert!(feed_rows(&store).is_empty());
 }
 
 #[test]
@@ -165,19 +147,6 @@ fn a_stale_delete_writes_no_row_for_a_task_holding_nothing_or_held_by_no_host() 
     ingest(&store, epic, vec![], HOST_A);
 
     assert!(feed_rows(&store).is_empty());
-}
-
-/// store-split.allium D11: a stale delete writes the teardown row for a host
-/// another person owns.
-#[test]
-fn a_stale_delete_writes_a_row_for_a_host_of_another_person() {
-    let (store, epic) = world();
-    ingest(&store, epic, vec![item("a")], HOST_A);
-    hold(&store, "a", "host-bob", "/wt/a", "win-a");
-
-    ingest(&store, epic, vec![], HOST_A);
-
-    assert_eq!(feed_rows(&store).len(), 1);
 }
 
 // -- Refresh rows -------------------------------------------------------------
@@ -209,18 +178,24 @@ fn a_second_refresh_request_is_coalesced_into_the_open_one() {
 }
 
 #[test]
-fn the_poll_owner_may_not_ask_itself() {
+fn the_poll_owner_may_ask_itself() {
     let (store, epic) = world();
     claim_owner(&store, epic, HOST_A);
-    assert!(refresh(&store, "alice", epic, HOST_A).is_err());
-    assert!(feed_rows(&store).is_empty());
+    refresh(&store, "alice", epic, HOST_A).expect("request");
+    let rows = feed_rows(&store);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].host, HOST_A);
 }
 
+/// With no poll owner the row is for the asking host, which serves it.
 #[test]
-fn a_refresh_is_refused_while_no_host_owns_the_epic() {
+fn a_refresh_with_no_poll_owner_is_for_the_asking_host() {
     let (store, epic) = world();
-    let why = refresh(&store, "alice", epic, HOST_B).expect_err("no owner");
-    assert!(why.contains("no poll owner"), "{why}");
+    refresh(&store, "alice", epic, HOST_B).expect("request");
+    let rows = feed_rows(&store);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].host, HOST_B);
+    assert_eq!(rows[0].kind, FEED_REQUEST_REFRESH);
 }
 
 // -- Claim and report ---------------------------------------------------------
@@ -232,24 +207,14 @@ fn requested_refresh(store: &Store, epic: i64) -> i64 {
 }
 
 #[test]
-fn only_the_rows_own_host_claims_and_reports_it() {
+fn any_host_claims_and_reports_a_row() {
     let (store, epic) = world();
     let id = requested_refresh(&store, epic);
 
-    assert!(store
-        .call("alice", |ctx| claim_feed_request(ctx, id, HOST_B.into()))
-        .is_err());
     store
-        .call("alice", |ctx| claim_feed_request(ctx, id, HOST_A.into()))
+        .call("alice", |ctx| claim_feed_request(ctx, id, HOST_B.into()))
         .expect("claim");
     assert_eq!(feed_rows(&store)[0].state, FEED_RUNNING);
-    assert!(store
-        .call("alice", |ctx| report_feed_request_done(
-            ctx,
-            id,
-            HOST_B.into()
-        ))
-        .is_err());
     store
         .call("alice", |ctx| {
             report_feed_request_done(ctx, id, HOST_A.into())

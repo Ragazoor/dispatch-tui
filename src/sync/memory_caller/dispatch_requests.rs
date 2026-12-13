@@ -279,9 +279,10 @@ impl MemoryReducerCaller {
     }
 
     fn claim_dispatch_request_body(&self, id: i64, host: &str) -> Result<Vec<i64>, String> {
+        module::require_named_host(host)?;
         let mut tables = self.lock();
         let row = find_request(&tables, id)?;
-        module::validate_dispatch_request_claim(&row, host)?;
+        module::validate_dispatch_request_claim(&row)?;
         let now = self.now();
         self.write_dispatch_request(&mut tables, module::claim_dispatch_request_row(row, &now));
         Ok(vec![])
@@ -312,12 +313,13 @@ impl MemoryReducerCaller {
         tmux_window: &str,
         reused_worktree: bool,
     ) -> Result<Vec<i64>, String> {
+        module::require_named_host(reporter)?;
         let mut tables = self.lock();
         let row = find_request(&tables, id)?;
-        if module::dispatch_report_is_repeat(&row, reporter, worktree, tmux_window) {
+        if module::dispatch_report_is_repeat(&row, worktree, tmux_window) {
             return Ok(vec![]);
         }
-        module::validate_dispatch_report(&row, reporter)?;
+        module::validate_dispatch_report(&row)?;
         let stamp = self.now();
         module::validate_dispatched_report_in_time(&row, &stamp)?;
         if worktree.is_empty() {
@@ -362,9 +364,10 @@ impl MemoryReducerCaller {
         reporter: &str,
         reason: &str,
     ) -> Result<Vec<i64>, String> {
+        module::require_named_host(reporter)?;
         let mut tables = self.lock();
         let row = find_request(&tables, id)?;
-        module::validate_dispatch_report(&row, reporter)?;
+        module::validate_dispatch_report(&row)?;
         self.fail_dispatch_request(&mut tables, row, reason)?;
         Ok(vec![])
     }

@@ -20,11 +20,10 @@ impl MemoryReducerCaller {
         reason: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        let entry =
-            match module::check_orchestrator_start(&*tables, &name, &requester, task.0, &reason) {
-                Ok(entry) => entry,
-                Err(why) => return Ok(ReducerOutcome::Refused(why)),
-            };
+        let entry = match module::check_orchestrator_start(&*tables, &name, task.0, &reason) {
+            Ok(entry) => entry,
+            Err(why) => return Ok(ReducerOutcome::Refused(why)),
+        };
         let actor = module::orchestrator_actor(&name);
         let ids = match self.request_dispatch_locked(
             &mut tables,
@@ -58,8 +57,7 @@ impl MemoryReducerCaller {
         reason: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
-        let entry = match module::check_orchestrator_close(&*tables, &name, &host, task.0, &reason)
-        {
+        let entry = match module::check_orchestrator_close(&*tables, &name, task.0, &reason) {
             Ok(entry) => entry,
             Err(why) => return Ok(ReducerOutcome::Refused(why)),
         };
@@ -165,7 +163,6 @@ impl MemoryReducerCaller {
         text: String,
         answered_by: String,
         answer_rule: String,
-        host: String,
     ) -> Result<ReducerOutcome> {
         let mut tables = self.lock();
         let checked = module::check_answer_waiting_item(
@@ -175,7 +172,6 @@ impl MemoryReducerCaller {
             &text,
             &answered_by,
             &answer_rule,
-            &host,
         );
         match checked {
             Ok(item) => {

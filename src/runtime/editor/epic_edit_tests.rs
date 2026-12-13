@@ -71,12 +71,11 @@ async fn an_epic_edit_at_the_floor_is_applied() {
     );
 }
 
-/// `epics.allium: EditEpic`'s take-over prompt: changing `feed_command`
-/// to a new value while a DIFFERENT host owns this epic's
-/// `core/PollOwner` claim shows the y/n confirmation, and the edit
-/// itself still applies regardless.
+/// `epics.allium: EditEpic`, `feeds.allium: OverrideFeedOwner`: changing
+/// `feed_command` while a DIFFERENT host holds this epic's `core/PollOwner`
+/// claim takes the claim over without asking, and the edit applies.
 #[tokio::test]
-async fn changing_feed_command_against_a_foreign_owner_offers_a_takeover() {
+async fn changing_feed_command_against_a_foreign_owner_takes_the_claim_over() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let epic = db.create_epic("Original", "", None).await.unwrap();
     let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
@@ -86,6 +85,9 @@ async fn changing_feed_command_against_a_foreign_owner_offers_a_takeover() {
         .unwrap();
     let rt = super::tests::editor_runtime_on_host(db.clone(), runner, tx, "this-host");
     let mut app = App::new(vec![]);
+    app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
+        vec![epic.clone()],
+    )));
 
     rt.finalize_epic_edit(&mut app, epic.clone(), None, saved("Renamed", "60"))
         .await;
@@ -93,22 +95,18 @@ async fn changing_feed_command_against_a_foreign_owner_offers_a_takeover() {
     assert_eq!(
         db.get_epic(epic.id).await.unwrap().unwrap().title,
         "Renamed",
-        "the edit itself must apply regardless of the prompt"
+        "the edit itself must apply"
     );
-    assert!(
-        matches!(
-            *app.input_mode(),
-            crate::tui::InputMode::ConfirmOverrideFeedOwner { epic_id, ref other_host }
-                if epic_id == epic.id && other_host == MEMORY_HOST_ID
-        ),
-        "expected the take-over prompt, got {:?}",
-        app.input_mode()
+    assert_eq!(*app.input_mode(), crate::tui::InputMode::Normal);
+    assert_eq!(
+        app.status_message(),
+        Some("Feed-poll ownership for epic Renamed reassigned to this host.")
     );
 }
 
-/// No prompt when this host already owns the claim.
+/// No take-over when this host already owns the claim.
 #[tokio::test]
-async fn changing_feed_command_when_this_host_already_owns_it_offers_no_takeover() {
+async fn changing_feed_command_when_this_host_already_owns_it_takes_nothing_over() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let epic = db.create_epic("Original", "", None).await.unwrap();
     let runner: Arc<dyn ProcessRunner> = Arc::new(MockProcessRunner::new(vec![]));
@@ -123,6 +121,10 @@ async fn changing_feed_command_when_this_host_already_owns_it_offers_no_takeover
         .await;
 
     assert_eq!(*app.input_mode(), crate::tui::InputMode::Normal);
+    assert!(!app
+        .status_message()
+        .unwrap_or_default()
+        .contains("reassigned"));
 }
 
 /// No prompt when the edit resubmits the SAME `feed_command` the epic
@@ -130,7 +132,7 @@ async fn changing_feed_command_when_this_host_already_owns_it_offers_no_takeover
 /// on every save that happens to touch the FEED_COMMAND section
 /// (epics.allium: EditEpic).
 #[tokio::test]
-async fn resubmitting_the_same_feed_command_offers_no_takeover() {
+async fn resubmitting_the_same_feed_command_takes_nothing_over() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let epic = db.create_epic("Original", "", None).await.unwrap();
     db.patch_epic(
@@ -154,13 +156,17 @@ async fn resubmitting_the_same_feed_command_offers_no_takeover() {
         .await;
 
     assert_eq!(*app.input_mode(), crate::tui::InputMode::Normal);
+    assert!(!app
+        .status_message()
+        .unwrap_or_default()
+        .contains("reassigned"));
 }
 
 /// An empty FEED_COMMAND section CLEARS the value (epics.allium:
 /// EditEpic) rather than leaving it — that also must not offer a
 /// take-over, since the new value is absent, not conflicting.
 #[tokio::test]
-async fn clearing_feed_command_offers_no_takeover() {
+async fn clearing_feed_command_takes_nothing_over() {
     let db = Arc::new(Store::open_in_memory().unwrap());
     let epic = db.create_epic("Original", "", None).await.unwrap();
     db.patch_epic(
@@ -192,6 +198,10 @@ async fn clearing_feed_command_offers_no_takeover() {
         "an empty FEED_COMMAND section must clear the value"
     );
     assert_eq!(*app.input_mode(), crate::tui::InputMode::Normal);
+    assert!(!app
+        .status_message()
+        .unwrap_or_default()
+        .contains("reassigned"));
 }
 
 /// W3: the snapshot is taken when the editor opens. A save that changes only

@@ -34,15 +34,9 @@ impl App {
         if self.is_exempt_from_window_checks(id) {
             return vec![];
         }
-        // A foreign-hosted task's window lives on its own machine, never in
-        // this tmux server: a miss here says nothing about it
-        // (`agent-health.allium: DetectCrashedAgent`).
         let Some(task) = self.board.find_task(id) else {
             return vec![];
         };
-        if !task.is_locally_owned(self.local_host_id()) {
-            return vec![];
-        }
         // The store decides both (`DetectCrashedAgent`,
         // `ForgetWindowOfStoppedAgent`).
         let cmd = if task.status == TaskStatus::Running {
@@ -342,12 +336,10 @@ impl App {
     /// split-pinned task: its window has been joined as a pane and is no longer
     /// visible to `has_window`, which would falsely trigger WindowGone → Crashed.
     fn tick_window_checks(&self) -> Vec<Command> {
-        let local_host_id = self.local_host_id().map(str::to_owned);
         let windows_to_check: Vec<(crate::models::TaskId, crate::models::WindowSeen)> = self
             .board
             .tasks
             .iter()
-            .filter(|t| t.is_locally_owned(local_host_id.as_deref()))
             .filter(|t| !self.is_exempt_from_window_checks(t.id))
             .filter_map(|t| t.window_seen().map(|seen| (t.id, seen)))
             .collect();
@@ -368,13 +360,11 @@ impl App {
     /// rather than one Persist per task.
     fn tick_sub_status(&mut self) -> Vec<Command> {
         let now = chrono::Utc::now();
-        let local_host_id = self.local_host_id().map(str::to_owned);
         let updates: Vec<(TaskId, SubStatus)> = self
             .board
             .tasks
             .iter()
             .filter(|t| t.status == TaskStatus::Running && t.tmux_window.is_some())
-            .filter(|t| t.is_locally_owned(local_host_id.as_deref()))
             .filter(|t| !matches!(t.sub_status, SubStatus::Crashed | SubStatus::Conflict))
             .filter_map(|t| {
                 let activity = crate::models::classify_agent_activity(
@@ -414,13 +404,11 @@ impl App {
     /// was read leaves nothing to apply.
     pub(in crate::tui) fn tick_background_wait(&self) -> Vec<Command> {
         let cutoff = chrono::Utc::now() - crate::models::BACKGROUND_WAIT_CAP;
-        let local_host_id = self.local_host_id();
         self.board
             .tasks
             .iter()
             .filter(|t| t.background_wait_may_have_expired(cutoff))
             .filter(|t| t.status == TaskStatus::Running)
-            .filter(|t| t.is_locally_owned(local_host_id))
             .map(|t| {
                 Command::Task(crate::tui::commands::TaskCommand::ExpireBackgroundWait { id: t.id })
             })
@@ -430,13 +418,9 @@ impl App {
     /// Poll PR status for review tasks with open PRs, throttled per task by
     /// `PR_POLL_INTERVAL`. Records the poll timestamp for each task queried.
     ///
-    /// Host-scoped (`pr-workflow.allium: PollPrStatus`, "Host scoping"): a
-    /// task WITH a worktree is skipped outright unless `task.host` is this
-    /// machine — `core/Task.host`/`HostTracksWorktree` already give it a
-    /// single, race-free owner, so a foreign one is simply not this board's
-    /// task to poll. A HOST-LESS task (`task.host = None` — see
+    /// A HOST-LESS task (`task.host = None` — see
     /// feeds.allium: `UpsertFeedTasks` for where those come from) is
-    /// admitted here and routed through `CheckStatusIfOwned` instead of
+    /// routed through `CheckStatusIfOwned` instead of
     /// `CheckStatus`: this sync tick has no way to read `core/PollOwner`
     /// (that lives behind the async subscription), so the claim-or-check
     /// decision is deferred to the command's execution
@@ -448,16 +432,11 @@ impl App {
         // same tick is immaterial against a 30s-scale backoff — so one syscall
         // serves the whole tick instead of one per candidate task.
         let now = Instant::now();
-        let local_host_id = self.local_host_id().map(str::to_owned);
         let pr_tasks: Vec<(TaskId, String, bool)> = self
             .board
             .tasks
             .iter()
             .filter(|t| t.status == TaskStatus::Review)
-            // A foreign-hosted task is not this board's to poll at all — see
-            // this method's own doc comment. `host = None` passes through:
-            // the ownership decision for that case is made downstream.
-            .filter(|t| t.host.is_none() || t.host.as_deref() == local_host_id.as_deref())
             .filter(|t| {
                 self.agents
                     .last_pr_poll
@@ -644,24 +623,13 @@ impl App {
     }
 
     /// `task_resume` (`mcp-task-tools.allium: ResumeTaskViaMcp`): the same
-    /// resume the Space key starts, with the caller's message. Unlike Space,
-    /// nobody upstream has refused a foreign worktree, so say so here.
+    /// resume the Space key starts, with the caller's message.
     pub(in crate::tui) fn handle_resume_requested(
         &mut self,
         id: TaskId,
         message: Option<String>,
         actor: crate::models::ChangeActor,
     ) -> Vec<Command> {
-        let local_host_id = self.local_host_id().map(str::to_string);
-        if let Some(task) = self.board.find_task(id) {
-            if !task.is_locally_owned(local_host_id.as_deref()) {
-                self.status.set(format!(
-                    "task_resume refused: {}'s worktree is on another machine",
-                    task.label()
-                ));
-                return vec![];
-            }
-        }
         self.handle_resume_task(id, message, false, actor)
     }
 
@@ -677,7 +645,6 @@ impl App {
         go_to: bool,
         actor: crate::models::ChangeActor,
     ) -> Vec<Command> {
-        let local_host_id = self.local_host_id().map(str::to_string);
         let Some(task) = self.board.find_task(id) else {
             self.status
                 .set("Cannot resume: that task is not on the board any more".to_string());
@@ -693,17 +660,6 @@ impl App {
                 task.status
             );
             self.status.set(msg);
-            return vec![];
-        }
-        // ResumeTask's `requires: task.is_locally_owned`
-        // (docs/specs/dispatch.allium): gated here too, not only by the
-        // callers that reach this handler — a handler that acts on
-        // `worktree`/`tmux_window` owes its own check, the same way
-        // `handle_retry_resume`/`handle_retry_fresh` do. The message is the one
-        // `run_activation` already set, so repeating it overwrites nothing.
-        if !task.is_locally_owned(local_host_id.as_deref()) {
-            self.status
-                .set(crate::tui::foreign_worktree_refusal(Some("resume")));
             return vec![];
         }
         if task.worktree.is_none() {
@@ -937,11 +893,8 @@ mod tick_tests {
         );
     }
 
-    /// `pr-workflow.allium: PollPrStatus`, "Host scoping" — a task WITH a
-    /// worktree on another machine is not this board's to poll at all: no
-    /// command at all is emitted, not even the deferred-ownership one.
     #[test]
-    fn pr_poll_skips_a_task_hosted_on_another_machine() {
+    fn pr_poll_queries_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
         app.set_local_host_id("this-host".into());
         let mut task = make_task(52, TaskStatus::Review);
@@ -949,9 +902,15 @@ mod tick_tests {
         task.url = Some(TaskUrl::new("https://example.com/pr/2", UrlType::Pr));
         app.board.tasks.push(task);
 
+        let cmds = app.tick_pr_poll();
         assert!(
-            app.tick_pr_poll().is_empty(),
-            "a foreign-hosted task must not be polled"
+            matches!(
+                cmds.as_slice(),
+                [Command::Pr(
+                    crate::tui::commands::PrCommand::CheckStatus { .. }
+                )]
+            ),
+            "got {cmds:?}"
         );
     }
 
@@ -980,11 +939,8 @@ mod tick_tests {
             cmds[0]
         );
     }
-    /// `agent-health.allium: DetectCrashedAgent` — a Running task hosted on
-    /// another machine has a window there, never here, so this board must not
-    /// check it (a miss would mark it Crashed).
     #[test]
-    fn window_checks_skip_a_task_hosted_on_another_machine() {
+    fn window_checks_include_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
         app.set_local_host_id("this-host".into());
         let mut foreign = make_task(60, TaskStatus::Running);
@@ -1001,16 +957,15 @@ mod tick_tests {
         match &cmds[0] {
             Command::Task(crate::tui::commands::TaskCommand::BatchCheckWindows { windows }) => {
                 let ids: Vec<_> = windows.iter().map(|(id, _)| *id).collect();
-                assert!(ids.contains(&TaskId(61)));
-                assert!(!ids.contains(&TaskId(60)), "foreign task checked: {ids:?}");
+                assert!(ids.contains(&TaskId(61)), "{ids:?}");
+                assert!(ids.contains(&TaskId(60)), "{ids:?}");
             }
             other => panic!("expected BatchCheckWindows, got {other:?}"),
         }
     }
 
-    /// Sub-status reclassification is also this host's tasks only.
     #[test]
-    fn sub_status_tick_skips_a_task_hosted_on_another_machine() {
+    fn sub_status_tick_reclassifies_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
         app.set_local_host_id("this-host".into());
         let mut foreign = make_task(62, TaskStatus::Running);
@@ -1022,12 +977,11 @@ mod tick_tests {
 
         app.tick_sub_status();
         let t = app.board.find_task(TaskId(62)).unwrap();
-        assert_eq!(t.sub_status, SubStatus::Active);
+        assert_eq!(t.sub_status, SubStatus::Stale);
     }
 
-    /// Second line of defence: a stray WindowGone for a foreign task does nothing.
     #[test]
-    fn window_gone_ignores_a_task_hosted_on_another_machine() {
+    fn window_gone_acts_on_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
         app.set_local_host_id("this-host".into());
         let mut foreign = make_task(63, TaskStatus::Running);
@@ -1035,12 +989,9 @@ mod tick_tests {
         foreign.tmux_window = Some(crate::models::test_tmux_window("task-63"));
         app.board.tasks.push(foreign);
 
-        assert!(app
+        assert!(!app
             .handle_window_gone(TaskId(63), crate::models::test_window_seen("task-63", 0))
             .is_empty());
-        let t = app.board.find_task(TaskId(63)).unwrap();
-        assert!(t.tmux_window.is_some());
-        assert_ne!(t.sub_status, SubStatus::Crashed);
     }
 
     /// A local running task whose agent waits on background work since `ago`.
@@ -1120,9 +1071,8 @@ mod tick_tests {
         assert!(expiry_requests(&app.tick_background_wait()).is_empty());
     }
 
-    /// Only the owning host asks.
     #[test]
-    fn the_tick_does_not_ask_for_a_task_hosted_on_another_machine() {
+    fn the_tick_asks_for_a_task_whose_host_names_another_machine() {
         let mut app = make_app();
         app.set_local_host_id("this-host".into());
         let mut foreign = waiting_task(
@@ -1132,6 +1082,9 @@ mod tick_tests {
         foreign.host = Some("other-host".into());
         app.board.tasks.push(foreign);
 
-        assert!(expiry_requests(&app.tick_background_wait()).is_empty());
+        assert_eq!(
+            expiry_requests(&app.tick_background_wait()),
+            vec![TaskId(74)]
+        );
     }
 }

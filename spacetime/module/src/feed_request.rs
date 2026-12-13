@@ -123,40 +123,6 @@ pub fn new_refresh_request(
     }
 }
 
-/// `StaleDeleteRequestsTeardownOnTheHoldingHost`: whether removing `task` owes
-/// a teardown request. It does when another host than the one running the
-/// ingest holds the task's worktree or window. The ingesting host tears its own
-/// rows down in the cycle itself; a row no host holds, or holding nothing, owes
-/// nothing. `window` is the task's current agent's window (`session_window`),
-/// read before the delete: the Task row's own column is always blank.
-pub fn teardown_request_owed(task: &Task, window: &str, ingest_host: &str) -> bool {
-    !task.host.is_empty()
-        && task.host != ingest_host
-        && (!task.worktree.is_empty() || !window.is_empty())
-}
-
-/// `StaleDeleteRequestsTeardownOnTheHoldingHost`'s row, from the task as it was
-/// before the delete; `window` as for [`teardown_request_owed`].
-pub fn new_teardown_request(
-    task: &Task,
-    window: &str,
-    requested_by: &str,
-    now: &str,
-) -> FeedRequest {
-    FeedRequest {
-        kind: FEED_REQUEST_TEARDOWN.into(),
-        host: task.host.clone(),
-        task_id: task.id,
-        repo_path: task.repo_path.clone(),
-        worktree: task.worktree.clone(),
-        tmux_window: window.into(),
-        requested_by: requested_by.into(),
-        state: FEED_REQUESTED.into(),
-        requested_at: now.into(),
-        ..blank_feed_request()
-    }
-}
-
 /// What `RequestFeedRefresh` does once its `requires` hold.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RefreshDecision {
@@ -168,15 +134,12 @@ pub enum RefreshDecision {
 }
 
 /// `RequestFeedRefresh`'s `requires`, in the order a caller is best told about
-/// them. `poll_owner_host` is the epic's poll owner row's host.
-/// `requested_for_epic` is whether a refresh row for the epic is still
-/// `requested`: only that one coalesces an ask. A `running` row's owner has
+/// them. `requested_for_epic` is whether a refresh row for the epic is still
+/// `requested`: only that one coalesces an ask. A `running` row's board has
 /// already read the feed, so an ask that arrives after the claim needs a cycle
 /// of its own.
 pub fn decide_feed_refresh(
     epic: Option<&Epic>,
-    requester_host: &str,
-    poll_owner_host: Option<&str>,
     requested_for_epic: bool,
 ) -> Result<RefreshDecision, String> {
     let Some(epic) = epic else {
@@ -185,15 +148,6 @@ pub fn decide_feed_refresh(
     if epic.feed_command.is_empty() {
         return Err(format!("epic {} has no feed command", epic.id));
     }
-    let Some(owner_host) = poll_owner_host else {
-        return Err(format!("epic {} has no poll owner yet", epic.id));
-    };
-    if owner_host == requester_host {
-        return Err(format!(
-            "host {requester_host} owns the poll of epic {}; it runs the refresh itself",
-            epic.id
-        ));
-    }
     Ok(if requested_for_epic {
         RefreshDecision::Coalesced
     } else {
@@ -201,23 +155,12 @@ pub fn decide_feed_refresh(
     })
 }
 
-/// `HostClaimsFeedRequest`'s `requires`: the row's own host, on a row that is
-/// `requested`, or `running` and claimed before `reclaim_cutoff`: left by a
-/// board that died mid-serve (the work is idempotent, so it is served again).
-/// A `running` row claimed since the cutoff is most likely still being served,
-/// possibly by a second board on the same host id, and is refused.
-pub fn validate_feed_request_claim(
-    row: &FeedRequest,
-    host: &str,
-    reclaim_cutoff: &str,
-) -> Result<(), String> {
+/// `HostClaimsFeedRequest`'s `requires`: a row that is `requested`, or
+/// `running` and claimed before `reclaim_cutoff`: left by a board that died
+/// mid-serve (the work is idempotent, so it is served again). A `running` row
+/// claimed since the cutoff is most likely still being served, and is refused.
+pub fn validate_feed_request_claim(row: &FeedRequest, reclaim_cutoff: &str) -> Result<(), String> {
     let id = row.id;
-    if row.host != host {
-        return Err(format!(
-            "feed request {id} is for {}, so {host} cannot claim it",
-            row.host
-        ));
-    }
     if !feed_request_is_open(&row.state) {
         return Err(format!(
             "feed request {id} is {}, so it cannot be claimed",
@@ -247,16 +190,9 @@ pub fn claim_feed_request_row(row: FeedRequest, now: &str) -> FeedRequest {
     }
 }
 
-/// The `requires` both host reports share: the row's own host, on a row it is
-/// running.
-pub fn validate_feed_request_report(row: &FeedRequest, reporter: &str) -> Result<(), String> {
+/// The `requires` both host reports share: a row that is running.
+pub fn validate_feed_request_report(row: &FeedRequest) -> Result<(), String> {
     let id = row.id;
-    if row.host != reporter {
-        return Err(format!(
-            "feed request {id} is for {}, so {reporter} cannot report on it",
-            row.host
-        ));
-    }
     if row.state != FEED_RUNNING {
         return Err(format!(
             "feed request {id} is {} rather than running, so the report is refused",
@@ -337,31 +273,8 @@ pub(crate) fn prune_feed_requests(ctx: &ReducerContext) {
     }
 }
 
-/// Write one teardown request for `task` if the stale delete owes one. Called
-/// with the task row as it was BEFORE the delete, and AFTER the task's own
-/// request rows were cleaned up, so the new row is not swept with them.
-/// `window` was read from the task's current agent before the delete removed
-/// the agent rows.
-pub(crate) fn write_teardown_request_if_owed(
-    ctx: &ReducerContext,
-    task: &Task,
-    window: &str,
-    ingest_host: &str,
-) {
-    if !teardown_request_owed(task, window, ingest_host) {
-        return;
-    }
-    prune_feed_requests(ctx);
-    ctx.db.feed_requests().insert(new_teardown_request(
-        task,
-        window,
-        &caller_identity(ctx),
-        &now(ctx),
-    ));
-}
-
-/// `RequestFeedRefresh`: a host that is not the epic's poll owner asks the
-/// owner to run one feed cycle.
+/// `RequestFeedRefresh`: ask for one feed cycle of the epic. The row is for the
+/// epic's poll owner when it has one, else for the asking host.
 #[spacetimedb::reducer]
 pub fn request_feed_refresh(
     ctx: &ReducerContext,
@@ -375,23 +288,17 @@ pub fn request_feed_refresh(
         .scope_id()
         .filter(&epic_id)
         .find(|p| p.scope == POLL_SCOPE_EPIC);
-    let requested_for_epic = owner_row.as_ref().is_some_and(|p| {
-        ctx.db.feed_requests().host().filter(&p.host).any(|r| {
-            r.kind == FEED_REQUEST_REFRESH && r.epic_id == epic_id && r.state == FEED_REQUESTED
-        })
+    let requested_for_epic = ctx.db.feed_requests().iter().any(|r| {
+        r.kind == FEED_REQUEST_REFRESH && r.epic_id == epic_id && r.state == FEED_REQUESTED
     });
-    let decision = decide_feed_refresh(
-        epic.as_ref(),
-        &host,
-        owner_row.as_ref().map(|p| p.host.as_str()),
-        requested_for_epic,
-    )?;
+    let decision = decide_feed_refresh(epic.as_ref(), requested_for_epic)?;
     if decision == RefreshDecision::Write {
+        require_named_host(&host)?;
         prune_feed_requests(ctx);
-        let owner = owner_row.map(|p| p.host).unwrap_or_default();
+        let for_host = owner_row.map_or(host, |p| p.host);
         ctx.db.feed_requests().insert(new_refresh_request(
             epic_id,
-            &owner,
+            &for_host,
             &caller_identity(ctx),
             &now(ctx),
         ));
@@ -406,10 +313,10 @@ pub fn claim_feed_request(
     request_id: i64,
     host: String,
 ) -> Result<(), String> {
+    require_named_host(&host)?;
     let row = find_feed_request(ctx, request_id)?;
     validate_feed_request_claim(
         &row,
-        &host,
         &reclaim_running_cutoff(ctx.timestamp.to_micros_since_unix_epoch()),
     )?;
     ctx.db
@@ -426,8 +333,9 @@ pub fn report_feed_request_done(
     request_id: i64,
     reporter: String,
 ) -> Result<(), String> {
+    require_named_host(&reporter)?;
     let row = find_feed_request(ctx, request_id)?;
-    validate_feed_request_report(&row, &reporter)?;
+    validate_feed_request_report(&row)?;
     ctx.db
         .feed_requests()
         .id()
@@ -443,8 +351,9 @@ pub fn report_feed_request_failed(
     reporter: String,
     reason: String,
 ) -> Result<(), String> {
+    require_named_host(&reporter)?;
     let row = find_feed_request(ctx, request_id)?;
-    validate_feed_request_report(&row, &reporter)?;
+    validate_feed_request_report(&row)?;
     ctx.db
         .feed_requests()
         .id()

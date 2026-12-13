@@ -96,7 +96,7 @@ impl App {
 
     /// `Space` on a task card — the unified "activate task" action (see
     /// docs/specs/split-pane.allium: ActivateTask). Which rung of the
-    /// ladder applies is the row's context (`task_on_other_machine` …
+    /// ladder applies is the row's context (`task_pinned_in_split` …
     /// `task_without_worktree`, evaluated by `App::context_holds`); this runs
     /// the rung's action. Split mode overrides only the jump, so a windowless
     /// card still dispatches or resumes with the pane open.
@@ -112,13 +112,6 @@ impl App {
         let id = task.id;
         let action = b.action;
         match b.context {
-            Some(C::TaskOnOtherMachine) => self.dispatch_keyed(
-                Message::System(crate::tui::messages::SystemMessage::StatusInfo(
-                    crate::tui::foreign_worktree_refusal(None),
-                )),
-                action,
-                label,
-            ),
             Some(C::TaskPinnedInSplit) => {
                 let Some(pane_id) = self.board.split.right_pane_id.clone() else {
                     return vec![];

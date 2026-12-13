@@ -156,7 +156,7 @@ fn namespace_names_are_unique_and_round_trip() {
 #[test]
 fn family_names_select_every_namespace_of_the_family() {
     let confirm = namespaces_matching("board.confirm").unwrap();
-    assert_eq!(confirm.len(), 16);
+    assert_eq!(confirm.len(), 15);
     assert!(confirm
         .iter()
         .all(|n| n.name().starts_with("board.confirm.")));
@@ -468,7 +468,7 @@ fn confirm_dialogs_with_a_yes_row_catch_every_other_key_as_no() {
         assert!(yes.keys.contains(&"Y"), "{}: y and Y are one row", n.name());
         assert!(yes.action.ends_with("_yes"), "{}: {}", n.name(), yes.action);
     }
-    assert_eq!(checked, 13, "thirteen confirm dialogs answer y/Y");
+    assert_eq!(checked, 12, "twelve confirm dialogs answer y/Y");
 }
 
 #[test]

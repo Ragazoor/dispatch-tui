@@ -214,13 +214,11 @@ fn retry_fresh_tears_down_a_window_with_no_worktree() {
     )));
 }
 
-// -- host gating (task #4812 distributed-dispatch foundations) --------------
-// `RetryResume`/`RetryFresh`'s `requires: task.is_locally_owned`
-// (docs/specs/dispatch.allium): a task whose worktree lives on another
-// machine must be refused, not acted on.
+// A task's `host` naming another machine does not gate RetryResume,
+// RetryFresh or ResumeTask (docs/adr/0007: one machine).
 
 #[test]
-fn retry_resume_refuses_a_foreign_owned_task() {
+fn retry_resume_resumes_a_task_whose_host_names_another_machine() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
     app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
@@ -231,34 +229,14 @@ fn retry_resume_refuses_a_foreign_owned_task() {
     let cmds = app.update(Message::Task(TaskMessage::RetryResume(TaskId(4))));
 
     assert!(
-        cmds.is_empty(),
-        "a foreign-owned task must not be resumed, got: {cmds:?}"
-    );
-    assert_eq!(
-        app.board.tasks[0].tmux_window,
-        Some(test_tmux_window("task-4")),
-        "nothing about the task changes when the gate refuses it"
+        cmds.iter()
+            .any(|c| matches!(c, Command::Task(TaskCommand::Resume { .. }))),
+        "got: {cmds:?}"
     );
 }
 
 #[test]
-fn retry_resume_allows_a_task_owned_by_this_host() {
-    let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-    app.set_local_host_id("this-machine".to_string());
-    app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
-    app.board.tasks[0].host = Some("this-machine".to_string());
-    app.board.tasks[0].sub_status = SubStatus::Stale;
-    app.input.mode = InputMode::ConfirmRetry(TaskId(4));
-
-    let cmds = app.update(Message::Task(TaskMessage::RetryResume(TaskId(4))));
-
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Command::Task(TaskCommand::Resume { .. }))));
-}
-
-#[test]
-fn retry_fresh_refuses_a_foreign_owned_task() {
+fn retry_fresh_redispatches_a_task_whose_host_names_another_machine() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
     app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
@@ -269,23 +247,19 @@ fn retry_fresh_refuses_a_foreign_owned_task() {
     let cmds = app.update(Message::Task(TaskMessage::RetryFresh(TaskId(4))));
 
     assert!(
-        cmds.is_empty(),
-        "a foreign-owned task must not be torn down and re-dispatched from here, got: {cmds:?}"
+        cmds.iter().any(|c| matches!(
+            c,
+            Command::Task(TaskCommand::Cleanup {
+                follow_up: CleanupFollowUp::ClearPointerAndRedispatch,
+                ..
+            })
+        )),
+        "got: {cmds:?}"
     );
-    assert_eq!(
-        app.board.tasks[0].status,
-        TaskStatus::Running,
-        "the refused task is left exactly as it was"
-    );
-    assert_eq!(app.board.tasks[0].host.as_deref(), Some("other-machine"));
 }
 
-/// `ResumeTask`'s `requires: task.is_locally_owned` (docs/specs/dispatch.allium),
-/// gated directly in `handle_resume_task` rather than only by its one caller
-/// today (`run_activation`'s priority-0 branch) — see the sibling
-/// RetryResume/RetryFresh handlers, which both gate themselves too.
 #[test]
-fn resume_task_refuses_a_foreign_owned_task() {
+fn resume_task_resumes_a_task_whose_host_names_another_machine() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
     app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].tmux_window = None;
@@ -295,24 +269,10 @@ fn resume_task_refuses_a_foreign_owned_task() {
     let cmds = app.update(Message::Task(TaskMessage::Resume(TaskId(4))));
 
     assert!(
-        cmds.is_empty(),
-        "a foreign-owned task must not be resumed, got: {cmds:?}"
+        cmds.iter()
+            .any(|c| matches!(c, Command::Task(TaskCommand::Resume { .. }))),
+        "got: {cmds:?}"
     );
-}
-
-#[test]
-fn resume_task_allows_a_task_owned_by_this_host() {
-    let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
-    app.set_local_host_id("this-machine".to_string());
-    app.board.tasks[0].tmux_window = None;
-    app.board.tasks[0].worktree = Some("/repo/.worktrees/4-task-4".to_string());
-    app.board.tasks[0].host = Some("this-machine".to_string());
-
-    let cmds = app.update(Message::Task(TaskMessage::Resume(TaskId(4))));
-
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Command::Task(TaskCommand::Resume { .. }))));
 }
 
 /// `task_resume` (`mcp-task-tools.allium: ResumeTaskViaMcp`) reaches the same
@@ -341,7 +301,7 @@ fn resume_requested_launches_the_resume_with_the_message() {
 }
 
 #[test]
-fn resume_requested_for_a_foreign_task_says_so_instead_of_staying_silent() {
+fn resume_requested_launches_a_task_whose_host_names_another_machine() {
     let mut app = App::new(vec![make_task(4, TaskStatus::Running)]);
     app.set_local_host_id("this-machine".to_string());
     app.board.tasks[0].tmux_window = None;
@@ -354,10 +314,13 @@ fn resume_requested_for_a_foreign_task_says_so_instead_of_staying_silent() {
         actor: crate::models::ChangeActor::Operator,
     }));
 
-    assert!(cmds.is_empty());
-    assert!(app
-        .status_message()
-        .is_some_and(|m| m.contains("another machine")));
+    assert!(
+        matches!(
+            cmds.as_slice(),
+            [Command::Task(TaskCommand::Resume { id: TaskId(4), .. })]
+        ),
+        "got: {cmds:?}"
+    );
 }
 
 #[test]

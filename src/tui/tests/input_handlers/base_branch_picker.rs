@@ -764,12 +764,8 @@ fn handle_key_normal_activate_running_task_with_window_jumps() {
     );
 }
 
-/// `ActivateTask`'s priority-0 branch (docs/specs/split-pane.allium):
-/// a task another machine owns must refuse every other priority, including
-/// the tmux-window jump — the window name is meaningless on this machine's
-/// tmux server.
 #[test]
-fn handle_key_normal_activate_foreign_owned_task_refuses_the_jump() {
+fn handle_key_normal_activate_jumps_whatever_host_the_task_names() {
     let mut app = make_app();
     app.set_local_host_id("this-machine".to_string());
     app.selection_mut().set_column(2);
@@ -786,15 +782,11 @@ fn handle_key_normal_activate_foreign_owned_task_refuses_the_jump() {
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char(' '))));
 
     assert!(
-        !cmds.iter().any(|c| matches!(
+        cmds.iter().any(|c| matches!(
             c,
-            Command::Task(crate::tui::commands::TaskCommand::JumpToTmux { .. })
+            Command::Task(crate::tui::commands::TaskCommand::JumpToTmux { window }) if window == "main:task-3"
         )),
-        "must not try to focus a window this tmux server never created, got {cmds:?}"
-    );
-    assert_eq!(
-        app.status_message(),
-        Some("This task's worktree is on another machine")
+        "got {cmds:?}"
     );
 }
 
@@ -1698,38 +1690,6 @@ fn handle_key_confirm_detach_tmux_routes_correctly() {
     app.input.mode = InputMode::ConfirmDetachTmux {
         ids: vec![TaskId(1)],
         spends_selection: true,
-    };
-    let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('n'))));
-    assert!(cmds.is_empty());
-    assert_eq!(app.input.mode, InputMode::Normal);
-}
-
-/// `epics.allium: EditEpic`'s take-over prompt: 'y' emits the override
-/// command and resets the mode.
-#[test]
-fn handle_key_confirm_override_feed_owner_yes_emits_override_command() {
-    let mut app = make_app();
-    app.input.mode = InputMode::ConfirmOverrideFeedOwner {
-        epic_id: EpicId(1),
-        other_host: "other-host".into(),
-    };
-    let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('y'))));
-    assert!(cmds.iter().any(|c| matches!(
-        c,
-        Command::Epic(crate::tui::commands::EpicCommand::OverrideFeedOwner(
-            EpicId(1)
-        ))
-    )));
-    assert_eq!(app.input.mode, InputMode::Normal);
-}
-
-/// Declining leaves ownership untouched — no command at all.
-#[test]
-fn handle_key_confirm_override_feed_owner_no_emits_nothing() {
-    let mut app = make_app();
-    app.input.mode = InputMode::ConfirmOverrideFeedOwner {
-        epic_id: EpicId(1),
-        other_host: "other-host".into(),
     };
     let cmds = without_usage(app.handle_key(make_key(KeyCode::Char('n'))));
     assert!(cmds.is_empty());

@@ -1421,34 +1421,14 @@ pub(crate) fn released_task(task: Task) -> Task {
     }
 }
 
-/// Whether this host may claim the task, by `dispatch.allium`'s
-/// `requires: task.is_locally_owned`.
-///
-/// A foreign-owned backlog subtask is one whose worktree sits on another
-/// machine. Claiming it here would dispatch an agent with nowhere to work.
-/// Absent (`""`) is local: a task that has never been dispatched belongs to
-/// whoever gets to it. `pub` so `MemoryReducerCaller`
-/// (src/sync/memory_caller.rs) calls this directly instead of re-deriving the
-/// same check — the same reuse `derive_epic_status` and friends already get.
-pub fn claimable_by(task: &Task, host: &str) -> bool {
-    task.host.is_empty() || task.host == host
-}
-
 /// Which rows a claim accepts, used by
-/// `RequestDispatch` (`validate_dispatch_request`): a backlog task that
-/// [`claimable_by`] `host`.
-pub fn validate_claim_acceptance(task: &Task, host: &str) -> Result<(), String> {
+/// `RequestDispatch` (`validate_dispatch_request`): a backlog task.
+pub fn validate_claim_acceptance(task: &Task) -> Result<(), String> {
     let id = task.id;
     if task.status != BACKLOG {
         return Err(format!(
             "task {id} is {} rather than backlog, so it is already claimed",
             task.status
-        ));
-    }
-    if !claimable_by(task, host) {
-        return Err(format!(
-            "task {id}'s worktree is on {}, so {host} cannot claim it",
-            task.host
         ));
     }
     Ok(())

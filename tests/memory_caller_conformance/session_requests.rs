@@ -238,19 +238,14 @@ fn memory_caller_serves_session_requests_like_the_real_module() {
                 .await
                 .unwrap(),
         );
-        // A claim from the wrong host is refused, the right one wins once.
-        assert!(!real
+        // Any host claims, once.
+        assert!(real
             .claim_session_request(r_wrap, "host-b".into())
             .await
             .unwrap()
             .won());
-        assert!(real
-            .claim_session_request(r_wrap, "host-a".into())
-            .await
-            .unwrap()
-            .won());
         assert!(mem
-            .claim_session_request(m_wrap, "host-a".into())
+            .claim_session_request(m_wrap, "host-b".into())
             .await
             .unwrap()
             .won());

@@ -554,8 +554,17 @@ use super::*;
 /// and teardown owner arms are gone. A board on the old rules still filters
 /// requests by `requested_by` and refuses feeds it did not set.
 ///
+/// Bumped: no reducer refuses a row or a task for naming another host
+/// (`store-split.allium`, `docs/adr/0007-one-database-one-user-one-machine.md`):
+/// the request claim and report checks, the dispatch claim's worktree host,
+/// the wrap-up host, the orchestrator's host checks and the waiting-item host
+/// check are gone, and a stale delete writes no teardown row. A refresh with
+/// no poll owner, or asked by the owner itself, is written instead of
+/// refused. A board on the old rules leaves a removed task another host
+/// holds to a teardown row nobody writes.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 100;
+pub const RULES_VERSION: i64 = 101;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

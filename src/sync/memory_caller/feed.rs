@@ -209,7 +209,7 @@ impl MemoryReducerCaller {
         for task in Self::feed_tasks_in_epic(tables, epic_id, keep) {
             // KeepWorkedOnFeedTask, as the module: only an untouched task goes.
             if module::left_feed_is_deleted(&task) {
-                self.delete_feed_task(tables, task, ingest_host)?;
+                self.delete_feed_task(tables, task)?;
             } else if !module::left_feed_is_held(&task, held) {
                 self.keep_left_feed_task(tables, task, ingest_host)?;
             }
@@ -223,11 +223,10 @@ impl MemoryReducerCaller {
         &self,
         tables: &mut Tables,
         epic_id: i64,
-        ingest_host: &str,
     ) -> Result<(), String> {
         let none = std::collections::HashSet::new();
         for task in Self::feed_tasks_in_epic(tables, epic_id, &none) {
-            self.delete_feed_task(tables, task, ingest_host)?;
+            self.delete_feed_task(tables, task)?;
         }
         Ok(())
     }
@@ -250,19 +249,11 @@ impl MemoryReducerCaller {
             .collect()
     }
 
-    fn delete_feed_task(
-        &self,
-        tables: &mut Tables,
-        task: module::Task,
-        ingest_host: &str,
-    ) -> Result<(), String> {
-        let window = module::session_window(&self.agent_store(tables), task.id);
+    fn delete_feed_task(&self, tables: &mut Tables, task: module::Task) -> Result<(), String> {
         self.delete_task_row(tables, task.id);
         self.delete_task_side_effects(tables, task.id)?;
         // Not archived, so the learning links go, as the module.
         self.detach_learnings_from_task(tables, task.id);
-        // StaleDeleteRequestsTeardownOnTheHoldingHost, as the module.
-        self.write_teardown_request_if_owed(tables, &task, &window, ingest_host);
         Ok(())
     }
 
@@ -624,7 +615,7 @@ impl module::IngestStore for TablesIngest<'_> {
 
     fn delete_all_feed_tasks_in_epic(&mut self, epic_id: i64) -> Result<(), String> {
         self.caller
-            .delete_all_feed_tasks_in_epic(self.tables, epic_id, &self.host)
+            .delete_all_feed_tasks_in_epic(self.tables, epic_id)
     }
 
     fn recalculate_epic_chain(&mut self, epic_id: i64) {

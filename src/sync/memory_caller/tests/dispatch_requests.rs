@@ -186,9 +186,9 @@ async fn request_dispatch_derives_the_mode_only_when_none_is_named() {
     );
 }
 
-/// The three `requires`: a task that is not backlog, a task whose worktree is
-/// on another machine, and a task that still holds an open request. Each is an
-/// ordinary refusal that writes nothing.
+/// The two `requires`: a task that is not backlog and a task that still holds
+/// an open request. Each is an ordinary refusal that writes nothing; a task
+/// naming another machine is requested.
 #[tokio::test]
 async fn request_dispatch_refuses_and_writes_nothing() {
     let (caller, rows) = caller();
@@ -210,8 +210,7 @@ async fn request_dispatch_refuses_and_writes_nothing() {
         "a refusal writes no row"
     );
 
-    // Owned elsewhere: backlog, but its worktree is on another machine.
-    let foreign = caller
+    let elsewhere = caller
         .create_task(
             bindings::Task {
                 worktree: "/elsewhere/.worktrees/9-x".into(),
@@ -224,12 +223,11 @@ async fn request_dispatch_refuses_and_writes_nothing() {
         .unwrap();
     assert!(
         matches!(
-            request(&caller, foreign, HOST, "user", "dispatch").await,
-            ReducerOutcome::Refused(_)
+            request(&caller, elsewhere, HOST, "user", "dispatch").await,
+            ReducerOutcome::Applied(_)
         ),
-        "a task owned by another machine is refused"
+        "a task naming another machine is requested"
     );
-    assert_eq!(rows.task(foreign).unwrap().status, TaskStatus::Backlog);
 
     // An open request already exists: the task was moved back to backlog by
     // hand while its host provisions (a request still waiting would fail on
@@ -279,9 +277,9 @@ async fn request_dispatch_refuses_an_unknown_origin_or_mode() {
 
 // -- HostClaimsDispatch --------------------------------------------------------
 
-/// Only the row's own host claims it, and only once.
+/// Any host claims a row, and only once.
 #[tokio::test]
-async fn claim_dispatch_request_is_the_hosts_and_happens_once() {
+async fn claim_dispatch_request_happens_once_whichever_host_claims() {
     let (caller, rows) = caller();
     let task = caller
         .create_task(blank_task(), "operator".to_string())
@@ -289,17 +287,8 @@ async fn claim_dispatch_request_is_the_hosts_and_happens_once() {
         .unwrap();
     let id = request_id(request(&caller, task, HOST, "user", "dispatch").await);
 
-    let foreign = caller
-        .claim_dispatch_request(id, OTHER_HOST.into())
-        .await
-        .unwrap();
-    assert!(
-        !foreign.won(),
-        "another host must not claim this host's row"
-    );
-
     assert!(caller
-        .claim_dispatch_request(id, HOST.into())
+        .claim_dispatch_request(id, OTHER_HOST.into())
         .await
         .unwrap()
         .won());
@@ -447,9 +436,9 @@ async fn a_new_epic_chain_request_is_refused() {
     assert_eq!(rows.task(task).unwrap().status, TaskStatus::Backlog);
 }
 
-/// Only the row's host reports, and only while it is provisioning.
+/// A report lands only while the row is provisioning, from any host.
 #[tokio::test]
-async fn reports_are_refused_from_another_host_or_off_a_requested_row() {
+async fn reports_land_from_any_host_on_a_provisioning_row_only() {
     let (caller, _rows) = caller();
     let task = caller
         .create_task(blank_task(), "operator".to_string())
@@ -467,11 +456,11 @@ async fn reports_are_refused_from_another_host_or_off_a_requested_row() {
         .claim_dispatch_request(id, HOST.into())
         .await
         .unwrap();
-    let foreign = caller
+    let other = caller
         .report_dispatch_failed(id, OTHER_HOST.into(), "nope".into())
         .await
         .unwrap();
-    assert!(!foreign.won(), "another host cannot report on this row");
+    assert!(other.won(), "another host's report lands");
 }
 
 // -- HostReportsDispatchFailed + ReleaseClaimOfFailedRequest -------------------

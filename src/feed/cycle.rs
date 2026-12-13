@@ -148,17 +148,7 @@ impl FeedCycle {
         // means reconciled AND cleaned up, so the board never shows a row gone
         // while its worktree is still being removed. feeds.allium
         // RoleRoutedFeedSync, teardown-vs-notification.
-        let (local, foreign) = super::split_removed_by_host(outcome.removed, self.db.host_id());
-        for task in &foreign {
-            // Written in the same transaction as the delete; that host's feed
-            // runner serves it.
-            tracing::debug!(
-                task_id = task.id.0,
-                host = task.host.as_deref().unwrap_or_default(),
-                "feed cleanup: task was dispatched on another host; a teardown request was written for it"
-            );
-        }
-        super::cleanup_removed_feed_tasks(self.runner.clone(), local).await;
+        super::cleanup_removed_feed_tasks(self.runner.clone(), outcome.removed).await;
 
         FeedCycleOutcome::Synced {
             count,

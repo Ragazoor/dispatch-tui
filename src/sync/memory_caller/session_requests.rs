@@ -96,11 +96,7 @@ impl MemoryReducerCaller {
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
             return Err(format!("task {task_id} no longer exists"));
         };
-        module::validate_wrap_up_request(
-            &task,
-            host,
-            task_has_open_session_request(&tables, task_id),
-        )?;
+        module::validate_wrap_up_request(&task, task_has_open_session_request(&tables, task_id))?;
         self.prune_terminal_requests(&mut tables)?;
         let id = self.write_session_request(
             &mut tables,
@@ -121,10 +117,11 @@ impl MemoryReducerCaller {
     }
 
     fn claim_session_request_body(&self, id: i64, host: &str) -> Result<Vec<i64>, String> {
+        module::require_named_host(host)?;
         let mut tables = self.lock();
         let row = find_session(&tables, id)?;
         let stamp = self.now();
-        module::validate_session_request_claim(&row, host, &stamp)?;
+        module::validate_session_request_claim(&row, &stamp)?;
         if let Some(task) = tables.tasks.get(&row.task_id).cloned() {
             if let Some(cleared) = module::clear_conflict_on_claim(&row.kind, task, &stamp) {
                 let actor = module::system_actor(module::SYSTEM_REACTOR);
@@ -148,12 +145,13 @@ impl MemoryReducerCaller {
         id: i64,
         reporter: &str,
     ) -> Result<Vec<i64>, String> {
+        module::require_named_host(reporter)?;
         let mut tables = self.lock();
         let row = find_session(&tables, id)?;
-        if module::session_report_is_repeat(&row, reporter) {
+        if module::session_report_is_repeat(&row) {
             return Ok(vec![]);
         }
-        module::validate_session_report(&row, reporter)?;
+        module::validate_session_report(&row)?;
         let stamp = self.now();
         module::validate_session_done_in_time(&row, &stamp)?;
         self.write_session_request(&mut tables, module::done_session_request_row(row, &stamp));
@@ -177,9 +175,10 @@ impl MemoryReducerCaller {
         reason: &str,
         conflict: bool,
     ) -> Result<Vec<i64>, String> {
+        module::require_named_host(reporter)?;
         let mut tables = self.lock();
         let row = find_session(&tables, id)?;
-        module::validate_session_report(&row, reporter)?;
+        module::validate_session_report(&row)?;
         module::validate_session_failure_report(&row, conflict)?;
         let task_id = row.task_id;
         self.fail_session_request(&mut tables, row, reason);

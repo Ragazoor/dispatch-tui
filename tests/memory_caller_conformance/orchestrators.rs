@@ -1288,25 +1288,6 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
         ))
         .expect_err("an operator answer with a rule");
         assert_eq!(refused, "only the board orchestrator's answer cites a rule");
-        // Another machine of the same owner: its items are its own board
-        // orchestrator's.
-        let elsewhere = "host-b".to_string();
-        for caller in [&real as &dyn ReducerCaller, &mem as &dyn ReducerCaller] {
-            caller
-                .register_host(elsewhere.clone(), String::new(), identity.clone())
-                .await
-                .unwrap()
-                .applied()
-                .unwrap();
-        }
-        let refused = both!(answer_waiting_item(
-            wide, 1_i64, no_rule, board, rule, elsewhere
-        ))
-        .expect_err("another machine's item");
-        assert_eq!(
-            refused,
-            format!("waiting item {wide} is of another machine")
-        );
         let note = "v3 is next".to_string();
         let (r_note, m_note) = each!(write_epic_note(note)).expect("note");
         assert_eq!(r_note, m_note, "note ids are assigned alike");
@@ -1364,8 +1345,12 @@ fn memory_caller_keeps_an_orchestrators_memory_like_the_real_module() {
             real_change.won() && mem_change.won(),
             "another identity must be answered on both sides: {real_change:?} / {mem_change:?}"
         );
-        both!(answer_waiting_item(wide, 1_i64, no_rule, board, rule, here))
-            .expect("the board orchestrator answers under a rule");
+        // One machine: the answer may name another host.
+        let elsewhere = "host-b".to_string();
+        both!(answer_waiting_item(
+            wide, 1_i64, no_rule, board, rule, elsewhere
+        ))
+        .expect("the board orchestrator answers under a rule");
 
         // A finished task resolves its items; switch-off resolves the rest.
         let done_patch = bindings::TaskPatch {

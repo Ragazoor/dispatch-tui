@@ -68,19 +68,15 @@ pub(super) fn claim_granted(
     }
 }
 
-/// The rows this host must serve now: open, naming a host this board serves,
-/// and not served already by this process. Ids whose rows are no longer open are
-/// dropped from `served`, so the set follows the table instead of growing.
-pub(super) fn rows_to_serve(
-    rows: Vec<FeedRequest>,
-    host_id: &str,
-    served: &ServedRequests,
-) -> Vec<FeedRequest> {
+/// The rows this board must serve now: open, and not served already by this
+/// process. Ids whose rows are no longer open are dropped from `served`, so
+/// the set follows the table instead of growing.
+pub(super) fn rows_to_serve(rows: Vec<FeedRequest>, served: &ServedRequests) -> Vec<FeedRequest> {
     let mut served = served.ids();
     served.retain(|id| rows.iter().any(|r| r.id.0 == *id && r.state.is_open()));
     let mut out = Vec::new();
     for row in rows {
-        if !row.state.is_open() || row.host != host_id || served.contains(&row.id.0) {
+        if !row.state.is_open() || served.contains(&row.id.0) {
             continue;
         }
         served.insert(row.id.0);

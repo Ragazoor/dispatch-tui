@@ -186,30 +186,6 @@ fn an_unknown_child_status_is_refused_rather_than_guessed() {
 }
 
 // -----------------------------------------------------------------
-// The dispatch claim (dispatch.allium: DispatchClaimExclusive)
-// -----------------------------------------------------------------
-
-/// A task nobody has dispatched belongs to whoever gets to it.
-#[test]
-fn an_unowned_task_is_claimable_by_anyone() {
-    let task = blank_task();
-    assert!(claimable_by(&task, "host-a"));
-    assert!(claimable_by(&task, "host-b"));
-}
-
-/// A task whose worktree sits on another machine is not. Claiming it would
-/// dispatch an agent with nowhere to work.
-#[test]
-fn a_foreign_owned_task_is_passed_over() {
-    let task = Task {
-        host: "host-a".into(),
-        ..blank_task()
-    };
-    assert!(claimable_by(&task, "host-a"));
-    assert!(!claimable_by(&task, "host-b"));
-}
-
-// -----------------------------------------------------------------
 // Patches reach every field
 // -----------------------------------------------------------------
 //

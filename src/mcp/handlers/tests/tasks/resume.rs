@@ -217,7 +217,7 @@ async fn resume_task_refuses_an_unknown_task() {
 }
 
 #[tokio::test]
-async fn resume_task_refuses_a_task_whose_worktree_is_on_another_machine() {
+async fn resume_task_hands_a_task_whose_host_names_another_machine_to_the_board() {
     let (state, mut rx) = test_state_with_notify().await;
     let (id, _dir) = create_detached_task(&state).await;
     let patch = crate::store::TaskPatch::new().host(Some("other-machine"));
@@ -229,9 +229,11 @@ async fn resume_task_refuses_a_task_whose_worktree_is_on_another_machine() {
 
     let resp = resume(&state, json!({ "task_id": id.0 })).await;
 
-    let msg = error_message(&resp);
-    assert!(msg.contains("another machine"), "{}", msg);
-    assert!(rx.try_recv().is_err(), "a refusal must not reach the board");
+    assert!(!is_error(&resp), "{resp:?}");
+    match rx.try_recv().expect("expected a board event") {
+        BoardEvent::ResumeTask { id: got, .. } => assert_eq!(got, id),
+        other => panic!("expected ResumeTask, got {other:?}"),
+    }
 }
 
 #[tokio::test]

@@ -134,14 +134,14 @@ fn only_the_three_wrap_up_actions_are_actions() {
 }
 
 #[test]
-fn a_running_or_review_task_with_a_worktree_on_the_host_may_be_wrapped_up() {
+fn a_running_or_review_task_with_a_worktree_may_be_wrapped_up() {
     for status in ["running", "review"] {
         let task = Task {
             status: status.into(),
             ..running_task()
         };
         assert!(
-            validate_wrap_up_request(&task, HOST_A, false).is_ok(),
+            validate_wrap_up_request(&task, false).is_ok(),
             "{status}"
         );
     }
@@ -154,7 +154,7 @@ fn a_task_that_is_not_running_or_review_or_has_no_worktree_is_refused() {
             status: status.into(),
             ..running_task()
         };
-        let why = validate_wrap_up_request(&task, HOST_A, false).unwrap_err();
+        let why = validate_wrap_up_request(&task, false).unwrap_err();
         assert!(
             why.contains("cannot be wrapped up") && why.contains("Requires Running or Review"),
             "{status}: {why}"
@@ -164,7 +164,7 @@ fn a_task_that_is_not_running_or_review_or_has_no_worktree_is_refused() {
         worktree: String::new(),
         ..running_task()
     };
-    let why = validate_wrap_up_request(&bare, HOST_A, false).unwrap_err();
+    let why = validate_wrap_up_request(&bare, false).unwrap_err();
     assert!(why.contains("cannot be wrapped up"), "{why}");
 }
 
@@ -178,7 +178,7 @@ fn a_review_tagged_task_is_refused_with_the_retag_way_out() {
             tag: tag.into(),
             ..running_task()
         };
-        let why = validate_wrap_up_request(&task, HOST_A, false).unwrap_err();
+        let why = validate_wrap_up_request(&task, false).unwrap_err();
         assert!(
             why.contains(&format!("`{tag}`")) && why.contains("retag"),
             "{tag}: {why}"
@@ -188,26 +188,26 @@ fn a_review_tagged_task_is_refused_with_the_retag_way_out() {
         tag: "chore".into(),
         ..running_task()
     };
-    assert!(validate_wrap_up_request(&chore, HOST_A, false).is_ok());
+    assert!(validate_wrap_up_request(&chore, false).is_ok());
 }
 
-/// The rebase runs where the worktree is, so only the task's own host may
-/// ask.
+/// One machine: the row's host is not compared, so a task naming another
+/// host, or none, may be wrapped up.
 #[test]
-fn a_task_whose_worktree_is_on_another_host_is_refused() {
-    let why = validate_wrap_up_request(&running_task(), HOST_B, false).unwrap_err();
-    assert!(why.contains(HOST_A) && why.contains(HOST_B), "{why}");
-    let unhosted = Task {
-        host: String::new(),
-        ..running_task()
-    };
-    assert!(validate_wrap_up_request(&unhosted, HOST_A, false).is_err());
+fn a_task_naming_any_host_may_be_wrapped_up() {
+    for host in [HOST_B, ""] {
+        let task = Task {
+            host: host.into(),
+            ..running_task()
+        };
+        assert!(validate_wrap_up_request(&task, false).is_ok(), "{host:?}");
+    }
 }
 
 /// `OneOpenSessionRequestPerTask`.
 #[test]
 fn a_task_with_an_open_session_request_is_refused() {
-    let why = validate_wrap_up_request(&running_task(), HOST_A, true).unwrap_err();
+    let why = validate_wrap_up_request(&running_task(), true).unwrap_err();
     assert!(why.contains("open session request"), "{why}");
 }
 
@@ -248,22 +248,28 @@ fn a_done_or_pr_wrap_up_row_is_written_already_done() {
 // -- HostClaimsSessionRequest -----------------------------------------
 
 #[test]
-fn the_rows_own_host_claims_a_requested_row() {
+fn a_requested_row_is_claimed() {
     let row = SessionRequest {
         deadline: session_request_deadline("wrap_up", NOW).unwrap(),
         ..session(7, "wrap_up", "rebase", "requested")
     };
-    assert!(validate_session_request_claim(&row, HOST_A, LATER).is_ok());
+    assert!(validate_session_request_claim(&row, LATER).is_ok());
     let claimed = claim_session_request_row(row, LATER);
     assert_eq!(claimed.state, "running");
     assert_eq!(claimed.claimed_at, LATER);
     assert_eq!(claimed.requested_at, NOW);
 }
 
+/// One machine: a row naming another host, or none, is claimed all the same.
 #[test]
-fn another_host_cannot_claim_the_row() {
-    let row = session(7, "wrap_up", "rebase", "requested");
-    assert!(validate_session_request_claim(&row, HOST_B, LATER).is_err());
+fn a_row_naming_any_host_is_claimed() {
+    for host in [HOST_B, ""] {
+        let row = SessionRequest {
+            host: host.into(),
+            ..session(7, "wrap_up", "rebase", "requested")
+        };
+        assert!(validate_session_request_claim(&row, LATER).is_ok(), "{host:?}");
+    }
 }
 
 /// Of two boards, or a row delivered twice, exactly one claim is accepted.
@@ -272,7 +278,7 @@ fn a_row_that_is_not_requested_cannot_be_claimed() {
     for state in ["running", "done", "failed"] {
         let row = session(7, "wrap_up", "rebase", state);
         assert!(
-            validate_session_request_claim(&row, HOST_A, LATER).is_err(),
+            validate_session_request_claim(&row, LATER).is_err(),
             "{state}"
         );
     }
@@ -286,13 +292,13 @@ fn a_row_at_or_past_its_deadline_cannot_be_claimed() {
         deadline: session_request_deadline("wrap_up", NOW).unwrap(),
         ..session(7, "wrap_up", "rebase", "requested")
     };
-    assert!(validate_session_request_claim(&rebase, HOST_A, PAST_REBASE_DEADLINE).is_err());
+    assert!(validate_session_request_claim(&rebase, PAST_REBASE_DEADLINE).is_err());
     let teardown = SessionRequest {
         deadline: session_request_deadline("exit_session", NOW).unwrap(),
         ..session(8, "exit_session", "rebase", "requested")
     };
-    assert!(validate_session_request_claim(&teardown, HOST_A, "2026-10-10 12:00:29.999").is_ok());
-    assert!(validate_session_request_claim(&teardown, HOST_A, PAST_TEARDOWN_DEADLINE).is_err());
+    assert!(validate_session_request_claim(&teardown, "2026-10-10 12:00:29.999").is_ok());
+    assert!(validate_session_request_claim(&teardown, PAST_TEARDOWN_DEADLINE).is_err());
 }
 
 /// Today's optimistic clear, moved into the claim: a Conflict sub_status
@@ -343,10 +349,14 @@ fn the_default_sub_status_follows_the_status() {
 // -- HostReportsSessionRequestDone / Repeats / Failed -----------------
 
 #[test]
-fn the_rows_host_reports_on_a_running_row() {
+fn a_running_row_takes_a_report() {
     let row = session(7, "wrap_up", "rebase", "running");
-    assert!(validate_session_report(&row, HOST_A).is_ok());
-    assert!(validate_session_report(&row, HOST_B).is_err());
+    assert!(validate_session_report(&row).is_ok());
+    let elsewhere = SessionRequest {
+        host: HOST_B.into(),
+        ..row
+    };
+    assert!(validate_session_report(&elsewhere).is_ok());
 }
 
 /// A LATE REPORT IS REFUSED: on a row that is no longer running.
@@ -354,7 +364,7 @@ fn the_rows_host_reports_on_a_running_row() {
 fn a_report_on_a_row_that_is_not_running_is_refused() {
     for state in ["requested", "done", "failed"] {
         let row = session(7, "wrap_up", "rebase", state);
-        assert!(validate_session_report(&row, HOST_A).is_err(), "{state}");
+        assert!(validate_session_report(&row).is_err(), "{state}");
     }
 }
 
@@ -394,14 +404,13 @@ fn a_repeat_of_the_done_report_is_recognised() {
         finished_at: LATER.into(),
         ..session(7, "wrap_up", "rebase", "done")
     };
-    assert!(session_report_is_repeat(&reported, HOST_A));
-    assert!(!session_report_is_repeat(&reported, HOST_B));
+    assert!(session_report_is_repeat(&reported));
 
     let written_done = done_wrap_up(8, "done", NOW);
-    assert!(!session_report_is_repeat(&written_done, HOST_A));
+    assert!(!session_report_is_repeat(&written_done));
 
     let failed = session(9, "wrap_up", "rebase", "failed");
-    assert!(!session_report_is_repeat(&failed, HOST_A));
+    assert!(!session_report_is_repeat(&failed));
 }
 
 #[test]

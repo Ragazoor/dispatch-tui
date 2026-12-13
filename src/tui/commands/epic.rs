@@ -32,9 +32,6 @@ pub enum EpicCommand {
         id: EpicId,
         new_parent: Option<EpicId>,
     },
-    /// `feeds.allium: OverrideFeedOwner`, fired after
-    /// `ConfirmOverrideFeedOwner` accepts.
-    OverrideFeedOwner(EpicId),
     /// The ready key: the operator's mark on a backlog task, set or cleared.
     SetReady {
         task: crate::models::TaskId,

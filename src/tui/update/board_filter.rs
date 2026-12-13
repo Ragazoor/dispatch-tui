@@ -330,14 +330,14 @@ impl App {
         if newly.is_empty() {
             return;
         }
-        let local = self.local_host_id();
         let detachable: Vec<_> = self
             .board
             .tasks
             .iter()
-            .filter(|t| crate::models::task_hidden_by_epics(&newly, t) && t.detachable_here(local))
+            .filter(|t| crate::models::task_hidden_by_epics(&newly, t) && t.tmux_window.is_some())
             .map(|t| t.id)
             .collect();
+        let local = self.local_host_id();
         let paused = self
             .board
             .orchestration

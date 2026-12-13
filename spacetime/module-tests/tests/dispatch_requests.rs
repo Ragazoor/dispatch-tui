@@ -380,7 +380,7 @@ fn a_request_clears_the_tasks_subagent_state() {
 }
 
 #[test]
-fn a_request_for_a_task_on_another_host_is_refused_and_writes_nothing() {
+fn a_request_for_a_task_naming_another_host_is_taken() {
     let store = Store::new();
     let id = host_and_task(&store);
     store.register_host_for(HOST_B, "alice");
@@ -393,12 +393,9 @@ fn a_request_for_a_task_on_another_host_is_refused_and_writes_nothing() {
         },
     );
 
-    assert!(request_as(&store, "alice", id, HOST_B, "user", "").is_err());
-    assert_eq!(store.task(id).status, "backlog");
-    assert_eq!(store.db().dispatch_requests().iter().count(), 0);
-    assert_eq!(store.db().dispatch_request_timeouts().iter().count(), 0);
-
-    request(&store, id).expect("its own host takes it");
+    request_as(&store, "alice", id, HOST_B, "user", "").expect("one machine: taken");
+    assert_eq!(store.task(id).status, "running");
+    assert_eq!(only_request(&store).host, HOST_B);
 }
 
 #[test]
@@ -464,17 +461,14 @@ fn the_request_mode_is_derived_when_omitted_and_kept_when_named() {
 }
 
 #[test]
-fn only_the_rows_host_claims_a_request_and_only_once() {
+fn a_request_is_claimed_only_once_whichever_host_claims_it() {
     let store = Store::new();
     let id = host_and_task(&store);
     store.register_host_for(HOST_B, "alice");
     request(&store, id).expect("request");
     let req = only_request(&store).id;
 
-    assert!(claim(&store, "alice", req, HOST_B).is_err());
-    assert_eq!(only_request(&store).state, DISPATCH_REQUESTED);
-
-    claim(&store, "alice", req, HOST_A).expect("claim");
+    claim(&store, "alice", req, HOST_B).expect("claim");
     let row = only_request(&store);
     assert_eq!(row.state, DISPATCH_PROVISIONING);
     assert_eq!(row.claimed_at.len(), 23);
@@ -555,22 +549,32 @@ fn a_new_epic_chain_request_is_refused() {
 }
 
 #[test]
-fn a_report_from_another_host_or_on_an_unclaimed_row_is_refused() {
+fn a_report_on_an_unclaimed_row_is_refused() {
     let store = Store::new();
     let id = host_and_task(&store);
-    store.register_host_for(HOST_B, "alice");
     request(&store, id).expect("request");
     let req = only_request(&store).id;
 
     assert!(report_dispatched(&store, "alice", req, HOST_A, "/wt/1-t").is_err());
     assert!(report_failed(&store, "alice", req, HOST_A).is_err());
 
-    claim(&store, "alice", req, HOST_A).expect("claim");
-    assert!(report_dispatched(&store, "alice", req, HOST_B, "/wt/1-t").is_err());
-    assert!(report_failed(&store, "alice", req, HOST_B).is_err());
-
-    assert_eq!(only_request(&store).state, DISPATCH_PROVISIONING);
+    assert_eq!(only_request(&store).state, DISPATCH_REQUESTED);
     assert_eq!(store.task(id).worktree, "");
+}
+
+/// One machine: a report naming another host than the row's lands.
+#[test]
+fn a_report_naming_another_host_lands() {
+    let store = Store::new();
+    let id = host_and_task(&store);
+    store.register_host_for(HOST_B, "alice");
+    request(&store, id).expect("request");
+    let req = only_request(&store).id;
+    claim(&store, "alice", req, HOST_A).expect("claim");
+
+    report_dispatched(&store, "alice", req, HOST_B, "/wt/1-t").expect("report");
+    assert_eq!(only_request(&store).state, DISPATCH_DISPATCHED);
+    assert_eq!(store.task(id).worktree, "/wt/1-t");
 }
 
 #[test]

@@ -104,29 +104,6 @@ pub(in crate::tui) const TITLE_DISPLAY_LENGTH: usize = 30;
 /// Must match the length of `DISPATCHING_SPINNER` in `kanban.rs`.
 pub(in crate::tui) const DISPATCH_SPINNER_FRAMES: u8 = 10;
 
-/// The one phrasing of "another machine holds this task's worktree", shared by
-/// every handler that refuses on `Task::is_locally_owned` — the activate key
-/// (`src/tui/input.rs`) and both retry arms (`src/tui/update/retry.rs`), so
-/// the one condition reads the same everywhere.
-///
-/// `verb` names the action being refused ("resume", "retry") and produces
-/// `Cannot <verb>: …`; `None` is the bare statement, for a caller whose
-/// refused action is the keypress itself and has no verb to name.
-///
-/// Does not name the owning host: the board does not resolve a foreign host id
-/// to its label (`ActivateTask` in `docs/specs/split-pane.allium`).
-pub(in crate::tui) fn foreign_worktree_refusal(verb: Option<&str>) -> String {
-    const PHRASE: &str = "this task's worktree is on another machine";
-    match verb {
-        Some(verb) => format!("Cannot {verb}: {PHRASE}"),
-        None => {
-            let mut sentence = PHRASE.to_string();
-            sentence[..1].make_ascii_uppercase();
-            sentence
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // ReparentPickerState
 // ---------------------------------------------------------------------------
@@ -368,8 +345,8 @@ pub struct App {
     /// missing id says nothing, so nothing is pruned for it.
     pub(in crate::tui) rows_complete: bool,
     /// This install's opaque Host id (`core/Host.id` in `docs/specs/core.allium`),
-    /// used to evaluate `Task::is_locally_owned` in board handlers that cannot
-    /// reach the database (they act on `board.tasks` synchronously). `None`
+    /// read by board handlers that cannot reach the database (they act on
+    /// `board.tasks` synchronously). `None`
     /// until `TuiRuntime::bootstrap` sets it via [`Self::set_local_host_id`],
     /// having minted or read the identity from `settings` (see host.allium:
     /// MintHostIdentity); a real launch aborts rather than drawing a board
@@ -479,9 +456,8 @@ impl App {
     }
 
     /// Set this install's local Host id, read from `settings` once at
-    /// startup (see `TuiRuntime::bootstrap`). Board handlers that gate on
-    /// `Task::is_locally_owned` (RetryResume, RetryFresh, split-pane.allium ActivateTask's
-    /// priority-0 branch) read it back via [`Self::local_host_id`].
+    /// startup (see `TuiRuntime::bootstrap`). Board handlers read it back via
+    /// [`Self::local_host_id`].
     pub fn set_local_host_id(&mut self, id: String) {
         self.local_host_id = Some(id);
     }
@@ -981,11 +957,9 @@ impl App {
         let detachable: Vec<TaskId> = ids
             .iter()
             .filter(|&&id| {
-                // Only the board that owns the task's host detaches it
-                // (`DetachTmux`, `docs/specs/split-pane.allium`).
                 self.board
                     .find_task(id)
-                    .is_some_and(|t| t.detachable_here(self.local_host_id()))
+                    .is_some_and(|t| t.tmux_window.is_some())
             })
             .copied()
             .collect();
@@ -1039,17 +1013,7 @@ impl App {
 
     pub(in crate::tui) fn detach_tmux_panels(&mut self, ids: Vec<TaskId>) -> Vec<Command> {
         let mut cmds = Vec::new();
-        let local_host_id = self.local_host_id.clone();
         for id in ids {
-            // A task another host holds is not this board's to detach, however
-            // the id got here (`DetachTmux`, `docs/specs/split-pane.allium`).
-            if self
-                .board
-                .find_task(id)
-                .is_some_and(|t| !t.is_locally_owned(local_host_id.as_deref()))
-            {
-                continue;
-            }
             self.clear_agent_tracking(id);
             if let Some(task) = self.find_task_mut(id) {
                 let mut released_window = false;

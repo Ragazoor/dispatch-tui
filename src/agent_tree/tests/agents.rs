@@ -419,13 +419,15 @@ fn a_refused_resume_shows_the_boards_reason() {
     state.adopt_resume_answer(
         TaskId(7),
         Ok(crate::hooks::wire::PaneResumeAnswer::Refused {
-            reason: "its worktree is on another machine".into(),
+            reason: "task-7 cannot be resumed: it has no worktree".into(),
         }),
     );
     assert_eq!(state.pending_jump, None);
     assert_eq!(
         state.notice,
-        Some(Notice::agent_jump("its worktree is on another machine"))
+        Some(Notice::agent_jump(
+            "task-7 cannot be resumed: it has no worktree"
+        ))
     );
 }
 

@@ -116,7 +116,7 @@ fn only_the_launch_paths_are_origins() {
 
 #[test]
 fn a_backlog_task_with_no_open_request_may_be_requested() {
-    assert!(validate_dispatch_request(&backlog_task(), HOST_A, "user", false, NOW).is_ok());
+    assert!(validate_dispatch_request(&backlog_task(), "user", false, NOW).is_ok());
 }
 
 /// `DispatchClaimExclusive`, through the request reducer: a claimed task is
@@ -128,21 +128,21 @@ fn a_task_that_is_not_in_backlog_is_refused() {
             status: status.into(),
             ..backlog_task()
         };
-        let why = validate_dispatch_request(&task, HOST_A, "user", false, NOW).unwrap_err();
+        let why = validate_dispatch_request(&task, "user", false, NOW).unwrap_err();
         assert!(why.contains("already claimed"), "{status}: {why}");
     }
 }
 
-/// `requires: task.host = null or task.host = requester`.
+/// One machine: a task whose row names any host is still claimed.
 #[test]
-fn a_task_whose_worktree_is_on_another_host_is_refused() {
-    let task = Task {
-        host: HOST_A.into(),
-        ..backlog_task()
-    };
-    assert!(validate_dispatch_request(&task, HOST_A, "user", false, NOW).is_ok());
-    let why = validate_dispatch_request(&task, HOST_B, "user", false, NOW).unwrap_err();
-    assert!(why.contains(HOST_A), "{why}");
+fn a_task_held_by_any_host_is_accepted() {
+    for host in [HOST_A, HOST_B, ""] {
+        let task = Task {
+            host: host.into(),
+            ..backlog_task()
+        };
+        assert!(validate_dispatch_request(&task, "user", false, NOW).is_ok(), "{host:?}");
+    }
 }
 
 /// `OneOpenDispatchRequestPerTask`: a task moved back to backlog by hand
@@ -150,7 +150,7 @@ fn a_task_whose_worktree_is_on_another_host_is_refused() {
 /// refused rather than written beside it.
 #[test]
 fn a_task_with_an_open_request_is_refused_even_in_backlog() {
-    let why = validate_dispatch_request(&backlog_task(), HOST_A, "user", true, NOW).unwrap_err();
+    let why = validate_dispatch_request(&backlog_task(), "user", true, NOW).unwrap_err();
     assert!(why.contains("open dispatch request"), "{why}");
 }
 
@@ -164,7 +164,7 @@ fn any_origin_may_request_a_phoenix_task() {
     };
     for origin in ["user", "mcp", "quick"] {
         assert!(
-            validate_dispatch_request(&phoenix, HOST_A, origin, false, NOW).is_ok(),
+            validate_dispatch_request(&phoenix, origin, false, NOW).is_ok(),
             "{origin}"
         );
     }
@@ -242,17 +242,19 @@ fn the_request_claims_the_task() {
 // -- HostClaimsDispatch -----------------------------------------------
 
 #[test]
-fn the_rows_own_host_claims_a_requested_row() {
-    assert!(validate_dispatch_request_claim(&request("requested", HOST_A), HOST_A).is_ok());
+fn a_requested_row_is_claimed() {
+    assert!(validate_dispatch_request_claim(&request("requested", HOST_A)).is_ok());
     let claimed = claim_dispatch_request_row(request("requested", HOST_A), LATER);
     assert_eq!(claimed.state, "provisioning");
     assert_eq!(claimed.claimed_at, LATER);
     assert_eq!(claimed.requested_at, NOW);
 }
 
+/// One machine: a row naming another host, or none, is claimed all the same.
 #[test]
-fn another_host_cannot_claim_the_row() {
-    assert!(validate_dispatch_request_claim(&request("requested", HOST_A), HOST_B).is_err());
+fn a_row_naming_any_host_is_claimed() {
+    assert!(validate_dispatch_request_claim(&request("requested", HOST_B)).is_ok());
+    assert!(validate_dispatch_request_claim(&request("requested", "")).is_ok());
 }
 
 /// Of two boards, or of a row delivered twice, exactly one claim is
@@ -261,7 +263,7 @@ fn another_host_cannot_claim_the_row() {
 fn a_row_that_is_not_requested_cannot_be_claimed() {
     for state in ["provisioning", "dispatched", "failed"] {
         assert!(
-            validate_dispatch_request_claim(&request(state, HOST_A), HOST_A).is_err(),
+            validate_dispatch_request_claim(&request(state, HOST_A)).is_err(),
             "{state}"
         );
     }
@@ -270,13 +272,14 @@ fn a_row_that_is_not_requested_cannot_be_claimed() {
 // -- HostReportsDispatched / HostReportsDispatchFailed ---------------
 
 #[test]
-fn the_rows_host_reports_on_a_provisioning_row() {
-    assert!(validate_dispatch_report(&request("provisioning", HOST_A), HOST_A).is_ok());
+fn a_provisioning_row_takes_a_report() {
+    assert!(validate_dispatch_report(&request("provisioning", HOST_A)).is_ok());
 }
 
+/// One machine: a report on a row naming another host is taken.
 #[test]
-fn a_report_from_another_host_is_refused() {
-    assert!(validate_dispatch_report(&request("provisioning", HOST_A), HOST_B).is_err());
+fn a_row_naming_another_host_takes_a_report() {
+    assert!(validate_dispatch_report(&request("provisioning", HOST_B)).is_ok());
 }
 
 /// A LATE REPORT IS REFUSED: after the timer (or a deletion) failed the
@@ -285,7 +288,7 @@ fn a_report_from_another_host_is_refused() {
 fn a_report_on_a_row_that_is_not_provisioning_is_refused() {
     for state in ["requested", "dispatched", "failed"] {
         assert!(
-            validate_dispatch_report(&request(state, HOST_A), HOST_A).is_err(),
+            validate_dispatch_report(&request(state, HOST_A)).is_err(),
             "{state}"
         );
     }
@@ -358,42 +361,16 @@ fn a_repeat_of_the_dispatched_report_is_recognised() {
         false,
         LATER,
     );
-    assert!(dispatch_report_is_repeat(
-        &dispatched,
-        HOST_A,
-        "/wt",
-        "task-1"
-    ));
-    assert!(!dispatch_report_is_repeat(
-        &dispatched,
-        HOST_B,
-        "/wt",
-        "task-1"
-    ));
-    assert!(!dispatch_report_is_repeat(
-        &dispatched,
-        HOST_A,
-        "/other",
-        "task-1"
-    ));
-    assert!(!dispatch_report_is_repeat(
-        &dispatched,
-        HOST_A,
-        "/wt",
-        "task-2"
-    ));
+    assert!(dispatch_report_is_repeat(&dispatched, "/wt", "task-1"));
+    assert!(!dispatch_report_is_repeat(&dispatched, "/other", "task-1"));
+    assert!(!dispatch_report_is_repeat(&dispatched, "/wt", "task-2"));
     let failed = DispatchRequest {
         worktree: "/wt".into(),
         tmux_window: "task-1".into(),
         ..request("failed", HOST_A)
     };
-    assert!(!dispatch_report_is_repeat(&failed, HOST_A, "/wt", "task-1"));
-    assert!(!dispatch_report_is_repeat(
-        &request("provisioning", HOST_A),
-        HOST_A,
-        "",
-        ""
-    ));
+    assert!(!dispatch_report_is_repeat(&failed, "/wt", "task-1"));
+    assert!(!dispatch_report_is_repeat(&request("provisioning", HOST_A), "", ""));
 }
 
 /// The writes today's post-provision patch made: worktree, window, and the

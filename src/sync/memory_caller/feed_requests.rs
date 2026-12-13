@@ -53,21 +53,6 @@ impl MemoryReducerCaller {
         }
     }
 
-    /// Mirrors the module's `write_teardown_request_if_owed`.
-    pub(super) fn write_teardown_request_if_owed(
-        &self,
-        tables: &mut Tables,
-        task: &module::Task,
-        window: &str,
-        ingest_host: &str,
-    ) {
-        if module::teardown_request_owed(task, window, ingest_host) {
-            self.prune_feed_requests(tables);
-            let row = module::new_teardown_request(task, window, &self.sender, &self.now());
-            self.write_feed_request(tables, row);
-        }
-    }
-
     pub(super) fn apply_request_feed_refresh(
         &self,
         epic: EpicId,
@@ -84,24 +69,17 @@ impl MemoryReducerCaller {
             .values()
             .find(|p| p.scope == "epic" && p.scope_id == epic_id)
             .cloned();
-        let requested_for_epic = owner_row.as_ref().is_some_and(|p| {
-            tables.feed_requests.values().any(|r| {
-                r.host == p.host
-                    && r.kind == module::FEED_REQUEST_REFRESH
-                    && r.epic_id == epic_id
-                    && r.state == module::FEED_REQUESTED
-            })
+        let requested_for_epic = tables.feed_requests.values().any(|r| {
+            r.kind == module::FEED_REQUEST_REFRESH
+                && r.epic_id == epic_id
+                && r.state == module::FEED_REQUESTED
         });
-        let decision = module::decide_feed_refresh(
-            epic.as_ref(),
-            host,
-            owner_row.as_ref().map(|p| p.host.as_str()),
-            requested_for_epic,
-        )?;
+        let decision = module::decide_feed_refresh(epic.as_ref(), requested_for_epic)?;
         if decision == module::RefreshDecision::Write {
+            module::require_named_host(host)?;
             self.prune_feed_requests(&mut tables);
-            let owner = owner_row.map(|p| p.host).unwrap_or_default();
-            let row = module::new_refresh_request(epic_id, &owner, &self.sender, &self.now());
+            let for_host = owner_row.map_or_else(|| host.to_string(), |p| p.host);
+            let row = module::new_refresh_request(epic_id, &for_host, &self.sender, &self.now());
             self.write_feed_request(&mut tables, row);
         }
         Ok(())
@@ -113,11 +91,11 @@ impl MemoryReducerCaller {
         host: String,
     ) -> Result<ReducerOutcome> {
         outcome((|| {
+            module::require_named_host(&host)?;
             let mut tables = self.lock();
             let row = find_feed(&tables, id.0)?;
             module::validate_feed_request_claim(
                 &row,
-                &host,
                 &module::reclaim_running_cutoff(self.clock.now().timestamp_micros()),
             )?;
             self.write_feed_request(
@@ -134,9 +112,10 @@ impl MemoryReducerCaller {
         reporter: String,
     ) -> Result<ReducerOutcome> {
         outcome((|| {
+            module::require_named_host(&reporter)?;
             let mut tables = self.lock();
             let row = find_feed(&tables, id.0)?;
-            module::validate_feed_request_report(&row, &reporter)?;
+            module::validate_feed_request_report(&row)?;
             self.write_feed_request(&mut tables, module::done_feed_request_row(row, &self.now()));
             Ok(())
         })())
@@ -149,9 +128,10 @@ impl MemoryReducerCaller {
         reason: String,
     ) -> Result<ReducerOutcome> {
         outcome((|| {
+            module::require_named_host(&reporter)?;
             let mut tables = self.lock();
             let row = find_feed(&tables, id.0)?;
-            module::validate_feed_request_report(&row, &reporter)?;
+            module::validate_feed_request_report(&row)?;
             self.write_feed_request(
                 &mut tables,
                 module::failed_feed_request_row(row, &reason, &self.now()),

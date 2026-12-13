@@ -55,14 +55,6 @@ pub enum EpicMessage {
     ReparentExecute,
     ReparentCancel,
     ReparentCancelAll,
-    /// `epics.allium: EditEpic`'s take-over prompt: a `feed_command` change
-    /// just applied conflicts with an existing `core/PollOwner` claim naming
-    /// `other_host`. `feeds.allium: OverrideFeedOwner` is what accepting it
-    /// calls.
-    FeedOwnerTakeoverOffered {
-        epic_id: EpicId,
-        other_host: String,
-    },
 }
 
 impl EpicMessage {
@@ -144,16 +136,6 @@ impl EpicMessage {
                 &mut app.input,
                 &mut app.interaction,
                 &mut app.status,
-            ),
-            EpicMessage::FeedOwnerTakeoverOffered {
-                epic_id,
-                other_host,
-            } => epic_input::feed_owner_takeover_offered(
-                &mut app.input,
-                &mut app.status,
-                epic_id,
-                other_host,
-                app.key_table,
             ),
         }
     }

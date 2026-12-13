@@ -1951,23 +1951,6 @@ fn removed_task(
     }
 }
 
-/// F1: only the host that dispatched a task can tear it down. A row owned by
-/// another host is left for that host; a never-dispatched row (no host) and this
-/// host's own rows are torn down here.
-#[test]
-fn removed_tasks_split_by_owning_host() {
-    let on = |id: i64, host: Option<&str>| RemovedFeedTask {
-        host: host.map(str::to_string),
-        ..removed_task(id, "/repo", Some("/repo/.worktrees/x"), Some("dispatch:x"))
-    };
-    let (local, foreign) = split_removed_by_host(
-        vec![on(1, Some("me")), on(2, Some("other")), on(3, None)],
-        "me",
-    );
-    assert_eq!(local.iter().map(|t| t.id.0).collect::<Vec<_>>(), vec![1, 3]);
-    assert_eq!(foreign.iter().map(|t| t.id.0).collect::<Vec<_>>(), vec![2]);
-}
-
 #[tokio::test]
 async fn cleanup_removes_worktree_and_kills_window() {
     let runner = Arc::new(MockProcessRunner::new(vec![
@@ -2257,34 +2240,43 @@ fn a_refused_claim_hands_the_request_back() {
     use requests::claim_granted;
     let served = requests::ServedRequests::default();
     let rows = vec![open_row(1, crate::models::FeedRequestState::Running)];
-    assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
-        1
-    );
+    assert_eq!(requests::rows_to_serve(rows.clone(), &served).len(), 1);
     assert!(!claim_granted(
         &served,
         crate::models::FeedRequestId(1),
         Ok(false)
     ));
-    assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
-        1
-    );
+    assert_eq!(requests::rows_to_serve(rows.clone(), &served).len(), 1);
     assert!(!claim_granted(
         &served,
         crate::models::FeedRequestId(1),
         Err(anyhow::anyhow!("no"))
     ));
-    assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
-        1
-    );
+    assert_eq!(requests::rows_to_serve(rows.clone(), &served).len(), 1);
     assert!(claim_granted(
         &served,
         crate::models::FeedRequestId(1),
         Ok(true)
     ));
-    assert!(requests::rows_to_serve(rows, "test-host", &served).is_empty());
+    assert!(requests::rows_to_serve(rows, &served).is_empty());
+}
+
+/// One machine: an open row naming another host, or none, is served too.
+#[test]
+fn a_row_naming_any_host_is_served() {
+    use crate::models::FeedRequestState::Requested;
+    let served = requests::ServedRequests::default();
+    let rows = vec![
+        crate::models::FeedRequest {
+            host: "other-host".into(),
+            ..open_row(1, Requested)
+        },
+        crate::models::FeedRequest {
+            host: String::new(),
+            ..open_row(2, Requested)
+        },
+    ];
+    assert_eq!(requests::rows_to_serve(rows, &served).len(), 2);
 }
 
 /// A row handed out once is not handed out again while it is still open ...
@@ -2293,11 +2285,8 @@ fn a_served_request_is_not_handed_out_twice() {
     use crate::models::FeedRequestState::Requested;
     let served = requests::ServedRequests::default();
     let rows = vec![open_row(1, Requested)];
-    assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
-        1
-    );
-    assert!(requests::rows_to_serve(rows, "test-host", &served).is_empty());
+    assert_eq!(requests::rows_to_serve(rows.clone(), &served).len(), 1);
+    assert!(requests::rows_to_serve(rows, &served).is_empty());
 }
 
 /// ... but a claim or report that never reached the store hands it back: the
@@ -2307,14 +2296,11 @@ fn a_request_whose_claim_failed_is_handed_out_again() {
     use crate::models::{FeedRequestId, FeedRequestState::Requested};
     let served = requests::ServedRequests::default();
     let rows = vec![open_row(1, Requested)];
-    assert_eq!(
-        requests::rows_to_serve(rows.clone(), "test-host", &served).len(),
-        1
-    );
+    assert_eq!(requests::rows_to_serve(rows.clone(), &served).len(), 1);
 
     served.forget(FeedRequestId(1));
 
-    assert_eq!(requests::rows_to_serve(rows, "test-host", &served).len(), 1);
+    assert_eq!(requests::rows_to_serve(rows, &served).len(), 1);
 }
 
 /// The set does not grow for the life of the board: an id whose row is no
@@ -2325,13 +2311,12 @@ fn the_served_set_drops_ids_whose_rows_are_no_longer_open() {
     let served = requests::ServedRequests::default();
     let _ = requests::rows_to_serve(
         vec![open_row(1, Requested), open_row(2, Requested)],
-        "test-host",
         &served,
     );
     assert_eq!(served.len(), 2);
 
     // Row 1 finished, row 2 was pruned.
-    let _ = requests::rows_to_serve(vec![open_row(1, Done)], "test-host", &served);
+    let _ = requests::rows_to_serve(vec![open_row(1, Done)], &served);
 
     assert_eq!(served.len(), 0);
 }
@@ -2366,17 +2351,13 @@ async fn a_teardown_whose_serve_panicked_is_handed_back() {
         ..seeded
     };
     let served = requests::ServedRequests::default();
-    let host = row.host.clone();
     let rows = vec![row.clone()];
-    assert_eq!(
-        requests::rows_to_serve(rows.clone(), &host, &served).len(),
-        1
-    );
+    assert_eq!(requests::rows_to_serve(rows.clone(), &served).len(), 1);
 
     requests::serve_teardowns(db, Arc::new(PanickingRunner), rows.clone(), served.clone()).await;
 
     assert_eq!(
-        requests::rows_to_serve(rows, &host, &served).len(),
+        requests::rows_to_serve(rows, &served).len(),
         1,
         "a panicked serve must not keep its row marked served"
     );

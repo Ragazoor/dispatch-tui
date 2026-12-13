@@ -974,8 +974,7 @@ status=backlog plus task_dispatch, which starts a NEW agent that has none of the
 The optional message is delivered as the first input after the session resumes; use it to say why \
 the agent was woken. Returns once the board has been asked to resume, not when the session is \
 up. Errors with 'no resumable session' when the task has no worktree or is in backlog (use \
-task_dispatch for those); errors when its agent is already attached (use SendMessage) or its \
-worktree is on another machine.",
+task_dispatch for those); errors when its agent is already attached (use SendMessage).",
         {
             "type": "object",
             "properties": {

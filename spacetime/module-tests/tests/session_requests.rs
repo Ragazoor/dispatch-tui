@@ -469,7 +469,6 @@ fn each_wrap_up_refusal_names_why_and_writes_nothing() {
 
     let mut cases = vec![
         (backlog, HOST_A, "cannot be wrapped up"),
-        (running, HOST_B, HOST_A),
         (done, HOST_A, "cannot be wrapped up"),
         (99, HOST_A, "99"),
     ];
@@ -491,6 +490,12 @@ fn each_wrap_up_refusal_names_why_and_writes_nothing() {
     assert!(unknown.is_err());
     assert_eq!(store.db().session_requests().iter().count(), 0);
     assert_eq!(timer_count(&store), 0);
+
+    store
+        .call("alice", |ctx| {
+            request_wrap_up(ctx, running, HOST_B.into(), "rebase".into())
+        })
+        .expect("one machine: a wrap-up naming another host is taken");
 }
 
 #[test]
@@ -507,7 +512,7 @@ fn a_second_wrap_up_is_refused_until_the_first_finishes() {
 }
 
 #[test]
-fn the_claim_is_the_rows_hosts_alone_once_and_clears_a_conflict() {
+fn the_claim_is_taken_once_and_clears_a_conflict() {
     let (store, id) = ready();
     set_sub_status(&store, id, "conflict");
     wrap_up(&store, id, "rebase").expect("request_wrap_up");
@@ -519,14 +524,7 @@ fn the_claim_is_the_rows_hosts_alone_once_and_clears_a_conflict() {
     );
 
     store.register_host_for(HOST_B, "alice");
-    assert!(claim(&store, row.id, HOST_B).is_err());
-    assert_eq!(
-        only_row(&store, id, SESSION_KIND_WRAP_UP).state,
-        SESSION_REQUESTED
-    );
-    assert_eq!(store.task(id).sub_status, "conflict");
-
-    claim(&store, row.id, HOST_A).expect("claim");
+    claim(&store, row.id, HOST_B).expect("one machine: any host claims");
     let claimed = only_row(&store, id, SESSION_KIND_WRAP_UP);
     assert_eq!(claimed.state, SESSION_RUNNING);
     assert!(!claimed.claimed_at.is_empty());
@@ -544,13 +542,8 @@ fn a_done_report_finishes_the_row_cancels_the_timer_and_may_repeat() {
     assert!(report_done(&store, row.id, HOST_A).is_err(), "unclaimed");
     claim(&store, row.id, HOST_A).expect("claim");
     store.register_host_for(HOST_B, "alice");
-    assert!(report_done(&store, row.id, HOST_B).is_err(), "another host");
-    assert_eq!(
-        only_row(&store, id, SESSION_KIND_WRAP_UP).state,
-        SESSION_RUNNING
-    );
 
-    report_done(&store, row.id, HOST_A).expect("done");
+    report_done(&store, row.id, HOST_B).expect("one machine: any host reports");
     let done = only_row(&store, id, SESSION_KIND_WRAP_UP);
     assert_eq!(done.state, SESSION_DONE);
     assert!(!done.finished_at.is_empty());

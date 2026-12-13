@@ -439,15 +439,11 @@ struct Bootstrap {
 /// it aborts the launch (startup.allium:
 /// AbortWhenTheHostIdentityStoreIsUnusable) rather than leaving
 /// `local_host_id` empty and drawing anyway. Tolerating it does not
-/// degrade, it corrupts — the store's dispatch claim applies
-/// `is_locally_owned`'s two arms (nobody holds this task, or this
-/// machine does), and an undetermined identity fails only the second
-/// arm, so the claim still succeeds on every never-dispatched task —
-/// exactly the ones a first dispatch acts on. A worktree then gets
-/// provisioned while the host stamp is skipped for want of an id: a
-/// silent, durable violation of core.allium's `HostTracksWorktree`. A
-/// board that cannot read its own host file at startup is not
-/// going to stay useful either way, so this fails loudly here instead.
+/// degrade, it corrupts: a worktree gets provisioned while the host stamp
+/// is skipped for want of an id, a silent, durable violation of
+/// core.allium's `HostTracksWorktree`. A board that cannot read its own
+/// host file at startup is not going to stay useful either way, so this
+/// fails loudly here instead.
 async fn read_launch_identity(data_dir: &Path) -> Result<(String, Option<String>)> {
     let dir = data_dir.to_path_buf();
     let identity =

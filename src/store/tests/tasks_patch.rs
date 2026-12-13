@@ -710,11 +710,8 @@ async fn a_task_is_requested_at_most_once() {
     );
 }
 
-// -- host gating on the request (task #4812 distributed-dispatch foundations) --
-//
-// `DispatchTask`'s `requires: task.is_locally_owned` (docs/specs/dispatch.allium)
-// is the module's `RequestDispatch` check `task.host = null or task.host =
-// requester`.
+// -- the request does not gate on the task's host (store-split.allium:
+// RequestDispatch) --
 
 #[tokio::test]
 async fn a_task_with_no_host_can_be_requested() {
@@ -722,13 +719,12 @@ async fn a_task_with_no_host_can_be_requested() {
     let epic = db.create_epic("E", "", None).await.unwrap();
     let id = subtask(&db, epic.id, "target", TaskStatus::Backlog, Some(1)).await;
 
-    // A never-dispatched task has `host = NULL`, so the gate is a no-op —
-    // `is_locally_owned`'s first arm (core/Task in docs/specs/core.allium).
     assert!(applied(&request(&db, id).await));
 }
 
+/// One machine: a task whose host names another machine is requested.
 #[tokio::test]
-async fn a_foreign_owned_task_is_refused() {
+async fn a_task_naming_another_machine_is_requested() {
     let db = in_memory_db().await;
     let epic = db.create_epic("E", "", None).await.unwrap();
     let id = subtask(&db, epic.id, "target", TaskStatus::Backlog, Some(1)).await;
@@ -744,17 +740,9 @@ async fn a_foreign_owned_task_is_refused() {
 
     let answer = request(&db, id).await;
     assert!(
-        matches!(&answer, RequestDispatchAnswer::Refused(why) if why.contains("some-other-machine")),
-        "another machine holds this task's worktree; requesting it here would \
-         re-dispatch onto a directory that is not on this disk: {answer:?}"
+        matches!(&answer, RequestDispatchAnswer::Requested(_)),
+        "{answer:?}"
     );
-    let untouched = db.get_task(id).await.unwrap().unwrap();
-    assert_eq!(
-        untouched.status,
-        TaskStatus::Backlog,
-        "a refused request writes nothing — one transaction, so it cannot half-apply"
-    );
-    assert_eq!(untouched.host.as_deref(), Some("some-other-machine"));
 }
 
 // -- ReleaseClaimOfFailedRequest -------------------------------------------------

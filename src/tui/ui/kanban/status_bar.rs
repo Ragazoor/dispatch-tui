@@ -251,14 +251,6 @@ pub(in crate::tui) fn status_line(app: &App) -> (Line<'static>, Style) {
             &format!("Detach tmux panel? {}", yes_no(N::BoardConfirmDetachTmux)),
             YELLOW,
         ),
-        InputMode::ConfirmOverrideFeedOwner { .. } => hint_text(
-            app,
-            &format!(
-                "Take over polling for this feed? {}",
-                yes_no(N::BoardConfirmOverrideFeedOwner)
-            ),
-            YELLOW,
-        ),
         InputMode::ConfirmQuit => hint(
             format!("Quit dispatch? {}", yes_no(N::BoardConfirmQuit)),
             YELLOW,

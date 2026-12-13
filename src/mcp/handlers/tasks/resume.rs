@@ -35,7 +35,7 @@ pub(crate) async fn handle_resume_task(
         Ok(t) => t,
         Err(e) => return service_err_to_response(id, e),
     };
-    if let Some(why) = unresumable(&task, &state.host_id).await {
+    if let Some(why) = unresumable(&task).await {
         return JsonRpcResponse::err(id, INVALID_PARAMS, refusal_text(&task.reference(), &why));
     }
     let hidden = super::super::hidden::HiddenHere::load(state).await;
@@ -106,8 +106,6 @@ pub(crate) enum Unresumable {
     NeverRan(TaskStatus),
     /// No worktree, so no conversation to continue.
     NoWorktree,
-    /// The worktree is on another machine.
-    OtherMachine,
     /// The board still holds a window for the task.
     Attached,
     /// The worktree directory is gone from this machine's disk.
@@ -115,11 +113,10 @@ pub(crate) enum Unresumable {
 }
 
 /// Why `task` has no session to resume, or `None` when it has one. Mirrors the
-/// board's own `ResumeTask` preconditions, host gate included: `host_id` is
-/// this install's own id. The worktree check runs last, after the row says
-/// the worktree is set and owned here. A bare metadata stat, no read
+/// board's own `ResumeTask` preconditions. The worktree check runs last, after
+/// the row says the worktree is set. A bare metadata stat, no read
 /// (docs/conventions.md, "No std::fs inside async handlers").
-pub(crate) async fn unresumable(task: &Task, host_id: &str) -> Option<Unresumable> {
+pub(crate) async fn unresumable(task: &Task) -> Option<Unresumable> {
     if !matches!(
         task.status,
         TaskStatus::Running | TaskStatus::Review | TaskStatus::Done
@@ -129,9 +126,6 @@ pub(crate) async fn unresumable(task: &Task, host_id: &str) -> Option<Unresumabl
     let Some(worktree) = task.worktree.as_deref() else {
         return Some(Unresumable::NoWorktree);
     };
-    if !task.is_locally_owned(Some(host_id)) {
-        return Some(Unresumable::OtherMachine);
-    }
     if task.tmux_window.is_some() {
         return Some(Unresumable::Attached);
     }
@@ -149,9 +143,6 @@ pub(crate) fn pane_refusal_text(name: &str, why: &Unresumable) -> String {
             format!("{name} cannot be resumed: it is {status} and has not run yet")
         }
         Unresumable::NoWorktree => format!("{name} cannot be resumed: it has no worktree"),
-        Unresumable::OtherMachine => {
-            format!("{name} cannot be resumed here: its worktree is on another machine")
-        }
         Unresumable::Attached => format!("{name} already has an agent attached"),
         Unresumable::WorktreeGone(worktree) => {
             format!("{name} cannot be resumed: its worktree {worktree} is gone")
@@ -170,10 +161,6 @@ fn refusal_text(task: &str, why: &Unresumable) -> String {
             "{task} has no resumable session: it has no worktree, so there is no \
              conversation to continue. Set it back to backlog with task_update and \
              task_dispatch it to start a new agent."
-        ),
-        Unresumable::OtherMachine => format!(
-            "{task}'s worktree is on another machine, so this machine cannot resume \
-             it; resume it from the machine that holds the worktree."
         ),
         Unresumable::Attached => format!(
             "{task} already has an agent attached; reach it with ListAgents and \

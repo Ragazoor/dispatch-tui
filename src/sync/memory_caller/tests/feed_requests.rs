@@ -59,28 +59,32 @@ async fn a_refresh_request_goes_to_the_poll_owner_and_is_coalesced() {
 }
 
 #[tokio::test]
-async fn a_refresh_request_is_refused_without_an_owner_or_from_the_owner() {
+async fn a_refresh_with_no_owner_is_for_the_asker_and_the_owner_may_ask_itself() {
     let (caller, rows, epic) = world().await;
-    let no_owner = caller
+    caller
         .request_feed_refresh(epic, "desktop".into())
         .await
+        .unwrap()
+        .applied()
         .unwrap();
-    assert!(matches!(no_owner, ReducerOutcome::Refused(_)));
+    assert_eq!(rows.feed_requests()[0].host, "desktop");
 
+    let (caller, rows, epic) = world().await;
     caller
         .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
         .await
         .unwrap();
-    let from_owner = caller
+    caller
         .request_feed_refresh(epic, "laptop".into())
         .await
+        .unwrap()
+        .applied()
         .unwrap();
-    assert!(matches!(from_owner, ReducerOutcome::Refused(_)));
-    assert!(rows.feed_requests().is_empty());
+    assert_eq!(rows.feed_requests()[0].host, "laptop");
 }
 
 #[tokio::test]
-async fn the_owning_host_claims_and_reports_a_request() {
+async fn any_host_claims_and_reports_a_request() {
     let (caller, rows, epic) = world().await;
     caller
         .claim_poll_owner(PollScopeId::Epic(epic), "laptop".into())
@@ -92,13 +96,8 @@ async fn the_owning_host_claims_and_reports_a_request() {
         .unwrap();
     let id = rows.feed_requests()[0].id;
 
-    let wrong = caller
-        .claim_feed_request(id, "desktop".into())
-        .await
-        .unwrap();
-    assert!(matches!(wrong, ReducerOutcome::Refused(_)));
     caller
-        .claim_feed_request(id, "laptop".into())
+        .claim_feed_request(id, "desktop".into())
         .await
         .unwrap()
         .applied()
@@ -157,7 +156,7 @@ fn hold_with(
 }
 
 #[tokio::test]
-async fn a_stale_delete_asks_the_holding_host_to_tear_down_and_not_the_ingesting_host() {
+async fn a_stale_delete_writes_no_teardown_row_whoever_holds_the_task() {
     let (caller, rows, epic) = world().await;
     let ingest = |items: Vec<bindings::FeedIngestItem>| {
         let caller = &caller;
@@ -171,61 +170,13 @@ async fn a_stale_delete_asks_the_holding_host_to_tear_down_and_not_the_ingesting
         }
     };
 
-    // A task held by the ingesting host itself: no row.
-    ingest(vec![feed_item("own")]).await;
+    ingest(vec![feed_item("own"), feed_item("a"), feed_item("w")]).await;
     hold(&caller, "own", "laptop");
-    ingest(vec![]).await;
-    assert!(rows.feed_requests().is_empty());
-
-    // A task held by another host of the same person: a teardown row for it.
-    ingest(vec![feed_item("a")]).await;
     hold(&caller, "a", "desktop");
+    hold_with(&caller, "w", "desktop", "", "dispatch:w");
     ingest(vec![]).await;
 
-    let held = rows.feed_requests();
-    assert_eq!(held.len(), 1);
-    assert_eq!(held[0].host, "desktop");
-    assert_eq!(held[0].worktree.as_deref(), Some("/wt/a"));
-    assert_eq!(
-        held[0].tmux_window.as_ref().map(|w| w.as_str()),
-        Some("dispatch:a"),
-        "the window is read from the agent row before the delete removes it"
-    );
-    assert_eq!(held[0].repo_path, "/repo");
-    assert!(held[0].task_id.is_some());
-    assert_eq!(held[0].requested_by, "alice");
-}
-
-#[tokio::test]
-async fn a_stale_delete_names_the_window_of_a_task_that_holds_no_worktree() {
-    let (caller, rows, epic) = world().await;
-    caller
-        .ingest_feed(
-            epic,
-            vec![feed_item("w")],
-            false,
-            "alice".into(),
-            "laptop".into(),
-        )
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-    hold_with(&caller, "w", "desktop", "", "dispatch:w");
-    caller
-        .ingest_feed(epic, vec![], false, "alice".into(), "laptop".into())
-        .await
-        .unwrap()
-        .applied()
-        .unwrap();
-
-    let held = rows.feed_requests();
-    assert_eq!(held.len(), 1, "a window alone owes a teardown");
-    assert_eq!(held[0].worktree, None);
-    assert_eq!(
-        held[0].tmux_window.as_ref().map(|w| w.as_str()),
-        Some("dispatch:w")
-    );
+    assert!(rows.feed_requests().is_empty());
 }
 
 #[tokio::test]

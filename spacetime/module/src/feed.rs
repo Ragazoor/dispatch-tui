@@ -251,7 +251,7 @@ pub(crate) fn delete_stale_feed_tasks_in_epic(
 ) -> Result<(), String> {
     for task in feed_tasks_in_epic(ctx, epic_id, keep) {
         if left_feed_is_deleted(&task) {
-            delete_feed_task(ctx, task, ingest_host)?;
+            delete_feed_task(ctx, task)?;
         } else if !left_feed_is_held(&task, held) {
             keep_left_feed_task(ctx, task, ingest_host)?;
         }
@@ -262,13 +262,9 @@ pub(crate) fn delete_stale_feed_tasks_in_epic(
 /// `RoleRoutedFeedSync`'s parent sweep: every feed task on `epic_id` goes,
 /// whatever its status. A task left on a reviews parent is a stray or a
 /// duplicate of a routed copy, not a record of work.
-pub(crate) fn delete_all_feed_tasks_in_epic(
-    ctx: &ReducerContext,
-    epic_id: i64,
-    ingest_host: &str,
-) -> Result<(), String> {
+pub(crate) fn delete_all_feed_tasks_in_epic(ctx: &ReducerContext, epic_id: i64) -> Result<(), String> {
     for task in feed_tasks_in_epic(ctx, epic_id, &std::collections::HashSet::new()) {
-        delete_feed_task(ctx, task, ingest_host)?;
+        delete_feed_task(ctx, task)?;
     }
     Ok(())
 }
@@ -288,20 +284,14 @@ fn feed_tasks_in_epic(
 
 /// Remove a feed task the feed no longer emits. Owes the row
 /// [`delete_task_side_effects`] the same as any other task removal — see that
-/// function's doc comment.
-fn delete_feed_task(ctx: &ReducerContext, task: Task, ingest_host: &str) -> Result<(), String> {
-    // The window lives on the current agent row, which the side effects
-    // delete: read it first.
-    let window = session_window(&AgentTables(ctx), task.id);
+/// function's doc comment. The board that ran the ingest tears the task's
+/// worktree and window down itself.
+fn delete_feed_task(ctx: &ReducerContext, task: Task) -> Result<(), String> {
     ctx.db.tasks().id().delete(task.id);
     delete_task_side_effects(ctx, task.id)?;
     // Not archived (`core.allium: ArchivedTask`), so nothing keeps the
     // learning links: detach them as a delete always did.
     detach_learnings_from_task(ctx, task.id);
-    // feeds.allium / store-split.allium:
-    // StaleDeleteRequestsTeardownOnTheHoldingHost. After the side effects,
-    // so the new row is not swept with the task's own request rows.
-    write_teardown_request_if_owed(ctx, &task, &window, ingest_host);
     Ok(())
 }
 

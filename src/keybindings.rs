@@ -105,7 +105,6 @@ pub enum KeyNamespace {
     BoardConfirmDone,
     BoardConfirmRetry,
     BoardConfirmDetachTmux,
-    BoardConfirmOverrideFeedOwner,
     BoardConfirmMoveToEpic,
     BoardConfirmReparentEpic,
     BoardConfirmDeleteRepoPath,
@@ -133,7 +132,7 @@ pub enum KeyNamespace {
 impl KeyNamespace {
     /// Every namespace, in the order the spec's enum lists them. This is the
     /// order `keybinding_search` and the help overlay group by.
-    pub const ALL: [KeyNamespace; 48] = [
+    pub const ALL: [KeyNamespace; 47] = [
         Self::BoardNormal,
         Self::BoardDetail,
         Self::BoardSearch,
@@ -159,7 +158,6 @@ impl KeyNamespace {
         Self::BoardConfirmDone,
         Self::BoardConfirmRetry,
         Self::BoardConfirmDetachTmux,
-        Self::BoardConfirmOverrideFeedOwner,
         Self::BoardConfirmMoveToEpic,
         Self::BoardConfirmReparentEpic,
         Self::BoardConfirmDeleteRepoPath,
@@ -221,7 +219,6 @@ impl KeyNamespace {
             Self::BoardConfirmDone => "board.confirm.done",
             Self::BoardConfirmRetry => "board.confirm.retry",
             Self::BoardConfirmDetachTmux => "board.confirm.detach_tmux",
-            Self::BoardConfirmOverrideFeedOwner => "board.confirm.override_feed_owner",
             Self::BoardConfirmMoveToEpic => "board.confirm.move_to_epic",
             Self::BoardConfirmReparentEpic => "board.confirm.reparent_epic",
             Self::BoardConfirmDeleteRepoPath => "board.confirm.delete_repo_path",
@@ -321,7 +318,6 @@ pub enum KeyContext {
     OffEpicCard,
     OnDirectory,
     OnFile,
-    TaskOnOtherMachine,
     TaskPinnedInSplit,
     TaskWindowSplitOpen,
     TaskWithWindow,
@@ -335,7 +331,7 @@ pub enum KeyContext {
 
 impl KeyContext {
     /// Every context, in the spec's order.
-    pub const ALL: [KeyContext; 27] = [
+    pub const ALL: [KeyContext; 26] = [
         Self::SearchActive,
         Self::InsideNestedView,
         Self::NestedViewNoSearch,
@@ -353,7 +349,6 @@ impl KeyContext {
         Self::OffEpicCard,
         Self::OnDirectory,
         Self::OnFile,
-        Self::TaskOnOtherMachine,
         Self::TaskPinnedInSplit,
         Self::TaskWindowSplitOpen,
         Self::TaskWithWindow,
@@ -386,7 +381,6 @@ impl KeyContext {
             Self::OffEpicCard => "off_epic_card",
             Self::OnDirectory => "on_directory",
             Self::OnFile => "on_file",
-            Self::TaskOnOtherMachine => "task_on_other_machine",
             Self::TaskPinnedInSplit => "task_pinned_in_split",
             Self::TaskWindowSplitOpen => "task_window_split_open",
             Self::TaskWithWindow => "task_with_window",
@@ -426,7 +420,6 @@ impl KeyContext {
             Self::OffEpicCard => "anywhere but an epic card",
             Self::OnDirectory => "on a directory",
             Self::OnFile => "on a file",
-            Self::TaskOnOtherMachine => "on a task held by another machine",
             Self::TaskPinnedInSplit => "on the task shown in the split pane",
             Self::TaskWindowSplitOpen => "on a task with a window, split view open",
             Self::TaskWithWindow => "on a task with an agent window",
@@ -473,9 +466,8 @@ impl KeyContext {
             | OnFlattenedTaskCard
             | OnUnflattenedTaskCard
             | OffEpicCard => ContextAxis::Cursor,
-            TaskOnOtherMachine | TaskPinnedInSplit | TaskWindowSplitOpen | TaskWithWindow
-            | BacklogTask | StuckTask | TaskDispatching | TaskWithWorktree
-            | TaskWithoutWorktree => ContextAxis::Ladder,
+            TaskPinnedInSplit | TaskWindowSplitOpen | TaskWithWindow | BacklogTask | StuckTask
+            | TaskDispatching | TaskWithWorktree | TaskWithoutWorktree => ContextAxis::Ladder,
             OnDirectory | OnFile => ContextAxis::PaneRow,
             DetailZoomed => ContextAxis::Zoom,
         }
@@ -799,9 +791,7 @@ pub fn hint_row_keys(
 pub fn yes_no_hint(table: &'static [KeyBinding], namespace: KeyNamespace) -> String {
     use KeyNamespace as N;
     let no = match namespace {
-        N::BoardConfirmOverrideFeedOwner
-        | N::BoardConfirmTrustRepo
-        | N::BoardConfirmTrustRepoQuickDispatch => "N",
+        N::BoardConfirmTrustRepo | N::BoardConfirmTrustRepoQuickDispatch => "N",
         _ => "n",
     };
     let row = |suffix: &str| {

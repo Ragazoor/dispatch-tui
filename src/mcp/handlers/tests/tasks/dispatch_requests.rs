@@ -263,9 +263,10 @@ async fn dispatch_task_reports_a_refused_request_as_not_in_backlog() {
     );
 }
 
-/// A task whose worktree is on another machine is refused with that reason.
+/// One machine: a task whose host names another machine is requested like
+/// any other.
 #[tokio::test]
-async fn dispatch_task_reports_a_foreign_owned_task_with_the_modules_reason() {
+async fn dispatch_task_requests_a_task_naming_another_machine() {
     let (state, db) = state_with_wait_cap(Duration::ZERO);
     let task = create_task_fixture(&state).await;
     db.patch_task(
@@ -285,12 +286,12 @@ async fn dispatch_task_reports_a_foreign_owned_task_with_the_modules_reason() {
     )
     .await;
 
-    assert_error(&resp, "another-machine");
+    assert!(!is_error(&resp), "{:?}", resp.result);
     assert!(db
         .latest_dispatch_request_for_task(task)
         .await
         .unwrap()
-        .is_none());
+        .is_some());
 }
 
 // -- GetTaskViaMcp's [Dispatch request] line ------------------------------------

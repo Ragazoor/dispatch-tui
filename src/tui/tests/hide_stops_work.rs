@@ -48,8 +48,9 @@ fn orchestrated(epics: &[(i64, bool)]) -> OrchestrationBoard {
 }
 
 /// Root epic 1 → sub-epic 2, root epic 3. Live agents: 10 (running, under
-/// 1), 20 (review, under 2), 21 (running, under 2, another machine's), 30
-/// (running, under 3); 11 under 1 is a backlog task with no window.
+/// 1), 20 (review, under 2), 21 (running, under 2, its host naming another
+/// machine), 30 (running, under 3); 11 under 1 is a backlog task with no
+/// window.
 fn app() -> App {
     let mut app = App::new(vec![
         live_task(10, 1, TaskStatus::Running, None),
@@ -124,11 +125,11 @@ fn through_the_keys_the_status_bar_asks_and_y_detaches() {
         .map(|x| buf[(x, 39)].symbol().to_string())
         .collect::<String>();
     assert!(
-        bottom.trim_start().starts_with("Hiding detaches 2 agents."),
+        bottom.trim_start().starts_with("Hiding detaches 3 agents."),
         "{bottom}"
     );
     let cmds = press(&mut app, crossterm::event::KeyCode::Char('y'));
-    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20"]);
+    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20", "task-21"]);
 }
 
 #[test]
@@ -144,7 +145,7 @@ fn through_the_keys_esc_answers_no() {
 }
 
 #[test]
-fn closing_with_a_new_hide_asks_to_detach_this_machines_agents_under_it() {
+fn closing_with_a_new_hide_asks_to_detach_every_agent_under_it() {
     let mut app = app();
 
     hide_and_close(&mut app, &[1]);
@@ -156,11 +157,11 @@ fn closing_with_a_new_hide_asks_to_detach_this_machines_agents_under_it() {
     ids.sort();
     assert_eq!(
         ids,
-        vec![TaskId(10), TaskId(20)],
-        "every status, the sub-epic's too, never another machine's"
+        vec![TaskId(10), TaskId(20), TaskId(21)],
+        "every status, the sub-epic's too, whatever host the task names"
     );
     assert!(
-        status(&app).starts_with("Hiding detaches 2 agents"),
+        status(&app).starts_with("Hiding detaches 3 agents"),
         "{}",
         status(&app)
     );
@@ -187,7 +188,7 @@ fn yes_detaches_the_newly_hidden_agents() {
 
     let cmds = app.handle_key_confirm_detach_tmux("y", true);
 
-    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20"]);
+    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20", "task-21"]);
     assert_eq!(app.input.mode, InputMode::Normal);
     assert!(app
         .board
@@ -249,7 +250,7 @@ fn the_prompt_counts_the_live_orchestrators_the_hide_pauses() {
     assert_eq!(
         status(&app),
         format!(
-            "Hiding detaches 2 agents and pauses 1 orchestrator. {}",
+            "Hiding detaches 3 agents and pauses 1 orchestrator. {}",
             app.yes_no(crate::keybindings::KeyNamespace::BoardConfirmDetachTmux)
         )
     );
@@ -281,7 +282,7 @@ fn yes_on_the_hide_prompt_keeps_an_unrelated_selection() {
 
     let cmds = press(&mut app, crossterm::event::KeyCode::Char('y'));
 
-    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20"]);
+    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20", "task-21"]);
     let mut selected: Vec<_> = app.select.tasks.iter().copied().collect();
     selected.sort();
     assert_eq!(selected, vec![TaskId(11), TaskId(30)]);
@@ -297,7 +298,7 @@ fn the_confirm_message_on_the_hide_prompt_keeps_an_unrelated_selection() {
         crate::tui::messages::InputMessage::ConfirmDetachTmux,
     ));
 
-    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20"]);
+    assert_eq!(killed_windows(&cmds), vec!["task-10", "task-20", "task-21"]);
     assert!(app.select.tasks.contains(&TaskId(30)));
 }
 

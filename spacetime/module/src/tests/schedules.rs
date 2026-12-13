@@ -247,15 +247,15 @@ fn a_task_is_due_once_its_next_due_has_passed() {
 
 #[test]
 fn a_schedule_origin_request_needs_a_due_task() {
-    assert!(validate_dispatch_request(&due_task(), HOST_A, "schedule", false, NOW).is_ok());
+    assert!(validate_dispatch_request(&due_task(), "schedule", false, NOW).is_ok());
     let ahead = Task {
         next_due: "2026-10-26 09:00:00.000".into(),
         ..due_task()
     };
-    let why = validate_dispatch_request(&ahead, HOST_A, "schedule", false, NOW).unwrap_err();
+    let why = validate_dispatch_request(&ahead, "schedule", false, NOW).unwrap_err();
     assert_eq!(why, "task 1 is not due");
     let why =
-        validate_dispatch_request(&backlog_task(), HOST_A, "schedule", false, NOW).unwrap_err();
+        validate_dispatch_request(&backlog_task(), "schedule", false, NOW).unwrap_err();
     assert_eq!(why, "task 1 is not due");
 }
 
@@ -266,7 +266,7 @@ fn a_person_may_launch_a_scheduled_task_early() {
         ..due_task()
     };
     for origin in ["user", "mcp", "quick"] {
-        assert!(validate_dispatch_request(&ahead, HOST_A, origin, false, NOW).is_ok(), "{origin}");
+        assert!(validate_dispatch_request(&ahead, origin, false, NOW).is_ok(), "{origin}");
     }
 }
 

@@ -144,25 +144,6 @@ impl App {
         })
     }
 
-    /// `epics.allium: EditEpic`'s take-over prompt. `feeds.allium:
-    /// OverrideFeedOwner`. Declining leaves ownership untouched — the `feed_command`
-    /// edit itself already applied before this prompt ever showed.
-    pub(in crate::tui) fn handle_key_confirm_override_feed_owner(
-        &mut self,
-        label: &str,
-        yes: bool,
-    ) -> Vec<Command> {
-        let epic_id = match &self.input.mode {
-            InputMode::ConfirmOverrideFeedOwner { epic_id, .. } => *epic_id,
-            _ => return vec![],
-        };
-        self.confirm_dialog(label, yes, "confirm_override_feed_owner", |_| {
-            vec![Command::Epic(
-                crate::tui::commands::EpicCommand::OverrideFeedOwner(epic_id),
-            )]
-        })
-    }
-
     pub(in crate::tui) fn handle_key_confirm_trust_repo(
         &mut self,
         label: &str,
