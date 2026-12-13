@@ -17,6 +17,7 @@ pub mod background_work_type;
 pub mod batch_delete_reducer;
 pub mod batch_patch_sub_status_reducer;
 pub mod board_log_entry_type;
+pub mod board_orchestrator_resolve_item_reducer;
 pub mod board_orchestrator_turn_completed_reducer;
 pub mod board_orchestrator_type;
 pub mod bookmark_type;
@@ -101,6 +102,7 @@ pub mod own_subscriptions_table;
 pub mod own_tasks_table;
 pub mod own_unseen_tasks_table;
 pub mod own_usage_summary_procedure;
+pub mod pass_on_waiting_item_reducer;
 pub mod patch_epic_reducer;
 pub mod patch_learning_reducer;
 pub mod patch_task_reducer;
@@ -108,6 +110,7 @@ pub mod patch_work_package_reducer;
 pub mod poll_owner_type;
 pub mod probe_generated_task_id_reducer;
 pub mod raise_board_orchestrator_down_item_reducer;
+pub mod raise_board_orchestrator_item_reducer;
 pub mod raise_orchestrator_down_item_reducer;
 pub mod raise_waiting_item_reducer;
 pub mod read_archived_task_procedure;
@@ -207,6 +210,7 @@ pub mod task_subagent_type;
 pub mod task_type;
 pub mod task_watcher_type;
 pub mod todo_type;
+pub mod triage_wait_ran_out_reducer;
 pub mod try_record_stop_reducer;
 pub mod unlink_work_package_item_reducer;
 pub mod unseen_task_type;
@@ -258,6 +262,7 @@ pub use background_work_type::BackgroundWork;
 pub use batch_delete_reducer::batch_delete;
 pub use batch_patch_sub_status_reducer::batch_patch_sub_status;
 pub use board_log_entry_type::BoardLogEntry;
+pub use board_orchestrator_resolve_item_reducer::board_orchestrator_resolve_item;
 pub use board_orchestrator_turn_completed_reducer::board_orchestrator_turn_completed;
 pub use board_orchestrator_type::BoardOrchestrator;
 pub use bookmark_type::Bookmark;
@@ -342,6 +347,7 @@ pub use own_subscriptions_table::*;
 pub use own_tasks_table::*;
 pub use own_unseen_tasks_table::*;
 pub use own_usage_summary_procedure::own_usage_summary;
+pub use pass_on_waiting_item_reducer::pass_on_waiting_item;
 pub use patch_epic_reducer::patch_epic;
 pub use patch_learning_reducer::patch_learning;
 pub use patch_task_reducer::patch_task;
@@ -349,6 +355,7 @@ pub use patch_work_package_reducer::patch_work_package;
 pub use poll_owner_type::PollOwner;
 pub use probe_generated_task_id_reducer::probe_generated_task_id;
 pub use raise_board_orchestrator_down_item_reducer::raise_board_orchestrator_down_item;
+pub use raise_board_orchestrator_item_reducer::raise_board_orchestrator_item;
 pub use raise_orchestrator_down_item_reducer::raise_orchestrator_down_item;
 pub use raise_waiting_item_reducer::raise_waiting_item;
 pub use read_archived_task_procedure::read_archived_task;
@@ -448,6 +455,7 @@ pub use task_subagent_type::TaskSubagent;
 pub use task_type::Task;
 pub use task_watcher_type::TaskWatcher;
 pub use todo_type::Todo;
+pub use triage_wait_ran_out_reducer::triage_wait_ran_out;
 pub use try_record_stop_reducer::try_record_stop;
 pub use unlink_work_package_item_reducer::unlink_work_package_item;
 pub use unseen_task_type::UnseenTask;
@@ -523,6 +531,10 @@ pub enum Reducer {
     BatchPatchSubStatus {
         updates: Vec<SubStatusUpdate>,
         actor: String,
+    },
+    BoardOrchestratorResolveItem {
+        id: i64,
+        host: String,
     },
     BoardOrchestratorTurnCompleted {
         name: String,
@@ -708,6 +720,11 @@ pub enum Reducer {
         scope_id: i64,
         host: String,
     },
+    PassOnWaitingItem {
+        id: i64,
+        host: String,
+        reason: String,
+    },
     PatchEpic {
         id: i64,
         patch: EpicPatch,
@@ -728,6 +745,12 @@ pub enum Reducer {
     ProbeGeneratedTaskId,
     RaiseBoardOrchestratorDownItem {
         host: String,
+    },
+    RaiseBoardOrchestratorItem {
+        host: String,
+        about: String,
+        tried: String,
+        options: Vec<WaitingItemOption>,
     },
     RaiseOrchestratorDownItem {
         id: i64,
@@ -1037,6 +1060,10 @@ pub enum Reducer {
         start_rule: Option<String>,
         max_parallel: Option<i64>,
     },
+    TriageWaitRanOut {
+        id: i64,
+        host: String,
+    },
     TryRecordStop {
         id: i64,
         stop_pending_at: String,
@@ -1091,6 +1118,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::BackfillAgents => "backfill_agents",
             Reducer::BatchDelete { .. } => "batch_delete",
             Reducer::BatchPatchSubStatus { .. } => "batch_patch_sub_status",
+            Reducer::BoardOrchestratorResolveItem { .. } => "board_orchestrator_resolve_item",
             Reducer::BoardOrchestratorTurnCompleted { .. } => "board_orchestrator_turn_completed",
             Reducer::BurnIdSequence { .. } => "burn_id_sequence",
             Reducer::ChangeEpicNote { .. } => "change_epic_note",
@@ -1136,12 +1164,14 @@ impl __sdk::Reducer for Reducer {
             Reducer::OrchestratorRequestDispatch { .. } => "orchestrator_request_dispatch",
             Reducer::OrchestratorTurnCompleted { .. } => "orchestrator_turn_completed",
             Reducer::OverridePollOwner { .. } => "override_poll_owner",
+            Reducer::PassOnWaitingItem { .. } => "pass_on_waiting_item",
             Reducer::PatchEpic { .. } => "patch_epic",
             Reducer::PatchLearning { .. } => "patch_learning",
             Reducer::PatchTask { .. } => "patch_task",
             Reducer::PatchWorkPackage { .. } => "patch_work_package",
             Reducer::ProbeGeneratedTaskId => "probe_generated_task_id",
             Reducer::RaiseBoardOrchestratorDownItem { .. } => "raise_board_orchestrator_down_item",
+            Reducer::RaiseBoardOrchestratorItem { .. } => "raise_board_orchestrator_item",
             Reducer::RaiseOrchestratorDownItem { .. } => "raise_orchestrator_down_item",
             Reducer::RaiseWaitingItem { .. } => "raise_waiting_item",
             Reducer::RecordBaseBranch { .. } => "record_base_branch",
@@ -1217,6 +1247,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::SubscribeToEpic { .. } => "subscribe_to_epic",
             Reducer::SwitchOrchestratorOff { .. } => "switch_orchestrator_off",
             Reducer::SwitchOrchestratorOn { .. } => "switch_orchestrator_on",
+            Reducer::TriageWaitRanOut { .. } => "triage_wait_ran_out",
             Reducer::TryRecordStop { .. } => "try_record_stop",
             Reducer::UnlinkWorkPackageItem { .. } => "unlink_work_package_item",
             Reducer::UnsubscribeFromEpic { .. } => "unsubscribe_from_epic",
@@ -1279,6 +1310,13 @@ Reducer::BatchDelete{
 }             => __sats::bsatn::to_vec(&batch_patch_sub_status_reducer::BatchPatchSubStatusArgs {
                 updates: updates.clone(),
                 actor: actor.clone(),
+}),
+            Reducer::BoardOrchestratorResolveItem{
+                id,
+                host,
+}             => __sats::bsatn::to_vec(&board_orchestrator_resolve_item_reducer::BoardOrchestratorResolveItemArgs {
+                id: id.clone(),
+                host: host.clone(),
 }),
             Reducer::BoardOrchestratorTurnCompleted{
                 name,
@@ -1604,6 +1642,15 @@ Reducer::ClearReadyMark{
                 scope_id: scope_id.clone(),
                 host: host.clone(),
 }),
+            Reducer::PassOnWaitingItem{
+                id,
+                host,
+                reason,
+}             => __sats::bsatn::to_vec(&pass_on_waiting_item_reducer::PassOnWaitingItemArgs {
+                id: id.clone(),
+                host: host.clone(),
+                reason: reason.clone(),
+}),
             Reducer::PatchEpic{
                 id,
                 patch,
@@ -1640,6 +1687,17 @@ Reducer::RaiseBoardOrchestratorDownItem{
                 host,
 }             => __sats::bsatn::to_vec(&raise_board_orchestrator_down_item_reducer::RaiseBoardOrchestratorDownItemArgs {
                 host: host.clone(),
+}),
+            Reducer::RaiseBoardOrchestratorItem{
+                host,
+                about,
+                tried,
+                options,
+}             => __sats::bsatn::to_vec(&raise_board_orchestrator_item_reducer::RaiseBoardOrchestratorItemArgs {
+                host: host.clone(),
+                about: about.clone(),
+                tried: tried.clone(),
+                options: options.clone(),
 }),
             Reducer::RaiseOrchestratorDownItem{
                 id,
@@ -2183,6 +2241,13 @@ Reducer::RaiseBoardOrchestratorDownItem{
                 host: host.clone(),
                 start_rule: start_rule.clone(),
                 max_parallel: max_parallel.clone(),
+}),
+            Reducer::TriageWaitRanOut{
+                id,
+                host,
+}             => __sats::bsatn::to_vec(&triage_wait_ran_out_reducer::TriageWaitRanOutArgs {
+                id: id.clone(),
+                host: host.clone(),
 }),
             Reducer::TryRecordStop{
                 id,

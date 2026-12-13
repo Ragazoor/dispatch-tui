@@ -587,6 +587,37 @@ impl ReducerCaller for MemoryReducerCaller {
         self.apply_raise_board_orchestrator_down_item(host)
     }
 
+    async fn raise_board_orchestrator_item(
+        &self,
+        host: String,
+        about: String,
+        tried: String,
+        options: Vec<crate::models::ItemOption>,
+    ) -> Result<ReducerOutcome> {
+        self.apply_raise_board_orchestrator_item(host, about, tried, options)
+    }
+
+    async fn pass_on_waiting_item(
+        &self,
+        id: i64,
+        host: String,
+        reason: String,
+    ) -> Result<ReducerOutcome> {
+        self.apply_pass_on_waiting_item(id, host, reason)
+    }
+
+    async fn board_orchestrator_resolve_item(
+        &self,
+        id: i64,
+        host: String,
+    ) -> Result<ReducerOutcome> {
+        self.apply_board_orchestrator_resolve_item(id, host)
+    }
+
+    async fn triage_wait_ran_out(&self, id: i64, host: String) -> Result<ReducerOutcome> {
+        self.apply_triage_wait_ran_out(id, host)
+    }
+
     async fn orchestrator_request_dispatch(
         &self,
         task: TaskId,

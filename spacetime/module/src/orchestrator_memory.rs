@@ -59,7 +59,7 @@ pub const DOWN_RECOMMENDATION: &str = "open its window, or start it again from t
 /// `core.allium: config.waiting_item_max_options`.
 pub const MAX_ITEM_OPTIONS: usize = 4;
 
-fn required(what: &str, value: &str) -> Result<String, String> {
+pub(crate) fn required(what: &str, value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty() {
         return Err(format!("{what} must not be empty"));
@@ -368,7 +368,7 @@ pub fn check_raise_waiting_item(
 }
 
 /// `core.allium: WaitingItemOptionsAreAChoice`: the options, trimmed.
-fn checked_options(options: &[WaitingItemOption]) -> Result<Vec<WaitingItemOption>, String> {
+pub(crate) fn checked_options(options: &[WaitingItemOption]) -> Result<Vec<WaitingItemOption>, String> {
     if !(2..=MAX_ITEM_OPTIONS).contains(&options.len()) {
         return Err(format!(
             "a waiting item needs 2 to {MAX_ITEM_OPTIONS} options, not {}",
@@ -656,9 +656,10 @@ pub(crate) fn insert_log_entry(ctx: &ReducerContext, entry: OrchestratorLogEntry
 
 fn insert_raised(ctx: &ReducerContext, (item, entry): (WaitingItem, OrchestratorLogEntry)) {
     let stamp = now(ctx);
+    let notified_at = raise_notified_at(ctx, &item.host, &stamp);
     ctx.db.waiting_items().insert(WaitingItem {
-        raised_at: stamp.clone(),
-        notified_at: stamp,
+        raised_at: stamp,
+        notified_at,
         ..item
     });
     insert_log_entry(ctx, entry);
@@ -833,6 +834,9 @@ pub fn answer_waiting_item(
         check_answer_waiting_item(ctx, id, option, &text, &answered_by, &answer_rule, &host)?;
     if answer_needs_host_check(&answered_by) {
         require_acting_for(ctx, &host)?;
+    }
+    if let Some(entry) = board_answer_entry(&item) {
+        insert_board_log(ctx, entry);
     }
     ctx.db.waiting_items().id().update(WaitingItem {
         answered_at: now(ctx),

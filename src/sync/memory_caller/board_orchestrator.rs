@@ -160,13 +160,131 @@ impl MemoryReducerCaller {
         }
     }
 
+    pub(super) fn apply_raise_board_orchestrator_item(
+        &self,
+        host: String,
+        about: String,
+        tried: String,
+        options: Vec<crate::models::ItemOption>,
+    ) -> Result<ReducerOutcome> {
+        let options: Vec<module::WaitingItemOption> = options.into_iter().map(Into::into).collect();
+        let mut tables = self.lock();
+        if let Err(why) = self.acting_for(&tables, &host) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        match module::check_raise_board_item(&*tables, &host, &about, &tried, &options) {
+            Ok((item, entry)) => {
+                let stamp = self.now();
+                let id = Self::assign_id(0, &mut tables.next_waiting_item_id);
+                self.write_waiting_item(
+                    &mut tables,
+                    module::WaitingItem {
+                        id,
+                        raised_at: stamp.clone(),
+                        notified_at: stamp,
+                        ..item
+                    },
+                );
+                self.insert_board_log(
+                    &mut tables,
+                    module::BoardLogEntry {
+                        item_id: id,
+                        ..entry
+                    },
+                );
+                Ok(ReducerOutcome::Applied(vec![id]))
+            }
+            Err(why) => Ok(ReducerOutcome::Refused(why)),
+        }
+    }
+
+    pub(super) fn apply_pass_on_waiting_item(
+        &self,
+        id: i64,
+        host: String,
+        reason: String,
+    ) -> Result<ReducerOutcome> {
+        let mut tables = self.lock();
+        if let Err(why) = self.acting_for(&tables, &host) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        match module::check_pass_on_waiting_item(&*tables, id, &reason) {
+            Ok((item, entry, notifies)) => {
+                if notifies {
+                    let notified_at = self.now();
+                    self.write_waiting_item(
+                        &mut tables,
+                        module::WaitingItem {
+                            notified_at,
+                            ..item
+                        },
+                    );
+                }
+                self.insert_board_log(&mut tables, entry);
+                Ok(ReducerOutcome::Applied(vec![]))
+            }
+            Err(why) => Ok(ReducerOutcome::Refused(why)),
+        }
+    }
+
+    pub(super) fn apply_board_orchestrator_resolve_item(
+        &self,
+        id: i64,
+        host: String,
+    ) -> Result<ReducerOutcome> {
+        let mut tables = self.lock();
+        if let Err(why) = self.acting_for(&tables, &host) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        match module::check_board_resolve_item(&*tables, id) {
+            Ok(item) => {
+                let resolved_at = self.now();
+                self.write_waiting_item(
+                    &mut tables,
+                    module::WaitingItem {
+                        resolved_at,
+                        ..item
+                    },
+                );
+                Ok(ReducerOutcome::Applied(vec![]))
+            }
+            Err(why) => Ok(ReducerOutcome::Refused(why)),
+        }
+    }
+
+    pub(super) fn apply_triage_wait_ran_out(
+        &self,
+        id: i64,
+        host: String,
+    ) -> Result<ReducerOutcome> {
+        let mut tables = self.lock();
+        if let Err(why) = self.acting_for(&tables, &host) {
+            return Ok(ReducerOutcome::Refused(why));
+        }
+        match module::check_triage_wait_ran_out(&*tables, id) {
+            Ok(Some(item)) => {
+                let notified_at = self.now();
+                self.write_waiting_item(
+                    &mut tables,
+                    module::WaitingItem {
+                        notified_at,
+                        ..item
+                    },
+                );
+                Ok(ReducerOutcome::Applied(vec![]))
+            }
+            Ok(None) => Ok(ReducerOutcome::Applied(vec![])),
+            Err(why) => Ok(ReducerOutcome::Refused(why)),
+        }
+    }
+
     fn write_board_orchestrator(&self, tables: &mut Tables, row: module::BoardOrchestrator) {
         tables.board_orchestrators.insert(row.id, row.clone());
         self.rows.upsert_board_orchestrator(&row.mirror());
     }
 
     /// Mirrors the module's `insert_board_log`.
-    fn insert_board_log(&self, tables: &mut Tables, entry: module::BoardLogEntry) {
+    pub(super) fn insert_board_log(&self, tables: &mut Tables, entry: module::BoardLogEntry) {
         let id = Self::assign_id(0, &mut tables.next_board_log_entry_id);
         let row = module::BoardLogEntry {
             id,

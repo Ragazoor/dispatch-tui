@@ -238,6 +238,30 @@ pub trait ReducerCaller: Send + Sync {
     /// `board-orchestrator.allium:
     /// BoardOrchestratorThatKeepsDyingWaitsForTheOperator`.
     async fn raise_board_orchestrator_down_item(&self, host: String) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium: BoardOrchestratorRaisesItsOwnItem`. An
+    /// applied call reads the new item's id back.
+    async fn raise_board_orchestrator_item(
+        &self,
+        host: String,
+        about: String,
+        tried: String,
+        options: Vec<crate::models::ItemOption>,
+    ) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium: BoardOrchestratorPassesOn`.
+    async fn pass_on_waiting_item(
+        &self,
+        id: i64,
+        host: String,
+        reason: String,
+    ) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium: BoardOrchestratorResolvesItsOwnItem`.
+    async fn board_orchestrator_resolve_item(
+        &self,
+        id: i64,
+        host: String,
+    ) -> Result<ReducerOutcome>;
+    /// `board-orchestrator.allium: TriageWaitRunsOut`.
+    async fn triage_wait_ran_out(&self, id: i64, host: String) -> Result<ReducerOutcome>;
     /// `orchestrators.allium: StartOrchestratorSession`. `resumed` is whether
     /// the board continues the conversation it last held, which the start's
     /// log entry says.

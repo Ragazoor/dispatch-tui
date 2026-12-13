@@ -22,14 +22,14 @@ use crate::spacetime::bindings;
 use crate::spacetime::bindings::{
     adopt_repo_path as _, answer_waiting_item as _, apply_learning_verdicts as _,
     archive_stale_learnings as _, batch_delete as _, batch_patch_sub_status as _,
-    board_orchestrator_turn_completed as _, change_epic_note as _,
-    change_orchestrator_settings as _, check_deletable as _, claim_dispatch_request as _,
-    claim_feed_request as _, claim_poll_owner as _, claim_session_request as _,
-    clear_ready_mark as _, clear_setting as _, close_task as _, create_epic as _,
-    create_learning as _, create_task as _, create_task_signalled as _, create_work_package as _,
-    create_work_package_with_links as _, delete_epic as _, delete_learning as _,
-    delete_repo_path as _, delete_task as _, delete_work_package as _, edit_epic as _,
-    end_board_orchestrator_session as _, end_orchestrator_session as _,
+    board_orchestrator_resolve_item as _, board_orchestrator_turn_completed as _,
+    change_epic_note as _, change_orchestrator_settings as _, check_deletable as _,
+    claim_dispatch_request as _, claim_feed_request as _, claim_poll_owner as _,
+    claim_session_request as _, clear_ready_mark as _, clear_setting as _, close_task as _,
+    create_epic as _, create_learning as _, create_task as _, create_task_signalled as _,
+    create_work_package as _, create_work_package_with_links as _, delete_epic as _,
+    delete_learning as _, delete_repo_path as _, delete_task as _, delete_work_package as _,
+    edit_epic as _, end_board_orchestrator_session as _, end_orchestrator_session as _,
     ensure_board_orchestrator as _, ensure_managed_epics as _, ensure_orchestrator as _,
     expire_background_wait as _, fail_interrupted_dispatch_requests as _,
     fail_interrupted_session_requests as _, flatten_epic as _, ingest_feed as _,
@@ -37,11 +37,11 @@ use crate::spacetime::bindings::{
     mark_learnings_sorted as _, mark_pr_learnings_gate_shown as _, mark_task_ready as _,
     mark_task_seen as _, open_board_orchestrator as _, orchestrator_close_task as _,
     orchestrator_request_dispatch as _, orchestrator_turn_completed as _, override_poll_owner as _,
-    own_usage_summary as _, patch_epic as _, patch_learning as _, patch_task as _,
-    patch_work_package as _, raise_board_orchestrator_down_item as _,
-    raise_orchestrator_down_item as _, raise_waiting_item as _, read_archived_task as _,
-    record_base_branch as _, record_learning_retrieval as _, record_notification as _,
-    record_orchestrator_answer as _, record_orchestrator_summary as _,
+    own_usage_summary as _, pass_on_waiting_item as _, patch_epic as _, patch_learning as _,
+    patch_task as _, patch_work_package as _, raise_board_orchestrator_down_item as _,
+    raise_board_orchestrator_item as _, raise_orchestrator_down_item as _, raise_waiting_item as _,
+    read_archived_task as _, record_base_branch as _, record_learning_retrieval as _,
+    record_notification as _, record_orchestrator_answer as _, record_orchestrator_summary as _,
     record_orchestrator_trouble as _, record_pre_tool_use as _, record_session_state as _,
     record_usage_event as _, record_user_prompt_submit as _, register_host as _, regroup_epic as _,
     release_agent_window as _, remove_epic_note as _, report_dispatch_failed as _,
@@ -56,9 +56,10 @@ use crate::spacetime::bindings::{
     start_orchestrator_session as _, subagent_clear as _,
     subagent_clear_and_void_pending_stop as _, subagent_start as _, subagent_stop as _,
     subscribe_to_epic as _, switch_orchestrator_off as _, switch_orchestrator_on as _,
-    try_record_stop as _, unlink_work_package_item as _, unsubscribe_from_epic as _,
-    update_epic as _, update_task as _, update_work_package_with_links as _, write_epic_note as _,
-    DbConnection, OwnEpicsTableAccess as _, OwnPackagesTableAccess as _, OwnTasksTableAccess as _,
+    triage_wait_ran_out as _, try_record_stop as _, unlink_work_package_item as _,
+    unsubscribe_from_epic as _, update_epic as _, update_task as _,
+    update_work_package_with_links as _, write_epic_note as _, DbConnection,
+    OwnEpicsTableAccess as _, OwnPackagesTableAccess as _, OwnTasksTableAccess as _,
     VisibleDispatchRequestsTableAccess as _, VisibleEpicNotesTableAccess as _,
     VisibleLearningsTableAccess as _, VisibleSessionRequestsTableAccess as _,
     VisibleWaitingItemsTableAccess as _,
@@ -398,6 +399,79 @@ impl ReducerCaller for SdkReducerCaller {
             "the down board orchestrator's item",
             raise_board_orchestrator_down_item_then(host)
         )
+    }
+
+    /// The new item's id is read back: the newest open own item of `host`
+    /// about the same thing.
+    async fn raise_board_orchestrator_item(
+        &self,
+        host: String,
+        about: String,
+        tried: String,
+        options: Vec<crate::models::ItemOption>,
+    ) -> anyhow::Result<ReducerOutcome> {
+        let connection = self.connection()?;
+        let wanted = about.trim().to_string();
+        let here = host.clone();
+        let options = encode::item_options(options);
+        awaiting_answer("the board orchestrator's item", move |tx| {
+            connection.reducers.raise_board_orchestrator_item_then(
+                host,
+                about,
+                tried,
+                options,
+                move |ctx, result| {
+                    fire(
+                        tx,
+                        outcome_with_ids(result, || {
+                            ctx.db
+                                .visible_waiting_items()
+                                .iter()
+                                .filter(|i| {
+                                    i.epic_id == 0
+                                        && i.host == here
+                                        && i.about == wanted
+                                        && i.resolved_at.is_empty()
+                                })
+                                .map(|i| i.id)
+                                .max()
+                                .into_iter()
+                                .collect()
+                        }),
+                    );
+                },
+            )
+        })
+        .await
+    }
+
+    async fn pass_on_waiting_item(
+        &self,
+        id: i64,
+        host: String,
+        reason: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "passing the item on",
+            pass_on_waiting_item_then(id, host, reason)
+        )
+    }
+
+    async fn board_orchestrator_resolve_item(
+        &self,
+        id: i64,
+        host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(
+            self,
+            "resolving the board orchestrator's item",
+            board_orchestrator_resolve_item_then(id, host)
+        )
+    }
+
+    async fn triage_wait_ran_out(&self, id: i64, host: String) -> anyhow::Result<ReducerOutcome> {
+        answered_call!(self, "the triage wait", triage_wait_ran_out_then(id, host))
     }
 
     async fn start_orchestrator_session(

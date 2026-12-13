@@ -203,6 +203,9 @@ impl MemoryReducerCaller {
         });
         match checked {
             Ok(item) => {
+                if let Some(entry) = module::board_answer_entry(&item) {
+                    self.insert_board_log(&mut tables, entry);
+                }
                 let answered_at = self.now();
                 self.write_waiting_item(
                     &mut tables,
@@ -318,12 +321,13 @@ impl MemoryReducerCaller {
     ) -> i64 {
         let id = Self::assign_id(0, &mut tables.next_waiting_item_id);
         let stamp = self.now();
+        let notified_at = module::raise_notified_at(&*tables, &item.host, &stamp);
         self.write_waiting_item(
             tables,
             module::WaitingItem {
                 id,
-                raised_at: stamp.clone(),
-                notified_at: stamp,
+                raised_at: stamp,
+                notified_at,
                 ..item
             },
         );

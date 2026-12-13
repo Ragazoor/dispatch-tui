@@ -535,8 +535,16 @@ use super::*;
 /// a board orchestrator's name (`OrchestratorNamesAreUnique`). A board on an
 /// older build names agents without that check.
 ///
+/// Bumped: an item of an epic notifies at its raise only while the board
+/// orchestrator is down (`board_is_down`), and the board orchestrator
+/// answers with a log line, passes on (`pass_on_waiting_item`), raises and
+/// resolves its own items (`raise_board_orchestrator_item`,
+/// `board_orchestrator_resolve_item`), and the board marks an untriaged item
+/// notified (`triage_wait_ran_out`). A board on an older build notifies every
+/// item at its raise and leaves the rest unnotified.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 96;
+pub const RULES_VERSION: i64 = 97;
 
 /// The rules version that records who answered a waiting item and when it
 /// notified: a store stamped with anything older has its answers marked as

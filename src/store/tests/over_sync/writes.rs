@@ -440,6 +440,37 @@ impl ReducerCaller for RecordingCaller {
         self.answer(Sent::Named("raise_board_orchestrator_down_item"))
     }
 
+    async fn raise_board_orchestrator_item(
+        &self,
+        _host: String,
+        _about: String,
+        _tried: String,
+        _options: Vec<crate::models::ItemOption>,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("raise_board_orchestrator_item"))
+    }
+
+    async fn pass_on_waiting_item(
+        &self,
+        _id: i64,
+        _host: String,
+        _reason: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("pass_on_waiting_item"))
+    }
+
+    async fn board_orchestrator_resolve_item(
+        &self,
+        _id: i64,
+        _host: String,
+    ) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("board_orchestrator_resolve_item"))
+    }
+
+    async fn triage_wait_ran_out(&self, _id: i64, _host: String) -> anyhow::Result<ReducerOutcome> {
+        self.answer(Sent::Named("triage_wait_ran_out"))
+    }
+
     async fn orchestrator_request_dispatch(
         &self,
         _task: TaskId,
