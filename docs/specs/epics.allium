@@ -1836,10 +1836,9 @@ rule ExitAllEpics {
 -- derivation.
 --
 -- WHERE IT IS DERIVED. At the STORE, the one place that holds all of an
--- epic's children. No board sees all of them: an epic's subtasks can be owned
--- by different people on different machines, and a board receives only what
--- it subscribes to (sync.allium: SubscriptionsCoverOnlyTheOwnBoardAndItsEpics).
--- Two boards deriving from their own subsets give two correct-looking answers
+-- epic's children. A board holds every row (sync.allium:
+-- SubscribeOnceIdentityIsSettled), but only while it is connected and once its
+-- rows are complete; two boards deriving from their own copies would give two correct-looking answers
 -- (one sees only the done children and writes done, one sees a running child
 -- and writes backlog), and the epic flips between them while both are up.
 -- That is not a race locking can fix; the only fix is to stop asking the

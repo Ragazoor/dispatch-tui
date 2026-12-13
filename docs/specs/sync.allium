@@ -17,7 +17,7 @@
 -- Excludes: which store, and how it is spoken to — nothing here names a
 --           protocol, a socket or a vendor, and a correct implementation over
 --           any transport satisfies this file. The shape of what travels (see
---           core.allium: Task, Epic, Host, Subscription). The snapshot escape
+--           core.allium: Task, Epic, Host). The snapshot escape
 --           hatch and the id-sequence obligation (see spacetime-seed.allium).
 --           Whose identity this install holds and how it got it (see
 --           host.allium: AdoptUserIdentity and the two rules beside it) — this
@@ -135,37 +135,13 @@ entity BoardConnection {
         config.reconnect_backoff_max
     )
 
-    -- The epics this board has asked for: those the identity's own
-    -- core/Subscription rows name (the own_subscriptions view). Derived from
-    -- the shared rows rather than held here, so that subscribing on the
-    -- desktop is already true on the laptop — the subscription belongs to the
-    -- PERSON, and the connection is a machine's.
-    subscribed_epics: followed_epics_of(core/local_install().owner)
-
-    -- The epics whose rows this board asks for: every followed epic and every
-    -- sub-epic beneath one, AT ANY DEPTH. Following an epic is following its
-    -- tree — the board draws an epic's card from its whole subtree
-    -- (epics.allium), so a follow that stopped at the first level would put a
-    -- parent card on a teammate's board with the tree underneath it missing.
-    -- Real boards nest four levels deep; no fixed depth is the right one.
-    --
-    -- Derived, like subscribed_epics, and for the same reason: the Subscription
-    -- rows say what the person chose, and the tree says what that choice
-    -- reaches. Nobody follows a sub-epic by hand to see it. The store
-    -- derives it (the covered_epics view), so it follows a follow live.
-    covered_epics: covered_epics_of(core/local_install().owner)
-
-    -- WHAT THIS MEANS FOR THE FEED RUNNER. It picks the
-    -- feed epics it polls from the epics this board holds: covered_epics
-    -- together with the own_epics view (an epic this identity created is held
-    -- whether or not anyone follows it). A feed epic this host neither follows
-    -- nor created is never polled here. Everything after the poll runs in
+    -- WHAT THIS MEANS FOR THE FEED RUNNER. It polls every feed epic the
+    -- board holds, and the board holds every epic (own_epics serves every
+    -- row, SubscribeOnceIdentityIsSettled). Everything after the poll runs in
     -- the module's ingest_feed, over every row the store holds rather than
     -- over this connection's rows: the retired-item check
     -- (spacetime/module/src/feed_ingest.rs::retired_without_task), the
-    -- routing into sub-epics and the stale-subtree delete. So a board that
-    -- holds only part of a feed epic's subtree never reads a survivor as
-    -- absent.
+    -- routing into sub-epics and the stale-subtree delete.
 
     -- WHAT A CONNECTION OWNS BESIDES ITS STATUS: the rows its subscriptions
     -- have delivered.
@@ -413,9 +389,6 @@ rule FirstConnectionLetsTheBoardDraw {
         -- APPLIED, not merely accepted. The identity has settled and the
         -- initial subscription's rows have arrived (SubscribeOnceIdentityIsSettled),
         -- so every startup read of a shared row finds what the store holds.
-        -- Epics followed by Subscription rows arrive one round trip later
-        -- (the covered_epics view) and are not waited for: they come in
-        -- live, the way a teammate's edit does.
 }
 
 rule FirstConnectionFailureAbortsStartup {
@@ -536,55 +509,43 @@ rule SubscribeOnceIdentityIsSettled {
         --
         -- THE BOARD ASKS THE VIEWS, NOT THE TABLES. The tables that carry work
         -- are private in the store's schema, and changing that is a schema
-        -- change, so the board subscribes to the per-caller views over them,
-        -- which answer for the connection's own identity. The views narrow by
-        -- follows and ownership only: that narrowing is DELIVERY (what this
-        -- board receives), not access. No row is withheld from anyone for
-        -- access reasons.
-        --   own_tasks, own_epics, own_packages: what this person created,
-        --     and the epic-less tasks they own (own_creations); own_tasks
-        --     also every task that runs (a current agent, or an open
-        --     dispatch or session request, on any host): the board's
-        --     reactor acts on the task a request row names, so the task
-        --     must arrive with the row, and its subagent rows with it;
-        --   covered_epics, covered_tasks: the epics this person follows and
-        --     every descendant, at any depth, and their tasks;
-        --   rows about a held task (learning retrievals and verdicts, unseen
-        --     marks, bookmarks),
-        --     every agent and every dispatch, session and feed request,
-        --     whatever host it names (ADR 0007: one board serves the store),
-        --     so a request outlives the follow that delivered its task:
-        --     unfollowing the epic of a task one dispatched must not lose
-        --     the wrap-up row or its serving;
-        --     and the links, learnings and settings the views serve the
-        --     caller. The store's visible_poll_owners view still exists, but
-        --     no board subscribes to it (core.allium: PollOwner).
+        -- change, so the board subscribes to the views over them. One person
+        -- uses the store (ADR 0007), so the views serve every row:
+        --   own_tasks, own_epics, own_packages: every task, epic and work
+        --     package (own_creations). The names are kept from the
+        --     multi-user store; "own" no longer narrows;
+        --   rows about an epic or a task (orchestrator switches,
+        --     orchestrators, their log, notes and items, ready marks, task
+        --     changes, subagents, watchers, learning retrievals and
+        --     verdicts, package links), every agent and every dispatch,
+        --     session and feed request, and the learnings and settings: every
+        --     row. The store's visible_poll_owners view still exists, but no
+        --     board subscribes to it (core.allium: PollOwner).
+        --   own_unseen_tasks and own_bookmarks are the one exception: they
+        --     serve the caller's own rows. A mark and a bookmark are keyed by
+        --     the identity (core.allium: UnseenTask), and the store writes an
+        --     unseen mark for every profile, including the spacetime CLI's,
+        --     which registers again whenever the CLI connects. Served whole,
+        --     the board would show that profile's marks, and landing on a
+        --     task would clear only its own.
         -- Usage is not a view: the board asks the store on demand
         -- (own_usage_summary). Public tables (user_profiles, repo
         -- lists) are asked for directly. The hosts table is not asked for:
-        -- nothing on the board reads it (core.allium: Host). This person's own follows come
-        -- through the own_subscriptions view. The subscriptions table is
-        -- private only as schema left from the multi-user store; the view
-        -- narrows what a board receives, not who may read it.
-        --
-        -- THE STORE WALKS THE TREE, THE BOARD DOES NOT. covered_epics is
-        -- derived from the Subscription rows on the store's side, so a
-        -- follow, an unfollow, a new sub-epic and a reparent change what the
-        -- board receives live, with no widening and no reassert.
+        -- nothing on the board reads it (core.allium: Host). Nor is the
+        -- subscriptions table: follows are gone, and the table is kept
+        -- schema only (core.allium: Subscription).
         --
         -- No ask is narrowed by host: the settings ask takes every row of
-        -- the own_settings view (SubscribeToSettings). The request
-        -- asks carry no WHERE at all, so a row never leaves a filtered query
-        -- as a delete.
+        -- the own_settings view (SubscribeToSettings). No ask carries a
+        -- WHERE at all, so a row never leaves a filtered query as a delete.
         --
-        -- WHY own_creations EXISTS, AND WHY IT IS UNCONDITIONAL. A reducer
+        -- WHY own_creations IS UNCONDITIONAL. A reducer
         -- cannot return a value (see EveryMutationIsAtomicAndAnswered's
         -- "a reply, not only an effect" clause), so the only way this board
         -- ever learns the id a create was given is by already being subscribed
         -- to a query that covers the new row once the store applies it — see
         -- CreatesRequireASettledIdentity below. own_tasks, own_epics and
-        -- own_packages cover a brand-new epic and a task created into an epic
-        -- nobody here follows, by who created them.
+        -- own_packages cover every new row.
         --
         -- A view's rows arrive with the transaction that wrote them, so a
         -- create's callback finds its row there. Live-store test:
@@ -592,8 +553,8 @@ rule SubscribeOnceIdentityIsSettled {
         --
         -- RE-ASSERTED ON EVERY CONNECTION, unconditionally, including the
         -- reconnects where nothing changed. Subscriptions are per-connection
-        -- and a dropped connection takes them with it; re-subscribing is
-        -- idempotent by core/Subscription's uniqueness invariant, so the cost of
+        -- and a dropped connection takes them with it; re-subscribing to the
+        -- same views changes nothing, so the cost of
         -- asserting an unchanged set is a round trip and the cost of assuming it
         -- survived is a board that silently stops updating.
 }
@@ -742,8 +703,7 @@ rule SubscribeToAgents {
         -- visible_agents view serves this identity — every agent, ended ones
         -- too, whatever host it names. The board needs ended agents as well
         -- as current ones, because A2 resolves a name to its task on any
-        -- task the board can see, and an agent stays on the board after its
-        -- task has left the board's follows. The retired name ledger
+        -- task the board can see. The retired name ledger
         -- is NOT asked for: nothing reads it (agents.allium: A4).
         -- Re-asserted on every connection, like the rest.
         --
@@ -786,14 +746,6 @@ rule AViewUpdateNeverErasesTheRow {
         -- exists for it).
         -- `wire_view!` (sdk_connector/wiring.rs) is that wiring: a view's
         -- delete goes to the table's retire method, never to its remove.
-        --
-        -- A ROW IN TWO VIEWS IS HELD UNTIL IT HAS LEFT BOTH. A task or epic
-        -- the caller created and also covers is served by own_tasks and
-        -- covered_tasks (own_epics and covered_epics), and leaves one of them
-        -- without leaving the other: an unfollow, or a task moved out of a
-        -- followed epic. The board removes the id only when the other view's
-        -- cache no longer holds it (sdk_connector/wiring.rs,
-        -- `board_views`), on top of the equality check above.
 }
 
 -- == What the board draws ==
@@ -1424,116 +1376,18 @@ rule StopOnAUserIdentityConflict {
         -- nothing, for the later events).
 }
 
--- == Choosing what to follow ==
-
-rule SubscribeToEpic {
-    when: SubscribeToEpic(operator, epic)
-
-    requires: core/local_install().owner != null
-
-    ensures: core/Subscription.created(
-        subscriber: core/local_install().owner,
-        epic: epic
-    )
-
-    @guidance
-        -- Following an epic means its tasks reach this person's board, on every
-        -- machine they use, until they say otherwise. The row is the person's,
-        -- not the machine's — which is why it is a shared Subscription rather
-        -- than a local preference, and why subscribing on the laptop is already
-        -- true on the desktop.
-        --
-        -- THE SUBSCRIBER IS THE CALLER. The store refuses a subscriber that is
-        -- not the identity making the call, so a board cannot make someone
-        -- else follow an epic (store-split.allium: IdentitiesAreTheCallers);
-        -- the rule above already names the install's owner.
-        --
-        -- REQUIRES AN IDENTITY, because a subscription is one person's standing
-        -- interest and an install that has never connected does not know whose.
-        -- This is the one place the null owner from core/Install bites, and it
-        -- bites correctly: there is nothing to subscribe to a store this board
-        -- has never reached.
-        --
-        -- IDEMPOTENT, by core/Subscription's SubscriptionIsUniquePerSubscriberAndEpic.
-        -- Subscribing twice is subscribing; there is no error to report and
-        -- nothing for a caller to check first.
-        --
-        -- THERE IS NO SubscribeToUserBoard, HERE OR ANYWHERE. Not refused — 
-        -- absent. Your own board needs no row (the identity implies it) and
-        -- somebody else's is theirs. An operation that could be called and
-        -- refused would be an operation whose refusal could be got wrong.
-}
-
-rule UnsubscribeFromEpic {
-    when: UnsubscribeFromEpic(operator, followed)
-
-    -- The person unfollowing: this install's identity, never an argument.
-    let person = core/local_install().owner
-    let subscription = core/Subscription{subscriber: person, epic: followed}
-
-    requires: subscription != null
-
-    ensures: not exists subscription
-
-    @guidance
-        -- THE SUBSCRIBER IS THE CALLER. As for
-        -- SubscribeToEpic, the store refuses a subscriber that is not the
-        -- identity making the call, so a board cannot unfollow someone else.
-        -- The refusal is the same for a row that exists and one that does not.
-        -- No poll claim is released: none is held (core.allium: PollOwner).
-        --
-        -- The epic's tasks stop reaching this board. Reversible at any time by
-        -- subscribing again, and carrying nothing with it: a subscription is an
-        -- interest, not an assignment, so dropping one changes no task, no
-        -- owner and no worktree.
-        --
-        -- LIVE, on a connected board: the covered_epics view loses the epic
-        -- and its rows leave the board as deletes, with no redraw of anything
-        -- else and no reconnect.
-        --
-        -- IT DOES NOT AND CANNOT UNSUBSCRIBE ANYBODY ELSE. The row is looked up
-        -- by this install's own identity, so there is no argument through which
-        -- a caller could name another subscriber.
-        --
-        -- The `requires` makes unsubscribing from something unfollowed a
-        -- refusal rather than a silent no-op. The asymmetry with SubscribeToEpic
-        -- above, which is happily idempotent, is deliberate: subscribing twice
-        -- expresses what the caller wanted, and unsubscribing from nothing means
-        -- the caller was wrong about the state they were in.
-}
-
 ------------------------------------------------------------
 -- Invariants
 ------------------------------------------------------------
 
--- SubscriptionsCoverOnlyTheOwnBoardAndItsEpics:
--- The containment claim of the whole design, stated where it can be read.
+-- TheBoardAsksOnlyForTheListedViews:
+-- What a board asks for is the list SubscribeOnceIdentityIsSettled and the
+-- Subscribe* rules beside it name, and nothing else. Every view on it serves
+-- every row but own_unseen_tasks and own_bookmarks, which serve the caller's
+-- own; nothing is withheld for access reasons.
 --
--- A board asks for its own user board, its subscribed epics, and everything
--- it created itself (own_creations, SubscribeOnceIdentityIsSettled). The
--- interesting half is the converse: nothing else was asked for, so a store
--- that honours the request sends nothing else, and work this identity
--- neither follows nor created is not on this machine to be searched or
--- accidentally rendered. That is delivery, not access: nothing is withheld
--- for access reasons.
--- own_creations does not weaken that: it is scoped to rows this identity
--- itself created, so widening it to cover every epic and every unfollowed
--- task never exposes a row belonging to anyone else — the ask stays "mine",
--- just a differently-shaped "mine" than the other two. Nor does covering a
--- followed epic's whole sub-epic tree (BoardConnection.covered_epics): the tree
--- is the epic, and following it is the interest being expressed — a sub-epic
--- is shared work under a shared epic, never somebody's user board.
---
--- Written against the Subscription rows rather than against arriving data
--- because that is the half this system controls. What a store chooses to send
--- an under-subscribed client is the store's to get right; what this board asks
--- for is this file's, and asking for too much is the failure that would be
--- ours.
---
--- Prose rather than an expression. A Subscription row always names an epic,
--- so an expression over core/Subscriptions would hold trivially and check
--- nothing. The claim is about the ask the Subscribe* rules send, and the
--- tests check it against the queries the board builds
+-- Prose rather than an expression: the claim is about the ask the Subscribe*
+-- rules send, and the tests check it against the queries the board builds
 -- (src/sync/sdk_connector/queries.rs::subscription_queries).
 
 -- AConnectedBoardDrawsOnlyDeliveredRows:
@@ -1566,7 +1420,7 @@ rule UnsubscribeFromEpic {
 -- quietly and by a different rule: see
 -- RowsWithARemovedStatusAreDropped.
 --
--- The counterpart to SubscriptionsCoverOnlyTheOwnBoardAndItsEpics,
+-- The counterpart to TheBoardAsksOnlyForTheListedViews,
 -- which constrains the ASK. This constrains the READ, and the pair is
 -- what makes the containment claim complete: asking only for your own
 -- rows protects nobody if the reader can also reach around the
@@ -1617,9 +1471,8 @@ rule UnsubscribeFromEpic {
 
 -- Connecting, subscribing and reading the indicator are all operator actions
 -- (core.allium: Operator). There is deliberately no agent-facing route to any
--- of them: a dispatched agent works inside one task, and changing which epics
--- its operator follows — or taking the board's connection down — is not within
--- that.
+-- of them: a dispatched agent works inside one task, and taking the board's
+-- connection down is not within that.
 --
 -- The far side of the connection is core.allium's SharedStore. It is an actor
 -- rather than an unnamed outside, because the events it delivers are a
@@ -1638,9 +1491,6 @@ surface StoreBoundary {
 
     exposes:
         connection.server
-        connection.subscribed_epics
-        -- What the store sends by (SendsOnlyWhatWasSubscribedTo).
-        connection.covered_epics
 
     provides:
         ConnectionAccepted(connection, identity)
@@ -1743,15 +1593,10 @@ surface StoreBoundary {
         -- See epics.allium: EpicStatusRecalculation.
 
     @guarantee SendsOnlyWhatWasSubscribedTo
-        -- Rows reach this board only for its subscriptions: the epics in
-        -- `covered_epics` (the followed ones and their sub-epic trees),
-        -- anything the connected identity created or owns (own_creations),
-        -- and the other rows the per-caller views serve that identity
-        -- (SubscribeOnceIdentityIsSettled: learnings, links,
-        -- settings, bookmarks), plus the public tables it asks
-        -- for directly. Usage is never sent unasked: the board asks for it on
-        -- demand.
-        -- SubscriptionsCoverOnlyTheOwnBoardAndItsEpics constrains what is
+        -- Rows reach this board only for its subscriptions: the views
+        -- SubscribeOnceIdentityIsSettled lists, plus the public tables it
+        -- asks for directly. Usage is never sent unasked: the board asks for
+        -- it on demand. TheBoardAsksOnlyForTheListedViews constrains what is
         -- ASKED for; this is the counterpart obligation on what is SENT, and
         -- it is the half a client cannot enforce for itself.
 
@@ -1825,38 +1670,6 @@ surface ConnectionIndicator {
         -- between "just now" and "for the last twenty minutes", and those call
         -- for different reactions from the person reading it. It is not exposed
         -- in `failed`: retrying is not happening and a count would imply it is.
-}
-
-surface EpicSubscriptionToggle {
-    facing operator: core/Operator
-
-    context epic: core/Epic
-
-    let connection = the_board_connection()
-
-    exposes:
-        epic in connection.subscribed_epics
-
-    provides:
-        SubscribeToEpic(operator, epic)
-            when not (epic in connection.subscribed_epics)
-        UnsubscribeFromEpic(operator, epic)
-            when epic in connection.subscribed_epics
-
-    @guarantee SubscriptionStateIsVisibleBeforeItIsChanged
-        -- Whether this board follows an epic is readable from the epic itself.
-        -- A toggle whose current position is invisible is a button that does
-        -- one of two opposite things.
-
-    @guidance
-        -- Deliberately attached to the epic rather than gathered into a
-        -- subscription manager somewhere. The moment a person decides they care
-        -- about an epic is the moment they are looking at it, and a separate
-        -- screen is a screen they have to know exists.
-        --
-        -- The two actions are guarded into a toggle rather than offered as a
-        -- pair, so that the operation available is always the one that changes
-        -- something.
 }
 
 ------------------------------------------------------------

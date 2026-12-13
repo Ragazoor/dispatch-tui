@@ -500,38 +500,19 @@ entity Host {
     owner: String    -- the identity an older board registered the machine under; "" when none
 }
 
--- A Subscription is one person's standing interest in one epic: the epic's
--- tasks reach their board, and changes to them arrive without being asked for.
---
--- It exists because a shared board is not one board. Everyone sees their own
--- user-board tasks (Task.owner above) unconditionally, and beyond that sees
--- exactly the epics they have subscribed to. Without this row there are only
--- two reachable designs, and both are wrong: everyone sees everything, which
--- makes the board useless at more than a handful of people, or everyone sees
--- only their own work, which is the local board we already have.
---
--- Subscribing to your OWN user board is not represented here, and its absence
--- is deliberate rather than an omission. You can only ever subscribe to your
--- own, so the row would be present for every user, always, and carry no
--- information. It is implied by the identity, and Task.owner is what resolves
--- it. There is correspondingly no way to express an interest in someone
--- else's user board, which is the point: that board is theirs.
---
--- Two subscriptions by the same person to the same epic are the same
--- subscription, not two of them — see SubscriptionIsUniquePerSubscriberAndEpic.
--- Re-subscribing is therefore harmless and changes nothing, which is what lets
--- a client re-assert its interests on every reconnect without checking first.
-entity Subscription {
-    subscriber: UserIdentity
-    epic: Epic
-}
+-- The store's subscriptions table (follows of an epic) is dead schema: an
+-- automigration cannot drop a table that holds rows, and a restore of an old
+-- dump still writes it. Nothing reads it or writes it otherwise; one person
+-- uses the store, so every epic reaches the board (sync.allium:
+-- SubscribeOnceIdentityIsSettled).
 
 -- UnseenTask records that one person has not yet looked at one task that was
 -- created with the signal on (mcp-task-tools.allium: CreateTaskViaMcp's
 -- `signal`, or feeds.allium: NewReviewRequestIsSignalled). It is the whole of
 -- the "new task" signal's stored state. It is written for every known person
--- (one row per people.allium UserProfile) when the task is created; a
--- Subscription plays no part.
+-- (one row per people.allium UserProfile) when the task is created. The
+-- board is served its own identity's rows only (sync.allium:
+-- SubscribeOnceIdentityIsSettled says why).
 --
 -- An EPIC's mark is never stored. An epic is marked for a person exactly when
 -- some UnseenTask row for that person names a task in the epic's subtree (the
@@ -1153,8 +1134,8 @@ entity SubagentEntry {
 }
 
 -- One person uses the store, so no epic, task, package or learning is
--- withheld from anyone for access reasons; what a board receives narrows by
--- follows and ownership only (sync.allium: SubscribeOnceIdentityIsSettled).
+-- withheld from anyone for access reasons, and a board receives every row
+-- (sync.allium: SubscribeOnceIdentityIsSettled).
 -- The store's epics table still has workspace_id, visibility and
 -- auto_dispatch columns; they are dead schema (an automigration cannot drop
 -- a column): a new row writes the column default and nothing reads them.
@@ -1813,11 +1794,6 @@ invariant DefaultSubStatusPerStatus {
 -- left to the writer because the operation that creates these is re-run on
 -- every reconnect: a second row would not be visibly wrong, it would just
 -- quietly double whatever a reader counts.
-invariant SubscriptionIsUniquePerSubscriberAndEpic {
-    for a in Subscriptions:
-        for b in Subscriptions:
-            a != b implies (a.subscriber != b.subscriber or a.epic != b.epic)
-}
 
 invariant UnseenTaskIsUniquePerSubscriberAndTask {
     for a in UnseenTasks:

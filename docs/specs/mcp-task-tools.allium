@@ -1098,9 +1098,8 @@ rule CreateTaskViaMcp {
     -- row. With no epic there is no epic to light up, so signal is silently
     -- ignored and the task is created normally; the call is not refused.
     @guidance
-        -- EVERY PROFILE, NOT FOLLOWING. A core/Subscription plays no part: an
-        -- operator's own epics reach their board without one. A mark on a
-        -- card the board does not hold draws nothing.
+        -- EVERY PROFILE. The board is served its own identity's marks only
+        -- (sync.allium: SubscribeOnceIdentityIsSettled).
         --
         -- WHO IS SIGNALLED IS DECIDED AT CREATION. An identity whose profile
         -- is registered afterwards is not marked for a task that already

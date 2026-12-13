@@ -2687,10 +2687,9 @@ rule RoleRoutedFeedSync {
         -- commit, so the set torn down never exceeds the set deleted; a row
         -- raced back in by another writer is under-reported, never torn down
         -- (see how the report is built, under UpsertFeedTasks). "Gone" also
-        -- needs the task's epic still in the board's view: a task that left
-        -- the view because its epic left it (an unfollow) during the round
-        -- trip may still exist, so it is not reported (the ingest
-        -- deletes tasks, never epics).
+        -- needs the task's epic still in the board's view: a task whose epic
+        -- left the view during the round trip may still exist, so it is not
+        -- reported (the ingest deletes tasks, never epics).
         -- The cost, stated honestly: if the process dies between the commit
         -- and the teardown, the worktree is orphaned on disk with no row left
         -- to retry from. That is accepted — the alternative is holding a write
