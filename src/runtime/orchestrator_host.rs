@@ -971,6 +971,7 @@ impl OrchestratorHost {
             open_items,
             log,
             rules: crate::dispatch::epic_orchestrator_rules_text(&self.rules_folder, &github_paths),
+            ongoing: crate::dispatch::ongoing_in_subtree(epic.id, epics),
         }
     }
 }

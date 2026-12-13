@@ -157,6 +157,9 @@ async fn get_epic(state: &McpState, id: Option<Value>, epic_id: EpicId) -> JsonR
         desc = epic.description,
         status = epic.status.as_str(),
     );
+    if epic.ongoing {
+        text.push_str("\nOngoing: yes");
+    }
     if let Some(parent_id) = epic.parent_epic_id {
         text.push_str(&format!("\nParent: {parent_id}"));
         if let Ok(parent) = state.epic_svc.get_epic(parent_id).await {

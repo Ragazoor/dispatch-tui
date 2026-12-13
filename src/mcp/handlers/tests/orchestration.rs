@@ -2498,3 +2498,98 @@ async fn a_rule_write_to_the_wrong_file_is_refused_and_writes_nothing() {
     }
     assert!(!rules.path().join("rules").exists());
 }
+
+// -- an ongoing epic (epics.allium: CreateEpicViaMcp, UpdateEpicViaMcp,
+// GetEpicViaMcp; orchestrators.allium: OngoingEpicAsksForTheNextStep) ------
+
+#[test]
+fn epic_create_and_epic_update_advertise_ongoing() {
+    for name in ["epic_create", "epic_update"] {
+        let props = &tool_def(name)["inputSchema"]["properties"];
+        assert_eq!(props["ongoing"]["type"], "boolean", "{name}");
+    }
+}
+
+#[tokio::test]
+async fn epic_create_marks_an_epic_ongoing_and_the_read_says_so() {
+    let state = test_state().await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_create",
+            json!({ "title": "Hexed", "ongoing": true }),
+        )
+        .await,
+    );
+    let created = state
+        .db
+        .list_epics()
+        .await
+        .into_iter()
+        .max_by_key(|e| e.id)
+        .unwrap();
+    assert!(created.ongoing);
+    assert!(epic_detail(&state, created.id)
+        .await
+        .contains("\nOngoing: yes"));
+
+    let plain = epic(&state, "Plain", None).await;
+    assert!(!epic_detail(&state, plain).await.contains("Ongoing"));
+}
+
+#[tokio::test]
+async fn an_ongoing_epic_reopens_asks_and_finishes_through_epic_update() {
+    let state = test_state().await;
+    let e = epic(&state, "Hexed", None).await;
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": e.0, "orchestrator": true }),
+        )
+        .await,
+    );
+    let t = task_in(&state, e, json!({})).await;
+    ok_text(
+        &tool(
+            &state,
+            "task_update",
+            json!({ "task_ids": [t.0], "status": "done" }),
+        )
+        .await,
+    );
+    assert_eq!(
+        state.db.get_epic(e).await.unwrap().unwrap().status,
+        TaskStatus::Done
+    );
+
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": e.0, "ongoing": true }),
+        )
+        .await,
+    );
+    let reopened = state.db.get_epic(e).await.unwrap().unwrap();
+    assert!(reopened.ongoing);
+    assert_eq!(reopened.status, TaskStatus::Backlog);
+    let detail = epic_detail(&state, e).await;
+    assert!(
+        detail.contains("is ongoing and has no open task"),
+        "{detail}"
+    );
+
+    ok_text(
+        &tool(
+            &state,
+            "epic_update",
+            json!({ "epic_id": e.0, "ongoing": false }),
+        )
+        .await,
+    );
+    assert_eq!(
+        state.db.get_epic(e).await.unwrap().unwrap().status,
+        TaskStatus::Done
+    );
+}

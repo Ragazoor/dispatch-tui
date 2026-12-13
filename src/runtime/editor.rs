@@ -540,6 +540,9 @@ impl TuiRuntime {
             params.orchestrator_model = Some(applied.orchestrator_model);
             edit.orchestrator_model = Some(applied.orchestrator_model);
         }
+        if applied.ongoing != epic.ongoing {
+            params.ongoing = Some(applied.ongoing);
+        }
         let fields_sent = !params.updated_field_names().is_empty();
         if !fields_sent && grouping.is_none() && orchestration.is_none() {
             self.drop_kept(&kind);

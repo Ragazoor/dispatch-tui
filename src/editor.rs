@@ -119,6 +119,8 @@ pub struct EpicEditorFields {
     pub group_by_repo: Option<bool>,
     /// ORCHESTRATOR_MODEL: `Some(None)` clears, `None` keeps the epic's.
     pub orchestrator_model: Option<Option<crate::models::TaskModel>>,
+    /// ONGOING: on or off; `None` when empty, missing or unparseable.
+    pub ongoing: Option<bool>,
     pub errors: Vec<EditorParseError>,
 }
 
@@ -133,6 +135,7 @@ const EPIC_SECTIONS: &[&str] = &[
     "START_RULE",
     "MAX_PARALLEL",
     "ORCHESTRATOR_MODEL",
+    "ONGOING",
 ];
 const TASK_SECTIONS: &[&str] = &[
     "TITLE",
@@ -281,8 +284,9 @@ pub fn format_epic_for_editor(
         .map(|n| n.to_string())
         .unwrap_or_default();
     let model = epic.orchestrator_model.map(|m| m.as_str()).unwrap_or("");
+    let ongoing = if epic.ongoing { "on" } else { "off" };
     format!(
-        "--- TITLE ---\n{}\n--- DESCRIPTION ---\n{}\n--- FEED_COMMAND ---\n{}\n--- FEED_INTERVAL_SECS ---\n{}\n--- GROUP_BY_REPO ---\n{group}\n--- ORCHESTRATOR ---\n{on}\n--- START_RULE ---\n{rule}\n--- MAX_PARALLEL ---\n{limit}\n--- ORCHESTRATOR_MODEL ---\n{model}\n",
+        "--- TITLE ---\n{}\n--- DESCRIPTION ---\n{}\n--- FEED_COMMAND ---\n{}\n--- FEED_INTERVAL_SECS ---\n{}\n--- GROUP_BY_REPO ---\n{group}\n--- ORCHESTRATOR ---\n{on}\n--- START_RULE ---\n{rule}\n--- MAX_PARALLEL ---\n{limit}\n--- ORCHESTRATOR_MODEL ---\n{model}\n--- ONGOING ---\n{ongoing}\n",
         esc(&epic.title),
         esc(&epic.description),
         esc(feed_cmd),
@@ -358,6 +362,13 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
         |raw| format!("not on or off: {raw:?}"),
         &mut errors,
     );
+    let ongoing = parse_section(
+        single_line(s.remove("ONGOING")),
+        "ONGOING",
+        parse_on_off,
+        |raw| format!("not on or off: {raw:?}"),
+        &mut errors,
+    );
     let start_rule = parse_section(
         single_line(s.remove("START_RULE")),
         "START_RULE",
@@ -404,6 +415,7 @@ pub fn parse_epic_editor_output(input: &str) -> EpicEditorFields {
         max_parallel,
         group_by_repo,
         orchestrator_model,
+        ongoing,
         errors,
     }
 }
@@ -617,6 +629,7 @@ pub struct EpicEditApplied {
     pub feed_command: FieldUpdate,
     pub feed_interval_secs: Option<i64>,
     pub orchestrator_model: Option<crate::models::TaskModel>,
+    pub ongoing: bool,
 }
 
 /// Apply parsed epic editor fields on top of the epic's existing values.
@@ -636,6 +649,7 @@ pub fn apply_epic_editor_fields(epic: &Epic, fields: EpicEditorFields) -> EpicEd
         feed_command: FieldUpdate::from_string(fields.feed_command),
         feed_interval_secs: fields.feed_interval_secs,
         orchestrator_model: fields.orchestrator_model.unwrap_or(epic.orchestrator_model),
+        ongoing: fields.ongoing.unwrap_or(epic.ongoing),
     }
 }
 

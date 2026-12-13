@@ -575,3 +575,24 @@ async fn the_edit_form_sets_and_clears_the_orchestrator_model() {
         None
     );
 }
+
+fn saved_with_ongoing(ongoing: &str) -> EditorOutcome {
+    EditorOutcome::Saved(format!("--- TITLE ---\nE\n--- ONGOING ---\n{ongoing}\n"))
+}
+
+/// epics.allium: EditEpic, "Ongoing": the form sets the flag and clears it,
+/// each written to the store.
+#[tokio::test]
+async fn the_edit_form_sets_and_clears_ongoing() {
+    let (db, rt, mut app) = runtime_and_app().await;
+    let epic = db.create_epic("E", "", None).await.unwrap();
+
+    rt.finalize_epic_edit(&mut app, epic.clone(), None, saved_with_ongoing("on"))
+        .await;
+    let after = db.get_epic(epic.id).await.unwrap().unwrap();
+    assert!(after.ongoing);
+
+    rt.finalize_epic_edit(&mut app, after, None, saved_with_ongoing("off"))
+        .await;
+    assert!(!db.get_epic(epic.id).await.unwrap().unwrap().ongoing);
+}

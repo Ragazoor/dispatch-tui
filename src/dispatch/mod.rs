@@ -105,8 +105,8 @@ pub use build_output::{clear_build_output, BuildOutputCleared, CACHEDIR_TAG_SIGN
 pub use finish::{finish_task, finish_task_with_abort_runner, FinishContext, FinishError};
 pub use orchestrator::{
     board_orchestrator_dir, build_orchestrator_prompt, end_orchestrator, holds_a_conversation,
-    launch_board_orchestrator, launch_orchestrator, orchestrator_dir, BoardOrchestratorLaunch,
-    OrchestratorLaunch, OrchestratorMemory, OrchestratorPromptTask,
+    launch_board_orchestrator, launch_orchestrator, ongoing_in_subtree, orchestrator_dir,
+    BoardOrchestratorLaunch, OrchestratorLaunch, OrchestratorMemory, OrchestratorPromptTask,
 };
 pub use orchestrator_rules::{
     board_orchestrator_rules_text, changed_text, epic_orchestrator_rules_text,

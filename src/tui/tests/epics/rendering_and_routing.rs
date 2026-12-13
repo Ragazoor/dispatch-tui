@@ -320,6 +320,28 @@ fn epic_card_title_truncated_in_narrow_terminal() {
     );
 }
 
+/// board-visuals.allium: "Epic cards": an ongoing epic's second line ends
+/// in "ongoing".
+#[test]
+fn an_ongoing_epic_card_says_so() {
+    let mut epic = make_epic(1);
+    epic.title = "Hexed".to_string();
+    let mut app = App::new(vec![]);
+    app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
+        vec![epic.clone()],
+    )));
+    let buf = render_to_buffer(&mut app, 120, 20);
+    assert!(buffer_contains(&buf, "Hexed"));
+    assert!(!buffer_contains(&buf, "ongoing"));
+
+    epic.ongoing = true;
+    app.update(Message::Epic(crate::tui::messages::EpicMessage::Refresh(
+        vec![epic],
+    )));
+    let buf = render_to_buffer(&mut app, 120, 20);
+    assert!(buffer_contains(&buf, "no subtasks ongoing"));
+}
+
 #[test]
 fn handle_key_normal_esc_in_epic_view_exits() {
     let mut app = App::new(vec![]);

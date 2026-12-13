@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use crate::models::{
-    item_line, log_line, newest_first, note_line, notes_in_order, open_items, Epic, EpicNote,
-    EpicOrchestration, OrchestratorLogEntry, ReadyMarker, StartRule, SubStatus, TaskModel,
-    TaskStatus, TmuxWindow, WaitingItem, ORCHESTRATOR_LOG_SHOWN,
+    item_line, log_line, newest_first, note_line, notes_in_order, open_items, Epic, EpicId,
+    EpicNote, EpicOrchestration, OrchestratorLogEntry, ReadyMarker, StartRule, SubStatus,
+    TaskModel, TaskStatus, TmuxWindow, WaitingItem, ORCHESTRATOR_LOG_SHOWN,
 };
 use crate::process::ProcessRunner;
 use crate::tmux;
@@ -274,6 +274,9 @@ pub struct OrchestratorMemory {
     /// The operator's rules for orchestrators as read at the start
     /// (`orchestrator-rules.allium: WhatAnEpicOrchestratorLoads`).
     pub rules: String,
+    /// The ongoing epics of the subtree, itself included, by id and title
+    /// (`orchestrators.allium`, O22).
+    pub ongoing: Vec<(EpicId, String)>,
 }
 
 /// `dispatch-prompt.allium: OrchestratorSessionPrompt`. `tasks` come in board
@@ -431,7 +434,39 @@ pub fn build_orchestrator_prompt(
          operator has answered. Read the board through the dispatch tools; this list is the \
          board as your session started.\n",
     );
+    push_ongoing(&mut p, &memory.ongoing);
     p
+}
+
+/// The ongoing epics of `root`'s subtree, itself included, for
+/// [`OrchestratorMemory::ongoing`].
+pub fn ongoing_in_subtree(root: EpicId, epics: &[Epic]) -> Vec<(EpicId, String)> {
+    let ids = crate::models::epics::descendant_epic_ids(root, epics);
+    epics
+        .iter()
+        .filter(|e| e.ongoing && ids.contains(&e.id))
+        .map(|e| (e.id, e.title.clone()))
+        .collect()
+}
+
+/// The ongoing part (`dispatch-prompt.allium: OrchestratorSessionPrompt`),
+/// only when an epic of the subtree is ongoing.
+fn push_ongoing(p: &mut String, ongoing: &[(EpicId, String)]) {
+    if ongoing.is_empty() {
+        return;
+    }
+    let names: Vec<String> = ongoing
+        .iter()
+        .map(|(id, title)| format!("#{} ({title})", id.0))
+        .collect();
+    p.push_str(&format!(
+        "\nOngoing: {}. An ongoing epic does not finish when its tasks run out, so do not curate \
+         it or record a summary then. The store instead raises an item asking the operator for \
+         the next step; ask it as any open item. Create the tasks the operator's answer names, in \
+         that epic, marked ready only when the operator says so, then resolve the item. The epic \
+         ends when the operator clears ongoing or moves it to done by hand.\n",
+        names.join(", ")
+    ));
 }
 
 /// The memory part of the prompt: notes, open items, the newest log entries,
@@ -527,6 +562,56 @@ mod tests {
             agent: agent.map(str::to_string),
             hidden: false,
         }
+    }
+
+    /// dispatch-prompt.allium: OrchestratorSessionPrompt, the ongoing part:
+    /// only when an epic of the subtree is ongoing.
+    #[test]
+    fn the_prompt_has_the_ongoing_part_only_for_an_ongoing_subtree() {
+        let mut root = EpicBuilder::new(7).title("Root").build();
+        let mut sub = EpicBuilder::new(8).title("Hexed").build();
+        sub.parent_epic_id = Some(root.id);
+        let elsewhere = EpicBuilder::new(9).title("Other").build();
+        let mut epics = vec![root.clone(), sub, elsewhere];
+        assert!(ongoing_in_subtree(root.id, &epics).is_empty());
+
+        epics[1].ongoing = true;
+        epics[2].ongoing = true;
+        root.ongoing = false;
+        let ongoing = ongoing_in_subtree(root.id, &epics);
+        assert_eq!(ongoing, vec![(EpicId(8), "Hexed".to_string())]);
+
+        let plain = build_orchestrator_prompt(
+            "zlata",
+            &root,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory::default(),
+        );
+        assert!(!plain.contains("Ongoing:"), "{plain}");
+        let p = build_orchestrator_prompt(
+            "zlata",
+            &root,
+            &switch(StartRule::MarkedOnly, None),
+            &[],
+            &OrchestratorMemory {
+                ongoing,
+                ..OrchestratorMemory::default()
+            },
+        );
+        assert!(
+            p.contains("\nOngoing: #8 (Hexed). An ongoing epic does not finish"),
+            "{p}"
+        );
+        assert!(p.contains("do not curate"), "{p}");
+        assert!(
+            p.contains("marked ready only when the operator says so"),
+            "{p}"
+        );
+        assert!(
+            p.contains("clears ongoing or moves it to done by hand"),
+            "{p}"
+        );
     }
 
     /// orchestrators.allium: OrchestratorPrompt, HiddenWorkIsLeftAlone.
@@ -919,6 +1004,7 @@ mod tests {
                 trouble: None,
             }],
             rules: String::new(),
+            ongoing: vec![],
         };
 
         let p = build_orchestrator_prompt(

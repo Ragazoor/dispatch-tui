@@ -614,8 +614,15 @@ use super::*;
 /// board on the old rules calls these reducers with a host they no longer
 /// take, and reads only its own host's settings.
 ///
+/// Bumped: an ongoing epic (`core.allium: Epic.ongoing`). The status
+/// recalculation never makes one done, raises the next-step item of
+/// `orchestrators.allium: OngoingEpicAsksForTheNextStep` for its covering
+/// orchestrator, and a patch that moves the flag recalculates the epic itself
+/// and reopens a done one (`epics.allium: UpdateEpicViaMcp`). A board on the
+/// old rules would finish an ongoing epic in its twin.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 107;
+pub const RULES_VERSION: i64 = 108;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

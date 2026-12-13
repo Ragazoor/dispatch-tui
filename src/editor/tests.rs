@@ -1030,6 +1030,7 @@ fn apply_epic_feed_command_set() {
         max_parallel: None,
         group_by_repo: None,
         orchestrator_model: None,
+        ongoing: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1054,6 +1055,7 @@ fn apply_epic_feed_command_clear() {
         max_parallel: None,
         group_by_repo: None,
         orchestrator_model: None,
+        ongoing: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1073,6 +1075,7 @@ fn apply_epic_feed_interval_valid() {
         max_parallel: None,
         group_by_repo: None,
         orchestrator_model: None,
+        ongoing: None,
         errors: Vec::new(),
     };
     let applied = apply_epic_editor_fields(&epic, fields);
@@ -1411,6 +1414,45 @@ fn an_unparseable_orchestrator_model_is_a_parse_error_and_keeps_the_model() {
         apply_epic_editor_fields(&epic, fields).orchestrator_model,
         Some(crate::models::TaskModel::Fable)
     );
+}
+
+// -- ongoing (epics.allium: EditEpic, "Ongoing") --
+
+#[test]
+fn the_editor_opens_with_ongoing_and_reads_it_back() {
+    let mut epic = make_epic("T", "D");
+    let off = format_epic_for_editor(&epic, None);
+    assert!(off.contains("--- ONGOING ---\noff\n"), "{off}");
+
+    epic.ongoing = true;
+    let on = format_epic_for_editor(&epic, None);
+    assert!(on.contains("--- ONGOING ---\non\n"), "{on}");
+    let fields = parse_epic_editor_output(&on);
+    assert!(fields.errors.is_empty(), "{:?}", fields.errors);
+    assert!(apply_epic_editor_fields(&epic, fields).ongoing);
+}
+
+#[test]
+fn a_missing_or_empty_ongoing_section_keeps_the_flag() {
+    let mut epic = make_epic("T", "D");
+    epic.ongoing = true;
+    for text in [
+        "--- TITLE ---\nT\n",
+        "--- TITLE ---\nT\n--- ONGOING ---\n\n",
+    ] {
+        let fields = parse_epic_editor_output(text);
+        assert!(fields.errors.is_empty(), "{:?}", fields.errors);
+        assert!(apply_epic_editor_fields(&epic, fields).ongoing, "{text}");
+    }
+}
+
+#[test]
+fn an_unparseable_ongoing_is_a_parse_error() {
+    let epic = make_epic("T", "D");
+    let fields = parse_epic_editor_output("--- TITLE ---\nT\n--- ONGOING ---\nmaybe\n");
+    assert_eq!(fields.errors.len(), 1, "{:?}", fields.errors);
+    assert_eq!(fields.errors[0].field, "ONGOING");
+    assert!(!apply_epic_editor_fields(&epic, fields).ongoing);
 }
 
 // --- Every value the editors write parses back without an error, so the
