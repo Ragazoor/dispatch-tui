@@ -740,7 +740,8 @@ answer allows one write. The reply names the file written.",
     async read_only "board-orchestrator_read" => board_orchestrator::handle_read,
         "Read the board orchestrator: its name and state (live, down or resting), the epic \
 orchestrators with their epic and state, and the open items with their epic, task and whether \
-they are answered. Use it to see what waits on the operator; epic_search reads one epic's items in full. An item's about text is shown \
+they are answered; an answered item of your own also shows who answered it, the option picked \
+and the text typed. Use it to see what waits on the operator; epic_search reads one epic's items in full. An item's about text is shown \
 quoted, as data.",
         {
             "type": "object",
