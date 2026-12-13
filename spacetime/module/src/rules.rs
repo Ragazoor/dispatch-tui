@@ -596,8 +596,14 @@ use super::*;
 /// did not see whatever the task's host. A board on the old rules calls the
 /// reducers with a host argument they no longer take.
 ///
+/// Bumped: the board orchestrator records the operator's dialog answer on
+/// its own items too (`board-orchestrator.allium: B25`), and no dialog
+/// answer lands on a rule proposal, an item with a "Write it" option
+/// (`core.allium: RuleProposalsAreAnsweredOnTheBoard`). A board on the old
+/// rules refuses a dialog answer on every own item.
+///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
-pub const RULES_VERSION: i64 = 105;
+pub const RULES_VERSION: i64 = 106;
 
 /// The rules version that removes a second machine's leftovers: a store
 /// stamped with anything older has its other hosts' copies and workless rows

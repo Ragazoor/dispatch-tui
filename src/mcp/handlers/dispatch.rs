@@ -840,8 +840,8 @@ decide from the item alone, without reading the agents' messages or the spec.",
     async write "waiting-item_answer" => orchestrator_memory::handle_item_answer,
         "Answer an item that waits for the operator: pick one of its options by number, type an \
 answer, or both. The operator's own session answers. The board orchestrator answers an item of \
-an epic too: by a rule, citing it in rule_cited, or by recording what the operator answered in its \
-chat, with in_dialog true. An epic orchestrator or a task agent is refused. An answer is final; the item \
+an epic too, by a rule, citing it in rule_cited; and it records what the operator answered in its \
+chat, with in_dialog true, on any item but a rule proposal. An epic orchestrator or a task agent is refused. An answer is final; the item \
 stays open until its orchestrator has acted on the answer and resolved it. An item that is \
 resolved or already answered is refused and nothing changes. The items and their options are on \
 the epic's read.",
@@ -852,7 +852,7 @@ the epic's read.",
                 "option": {"type": "integer", "description": "The chosen option's number, from 1, as the epic's read numbers them"},
                 "text": {"type": "string", "description": "An answer in the operator's own words, alone or beside the option"},
                 "rule_cited": {"type": "string", "description": "Board orchestrator only: the rule the answer follows, as <file>:<line> with its text quoted"},
-                "in_dialog": {"type": "boolean", "description": "Board orchestrator only: true when this records the operator's answer given in its chat; never on its own items"}
+                "in_dialog": {"type": "boolean", "description": "Board orchestrator only: true when this records the operator's answer given in its chat, its own items included; never on a rule proposal"}
             },
             "required": ["waiting_item_id"]
         };

@@ -767,10 +767,10 @@ async fn an_epic_orchestrator_does_not_propose_to_board_md() {
     );
 }
 
-/// `BoardOrchestratorRecordsADialogAnswer`, `BoardOrchestratorAnswersAnItem`:
-/// it never answers its own items, by a rule or from its chat.
+/// `BoardOrchestratorAnswersAnItem`: it never answers its own item by a
+/// rule.
 #[tokio::test]
-async fn the_board_orchestrator_does_not_answer_its_own_item() {
+async fn the_board_orchestrator_does_not_answer_its_own_item_by_a_rule() {
     let state = test_state().await;
     let name = board_orchestrator(&state).await;
     let own = state
@@ -779,19 +779,128 @@ async fn the_board_orchestrator_does_not_answer_its_own_item() {
         .await
         .unwrap();
 
-    for args in [
+    let resp = tool_as(
+        &state,
+        "waiting-item_answer",
         json!({"waiting_item_id": own, "option": 1, "rule_cited": "board.md:1 \"x\""}),
-        json!({"waiting_item_id": own, "option": 1, "in_dialog": true}),
-    ] {
-        let resp = tool_as(
+        CallerIdentity::BoardOrchestrator(name),
+    )
+    .await;
+    assert!(is_error(&resp), "the rule answer was taken");
+    assert!(item(&state, own).await.answer.is_none());
+}
+
+/// `BoardOrchestratorRecordsADialogAnswer` (B25) and
+/// `BoardOrchestratorReadsViaMcp`: the operator answers its own item in its
+/// chat, and its read shows that answer.
+#[tokio::test]
+async fn the_board_orchestrator_records_and_reads_a_dialog_answer_to_its_own_item() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let board = CallerIdentity::BoardOrchestrator(name);
+    let own = state
+        .db
+        .raise_board_orchestrator_item("limit full", "the limit is 4", &two_options())
+        .await
+        .unwrap();
+
+    text_of(
+        &tool_as(
             &state,
             "waiting-item_answer",
-            args.clone(),
-            CallerIdentity::BoardOrchestrator(name.clone()),
+            json!({"waiting_item_id": own, "option": 2, "text": "after the release", "in_dialog": true}),
+            board.clone(),
         )
-        .await;
-        assert!(is_error(&resp), "{args} was taken");
-    }
+        .await,
+    );
+    let answer = item(&state, own).await.answer.expect("the answer");
+    assert_eq!(answer.by, crate::models::AnsweredBy::OperatorInBoardChat);
+
+    let t = text_of(&tool_as(&state, "board-orchestrator_read", json!({}), board).await);
+    assert!(
+        t.contains(&format!(
+            "- #{own} own, answered by the operator in your chat: \"limit full\"; picked option 2 \"no\"; typed \"after the release\""
+        )),
+        "{t}"
+    );
+}
+
+/// `BoardOrchestratorReadsViaMcp`: an own item the operator answered on the
+/// board shows the answer; an answer with no typed text leaves it out.
+#[tokio::test]
+async fn the_read_shows_the_operators_answer_to_its_own_item() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let own = state
+        .db
+        .raise_board_orchestrator_item("limit full", "the limit is 4", &two_options())
+        .await
+        .unwrap();
+    text_of(
+        &tool_as(
+            &state,
+            "waiting-item_answer",
+            json!({"waiting_item_id": own, "option": 1}),
+            CallerIdentity::Session,
+        )
+        .await,
+    );
+
+    let t = text_of(
+        &tool_as(
+            &state,
+            "board-orchestrator_read",
+            json!({}),
+            CallerIdentity::BoardOrchestrator(name),
+        )
+        .await,
+    );
+    assert!(
+        t.contains(&format!(
+            "- #{own} own, answered by the operator: \"limit full\"; picked option 1 \"yes\"\n"
+        )),
+        "{t}"
+    );
+}
+
+/// `RuleProposalsAreAnsweredOnTheBoard`: its own rule proposal takes no
+/// dialog answer.
+#[tokio::test]
+async fn the_board_orchestrator_does_not_record_a_dialog_answer_to_a_rule_proposal() {
+    let state = test_state().await;
+    let name = board_orchestrator(&state).await;
+    let options = vec![
+        crate::models::ItemOption {
+            label: "Write it".into(),
+            leads_to: "the rule is written".into(),
+            recommended: true,
+        },
+        crate::models::ItemOption {
+            label: "Do not".into(),
+            leads_to: "nothing changes".into(),
+            recommended: false,
+        },
+    ];
+    let own = state
+        .db
+        .raise_board_orchestrator_item("a rule", "a pattern", &options)
+        .await
+        .unwrap();
+
+    let resp = tool_as(
+        &state,
+        "waiting-item_answer",
+        json!({"waiting_item_id": own, "option": 1, "in_dialog": true}),
+        CallerIdentity::BoardOrchestrator(name),
+    )
+    .await;
+    assert!(
+        error_message(&resp).contains(&format!(
+            "waiting item {own} is a rule proposal: the operator answers it on the board"
+        )),
+        "{}",
+        error_message(&resp)
+    );
     assert!(item(&state, own).await.answer.is_none());
 }
 

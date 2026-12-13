@@ -1108,6 +1108,10 @@ fn an_unknown_answerer_is_refused() {
 /// An item with no epic, as the board orchestrator's own items are
 /// (`core.allium: WaitingItem.is_own_item`). No reducer raises one yet.
 fn own_item(store: &Store) -> i64 {
+    own_item_with(store, two_options())
+}
+
+fn own_item_with(store: &Store, options: Vec<WaitingItemOption>) -> i64 {
     store
         .db()
         .waiting_items()
@@ -1121,7 +1125,7 @@ fn own_item(store: &Store) -> i64 {
             recommendation: String::new(),
             raised_at: "2026-12-11 10:00:00.000".into(),
             resolved_at: String::new(),
-            options: Some(two_options()),
+            options: Some(options),
             answered_at: String::new(),
             answer_option: 0,
             answer_text: String::new(),
@@ -1138,19 +1142,50 @@ fn the_board_orchestrators_own_item_is_the_operators_to_answer() {
     let store = Store::new();
     setup(&store);
     let id = own_item(&store);
-    let want = format!("waiting item {id} is the board orchestrator's own: the operator answers it");
 
     assert_eq!(
         answer_by(&store, "alice", id, 1, "", ANSWERED_BY_BOARD_ORCHESTRATOR, RULE).unwrap_err(),
-        want
-    );
-    assert_eq!(
-        answer_by(&store, "alice", id, 1, "", ANSWERED_BY_OPERATOR_IN_BOARD_CHAT, "").unwrap_err(),
-        want
+        format!("waiting item {id} is the board orchestrator's own: the operator answers it")
     );
     answer(&store, id, 1, "").expect("the operator answers it");
     let item = store.db().waiting_items().id().find(id).expect("the item");
     assert_eq!(item.answered_by, ANSWERED_BY_OPERATOR);
+}
+
+/// `board-orchestrator.allium: BoardOrchestratorRecordsADialogAnswer`, B25:
+/// the operator answers its own item in its chat.
+#[test]
+fn the_board_orchestrator_records_a_dialog_answer_to_its_own_item() {
+    let store = Store::new();
+    setup(&store);
+    let id = own_item(&store);
+
+    answer_by(&store, "alice", id, 2, "after the release", ANSWERED_BY_OPERATOR_IN_BOARD_CHAT, "")
+        .expect("the dialog answer lands");
+    let item = store.db().waiting_items().id().find(id).expect("the item");
+    assert_eq!(item.answered_by, ANSWERED_BY_OPERATOR_IN_BOARD_CHAT);
+    assert_eq!((item.answer_option, item.answer_text.as_str()), (2, "after the release"));
+}
+
+/// `core.allium: RuleProposalsAreAnsweredOnTheBoard`: a rule proposal, of
+/// the board orchestrator's or of an epic, takes no dialog answer.
+#[test]
+fn a_rule_proposal_takes_no_dialog_answer() {
+    let store = Store::new();
+    let (epic, task, o) = setup(&store);
+    let proposal = || vec![option("Write it", true), option("Do not", false)];
+    let own = own_item_with(&store, proposal());
+    raise_with(&store, &o.name, task, proposal()).expect("raise");
+    let of_epic = items(&store, epic)[0].id;
+
+    for id in [own, of_epic] {
+        assert_eq!(
+            answer_by(&store, "alice", id, 1, "", ANSWERED_BY_OPERATOR_IN_BOARD_CHAT, "")
+                .unwrap_err(),
+            format!("waiting item {id} is a rule proposal: the operator answers it on the board")
+        );
+        answer(&store, id, 1, "").expect("the operator answers it on the board");
+    }
 }
 
 /// One machine: an answer naming another host than the item's lands.

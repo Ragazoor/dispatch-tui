@@ -36,6 +36,9 @@ pub const TROUBLES: [&str; 4] = [TROUBLE_STALE, TROUBLE_CRASHED, TROUBLE_START_F
 pub const ANSWERED_BY_OPERATOR: &str = "operator";
 pub const ANSWERED_BY_BOARD_ORCHESTRATOR: &str = "board_orchestrator";
 pub const ANSWERED_BY_OPERATOR_IN_BOARD_CHAT: &str = "operator_in_board_chat";
+/// The option a rule proposal's yes carries (`core.allium:
+/// WaitingItem.is_rule_proposal`).
+pub const WRITE_IT: &str = "Write it";
 pub const ANSWERERS: [&str; 3] = [
     ANSWERED_BY_OPERATOR,
     ANSWERED_BY_BOARD_ORCHESTRATOR,
@@ -477,9 +480,19 @@ pub fn check_answer_waiting_item(
     } else if !rule.is_empty() {
         return Err("only the board orchestrator's answer cites a rule".into());
     }
-    if by != ANSWERED_BY_OPERATOR && item.epic_id == 0 {
+    if by == ANSWERED_BY_BOARD_ORCHESTRATOR && item.epic_id == 0 {
         return Err(format!(
             "waiting item {id} is the board orchestrator's own: the operator answers it"
+        ));
+    }
+    let is_rule_proposal = item
+        .options
+        .iter()
+        .flatten()
+        .any(|o| o.label == WRITE_IT);
+    if by == ANSWERED_BY_OPERATOR_IN_BOARD_CHAT && is_rule_proposal {
+        return Err(format!(
+            "waiting item {id} is a rule proposal: the operator answers it on the board"
         ));
     }
     Ok(WaitingItem {

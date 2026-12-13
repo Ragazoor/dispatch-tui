@@ -1029,7 +1029,8 @@ rule CreateTaskViaMcp {
     -- raises its own item (BoardOrchestratorRaisesItsOwnItem), options as
     -- waiting-item_create takes them (2 to core/config.waiting_item_max_options,
     -- exactly one recommended); the reply names the item and says the
-    -- operator answers it on the board, and that it resolves it with
+    -- operator answers it on the board or in its chat, that
+    -- board-orchestrator_read shows the answer, and that it resolves it with
     -- waiting-item_resolve once it has acted on the answer. Refusals are the
     -- store's and change nothing.
 

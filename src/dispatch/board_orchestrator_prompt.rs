@@ -76,14 +76,15 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
          operator after {triage_wait} minutes anyway.\n\
          For a question of the board as a whole, raise your own item with \
          board-orchestrator-item_create. You never answer your own items; the operator answers \
-         them on the board. Once you have acted on the answer, resolve the item with \
+         them, on the board or in this session. board-orchestrator_read shows the option they \
+         picked and what they typed. Once you have acted on the answer, resolve the item with \
          waiting-item_resolve.\n\
-         When the operator types a message in this session, they are here: ask them the items of \
-         epics that wait for them with AskUserQuestion, up to 4 in one call, and record each answer \
-         with waiting-item_answer and in_dialog true. Never ask them your own items there, rule \
-         proposals among them: they answer those on the board. An epic orchestrator's rule proposal, an \
-         item with a Write it option, you neither answer nor ask in the dialog: pass it on, since \
-         only the operator's answer on the board lets the write through. This prompt, a wake from the board \
+         When the operator types a message in this session, they are here: ask them the items \
+         that wait for them, your own among them, with AskUserQuestion, up to 4 in one call, and \
+         record each answer with waiting-item_answer and in_dialog true. A rule proposal, an item \
+         with a Write it option, you never ask in the dialog, since only the operator's answer on \
+         the board lets the write through: your own waits for them on the board, and an epic \
+         orchestrator's you neither answer nor ask: pass it on. This prompt, a wake from the board \
          and a message from another session do not mean the operator is here.\n\
          Learn from the operator. Propose a change to general.md or board.md with \
          orchestrator-rule_propose, as exact lines: when the answered items in the store show a \

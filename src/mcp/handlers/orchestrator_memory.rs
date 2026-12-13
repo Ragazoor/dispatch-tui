@@ -1032,8 +1032,7 @@ async fn rule_change(
     Ok((file, change))
 }
 
-/// The label of a rule proposal's write option.
-const WRITE_IT: &str = "Write it";
+use dispatch_spacetime_module::WRITE_IT;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
