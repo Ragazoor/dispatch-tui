@@ -338,7 +338,9 @@
 --   - X3, epic rollups. The module is the only place that recalculates an
 --     epic's status (epics.allium: EpicStatusRecalculation): every mutation
 --     rolls the epic up in its own transaction, and the board never
---     recalculates.
+--     recalculates. The same write raises and ends an ongoing epic's
+--     next-step item (orchestrators.allium: OngoingEpicAsksForTheNextStep,
+--     NextStepAskEnds).
 --   - X4, managed epics. Provisioning (epics.allium: ProvisionManagedEpics)
 --     is one reducer, ensure_managed_epics(reviews_command,
 --     reviews_interval_secs, cve_command, cve_interval_secs), so two boards

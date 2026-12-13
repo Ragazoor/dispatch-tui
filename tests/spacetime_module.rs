@@ -331,6 +331,8 @@ fn epic_json(id: i64, title: &str, status: &str, parent: i64) -> serde_json::Val
         "visibility": "public",
         "feed_command_set_by": "",
         "orchestrator_model": "",
+        "ongoing": false,
+        "next_step_item_id": 0,
     })
 }
 
