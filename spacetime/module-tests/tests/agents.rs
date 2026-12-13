@@ -48,7 +48,7 @@ fn subagent_rows(store: &Store, task: i64) -> Vec<TaskSubagent> {
         .collect()
 }
 
-/// A backlog task on alice's board, with both hosts hers.
+/// A backlog task on alice's board.
 fn backlog_task() -> (Store, i64) {
     let store = Store::new();
     let id = store.create("alice", user_task("t", "alice"));

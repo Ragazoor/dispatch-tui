@@ -248,6 +248,7 @@ fn hand_to_their_host(store: &Store, id: i64) {
 fn close_task_on_a_teammates_host_writes_its_row() {
     let (store, _, ids) = wrappable(&["running"]);
     let id = ids[0];
+    store.seed_host("their-host", "bob");
     hand_to_their_host(&store, id);
 
     close(&store, id).expect("close_task");

@@ -76,7 +76,7 @@ fn patch(store: &Store, task: i64, patch: TaskPatch) {
         .expect("patch_task");
 }
 
-/// An epic of alice's with `count` backlog tasks, and a registered host.
+/// An epic of alice's with `count` backlog tasks.
 fn epic_with(store: &Store, count: usize) -> (i64, Vec<i64>) {
     let epic = store.create_epic("alice", "E");
     let ids = (0..count)

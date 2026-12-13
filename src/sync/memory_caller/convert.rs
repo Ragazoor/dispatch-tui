@@ -479,8 +479,6 @@ mirror!(
     }
 );
 
-mirror!(module::Host, bindings::Host { id, label, owner });
-
 mirror!(
     module::ArchivedTask,
     bindings::ArchivedTask {

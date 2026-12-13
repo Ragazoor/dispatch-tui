@@ -761,6 +761,7 @@ fn a_teammate_may_act_for_my_hosts_session_requests() {
     let store = Store::new();
     let one = store.create("alice", user_task("one", "alice"));
     dispatch_to_running(&store, one);
+    store.seed_host("their-host", "bob");
     wrap_up(&store, one, "rebase").expect("request_wrap_up");
     let row = only_row(&store, one, SESSION_KIND_WRAP_UP).id;
 

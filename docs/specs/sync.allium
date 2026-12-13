@@ -1308,6 +1308,11 @@ rule ASubscriptionTheStoreRefusesIsAnOutage {
         -- board records the acceptance, so its failure is
         -- ConnectionAttemptFailed's; it grows the same backoff.
         --
+        -- ONCE UP, THE BOARD READS THE IDENTITY AGAIN to stamp its writes
+        -- with (src/runtime/tasks.rs::step_shared_store). A failure there
+        -- leaves the connection up: the operator sees it once, writes stay
+        -- unstamped, and the next connection reads it afresh.
+        --
         -- CLOSED, NOT MERELY MARKED DOWN. The connection the store accepted is
         -- closed and whatever it had already delivered is discarded, exactly
         -- as ADisconnectedBoardDrawsNoSharedRows does for a drop. A connection

@@ -1,4 +1,4 @@
-//! Agent session state, poll ownership, host registry and the
+//! Agent session state, poll ownership and the
 //! task/epic-delete side effects that reach them.
 
 use super::convert::Mirror;

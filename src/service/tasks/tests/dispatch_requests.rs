@@ -56,8 +56,6 @@ fn fx() -> Fx {
             .with_ymd_and_hms(2026, 10, 11, 12, 0, 0)
             .unwrap(),
     );
-    // Calls are sent as "test-user", who owns this host and the other one a
-    // test seeds a request for (`store-split.allium`, D11).
     let caller = Arc::new(
         MemoryReducerCaller::new(rows.clone(), Arc::new(clock.clone())).with_sender("test-user"),
     );

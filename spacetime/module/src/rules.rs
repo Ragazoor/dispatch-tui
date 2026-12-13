@@ -630,9 +630,10 @@ use super::*;
 /// made moot nor how to act on an answer to a finished task's item.
 ///
 /// Bumped: no machine identity (`host.allium`, `sync.allium`). The
-/// `register_host` reducer is gone, so nothing writes the `hosts` table, and
-/// no view serves it. A board on the old rules registers its host on every
-/// connect and is refused.
+/// `register_host` reducer is gone, so a board writes no `hosts` row; only a
+/// snapshot restore (`seed_hosts`) and the leftovers migration touch the
+/// table. A board on the old rules registers its host on every connect and is
+/// refused.
 ///
 /// `0` is what a module that predates the gate reads as, so this is never 0.
 pub const RULES_VERSION: i64 = 110;

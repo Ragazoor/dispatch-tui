@@ -46,13 +46,9 @@ async fn rig_with_identity(runner: Arc<dyn ProcessRunner>, identity: Arc<Settled
     let rows = Arc::new(SharedRows::new());
     rows.mark_seeded();
     let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
-    // Calls are sent as "test-user", who owns this host and the other one a
-    // test seeds a request for (`store-split.allium`, D11).
     let caller =
         Arc::new(MemoryReducerCaller::new(rows.clone(), clock.clone()).with_sender("test-user"));
     let host_dir = tempfile::tempdir().unwrap();
-    // `make_runtime` names its host "test-host"; the store must agree, or the
-    // runtime would be serving some other machine's rows.
     let db = Arc::new(Store::new(
         rows.clone(),
         caller.clone(),
@@ -696,8 +692,7 @@ mod bootstrap {
         use crate::sync as sy;
         let rows = Arc::new(sy::SharedRows::new());
         let clock: Arc<dyn crate::clock::Clock> = Arc::new(crate::clock::SystemClock);
-        // The calls are sent as the identity the connector settles, which
-        // owns this host (`store-split.allium`, D11).
+        // The calls are sent as the identity the connector settles.
         let caller = Arc::new(
             sy::memory_caller::MemoryReducerCaller::new(rows.clone(), clock.clone())
                 .with_sender("c0ffee"),

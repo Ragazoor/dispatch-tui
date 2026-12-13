@@ -133,8 +133,6 @@ async fn open_cli_store_checked(
             .await
             .map_err(cli_wording)?;
     }
-    // No host-registry push: a short-lived command is not a board, and the
-    // board already registers this host on every connect.
     let session = connect_first(server, &parts).await?;
     settle_from_store(&*parts.database, &parts.settled_identity).await?;
     Ok(CliStore {
@@ -255,7 +253,7 @@ async fn open_with_cli_identity(data_dir: &Path) -> Result<()> {
 /// identity, apply the initial subscription — or abort with the attempt's
 /// reason (`startup.allium`: `AbortWhenTheStoreCannotBeReached`). The caller
 /// then publishes the settled identity: the CLI through [`settle_from_store`],
-/// the board through [`on_store_connected`], which also registers the host.
+/// the board through [`on_store_connected`].
 pub(crate) async fn connect_first(
     server: String,
     parts: &StoreParts,

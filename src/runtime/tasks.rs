@@ -1667,6 +1667,97 @@ mod step_shared_store_tests {
         assert_eq!(identity.last_error().as_deref(), Some(reason.as_str()));
     }
 
+    /// A store whose stored identity reads once and then fails, as a host file
+    /// removed between the session's settle and the board's publish would.
+    struct IdentityReadsOnce {
+        inner: Store,
+        reads: std::sync::atomic::AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::sync::HostStore for IdentityReadsOnce {
+        async fn user_identity(&self) -> anyhow::Result<Option<String>> {
+            if self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
+                anyhow::bail!("host file unreadable");
+            }
+            self.inner.user_identity().await
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl IdentityCredentialStore for IdentityReadsOnce {
+        async fn user_identity_token(&self) -> anyhow::Result<Option<String>> {
+            self.inner.user_identity_token().await
+        }
+        async fn adopt_user_identity_with_credential(
+            &self,
+            identity: &str,
+            credential: &str,
+        ) -> anyhow::Result<()> {
+            self.inner
+                .adopt_user_identity_with_credential(identity, credential)
+                .await
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl crate::sync::SubscriptionStore for IdentityReadsOnce {
+        async fn subscribed_epics(
+            &self,
+            subscriber: &str,
+        ) -> anyhow::Result<Vec<crate::models::EpicId>> {
+            self.inner.subscribed_epics(subscriber).await
+        }
+        async fn subscribe_to_epic(
+            &self,
+            subscriber: &str,
+            epic_id: crate::models::EpicId,
+        ) -> anyhow::Result<()> {
+            self.inner.subscribe_to_epic(subscriber, epic_id).await
+        }
+        async fn unsubscribe_from_epic(
+            &self,
+            subscriber: &str,
+            epic_id: crate::models::EpicId,
+        ) -> anyhow::Result<bool> {
+            self.inner.unsubscribe_from_epic(subscriber, epic_id).await
+        }
+    }
+
+    /// A connection whose identity cannot be published is shown to the
+    /// operator once, not on every tick of the connection.
+    #[tokio::test]
+    async fn an_identity_that_cannot_be_published_is_shown_once() {
+        let db = IdentityReadsOnce {
+            inner: Store::open_in_memory().unwrap(),
+            reads: std::sync::atomic::AtomicUsize::new(0),
+        };
+        let connector = ScriptedConnector::new(vec![accepted("user-a", "token-a")]);
+        let mut session = SyncSession::open("store.example", connector);
+        let identity = SettledIdentity::default();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+        let stop = step_shared_store(&mut session, &db, &identity, &tx, Instant::now()).await;
+
+        assert!(!stop);
+        let errors: Vec<String> = drain(&mut rx)
+            .into_iter()
+            .filter_map(|m| match m {
+                SystemMessage::Error(e) => Some(e),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].contains("identity could not be read") && errors[0].contains("unreadable"),
+            "{}",
+            errors[0]
+        );
+
+        step_shared_store(&mut session, &db, &identity, &tx, Instant::now()).await;
+        assert!(drain(&mut rx).is_empty(), "not repeated while connected");
+    }
+
     /// `sync.allium: ConnectionIndicator` — the board hears each state once,
     /// and a drop reaches it with its reason and attempt count.
     #[tokio::test]

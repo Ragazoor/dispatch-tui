@@ -1,4 +1,4 @@
-//! Agent session state: subagents, hooks, poll ownership and the host registry.
+//! Agent session state: subagents, hooks, poll ownership and subscriptions.
 
 use super::*;
 

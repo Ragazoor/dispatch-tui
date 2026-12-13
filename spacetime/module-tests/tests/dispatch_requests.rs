@@ -10,7 +10,7 @@ use dispatch_spacetime_module::*;
 #[allow(unused_imports)]
 use spacetimedb::Table;
 
-/// A registered host and one backlog task, ready to dispatch.
+/// One backlog task, ready to dispatch.
 fn host_and_task(store: &Store) -> i64 {
     store.create("alice", user_task("t", "alice"))
 }
