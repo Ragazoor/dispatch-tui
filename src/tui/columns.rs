@@ -420,12 +420,11 @@ impl<'a> BoardView<'a> {
         }
         acc = fnv_fold(acc, hidden);
         // The orchestrator view's cards are placed by inputs this fingerprint
-        // does not otherwise see: the orchestration rows, task hosts and
-        // whether an agent is detached.
+        // does not otherwise see: the orchestration rows and whether an agent
+        // is detached.
         if self.filter.lens == crate::tui::types::Lens::Orchestrators {
             let o = &self.board.orchestration;
             for t in &self.board.tasks {
-                acc = fnv_fold(acc, fnv_bytes(t.host.as_deref().unwrap_or("").as_bytes()));
                 acc = fnv_fold(acc, u64::from(t.is_detached()));
             }
             for s in &o.orchestrations {
@@ -433,7 +432,6 @@ impl<'a> BoardView<'a> {
             }
             for r in &o.orchestrators {
                 acc = fnv_fold(acc, r.epic_id.0 as u64);
-                acc = fnv_fold(acc, fnv_bytes(r.host.as_bytes()));
             }
             for i in &o.open_items {
                 acc = fnv_fold(

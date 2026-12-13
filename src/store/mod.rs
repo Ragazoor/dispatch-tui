@@ -2132,8 +2132,8 @@ impl Store {
             .expect("the claim");
     }
 
-    /// Write a refresh request for `epic` as another host of this handle's owner
-    /// would, for a test about serving one (`store-split.allium:
+    /// Write a refresh request for `epic` whose row names `requester`, as an
+    /// old row does, for a test about serving one (`store-split.allium:
     /// RequestFeedRefresh`). Only an in-memory handle has one.
     #[cfg(any(test, feature = "test-support"))]
     #[expect(
@@ -2156,11 +2156,12 @@ impl Store {
             .expect("requesting a refresh")
             .applied()
             .expect("the refresh request");
+        memory.stamp_feed_request_host(epic, requester);
     }
 
-    /// Switch `epic`'s orchestrator on with a row that names `host`, another
-    /// host, with the default settings: for a test that no read compares the
-    /// host (`orchestrators.allium`, O3). Only an in-memory handle has one.
+    /// Switch `epic`'s orchestrator on with a row that names `host`, as an old
+    /// row does, with the default settings: for a test that no read compares
+    /// the host (`orchestrators.allium`, O3). Only an in-memory handle has one.
     #[cfg(any(test, feature = "test-support"))]
     #[expect(
         clippy::expect_used,
@@ -2182,6 +2183,7 @@ impl Store {
             .expect("switching on")
             .applied()
             .expect("the switch");
+        memory.stamp_switch_host(epic, host);
     }
 
     /// [`DispatchRequestStore::give_agent`] without the trait in scope.

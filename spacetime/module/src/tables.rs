@@ -900,7 +900,8 @@ pub struct HostOrchestration {
     #[index(btree)]
     pub epic_id: i64,
     /// Kept column: old rows hold a host id, new rows `""`. Written, never
-    /// compared.
+    /// compared, except on old rows by the one-time second-machine cleanup
+    /// (`leftovers.rs`).
     pub host: String,
     pub start_rule: String,
     /// 0 follows the default limit.
@@ -921,7 +922,8 @@ pub struct Orchestrator {
     #[index(btree)]
     pub epic_id: i64,
     /// Kept column: old rows hold a host id, new rows `""`. Written, never
-    /// compared.
+    /// compared, except on old rows by the one-time second-machine cleanup
+    /// (`leftovers.rs`).
     pub host: String,
     /// Unique across this table, and no agent row holds it either
     /// (`OrchestratorNamesAreUnique`).
@@ -979,7 +981,8 @@ pub struct BoardOrchestrator {
     #[auto_inc]
     pub id: i64,
     /// Kept column: old rows hold a host id, new rows `""`. Written, never
-    /// compared. Ensuring inserts no row while one exists,
+    /// compared, except on old rows by the one-time second-machine cleanup
+    /// (`leftovers.rs`). Ensuring inserts no row while one exists,
     /// and every read takes the lowest id (`core.allium:
     /// ExactlyOneBoardOrchestrator`).
     #[unique]
@@ -1030,7 +1033,8 @@ pub struct EpicNote {
     pub done: bool,
     pub written_at: String,
     /// Kept column: old rows hold a host id, new rows `""`. Written, never
-    /// compared.
+    /// compared, except on old rows by the one-time second-machine cleanup
+    /// (`leftovers.rs`).
     #[default("")]
     pub host: String,
 }

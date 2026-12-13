@@ -128,6 +128,28 @@ impl MemoryReducerCaller {
         Ok(ReducerOutcome::Applied(vec![]))
     }
 
+    /// Stamp `host` on `epic`'s switch row, as an old row holds: a fixture's
+    /// way to give the store a row that names a host, which no reducer writes
+    /// now.
+    pub fn stamp_switch_host(&self, epic: EpicId, host: &str) {
+        let mut tables = self.lock();
+        let rows: Vec<_> = tables
+            .epic_orchestrations
+            .values()
+            .filter(|r| r.epic_id == epic.0)
+            .cloned()
+            .collect();
+        for row in rows {
+            self.write_orchestration(
+                &mut tables,
+                module::HostOrchestration {
+                    host: host.to_string(),
+                    ..row
+                },
+            );
+        }
+    }
+
     fn write_orchestration(&self, tables: &mut Tables, row: module::HostOrchestration) {
         tables.epic_orchestrations.insert(row.id, row.clone());
         self.rows.upsert_epic_orchestration(&row.mirror());

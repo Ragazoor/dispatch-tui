@@ -418,9 +418,9 @@ impl App {
     /// Poll PR status for review tasks with open PRs, throttled per task by
     /// `PR_POLL_INTERVAL`. Records the poll timestamp for each task queried.
     ///
-    /// A HOST-LESS task (`task.host = None` — see
-    /// feeds.allium: `UpsertFeedTasks` for where those come from) is
-    /// routed through `CheckStatusIfOwned` instead of
+    /// A HOST-LESS task (`task.host = None`: every task written since the
+    /// store stopped stamping a host, and feed-upserted ones) is routed
+    /// through `CheckStatusIfOwned` instead of
     /// `CheckStatus`: this sync tick has no way to read `core/PollOwner`
     /// (that lives behind the async subscription), so the claim-or-check
     /// decision is deferred to the command's execution

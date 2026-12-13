@@ -31,6 +31,28 @@ fn find_feed(tables: &Tables, id: i64) -> Result<module::FeedRequest, String> {
 }
 
 impl MemoryReducerCaller {
+    /// Stamp `host` on every feed request row of `epic`, as an old row
+    /// holds: a fixture's way to give the store a row that names a host, which
+    /// no reducer writes now.
+    pub fn stamp_feed_request_host(&self, epic: EpicId, host: &str) {
+        let mut tables = self.lock();
+        let rows: Vec<_> = tables
+            .feed_requests
+            .values()
+            .filter(|r| r.epic_id == epic.0)
+            .cloned()
+            .collect();
+        for row in rows {
+            self.write_feed_request(
+                &mut tables,
+                module::FeedRequest {
+                    host: host.to_string(),
+                    ..row
+                },
+            );
+        }
+    }
+
     fn write_feed_request(&self, tables: &mut Tables, mut row: module::FeedRequest) -> i64 {
         let id = Self::assign_id(row.id, &mut tables.next_feed_request_id);
         row.id = id;
