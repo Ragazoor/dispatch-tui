@@ -10,18 +10,15 @@ const OTHER: &str = "host-b";
 /// neither a clock stamp nor the name, which each side picks from its own
 /// clock.
 fn board_of(rows: &SharedRows) -> Option<(String, bool, bool, bool, bool)> {
-    rows.board_orchestrators()
-        .into_iter()
-        .min_by_key(|b| b.id)
-        .map(|b| {
-            (
-                b.tmux_window.is_empty().to_string(),
-                b.restarted_once,
-                b.session_died,
-                b.operator_opened,
-                b.last_turn_at.is_empty(),
-            )
-        })
+    rows.board_orchestrator().map(|b| {
+        (
+            b.tmux_window.is_empty().to_string(),
+            b.restarted_once,
+            b.session_died,
+            b.operator_opened,
+            b.last_turn_at.is_empty(),
+        )
+    })
 }
 
 fn log_of(rows: &SharedRows) -> Vec<(String, String)> {
@@ -40,9 +37,7 @@ fn own_items(rows: &SharedRows) -> Vec<(String, bool)> {
 }
 
 fn name_of(rows: &SharedRows) -> String {
-    rows.board_orchestrators()
-        .into_iter()
-        .min_by_key(|b| b.id)
+    rows.board_orchestrator()
         .map(|b| b.name)
         .expect("a board orchestrator")
 }

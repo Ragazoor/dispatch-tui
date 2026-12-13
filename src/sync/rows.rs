@@ -1011,6 +1011,12 @@ impl SharedRows {
         self.read(|rows| rows.board_orchestrators.values().cloned().collect())
     }
 
+    /// The board orchestrator: the lowest-id row, whatever its host
+    /// (`core.allium: ExactlyOneBoardOrchestrator`).
+    pub fn board_orchestrator(&self) -> Option<bindings::BoardOrchestrator> {
+        self.read(|rows| rows.board_orchestrators.values().next().cloned())
+    }
+
     pub fn upsert_board_log_entry(&self, row: &bindings::BoardLogEntry) {
         self.upsert_raw(
             row_kind::BOARD_LOG_ENTRY,
@@ -1726,11 +1732,7 @@ impl SharedRows {
                 return None;
             }
             let orchestrations: Vec<_> = rows.epic_orchestrations.values().cloned().collect();
-            let board = rows
-                .board_orchestrators
-                .values()
-                .min_by_key(|b| b.id)
-                .cloned();
+            let board = rows.board_orchestrators.values().next().cloned();
             let orchestrated =
                 !orchestrations.is_empty() || !rows.orchestrators.is_empty() || board.is_some();
             let mut tick = OrchestratorTickRows {

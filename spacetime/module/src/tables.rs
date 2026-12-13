@@ -977,8 +977,9 @@ pub struct BoardOrchestrator {
     #[primary_key]
     #[auto_inc]
     pub id: i64,
-    /// Written, never compared. With `""` in every new row, the unique
-    /// index keeps the store to one board orchestrator.
+    /// Written, never compared. Ensuring inserts no row while one exists,
+    /// and every read takes the lowest id (`core.allium:
+    /// ExactlyOneBoardOrchestrator`).
     #[unique]
     pub host: String,
     /// No agent, orchestrator or other board orchestrator holds it

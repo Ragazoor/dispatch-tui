@@ -72,12 +72,7 @@ impl crate::store::BoardReads for Store {
             log: decoded(newest, decode::orchestrator_log_entry),
             ready_marks: decoded(self.rows.ready_marks(), decode::ready_mark),
             board_orchestrator: decoded(
-                self.rows
-                    .board_orchestrators()
-                    .into_iter()
-                    .min_by_key(|b| b.id)
-                    .into_iter()
-                    .collect(),
+                self.rows.board_orchestrator().into_iter().collect(),
                 decode::board_orchestrator,
             )
             .pop(),

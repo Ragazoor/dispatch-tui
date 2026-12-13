@@ -123,12 +123,7 @@ impl super::super::OrchestratorStore for Store {
     }
 
     async fn board_orchestrator(&self) -> Result<Option<BoardOrchestrator>> {
-        let Some(row) = self
-            .rows
-            .board_orchestrators()
-            .into_iter()
-            .min_by_key(|b| b.id)
-        else {
+        let Some(row) = self.rows.board_orchestrator() else {
             return Ok(None);
         };
         crate::sync::decode::board_orchestrator(&row)

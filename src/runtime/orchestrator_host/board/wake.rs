@@ -77,13 +77,8 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
         .filter_map(|t| t.epic_id.map(|e| (e, t.id)))
         .filter(|(e, _)| crate::models::is_candidate(*e, &switched, hidden, &s.epics))
         .collect();
-    let board = crate::models::OrchestrationBoard {
-        orchestrations: s.orchestrations.to_vec(),
-        orchestrators: s.orchestrators.clone(),
-        open_items: s.items.iter().filter(|i| i.is_open()).cloned().collect(),
-        ..Default::default()
-    };
-    let slots = crate::models::slots_taken(&board, &s.epics, &s.tasks, &|e| hidden.contains(&e));
+    let open: Vec<_> = s.items.iter().filter(|i| i.is_open()).cloned().collect();
+    let slots = slots_in(s, &open, hidden);
     let working_again = s
         .items
         .iter()

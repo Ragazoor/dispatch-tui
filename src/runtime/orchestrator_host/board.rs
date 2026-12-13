@@ -48,17 +48,11 @@ pub(super) fn board_has_work(
     if snapshot.items.iter().any(|i| i.is_open()) {
         return true;
     }
-    let open: Vec<crate::models::WaitingItem> = snapshot
-        .items
-        .iter()
-        .filter(|i| i.is_open())
-        .cloned()
-        .collect();
     let live_or_wanted = snapshot.orchestrators.iter().any(|o| {
         let subtree =
             crate::models::epics::subtree_tasks(o.epic_id, &snapshot.epics, &snapshot.tasks);
         let state =
-            crate::models::orchestrator_state(o, &subtree, &open, hidden.contains(&o.epic_id));
+            crate::models::orchestrator_state(o, &subtree, &[], hidden.contains(&o.epic_id));
         matches!(state, "working" | "idle" | "down")
     });
     if live_or_wanted {
