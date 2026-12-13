@@ -43,6 +43,11 @@
 -- domain model and stays in core.allium; the rules that create it and change
 -- it live here, in the spec that owns that behaviour.
 --
+-- ADR 0007 (docs/adr/0007-one-database-one-user-one-machine.md) decides that
+-- dispatch assumes one machine. Epic 69750 removes the machine identity and
+-- the label (its step 10) and keeps the user identity; until then this file
+-- describes the code as it is.
+--
 -- NO RULE HERE READS OR WRITES ANOTHER MACHINE'S ROW, and that is the line to
 -- keep. Hosts is a registry — a shared store puts your colleague's laptop
 -- and your own desktop in it — but every rule below resolves the LOCAL row and

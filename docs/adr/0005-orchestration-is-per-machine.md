@@ -2,8 +2,10 @@
 
 ## Status
 
-Accepted, 2026-12-11 (task 99973, sefu; decision O20 in
-`docs/specs/orchestrators.allium`).
+Superseded by [ADR 0007](0007-one-database-one-user-one-machine.md)
+(2026-12-13): dispatch assumes one machine, so an epic has one switch and one
+orchestrator again. Accepted 2026-12-11 (task 99973, sefu; decision O20 in
+`docs/specs/orchestrators.allium`); the text below is kept as it was.
 
 ## Context
 

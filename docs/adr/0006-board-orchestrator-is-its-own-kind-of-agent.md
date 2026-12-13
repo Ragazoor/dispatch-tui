@@ -4,6 +4,13 @@
 
 Accepted, 2026-12-11. Settled with the operator.
 
+Amended by [ADR 0007](0007-one-database-one-user-one-machine.md)
+(2026-12-13): dispatch assumes one machine, so there is exactly one board
+orchestrator, not one per machine. The last consequence below no longer
+holds: with one machine there is no other machine's switch to protect. The
+text below is kept as it was until epic 69750 restates
+`docs/specs/board-orchestrator.allium`.
+
 ## Context
 
 The operator runs one orchestrator per epic and answers waiting items in up
