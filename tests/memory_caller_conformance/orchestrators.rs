@@ -1428,10 +1428,7 @@ fn memory_caller_keeps_an_ongoing_epic_open_like_the_real_module() {
             .with_sender(accepted.identity.clone())
             .with_identity_rules();
         connector
-            .subscribe(&SubscriptionRequest::new(
-                accepted.identity.clone(),
-                "host-a",
-            ))
+            .subscribe(&SubscriptionRequest::new(accepted.identity.clone()))
             .await
             .unwrap_or_else(|e| panic!("subscribe: {e}"));
         let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
