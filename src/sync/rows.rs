@@ -2012,7 +2012,7 @@ impl SharedRows {
 
     /// The verify command stored on the lowest-id `repo_paths` row of `path`,
     /// the row the module's `set_verify_command` acts through
-    /// (`config.rs::row_of_path`). An error when that row is one the board
+    /// (`spacetime/module/src/config.rs::row_of_path`). An error when that row is one the board
     /// cannot decode.
     pub fn verify_command(&self, path: &str) -> anyhow::Result<Option<String>> {
         self.read(|rows| {
