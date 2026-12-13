@@ -10,6 +10,9 @@ use dispatch_spacetime_module::*;
 use spacetimedb::Table;
 
 const HOST: &str = "host-a";
+/// A host a call names other than the one the rows were written under
+/// (`core.allium: ExactlyOneBoardOrchestrator`).
+const OTHER: &str = "host-b";
 
 fn setup() -> Store {
     let store = Store::new();
@@ -21,14 +24,28 @@ fn setup() -> Store {
 }
 
 fn switch_on(store: &Store, epic: i64, reason: &str, limit_full: bool) -> Result<(), String> {
+    switch_on_as(store, HOST, epic, reason, limit_full)
+}
+
+fn switch_on_as(
+    store: &Store,
+    host: &str,
+    epic: i64,
+    reason: &str,
+    limit_full: bool,
+) -> Result<(), String> {
     store.call("alice", |ctx| {
-        board_switch_orchestrator_on(ctx, epic, HOST.into(), reason.into(), limit_full)
+        board_switch_orchestrator_on(ctx, epic, host.into(), reason.into(), limit_full)
     })
 }
 
 fn switch_off(store: &Store, epic: i64, restructure: bool) -> Result<(), String> {
+    switch_off_as(store, HOST, epic, restructure)
+}
+
+fn switch_off_as(store: &Store, host: &str, epic: i64, restructure: bool) -> Result<(), String> {
     store.call("alice", |ctx| {
-        board_switch_orchestrator_off(ctx, epic, HOST.into(), restructure, "tidy up".into())
+        board_switch_orchestrator_off(ctx, epic, host.into(), restructure, "tidy up".into())
     })
 }
 
@@ -180,6 +197,19 @@ fn a_full_limit_raises_one_limit_full_item_per_epic_naming_it() {
     assert_eq!(own_items(&store).len(), 2);
 }
 
+/// `has_open_own_item(about)` compares no host: a limit-full item raised
+/// under one host stops a second one raised under another.
+#[test]
+fn a_limit_full_item_is_raised_once_whatever_host_the_call_names() {
+    let store = setup();
+    let epic = store.create_epic("alice", "Payments");
+
+    switch_on_as(&store, OTHER, epic, "ready", true).expect("raise");
+    switch_on_as(&store, HOST, epic, "ready", true).expect("raise again");
+
+    assert_eq!(own_items(&store).len(), 1, "{:?}", own_items(&store));
+}
+
 #[test]
 fn an_unfinished_epic_goes_off_only_as_a_restructuring_move() {
     let store = setup();
@@ -233,6 +263,55 @@ fn a_finished_epic_with_no_summary_goes_to_the_operator() {
     let options = items[0].options.clone().expect("options");
     assert!(options[0].recommended && options[0].label == "Leave it on");
     assert_eq!(options[1].label, "I will switch it off");
+}
+
+/// B9: any open item of the epic stops the switch-off, whatever host the
+/// item and the call name; the summary and the live check compare no host
+/// either.
+#[test]
+fn an_open_item_under_any_host_stops_the_switch_off() {
+    let store = setup();
+    let (epic, o) = orchestrated(&store, "E");
+    let task = store.create("alice", epic_task("t", epic, "backlog"));
+    store
+        .call("alice", |ctx| {
+            raise_waiting_item(
+                ctx,
+                o.name.clone(),
+                task,
+                "which path?".into(),
+                "read the code".into(),
+                vec![
+                    WaitingItemOption { label: "a".into(), leads_to: "a".into(), recommended: true },
+                    WaitingItemOption { label: "b".into(), leads_to: "b".into(), recommended: false },
+                ],
+            )
+        })
+        .expect("raise");
+
+    switch_off_as(&store, OTHER, epic, true).expect("raise own item");
+    assert!(switched(&store, epic));
+    assert_eq!(own_items(&store).len(), 1);
+}
+
+/// A summary logged under the orchestrator's host lets a switch-off that
+/// names another host through, and a running orchestrator stops it.
+#[test]
+fn a_finished_epics_summary_counts_whatever_host_the_call_names() {
+    let store = setup();
+    let (epic, o) = orchestrated(&store, "E");
+    start(&store, o.id).unwrap();
+    finish(&store, epic);
+
+    let why = switch_off_as(&store, OTHER, epic, false).unwrap_err();
+    assert!(why.contains("wait for its closing summary"), "{why}");
+
+    store.advance_secs(1);
+    store
+        .call("alice", |ctx| record_orchestrator_summary(ctx, o.name.clone(), "all done".into()))
+        .expect("summary");
+    switch_off_as(&store, OTHER, epic, false).expect("switch off");
+    assert!(!switched(&store, epic));
 }
 
 #[test]

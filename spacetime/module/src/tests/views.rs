@@ -826,10 +826,15 @@ fn no_second_board_orchestrator_is_created_whatever_the_host() {
     };
     assert_eq!(check_ensure_board_orchestrator(&store, "old-id", 0), Ok(None));
     assert_eq!(check_ensure_board_orchestrator(&store, "new-id", 0), Ok(None));
+    assert_eq!(check_ensure_board_orchestrator(&store, "", 0), Ok(None));
     let first = check_ensure_board_orchestrator(&Store::default(), "new-id", 0)
         .unwrap()
         .expect("the first row");
     assert_eq!(first.host, "new-id");
+    let blank = check_ensure_board_orchestrator(&Store::default(), "", 0)
+        .unwrap()
+        .expect("a row under a blank host");
+    assert_eq!(blank.host, "");
 }
 
 /// B31's down item is told apart from the other own items by its fixed text

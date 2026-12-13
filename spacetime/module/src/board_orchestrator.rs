@@ -59,7 +59,6 @@ pub fn check_ensure_board_orchestrator(
     host: &str,
     seed: u64,
 ) -> Result<Option<BoardOrchestrator>, String> {
-    check_host(host)?;
     if r.board_orchestrator().is_some() {
         return Ok(None);
     }
