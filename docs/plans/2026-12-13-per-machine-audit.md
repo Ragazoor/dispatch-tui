@@ -137,6 +137,8 @@ memberships, epic_orchestrations.
 
 - 2026-12-13 (item #189): task and epic fields stay overview, and learning retrievals stay shared. No task for either.
 - 2026-12-13 (item #188): tagging a row with its host and having the board hide other machines' rows is enough, as O20 does. No task for store-side filtering. Every per-machine move below follows that pattern.
+- 2026-12-13 (item #187): only unseen marks move per machine; bookmarks and work packages stay per person. Task: yamini (#99995).
+- 2026-12-13 (item #186): the orchestrator model moves onto the per-machine switch, task ahiga (#99997); usage events record their machine, task yosef (#99996).
 
 ## Candidates for a per-machine move
 
