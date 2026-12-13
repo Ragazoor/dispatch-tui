@@ -763,9 +763,7 @@ pub fn request_wrap_up(
     host: String,
     action: String,
 ) -> Result<(), String> {
-    if host.is_empty() {
-        return Err("a wrap-up request must name the requesting host".into());
-    }
+    require_named_host(&host)?;
     validate_wrap_up_action(&action)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {
         return Err(format!("task {task_id} no longer exists"));

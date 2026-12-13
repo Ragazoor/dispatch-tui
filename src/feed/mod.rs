@@ -397,7 +397,7 @@ impl FeedRunner {
         }
     }
 
-    /// Serve the feed requests other hosts wrote for this one: a refresh runs
+    /// Serve the open feed requests for this board: a refresh runs
     /// one cycle for the epic, a teardown releases a removed task's worktree
     /// and window. Rows are served once per process; a row left `running` by a
     /// board that died is served again by the next one.

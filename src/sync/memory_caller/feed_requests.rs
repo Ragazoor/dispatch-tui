@@ -62,6 +62,7 @@ impl MemoryReducerCaller {
     }
 
     fn request_feed_refresh_body(&self, epic_id: i64, host: &str) -> Result<(), String> {
+        module::require_named_host(host)?;
         let mut tables = self.lock();
         let epic = tables.epics.get(&epic_id).cloned();
         let owner_row = tables
@@ -69,14 +70,12 @@ impl MemoryReducerCaller {
             .values()
             .find(|p| p.scope == "epic" && p.scope_id == epic_id)
             .cloned();
-        let requested_for_epic = tables.feed_requests.values().any(|r| {
-            r.kind == module::FEED_REQUEST_REFRESH
-                && r.epic_id == epic_id
-                && r.state == module::FEED_REQUESTED
-        });
+        let requested_for_epic = tables
+            .feed_requests
+            .values()
+            .any(|r| module::is_requested_refresh_of(r, epic_id));
         let decision = module::decide_feed_refresh(epic.as_ref(), requested_for_epic)?;
         if decision == module::RefreshDecision::Write {
-            module::require_named_host(host)?;
             self.prune_feed_requests(&mut tables);
             let for_host = owner_row.map_or_else(|| host.to_string(), |p| p.host);
             let row = module::new_refresh_request(epic_id, &for_host, &self.sender, &self.now());

@@ -220,9 +220,7 @@ impl MemoryReducerCaller {
         mode: &str,
         actor: &str,
     ) -> Result<Vec<i64>, String> {
-        if requester.is_empty() {
-            return Err("a dispatch request must name the requesting host".into());
-        }
+        module::require_named_host(requester)?;
         module::validate_actor(&*tables, actor)?;
         module::validate_dispatch_origin(origin)?;
         let Some(row) = tables.tasks.get(&task_id).cloned() else {

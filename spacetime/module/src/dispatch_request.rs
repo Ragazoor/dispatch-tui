@@ -304,11 +304,10 @@ pub fn validate_host_registration(
     Ok(())
 }
 
-/// A claim or a report names the board that sends it. No rule reads the name
-/// any more; it goes with the host arguments (`store-split.allium`).
+/// A request, a claim or a report names the board that sends it.
 pub fn require_named_host(host: &str) -> Result<(), String> {
     if host.trim().is_empty() {
-        return Err("a claim or a report must name its host".into());
+        return Err("a request, a claim or a report must name its host".into());
     }
     Ok(())
 }
@@ -640,9 +639,7 @@ pub fn request_dispatch(
     mode: String,
     actor: String,
 ) -> Result<(), String> {
-    if requester.is_empty() {
-        return Err("a dispatch request must name the requesting host".into());
-    }
+    require_named_host(&requester)?;
     validate_actor(ctx, &actor)?;
     validate_dispatch_origin(&origin)?;
     let Some(task) = ctx.db.tasks().id().find(task_id) else {

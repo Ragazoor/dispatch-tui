@@ -276,6 +276,12 @@ pub(crate) fn prune_feed_requests(ctx: &ReducerContext) {
     }
 }
 
+/// A refresh of `epic_id` still waiting for its board
+/// (`OneRequestedRefreshRequestPerEpic`).
+pub fn is_requested_refresh_of(row: &FeedRequest, epic_id: i64) -> bool {
+    row.kind == FEED_REQUEST_REFRESH && row.epic_id == epic_id && row.state == FEED_REQUESTED
+}
+
 /// `RequestFeedRefresh`: ask for one feed cycle of the epic. The row is for the
 /// epic's poll owner when it has one, else for the asking host.
 #[spacetimedb::reducer]
@@ -284,6 +290,7 @@ pub fn request_feed_refresh(
     epic_id: i64,
     host: String,
 ) -> Result<(), String> {
+    require_named_host(&host)?;
     let epic = ctx.db.epics().id().find(epic_id);
     let owner_row = ctx
         .db
@@ -291,12 +298,13 @@ pub fn request_feed_refresh(
         .scope_id()
         .filter(&epic_id)
         .find(|p| p.scope == POLL_SCOPE_EPIC);
-    let requested_for_epic = ctx.db.feed_requests().iter().any(|r| {
-        r.kind == FEED_REQUEST_REFRESH && r.epic_id == epic_id && r.state == FEED_REQUESTED
-    });
+    let requested_for_epic = ctx
+        .db
+        .feed_requests()
+        .iter()
+        .any(|r| is_requested_refresh_of(&r, epic_id));
     let decision = decide_feed_refresh(epic.as_ref(), requested_for_epic)?;
     if decision == RefreshDecision::Write {
-        require_named_host(&host)?;
         prune_feed_requests(ctx);
         let for_host = owner_row.map_or(host, |p| p.host);
         ctx.db.feed_requests().insert(new_refresh_request(

@@ -88,9 +88,7 @@ impl MemoryReducerCaller {
         host: &str,
         action: &str,
     ) -> Result<Vec<i64>, String> {
-        if host.is_empty() {
-            return Err("a wrap-up request must name the requesting host".into());
-        }
+        module::require_named_host(host)?;
         let mut tables = self.lock();
         module::validate_wrap_up_action(action)?;
         let Some(task) = tables.tasks.get(&task_id).cloned() else {
