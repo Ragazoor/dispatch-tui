@@ -1705,7 +1705,7 @@ rule WakeTheOrchestrator {
     @guidance
         -- HOST-SIDE. Only the board that holds the orchestrator's window
         -- wakes it. On each tick it compares the subtree with what it saw at
-        -- its last tick: the tasks, their status, sub-status, host and ready
+        -- its last tick: the tasks, their status, sub-status and ready
         -- mark, the epic's resolved items and the failed requests the
         -- orchestrator asked for (orchestrators.allium:
         -- started_by_orchestrator). wake_events(o) is what changed, in the
