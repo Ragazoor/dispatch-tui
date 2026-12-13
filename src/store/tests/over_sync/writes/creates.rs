@@ -426,6 +426,7 @@ async fn an_epic_born_with_feed_fields_is_one_write() {
                 feed_command: Some("gh api x"),
                 feed_interval_secs: Some(300),
                 orchestrator_model: None,
+                ongoing: false,
             },
         )
         .await

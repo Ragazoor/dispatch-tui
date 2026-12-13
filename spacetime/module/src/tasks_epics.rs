@@ -369,6 +369,7 @@ impl EpicPatch {
             feed_append_only,
             completed_at,
             orchestrator_model,
+            ongoing,
         } = self;
         title.is_none()
             && description.is_none()
@@ -384,6 +385,7 @@ impl EpicPatch {
             && feed_append_only.is_none()
             && completed_at.is_none()
             && orchestrator_model.is_none()
+            && ongoing.is_none()
     }
 }
 
@@ -406,6 +408,7 @@ pub struct EpicPatch {
     /// A model alias sets it, `""` clears it (`epics.allium:
     /// UpdateEpicViaMcp`).
     pub orchestrator_model: Patch<String>,
+    pub ongoing: Patch<bool>,
 }
 
 /// Apply a task patch. Extracted from the reducer so it is testable without a
@@ -474,6 +477,7 @@ pub fn apply_epic_patch(row: &mut Epic, patch: EpicPatch) {
         feed_append_only,
         completed_at,
         orchestrator_model,
+        ongoing,
     );
 }
 
@@ -1043,6 +1047,7 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
     let prior_status = row.status.clone();
     let was_child_of = row.parent_epic_id;
     let caller_named_a_completion = patch.completed_at.is_some();
+    let names_status = patch.status.is_some();
 
     // A real change of the command makes the caller its setter
     // (`FeedCommandAuthority`); setting the value it already has is not one.
@@ -1053,6 +1058,7 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
 
     let before = row.clone();
     apply_epic_patch(&mut row, patch);
+    let ongoing_changed = settle_ongoing_change(&before, &mut row, names_status);
     // Before any write, so a refusal leaves the epic as it was.
     if epic_uniqueness_inputs_changed(&before, &row) {
         check_epic_unique_among(&row, &ctx.epics_under(row.parent_epic_id))?;
@@ -1071,14 +1077,27 @@ fn patch_epic_row(ctx: &ReducerContext, mut row: Epic, patch: EpicPatch) -> Resu
         switch_off_on_reparent(ctx, id, child_of)?;
     }
 
-    // The parent chain, never the epic itself: its children did not change,
-    // and a status the caller set by hand stands (`epics.allium:
-    // RecalculateEpicStatus`, `MoveEpicForward`, `MoveEpicBackward`).
-    recalculate_epic_chain(ctx, child_of);
+    // The parent chain, and the epic itself only when its `ongoing` moved:
+    // otherwise its children did not change, and a status the caller set by
+    // hand stands (`epics.allium: RecalculateEpicStatus`, `MoveEpicForward`,
+    // `UpdateEpicViaMcp`).
+    recalculate_epic_chain(ctx, if ongoing_changed { id } else { child_of });
     if was_child_of != child_of {
         recalculate_epic_chain(ctx, was_child_of);
     }
     Ok(())
+}
+
+/// `epics.allium: UpdateEpicViaMcp`'s ongoing clause, after the patch is
+/// applied: whether `ongoing` moved, and a done epic just marked ongoing,
+/// by a patch that names no status, goes back to backlog. A moved flag
+/// recalculates the epic itself.
+pub fn settle_ongoing_change(before: &Epic, row: &mut Epic, names_status: bool) -> bool {
+    let moved = before.ongoing != row.ongoing;
+    if moved && row.ongoing && !names_status && row.status == DONE {
+        row.status = BACKLOG.into();
+    }
+    moved
 }
 
 /// Delete an epic, its sub-epics and their tasks.
@@ -1360,7 +1379,7 @@ pub(crate) fn recalculate_one(ctx: &ReducerContext, epic: &Epic) {
         )
         .collect();
 
-    if let Some(target) = derive_epic_status(&epic.status, &children) {
+    if let Some(target) = derive_epic_status(&epic.status, epic.ongoing, &children) {
         let completed_at = if stamps_completion(&epic.status, target) {
             now(ctx)
         } else {
@@ -1375,6 +1394,12 @@ pub(crate) fn recalculate_one(ctx: &ReducerContext, epic: &Epic) {
             updated_at: now(ctx),
             ..epic.clone()
         });
+    }
+    let Some(now_row) = ctx.db.epics().id().find(epic.id) else {
+        return;
+    };
+    if let Some(raised) = crate::orchestrator_memory::check_next_step_item(ctx, &now_row, &children) {
+        crate::orchestrator_memory::insert_raised(ctx, raised);
     }
 }
 

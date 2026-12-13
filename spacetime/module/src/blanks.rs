@@ -85,6 +85,7 @@ pub fn blank_epic() -> Epic {
         visibility: VISIBILITY_PUBLIC.into(),
         feed_command_set_by: String::new(),
         orchestrator_model: String::new(),
+        ongoing: false,
     }
 }
 

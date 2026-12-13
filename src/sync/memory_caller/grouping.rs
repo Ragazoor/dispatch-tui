@@ -224,6 +224,7 @@ impl MemoryReducerCaller {
             feed_append_only: None,
             completed_at: None,
             orchestrator_model: None,
+            ongoing: None,
         };
         let dry = self.patch_epic_row(id, patch(), true)?;
         if matches!(dry, ReducerOutcome::Refused(_)) {

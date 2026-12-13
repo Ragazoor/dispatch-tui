@@ -43,6 +43,8 @@ pub struct Epic {
     pub origin: EpicOrigin,
     /// `orchestrators.allium: OrchestratorLaunchesOnItsEpicsModel`.
     pub orchestrator_model: Option<crate::models::TaskModel>,
+    /// `core.allium: Epic.ongoing`.
+    pub ongoing: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

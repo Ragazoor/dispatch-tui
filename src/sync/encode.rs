@@ -329,6 +329,7 @@ pub fn create_epic_row(
         None,
         None,
         None,
+        false,
         created_by,
         now,
     )
@@ -353,6 +354,7 @@ pub fn create_epic_row_with(
     feed_command: Option<&str>,
     feed_interval_secs: Option<i64>,
     orchestrator_model: Option<crate::models::TaskModel>,
+    ongoing: bool,
     created_by: &str,
     now: &str,
 ) -> bindings::Epic {
@@ -386,6 +388,7 @@ pub fn create_epic_row_with(
         orchestrator_model: orchestrator_model
             .map(|m| m.as_str().to_string())
             .unwrap_or_default(),
+        ongoing,
     }
 }
 
@@ -434,6 +437,7 @@ pub fn epic_patch(patch: &crate::models::EpicPatch<'_>) -> bindings::EpicPatch {
             |m| m.as_str().to_string(),
             String::new(),
         ),
+        ongoing: patch.ongoing,
     }
 }
 

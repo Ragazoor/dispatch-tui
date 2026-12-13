@@ -30,6 +30,8 @@ pub(super) struct CreateEpicArgs {
     pub(super) parent_epic_id: Option<EpicId>,
     #[serde(default)]
     pub(super) orchestrator_model: Option<TaskModel>,
+    #[serde(default)]
+    pub(super) ongoing: bool,
 }
 
 #[derive(Deserialize)]
@@ -84,6 +86,8 @@ pub(super) struct UpdateEpicArgs {
     pub(super) parent_epic_id: Option<Option<EpicId>>,
     #[serde(default, deserialize_with = "deserialize_nullable_model")]
     pub(super) orchestrator_model: Option<Option<TaskModel>>,
+    #[serde(default)]
+    pub(super) ongoing: Option<bool>,
     /// The orchestrator arguments (`UpdateEpicViaMcp`), which travel alone.
     #[serde(default)]
     pub(super) orchestrator: Option<bool>,
@@ -126,6 +130,7 @@ pub(super) async fn handle_epic_create(
             feed_command: None,
             feed_interval_secs: None,
             orchestrator_model: parsed.orchestrator_model,
+            ongoing: parsed.ongoing,
         })
         .await;
     let epic = match created {
@@ -498,6 +503,7 @@ fn epic_fields(parsed: &UpdateEpicArgs) -> UpdateEpicParams {
         feed_append_only: parsed.feed_append_only,
         parent_epic_id: parsed.parent_epic_id,
         orchestrator_model: parsed.orchestrator_model,
+        ongoing: parsed.ongoing,
     }
 }
 

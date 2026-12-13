@@ -224,6 +224,10 @@ pub struct Epic {
     /// a default.
     #[default("")]
     pub orchestrator_model: String,
+    /// `core.allium: Epic.ongoing`: its children running out does not make
+    /// it done (`derive_epic_status`). Appended last, with a default.
+    #[default(false)]
+    pub ongoing: bool,
 }
 
 /// DEAD TABLE, kept for the same reason `TaskShell` is: this store's

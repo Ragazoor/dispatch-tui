@@ -29,6 +29,7 @@ pub struct Epic {
     pub visibility: String,
     pub feed_command_set_by: String,
     pub orchestrator_model: String,
+    pub ongoing: bool,
 }
 
 impl __sdk::InModule for Epic {
@@ -61,6 +62,7 @@ pub struct EpicCols {
     pub visibility: __sdk::__query_builder::Col<Epic, String>,
     pub feed_command_set_by: __sdk::__query_builder::Col<Epic, String>,
     pub orchestrator_model: __sdk::__query_builder::Col<Epic, String>,
+    pub ongoing: __sdk::__query_builder::Col<Epic, bool>,
 }
 
 impl __sdk::__query_builder::HasCols for Epic {
@@ -92,6 +94,7 @@ impl __sdk::__query_builder::HasCols for Epic {
                 "feed_command_set_by",
             ),
             orchestrator_model: __sdk::__query_builder::Col::new(table_name, "orchestrator_model"),
+            ongoing: __sdk::__query_builder::Col::new(table_name, "ongoing"),
         }
     }
 }

@@ -58,6 +58,16 @@ pub const SESSION_DIED: &str = "session died";
 pub const DOWN_ABOUT: &str = "the orchestrator's session died twice in a row";
 pub const DOWN_TRIED: &str = "restarted it once";
 pub const DOWN_RECOMMENDATION: &str = "open its window, or start it again from the epic view";
+pub const NEXT_STEP_TRIED: &str = "its tasks are all done";
+pub const NEXT_STEP_RECOMMENDATION: &str = "name the next tasks, or clear ongoing to finish the epic";
+
+/// What the next-step item of `OngoingEpicAsksForTheNextStep` is about.
+pub fn next_step_about(epic: &Epic) -> String {
+    format!(
+        "epic {} ({}) is ongoing and has no open task: what is the next step?",
+        epic.id, epic.title
+    )
+}
 
 /// `core.allium: config.waiting_item_max_options`.
 pub const MAX_ITEM_OPTIONS: usize = 4;
@@ -427,6 +437,55 @@ pub fn check_orchestrator_down_item(
     )))
 }
 
+/// `OngoingEpicAsksForTheNextStep`: the item to raise for `epic`, whose
+/// children's statuses are `children`, or `None` when the epic is not an
+/// open ongoing one whose children are all done, no orchestrator covers it,
+/// or the covering epic already has an open epic-wide item.
+pub fn check_next_step_item(
+    r: &impl StoreReads,
+    epic: &Epic,
+    children: &[String],
+) -> Option<(WaitingItem, OrchestratorLogEntry)> {
+    let ran_out = !children.is_empty() && children.iter().all(|s| s == DONE);
+    if !epic.ongoing || epic.status == DONE || !ran_out {
+        return None;
+    }
+    let covering = crate::orchestration::covering_orchestration(r, epic.id)
+        .ok()
+        .flatten()?;
+    let open = r
+        .items_of_epic(covering.epic_id)
+        .iter()
+        .any(|i| i.task_id == 0 && i.resolved_at.is_empty());
+    if open {
+        return None;
+    }
+    let about = next_step_about(epic);
+    let item = WaitingItem {
+        id: 0,
+        epic_id: covering.epic_id,
+        host: String::new(),
+        task_id: 0,
+        about: about.clone(),
+        tried: NEXT_STEP_TRIED.to_string(),
+        recommendation: NEXT_STEP_RECOMMENDATION.to_string(),
+        raised_at: String::new(),
+        resolved_at: String::new(),
+        options: None,
+        answered_at: String::new(),
+        answer_option: 0,
+        answer_text: String::new(),
+        answered_by: String::new(),
+        answer_rule: String::new(),
+        notified_at: String::new(),
+    };
+    let entry = OrchestratorLogEntry {
+        question: about,
+        ..entry_of(covering.epic_id, LOG_PASSED_ON, 0, NEXT_STEP_RECOMMENDATION)
+    };
+    Some((item, entry))
+}
+
 /// `WaitingItemResolved`: the open item to resolve. `resolved_at` is left
 /// for the caller.
 pub fn check_resolve_waiting_item(r: &impl StoreReads, id: i64) -> Result<WaitingItem, String> {
@@ -606,7 +665,7 @@ pub(crate) fn insert_log_entry(ctx: &ReducerContext, entry: OrchestratorLogEntry
     });
 }
 
-fn insert_raised(ctx: &ReducerContext, (item, entry): (WaitingItem, OrchestratorLogEntry)) {
+pub(crate) fn insert_raised(ctx: &ReducerContext, (item, entry): (WaitingItem, OrchestratorLogEntry)) {
     let stamp = now(ctx);
     let notified_at = raise_notified_at(ctx, &stamp);
     ctx.db.waiting_items().insert(WaitingItem {

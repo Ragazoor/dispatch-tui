@@ -84,7 +84,11 @@ pub fn validate_status(kind: &str, id: i64, status: &str) -> Result<(), String> 
 ///
 /// `None` means no write. That is distinct from writing the same value back: a
 /// write stamps `updated_at`, and on the forward arm `completed_at` too.
-pub fn derive_epic_status(current: &str, children: &[String]) -> Option<&'static str> {
+pub fn derive_epic_status(
+    current: &str,
+    ongoing: bool,
+    children: &[String],
+) -> Option<&'static str> {
     // An unknown status anywhere is a refusal, not a guess. The realistic
     // producer is a board running a newer binary than this module, and both
     // guesses are wrong in a way nobody can see: treating it as done finishes
@@ -105,7 +109,7 @@ pub fn derive_epic_status(current: &str, children: &[String]) -> Option<&'static
         return None;
     }
     if children.iter().all(|s| s == DONE) {
-        return (current != DONE).then_some(DONE);
+        return (current != DONE && !ongoing).then_some(DONE);
     }
     // The regression: a done epic with an unfinished child is not done.
     if current == DONE {

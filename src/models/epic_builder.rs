@@ -33,6 +33,7 @@ impl EpicBuilder {
                 feed_role: FeedRole::None,
                 origin: EpicOrigin::Manual,
                 orchestrator_model: None,
+                ongoing: false,
                 created_at: now,
                 updated_at: now,
             },

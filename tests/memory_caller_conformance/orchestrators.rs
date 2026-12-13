@@ -1447,3 +1447,148 @@ fn memory_caller_edits_an_epic_in_one_call_like_the_real_module() {
         }
     });
 }
+
+/// `epics.allium: RecalculateEpicStatus`, `UpdateEpicViaMcp`'s ongoing
+/// clause and `orchestrators.allium: OngoingEpicAsksForTheNextStep`, on
+/// both sides alike: an ongoing epic stays open when its task finishes and
+/// asks for the next step once, clearing the flag finishes it, and setting it
+/// on a done epic reopens it and asks again.
+#[test]
+fn memory_caller_keeps_an_ongoing_epic_open_like_the_real_module() {
+    if !spacetime_available_or_skip() {
+        return;
+    }
+
+    let instance = Instance::published("memory-caller-ongoing-epics");
+
+    let rows_real = Arc::new(SharedRows::new());
+    let rows_mem = Arc::new(SharedRows::new());
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+
+    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+    runtime.block_on(async move {
+        let connector = Arc::new(SpacetimeSdkConnector::new(
+            instance.database(),
+            rows_real.clone(),
+        ));
+        let accepted = connector
+            .connect(&instance.host(), None)
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        let mem = MemoryReducerCaller::new(rows_mem.clone(), clock)
+            .with_sender(accepted.identity.clone())
+            .with_identity_rules();
+        connector
+            .subscribe(&SubscriptionRequest::new(
+                accepted.identity.clone(),
+                "host-a",
+            ))
+            .await
+            .unwrap_or_else(|e| panic!("subscribe: {e}"));
+        let real = SdkReducerCaller::new(connector, Arc::new(SettledIdentity::default()));
+        register_profiles(&real, &mem, &accepted.identity).await;
+        let identity = accepted.identity.clone();
+
+        let mut woken = rows_real.changed();
+        macro_rules! wait_for {
+            ($cond:expr) => {
+                tokio::time::timeout(Duration::from_secs(10), async {
+                    while !$cond {
+                        woken.changed().await.expect("subscription must deliver");
+                    }
+                })
+                .await
+                .unwrap_or_else(|_| panic!("real store never reached the expected state"))
+            };
+        }
+        macro_rules! both {
+            ($call:ident ( $($arg:expr),* )) => {{
+                let r = real.$call($($arg.clone()),*).await.unwrap();
+                let m = mem.$call($($arg.clone()),*).await.unwrap();
+                match (r, m) {
+                    (ReducerOutcome::Applied(r), ReducerOutcome::Applied(m)) => Ok((r, m)),
+                    (ReducerOutcome::Refused(r), ReducerOutcome::Refused(m)) => {
+                        assert_eq!(r, m, "both sides must refuse in the same words");
+                        Err(r)
+                    }
+                    other => panic!("the two sides disagree: {other:?}"),
+                }
+            }};
+        }
+        let same = |epic: EpicId| {
+            let (r, m) = (rows_real.epic(epic).unwrap(), rows_mem.epic(epic).unwrap());
+            assert_eq!((r.status, r.ongoing), (m.status, m.ongoing));
+            assert_eq!(memory_of(&rows_real, epic), memory_of(&rows_mem, epic));
+        };
+
+        let row = bindings::Epic {
+            title: "Hexed".into(),
+            created_by: identity.clone(),
+            ongoing: true,
+            ..blank_epic()
+        };
+        let epic = real.create_epic(row.clone()).await.unwrap();
+        mem.align_next_epic_id(epic.0);
+        assert_eq!(epic, mem.create_epic(row).await.unwrap());
+        wait_for!(rows_real.epic(epic).is_some());
+        let none_rule: Option<String> = None;
+        let none_max: Option<i64> = None;
+        both!(switch_orchestrator_on(epic, none_rule, none_max)).expect("switch on");
+        let task = create_task_both(
+            &real,
+            &mem,
+            &rows_real,
+            &rows_mem,
+            bindings::Task {
+                created_by: identity.clone(),
+                ..blank_task_in_epic(epic.0)
+            },
+        )
+        .await;
+
+        let done = bindings::TaskPatch {
+            status: Some("done".into()),
+            sub_status: Some("none".into()),
+            ..blank_task_patch()
+        };
+        let operator = "operator".to_string();
+        both!(patch_task(task, done, operator)).expect("finish the task");
+        wait_for!(rows_real
+            .waiting_items()
+            .iter()
+            .any(|i| i.epic_id == epic.0));
+        assert_eq!(rows_real.epic(epic).unwrap().status, TaskStatus::Backlog);
+        same(epic);
+
+        let set = |ongoing: bool| bindings::EpicPatch {
+            ongoing: Some(ongoing),
+            ..blank_epic_patch()
+        };
+        both!(patch_epic(epic, set(false))).expect("clear the flag");
+        wait_for!(rows_real
+            .epic(epic)
+            .is_some_and(|e| e.status == TaskStatus::Done));
+        same(epic);
+
+        let item = rows_real
+            .waiting_items()
+            .into_iter()
+            .find(|i| i.epic_id == epic.0)
+            .expect("the ask")
+            .id;
+        both!(resolve_waiting_item(item)).expect("resolve the ask");
+        both!(patch_epic(epic, set(true))).expect("set the flag again");
+        wait_for!(rows_real
+            .epic(epic)
+            .is_some_and(|e| e.status == TaskStatus::Backlog));
+        wait_for!(
+            rows_real
+                .waiting_items()
+                .iter()
+                .filter(|i| i.epic_id == epic.0 && i.resolved_at.is_empty())
+                .count()
+                == 1
+        );
+        same(epic);
+    });
+}

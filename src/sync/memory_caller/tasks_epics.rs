@@ -163,7 +163,7 @@ impl MemoryReducerCaller {
             )
             .collect();
 
-        if let Some(target) = module::derive_epic_status(&epic.status, &children) {
+        if let Some(target) = module::derive_epic_status(&epic.status, epic.ongoing, &children) {
             let completed_at = if module::stamps_completion(&epic.status, target) {
                 self.now()
             } else {
@@ -177,6 +177,12 @@ impl MemoryReducerCaller {
             };
             tables.epics.insert(updated.id, updated.clone());
             self.rows.upsert_epic(&updated.mirror());
+        }
+        let Some(now_row) = tables.epics.get(&epic.id).cloned() else {
+            return;
+        };
+        if let Some(raised) = module::check_next_step_item(&*tables, &now_row, &children) {
+            self.insert_raised(tables, raised);
         }
     }
 
@@ -736,6 +742,7 @@ impl MemoryReducerCaller {
         let prior_status = row.status.clone();
         let was_child_of = row.parent_epic_id;
         let caller_named_a_completion = patch.completed_at.is_some();
+        let names_status = patch.status.is_some();
 
         let command_changed = patch
             .feed_command
@@ -743,6 +750,7 @@ impl MemoryReducerCaller {
             .is_some_and(|c| *c != row.feed_command);
         let before = row.clone();
         module::apply_epic_patch(&mut row, patch);
+        let ongoing_changed = module::settle_ongoing_change(&before, &mut row, names_status);
         if module::epic_uniqueness_inputs_changed(&before, &row) {
             if let Err(why) = Self::check_epic_unique(&tables, &row) {
                 return Ok(ReducerOutcome::Refused(why));
@@ -769,9 +777,9 @@ impl MemoryReducerCaller {
             }
         }
 
-        // The parent chain, never the epic itself (the module's
-        // `patch_epic_row`).
-        self.recalculate_epic_chain(&mut tables, child_of);
+        // The parent chain, and the epic itself only when its `ongoing`
+        // moved (the module's `patch_epic_row`).
+        self.recalculate_epic_chain(&mut tables, if ongoing_changed { id } else { child_of });
         if was_child_of != child_of {
             self.recalculate_epic_chain(&mut tables, was_child_of);
         }

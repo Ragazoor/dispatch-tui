@@ -103,6 +103,7 @@ fn blank_epic() -> bindings::Epic {
         visibility: "public".into(),
         feed_command_set_by: String::new(),
         orchestrator_model: String::new(),
+        ongoing: false,
     }
 }
 
@@ -212,6 +213,7 @@ fn blank_epic_patch() -> bindings::EpicPatch {
         feed_append_only: None,
         completed_at: None,
         orchestrator_model: None,
+        ongoing: None,
     }
 }
 

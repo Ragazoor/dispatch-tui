@@ -259,7 +259,7 @@ impl MemoryReducerCaller {
         self.rows.upsert_orchestrator_log_entry(&row.mirror());
     }
 
-    fn insert_raised(
+    pub(super) fn insert_raised(
         &self,
         tables: &mut Tables,
         (item, entry): (module::WaitingItem, module::OrchestratorLogEntry),

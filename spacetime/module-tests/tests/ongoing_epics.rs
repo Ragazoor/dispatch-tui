@@ -1,0 +1,205 @@
+//! An ongoing epic (`core.allium: Epic.ongoing`; `epics.allium:
+//! RecalculateEpicStatus`, `UpdateEpicViaMcp`; `orchestrators.allium:
+//! OngoingEpicAsksForTheNextStep`), run against the in-memory store.
+
+use crate::common::*;
+use dispatch_spacetime_module::*;
+#[allow(unused_imports)]
+use spacetimedb::Table;
+
+fn ongoing_patch(ongoing: bool) -> EpicPatch {
+    EpicPatch {
+        ongoing: Some(ongoing),
+        ..EpicPatch::default()
+    }
+}
+
+fn patch(store: &Store, epic: i64, p: EpicPatch) {
+    store
+        .call("alice", |ctx| patch_epic(ctx, epic, p))
+        .expect("patch_epic");
+}
+
+fn switch_on(store: &Store, epic: i64) {
+    store
+        .call("alice", |ctx| switch_orchestrator_on(ctx, epic, None, None))
+        .expect("switch on");
+}
+
+fn finish(store: &Store, task: i64) {
+    store
+        .call("alice", |ctx| {
+            patch_task(ctx, task, status_patch("done"), "operator".to_string())
+        })
+        .expect("patch_task");
+}
+
+fn open_items(store: &Store, epic: i64) -> Vec<WaitingItem> {
+    store
+        .db()
+        .waiting_items()
+        .epic_id()
+        .filter(epic)
+        .filter(|i| i.resolved_at.is_empty())
+        .collect()
+}
+
+/// An ongoing epic whose switch is on, with one running task.
+fn orchestrated_ongoing(store: &Store) -> (i64, i64) {
+    let epic = store.create_epic("alice", "Hexed");
+    patch(store, epic, ongoing_patch(true));
+    switch_on(store, epic);
+    let task = store.create("alice", epic_task("make the repo", epic, "running"));
+    (epic, task)
+}
+
+#[test]
+fn an_ongoing_epic_stays_open_when_its_tasks_run_out() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "E");
+    patch(&store, epic, ongoing_patch(true));
+    let task = store.create("alice", epic_task("t", epic, "running"));
+
+    finish(&store, task);
+
+    assert!(store.epic(epic).ongoing);
+    assert_eq!(store.epic(epic).status, "backlog");
+    assert!(open_items(&store, epic).is_empty(), "no orchestrator, no item");
+}
+
+#[test]
+fn an_orchestrated_ongoing_epic_asks_for_the_next_step() {
+    let store = Store::new();
+    let (epic, task) = orchestrated_ongoing(&store);
+    assert!(open_items(&store, epic).is_empty(), "work is open");
+
+    finish(&store, task);
+
+    assert_eq!(store.epic(epic).status, "backlog");
+    let items = open_items(&store, epic);
+    assert_eq!(items.len(), 1, "{items:?}");
+    let item = &items[0];
+    assert_eq!(item.task_id, 0, "an epic-wide item");
+    assert!(
+        item.about.contains(&format!("epic {epic} (Hexed) is ongoing")),
+        "{}",
+        item.about
+    );
+    assert!(item.options.is_none());
+    assert!(!item.recommendation.is_empty());
+    let passed_on = store
+        .db()
+        .orchestrator_log()
+        .iter()
+        .filter(|e| e.epic_id == epic && e.kind == "passed_on")
+        .count();
+    assert_eq!(passed_on, 1);
+}
+
+#[test]
+fn an_open_ask_is_not_raised_again() {
+    let store = Store::new();
+    let (epic, task) = orchestrated_ongoing(&store);
+    finish(&store, task);
+    let next = store.create("alice", epic_task("next", epic, "running"));
+    finish(&store, next);
+
+    assert_eq!(open_items(&store, epic).len(), 1);
+}
+
+#[test]
+fn a_resolved_ask_comes_back_when_the_tasks_run_out_again() {
+    let store = Store::new();
+    let (epic, task) = orchestrated_ongoing(&store);
+    finish(&store, task);
+    let first = open_items(&store, epic)[0].id;
+    store
+        .call("alice", |ctx| resolve_waiting_item(ctx, first))
+        .expect("resolve");
+    assert!(open_items(&store, epic).is_empty());
+
+    let next = store.create("alice", epic_task("next", epic, "running"));
+    finish(&store, next);
+
+    assert_eq!(open_items(&store, epic).len(), 1);
+}
+
+#[test]
+fn an_ongoing_sub_epic_asks_through_its_covering_epic() {
+    let store = Store::new();
+    let root = store.create_epic("alice", "Root");
+    switch_on(&store, root);
+    let sub = store.create_sub_epic("alice", root);
+    patch(&store, sub, ongoing_patch(true));
+    let task = store.create("alice", epic_task("t", sub, "running"));
+
+    finish(&store, task);
+
+    assert_eq!(store.epic(sub).status, "backlog");
+    assert_eq!(store.epic(root).status, "backlog", "an open child holds it");
+    let items = open_items(&store, root);
+    assert_eq!(items.len(), 1);
+    assert!(items[0].about.contains(&format!("epic {sub} (")));
+    assert!(open_items(&store, sub).is_empty());
+}
+
+#[test]
+fn clearing_the_flag_finishes_an_epic_whose_tasks_are_done() {
+    let store = Store::new();
+    let (epic, task) = orchestrated_ongoing(&store);
+    finish(&store, task);
+
+    patch(&store, epic, ongoing_patch(false));
+
+    let row = store.epic(epic);
+    assert!(!row.ongoing);
+    assert_eq!(row.status, "done");
+    assert!(!row.completed_at.is_empty());
+}
+
+#[test]
+fn setting_the_flag_reopens_a_done_epic_and_asks() {
+    let store = Store::new();
+    let epic = store.create_epic("alice", "Hexed");
+    switch_on(&store, epic);
+    let task = store.create("alice", epic_task("make the repo", epic, "running"));
+    finish(&store, task);
+    assert_eq!(store.epic(epic).status, "done");
+    assert!(open_items(&store, epic).is_empty());
+
+    patch(&store, epic, ongoing_patch(true));
+
+    assert_eq!(store.epic(epic).status, "backlog");
+    assert_eq!(open_items(&store, epic).len(), 1);
+}
+
+#[test]
+fn setting_the_flag_it_already_has_changes_nothing() {
+    let store = Store::new();
+    let (epic, task) = orchestrated_ongoing(&store);
+    finish(&store, task);
+    let first = open_items(&store, epic)[0].id;
+    store
+        .call("alice", |ctx| resolve_waiting_item(ctx, first))
+        .expect("resolve");
+
+    patch(&store, epic, ongoing_patch(true));
+
+    assert!(open_items(&store, epic).is_empty());
+}
+
+#[test]
+fn a_hand_close_of_an_ongoing_epic_stands() {
+    let store = Store::new();
+    let (epic, task) = orchestrated_ongoing(&store);
+    finish(&store, task);
+
+    patch(&store, epic, epic_status_patch("done"));
+    assert_eq!(store.epic(epic).status, "done");
+    // A done child changing again recalculates the epic; it stays done.
+    let late = store.create("alice", epic_task("late", epic, "done"));
+    assert_ne!(late, 0);
+
+    assert_eq!(store.epic(epic).status, "done");
+    assert!(store.epic(epic).ongoing, "the flag is kept");
+}

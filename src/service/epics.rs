@@ -31,6 +31,7 @@ pub struct UpdateEpicParams {
     /// Triple-state: None = no change, Some(Some(id)) = reparent, Some(None) = make root.
     pub parent_epic_id: Option<Option<EpicId>>,
     pub orchestrator_model: Option<Option<crate::models::TaskModel>>,
+    pub ongoing: Option<bool>,
 }
 
 impl UpdateEpicParams {
@@ -50,6 +51,7 @@ impl UpdateEpicParams {
             feed_append_only: None,
             parent_epic_id: None,
             orchestrator_model: None,
+            ongoing: None,
         }
     }
 
@@ -75,6 +77,7 @@ impl UpdateEpicParams {
             feed_append_only,
             parent_epic_id,
             orchestrator_model,
+            ongoing,
         } = self;
 
         [
@@ -90,6 +93,7 @@ impl UpdateEpicParams {
             ("feed_append_only", feed_append_only.is_some()),
             ("parent_epic_id", parent_epic_id.is_some()),
             ("orchestrator_model", orchestrator_model.is_some()),
+            ("ongoing", ongoing.is_some()),
         ]
         .into_iter()
         .filter_map(|(name, is_set)| is_set.then_some(name))
@@ -124,6 +128,7 @@ pub struct CreateEpicParams {
     pub feed_command: Option<String>,
     pub feed_interval_secs: Option<i64>,
     pub orchestrator_model: Option<crate::models::TaskModel>,
+    pub ongoing: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +210,7 @@ impl EpicService {
                     feed_command: params.feed_command.as_deref(),
                     feed_interval_secs: params.feed_interval_secs,
                     orchestrator_model: params.orchestrator_model,
+                    ongoing: params.ongoing,
                 },
             )
             .await?;
@@ -442,6 +448,9 @@ impl EpicService {
         }
         if let Some(model) = params.orchestrator_model {
             patch = patch.orchestrator_model(model);
+        }
+        if let Some(ongoing) = params.ongoing {
+            patch = patch.ongoing(ongoing);
         }
         patch
     }

@@ -324,6 +324,7 @@ pub fn epic(row: &bindings::Epic) -> Decoded<Epic> {
         feed_role,
         origin,
         orchestrator_model,
+        ongoing: row.ongoing,
         created_at: required_timestamp(T, row.id, "created_at", &row.created_at)?,
         updated_at: required_timestamp(T, row.id, "updated_at", &row.updated_at)?,
         completed_at: timestamp(T, row.id, "completed_at", &row.completed_at)?,
