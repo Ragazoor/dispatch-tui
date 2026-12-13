@@ -203,14 +203,7 @@ pub fn resolve_for_launch(data_dir: &Path) -> Result<HostIdentity, StartupAbort>
         StartupAbort::HostIdentityUnavailable
     };
     match read_existing(data_dir).map_err(unavailable)? {
-        Some(existing)
-            if MACHINE_FIELDS
-                .iter()
-                .any(|f| existing.extra.contains_key(*f)) =>
-        {
-            update(data_dir, |_| Ok(())).map_err(unavailable)
-        }
-        Some(existing) => Ok(existing),
+        Some(_) => update(data_dir, |_| Ok(())).map_err(unavailable),
         None => mint_if_absent(data_dir, &HostIdentity::default()).map_err(unavailable),
     }
 }

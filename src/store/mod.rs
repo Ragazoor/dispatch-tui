@@ -1667,15 +1667,8 @@ impl Store {
         // Identity lives in a host file, as in production, so the handle gets
         // a private data directory holding one.
         let host_dir = tempfile::tempdir().context("creating the host file directory")?;
-        let host_file = crate::host_file::host_file_path(host_dir.path());
-        let identity = crate::host_file::HostIdentity::default();
-        std::fs::write(&host_file, serde_json::to_vec(&identity)?)
-            .context("writing the test host file")?;
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&host_file, std::fs::Permissions::from_mode(0o600))
-                .context("restricting the test host file")?;
-        }
+        crate::host_file::resolve_for_launch(host_dir.path())
+            .map_err(|abort| anyhow::anyhow!("creating the test host file: {abort:?}"))?;
         let mut db = Self::in_memory_with_host_file(host_dir.path());
         db._memory_host_dir = Some(host_dir);
         Ok(db)
