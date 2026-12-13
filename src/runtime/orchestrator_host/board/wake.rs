@@ -14,6 +14,8 @@ pub(in crate::runtime::orchestrator_host) struct BoardSeen {
     down: BTreeSet<EpicId>,
     summaries: BTreeSet<(EpicId, i64)>,
     ready_uncovered: BTreeSet<(EpicId, TaskId)>,
+    /// `slots_taken` is at the limit or above.
+    full: bool,
 }
 
 pub(in crate::runtime::orchestrator_host) fn board_seen(
@@ -62,12 +64,31 @@ pub(in crate::runtime::orchestrator_host) fn board_seen(
         .filter_map(|t| t.epic_id.map(|e| (e, t.id)))
         .filter(|(e, _)| crate::models::is_candidate(*e, &switched, hidden, &s.epics))
         .collect();
+    let board = crate::models::OrchestrationBoard {
+        orchestrations: s
+            .orchestrations
+            .iter()
+            .filter(|o| o.host == host)
+            .cloned()
+            .collect(),
+        orchestrators: s.orchestrators.clone(),
+        open_items: s
+            .items
+            .iter()
+            .filter(|i| i.host == host && i.is_open())
+            .cloned()
+            .collect(),
+        ..Default::default()
+    };
+    let slots =
+        crate::models::slots_taken(&board, &s.epics, &s.tasks, host, &|e| hidden.contains(&e));
     BoardSeen {
         open_items,
         answered_own,
         down,
         summaries,
         ready_uncovered,
+        full: slots >= crate::models::BOARD_MAX_ORCHESTRATORS,
     }
 }
 
@@ -104,6 +125,12 @@ pub(in crate::runtime::orchestrator_host) fn board_events(
             "task #{} was marked ready in epic #{}, which no orchestrator of this machine covers (task_search)",
             task.0, epic.0
         ));
+    }
+    if prev.full && !now.full && !now.ready_uncovered.is_empty() {
+        events.push(
+            "a slot freed under the limit and a candidate waits (board-orchestrator_read)"
+                .to_string(),
+        );
     }
     events
 }
@@ -193,6 +220,68 @@ mod tests {
         );
     }
 
+    /// agent-health.allium: BoardOrchestratorWakes, a slot freeing.
+    #[test]
+    fn a_slot_freeing_wakes_only_while_a_candidate_waits() {
+        let full = BoardSeen {
+            full: true,
+            ready_uncovered: [(EpicId(9), TaskId(40))].into(),
+            ..BoardSeen::default()
+        };
+        let freed = BoardSeen {
+            full: false,
+            ..full.clone()
+        };
+        let freed_without_candidate = BoardSeen {
+            full: false,
+            ..BoardSeen::default()
+        };
+
+        assert_eq!(
+            board_events(&full, &freed),
+            ["a slot freed under the limit and a candidate waits (board-orchestrator_read)"]
+        );
+        assert!(board_events(&full, &freed_without_candidate).is_empty());
+        assert!(board_events(&freed, &freed).is_empty());
+    }
+
+    /// The limit counts the switches here that need a session.
+    #[test]
+    fn four_switches_with_open_work_fill_the_limit() {
+        let mut s = OrchestratorTickInputs {
+            orchestrations: Vec::new(),
+            orchestrators: Vec::new(),
+            epics: Vec::new(),
+            tasks: Vec::new(),
+            hidden_epics: None,
+            items: Vec::new(),
+            ready: HashSet::new(),
+            changes: Vec::new(),
+            log: Default::default(),
+            requests: Vec::new(),
+            board_orchestrator: None,
+        };
+        for e in 1..=crate::models::BOARD_MAX_ORCHESTRATORS as i64 {
+            s.epics.push(crate::models::EpicBuilder::new(e).build());
+            let mut task = crate::models::TaskBuilder::new(100 + e).build();
+            task.epic_id = Some(EpicId(e));
+            s.tasks.push(task);
+            s.orchestrations.push(crate::models::EpicOrchestration {
+                epic_id: EpicId(e),
+                host: "laptop".into(),
+                start_rule: crate::models::StartRule::MarkedOnly,
+                max_parallel: None,
+                switched_on_at: chrono::Utc::now(),
+            });
+        }
+
+        assert!(board_seen("laptop", &s, &HashSet::new()).full);
+        assert!(
+            !board_seen("laptop", &s, &[EpicId(1)].into()).full,
+            "a hidden one frees its slot"
+        );
+    }
+
     #[test]
     fn nothing_changed_is_no_event() {
         let seen = BoardSeen {
@@ -210,6 +299,7 @@ mod tests {
             down: [EpicId(7)].into(),
             summaries: [(EpicId(8), 30)].into(),
             ready_uncovered: [(EpicId(9), TaskId(40))].into(),
+            full: false,
         };
 
         let line = board_wake_line(&board_events(&BoardSeen::default(), &now));

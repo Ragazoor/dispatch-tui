@@ -437,14 +437,71 @@ impl OrchestratorHost {
             })
             .collect();
         let rules = crate::dispatch::board_orchestrator_rules_text(&self.rules_folder);
+        let candidates = self.board_candidates(b, snapshot, hidden).await;
+        let board = crate::models::OrchestrationBoard {
+            orchestrations: snapshot
+                .orchestrations
+                .iter()
+                .filter(|o| o.host == b.host)
+                .cloned()
+                .collect(),
+            orchestrators: snapshot.orchestrators.clone(),
+            open_items: items.clone(),
+            ..Default::default()
+        };
+        let slots_taken =
+            crate::models::slots_taken(&board, &snapshot.epics, &snapshot.tasks, &b.host, &|e| {
+                hidden.contains(&e)
+            });
         crate::dispatch::build_board_orchestrator_prompt(&crate::dispatch::BoardPromptInputs {
             name: &b.name,
             host: &b.host,
             rules: &rules,
             items: &items,
             orchestrators: &orchestrators,
+            candidates: &candidates,
+            slots_taken,
             log: &log,
         })
+    }
+
+    /// `board-orchestrator.allium: is_candidate`, oldest ready first, with
+    /// their titles. A ready mark that cannot be read leaves its epic out.
+    async fn board_candidates(
+        &self,
+        b: &BoardOrchestrator,
+        snapshot: &store::OrchestratorTickInputs,
+        hidden: &HashSet<EpicId>,
+    ) -> Vec<(EpicId, String)> {
+        let switched: HashSet<EpicId> = snapshot
+            .orchestrations
+            .iter()
+            .filter(|o| o.host == b.host)
+            .map(|o| o.epic_id)
+            .collect();
+        let mut marked = Vec::new();
+        for task in snapshot
+            .tasks
+            .iter()
+            .filter(|t| snapshot.ready.contains(&t.id))
+        {
+            let Some(epic) = task.epic_id else { continue };
+            if let Ok(Some(mark)) = self.database.ready_mark(task.id).await {
+                marked.push((epic, mark.marked_at));
+            }
+        }
+        crate::models::candidate_epics(&marked, &switched, hidden, &snapshot.epics)
+            .into_iter()
+            .map(|epic| {
+                let title = snapshot
+                    .epics
+                    .iter()
+                    .find(|e| e.id == epic)
+                    .map(|e| e.title.clone())
+                    .unwrap_or_default();
+                (epic, title)
+            })
+            .collect()
     }
 }
 

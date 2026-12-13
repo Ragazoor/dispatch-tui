@@ -266,6 +266,8 @@ fn the_prompt_names_only_tools_the_board_orchestrator_may_call() {
         rules: "",
         items: &[],
         orchestrators: &[],
+        candidates: &[],
+        slots_taken: 0,
         log: &[],
     });
     let named: Vec<&str> = p

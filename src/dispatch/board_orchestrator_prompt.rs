@@ -25,6 +25,11 @@ pub struct BoardPromptInputs<'a> {
     /// The open items of this machine.
     pub items: &'a [WaitingItem],
     pub orchestrators: &'a [BoardPromptOrchestrator],
+    /// `board-orchestrator.allium: is_candidate`, oldest ready first, with
+    /// their titles.
+    pub candidates: &'a [(crate::models::EpicId, String)],
+    /// `slots_taken` of this machine.
+    pub slots_taken: usize,
     /// Its log, any order.
     pub log: &'a [BoardLogEntry],
 }
@@ -37,6 +42,8 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
         rules,
         items,
         orchestrators,
+        candidates,
+        slots_taken,
         log,
     } = inputs;
     let mut p = format!(
@@ -128,6 +135,31 @@ pub fn build_board_orchestrator_prompt(inputs: &BoardPromptInputs<'_>) -> String
             o.name, o.epic.0, o.epic_title, o.state
         ));
     }
+    p.push_str(&format!(
+        "\nThe candidates, epics with a task marked ready that no orchestrator of this machine \
+         covers, oldest ready first. {slots_taken} of {} slots are taken:\n",
+        crate::models::BOARD_MAX_ORCHESTRATORS
+    ));
+    if candidates.is_empty() {
+        p.push_str("- none\n");
+    }
+    for (epic, title) in candidates.iter() {
+        p.push_str(&format!("- epic #{} {title:?}\n", epic.0));
+    }
+    p.push_str(
+        "\nYou manage the epic orchestrators of this machine. While a slot is free, switch on a \
+         candidate with orchestrator-switch_set (on true, with your reason), the oldest ready \
+         first, or an epic the operator names; never a hidden one. When the limit is full the \
+         tool raises a limit-full item for the operator instead. Switch an epic off with \
+         orchestrator-switch_set (on false) once it is finished and its orchestrator has \
+         recorded its closing summary, or as part of a restructuring move along its path \
+         (restructure true), followed by the switch-on of the parent or the sub-epics. When the \
+         epic has open items on this machine, or finished with no summary, the tool raises an \
+         item for the operator instead of switching it off. When an epic orchestrator has died \
+         twice in a row, its keeps-dying item comes to you first: restart it once more with \
+         orchestrator_restart, and once it has completed a turn, resolve that item with \
+         waiting-item_resolve. If it dies again, pass the item on with waiting-item_pass.\n",
+    );
     p.push_str(
         "\nThe newest lines of your log, newest first (board-orchestrator-log_search reads the \
          rest):\n",
@@ -199,6 +231,8 @@ mod tests {
                 epic_title: "Epic orchestrators".into(),
                 state: "working",
             }],
+            candidates: &[(EpicId(9), "Payments".into())],
+            slots_taken: 1,
             log: &[
                 BoardLogEntry {
                     id: 1,
@@ -234,6 +268,8 @@ mod tests {
             rules: "",
             items: &[],
             orchestrators: &[],
+            candidates: &[],
+            slots_taken: 0,
             log: &[],
         });
         for write in ["waiting-item_create", "task_update", "task_dispatch"] {
